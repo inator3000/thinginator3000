@@ -1,0 +1,654 @@
+"""Importing Homebox's collection export, as an owner sees it through the API.
+
+Every export here is a small synthetic ZIP built by the test. Each test runs
+on a SQLite file and, with ``INATOR_TEST_POSTGRES_URL``, on its own
+PostgreSQL database, with its own file store and archive directory. The
+background worker is run by the test (``run_queued_import``) where the app
+would run it on its own.
+"""
+
+from __future__ import annotations
+
+import io
+import zipfile
+from collections.abc import Iterator
+from pathlib import Path
+from uuid import UUID
+
+import pytest
+from inator_backend_kit import DiskSpaceGuard
+from sqlalchemy import update
+
+from app.infrastructure.file_store import DiskFileStore, get_file_store
+from app.infrastructure.import_archives import DiskImportArchives, get_import_archives
+from app.ports.imports import ImportLimits
+from app.transport.dependencies import get_import_limits
+from db.models import ThingImport, WorkspaceMembership, utc_now
+from tests.app_http import app_request
+from tests.files_support import PDF, image_bytes
+from tests.homebox_support import (
+    attachment,
+    entity,
+    homebox_zip,
+    new_id,
+    run_queued_import,
+    upload_export,
+)
+from tests.things_support import Member, member
+
+pytestmark = pytest.mark.asyncio
+
+MiB = 1024 * 1024
+
+
+class _Stats:
+    def __init__(self, free: int) -> None:
+        self.f_bavail = free
+        self.f_frsize = 1
+
+
+@pytest.fixture
+def storage(tmp_path: Path) -> Iterator[dict]:
+    """The file store and the archives in this test's directory; ``free`` is
+    the free space both see, the reserve 1 MiB."""
+
+    from app.main import app
+
+    state = {"free": 10_000 * MiB}
+    guard = DiskSpaceGuard(tmp_path, 1 * MiB, statvfs=lambda _path: _Stats(state["free"]))
+    store = DiskFileStore(tmp_path / "thing-files", guard)
+    archives = DiskImportArchives(tmp_path / "thing-files" / ".imports", guard)
+    limits = {"max_bytes": 64 * MiB, "max_entries": 1000, "max_uncompressed_bytes": 256 * MiB}
+    app.dependency_overrides[get_file_store] = lambda: store
+    app.dependency_overrides[get_import_archives] = lambda: archives
+    app.dependency_overrides[get_import_limits] = lambda: ImportLimits(**limits)
+    try:
+        yield {"state": state, "store": store, "archives": archives, "limits": limits}
+    finally:
+        for provider in (get_file_store, get_import_archives, get_import_limits):
+            app.dependency_overrides.pop(provider, None)
+
+
+async def _upload(alice: Member, data: bytes, name: str = "export.zip"):
+    return await upload_export(alice.token, alice.host, data, name)
+
+
+async def _import(api_database, alice: Member, data: bytes, policy: str = "renumber") -> dict:
+    """Upload, start, let the worker run it; the finished import."""
+
+    status, preview = await _upload(alice, data)
+    assert status == 201, preview
+    started = await alice.ok(
+        "POST", f"/api/imports/{preview['id']}/start", {"conflict_policy": policy}
+    )
+    assert started["status"] == "queued"
+    assert await run_queued_import(api_database)
+    return await alice.ok("GET", f"/api/imports/{preview['id']}")
+
+
+async def _all_things(alice: Member) -> list[dict]:
+    page = await alice.ok("GET", "/api/things", limit=200)
+    return page["items"]
+
+
+async def _by_name(alice: Member, name: str) -> dict:
+    match = [thing for thing in await _all_things(alice) if thing["name"] == name]
+    assert len(match) == 1, (name, match)
+    return await alice.ok("GET", f"/api/things/{match[0]['id']}")
+
+
+def _archive_files(storage: dict) -> list[Path]:
+    root = storage["archives"].root
+    return sorted(path for path in root.rglob("*") if path.is_file()) if root.exists() else []
+
+
+async def test_an_export_becomes_places_and_things_with_their_details(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    await alice.thing("Lamp", tags=["Tools"])
+    garage = entity("Garage", place=True, asset_id=3)
+    shelf = entity("Shelf", place=True, parent=garage["id"], asset_id=4)
+    drill = entity(
+        "Drill",
+        parent=shelf["id"],
+        asset_id=7,
+        manufacturer="Makita",
+        model_number="DHP482",
+        serial_number="SN-1",
+        quantity=2,
+        notes="Keep charged",
+        description="Cordless",
+        purchase_date="2024-03-02T00:00:00Z",
+        purchase_from="Hardware shop",
+        purchase_price=129.5,
+        warranty_expires="2027-03-02T00:00:00Z",
+        warranty_details="Register online",
+        lifetime_warranty=1,
+        insured=1,
+    )
+    old_phone = entity(
+        "Old phone",
+        sold_to="Neighbour",
+        sold_date="2025-06-01T00:00:00Z",
+        sold_price=40,
+        sold_notes="With case",
+    )
+    attic_box = entity("Attic box", archived=1)
+    tags = [{"id": new_id(), "name": "tools"}, {"id": new_id(), "name": "Power"}]
+    data = homebox_zip(
+        [drill, shelf, garage, old_phone, attic_box],
+        tags=tags,
+        tag_entities=[
+            {"entity_id": drill["id"], "tag_id": tags[0]["id"]},
+            {"entity_id": drill["id"], "tag_id": tags[1]["id"]},
+        ],
+        fields=[
+            {"entity_fields": drill["id"], "name": "Voltage", "type": "number", "number_value": 18},
+            {"entity_fields": drill["id"], "name": "Colour", "type": "text", "text_value": "Teal"},
+            {
+                "entity_fields": drill["id"],
+                "name": "Brushless",
+                "type": "boolean",
+                "boolean_value": 1,
+            },
+        ],
+        maintenance=[
+            {
+                "entity_id": drill["id"],
+                "name": "New brushes",
+                "description": "Both sides",
+                "date": "2025-05-04T00:00:00Z",
+                "scheduled_date": "0001-01-01T00:00:00Z",
+                "cost": 12.5,
+            }
+        ],
+    )
+
+    status, preview = await _upload(alice, data)
+    assert status == 201, preview
+    assert preview["status"] == "ready"
+    assert preview["preview"]["counts"] == {
+        "places": 2,
+        "things": 3,
+        "photos": 0,
+        "documents": 0,
+        "tags": 2,
+        "maintenance": 1,
+    }
+    # "tools" is the workspace's "Tools" whatever its case.
+    assert preview["preview"]["new_tags"] == 1
+    # Nothing is imported before the owner starts it.
+    assert [thing["name"] for thing in await _all_things(alice)] == ["Lamp"]
+
+    done = await _import_started(api_database, alice, preview["id"])
+    assert done["status"] == "done"
+    assert (done["done"], done["total"]) == (5, 5)
+    assert done["result"]["places"] == 2 and done["result"]["things"] == 3
+    assert done["result"]["tags_created"] == 1
+
+    garage_out = await _by_name(alice, "Garage")
+    shelf_out = await _by_name(alice, "Shelf")
+    drill_out = await _by_name(alice, "Drill")
+    assert garage_out["is_place"] and garage_out["parent_id"] is None
+    assert shelf_out["is_place"] and shelf_out["parent_id"] == garage_out["id"]
+    assert not drill_out["is_place"] and drill_out["parent_id"] == shelf_out["id"]
+    assert [step["name"] for step in drill_out["path"]] == ["Garage", "Shelf"]
+    assert (garage_out["asset_id"], shelf_out["asset_id"], drill_out["asset_id"]) == (3, 4, 7)
+    assert drill_out["manufacturer"] == "Makita"
+    assert drill_out["model"] == "DHP482"
+    assert drill_out["serial_number"] == "SN-1"
+    assert drill_out["quantity"] == 2
+    assert drill_out["purchased_at"] == "2024-03-02"
+    assert drill_out["vendor"] == "Hardware shop"
+    assert drill_out["price"] in ("129.50", "129.5", 129.5)
+    assert drill_out["currency"] == "EUR"
+    assert drill_out["warranty_until"] == "2027-03-02"
+    assert drill_out["status"] == "owned"
+    assert sorted(tag["name"] if isinstance(tag, dict) else tag for tag in drill_out["tags"]) == [
+        "Power",
+        "Tools",
+    ]
+    assert drill_out["notes"] == (
+        "Keep charged\n\nCordless\n\nLifetime warranty\nWarranty: Register online\nInsured"
+        "\n\nVoltage: 18\nColour: Teal\nBrushless: Yes"
+    )
+    # Homebox's zero dates are empty.
+    assert garage_out["purchased_at"] is None and garage_out["warranty_until"] is None
+
+    phone_out = await _by_name(alice, "Old phone")
+    assert phone_out["status"] == "gone"
+    assert phone_out["notes"] == "Sold to Neighbour on 2025-06-01 for 40.00\nSale notes: With case"
+    assert (await _by_name(alice, "Attic box"))["status"] == "gone"
+
+    history = await alice.ok("GET", f"/api/things/{drill_out['id']}/events")
+    by_type = {event["event_type"]: event for event in history["items"]}
+    assert by_type["created"]["payload"]["source"] == "homebox"
+    maintenance = by_type["maintenance"]
+    assert maintenance["payload"]["name"] == "New brushes"
+    assert maintenance["payload"]["description"] == "Both sides"
+    assert maintenance["payload"]["cost"] in ("12.50", "12.5", 12.5)
+    assert maintenance["created_at"].startswith("2025-05-04")
+
+
+async def _import_started(api_database, alice: Member, import_id: str) -> dict:
+    await alice.ok("POST", f"/api/imports/{import_id}/start", {})
+    assert await run_queued_import(api_database)
+    return await alice.ok("GET", f"/api/imports/{import_id}")
+
+
+async def test_photos_become_photos_and_the_rest_documents_of_their_kind(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    camera = entity("Camera")
+    second = attachment(camera, title="back.png")
+    cover = attachment(camera, title="front.webp", primary=1)
+    manual = attachment(camera, "manual", title="Manual.pdf")
+    warranty = attachment(camera, "warranty", title="warranty.jpg")
+    receipt = attachment(camera, "receipt", title="receipt.pdf")
+    other = attachment(camera, "attachment", title="notes.txt")
+    thumb = attachment(camera, "thumbnail", title="front.webp-thumb")
+    thumb["entity_attachments"] = None
+    files = {
+        second["id"]: image_bytes("navy", fmt="PNG"),
+        cover["id"]: image_bytes("orange", size=(80, 60), fmt="WEBP"),
+        manual["id"]: PDF,
+        warranty["id"]: image_bytes("white", fmt="JPEG"),
+        receipt["id"]: PDF,
+        other["id"]: b"Serial 1234\n",
+        thumb["id"]: image_bytes("grey", fmt="WEBP"),
+    }
+    data = homebox_zip(
+        [camera],
+        attachments=[second, cover, manual, warranty, receipt, other, thumb],
+        files=files,
+    )
+    status, preview = await _upload(alice, data)
+    assert status == 201, preview
+    assert preview["preview"]["counts"]["photos"] == 2
+    assert preview["preview"]["counts"]["documents"] == 4
+    assert preview["preview"]["skipped_thumbnails"] == 1
+
+    done = await _import_started(api_database, alice, preview["id"])
+    assert done["result"]["photos"] == 2 and done["result"]["documents"] == 4
+    assert done["result"]["files_skipped"] == 0
+
+    camera_out = await _by_name(alice, "Camera")
+    photos = (await alice.ok("GET", f"/api/things/{camera_out['id']}/photos"))["items"]
+    # Homebox's primary photo is the cover, whatever order the export lists them in.
+    assert [(photo["name"], photo["is_cover"]) for photo in photos] == [
+        ("front.webp", True),
+        ("back.png", False),
+    ]
+    assert photos[0]["content_type"] == "image/webp"
+    assert (photos[0]["width"], photos[0]["height"]) == (80, 60)
+    status, _headers, original = await alice.download(photos[0]["original_url"])
+    assert status == 200 and original == files[cover["id"]]
+    documents = (await alice.ok("GET", f"/api/things/{camera_out['id']}/documents"))["items"]
+    assert sorted((doc["name"], doc["kind"], doc["content_type"]) for doc in documents) == [
+        ("Manual.pdf", "manual", "application/pdf"),
+        ("notes.txt", "other", "text/plain; charset=utf-8"),
+        ("receipt.pdf", "receipt", "application/pdf"),
+        ("warranty.jpg", "warranty", "image/jpeg"),
+    ]
+    assert camera_out["cover"] is not None
+
+
+async def test_a_file_that_is_not_what_it_claims_is_skipped_with_a_warning(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    camera = entity("Camera")
+    lens = entity("Lens")
+    broken = attachment(camera, title="broken.jpg")
+    script = attachment(camera, "manual", title="manual.html")
+    good = attachment(lens, title="lens.png")
+    data = homebox_zip(
+        [camera, lens],
+        attachments=[broken, script, good],
+        files={
+            broken["id"]: b"\xff\xd8\xff\xe0 not really a jpeg",
+            script["id"]: b"<html><script>alert(1)</script></html>",
+            good["id"]: image_bytes(),
+        },
+    )
+    done = await _import(api_database, alice, data)
+
+    assert done["status"] == "done"
+    assert done["result"]["things"] == 2
+    assert done["result"]["photos"] == 1
+    assert done["result"]["files_skipped"] == 2
+    messages = [warning["message"] for warning in done["result"]["warnings"]]
+    assert any("broken.jpg" in message and "Camera" in message for message in messages)
+    assert any("manual.html" in message for message in messages)
+    camera_out = await _by_name(alice, "Camera")
+    assert (await alice.ok("GET", f"/api/things/{camera_out['id']}/photos"))["items"] == []
+    assert (await alice.ok("GET", f"/api/things/{camera_out['id']}/documents"))["items"] == []
+    # Nothing of the skipped files stays on disk: one photo, original and thumbnail.
+    stored = [path for path in storage["store"].root.rglob("*.orig")]
+    assert len(stored) == 1
+
+
+async def test_entries_outside_the_layout_are_ignored_and_never_written(
+    api_database, storage, tmp_path
+) -> None:
+    alice = await member(api_database, "alice")
+    lamp = entity("Lamp")
+    data = homebox_zip(
+        [lamp],
+        extra={
+            "../escaped.txt": b"outside",
+            "/etc/absolute.txt": b"absolute",
+            "attachments/../../up.txt": b"up",
+            "notes/readme.txt": b"stray",
+        },
+    )
+    status, preview = await _upload(alice, data)
+    assert status == 201, preview
+    ignored = [w for w in preview["preview"]["warnings"] if w["code"] == "entry_ignored"]
+    assert ignored and ignored[0]["count"] == 4
+    done = await _import_started(api_database, alice, preview["id"])
+    assert done["status"] == "done"
+    names = {path.name for path in tmp_path.parent.rglob("*.txt")}
+    assert not names & {"escaped.txt", "absolute.txt", "up.txt", "readme.txt"}
+
+
+async def test_an_archive_that_unpacks_too_far_is_refused(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    storage["limits"]["max_uncompressed_bytes"] = 2 * MiB
+    # Three megabytes of zeros deflate to a few kilobytes.
+    bomb = homebox_zip([entity("Lamp")], extra={"attachments/padding": b"\0" * (3 * MiB)})
+    assert len(bomb) < 64 * 1024
+    status, body = await _upload(alice, bomb)
+    assert status == 413
+    assert body["detail"]["code"] == "import.archive_too_large"
+
+    storage["limits"]["max_uncompressed_bytes"] = 256 * MiB
+    storage["limits"]["max_entries"] = 5
+    status, body = await _upload(alice, homebox_zip([entity("Lamp")]))
+    assert status == 413
+    assert body["detail"]["code"] == "import.archive_too_large"
+    # A refused archive leaves nothing behind.
+    assert _archive_files(storage) == []
+    assert (await alice.ok("GET", "/api/imports"))["items"] == []
+
+
+async def test_something_that_is_not_an_export_is_refused(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    status, body = await _upload(alice, b"PK\x03\x04 truncated")
+    assert status == 422 and body["detail"]["code"] == "import.invalid_archive"
+
+    plain = io.BytesIO()
+    with zipfile.ZipFile(plain, "w") as archive:
+        archive.writestr("photo.jpg", image_bytes(fmt="JPEG"))
+    status, body = await _upload(alice, plain.getvalue())
+    assert status == 422 and body["detail"]["code"] == "import.invalid_archive"
+
+    future = homebox_zip([entity("Lamp")], manifest={"schemaVersion": 2})
+    status, body = await _upload(alice, future)
+    assert status == 422 and body["detail"]["code"] == "import.invalid_archive"
+    assert _archive_files(storage) == []
+
+
+async def test_an_attachment_over_the_file_limit_is_skipped(api_database, storage) -> None:
+    from app.main import app
+    from app.ports.files import FileLimits
+    from app.transport.dependencies import get_file_limits
+
+    alice = await member(api_database, "alice")
+    camera = entity("Camera")
+    big = attachment(camera, title="huge.png")
+    small = attachment(camera, title="small.png")
+    data = homebox_zip(
+        [camera],
+        attachments=[big, small],
+        files={big["id"]: image_bytes(size=(900, 900)) + b"\0" * 4096, small["id"]: image_bytes()},
+    )
+    app.dependency_overrides[get_file_limits] = lambda: FileLimits(
+        max_bytes=4096, photos_max=20, documents_max=50
+    )
+    try:
+        done = await _import(api_database, alice, data)
+    finally:
+        app.dependency_overrides.pop(get_file_limits, None)
+    assert done["result"]["photos"] == 1
+    assert done["result"]["files_skipped"] == 1
+    assert any("huge.png" in w["message"] for w in done["result"]["warnings"])
+
+
+async def test_taken_asset_ids_get_new_numbers_by_default(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    mine = await alice.thing("My drill", asset_id=2)
+    box = entity("Box", place=True, asset_id=2)
+    cable = entity("Cable", parent=box["id"], asset_id=5)
+    loose = entity("Loose", asset_id=0)
+    status, preview = await _upload(alice, homebox_zip([box, cable, loose]))
+    assert status == 201
+    assert preview["preview"]["asset_id_conflicts"] == 1
+
+    done = await _import_started(api_database, alice, preview["id"])
+    assert done["conflict_policy"] == "renumber"
+    assert done["result"]["renumbered"] == 1
+
+    # The Thing already there keeps its number; the imported one gets one
+    # above every number of the export, so it takes none the export brings.
+    assert (await alice.ok("GET", f"/api/things/{mine['id']}"))["asset_id"] == 2
+    box_out = await _by_name(alice, "Box")
+    cable_out = await _by_name(alice, "Cable")
+    loose_out = await _by_name(alice, "Loose")
+    assert cable_out["asset_id"] == 5
+    assert box_out["asset_id"] > 5
+    assert loose_out["asset_id"] not in (None, 2, 5, box_out["asset_id"])
+    assert cable_out["parent_id"] == box_out["id"]
+
+
+async def test_skipping_conflicts_leaves_them_out_and_keeps_their_contents(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    await alice.thing("My shelf", asset_id=2)
+    garage = entity("Garage", place=True, asset_id=1)
+    box = entity("Box", place=True, parent=garage["id"], asset_id=2)
+    cable = entity("Cable", parent=box["id"], asset_id=3)
+    done = await _import(api_database, alice, homebox_zip([garage, box, cable]), policy="skip")
+
+    assert done["conflict_policy"] == "skip"
+    assert done["result"]["skipped_conflicts"] == 1
+    names = sorted(thing["name"] for thing in await _all_things(alice))
+    assert names == ["Cable", "Garage", "My shelf"]
+    # What the skipped box held goes to the nearest imported place above it.
+    cable_out = await _by_name(alice, "Cable")
+    assert cable_out["parent_id"] == (await _by_name(alice, "Garage"))["id"]
+
+
+async def test_importing_the_same_export_again_adds_nothing(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    garage = entity("Garage", place=True, asset_id=1)
+    lamp = entity("Lamp", parent=garage["id"], asset_id=2)
+    photo = attachment(lamp, title="lamp.png")
+    data = homebox_zip([garage, lamp], attachments=[photo], files={photo["id"]: image_bytes()})
+    first = await _import(api_database, alice, data)
+    assert first["result"]["things"] == 1 and first["result"]["places"] == 1
+
+    status, again = await _upload(alice, data)
+    assert status == 201
+    assert again["preview"]["already_imported"] == 2
+    assert again["preview"]["counts"]["things"] == 0
+    assert again["preview"]["asset_id_conflicts"] == 0
+    second = await _import_started(api_database, alice, again["id"])
+
+    assert second["status"] == "done"
+    assert second["result"]["already_imported"] == 2
+    assert second["result"]["things"] == 0 and second["result"]["photos"] == 0
+    assert sorted(thing["name"] for thing in await _all_things(alice)) == ["Garage", "Lamp"]
+    lamp_out = await _by_name(alice, "Lamp")
+    assert len((await alice.ok("GET", f"/api/things/{lamp_out['id']}/photos"))["items"]) == 1
+    # The finished import's archive is gone; both runs stay listed.
+    assert _archive_files(storage) == []
+    assert [item["status"] for item in (await alice.ok("GET", "/api/imports"))["items"]] == [
+        "done",
+        "done",
+    ]
+
+
+class _FailingStore:
+    """The test's store, failing the writes of one Thing's photo once."""
+
+    def __init__(self, store: DiskFileStore, fail_on: int) -> None:
+        self._store = store
+        self._writes = 0
+        self._fail_on = fail_on
+        self.root = store.root
+
+    def check_free_space(self) -> None:
+        self._store.check_free_space()
+
+    def write(self, workspace_id, file_id, contents) -> None:
+        self._writes += 1
+        if self._writes == self._fail_on:
+            raise RuntimeError("disk went away")
+        self._store.write(workspace_id, file_id, contents)
+
+    def read(self, workspace_id, file_id, variant):
+        return self._store.read(workspace_id, file_id, variant)
+
+    def remove(self, workspace_id, file_id) -> None:
+        self._store.remove(workspace_id, file_id)
+
+
+async def test_a_run_that_stops_carries_on_where_it_stopped(api_database, storage) -> None:
+    from app.main import app
+
+    alice = await member(api_database, "alice")
+    things = [entity(f"Thing {n}", asset_id=n + 1) for n in range(4)]
+    attachments = [attachment(thing, title=f"{thing['name']}.png") for thing in things]
+    data = homebox_zip(
+        things,
+        attachments=attachments,
+        files={item["id"]: image_bytes() for item in attachments},
+    )
+    status, preview = await _upload(alice, data)
+    assert status == 201
+    await alice.ok("POST", f"/api/imports/{preview['id']}/start", {})
+
+    app.dependency_overrides[get_file_store] = lambda: _FailingStore(storage["store"], 3)
+    try:
+        assert await run_queued_import(api_database)
+    finally:
+        app.dependency_overrides[get_file_store] = lambda: storage["store"]
+    stopped = await alice.ok("GET", f"/api/imports/{preview['id']}")
+    # Two Things committed whole; the third left nothing (no row, no file).
+    assert stopped["status"] == "queued"
+    assert stopped["done"] == 2
+    assert sorted(thing["name"] for thing in await _all_things(alice)) == ["Thing 0", "Thing 1"]
+    assert len(list(storage["store"].root.rglob("*.orig"))) == 2
+
+    # Another attempt once the retry is due.
+    async with api_database.session_factory() as db:
+        await db.execute(update(ThingImport).values(available_at=utc_now()))
+        await db.commit()
+    assert await run_queued_import(api_database)
+    done = await alice.ok("GET", f"/api/imports/{preview['id']}")
+    assert done["status"] == "done"
+    assert (done["done"], done["total"]) == (4, 4)
+    assert done["result"]["things"] == 4 and done["result"]["photos"] == 4
+    assert sorted(thing["name"] for thing in await _all_things(alice)) == [
+        f"Thing {n}" for n in range(4)
+    ]
+    assert len(list(storage["store"].root.rglob("*.orig"))) == 4
+
+
+async def test_an_import_lands_only_in_the_callers_workspace(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    status, preview = await _upload(alice, homebox_zip([entity("Alice's lamp")]))
+    assert status == 201
+    status, body, _ = await bob.call("GET", f"/api/imports/{preview['id']}")
+    assert status == 404 and body["detail"]["code"] == "import.not_found"
+    status, body, _ = await bob.call("POST", f"/api/imports/{preview['id']}/start", {})
+    assert status == 404
+    assert (await bob.ok("GET", "/api/imports"))["items"] == []
+
+    await _import_started(api_database, alice, preview["id"])
+    assert [thing["name"] for thing in await _all_things(alice)] == ["Alice's lamp"]
+    assert await _all_things(bob) == []
+
+
+async def test_only_owners_import(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    alice_workspace = (await alice.ok("GET", "/api/workspaces"))["default_workspace_id"]
+    me = await bob.ok("GET", "/api/auth/me")
+    async with api_database.session_factory() as db:
+        db.add(
+            WorkspaceMembership(
+                workspace_id=UUID(alice_workspace), user_id=UUID(me["id"]), role="editor"
+            )
+        )
+        await db.commit()
+
+    headers = {"authorization": f"Bearer {bob.token}", "x-workspace-id": alice_workspace}
+    status, body, _ = await app_request(
+        "GET", "/api/imports", headers=headers, client_host=bob.host
+    )
+    assert status == 403 and body["detail"]["code"] == "workspace_read_only"
+    status, body = await upload_export(
+        bob.token,
+        bob.host,
+        homebox_zip([entity("Lamp")]),
+        headers={"x-workspace-id": alice_workspace},
+    )
+    assert status == 403
+    assert _archive_files(storage) == []
+
+
+async def test_size_and_disk_limits_answer_with_their_codes(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    data = homebox_zip([entity("Lamp")], extra={"attachments/x": image_bytes(size=(400, 400))})
+
+    storage["limits"]["max_bytes"] = len(data) - 1
+    status, body = await _upload(alice, data)
+    assert status == 413
+    assert body["detail"]["code"] == "import.too_large"
+    assert body["detail"]["params"]["max_bytes"] == len(data) - 1
+
+    storage["limits"]["max_bytes"] = 64 * MiB
+    # Free space minus the upload would cut into the 1 MiB reserve.
+    storage["state"]["free"] = 1 * MiB + len(data) - 1
+    status, body = await _upload(alice, data)
+    assert status == 507
+    assert body["detail"]["code"] == "insufficient_storage"
+    assert _archive_files(storage) == []
+
+    storage["state"]["free"] = 10_000 * MiB
+    status, body = await _upload(alice, data)
+    assert status == 201
+
+
+async def test_one_import_runs_at_a_time_and_a_pending_one_can_be_discarded(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    status, first = await _upload(alice, homebox_zip([entity("Lamp")]))
+    assert status == 201
+    await alice.ok("POST", f"/api/imports/{first['id']}/start", {})
+
+    status, body = await _upload(alice, homebox_zip([entity("Chair")]))
+    assert status == 409 and body["detail"]["code"] == "import.in_progress"
+    status, body, _ = await alice.call("DELETE", f"/api/imports/{first['id']}")
+    assert status == 409 and body["detail"]["code"] == "import.in_progress"
+
+    assert await run_queued_import(api_database)
+    status, second = await _upload(alice, homebox_zip([entity("Chair")]))
+    assert status == 201
+    assert len(_archive_files(storage)) == 1
+    status, body, _ = await alice.call("POST", f"/api/imports/{first['id']}/start", {})
+    assert status == 409 and body["detail"]["code"] == "import.not_startable"
+
+    await alice.ok("DELETE", f"/api/imports/{second['id']}")
+    assert _archive_files(storage) == []
+    assert [item["id"] for item in (await alice.ok("GET", "/api/imports"))["items"]] == [
+        first["id"]
+    ]
+    assert [thing["name"] for thing in await _all_things(alice)] == ["Lamp"]

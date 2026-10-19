@@ -1,0 +1,122 @@
+"""What an uploaded export would add to a workspace, and an import as the API shows it."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.application.imports.homebox import HomeboxExport
+from db.models import Tag, Thing, ThingImport, name_key
+
+_CHUNK = 500
+
+EMPTY_RESULT = {
+    "places": 0,
+    "things": 0,
+    "photos": 0,
+    "documents": 0,
+    "maintenance": 0,
+    "tags_created": 0,
+    "already_imported": 0,
+    "renumbered": 0,
+    "skipped_conflicts": 0,
+    "files_skipped": 0,
+    "warnings": [],
+}
+
+
+def _chunks(values: list, size: int = _CHUNK) -> Iterable[list]:
+    for start in range(0, len(values), size):
+        yield values[start : start + size]
+
+
+async def imported_refs(db: AsyncSession, workspace_id: UUID, refs: list[str]) -> set[str]:
+    """Which of ``refs`` Things of the workspace already carry."""
+
+    found: set[str] = set()
+    for chunk in _chunks(refs):
+        rows = await db.execute(
+            select(Thing.import_ref).where(
+                Thing.workspace_id == workspace_id, Thing.import_ref.in_(chunk)
+            )
+        )
+        found.update(rows.scalars())
+    return found
+
+
+async def measure(db: AsyncSession, workspace_id: UUID, export: HomeboxExport) -> dict:
+    """The preview: what an import would add, against the workspace as it is now."""
+
+    already = await imported_refs(db, workspace_id, [e.import_ref for e in export.entities])
+    pending = [entity for entity in export.entities if entity.import_ref not in already]
+
+    wanted_ids = sorted({entity.asset_id for entity in pending if entity.asset_id is not None})
+    taken: set[int] = set()
+    for chunk in _chunks(wanted_ids):
+        rows = await db.execute(
+            select(Thing.asset_id).where(
+                Thing.workspace_id == workspace_id, Thing.asset_id.in_(chunk)
+            )
+        )
+        taken.update(rows.scalars())
+
+    tag_keys = sorted({name_key(tag) for entity in pending for tag in entity.tags})
+    existing_tags: set[str] = set()
+    for chunk in _chunks(tag_keys):
+        rows = await db.execute(
+            select(Tag.name_key).where(Tag.workspace_id == workspace_id, Tag.name_key.in_(chunk))
+        )
+        existing_tags.update(rows.scalars())
+
+    return {
+        "counts": {
+            "places": sum(1 for entity in pending if entity.is_place),
+            "things": sum(1 for entity in pending if not entity.is_place),
+            "photos": sum(len(entity.photos) for entity in pending),
+            "documents": sum(len(entity.documents) for entity in pending),
+            "tags": len(tag_keys),
+            "maintenance": sum(len(entity.maintenance) for entity in pending),
+        },
+        "new_tags": len(set(tag_keys) - existing_tags),
+        "already_imported": len(export.entities) - len(pending),
+        "asset_id_conflicts": sum(1 for entity in pending if entity.asset_id in taken),
+        "custom_fields": export.custom_fields,
+        "skipped_thumbnails": export.skipped_thumbnails,
+        "exported_at": export.exported_at,
+        "warnings": [warning.as_dict() for warning in export.warnings],
+    }
+
+
+def effective_status(job: ThingImport) -> str:
+    """The stored status, except that a queued or running import nobody
+    holds or will pick up again (its last lease ran out) has failed."""
+
+    if job.status in {"queued", "running"} and job.available_at is None:
+        return "failed"
+    return job.status
+
+
+def is_active(job: ThingImport) -> bool:
+    return effective_status(job) in {"queued", "running"}
+
+
+def import_out(job: ThingImport) -> dict:
+    status = effective_status(job)
+    return {
+        "id": job.id,
+        "source": job.source,
+        "status": status,
+        "file_name": job.file_name,
+        "size_bytes": job.size_bytes,
+        "conflict_policy": job.conflict_policy,
+        "preview": job.preview,
+        "result": {**EMPTY_RESULT, **(job.result or {})},
+        "done": job.done,
+        "total": job.total,
+        "error": (job.last_error or "The import stopped") if status == "failed" else None,
+        "created_at": job.created_at,
+        "finished_at": job.finished_at,
+    }

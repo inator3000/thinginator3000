@@ -184,3 +184,52 @@ def file_limit(limit: int) -> ConflictError:
 
 def photo_order_mismatch() -> InvalidInputError:
     return InvalidInputError(PHOTO_ORDER_MISMATCH, "List every photo of the thing exactly once")
+
+
+IMPORT_NOT_FOUND = "import.not_found"
+IMPORT_IN_PROGRESS = "import.in_progress"
+IMPORT_NOT_STARTABLE = "import.not_startable"
+IMPORT_TOO_LARGE = "import.too_large"
+IMPORT_INVALID_ARCHIVE = "import.invalid_archive"
+IMPORT_ARCHIVE_TOO_LARGE = "import.archive_too_large"
+
+
+def import_not_found() -> NotFoundError:
+    # Another workspace's import answers like one that never existed.
+    return NotFoundError(IMPORT_NOT_FOUND, "Import not found")
+
+
+def import_in_progress() -> ConflictError:
+    return ConflictError(
+        IMPORT_IN_PROGRESS, "An import is already running in this workspace; wait for it to finish"
+    )
+
+
+def import_not_startable(status: str) -> ConflictError:
+    return ConflictError(
+        IMPORT_NOT_STARTABLE,
+        "This import cannot be started now",
+        params={"status": status},
+    )
+
+
+def import_too_large(max_bytes: int) -> InvalidInputError:
+    return InvalidInputError(
+        IMPORT_TOO_LARGE, "The export is larger than allowed", params={"max_bytes": max_bytes}
+    )
+
+
+def import_invalid_archive(reason: str) -> InvalidInputError:
+    return InvalidInputError(
+        IMPORT_INVALID_ARCHIVE,
+        "This is not a Homebox collection export",
+        params={"reason": reason},
+    )
+
+
+def import_archive_too_large(max_entries: int, max_uncompressed_bytes: int) -> InvalidInputError:
+    return InvalidInputError(
+        IMPORT_ARCHIVE_TOO_LARGE,
+        "The export unpacks to more files or bytes than allowed",
+        params={"max_entries": max_entries, "max_uncompressed_bytes": max_uncompressed_bytes},
+    )

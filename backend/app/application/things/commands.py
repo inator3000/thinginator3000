@@ -5,7 +5,6 @@ from uuid import UUID
 from inator_backend_kit import workspace_owned_row_or_error
 from inator_backend_kit.context import OperationContext
 from sqlalchemy import delete, insert, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -15,6 +14,7 @@ from app.application.files.cleanup import file_ids_of, remove_stored
 from app.application.things import asset_ids, presenters, slots, tree
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing
+from app.application.things.tags import tag_ids_for
 from app.contracts.things import (
     ChildrenPolicy,
     ThingDeletedOut,
@@ -25,7 +25,7 @@ from app.contracts.things import (
 )
 from app.ports.files import FileStore
 from app.ports.persistence import UnitOfWorkFactory
-from db.models import Tag, Thing, ThingEvent, ThingTag, name_key, utc_now
+from db.models import Thing, ThingEvent, ThingTag, name_key, utc_now
 
 DEFAULT_CURRENCY = "EUR"
 # Fields whose old and new values an ``updated`` event records; notes only
@@ -57,33 +57,11 @@ async def _owned_parent(db: AsyncSession, workspace_id: UUID, parent_id: UUID) -
     )
 
 
-async def _tag_ids(db: AsyncSession, workspace_id: UUID, names: list[str]) -> list[UUID]:
-    """The workspace's tag for each name, created on first use."""
-
-    ids = []
-    for name in names:
-        key = name_key(name)
-        existing = select(Tag.id).where(Tag.workspace_id == workspace_id, Tag.name_key == key)
-        tag_id = (await db.execute(existing)).scalar_one_or_none()
-        if tag_id is None:
-            try:
-                async with db.begin_nested():
-                    tag = Tag(workspace_id=workspace_id, name=name)
-                    db.add(tag)
-                    await db.flush()
-                    tag_id = tag.id
-            except IntegrityError:
-                # Another request created it first.
-                tag_id = (await db.execute(existing)).scalar_one()
-        ids.append(tag_id)
-    return ids
-
-
 async def _set_tags(db: AsyncSession, workspace_id: UUID, thing_id: UUID, names: list[str]) -> None:
     await db.execute(
         delete(ThingTag).where(ThingTag.workspace_id == workspace_id, ThingTag.thing_id == thing_id)
     )
-    tag_ids = await _tag_ids(db, workspace_id, names)
+    tag_ids = await tag_ids_for(db, workspace_id, names)
     if tag_ids:
         await db.execute(
             insert(ThingTag),

@@ -1,0 +1,241 @@
+"""Uploading an export, starting its import, discarding it; reading imports.
+
+The upload keeps the database and the disk consistent the way file uploads
+do: ``admit_import`` answers what it can before the body is read (another
+import running, no room on disk, a declared length over the limit) and
+closes the read transaction, so none stays open while a large archive
+arrives; the archive is then received to disk and read for its preview
+outside any transaction, and only its row commits. If that fails, the
+archive is removed again.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from uuid import UUID
+
+import anyio
+from inator_backend_kit import close_clean_read_transaction
+from inator_backend_kit.context import OperationContext
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.application.errors import (
+    import_in_progress,
+    import_not_found,
+    import_not_startable,
+    import_too_large,
+)
+from app.application.files.media import clean_name
+from app.application.imports import homebox
+from app.application.imports.preview import EMPTY_RESULT, import_out, is_active, measure
+from app.contracts.imports import ImportDeletedOut, ImportOut, ImportStartIn
+from app.ports.imports import ImportArchives, ImportLimits
+from app.ports.persistence import UnitOfWorkFactory
+from db.models import ThingImport, utc_now
+
+LIST_LIMIT = 10
+
+
+async def _workspace_imports(db: AsyncSession, workspace_id: UUID, *, for_update: bool = False):
+    statement = (
+        select(ThingImport)
+        .where(ThingImport.workspace_id == workspace_id)
+        .order_by(ThingImport.created_at.desc(), ThingImport.id.desc())
+    )
+    if for_update:
+        statement = statement.with_for_update()
+    return list((await db.execute(statement)).scalars())
+
+
+async def _owned_import(
+    db: AsyncSession, workspace_id: UUID, import_id: UUID, *, for_update: bool = False
+) -> ThingImport:
+    statement = select(ThingImport).where(
+        ThingImport.id == import_id, ThingImport.workspace_id == workspace_id
+    )
+    if for_update:
+        statement = statement.with_for_update()
+    job = (await db.execute(statement)).scalar_one_or_none()
+    if job is None:
+        raise import_not_found()
+    return job
+
+
+async def admit_import(
+    declared_bytes: int | None,
+    workspace: OperationContext,
+    db: AsyncSession,
+    archives: ImportArchives,
+    limits: ImportLimits,
+) -> None:
+    """Refuse an upload before its body is read: a declared length over the
+    limit (413), an import still running (409), no room for it on disk (507)."""
+
+    if declared_bytes is not None and declared_bytes > limits.max_bytes:
+        raise import_too_large(limits.max_bytes)
+    if any(is_active(job) for job in await _workspace_imports(db, workspace.workspace_id)):
+        raise import_in_progress()
+    archives.check_room(declared_bytes or 0)
+    await close_clean_read_transaction(db)
+
+
+async def receive_archive(
+    chunks: AsyncIterator[bytes],
+    import_id: UUID,
+    workspace: OperationContext,
+    archives: ImportArchives,
+    limits: ImportLimits,
+) -> int:
+    """Write the streamed body to the archive's place; its size in bytes.
+
+    Nothing stays on disk when the body is over the limit, the disk runs
+    below its reserve or the client goes away.
+    """
+
+    writer = archives.writer(workspace.workspace_id, import_id)
+    size = 0
+    pending: list[bytes] = []
+    pending_bytes = 0
+    try:
+        async for chunk in chunks:
+            size += len(chunk)
+            if size > limits.max_bytes:
+                raise import_too_large(limits.max_bytes)
+            pending.append(chunk)
+            pending_bytes += len(chunk)
+            if pending_bytes >= 1024 * 1024:
+                await anyio.to_thread.run_sync(writer.write, b"".join(pending))
+                pending, pending_bytes = [], 0
+        if pending:
+            await anyio.to_thread.run_sync(writer.write, b"".join(pending))
+        await anyio.to_thread.run_sync(writer.commit)
+    except BaseException:
+        with anyio.CancelScope(shield=True):
+            await anyio.to_thread.run_sync(writer.abort)
+        raise
+    return size
+
+
+def _read_preview_source(path, limits: ImportLimits) -> homebox.HomeboxExport:
+    archive, export = homebox.open_export(path, limits)
+    archive.close()
+    return export
+
+
+async def create_import(
+    import_id: UUID,
+    file_name: str | None,
+    size_bytes: int,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+    archives: ImportArchives,
+    limits: ImportLimits,
+) -> ImportOut:
+    """Read the received archive for its preview and record it as ``ready``;
+    earlier uploads that were never finished are discarded."""
+
+    workspace_id = workspace.workspace_id
+    discarded: list[UUID] = []
+    try:
+        export = await anyio.to_thread.run_sync(
+            _read_preview_source, archives.path(workspace_id, import_id), limits
+        )
+        async with uow_factory() as uow:
+            jobs = await _workspace_imports(db, workspace_id, for_update=True)
+            if any(is_active(job) for job in jobs):
+                raise import_in_progress()
+            for job in jobs:
+                if job.status != "done":
+                    discarded.append(job.id)
+                    await db.delete(job)
+            job = ThingImport(
+                id=import_id,
+                workspace_id=workspace_id,
+                source=homebox.SOURCE,
+                status="ready",
+                file_name=clean_name(file_name, "homebox-export.zip"),
+                size_bytes=size_bytes,
+                preview=await measure(db, workspace_id, export),
+                result=dict(EMPTY_RESULT),
+                total=len(export.entities),
+                done=0,
+            )
+            db.add(job)
+            await db.flush()
+            result = ImportOut.model_validate(import_out(job))
+            await uow.commit()
+    except BaseException:
+        with anyio.CancelScope(shield=True):
+            await anyio.to_thread.run_sync(archives.remove, workspace_id, import_id)
+        raise
+    for old_id in discarded:
+        await anyio.to_thread.run_sync(archives.remove, workspace_id, old_id)
+    return result
+
+
+async def start_import(
+    import_id: UUID,
+    payload: ImportStartIn,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> ImportOut:
+    """Queue a previewed import, or one that stopped, for the background
+    worker; one that stopped carries on after its last committed Thing."""
+
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        jobs = await _workspace_imports(db, workspace_id, for_update=True)
+        job = next((job for job in jobs if job.id == import_id), None)
+        if job is None:
+            raise import_not_found()
+        if any(is_active(other) for other in jobs if other.id != job.id) or is_active(job):
+            raise import_in_progress()
+        status = import_out(job)["status"]
+        if status not in {"ready", "failed"}:
+            raise import_not_startable(status)
+        job.status = "queued"
+        job.conflict_policy = payload.conflict_policy.value
+        job.available_at = utc_now()
+        job.lease_token = None
+        job.lease_expires_at = None
+        job.attempt_count = 0
+        job.last_error = None
+        job.finished_at = None
+        await db.flush()
+        result = ImportOut.model_validate(import_out(job))
+        await uow.commit()
+        return result
+
+
+async def delete_import(
+    import_id: UUID,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+    archives: ImportArchives,
+) -> ImportDeletedOut:
+    """Discard an import that is not running, with its archive; what it
+    imported stays."""
+
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        job = await _owned_import(db, workspace_id, import_id, for_update=True)
+        if is_active(job):
+            raise import_in_progress()
+        await db.delete(job)
+        await db.flush()
+        await uow.commit()
+    await anyio.to_thread.run_sync(archives.remove, workspace_id, import_id)
+    return ImportDeletedOut(ok=True)
+
+
+async def get_import(import_id: UUID, workspace: OperationContext, db: AsyncSession) -> dict:
+    return import_out(await _owned_import(db, workspace.workspace_id, import_id))
+
+
+async def list_imports(workspace: OperationContext, db: AsyncSession) -> dict:
+    jobs = await _workspace_imports(db, workspace.workspace_id)
+    return {"items": [import_out(job) for job in jobs[:LIST_LIMIT]]}

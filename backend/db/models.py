@@ -180,6 +180,14 @@ class Thing(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, B
             postgresql_where=text("asset_id IS NOT NULL"),
             sqlite_where=text("asset_id IS NOT NULL"),
         ),
+        Index(
+            "uq_things_workspace_import_ref",
+            "workspace_id",
+            "import_ref",
+            unique=True,
+            postgresql_where=text("import_ref IS NOT NULL"),
+            sqlite_where=text("import_ref IS NOT NULL"),
+        ),
     )
 
     parent_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
@@ -201,6 +209,9 @@ class Thing(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, B
     currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     vendor: Mapped[str | None] = mapped_column(String(200), nullable=True)
     warranty_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Where an imported Thing came from (``homebox:<entity id>``): a second
+    # run of the same import finds it and adds nothing.
+    import_ref: Mapped[str | None] = mapped_column(String(120), nullable=True)
     # Stamped in Python as well: SQLite's CURRENT_TIMESTAMP has whole seconds,
     # and the list cursors compare these instants exactly.
     created_at: Mapped[datetime] = mapped_column(
@@ -499,3 +510,60 @@ class ThingFile(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixi
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, server_default=func.now()
     )
+
+
+IMPORT_STATUSES = ("ready", "queued", "running", "done", "failed")
+IMPORT_CONFLICT_POLICIES = ("renumber", "skip")
+
+
+class ThingImport(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
+    """One uploaded export (Homebox's collection ZIP) and its import into a workspace.
+
+    ``ready``: uploaded and previewed, waiting for the owner's go. ``queued``
+    and ``running``: the background worker holds it through the kit's
+    ``LeaseQueue`` columns; a worker that dies loses its lease and the next
+    one carries on where the committed Things end (an imported Thing records
+    its ``import_ref``). ``done`` or ``failed`` close it; the archive on disk
+    goes once it is done or discarded.
+    """
+
+    __tablename__ = "thing_imports"
+    __table_args__ = (
+        CheckConstraint(f"status IN {IMPORT_STATUSES!r}", name="ck_thing_imports_status"),
+        CheckConstraint(
+            f"conflict_policy IN {IMPORT_CONFLICT_POLICIES!r}",
+            name="ck_thing_imports_conflict_policy",
+        ),
+        CheckConstraint("size_bytes >= 0", name="ck_thing_imports_size"),
+        Index("ix_thing_imports_workspace_created", "workspace_id", "created_at", "id"),
+        Index("ix_thing_imports_available", "available_at"),
+    )
+
+    source: Mapped[str] = mapped_column(String(16), default="homebox", server_default="homebox")
+    status: Mapped[str] = mapped_column(String(16), default="ready", server_default="ready")
+    file_name: Mapped[str] = mapped_column(String(200))
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    conflict_policy: Mapped[str] = mapped_column(
+        String(16), default="renumber", server_default="renumber"
+    )
+    # What the archive holds, measured once at upload (counts, conflicts,
+    # warnings), and what the run did so far.
+    preview: Mapped[dict] = mapped_column(json_type(), default=dict)
+    result: Mapped[dict] = mapped_column(json_type(), default=dict)
+    total: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    done: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # The kit's lease columns (``LeaseQueue``); ``available_at`` NULL = not queued.
+    lease_token: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    available_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now(), onupdate=utc_now
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -32,6 +32,7 @@ from db.base import Base
 from db.models import InviteCode, Thing, User, Workspace, WorkspaceMembership
 from tests.databases import fresh_database
 from tests.files_support import PDF, image_bytes, upload
+from tests.homebox_support import entity, homebox_zip, run_queued_import, upload_export
 
 # Tables with a workspace column that the kit's auth layer scopes itself.
 GLOBAL_TABLES = {
@@ -80,7 +81,7 @@ async def _member(database, label: str) -> tuple[ProbeClient, str]:
 
 
 async def _seed(
-    client: ProbeClient, token: str, label: str, files_on: str, asset_id: int
+    database, client: ProbeClient, token: str, label: str, files_on: str, asset_id: int
 ) -> dict[str, str]:
     """One workspace's Things, named after ``label``."""
 
@@ -141,6 +142,17 @@ async def _seed(
     )
     assert status == 201, document
     history = await _send(client, "GET", f"/api/things/{lamp['id']}/events")
+    # One import that ran (it stays listed), one uploaded and not started.
+    status, finished = await upload_export(
+        token, label, homebox_zip([entity(f"{label} imported")]), f"{label} first export.zip"
+    )
+    assert status == 201, finished
+    await _send(client, "POST", f"/api/imports/{finished['id']}/start", {})
+    assert await run_queued_import(database)
+    status, export = await upload_export(
+        token, label, homebox_zip([entity(f"{label} pending")]), f"{label} export.zip"
+    )
+    assert status == 201, export
     return {
         "thing_id": lamp["id"],
         "asset": lamp["asset_label"],
@@ -154,6 +166,8 @@ async def _seed(
         "spare_class_id": spare_class["id"],
         "item_field_id": bays,
         "text_field_id": label_field,
+        "import_id": export["id"],
+        "finished_import_id": finished["id"],
     }
 
 
@@ -181,6 +195,8 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
         "GET /api/things/{thing_id}/slots/{field_id}/candidates": on_shelf,
         "PUT /api/classes/{class_id}": ids(class_id="spare_class_id"),
         "DELETE /api/classes/{class_id}": ids(class_id="spare_class_id"),
+        # Starting A's pending import makes it run: the delete takes the one that ran.
+        "DELETE /api/imports/{import_id}": ids(import_id="finished_import_id"),
         **{
             route: RouteIds(own={"thing_id": own["parent_id"]})
             for route in (
@@ -216,8 +232,8 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
         try:
             client_a, token_a = await _member(database, "alice")
             client_b, token_b = await _member(database, "bob")
-            foreign = await _seed(client_b, token_b, "bob", files_on="lamp", asset_id=900)
-            own = await _seed(client_a, token_a, "alice", files_on="shelf", asset_id=901)
+            foreign = await _seed(database, client_b, token_b, "bob", files_on="lamp", asset_id=900)
+            own = await _seed(database, client_a, token_a, "alice", files_on="shelf", asset_id=901)
 
             report = await run_cross_workspace_probes(
                 app.openapi(),
@@ -235,6 +251,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "slot_field_id": foreign["item_field_id"],
                     "photo_id": foreign["photo_id"],
                     "document_id": foreign["document_id"],
+                    "import_id": foreign["import_id"],
                 },
                 own_ids={
                     "thing_id": own["spare_id"],
@@ -248,6 +265,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "slot_field_id": own["item_field_id"],
                     "photo_id": own["photo_id"],
                     "document_id": own["document_id"],
+                    "import_id": own["import_id"],
                 },
                 route_ids=_route_ids(foreign, own),
                 # An asset id is a number, not a uuid: one neither workspace has.
@@ -263,6 +281,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "bob bays",
                     "bob photo",
                     "bob manual",
+                    "bob export",
                 ],
                 excluded={
                     "DELETE /api/invites/{code}": (
@@ -275,6 +294,10 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         )
                         for kind in ("photos", "documents")
                     },
+                    "POST /api/imports/homebox": (
+                        "raw ZIP upload the JSON probe client cannot send; it takes no id "
+                        "and test_imports_api covers where an import lands"
+                    ),
                 },
                 bodies={
                     "POST /api/things": lambda ids: {
@@ -305,6 +328,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         "photo_ids": [ids["photo_id"]]
                     },
                     "PATCH /api/things/{thing_id}/documents/{document_id}": {"kind": "receipt"},
+                    "POST /api/imports/{import_id}/start": {"conflict_policy": "skip"},
                 },
             )
             report.assert_clean()
@@ -312,6 +336,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 "DELETE /api/invites/{code}",
                 "POST /api/things/{thing_id}/photos",
                 "POST /api/things/{thing_id}/documents",
+                "POST /api/imports/homebox",
             }
             # The runner proves something only if it reached the routes.
             assert len(report.probed) >= 18, report.probed

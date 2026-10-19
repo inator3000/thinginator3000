@@ -1,0 +1,655 @@
+"""Homebox's collection export (a ZIP, schema version 1) read into Things.
+
+The archive is never extracted: only the entries of the known layout are
+read, each into memory with a bounded read, and nothing is ever written
+under a name taken from it. JSON files sit at the top level; an attachment's
+bytes at ``attachments/<attachment id>``. Anything else (another folder, a
+``../`` name, a duplicate) is ignored or refused, and the archive as a whole
+may hold at most so many entries and unpack to at most so many bytes.
+
+The mapping (Homebox 0.27): an entity is a Thing; an entity of a location
+type is a place; ``entity_children`` holds the entity's *parent* id (ent's
+column for the ``children`` edge), so nesting is kept. Homebox's zero dates
+(``0001-01-01``) are empty. Details Thinginator has no field for go into the
+notes: the description, warranty details, lifetime warranty, insured, the
+sale and every custom field as ``Name: value``. Archived or sold means gone.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import zipfile
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import Any, Self
+
+from app.application.errors import import_archive_too_large, import_invalid_archive
+from app.contracts.asset_ids import MAX_ASSET_ID
+from app.ports.imports import ImportLimits
+
+SOURCE = "homebox"
+SCHEMA_VERSION = 1
+JSON_FILES = frozenset(
+    {
+        "manifest.json",
+        "entities.json",
+        "entity_types.json",
+        "attachments.json",
+        "tags.json",
+        "tag_entities.json",
+        "entity_fields.json",
+        "maintenance_entries.json",
+        "entity_templates.json",
+        "template_fields.json",
+        "notifiers.json",
+    }
+)
+JSON_MAX_BYTES = 64 * 1024 * 1024
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+_ATTACHMENT_ENTRY = re.compile(rf"attachments/({_UUID.pattern})")
+
+PHOTO = "photo"
+DOCUMENT_KINDS = {"manual": "manual", "receipt": "receipt", "warranty": "warranty"}
+# Homebox keeps its own thumbnail of each photo as an attachment; Thinginator
+# makes its own from the photo.
+THUMBNAIL = "thumbnail"
+
+NAME_MAX = 200
+TEXT_MAX = 200
+TAG_MAX = 64
+PRICE_LIMIT = Decimal(10**12)  # Numeric(14, 2)
+
+
+class AttachmentUnreadable(Exception):
+    """An attachment entry that cannot be read (bad CRC, encrypted, unknown
+    compression) or is larger than allowed: skipped with a warning."""
+
+
+class HomeboxArchive:
+    """An opened export: its entry index, bounded reads of the known entries."""
+
+    def __init__(self, path: Path, limits: ImportLimits) -> None:
+        try:
+            self._zip = zipfile.ZipFile(path)
+        except (zipfile.BadZipFile, OSError, ValueError) as error:
+            raise import_invalid_archive("not_a_zip") from error
+        try:
+            self._index(limits)
+        except BaseException:
+            self._zip.close()
+            raise
+
+    def _index(self, limits: ImportLimits) -> None:
+        infos = self._zip.infolist()
+        if len(infos) > limits.max_entries or (
+            sum(info.file_size for info in infos) > limits.max_uncompressed_bytes
+        ):
+            raise import_archive_too_large(limits.max_entries, limits.max_uncompressed_bytes)
+        self.json_entries: dict[str, zipfile.ZipInfo] = {}
+        self.attachment_entries: dict[str, zipfile.ZipInfo] = {}
+        self.ignored_entries = 0
+        for info in infos:
+            name = info.filename
+            attachment = _ATTACHMENT_ENTRY.fullmatch(name)
+            if name in JSON_FILES and not info.is_dir():
+                target, key = self.json_entries, name
+            elif attachment and not info.is_dir():
+                target, key = self.attachment_entries, attachment.group(1)
+            else:
+                # Folders, other files, names with ``..`` or a leading ``/``:
+                # never read, never written anywhere.
+                if not info.is_dir():
+                    self.ignored_entries += 1
+                continue
+            if key in target:
+                raise import_invalid_archive("duplicate_entry")
+            target[key] = info
+        if "manifest.json" not in self.json_entries or "entities.json" not in self.json_entries:
+            raise import_invalid_archive("missing_manifest")
+
+    def close(self) -> None:
+        self._zip.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
+
+    def _read(self, info: zipfile.ZipInfo, limit: int) -> bytes:
+        # The declared size is checked first; the read is bounded as well,
+        # whatever the header claims.
+        if info.file_size > limit:
+            raise AttachmentUnreadable("too_large")
+        try:
+            with self._zip.open(info) as handle:
+                data = handle.read(limit + 1)
+        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, EOFError) as error:
+            raise AttachmentUnreadable("unreadable") from error
+        if len(data) > limit:
+            raise AttachmentUnreadable("too_large")
+        return data
+
+    def read_json(self, name: str) -> Any:
+        info = self.json_entries.get(name)
+        if info is None:
+            return [] if name != "manifest.json" else {}
+        try:
+            data = self._read(info, JSON_MAX_BYTES)
+        except AttachmentUnreadable as error:
+            raise import_invalid_archive(f"unreadable:{name}") from error
+        try:
+            return json.loads(data)
+        except (ValueError, UnicodeDecodeError) as error:
+            raise import_invalid_archive(f"bad_json:{name}") from error
+
+    def has_attachment(self, attachment_id: str) -> bool:
+        return attachment_id in self.attachment_entries
+
+    def read_attachment(self, attachment_id: str, max_bytes: int) -> bytes:
+        info = self.attachment_entries.get(attachment_id)
+        if info is None:
+            raise AttachmentUnreadable("missing")
+        return self._read(info, max_bytes)
+
+
+@dataclass
+class Attachment:
+    ref: str
+    title: str
+    # ``photo`` or a document kind (manual, receipt, warranty, other).
+    kind: str
+    primary: bool
+    created_at: str
+
+
+@dataclass
+class Maintenance:
+    name: str
+    description: str
+    on: date | None
+    scheduled: bool
+    cost: Decimal | None
+
+
+@dataclass
+class Entity:
+    ref: str
+    parent_ref: str | None
+    is_place: bool
+    name: str
+    notes: str | None
+    status: str
+    quantity: int
+    manufacturer: str | None
+    model: str | None
+    serial_number: str | None
+    purchased_at: date | None
+    price: Decimal | None
+    vendor: str | None
+    warranty_until: date | None
+    asset_id: int | None
+    created_at: datetime | None
+    tags: list[str] = field(default_factory=list)
+    photos: list[Attachment] = field(default_factory=list)
+    documents: list[Attachment] = field(default_factory=list)
+    maintenance: list[Maintenance] = field(default_factory=list)
+
+    @property
+    def import_ref(self) -> str:
+        return f"{SOURCE}:{self.ref}"
+
+
+@dataclass
+class Notice:
+    code: str
+    message: str
+    count: int = 1
+
+    def as_dict(self) -> dict:
+        return {"code": self.code, "message": self.message, "count": self.count}
+
+
+@dataclass
+class HomeboxExport:
+    # Parents before their children.
+    entities: list[Entity]
+    warnings: list[Notice]
+    exported_at: str | None
+    skipped_thumbnails: int
+    custom_fields: int
+
+    @property
+    def maintenance_count(self) -> int:
+        return sum(len(entity.maintenance) for entity in self.entities)
+
+
+def _text(value: Any) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _short(value: Any, limit: int, cut: list[str]) -> str | None:
+    text = _text(value)
+    if not text:
+        return None
+    if len(text) > limit:
+        cut.append(text)
+        return text[:limit].rstrip()
+    return text
+
+
+def _date(value: Any) -> date | None:
+    """The calendar day of a Homebox time; its zero time (year 1) is empty."""
+
+    text = _text(value)
+    if len(text) < 10:
+        return None
+    try:
+        day = date.fromisoformat(text[:10])
+    except ValueError:
+        return None
+    return day if day.year >= 1000 else None
+
+
+def _instant(value: Any) -> datetime | None:
+    text = _text(value)
+    if not text:
+        return None
+    # Go writes nanoseconds; Python reads at most microseconds.
+    text = re.sub(r"(\.\d{6})\d+", r"\1", text).replace("Z", "+00:00")
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if moment.year < 1000:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def _money(value: Any) -> Decimal | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        amount = Decimal(str(value)).quantize(Decimal("0.01"))
+    except InvalidOperation, ValueError:
+        return None
+    if not amount.is_finite() or amount <= 0:
+        return None
+    return amount
+
+
+def _flag(value: Any) -> bool:
+    return value is True or value == 1
+
+
+def _number_text(value: Any) -> str:
+    amount = Decimal(str(value))
+    return str(amount.quantize(Decimal(1))) if amount == amount.to_integral() else str(amount)
+
+
+def _field_line(row: dict) -> str | None:
+    name = _text(row.get("name"))
+    kind = row.get("type")
+    if kind == "number":
+        value = row.get("number_value")
+        text = _number_text(value) if isinstance(value, (int, float)) else ""
+    elif kind == "boolean":
+        text = "Yes" if _flag(row.get("boolean_value")) else "No"
+    elif kind == "time":
+        day = _date(row.get("time_value"))
+        text = day.isoformat() if day else ""
+    else:
+        text = _text(row.get("text_value"))
+    if not name or not text:
+        return None
+    return f"{name}: {text}"
+
+
+def _sale(raw: dict) -> str | None:
+    to = _text(raw.get("sold_to"))
+    on = _date(raw.get("sold_date"))
+    price = _money(raw.get("sold_price"))
+    notes = _text(raw.get("sold_notes"))
+    if not (to or on or price or notes):
+        return None
+    line = "Sold"
+    if to:
+        line += f" to {to}"
+    if on:
+        line += f" on {on.isoformat()}"
+    if price:
+        line += f" for {price}"
+    if notes:
+        line += f"\nSale notes: {notes}"
+    return line
+
+
+def _notes(raw: dict, field_lines: list[str]) -> str | None:
+    blocks = [text for text in (_text(raw.get("notes")), _text(raw.get("description"))) if text]
+    details = []
+    if _flag(raw.get("lifetime_warranty")):
+        details.append("Lifetime warranty")
+    warranty = _text(raw.get("warranty_details"))
+    if warranty:
+        details.append(f"Warranty: {warranty}")
+    if _flag(raw.get("insured")):
+        details.append("Insured")
+    sale = _sale(raw)
+    if sale:
+        details.append(sale)
+    if details:
+        blocks.append("\n".join(details))
+    if field_lines:
+        blocks.append("\n".join(field_lines))
+    return "\n\n".join(blocks) or None
+
+
+def _quantity(value: Any, odd: list[Any]) -> int:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 1
+    whole = round(value)
+    if whole != value or whole < 1:
+        odd.append(value)
+    return max(whole, 1)
+
+
+def _attachment_kind(kind: Any) -> str | None:
+    if kind == PHOTO:
+        return PHOTO
+    if kind == THUMBNAIL:
+        return None
+    return DOCUMENT_KINDS.get(kind, "other")
+
+
+def _rows(value: Any) -> list[dict]:
+    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
+
+
+def read_export(archive: HomeboxArchive) -> HomeboxExport:
+    """Every entity of the archive as a Thing to create, parents first, and
+    what could not be carried over as warnings."""
+
+    manifest = archive.read_json("manifest.json")
+    if not isinstance(manifest, dict) or manifest.get("schemaVersion") != SCHEMA_VERSION:
+        raise import_invalid_archive("unsupported_schema_version")
+    raw_entities = _rows(archive.read_json("entities.json"))
+    types = {row.get("id"): row for row in _rows(archive.read_json("entity_types.json"))}
+    tags = {row.get("id"): _text(row.get("name")) for row in _rows(archive.read_json("tags.json"))}
+
+    warnings: list[Notice] = []
+    cut: list[str] = []
+    odd_quantities: list[Any] = []
+
+    tags_of: dict[str, list[str]] = defaultdict(list)
+    for row in _rows(archive.read_json("tag_entities.json")):
+        name = tags.get(row.get("tag_id"))
+        if name:
+            tags_of[row.get("entity_id")].append(name[:TAG_MAX])
+
+    fields_of: dict[str, list[str]] = defaultdict(list)
+    custom_fields = 0
+    for row in _rows(archive.read_json("entity_fields.json")):
+        line = _field_line(row)
+        if line:
+            fields_of[row.get("entity_fields")].append(line)
+            custom_fields += 1
+
+    maintenance_of: dict[str, list[Maintenance]] = defaultdict(list)
+    for row in _rows(archive.read_json("maintenance_entries.json")):
+        done_on = _date(row.get("date"))
+        scheduled_on = _date(row.get("scheduled_date"))
+        maintenance_of[row.get("entity_id")].append(
+            Maintenance(
+                name=_text(row.get("name")) or "Maintenance",
+                description=_text(row.get("description")),
+                on=done_on or scheduled_on,
+                scheduled=done_on is None and scheduled_on is not None,
+                cost=_money(row.get("cost")),
+            )
+        )
+
+    photos_of: dict[str, list[Attachment]] = defaultdict(list)
+    documents_of: dict[str, list[Attachment]] = defaultdict(list)
+    skipped_thumbnails = 0
+    missing_files = 0
+    for row in _rows(archive.read_json("attachments.json")):
+        kind = _attachment_kind(row.get("type"))
+        if kind is None:
+            skipped_thumbnails += 1
+            continue
+        attachment_id = row.get("id")
+        owner = row.get("entity_attachments")
+        if not isinstance(attachment_id, str) or not owner:
+            continue
+        if not archive.has_attachment(attachment_id):
+            missing_files += 1
+            continue
+        attachment = Attachment(
+            ref=attachment_id,
+            title=_text(row.get("title")),
+            kind=kind,
+            primary=_flag(row.get("primary")),
+            created_at=_text(row.get("created_at")),
+        )
+        (photos_of if kind == PHOTO else documents_of)[owner].append(attachment)
+
+    used_custom_types: dict[str, int] = defaultdict(int)
+    unknown_types = 0
+    location_overrides = 0
+    missing_asset_ids = 0
+    entities: dict[str, Entity] = {}
+    for raw in raw_entities:
+        ref = raw.get("id")
+        if not isinstance(ref, str) or not _UUID.fullmatch(ref) or ref in entities:
+            continue
+        entity_type = types.get(raw.get("entity_type_entities"))
+        if entity_type is None:
+            unknown_types += 1
+        elif not _text(entity_type.get("name")).startswith("global."):
+            used_custom_types[_text(entity_type.get("name")) or "unnamed"] += 1
+        if raw.get("entity_location_entities"):
+            location_overrides += 1
+        asset_id = raw.get("asset_id")
+        if (
+            isinstance(asset_id, bool)
+            or not isinstance(asset_id, int)
+            or not 1 <= asset_id <= MAX_ASSET_ID
+        ):
+            asset_id = None
+            missing_asset_ids += 1
+        photos = sorted(
+            photos_of.get(ref, []), key=lambda item: (not item.primary, item.created_at)
+        )
+        parent = raw.get("entity_children")
+        archived = _flag(raw.get("archived"))
+        entities[ref] = Entity(
+            ref=ref,
+            parent_ref=parent if isinstance(parent, str) and parent else None,
+            is_place=bool(entity_type and _flag(entity_type.get("is_location"))),
+            name=_short(raw.get("name"), NAME_MAX, cut) or "Unnamed",
+            notes=_notes(raw, fields_of.get(ref, [])),
+            status="gone" if archived or _sale(raw) else "owned",
+            quantity=_quantity(raw.get("quantity", 1), odd_quantities),
+            manufacturer=_short(raw.get("manufacturer"), TEXT_MAX, cut),
+            model=_short(raw.get("model_number"), TEXT_MAX, cut),
+            serial_number=_short(raw.get("serial_number"), TEXT_MAX, cut),
+            purchased_at=_date(raw.get("purchase_date")),
+            price=_money(raw.get("purchase_price")),
+            vendor=_short(raw.get("purchase_from"), TEXT_MAX, cut),
+            warranty_until=_date(raw.get("warranty_expires")),
+            asset_id=asset_id,
+            created_at=_instant(raw.get("created_at")),
+            tags=list(dict.fromkeys(tags_of.get(ref, []))),
+            photos=photos,
+            documents=sorted(documents_of.get(ref, []), key=lambda item: item.created_at),
+            maintenance=sorted(maintenance_of.get(ref, []), key=lambda item: item.on or date.min),
+        )
+        if entities[ref].price is not None and entities[ref].price >= PRICE_LIMIT:
+            entities[ref].price = None
+
+    ordered, orphans, cyclic = _parents_first(entities)
+
+    duplicates = _duplicate_asset_ids(ordered)
+    for name, count in sorted(used_custom_types.items()):
+        warnings.append(
+            Notice(
+                "custom_type",
+                f"Homebox type “{name}” is not carried over: its things are imported "
+                "as plain things",
+                count,
+            )
+        )
+    for condition, warning in (
+        (
+            unknown_types,
+            Notice("unknown_type", "Things of an unknown Homebox type become items", unknown_types),
+        ),
+        (
+            missing_asset_ids,
+            Notice(
+                "asset_id_missing",
+                "Things without an asset id in Homebox get the next free number",
+                missing_asset_ids,
+            ),
+        ),
+        (
+            duplicates,
+            Notice(
+                "asset_id_duplicate",
+                "Asset ids used twice in the export: the later things get new numbers",
+                duplicates,
+            ),
+        ),
+        (
+            location_overrides,
+            Notice(
+                "location_override",
+                "Things with their own location inside another item: kept inside that item",
+                location_overrides,
+            ),
+        ),
+        (
+            orphans,
+            Notice(
+                "parent_missing",
+                "Things whose parent is not in the export: imported at the top level",
+                orphans,
+            ),
+        ),
+        (
+            cyclic,
+            Notice(
+                "parent_cycle",
+                "Things whose parents form a loop: imported at the top level",
+                cyclic,
+            ),
+        ),
+        (
+            len(odd_quantities),
+            Notice(
+                "quantity_rounded",
+                "Quantities that are not a whole number of at least 1 were rounded",
+                len(odd_quantities),
+            ),
+        ),
+        (
+            len(cut),
+            Notice("text_shortened", "Texts longer than 200 characters were shortened", len(cut)),
+        ),
+        (
+            missing_files,
+            Notice(
+                "attachment_missing",
+                "Attachments listed in the export but missing from the ZIP: skipped",
+                missing_files,
+            ),
+        ),
+        (
+            archive.ignored_entries,
+            Notice(
+                "entry_ignored",
+                "Files in the ZIP outside the export's layout: ignored",
+                archive.ignored_entries,
+            ),
+        ),
+    ):
+        if condition:
+            warnings.append(warning)
+    for name, label in (
+        ("entity_templates.json", "templates"),
+        ("notifiers.json", "notifiers"),
+    ):
+        count = len(_rows(archive.read_json(name)))
+        if count:
+            warnings.append(Notice(f"{label}_ignored", f"Homebox {label} are not imported", count))
+
+    exported_at = manifest.get("exportedAt")
+    return HomeboxExport(
+        entities=ordered,
+        warnings=warnings,
+        exported_at=exported_at if isinstance(exported_at, str) else None,
+        skipped_thumbnails=skipped_thumbnails,
+        custom_fields=custom_fields,
+    )
+
+
+def _parents_first(entities: dict[str, Entity]) -> tuple[list[Entity], int, int]:
+    """Entities with every parent before its children; one whose parent is
+    missing, or whose parents loop, goes to the top level."""
+
+    children: dict[str | None, list[Entity]] = defaultdict(list)
+    orphans = 0
+    for entity in entities.values():
+        if entity.parent_ref is not None and entity.parent_ref not in entities:
+            entity.parent_ref = None
+            orphans += 1
+        children[entity.parent_ref].append(entity)
+    ordered: list[Entity] = []
+    seen: set[str] = set()
+
+    def walk(roots: list[Entity]) -> None:
+        stack = list(reversed(roots))
+        while stack:
+            entity = stack.pop()
+            if entity.ref in seen:
+                continue
+            seen.add(entity.ref)
+            ordered.append(entity)
+            stack.extend(reversed(children.get(entity.ref, [])))
+
+    walk(children.get(None, []))
+    cyclic = 0
+    for entity in entities.values():
+        if entity.ref not in seen:
+            # Only a loop of parents is never reached from the top level.
+            entity.parent_ref = None
+            cyclic += 1
+            walk([entity])
+    return ordered, orphans, cyclic
+
+
+def _duplicate_asset_ids(entities: list[Entity]) -> int:
+    seen: set[int] = set()
+    duplicates = 0
+    for entity in entities:
+        if entity.asset_id is None:
+            continue
+        if entity.asset_id in seen:
+            entity.asset_id = None
+            duplicates += 1
+        else:
+            seen.add(entity.asset_id)
+    return duplicates
+
+
+def open_export(path: Path, limits: ImportLimits) -> tuple[HomeboxArchive, HomeboxExport]:
+    archive = HomeboxArchive(path, limits)
+    try:
+        return archive, read_export(archive)
+    except BaseException:
+        archive.close()
+        raise

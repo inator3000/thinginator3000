@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import config
 from app.ports.files import FileLimits
+from app.ports.imports import ImportLimits
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import ApiToken, BrowserSession, User, Workspace, WorkspaceMembership
 from db.session import get_session
@@ -54,6 +55,17 @@ get_thing_context = make_workspace_operation_dependency(
 )
 
 
+# Imports write a whole inventory into the workspace: its owners only, for
+# reading the imports as well (a preview shows what the archive holds).
+get_import_context = make_workspace_operation_dependency(
+    get_current_workspace,
+    get_db,
+    read_methods=(),
+    write_roles={"owner"},
+    close_authorization_transaction=False,
+)
+
+
 def mutation_uow_factory(db: AsyncSession) -> UnitOfWorkFactory:
     """Compose the request session with the shared SQLAlchemy UoW adapter."""
 
@@ -68,4 +80,15 @@ def get_file_limits() -> FileLimits:
         max_bytes=config.THING_FILE_MAX_BYTES,
         photos_max=config.THING_PHOTOS_MAX,
         documents_max=config.THING_DOCUMENTS_MAX,
+    )
+
+
+@lru_cache(maxsize=1)
+def get_import_limits() -> ImportLimits:
+    """The deployment's import limits, read once (a dependency tests may override)."""
+
+    return ImportLimits(
+        max_bytes=config.THING_IMPORT_MAX_BYTES,
+        max_entries=config.THING_IMPORT_MAX_ENTRIES,
+        max_uncompressed_bytes=config.THING_IMPORT_MAX_UNCOMPRESSED_BYTES,
     )

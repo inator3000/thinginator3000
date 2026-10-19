@@ -34,3 +34,13 @@ THING_FILES_DIR = os.getenv("THING_FILES_DIR", "/app/thing-files")
 THING_FILE_MAX_BYTES = int(os.getenv("THING_FILE_MAX_BYTES", str(25 * MiB)))
 THING_PHOTOS_MAX = int(os.getenv("THING_PHOTOS_MAX", "20"))
 THING_DOCUMENTS_MAX = int(os.getenv("THING_DOCUMENTS_MAX", "50"))
+
+# Imports (Homebox's collection export ZIP). The upload is streamed to disk
+# below the file store, so it shares the store's free-space reserve; the
+# archive's own limits keep a hostile ZIP from expanding without bound.
+GiB = 1024 * MiB
+THING_IMPORT_MAX_BYTES = int(os.getenv("THING_IMPORT_MAX_BYTES", str(GiB)))
+THING_IMPORT_MAX_ENTRIES = int(os.getenv("THING_IMPORT_MAX_ENTRIES", "20000"))
+THING_IMPORT_MAX_UNCOMPRESSED_BYTES = int(
+    os.getenv("THING_IMPORT_MAX_UNCOMPRESSED_BYTES", str(4 * GiB))
+)
