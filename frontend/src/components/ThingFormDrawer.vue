@@ -9,6 +9,7 @@ import {
   InlineNotice,
   ModalFooter,
   ResponsiveDrawer,
+  SectionHeader,
   SegmentedPicker,
   SoftButton,
   ToggleField,
@@ -133,8 +134,8 @@ const form = useTemplateRef<HTMLFormElement>('form')
 const flashing = ref<string | null>(null)
 let flashTimer: ReturnType<typeof setTimeout> | undefined
 
-// Brings the asked-for field into view and focuses it, its section lit for a
-// moment. Runs once the form is in and again when the drawer has slid in,
+// Brings the asked-for field's section into view, heading first, and focuses
+// the field, the section lit for a moment. Runs once the form is in and again when the drawer has slid in,
 // after the kit's own first-control focus.
 function focusField() {
   const target = props.focus
@@ -144,9 +145,11 @@ function focusField() {
   field
     .querySelector<HTMLElement>('.n-input[tabindex="0"], input, textarea')
     ?.focus({ preventScroll: true })
-  field.scrollIntoView({ block: 'center' })
+  const area = field.closest<HTMLElement>('[data-section]')
+  ;(area ?? field).scrollIntoView({ block: 'start' })
+  field.scrollIntoView({ block: 'nearest' })
   if (flashing.value === null) {
-    flashing.value = field.closest<HTMLElement>('[data-section]')?.dataset.section ?? null
+    flashing.value = area?.dataset.section ?? null
     clearTimeout(flashTimer)
     flashTimer = setTimeout(() => (flashing.value = null), 1600)
   }
@@ -183,11 +186,11 @@ watch(form, (element) => {
   if (element && show.value) setTimeout(focusField, 0)
 })
 
-// A section a pencil can open the form at, lit while it is the one asked for.
-function section(name: string, layout = 't-form__grid') {
+// A titled section a pencil can open the form at, lit while it is the one asked for.
+function section(name: string) {
   return {
     'data-section': name,
-    class: [layout, 't-form__section', { 't-form__section--lit': flashing.value === name }],
+    class: ['t-form__section', { 't-form__section--lit': flashing.value === name }],
   }
 }
 
@@ -248,133 +251,147 @@ async function save() {
       @pointermove="onPointerMove"
       @submit.prevent="save"
     >
-      <FormStack>
-        <div class="t-form__name">
-          <FormField label="Name" :error="errors.name" surface>
-            <n-input
-              v-model:value="draft.name"
-              placeholder="Sony A7 III, Garage, Box of cables…"
-              maxlength="200"
-              :status="errors.name ? 'error' : undefined"
+      <FormStack :gap="28">
+        <FormStack>
+          <div class="t-form__name">
+            <FormField label="Name" :error="errors.name" surface>
+              <n-input
+                v-model:value="draft.name"
+                placeholder="Sony A7 III, Garage, Box of cables…"
+                maxlength="200"
+                :status="errors.name ? 'error' : undefined"
+              />
+            </FormField>
+            <FormField label="Asset ID" optional :error="errors.asset" surface>
+              <n-input
+                v-model:value="draft.asset"
+                class="t-form__asset"
+                :placeholder="editing ? 'None' : nextAsset || 'Next free'"
+                inputmode="numeric"
+                maxlength="12"
+                :status="errors.asset ? 'error' : undefined"
+              />
+            </FormField>
+          </div>
+          <FormField v-if="!editing && !parent" label="Where it lives" optional surface>
+            <FormSelect
+              :value="parentId ?? ''"
+              :options="placeOptions"
+              filterable
+              aria-label="Where it lives"
+              @update:value="(value) => (parentId = value ? String(value) : null)"
             />
           </FormField>
-          <FormField label="Asset ID" optional :error="errors.asset" surface>
-            <n-input
-              v-model:value="draft.asset"
-              class="t-form__asset"
-              :placeholder="editing ? 'None' : nextAsset || 'Next free'"
-              inputmode="numeric"
-              maxlength="12"
-              :status="errors.asset ? 'error' : undefined"
-            />
-          </FormField>
-        </div>
-        <FormField v-if="!editing && !parent" label="Where it lives" optional surface>
-          <FormSelect
-            :value="parentId ?? ''"
-            :options="placeOptions"
-            filterable
-            aria-label="Where it lives"
-            @update:value="(value) => (parentId = value ? String(value) : null)"
-          />
-        </FormField>
-        <FormField
-          label="Classes"
-          optional
-          hint="Templates: a Server gets CPU, RAM and PSU slots"
-          surface
-        >
-          <n-select
-            v-model:value="classIds"
-            multiple
-            filterable
-            :options="classOptions"
-            placeholder="Server, Phone, Display…"
-          />
-        </FormField>
-        <InlineNotice v-if="removedClasses.length" tone="warning">
-          Removing {{ removedClasses.map((item) => item.name).join(', ') }} drops
-          {{ removedClasses.length === 1 ? 'its' : 'their' }}
-          values; things in
-          {{ removedClasses.length === 1 ? 'its' : 'their' }}
-          slots stay inside.
-        </InlineNotice>
-        <div v-if="classFields.length" class="t-form__grid">
           <FormField
-            v-for="field in classFields"
-            :key="field.id"
-            :label="field.unit ? `${field.name} (${field.unit})` : field.name"
-            :optional="!field.required"
-            :hint="classIds.length > 1 ? field.className : ''"
+            label="Classes"
+            optional
+            hint="Templates: a Server gets CPU, RAM and PSU slots"
             surface
           >
-            <n-input
-              v-model:value="fieldValues[field.id]"
-              :inputmode="field.type === 'number' ? 'decimal' : 'text'"
-              :placeholder="field.type === 'number' ? '0' : ''"
-              maxlength="2000"
+            <n-select
+              v-model:value="classIds"
+              multiple
+              filterable
+              :options="classOptions"
+              placeholder="Server, Phone, Display…"
             />
           </FormField>
-        </div>
-        <FormField label="Status" group>
-          <SegmentedPicker v-model="draft.status" :options="statusOptions" aria-label="Status" />
-        </FormField>
-        <ToggleField
-          v-model="draft.is_place"
-          label="It is a place"
-          description="A room, shelf or box: it shows under Places."
-        />
+          <InlineNotice v-if="removedClasses.length" tone="warning">
+            Removing {{ removedClasses.map((item) => item.name).join(', ') }} drops
+            {{ removedClasses.length === 1 ? 'its' : 'their' }}
+            values; things in
+            {{ removedClasses.length === 1 ? 'its' : 'their' }}
+            slots stay inside.
+          </InlineNotice>
+          <div v-if="classFields.length" class="t-form__grid">
+            <FormField
+              v-for="field in classFields"
+              :key="field.id"
+              :label="field.unit ? `${field.name} (${field.unit})` : field.name"
+              :optional="!field.required"
+              :hint="classIds.length > 1 ? field.className : ''"
+              surface
+            >
+              <n-input
+                v-model:value="fieldValues[field.id]"
+                :inputmode="field.type === 'number' ? 'decimal' : 'text'"
+                :placeholder="field.type === 'number' ? '0' : ''"
+                maxlength="2000"
+              />
+            </FormField>
+          </div>
+          <FormField label="Status" group>
+            <SegmentedPicker v-model="draft.status" :options="statusOptions" aria-label="Status" />
+          </FormField>
+          <ToggleField
+            v-model="draft.is_place"
+            label="It is a place"
+            description="A room, shelf or box: it shows under Places."
+          />
+        </FormStack>
 
-        <div v-bind="section('details')">
-          <FormField label="Manufacturer" optional surface data-focus="manufacturer">
-            <n-input v-model:value="draft.manufacturer" maxlength="200" placeholder="Sony" />
-          </FormField>
-          <FormField label="Model" optional surface data-focus="model">
-            <n-input v-model:value="draft.model" maxlength="200" placeholder="ILCE-7M3" />
-          </FormField>
-          <FormField label="Serial number" optional surface data-focus="serial_number">
-            <n-input v-model:value="draft.serial_number" maxlength="200" placeholder="S/N" />
-          </FormField>
-          <FormField label="Quantity" :error="errors.quantity" surface data-focus="quantity">
-            <n-input-number v-model:value="draft.quantity" :min="1" :precision="0" placeholder="" />
-          </FormField>
-        </div>
+        <FormStack as="section" :gap="12" v-bind="section('details')">
+          <SectionHeader title="Details" size="sm" />
+          <div class="t-form__grid">
+            <FormField label="Manufacturer" optional surface data-focus="manufacturer">
+              <n-input v-model:value="draft.manufacturer" maxlength="200" placeholder="Sony" />
+            </FormField>
+            <FormField label="Model" optional surface data-focus="model">
+              <n-input v-model:value="draft.model" maxlength="200" placeholder="ILCE-7M3" />
+            </FormField>
+            <FormField label="Serial number" optional surface data-focus="serial_number">
+              <n-input v-model:value="draft.serial_number" maxlength="200" placeholder="S/N" />
+            </FormField>
+            <FormField label="Quantity" :error="errors.quantity" surface data-focus="quantity">
+              <n-input-number
+                v-model:value="draft.quantity"
+                :min="1"
+                :precision="0"
+                placeholder=""
+              />
+            </FormField>
+          </div>
+        </FormStack>
 
-        <div v-bind="section('purchase')">
-          <FormField label="Bought on" optional surface data-focus="purchased_at">
-            <n-date-picker
-              v-model:formatted-value="draft.purchased_at"
-              type="date"
-              value-format="yyyy-MM-dd"
-              clearable
-              placeholder="Pick a date"
-            />
-          </FormField>
-          <FormField label="Shop" optional surface>
-            <n-input
-              v-model:value="draft.vendor"
-              maxlength="200"
-              placeholder="Where you bought it"
-            />
-          </FormField>
-          <FormField label="Price" optional :error="errors.price" surface>
-            <n-input v-model:value="draft.price" inputmode="decimal" placeholder="0.00" />
-          </FormField>
-          <FormField label="Currency" :error="errors.currency" surface>
-            <n-input v-model:value="draft.currency" maxlength="3" placeholder="EUR" />
-          </FormField>
-          <FormField label="Warranty until" optional surface>
-            <n-date-picker
-              v-model:formatted-value="draft.warranty_until"
-              type="date"
-              value-format="yyyy-MM-dd"
-              clearable
-              placeholder="Pick a date"
-            />
-          </FormField>
-        </div>
+        <FormStack as="section" :gap="12" v-bind="section('purchase')">
+          <SectionHeader title="Purchase &amp; warranty" size="sm" />
+          <div class="t-form__grid">
+            <FormField label="Bought on" optional surface data-focus="purchased_at">
+              <n-date-picker
+                v-model:formatted-value="draft.purchased_at"
+                type="date"
+                value-format="yyyy-MM-dd"
+                clearable
+                placeholder="Pick a date"
+              />
+            </FormField>
+            <FormField label="Shop" optional surface>
+              <n-input
+                v-model:value="draft.vendor"
+                maxlength="200"
+                placeholder="Where you bought it"
+              />
+            </FormField>
+            <FormField label="Price" optional :error="errors.price" surface>
+              <n-input v-model:value="draft.price" inputmode="decimal" placeholder="0.00" />
+            </FormField>
+            <FormField label="Currency" :error="errors.currency" surface>
+              <n-input v-model:value="draft.currency" maxlength="3" placeholder="EUR" />
+            </FormField>
+            <FormField label="Warranty until" optional surface>
+              <n-date-picker
+                v-model:formatted-value="draft.warranty_until"
+                type="date"
+                value-format="yyyy-MM-dd"
+                clearable
+                placeholder="Pick a date"
+              />
+            </FormField>
+          </div>
+        </FormStack>
 
-        <div v-bind="section('notes', 't-form__stack')">
+        <FormStack as="section" :gap="12" v-bind="section('notes')">
+          <SectionHeader title="Notes &amp; tags" size="sm" />
           <FormField label="Notes" optional surface data-focus="notes">
             <n-input
               v-model:value="draft.notes"
@@ -393,7 +410,7 @@ async function save() {
               placeholder="Type a tag and press Enter"
             />
           </FormField>
-        </div>
+        </FormStack>
         <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
       </FormStack>
     </form>
@@ -422,10 +439,6 @@ async function save() {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
-.t-form__stack {
-  display: grid;
-  gap: var(--inator-form-stack-gap, 14px);
-}
 /* Until the pointer moves, a field under it keeps its resting border (an
    error or warning keeps its own). Temporary: ui-kit #109. */
 .t-form--resting
@@ -442,8 +455,10 @@ async function save() {
   ) {
   border: var(--n-border);
 }
-/* The section a card's pencil opened the form at, outlined for a moment. */
+/* The section a card's pencil opened the form at, outlined for a moment; it
+   scrolls in with room for the outline above its heading. */
 .t-form__section {
+  scroll-margin-top: 12px;
   border-radius: 12px;
   outline: 2px solid transparent;
   outline-offset: 6px;

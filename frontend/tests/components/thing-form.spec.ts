@@ -1,5 +1,6 @@
 // What the add form sends: the place switch and the classes the user picked,
-// with the values typed into the fields those classes bring.
+// with the values typed into the fields those classes bring; and how the form
+// groups its fields under the Thing page's card titles.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -188,5 +189,32 @@ describe('the edit form', () => {
     expect(api.removeClass).toHaveBeenCalledOnce()
     expect(api.applyClass).toHaveBeenCalledTimes(2)
     expect(wrapper?.emitted('saved')).toHaveLength(2)
+  })
+})
+
+describe('the form sections', () => {
+  /** Each field label under the heading above it, in the order they read. */
+  function sections(): Record<string, string[]> {
+    const groups: Record<string, string[]> = {}
+    let heading = ''
+    for (const node of document.body.querySelectorAll('form h2, form .inator-form-field__label')) {
+      if (node.tagName === 'H2') {
+        heading = node.textContent?.trim() ?? ''
+        continue
+      }
+      const label = node.firstChild?.textContent?.trim() ?? ''
+      groups[heading] = [...(groups[heading] ?? []), label]
+    }
+    return groups
+  }
+
+  it('reads like the Thing page cards: the identity fields first, untitled', async () => {
+    await openForm()
+    expect(sections()).toEqual({
+      '': ['Name', 'Asset ID', 'Where it lives', 'Classes', 'Status'],
+      Details: ['Manufacturer', 'Model', 'Serial number', 'Quantity'],
+      'Purchase & warranty': ['Bought on', 'Shop', 'Price', 'Currency', 'Warranty until'],
+      'Notes & tags': ['Notes', 'Tags'],
+    })
   })
 })
