@@ -103,9 +103,11 @@ const history = useCursorPager<ThingEvent>({
 watch(
   thingId,
   (id) => {
+    // The route reuses this page from one Thing to the next: drop the last
+    // Thing's children and history at once, not when the new pages arrive.
     for (const pager of [inside, history]) {
+      pager.clear()
       if (id) void pager.reset()
-      else pager.clear()
     }
   },
   { immediate: true },
@@ -154,7 +156,7 @@ const historyHint = computed(() => {
   return `${count} ${count === 1 ? 'event' : 'events'}`
 })
 const showInside = computed(
-  () => !!thing.value && (thing.value.is_place || children.value.length > 0),
+  () => !!thing.value && (thing.value.is_place || thing.value.children_count > 0),
 )
 
 const menu = computed(() => {
@@ -303,7 +305,7 @@ function afterDelete() {
                 >
               </template>
               <span class="t-line t-brand">Add inside</span>
-              <span v-if="!children.length" class="t-meta">
+              <span v-if="!children.length && !inside.loading.value" class="t-meta">
                 <span class="t-line">Nothing inside yet</span>
               </span>
             </InteractiveRow>

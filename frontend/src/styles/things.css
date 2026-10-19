@@ -166,7 +166,7 @@ button.t-spec {
   font-size: 12.5px;
   white-space: nowrap;
 }
-.inator-interactive-row__trailing {
+.t-trail {
   display: inline-flex;
   align-items: center;
   gap: 6px;
