@@ -59,6 +59,7 @@ const metaText = computed(() => {
           badgeText
         }}</span
       >
+      <span v-if="thing.asset_label" class="t-tile__asset">{{ thing.asset_label }}</span>
     </span>
     <span class="t-tile__body">
       <span class="t-tile__name">{{ thing.name }}</span>
@@ -126,6 +127,18 @@ const metaText = computed(() => {
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.t-tile__asset {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-surface-0) 72%, transparent);
+  color: var(--color-text-muted);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10.5px;
+  line-height: 1.4;
 }
 .t-tile__badge--wanted {
   background: rgba(245, 196, 81, 0.92);

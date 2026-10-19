@@ -25,6 +25,7 @@ import type {
   ThingEventPage,
   ThingInput,
   ThingListQuery,
+  NextAssetId,
   ThingPage,
   ThingPatch,
   User,
@@ -85,6 +86,10 @@ export const api = {
   listThings: (query: ThingListQuery, init: ApiRequestOptions = {}) =>
     request<ThingPage>('/things', { ...init, query }),
   getThing: (id: string, init: ApiRequestOptions = {}) => request<Thing>(`/things/${id}`, init),
+  thingByAsset: (asset: string, init: ApiRequestOptions = {}) =>
+    request<Thing>(`/things/by-asset/${encodeURIComponent(asset)}`, init),
+  nextAssetId: (init: ApiRequestOptions = {}) =>
+    request<NextAssetId>('/things/asset-ids/next', init),
   createThing: (data: ThingInput) => request<Thing>('/things', { method: 'POST', json: data }),
   updateThing: (id: string, data: ThingPatch) =>
     request<Thing>(`/things/${id}`, { method: 'PATCH', json: data }),

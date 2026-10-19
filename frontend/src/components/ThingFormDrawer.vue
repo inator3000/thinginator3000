@@ -50,6 +50,8 @@ const placeOptions = ref<{ label: string; value: string }[]>([])
 const classes = ref<ThingClass[]>([])
 const classIds = ref<string[]>([])
 const fieldValues = ref<Record<string, string>>({})
+// The label a new Thing gets when the field is left empty.
+const nextAsset = ref('')
 
 const editing = computed(() => !!props.thing)
 const title = computed(() =>
@@ -83,6 +85,14 @@ const statusOptions = (['owned', 'wanted', 'gone'] as ThingStatus[]).map((value)
   value,
   label: STATUS_LABELS[value],
 }))
+
+async function loadNextAsset() {
+  try {
+    nextAsset.value = (await api.nextAssetId()).asset_label ?? ''
+  } catch {
+    // Only the placeholder goes; the server still hands out the number.
+  }
+}
 
 async function loadChoices() {
   try {
@@ -124,7 +134,9 @@ watch(show, (open) => {
   parentId.value = props.thing ? props.thing.parent_id : (props.parent?.id ?? null)
   classIds.value = props.thing ? props.thing.classes.map((applied) => applied.id) : []
   fieldValues.value = {}
+  nextAsset.value = ''
   void loadChoices()
+  if (!props.thing) void loadNextAsset()
 })
 
 async function save() {
@@ -173,14 +185,32 @@ async function save() {
   <ResponsiveDrawer v-model="show" :title="title" :width="560" height-preset="viewport">
     <form class="t-form" @submit.prevent="save">
       <FormStack>
-        <FormField label="Name" :error="errors.name" surface>
-          <n-input
-            v-model:value="draft.name"
-            placeholder="Sony A7 III, Garage, Box of cables…"
-            maxlength="200"
-            :status="errors.name ? 'error' : undefined"
-          />
-        </FormField>
+        <div class="t-form__name">
+          <FormField label="Name" :error="errors.name" surface>
+            <n-input
+              v-model:value="draft.name"
+              placeholder="Sony A7 III, Garage, Box of cables…"
+              maxlength="200"
+              :status="errors.name ? 'error' : undefined"
+            />
+          </FormField>
+          <FormField
+            label="Asset ID"
+            optional
+            :error="errors.asset"
+            :hint="editing ? 'Empty: no label number' : 'Empty: the next free number'"
+            surface
+          >
+            <n-input
+              v-model:value="draft.asset"
+              class="t-form__asset"
+              :placeholder="editing ? '000-000' : nextAsset || '000-001'"
+              inputmode="numeric"
+              maxlength="12"
+              :status="errors.asset ? 'error' : undefined"
+            />
+          </FormField>
+        </div>
         <FormField v-if="!editing && !parent" label="Where it lives" optional surface>
           <FormSelect
             :value="parentId ?? ''"
@@ -312,6 +342,14 @@ async function save() {
 </template>
 
 <style scoped>
+.t-form__name {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 11rem;
+  gap: 12px;
+}
+.t-form__asset :deep(input) {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
 .t-form__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -322,6 +360,7 @@ async function save() {
   width: 100%;
 }
 @media (max-width: 480px) {
+  .t-form__name,
   .t-form__grid {
     grid-template-columns: minmax(0, 1fr);
   }

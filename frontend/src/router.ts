@@ -31,6 +31,12 @@ export const router = createRouter({
       meta: { title: 'Thing', requiresAuth: true },
     },
     {
+      // A printed label's link, as Homebox made them: /a/000-001.
+      path: '/a/:asset',
+      component: () => import('./views/things/AssetView.vue'),
+      meta: { title: 'Asset', requiresAuth: true },
+    },
+    {
       path: '/places',
       component: () => import('./views/places/PlacesView.vue'),
       meta: { title: 'Places', requiresAuth: true },

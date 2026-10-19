@@ -44,6 +44,7 @@ const api = vi.hoisted(() => ({
       },
     ],
   })),
+  nextAssetId: vi.fn(async () => ({ asset_id: 7, asset_label: '000-007' })),
   createThing: vi.fn(async (body: Record<string, unknown>) => ({ id: 't1', ...body })),
   updateThing: vi.fn(),
   removeClass: vi.fn(),

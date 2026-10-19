@@ -40,11 +40,14 @@ const metaText = computed(() => {
       />
     </template>
     <span class="t-line" :class="away ? 't-muted' : 't-strong'">{{ thing.name }}</span>
-    <span v-if="away || metaText || flag" class="t-meta">
+    <span v-if="away || metaText || flag || thing.asset_label" class="t-meta">
       <ToneChip v-if="away" :tone="thing.status === 'wanted' ? 'warning' : 'neutral'" compact>
         {{ STATUS_LABELS[thing.status].toLowerCase() }}
       </ToneChip>
       <ToneChip v-if="flag" tone="warning" compact>{{ flag }}</ToneChip>
+      <span v-if="thing.asset_label" class="t-mono t-dim t-row__asset">{{
+        thing.asset_label
+      }}</span>
       <span v-if="metaText" class="t-line">{{ metaText }}</span>
     </span>
     <template #trailing>

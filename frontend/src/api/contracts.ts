@@ -71,6 +71,7 @@ export type Tag = Component<'TagOut'>
 export type PlaceSummary = Component<'PlaceSummaryOut'>
 export type PlaceNode = Component<'PlaceNodeOut'>
 export type Dashboard = SuccessJson<'/api/dashboard', 'get'>
+export type NextAssetId = Component<'NextAssetIdOut'>
 export type ThingListQuery = NonNullable<Operation<'/api/things', 'get'>['parameters']['query']>
 
 export type ThingClass = Component<'ClassOut'>

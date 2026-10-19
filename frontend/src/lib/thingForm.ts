@@ -1,7 +1,10 @@
 import type { Thing, ThingInput, ThingPatch, ThingStatus } from '../api/contracts'
+import { assetLabel, parseAssetId } from './assetIds'
 
 export type ThingDraft = {
   name: string
+  /** The label's number as typed (`000-042`, `42`); empty on a new Thing = the next free one. */
+  asset: string
   is_place: boolean
   status: ThingStatus
   quantity: number
@@ -20,6 +23,7 @@ export type ThingDraft = {
 export function emptyDraft(overrides: Partial<ThingDraft> = {}): ThingDraft {
   return {
     name: '',
+    asset: '',
     is_place: false,
     status: 'owned',
     quantity: 1,
@@ -40,6 +44,7 @@ export function emptyDraft(overrides: Partial<ThingDraft> = {}): ThingDraft {
 export function draftFrom(thing: Thing): ThingDraft {
   return {
     name: thing.name,
+    asset: assetLabel(thing.asset_id),
     is_place: thing.is_place,
     status: thing.status,
     quantity: thing.quantity,
@@ -62,6 +67,8 @@ const PRICE = /^\d{1,12}([.,]\d{1,2})?$/
 export function draftErrors(draft: ThingDraft): Partial<Record<keyof ThingDraft, string>> {
   const errors: Partial<Record<keyof ThingDraft, string>> = {}
   if (!draft.name.trim()) errors.name = 'Give it a name'
+  if (draft.asset.trim() && parseAssetId(draft.asset) === null)
+    errors.asset = 'A number like 000-042'
   if (!Number.isInteger(draft.quantity) || draft.quantity < 1) errors.quantity = 'At least 1'
   const price = draft.price.trim()
   if (price && !PRICE.test(price)) errors.price = 'A price like 149.99'
@@ -76,6 +83,7 @@ function fields(draft: ThingDraft) {
   const price = draft.price.trim()
   return {
     name: draft.name.trim(),
+    asset_id: parseAssetId(draft.asset),
     is_place: draft.is_place,
     status: draft.status,
     quantity: draft.quantity,
@@ -93,7 +101,9 @@ function fields(draft: ThingDraft) {
 }
 
 export function createPayload(draft: ThingDraft, parentId: string | null): ThingInput {
-  return { ...fields(draft), parent_id: parentId }
+  const { asset_id, ...rest } = fields(draft)
+  // Left out, the server hands out the next free number.
+  return { ...rest, ...(asset_id === null ? {} : { asset_id }), parent_id: parentId }
 }
 
 function same(key: string, a: unknown, b: unknown): boolean {

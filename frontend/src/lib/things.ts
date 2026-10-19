@@ -1,5 +1,6 @@
 import { parseLocalDate } from '@inator/ui-kit'
 import type { ThingEvent, ThingRef, ThingStatus } from '../api/contracts'
+import { assetLabel } from './assetIds'
 
 const DAY_MS = 86_400_000
 
@@ -17,6 +18,7 @@ export const STATUS_TONES: Record<ThingStatus, 'success' | 'warning' | 'neutral'
 
 const FIELD_LABELS: Record<string, string> = {
   name: 'name',
+  asset_id: 'asset ID',
   notes: 'notes',
   tags: 'tags',
   is_place: 'place',
@@ -134,6 +136,7 @@ function value(field: string, raw: unknown): string {
   if (raw === null || raw === undefined || raw === '') return 'none'
   if (field === 'purchased_at' || field === 'warranty_until') return formatDate(String(raw))
   if (field === 'is_place') return raw ? 'yes' : 'no'
+  if (field === 'asset_id') return assetLabel(Number(raw))
   return String(raw)
 }
 
@@ -153,9 +156,10 @@ export function describeEvent(event: Pick<ThingEvent, 'event_type' | 'payload'>)
       const parent = payload.parent as Ref
       const slot = payload.slot as Ref
       const where = parent ? `in ${parent.name}` : ''
+      const asset = typeof payload.asset_id === 'number' ? assetLabel(payload.asset_id) : ''
       return {
         kind: 'created',
-        title: 'Added',
+        title: asset ? `Added as ${asset}` : 'Added',
         meta: slot ? `${where} · into ${slot.name}` : where,
       }
     }
