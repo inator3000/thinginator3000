@@ -4,6 +4,7 @@ import { NIcon } from 'naive-ui'
 import {
   AddOutline,
   CreateOutline,
+  ExtensionPuzzleOutline,
   FlagOutline,
   SwapHorizontalOutline,
   TrashOutline,
@@ -21,6 +22,7 @@ const icons: Record<EventKind, Component> = {
   moved: SwapHorizontalOutline,
   status: FlagOutline,
   removed: TrashOutline,
+  slot: ExtensionPuzzleOutline,
 }
 </script>
 
@@ -99,6 +101,10 @@ const icons: Record<EventKind, Component> = {
 .t-timeline__item--status .t-timeline__dot {
   border-color: rgba(245, 196, 81, 0.35);
   color: var(--thing-wanted);
+}
+.t-timeline__item--slot .t-timeline__dot {
+  border-color: rgba(255, 122, 26, 0.4);
+  color: var(--color-brand);
 }
 .t-timeline__item--removed .t-timeline__dot {
   border-color: rgba(255, 122, 26, 0.4);

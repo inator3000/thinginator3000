@@ -19,8 +19,10 @@ import {
   InlineNotice,
   InteractiveRow,
   LoadingState,
+  ModalFooter,
   PageCard,
   PageShell,
+  ResponsiveDrawer,
   SectionHeader,
   SoftButton,
   ToneChip,
@@ -30,9 +32,22 @@ import {
 } from '@inator/ui-kit'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
-import type { Thing, ThingEvent, ThingStatus, ThingSummary } from '../../api/contracts'
+import type {
+  AppliedClass,
+  SlotState,
+  Thing,
+  ThingEvent,
+  ThingField,
+  ThingStatus,
+  ThingSummary,
+} from '../../api/contracts'
+import AddClassDrawer from '../../components/AddClassDrawer.vue'
+import ClassBlock from '../../components/ClassBlock.vue'
+import ClassValuesDrawer from '../../components/ClassValuesDrawer.vue'
 import DeleteThingDrawer from '../../components/DeleteThingDrawer.vue'
+import FillSlotDrawer from '../../components/FillSlotDrawer.vue'
 import MoveDrawer from '../../components/MoveDrawer.vue'
+import SlotLimitsDrawer from '../../components/SlotLimitsDrawer.vue'
 import ThingAvatar from '../../components/ThingAvatar.vue'
 import ThingFormDrawer from '../../components/ThingFormDrawer.vue'
 import ThingRow from '../../components/ThingRow.vue'
@@ -65,7 +80,20 @@ const editing = ref(false)
 const moving = ref(false)
 const deleting = ref(false)
 const addingInside = ref(false)
+const addingClass = ref(false)
 const statusError = ref('')
+// The class block a drawer works on.
+const fillField = ref<(ThingField & { slot: SlotState }) | null>(null)
+const fillClass = ref('')
+const filling = ref(false)
+const valuesBlock = ref<AppliedClass | null>(null)
+const editingValues = ref(false)
+const limitsBlock = ref<AppliedClass | null>(null)
+const editingLimits = ref(false)
+const removingBlock = ref<AppliedClass | null>(null)
+const removingClass = ref(false)
+const removeBusy = ref(false)
+const removeError = ref('')
 
 const loader = useScopedLoader({
   scope: () => thingId.value || null,
@@ -87,8 +115,9 @@ const loader = useScopedLoader({
 
 const inside = useCursorPager<ThingSummary>({
   fetchPage: (cursor, { signal }) =>
+    // Things in a slot show in their class's block; "Inside" is the rest.
     api.listThings(
-      { parent_id: thingId.value, limit: 50, cursor: cursor ?? undefined },
+      { parent_id: thingId.value, slotted: false, limit: 50, cursor: cursor ?? undefined },
       { signal },
     ),
   errorMessage: (error) => requestFailureMessage(error, 'What is inside could not be loaded'),
@@ -143,21 +172,39 @@ const hasPurchase = computed(() => {
   return !!t && !!(t.purchased_at || t.price || t.vendor || t.warranty_until)
 })
 const warranty = computed(() => warrantyState(thing.value?.warranty_until))
+const slottedCount = computed(() =>
+  (thing.value?.applied_classes ?? [])
+    .flatMap((block) => block.fields)
+    .reduce((sum, field) => sum + (field.slot?.count ?? 0), 0),
+)
+const looseCount = computed(() => (thing.value?.children_count ?? 0) - slottedCount.value)
 const insideHint = computed(() => {
   const t = thing.value
-  if (!t || !t.children_count) return ''
-  return t.descendants_count > t.children_count
-    ? `${t.children_count} · ${t.descendants_count} in all`
-    : String(t.children_count)
+  if (!t || !looseCount.value) return ''
+  // With slots, "in all" would count the parts too.
+  return t.descendants_count > looseCount.value && !slottedCount.value
+    ? `${looseCount.value} · ${t.descendants_count} in all`
+    : String(looseCount.value)
+})
+const removeText = computed(() => {
+  const block = removingBlock.value
+  if (!block) return ''
+  const values = block.fields.filter((field) => field.value !== null).length
+  const inSlots = block.fields.reduce((sum, field) => sum + (field.slot?.count ?? 0), 0)
+  const parts = []
+  if (values) parts.push(`its ${values} ${values === 1 ? 'value goes' : 'values go'}`)
+  if (inSlots)
+    parts.push(
+      `${inSlots} ${inSlots === 1 ? 'thing leaves' : 'things leave'} its slots and ${inSlots === 1 ? 'stays' : 'stay'} inside`,
+    )
+  return parts.length ? `${parts.join('; ')}.` : 'Nothing is recorded in it yet.'
 })
 const historyHint = computed(() => {
   if (history.hasMore.value) return ''
   const count = history.items.value.length
   return `${count} ${count === 1 ? 'event' : 'events'}`
 })
-const showInside = computed(
-  () => !!thing.value && (thing.value.is_place || thing.value.children_count > 0),
-)
+const showInside = computed(() => !!thing.value && (thing.value.is_place || looseCount.value > 0))
 
 const menu = computed(() => {
   const t = thing.value
@@ -172,6 +219,7 @@ const menu = computed(() => {
     { key: 'edit', label: 'Edit' },
     { key: 'move', label: 'Move to…' },
     { key: 'inside', label: 'Add inside' },
+    { key: 'class', label: 'Add class…' },
     ...status,
     { key: 'delete', label: 'Delete…' },
   ]
@@ -193,8 +241,52 @@ function onMenu(key: string | number) {
   if (action === 'edit') editing.value = true
   else if (action === 'move') moving.value = true
   else if (action === 'inside') addingInside.value = true
+  else if (action === 'class') addingClass.value = true
   else if (action === 'delete') deleting.value = true
   else if (action.startsWith('status:')) void setStatus(action.slice(7) as ThingStatus)
+}
+
+function openFill(block: AppliedClass, field: ThingField & { slot: SlotState }) {
+  fillField.value = field
+  fillClass.value = block.name
+  filling.value = true
+}
+
+function openValues(block: AppliedClass) {
+  valuesBlock.value = block
+  editingValues.value = true
+}
+
+function openLimits(block: AppliedClass) {
+  limitsBlock.value = block
+  editingLimits.value = true
+}
+
+function openRemove(block: AppliedClass) {
+  removingBlock.value = block
+  removeError.value = ''
+  removingClass.value = true
+}
+
+function applied(next: Thing) {
+  thing.value = next
+  void history.reset()
+}
+
+async function removeClass() {
+  if (!thing.value || !removingBlock.value) return
+  removeBusy.value = true
+  removeError.value = ''
+  try {
+    thing.value = await api.removeClass(thing.value.id, removingBlock.value.id)
+    removingClass.value = false
+    void inside.reset()
+    void history.reset()
+  } catch (error) {
+    removeError.value = requestFailureMessage(error, 'The class could not be removed')
+  } finally {
+    removeBusy.value = false
+  }
 }
 
 function afterDelete() {
@@ -242,6 +334,9 @@ function afterDelete() {
                 STATUS_LABELS[thing.status]
               }}</ToneChip>
               <ToneChip v-if="thing.is_place" tone="brand" compact>Place</ToneChip>
+              <ToneChip v-for="cls in thing.classes" :key="cls.id" tone="brand" compact>{{
+                cls.name
+              }}</ToneChip>
             </div>
             <div v-if="thingSubtitle(thing)" class="t-head__sub t-muted">{{
               thingSubtitle(thing)
@@ -255,12 +350,22 @@ function afterDelete() {
       </header>
 
       <InlineNotice v-if="statusError" tone="error">{{ statusError }}</InlineNotice>
+      <InlineNotice v-if="thing.missing_required.length" tone="warning" class="t-attention">
+        {{ thing.missing_required.length }}
+        required
+        {{ thing.missing_required.length === 1 ? 'part' : 'parts' }}
+        missing —
+        {{ thing.missing_required.join(', ') }}.
+      </InlineNotice>
 
       <div class="t-cols">
         <div class="t-stack">
           <PageCard>
             <SectionHeader title="Details" size="sm">
               <template #actions>
+                <SoftButton size="tiny" variant="quiet" @click="addingClass = true"
+                  >+ Class</SoftButton
+                >
                 <SoftButton size="tiny" variant="quiet" @click="editing = true">Edit</SoftButton>
               </template>
             </SectionHeader>
@@ -281,6 +386,28 @@ function afterDelete() {
               </button>
             </div>
           </PageCard>
+
+          <div v-if="thing.applied_classes.length" class="t-parts">
+            <SectionHeader
+              title="Parts & slots"
+              :hint="slottedCount ? `${slottedCount} installed` : ''"
+              size="sm"
+            >
+              <template v-if="slottedCount" #actions>
+                <ViewToggle v-model="view" />
+              </template>
+            </SectionHeader>
+            <ClassBlock
+              v-for="block in thing.applied_classes"
+              :key="block.id"
+              :block="block"
+              :view="view"
+              @fill="(field) => openFill(block, field)"
+              @values="openValues(block)"
+              @limits="openLimits(block)"
+              @remove="openRemove(block)"
+            />
+          </div>
 
           <PageCard v-if="showInside" flush>
             <SectionHeader title="Inside" :hint="insideHint" :flush="false" size="sm">
@@ -356,6 +483,18 @@ function afterDelete() {
               </li>
             </ol>
             <p v-if="!thing.path.length" class="t-empty t-where__loose">Not inside anything yet.</p>
+            <p v-if="thing.slot" class="t-where__slot">
+              <span class="t-muted">Fills</span>
+              <strong>{{ thing.slot.field_name }}</strong>
+              <span class="t-muted">of its {{ thing.slot.class_name }}</span>
+              <ToneChip
+                v-if="thing.slot.off_class && thing.slot.accepts_class"
+                tone="warning"
+                compact
+              >
+                not a {{ thing.slot.accepts_class.name }}
+              </ToneChip>
+            </p>
           </PageCard>
 
           <PageCard>
@@ -428,11 +567,66 @@ function afterDelete() {
       />
       <MoveDrawer v-model:show="moving" :thing="thing" @moved="refresh" />
       <DeleteThingDrawer v-model:show="deleting" :thing="thing" @deleted="afterDelete" />
+      <AddClassDrawer v-model:show="addingClass" :thing="thing" @applied="applied" />
+      <FillSlotDrawer
+        v-model:show="filling"
+        :thing="thing"
+        :field="fillField"
+        :class-name="fillClass"
+        @filled="refresh"
+      />
+      <ClassValuesDrawer
+        v-model:show="editingValues"
+        :thing="thing"
+        :block="valuesBlock"
+        @saved="applied"
+      />
+      <SlotLimitsDrawer
+        v-model:show="editingLimits"
+        :thing="thing"
+        :block="limitsBlock"
+        @saved="refresh"
+      />
+      <ResponsiveDrawer
+        v-model="removingClass"
+        :title="`Remove ${removingBlock?.name ?? 'class'} from ${thing.name}?`"
+        :width="460"
+      >
+        <p class="t-remove__text">{{ removeText }}</p>
+        <InlineNotice v-if="removeError" tone="error">{{ removeError }}</InlineNotice>
+        <template #footer>
+          <ModalFooter>
+            <SoftButton @click="removingClass = false">Cancel</SoftButton>
+            <SoftButton tone="danger" :loading="removeBusy" @click="removeClass">Remove</SoftButton>
+          </ModalFooter>
+        </template>
+      </ResponsiveDrawer>
     </template>
   </PageShell>
 </template>
 
 <style scoped>
+.t-attention {
+  margin-bottom: var(--inator-page-section-gap, 16px);
+}
+.t-parts {
+  display: grid;
+  gap: 10px;
+}
+.t-where__slot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 12px 0 0;
+  font-size: 13.5px;
+}
+.t-remove__text {
+  margin: 0 0 12px;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
 .t-inside__tiles {
   padding: 12px 16px 16px;
 }

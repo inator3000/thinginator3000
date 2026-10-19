@@ -72,3 +72,18 @@ export type PlaceSummary = Component<'PlaceSummaryOut'>
 export type PlaceNode = Component<'PlaceNodeOut'>
 export type Dashboard = SuccessJson<'/api/dashboard', 'get'>
 export type ThingListQuery = NonNullable<Operation<'/api/things', 'get'>['parameters']['query']>
+
+export type ThingClass = Component<'ClassOut'>
+export type ClassInput = JsonRequest<'/api/classes', 'post'>
+export type ClassFieldInput = Component<'ClassFieldIn'>
+export type FieldType = Component<'FieldType'>
+export type ClassDeleted = SuccessJson<'/api/classes/{class_id}', 'delete'>
+export type AppliedClass = Component<'AppliedClassOut'>
+export type ThingField = Component<'ThingFieldOut'>
+export type SlotState = Component<'SlotStateOut'>
+export type FieldValueInput = Component<'FieldValueIn'>
+export type SlotCandidates = SuccessJson<
+  '/api/things/{thing_id}/slots/{field_id}/candidates',
+  'get'
+>
+export type SlotCandidate = Component<'SlotCandidateOut'>

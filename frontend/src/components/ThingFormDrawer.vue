@@ -15,7 +15,7 @@ import {
 } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
-import type { Thing, ThingRef, ThingStatus } from '../api/contracts'
+import type { Thing, ThingClass, ThingRef, ThingStatus } from '../api/contracts'
 import { STATUS_LABELS } from '../lib/things'
 import {
   createPayload,
@@ -47,6 +47,9 @@ const failure = ref('')
 const touched = ref(false)
 const tagOptions = ref<{ label: string; value: string }[]>([])
 const placeOptions = ref<{ label: string; value: string }[]>([])
+const classes = ref<ThingClass[]>([])
+const classIds = ref<string[]>([])
+const fieldValues = ref<Record<string, string>>({})
 
 const editing = computed(() => !!props.thing)
 const title = computed(() =>
@@ -57,6 +60,25 @@ const title = computed(() =>
       : 'Add thing',
 )
 const errors = computed(() => (touched.value ? draftErrors(draft.value) : {}))
+const classOptions = computed(() =>
+  classes.value.map((cls) => ({ label: cls.name, value: cls.id })),
+)
+// A new Thing's classes show their text and number fields at once.
+const classFields = computed(() =>
+  editing.value
+    ? []
+    : classIds.value.flatMap((id) =>
+        (classes.value.find((cls) => cls.id === id)?.fields ?? [])
+          .filter((field) => field.type !== 'item')
+          .map((field) => ({ ...field, className: cls(id) })),
+      ),
+)
+const removedClasses = computed(() =>
+  (props.thing?.classes ?? []).filter((applied) => !classIds.value.includes(applied.id)),
+)
+function cls(id: string): string {
+  return classes.value.find((item) => item.id === id)?.name ?? ''
+}
 const statusOptions = (['owned', 'wanted', 'gone'] as ThingStatus[]).map((value) => ({
   value,
   label: STATUS_LABELS[value],
@@ -64,11 +86,13 @@ const statusOptions = (['owned', 'wanted', 'gone'] as ThingStatus[]).map((value)
 
 async function loadChoices() {
   try {
-    const [tags, tree] = await Promise.all([
+    const [tags, tree, classList] = await Promise.all([
       api.tags(),
       editing.value || props.parent ? null : api.placeTree(),
+      api.classes(),
     ])
     tagOptions.value = tags.map((tag) => ({ label: tag.name, value: tag.name }))
+    classes.value = classList.items
     if (tree) {
       const names = new Map(tree.items.map((node) => [node.id, node]))
       const label = (id: string) => {
@@ -98,6 +122,8 @@ watch(show, (open) => {
   touched.value = false
   draft.value = props.thing ? draftFrom(props.thing) : emptyDraft(props.initial)
   parentId.value = props.thing ? props.thing.parent_id : (props.parent?.id ?? null)
+  classIds.value = props.thing ? props.thing.classes.map((applied) => applied.id) : []
+  fieldValues.value = {}
   void loadChoices()
 })
 
@@ -107,9 +133,23 @@ async function save() {
   saving.value = true
   failure.value = ''
   try {
-    const saved = props.thing
-      ? await api.updateThing(props.thing.id, patchPayload(draft.value, props.thing))
-      : await api.createThing(createPayload(draft.value, parentId.value || null))
+    let saved: Thing
+    if (props.thing) {
+      saved = await api.updateThing(props.thing.id, patchPayload(draft.value, props.thing))
+      const before = new Set(props.thing.classes.map((applied) => applied.id))
+      for (const removed of removedClasses.value)
+        saved = await api.removeClass(saved.id, removed.id)
+      for (const id of classIds.value.filter((id) => !before.has(id)))
+        saved = await api.applyClass(saved.id, id)
+    } else {
+      saved = await api.createThing({
+        ...createPayload(draft.value, parentId.value || null),
+        class_ids: classIds.value,
+        field_values: classFields.value
+          .filter((field) => fieldValues.value[field.id]?.trim())
+          .map((field) => ({ field_id: field.id, value: fieldValues.value[field.id]!.trim() })),
+      })
+    }
     emit('saved', saved)
     show.value = false
   } catch (error) {
@@ -141,11 +181,49 @@ async function save() {
             @update:value="(value) => (parentId = value ? String(value) : null)"
           />
         </FormField>
+        <FormField
+          label="Classes"
+          optional
+          hint="Templates: a Server gets CPU, RAM and PSU slots"
+          surface
+        >
+          <n-select
+            v-model:value="classIds"
+            multiple
+            filterable
+            :options="classOptions"
+            placeholder="Server, Phone, Display…"
+          />
+        </FormField>
+        <InlineNotice v-if="removedClasses.length" tone="warning">
+          Removing {{ removedClasses.map((item) => item.name).join(', ') }} drops
+          {{ removedClasses.length === 1 ? 'its' : 'their' }}
+          values; things in
+          {{ removedClasses.length === 1 ? 'its' : 'their' }}
+          slots stay inside.
+        </InlineNotice>
+        <div v-if="classFields.length" class="t-form__grid">
+          <FormField
+            v-for="field in classFields"
+            :key="field.id"
+            :label="field.unit ? `${field.name} (${field.unit})` : field.name"
+            :optional="!field.required"
+            :hint="classIds.length > 1 ? field.className : ''"
+            surface
+          >
+            <n-input
+              v-model:value="fieldValues[field.id]"
+              :inputmode="field.type === 'number' ? 'decimal' : 'text'"
+              :placeholder="field.type === 'number' ? '0' : ''"
+              maxlength="2000"
+            />
+          </FormField>
+        </div>
         <FormField label="Status" group>
           <SegmentedPicker v-model="draft.status" :options="statusOptions" aria-label="Status" />
         </FormField>
         <ToggleField
-          v-model:value="draft.is_place"
+          v-model="draft.is_place"
           label="It is a place"
           description="A room, shelf or box: it shows under Places."
         />

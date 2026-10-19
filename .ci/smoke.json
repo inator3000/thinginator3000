@@ -27,7 +27,8 @@
     "/register",
     "/settings",
     "/things",
-    "/places"
+    "/places",
+    "/classes"
   ],
   "pwa": {
     "manifest_path": "/manifest.webmanifest",

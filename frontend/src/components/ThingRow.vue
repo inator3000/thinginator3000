@@ -14,8 +14,10 @@ const props = withDefaults(
     last?: boolean
     /** The second line: what it is, or where it lives. */
     meta?: 'sub' | 'path'
+    /** A warning chip on the second line ("not a Memory module"). */
+    flag?: string
   }>(),
-  { last: false, meta: 'sub' },
+  { last: false, meta: 'sub', flag: '' },
 )
 const router = useRouter()
 const away = computed(() => props.thing.status !== 'owned')
@@ -32,10 +34,11 @@ const metaText = computed(() => {
       <ThingAvatar :name="thing.name" :place="thing.is_place" :dim="away" class="t-row__thumb" />
     </template>
     <span class="t-line" :class="away ? 't-muted' : 't-strong'">{{ thing.name }}</span>
-    <span v-if="away || metaText" class="t-meta">
+    <span v-if="away || metaText || flag" class="t-meta">
       <ToneChip v-if="away" :tone="thing.status === 'wanted' ? 'warning' : 'neutral'" compact>
         {{ STATUS_LABELS[thing.status].toLowerCase() }}
       </ToneChip>
+      <ToneChip v-if="flag" tone="warning" compact>{{ flag }}</ToneChip>
       <span v-if="metaText" class="t-line">{{ metaText }}</span>
     </span>
     <template #trailing>

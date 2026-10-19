@@ -1,0 +1,101 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { NIcon } from 'naive-ui'
+import { AddOutline, ChevronForwardOutline } from '@vicons/ionicons5'
+import {
+  ActionButton,
+  EmptyState,
+  InlineNotice,
+  InteractiveRow,
+  LoadingState,
+  PageCard,
+  PageHeader,
+  PageShell,
+  ResponsivePageAction,
+} from '@inator/ui-kit'
+import { requestFailureMessage } from '@inator/ui-kit/api'
+import { api } from '../../api/client'
+import type { ThingClass } from '../../api/contracts'
+import ThingAvatar from '../../components/ThingAvatar.vue'
+import { classSummary } from '../../lib/classes'
+import '../../styles/things.css'
+
+const router = useRouter()
+const classes = ref<ThingClass[]>([])
+const loading = ref(true)
+const failure = ref('')
+
+async function load() {
+  loading.value = true
+  failure.value = ''
+  try {
+    classes.value = (await api.classes()).items
+  } catch (error) {
+    failure.value = requestFailureMessage(error, 'Classes could not be loaded')
+  } finally {
+    loading.value = false
+  }
+}
+
+function usedBy(cls: ThingClass) {
+  if (!cls.things_count) return 'unused'
+  return `${cls.things_count} ${cls.things_count === 1 ? 'thing' : 'things'}`
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <PageShell :padding-bottom="96">
+    <PageHeader
+      title="Classes"
+      :subtitle="
+        classes.length
+          ? `${classes.length} ${classes.length === 1 ? 'class' : 'classes'} · templates for things`
+          : ''
+      "
+    >
+      <template #actions>
+        <ResponsivePageAction label="New class" @click="router.push('/classes/new')">
+          <template #icon
+            ><n-icon><AddOutline /></n-icon></template
+          >
+        </ResponsivePageAction>
+      </template>
+    </PageHeader>
+
+    <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+    <LoadingState v-if="loading && !classes.length" label="Loading classes…" />
+    <PageCard v-else-if="!classes.length && !failure">
+      <EmptyState
+        title="No classes yet"
+        description="A class is a template: a Server has a CPU, RAM and a PSU, a Display a size. Give a thing a class and its fields and slots appear on its page."
+      >
+        <template #actions>
+          <ActionButton @click="router.push('/classes/new')">New class</ActionButton>
+        </template>
+      </EmptyState>
+    </PageCard>
+    <PageCard v-else flush>
+      <InteractiveRow
+        v-for="(cls, index) in classes"
+        :key="cls.id"
+        :last="index === classes.length - 1"
+        @activate="router.push(`/classes/${cls.id}`)"
+      >
+        <template #leading><ThingAvatar :name="cls.name" /></template>
+        <span class="t-line t-strong">{{ cls.name }}</span>
+        <span class="t-meta"><span class="t-line">{{ classSummary(cls) }}</span></span>
+        <template #trailing>
+          <span class="t-trail">
+            <span class="t-mono t-row__trailing" :class="cls.things_count ? 't-muted' : 't-dim'">{{
+              usedBy(cls)
+            }}</span>
+            <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
+          </span>
+        </template>
+      </InteractiveRow>
+    </PageCard>
+  </PageShell>
+</template>

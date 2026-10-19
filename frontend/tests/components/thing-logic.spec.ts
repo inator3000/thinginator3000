@@ -32,6 +32,11 @@ const monitor: Thing = {
   path: [],
   children_count: 0,
   descendants_count: 0,
+  slot_field_id: null,
+  classes: [],
+  missing_required: [],
+  applied_classes: [],
+  slot: null,
   created_at: '2026-02-03T10:00:00Z',
   updated_at: '2026-02-03T10:00:00Z',
 }

@@ -105,7 +105,7 @@ export function insideText(count: number): string {
   return count ? `${count} inside` : ''
 }
 
-export type EventKind = 'created' | 'edited' | 'moved' | 'status' | 'removed'
+export type EventKind = 'created' | 'edited' | 'moved' | 'status' | 'removed' | 'slot'
 
 export type EventView = { kind: EventKind; title: string; meta: string }
 
@@ -193,6 +193,81 @@ export function describeEvent(event: Pick<ThingEvent, 'event_type' | 'payload'>)
       }
     case 'deleted':
       return { kind: 'removed', title: 'Deleted', meta: childrenDecision(payload) }
+    case 'class_applied':
+      return { kind: 'edited', title: `Is now a ${name(payload.class as Ref, 'class')}`, meta: '' }
+    case 'class_removed': {
+      const dropped = Number(payload.dropped_values ?? 0)
+      const cleared = Number(payload.cleared_slots ?? 0)
+      const parts = [
+        payload.reason === 'class_deleted' ? 'the class was deleted' : '',
+        dropped ? `${dropped} ${dropped === 1 ? 'value' : 'values'} dropped` : '',
+        cleared ? `${cleared} out of its slots` : '',
+      ]
+      return {
+        kind: 'removed',
+        title: `No longer a ${name(payload.class as Ref, 'class')}`,
+        meta: parts.filter(Boolean).join(' · '),
+      }
+    }
+    case 'class_fields_removed': {
+      const dropped = (payload.dropped_values as string[] | undefined) ?? []
+      return {
+        kind: 'removed',
+        title: `${name(payload.class as Ref, 'Class')} fields removed`,
+        meta: dropped.length ? `dropped ${dropped.join(', ')}` : '',
+      }
+    }
+    case 'fields_changed': {
+      const changes =
+        (payload.changes as { field: string; from: string | null; to: string | null }[]) ?? []
+      const [only] = changes
+      if (changes.length === 1 && only) {
+        return {
+          kind: 'edited',
+          title: `Changed ${only.field}`,
+          meta: `${only.from ?? 'none'} → ${only.to ?? 'none'}`,
+        }
+      }
+      return {
+        kind: 'edited',
+        title: 'Changed fields',
+        meta: changes.map((change) => change.field).join(', '),
+      }
+    }
+    case 'slot_filled':
+      return {
+        kind: 'slot',
+        title: `Installed ${name(payload.child as Ref, 'a thing')}`,
+        meta: name(payload.field as Ref, ''),
+      }
+    case 'slot_cleared':
+      return {
+        kind: 'slot',
+        title: `Took out ${name(payload.child as Ref, 'a thing')}`,
+        meta: `from ${name(payload.field as Ref, 'a slot')}`,
+      }
+    case 'slot_changed': {
+      const to = payload.to as Ref
+      const from = payload.from as Ref
+      const why: Record<string, string> = {
+        class_removed: 'its class was removed',
+        field_removed: 'the slot was deleted',
+      }
+      return {
+        kind: 'slot',
+        title: to ? `Fills ${to.name}` : `Out of ${name(from, 'its slot')}`,
+        meta: why[String(payload.reason)] ?? (to && from ? `was ${from.name}` : ''),
+      }
+    }
+    case 'slots_overridden': {
+      const to = payload.to as { min: number; max: number | null } | null
+      const field = name(payload.field as Ref, 'slot')
+      return {
+        kind: 'edited',
+        title: to ? `Set ${field} slots for this thing` : `${field} slots back to the class`,
+        meta: to ? `${to.min} required · ${to.max === null ? 'no limit' : `max ${to.max}`}` : '',
+      }
+    }
     default:
       return { kind: 'edited', title: event.event_type, meta: '' }
   }

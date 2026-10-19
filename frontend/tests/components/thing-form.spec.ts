@@ -1,0 +1,126 @@
+// What the add form sends: the place switch and the classes the user picked,
+// with the values typed into the fields those classes bring.
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const api = vi.hoisted(() => ({
+  tags: vi.fn(async () => []),
+  placeTree: vi.fn(async () => ({ items: [] })),
+  classes: vi.fn(async () => ({
+    items: [
+      {
+        id: 'c-display',
+        name: 'Display',
+        description: null,
+        things_count: 0,
+        created_at: '2026-10-19T10:00:00Z',
+        updated_at: '2026-10-19T10:00:00Z',
+        fields: [
+          {
+            id: 'f-size',
+            name: 'Size',
+            type: 'number',
+            unit: '″',
+            required: true,
+            min: 0,
+            max: null,
+            accepts_class: null,
+            values_count: 0,
+            slotted_count: 0,
+          },
+          {
+            id: 'f-stand',
+            name: 'Stand',
+            type: 'item',
+            unit: null,
+            required: false,
+            min: 0,
+            max: 1,
+            accepts_class: null,
+            values_count: 0,
+            slotted_count: 0,
+          },
+        ],
+      },
+    ],
+  })),
+  createThing: vi.fn(async (body: Record<string, unknown>) => ({ id: 't1', ...body })),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import ThingFormDrawer from '../../src/components/ThingFormDrawer.vue'
+
+let wrapper: ReturnType<typeof mount> | undefined
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+  vi.clearAllMocks()
+})
+
+async function openForm() {
+  wrapper = mount(ThingFormDrawer, { props: { show: false }, attachTo: document.body })
+  await wrapper.setProps({ show: true })
+  await flushPromises()
+}
+
+async function type(input: HTMLInputElement | null | undefined, value: string) {
+  if (!input) throw new Error('no such input')
+  input.value = value
+  input.dispatchEvent(new Event('input'))
+  await flushPromises()
+}
+
+function inputNear(label: string): HTMLInputElement | null | undefined {
+  const field = [...document.body.querySelectorAll('.inator-form-field')].find((node) =>
+    node.textContent?.trim().startsWith(label),
+  )
+  return field?.querySelector('input')
+}
+
+async function save() {
+  const button = [...document.body.querySelectorAll('button')].find(
+    (node) => node.textContent?.trim() === 'Add thing',
+  )
+  button?.click()
+  await flushPromises()
+}
+
+describe('the add form', () => {
+  it('sends a place when the place switch is on', async () => {
+    await openForm()
+    await type(inputNear('Name'), 'Garage')
+    document.body.querySelector<HTMLElement>('[role="switch"]')?.click()
+    await flushPromises()
+    await save()
+    expect(api.createThing).toHaveBeenCalledOnce()
+    expect(api.createThing.mock.calls[0]?.[0]).toMatchObject({ name: 'Garage', is_place: true })
+  })
+
+  it('sends the chosen classes with the values of their fields', async () => {
+    await openForm()
+    await type(inputNear('Name'), 'LG 27GP850-B')
+    const form = wrapper?.findComponent(ThingFormDrawer)
+    // The class picker is naive's select: set its model as a pick would.
+    const select = form
+      ?.findAllComponents({ name: 'Select' })
+      .find((node) => String(node.props('placeholder') ?? '').startsWith('Server'))
+    select?.vm.$emit('update:value', ['c-display'])
+    await flushPromises()
+    // Only the value fields show: the Stand slot is filled from the Thing's page.
+    expect(document.body.textContent).toContain('Size (″)')
+    expect(document.body.textContent).not.toContain('Stand')
+    await type(inputNear('Size'), ' 27 ')
+    await save()
+    expect(api.createThing.mock.calls[0]?.[0]).toMatchObject({
+      name: 'LG 27GP850-B',
+      is_place: false,
+      class_ids: ['c-display'],
+      field_values: [{ field_id: 'f-size', value: '27' }],
+    })
+  })
+})

@@ -3,13 +3,18 @@ import type {
   ApiToken,
   AuthTokens,
   ChildrenPolicy,
+  ClassDeleted,
+  ClassInput,
   Dashboard,
   LoginInput,
   PlaceNode,
   PlaceSummary,
+  FieldValueInput,
   RegisterInput,
+  SlotCandidates,
   Tag,
   Thing,
+  ThingClass,
   ThingDeleted,
   ThingEventPage,
   ThingInput,
@@ -77,8 +82,11 @@ export const api = {
   createThing: (data: ThingInput) => request<Thing>('/things', { method: 'POST', json: data }),
   updateThing: (id: string, data: ThingPatch) =>
     request<Thing>(`/things/${id}`, { method: 'PATCH', json: data }),
-  moveThing: (id: string, parentId: string | null) =>
-    request<Thing>(`/things/${id}/move`, { method: 'POST', json: { parent_id: parentId } }),
+  moveThing: (id: string, parentId: string | null, slotFieldId: string | null = null) =>
+    request<Thing>(`/things/${id}/move`, {
+      method: 'POST',
+      json: { parent_id: parentId, slot_field_id: slotFieldId },
+    }),
   deleteThing: (id: string, children?: ChildrenPolicy) =>
     request<ThingDeleted>(`/things/${id}`, { method: 'DELETE', query: { children } }),
   thingEvents: (
@@ -91,4 +99,38 @@ export const api = {
   placeTree: (init: ApiRequestOptions = {}) =>
     request<{ items: PlaceNode[] }>('/places/tree', init),
   dashboard: (init: ApiRequestOptions = {}) => request<Dashboard>('/dashboard', init),
+  classes: (init: ApiRequestOptions = {}) => request<{ items: ThingClass[] }>('/classes', init),
+  getClass: (id: string, init: ApiRequestOptions = {}) =>
+    request<ThingClass>(`/classes/${id}`, init),
+  createClass: (data: ClassInput) =>
+    request<ThingClass>('/classes', { method: 'POST', json: data }),
+  updateClass: (id: string, data: ClassInput) =>
+    request<ThingClass>(`/classes/${id}`, { method: 'PUT', json: data }),
+  deleteClass: (id: string, detach = false) =>
+    request<ClassDeleted>(`/classes/${id}`, {
+      method: 'DELETE',
+      query: detach ? { detach: true } : undefined,
+    }),
+  applyClass: (thingId: string, classId: string) =>
+    request<Thing>(`/things/${thingId}/classes`, { method: 'POST', json: { class_id: classId } }),
+  removeClass: (thingId: string, classId: string) =>
+    request<Thing>(`/things/${thingId}/classes/${classId}`, { method: 'DELETE' }),
+  setFieldValues: (thingId: string, values: FieldValueInput[]) =>
+    request<Thing>(`/things/${thingId}/fields`, { method: 'PUT', json: { values } }),
+  setSlot: (thingId: string, slotFieldId: string | null) =>
+    request<Thing>(`/things/${thingId}/slot`, {
+      method: 'PUT',
+      json: { slot_field_id: slotFieldId },
+    }),
+  setSlotLimits: (thingId: string, fieldId: string, limits: { min: number; max: number | null }) =>
+    request<Thing>(`/things/${thingId}/slots/${fieldId}`, { method: 'PUT', json: limits }),
+  clearSlotLimits: (thingId: string, fieldId: string) =>
+    request<Thing>(`/things/${thingId}/slots/${fieldId}`, { method: 'DELETE' }),
+  slotCandidates: (
+    thingId: string,
+    fieldId: string,
+    query: { q?: string },
+    init: ApiRequestOptions = {},
+  ) =>
+    request<SlotCandidates>(`/things/${thingId}/slots/${fieldId}/candidates`, { ...init, query }),
 }

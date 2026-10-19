@@ -19,6 +19,7 @@ import {
   MetricGrid,
   PageCard,
   PageShell,
+  RankedBarRow,
   SearchInput,
   SectionHeader,
   SoftButton,
@@ -314,7 +315,33 @@ onMounted(load)
                 </template>
               </InteractiveRow>
               <p v-if="!board.needs_attention.length" class="t-empty t-dash__pad">
-                Every thing has its purchase date and price.
+                {{
+                  board.classes.length
+                    ? 'Every thing has what its classes require.'
+                    : 'Classes say what a thing needs (a Server needs a PSU).'
+                }}
+              </p>
+            </PageCard>
+
+            <PageCard>
+              <SectionHeader title="Classes" :hint="String(board.classes.length)" size="sm">
+                <template #actions>
+                  <SoftButton size="tiny" variant="quiet" @click="router.push('/classes')">{{
+                    board.classes.length ? 'All' : 'New class'
+                  }}</SoftButton>
+                </template>
+              </SectionHeader>
+              <div v-if="board.classes.length" class="t-dash__classes">
+                <RankedBarRow
+                  v-for="cls in board.classes.slice(0, 6)"
+                  :key="cls.id"
+                  :label="cls.name"
+                  :value="cls.things_count"
+                  :max="board.classes[0]?.things_count || 1"
+                />
+              </div>
+              <p v-else class="t-empty">
+                No classes yet: templates like Server or Phone give things fields and slots.
               </p>
             </PageCard>
           </div>
@@ -327,6 +354,10 @@ onMounted(load)
 </template>
 
 <style scoped>
+.t-dash__classes {
+  display: grid;
+  gap: 10px;
+}
 .t-capture {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
