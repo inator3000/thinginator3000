@@ -25,7 +25,7 @@ def upgrade() -> None:
     op.create_table(
         "tags",
         sa.Column("name", sa.String(length=64), nullable=False),
-        sa.Column("name_key", sa.String(length=64), nullable=False),
+        sa.Column("name_key", sa.String(length=192), nullable=False),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -83,7 +83,7 @@ def upgrade() -> None:
         "things",
         sa.Column("parent_id", sa.Uuid(), nullable=True),
         sa.Column("name", sa.String(length=200), nullable=False),
-        sa.Column("name_key", sa.String(length=200), nullable=False),
+        sa.Column("name_key", sa.String(length=600), nullable=False),
         sa.Column("notes", sa.Text(), nullable=True),
         sa.Column("is_place", sa.Boolean(), server_default=sa.text("false"), nullable=False),
         sa.Column("status", sa.String(length=16), server_default="owned", nullable=False),

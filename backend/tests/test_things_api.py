@@ -367,3 +367,19 @@ async def test_events_page_newest_first(api_database) -> None:
     assert [event["event_type"] for event in seen] == ["updated"] * 5 + ["created"]
     assert [event["payload"]["changes"]["quantity"]["to"] for event in seen[:5]] == [6, 5, 4, 3, 2]
     assert all(event["created_by_id"] for event in seen)
+
+
+async def test_names_that_casefold_longer_still_fit(api_database) -> None:
+    # "ß" casefolds to "ss": a name or tag at its length limit must still save.
+    alice = await member(api_database, "alice")
+    street = await alice.thing("ß" * 200, tags=["ß" * 64])
+    renamed = await alice.ok("PATCH", f"/api/things/{street['id']}", {"name": "ﬁ" * 200})
+    assert renamed["name"] == "ﬁ" * 200
+    assert renamed["tags"] == ["ß" * 64]
+
+
+async def test_a_priced_thing_keeps_a_currency(api_database) -> None:
+    alice = await member(api_database, "alice")
+    lamp = await alice.thing("Lamp", price="10", currency="UAH")
+    cleared = await alice.ok("PATCH", f"/api/things/{lamp['id']}", {"currency": None})
+    assert (cleared["price"], cleared["currency"]) == ("10.00", "EUR")

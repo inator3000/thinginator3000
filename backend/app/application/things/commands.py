@@ -12,7 +12,14 @@ from sqlalchemy.orm import selectinload
 from app.application.errors import has_children, move_cycle, parent_not_found
 from app.application.things import presenters, tree
 from app.application.things.queries import get_owned_thing
-from app.contracts.things import ChildrenPolicy, ThingIn, ThingMoveIn, ThingPatch
+from app.contracts.things import (
+    ChildrenPolicy,
+    ThingDeletedOut,
+    ThingIn,
+    ThingMoveIn,
+    ThingOut,
+    ThingPatch,
+)
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import Tag, Thing, ThingEvent, ThingTag, name_key, utc_now
 
@@ -108,7 +115,7 @@ async def create_thing(
     workspace: OperationContext,
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
-) -> dict:
+) -> ThingOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
         parent = None
@@ -136,7 +143,8 @@ async def create_thing(
             )
         )
         await db.flush()
-        result = await _reloaded(db, workspace_id, thing.id)
+        # Validated before the commit: a projection that fails rolls the change back.
+        result = ThingOut.model_validate(await _reloaded(db, workspace_id, thing.id))
         await uow.commit()
         return result
 
@@ -147,14 +155,18 @@ async def update_thing(
     workspace: OperationContext,
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
-) -> dict:
+) -> ThingOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
         patch = payload.model_dump(exclude_unset=True)
         tags = patch.pop("tags", None)
         status = patch.pop("status", None)
-        if patch.get("price") is not None and patch.get("currency", thing.currency) is None:
+        # A priced Thing always has a currency, whichever of the two the patch names.
+        if (
+            patch.get("price", thing.price) is not None
+            and patch.get("currency", thing.currency) is None
+        ):
             patch["currency"] = DEFAULT_CURRENCY
 
         changes = {}
@@ -202,7 +214,8 @@ async def update_thing(
             # Set here: a change of tags alone touches no column of the Thing.
             thing.updated_at = utc_now()
         await db.flush()
-        result = await _reloaded(db, workspace_id, thing.id)
+        # Validated before the commit: a projection that fails rolls the change back.
+        result = ThingOut.model_validate(await _reloaded(db, workspace_id, thing.id))
         await uow.commit()
         return result
 
@@ -213,7 +226,7 @@ async def move_thing(
     workspace: OperationContext,
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
-) -> dict:
+) -> ThingOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
         await tree.lock_tree(db, workspace_id)
@@ -239,7 +252,8 @@ async def move_thing(
                 )
             )
             await db.flush()
-        result = await _reloaded(db, workspace_id, thing.id)
+        # Validated before the commit: a projection that fails rolls the change back.
+        result = ThingOut.model_validate(await _reloaded(db, workspace_id, thing.id))
         await uow.commit()
         return result
 
@@ -250,7 +264,7 @@ async def delete_thing(
     workspace: OperationContext,
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
-) -> dict:
+) -> ThingDeletedOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
         await tree.lock_tree(db, workspace_id)
@@ -333,9 +347,8 @@ async def delete_thing(
         for row in (thing, *child_rows):
             if row.id in doomed:
                 db.expunge(row)
+        result = ThingDeletedOut(
+            ok=True, deleted_descendants=deleted_descendants, moved_children=moved_children
+        )
         await uow.commit()
-        return {
-            "ok": True,
-            "deleted_descendants": deleted_descendants,
-            "moved_children": moved_children,
-        }
+        return result

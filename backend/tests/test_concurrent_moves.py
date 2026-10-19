@@ -1,0 +1,40 @@
+"""Two moves that would close a loop together, sent at the same time.
+
+A into B while B goes into A: each request alone is valid against the tree it
+reads. The workspace's tree lock makes the second one read the first one's
+result, so one move lands and the other is refused as a cycle: never both
+(a loop), never a 500 (PostgreSQL's deadlock between the two row locks).
+PostgreSQL only: SQLite runs no concurrent writers in production.
+"""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+from sqlalchemy import make_url
+
+from tests.databases import database_bundle
+from tests.things_support import member
+
+pytestmark = pytest.mark.asyncio
+
+
+async def test_cross_moves_on_postgresql_close_no_loop(postgres_database: str) -> None:
+    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+        alice = await member(database, "alice")
+        for round_number in range(10):
+            a = await alice.thing(f"A{round_number}")
+            b = await alice.thing(f"B{round_number}")
+            answers = await asyncio.gather(
+                alice.call("POST", f"/api/things/{a['id']}/move", {"parent_id": b["id"]}),
+                alice.call("POST", f"/api/things/{b['id']}/move", {"parent_id": a["id"]}),
+            )
+            statuses = sorted(status for status, _body, _cookies in answers)
+            assert statuses == [200, 409], answers
+            refused = next(body for status, body, _ in answers if status == 409)
+            assert refused["detail"]["code"] == "thing.move_cycle"
+            a_now = await alice.ok("GET", f"/api/things/{a['id']}")
+            b_now = await alice.ok("GET", f"/api/things/{b['id']}")
+            assert (a_now["parent_id"] is None) != (b_now["parent_id"] is None)

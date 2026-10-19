@@ -159,7 +159,8 @@ class Thing(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, B
     parent_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     name: Mapped[str] = mapped_column(String(200))
     # ``name_key(name)``, kept in step by ``_set_name_key``: lists sort by it.
-    name_key: Mapped[str] = mapped_column(String(200))
+    # Casefolding can lengthen a name (``ß`` → ``ss``) up to three times.
+    name_key: Mapped[str] = mapped_column(String(600))
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_place: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     status: Mapped[str] = mapped_column(String(16), default="owned", server_default="owned")
@@ -204,7 +205,7 @@ class Tag(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, Base):
     )
 
     name: Mapped[str] = mapped_column(String(64))
-    name_key: Mapped[str] = mapped_column(String(64))
+    name_key: Mapped[str] = mapped_column(String(192))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, server_default=func.now()
     )
