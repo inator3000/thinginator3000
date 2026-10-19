@@ -50,7 +50,7 @@ FIELD_NOT_APPLICABLE = "thing.field_not_applicable"
 INVALID_NUMBER = "thing.invalid_number"
 SLOT_NOT_IN_CLASS = "thing.slot_not_in_class"
 SLOT_FULL = "thing.slot_full"
-SLOT_MAX_BELOW_COUNT = "slot.max_below_count"
+SLOT_MAX_BELOW_COUNT = "thing.slot_max_below_count"
 
 
 def class_not_found() -> NotFoundError:

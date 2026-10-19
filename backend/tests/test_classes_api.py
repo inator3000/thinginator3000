@@ -632,7 +632,7 @@ async def test_a_max_below_what_a_thing_holds_is_refused(api_database) -> None:
     status, body, _ = await alice.call(
         "PUT", f"/api/things/{eva['id']}/slots/{ram}", {"min": 0, "max": 2}
     )
-    assert status == 409 and body["detail"]["code"] == "slot.max_below_count"
+    assert status == 409 and body["detail"]["code"] == "thing.slot_max_below_count"
     assert body["detail"]["params"] == {"field": "RAM", "max": 2, "count": 3}
     status, body, _ = await alice.call("DELETE", f"/api/things/{eva['id']}/slots/{ram}")
     assert status == 409 and body["detail"]["params"] == {"field": "RAM", "max": 2, "count": 3}

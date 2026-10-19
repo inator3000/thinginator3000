@@ -6894,7 +6894,7 @@
                           "enum": [
                             "class.field_type_in_use",
                             "class.name_taken",
-                            "slot.max_below_count"
+                            "thing.slot_max_below_count"
                           ],
                           "type": "string"
                         },
@@ -6938,7 +6938,7 @@
                 }
               }
             },
-            "description": "Application error: class.field_type_in_use, class.name_taken, slot.max_below_count"
+            "description": "Application error: class.field_type_in_use, class.name_taken, thing.slot_max_below_count"
           },
           "413": {
             "content": {
@@ -14564,7 +14564,7 @@
                       "properties": {
                         "code": {
                           "enum": [
-                            "slot.max_below_count"
+                            "thing.slot_max_below_count"
                           ],
                           "type": "string"
                         },
@@ -14608,7 +14608,7 @@
                 }
               }
             },
-            "description": "Application error: slot.max_below_count"
+            "description": "Application error: thing.slot_max_below_count"
           },
           "422": {
             "content": {
@@ -15059,7 +15059,7 @@
                       "properties": {
                         "code": {
                           "enum": [
-                            "slot.max_below_count"
+                            "thing.slot_max_below_count"
                           ],
                           "type": "string"
                         },
@@ -15103,7 +15103,7 @@
                 }
               }
             },
-            "description": "Application error: slot.max_below_count"
+            "description": "Application error: thing.slot_max_below_count"
           },
           "413": {
             "content": {

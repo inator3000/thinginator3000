@@ -2832,7 +2832,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: class.field_type_in_use, class.name_taken, slot.max_below_count */
+            /** @description Application error: class.field_type_in_use, class.name_taken, thing.slot_max_below_count */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2841,7 +2841,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "class.field_type_in_use" | "class.name_taken" | "slot.max_below_count";
+                            code: "class.field_type_in_use" | "class.name_taken" | "thing.slot_max_below_count";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -5640,7 +5640,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: slot.max_below_count */
+            /** @description Application error: thing.slot_max_below_count */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5649,7 +5649,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "slot.max_below_count";
+                            code: "thing.slot_max_below_count";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -5802,7 +5802,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: slot.max_below_count */
+            /** @description Application error: thing.slot_max_below_count */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5811,7 +5811,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "slot.max_below_count";
+                            code: "thing.slot_max_below_count";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
