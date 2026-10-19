@@ -19,7 +19,7 @@ from app.application.files import media
 from app.infrastructure.file_store import DiskFileStore, get_file_store
 from app.ports.files import FileLimits
 from app.transport.dependencies import get_file_limits
-from tests.files_support import PDF, image_bytes, multiscan_jpeg
+from tests.files_support import PDF, image_bytes, lossless_jpeg, mpo_bytes, multiscan_jpeg
 from tests.things_support import member
 
 pytestmark = pytest.mark.asyncio
@@ -447,6 +447,11 @@ async def test_photos_are_decoded_within_a_pixel_budget(
     status, small = await alice.upload(path, multiscan_jpeg(1600, 1200), "small.jpg")
     assert status == 201, small
 
+    # A lossless JPEG is never decoded: libjpeg would ignore the reduced scale.
+    status, body = await alice.upload(path, lossless_jpeg(4000, 3000), "lossless.jpg")
+    assert status == 422, body
+    assert body["detail"]["code"] == "file.unsupported_type"
+
     # A scan marker inside an APP segment (an EXIF thumbnail's) is not the image's.
     fake_scan = b"\xff\xe1\x00\x0aExif\xff\xda\x01\x01"
     status, photo = await alice.upload(path, big[:2] + fake_scan + big[2:], "app1.jpg")
@@ -496,3 +501,18 @@ async def test_an_upload_racing_a_subtree_delete_leaves_no_file(
     assert deleted["deleted_descendants"] == 1
     assert status == 404, body
     assert _all_files(file_store) == []
+
+
+async def test_a_jpeg_with_a_preview_frame_is_a_jpeg(api_database, file_store) -> None:
+    """Cameras embed a preview image in an MP index: Pillow reads it as MPO."""
+
+    alice = await member(api_database, "alice")
+    thing = await alice.thing("Camera")
+    data = mpo_bytes()
+
+    status, photo = await alice.upload(f"/api/things/{thing['id']}/photos", data, "dsc.jpg")
+    assert status == 201, photo
+    assert (photo["content_type"], photo["width"], photo["height"]) == ("image/jpeg", 1200, 900)
+    status, document = await alice.upload(f"/api/things/{thing['id']}/documents", data, "a.jpg")
+    assert status == 201, document
+    assert document["content_type"] == "image/jpeg"

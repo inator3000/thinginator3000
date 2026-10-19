@@ -70,19 +70,24 @@ def sha256(data: bytes) -> str:
 
 
 _STANDALONE_MARKERS = {0x01, *range(0xD0, 0xD9)}  # TEM, RSTn, SOI: no length
+_FRAME_MARKERS = set(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}  # SOFn (not DHT, JPG, DAC)
+# Baseline, extended and progressive frames (Huffman or arithmetic). Lossless
+# and hierarchical frames are refused: libjpeg-turbo ignores the DCT scale in
+# lossless mode and writes full-width rows into the buffer ``draft`` shrank.
+_DECODABLE_FRAMES = {0xC0, 0xC1, 0xC2, 0xC9, 0xCA}
 
 
-def _jpeg_buffers_whole_image(data: bytes, components: int) -> bool:
-    """Whether libjpeg keeps every coefficient at full size for this JPEG: its
-    first scan (SOS) names fewer components than the frame (libjpeg's
-    ``has_multiple_scans``). Segments are skipped by their lengths, so the SOS
-    of an EXIF thumbnail inside APP1 is never mistaken for the image's; an
-    unreadable marker stream counts as buffering."""
+def _jpeg_layout(data: bytes) -> tuple[int | None, int | None]:
+    """The JPEG's frame marker (SOFn) and how many components its first scan
+    (SOS) carries; ``None`` for what cannot be read. Segments are skipped by
+    their lengths, so the markers of an EXIF thumbnail inside APP1 are never
+    mistaken for the image's."""
 
+    frame = None
     position = 2  # after SOI
     while position + 4 <= len(data):
         if data[position] != 0xFF:
-            return True
+            return frame, None
         marker = data[position + 1]
         if marker == 0xFF:  # fill byte
             position += 1
@@ -90,13 +95,18 @@ def _jpeg_buffers_whole_image(data: bytes, components: int) -> bool:
         if marker in _STANDALONE_MARKERS:
             position += 2
             continue
+        if marker in _FRAME_MARKERS and frame is None:
+            frame = marker
         if marker == 0xDA:
-            return data[position + 4] < components if position + 4 < len(data) else True
+            return frame, data[position + 4] if position + 4 < len(data) else None
         position += 2 + int.from_bytes(data[position + 2 : position + 4], "big")
-    return True
+    return frame, None
 
 
-def _open_image(data: bytes) -> Image.Image:
+def _open_image(data: bytes) -> tuple[Image.Image, str]:
+    """The image and its format; a JPEG with an MP index (a camera's preview
+    frame) is a JPEG, read at its first frame."""
+
     with warnings.catch_warnings():
         warnings.simplefilter("error", Image.DecompressionBombWarning)
         try:
@@ -110,7 +120,14 @@ def _open_image(data: bytes) -> Image.Image:
             SyntaxError,
         ) as error:
             raise unsupported_file() from error
-    return image
+    image_format = "JPEG" if image.format == "MPO" else (image.format or "")
+    if image_format not in PHOTO_FORMATS:
+        image.close()
+        raise unsupported_file()
+    if image_format == "JPEG" and _jpeg_layout(data)[0] not in _DECODABLE_FRAMES:
+        image.close()
+        raise unsupported_file()
+    return image, image_format
 
 
 def photo(data: bytes) -> Photo:
@@ -123,15 +140,17 @@ def photo(data: bytes) -> Photo:
     """
 
     with _DECODE_SLOT:
-        image = _open_image(data)
+        image, image_format = _open_image(data)
         try:
-            image_format = image.format or ""
             content_type = PHOTO_FORMATS[image_format]
             width, height = image.size
             limit = MAX_DECODED_PIXELS[image_format]
             # Before anything that decodes (a PNG's EXIF may sit after its pixels).
+            # libjpeg buffers every coefficient at full size when the first scan
+            # carries fewer components than the frame (has_multiple_scans).
+            first_scan = _jpeg_layout(data)[1] if image_format == "JPEG" else None
             whole = image_format == "JPEG" and (
-                image.info.get("progressive") or _jpeg_buffers_whole_image(data, image.layers)
+                image.info.get("progressive") or first_scan is None or first_scan < image.layers
             )
             if whole and width * height > limit:
                 raise unsupported_file()
@@ -161,7 +180,7 @@ def document_type(data: bytes) -> str:
     if data.startswith(b"%PDF-"):
         return PDF_TYPE
     try:
-        image = _open_image(data)
+        image, image_format = _open_image(data)
     except Exception:
         image = None
     if image is not None:
@@ -171,7 +190,7 @@ def document_type(data: bytes) -> str:
             raise unsupported_file() from error
         finally:
             image.close()
-        return PHOTO_FORMATS[image.format or ""]
+        return PHOTO_FORMATS[image_format]
     if data and b"\x00" not in data:
         try:
             text = data.decode("utf-8")

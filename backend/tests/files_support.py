@@ -58,6 +58,36 @@ def multiscan_jpeg(width: int, height: int) -> bytes:
     )
 
 
+def lossless_jpeg(width: int, height: int) -> bytes:
+    """A grey lossless (SOF3) JPEG: one component, predictor 1, every sample
+    128 coded as difference 0 with a one-symbol table (one bit each)."""
+
+    def segment(marker: int, payload: bytes) -> bytes:
+        return bytes([0xFF, marker]) + (len(payload) + 2).to_bytes(2, "big") + payload
+
+    frame = bytes([8]) + height.to_bytes(2, "big") + width.to_bytes(2, "big") + b"\x01\x01\x11\x00"
+    bits = width * height
+    scan_data = b"\x00" * (bits // 8) + (bytes([0xFF >> (bits % 8)]) if bits % 8 else b"")
+    return (
+        b"\xff\xd8"
+        + segment(0xC3, frame)
+        + segment(0xC4, b"\x00" + bytes([1] + [0] * 15) + b"\x00")
+        + segment(0xDA, bytes([1, 1, 0x00, 1, 0, 0]))
+        + scan_data
+        + b"\xff\xd9"
+    )
+
+
+def mpo_bytes() -> bytes:
+    """A JPEG carrying a second (preview) frame in an MP index, as cameras write."""
+
+    out = BytesIO()
+    Image.new("RGB", (1200, 900), "navy").save(
+        out, "MPO", save_all=True, append_images=[Image.new("RGB", (640, 480), "gold")]
+    )
+    return out.getvalue()
+
+
 PDF = b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"
 
 
