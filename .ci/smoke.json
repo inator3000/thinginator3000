@@ -18,7 +18,8 @@
       "GET /api/tokens",
       "GET /api/invites",
       "GET /api/things",
-      "GET /api/dashboard"
+      "GET /api/dashboard",
+      "GET /api/classes"
     ]
   },
   "spa_paths": [
