@@ -365,6 +365,62 @@ async def test_events_page_newest_first(api_database) -> None:
     assert all(event["created_by_id"] for event in seen)
 
 
+async def test_deleting_a_history_entry_removes_only_that_entry(api_database) -> None:
+    alice = await member(api_database, "alice")
+    lamp = await alice.thing("Lamp", notes="desk")
+    await alice.ok("PATCH", f"/api/things/{lamp['id']}", {"quantity": 2})
+    await alice.ok("PATCH", f"/api/things/{lamp['id']}", {"status": "wanted"})
+    before = await alice.ok("GET", f"/api/things/{lamp['id']}")
+    updated, created = (await _events(alice, lamp["id"]))[1:]
+    assert updated["event_type"] == "updated"
+
+    status, body, _cookies = await alice.call(
+        "DELETE", f"/api/things/{lamp['id']}/events/{updated['id']}"
+    )
+    assert (status, body) == (204, {})
+
+    # The entry is gone, no entry records the delete, and the Thing is as it was.
+    events = await _events(alice, lamp["id"])
+    assert [event["event_type"] for event in events] == ["status_changed", "created"]
+    assert events[1]["id"] == created["id"]
+    assert await alice.ok("GET", f"/api/things/{lamp['id']}") == before
+
+    # Gone means gone: a second delete finds nothing.
+    status, body, _cookies = await alice.call(
+        "DELETE", f"/api/things/{lamp['id']}/events/{updated['id']}"
+    )
+    assert status == 404
+    assert body["detail"]["code"] == "thing.event_not_found"
+
+
+async def test_a_history_entry_is_deleted_only_through_its_own_thing(api_database) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    lamp = await alice.thing("Lamp")
+    desk = await alice.thing("Desk")
+    bobs = await bob.thing("Bob's lamp")
+    entry = (await _events(alice, lamp["id"]))[0]
+    bobs_entry = (await _events(bob, bobs["id"]))[0]
+
+    attempts = [
+        # Alice's entry named under another of her Things.
+        (alice, f"/api/things/{desk['id']}/events/{entry['id']}", "thing.event_not_found"),
+        # An id that was never an entry.
+        (alice, f"/api/things/{lamp['id']}/events/{desk['id']}", "thing.event_not_found"),
+        # Bob's entry under Alice's Thing, and through Bob's own Thing by Alice.
+        (alice, f"/api/things/{lamp['id']}/events/{bobs_entry['id']}", "thing.event_not_found"),
+        (alice, f"/api/things/{bobs['id']}/events/{bobs_entry['id']}", "thing.not_found"),
+        # Alice's entry by Bob.
+        (bob, f"/api/things/{lamp['id']}/events/{entry['id']}", "thing.not_found"),
+    ]
+    for who, path, code in attempts:
+        status, body, _cookies = await who.call("DELETE", path)
+        assert (status, body["detail"]["code"]) == (404, code), path
+
+    assert [event["id"] for event in await _events(alice, lamp["id"])] == [entry["id"]]
+    assert [event["id"] for event in await _events(bob, bobs["id"])] == [bobs_entry["id"]]
+
+
 async def test_names_that_casefold_longer_still_fit(api_database) -> None:
     # "ß" casefolds to "ss": a name or tag at its length limit must still save.
     alice = await member(api_database, "alice")

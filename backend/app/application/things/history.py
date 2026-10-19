@@ -1,4 +1,4 @@
-"""Rows of a Thing's append-only history."""
+"""Rows of a Thing's history."""
 
 from __future__ import annotations
 

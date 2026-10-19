@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application.classes import state as class_state
-from app.application.errors import has_children, move_cycle, parent_not_found
+from app.application.errors import event_not_found, has_children, move_cycle, parent_not_found
 from app.application.files.cleanup import file_ids_of, remove_stored
 from app.application.things import asset_ids, presenters, slots, tree
 from app.application.things.history import event
@@ -25,7 +25,7 @@ from app.contracts.things import (
 )
 from app.ports.files import FileStore
 from app.ports.persistence import UnitOfWorkFactory
-from db.models import Tag, Thing, ThingTag, name_key, utc_now
+from db.models import Tag, Thing, ThingEvent, ThingTag, name_key, utc_now
 
 DEFAULT_CURRENCY = "EUR"
 # Fields whose old and new values an ``updated`` event records; notes only
@@ -428,3 +428,25 @@ async def delete_thing(
         await uow.commit()
     await remove_stored(store, workspace_id, doomed_files)
     return result
+
+
+async def delete_event(
+    thing_id: UUID,
+    event_id: UUID,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> None:
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        await get_owned_thing(db, workspace_id, thing_id)
+        deleted = await db.execute(
+            delete(ThingEvent).where(
+                ThingEvent.id == event_id,
+                ThingEvent.workspace_id == workspace_id,
+                ThingEvent.thing_id == thing_id,
+            )
+        )
+        if deleted.rowcount == 0:
+            raise event_not_found()
+        await uow.commit()

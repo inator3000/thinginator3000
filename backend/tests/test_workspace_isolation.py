@@ -140,6 +140,7 @@ async def _seed(
         token, label, f"/api/things/{owner}/documents", PDF, f"{label} manual.pdf", kind="manual"
     )
     assert status == 201, document
+    history = await _send(client, "GET", f"/api/things/{lamp['id']}/events")
     return {
         "thing_id": lamp["id"],
         "asset": lamp["asset_label"],
@@ -148,6 +149,7 @@ async def _seed(
         "token_id": api_token["id"],
         "photo_id": photo["id"],
         "document_id": document["id"],
+        "event_id": history["items"][-1]["id"],
         "class_id": rack["id"],
         "spare_class_id": spare_class["id"],
         "item_field_id": bays,
@@ -170,6 +172,9 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
         "POST /api/things": ids(field_id="text_field_id"),
         "PUT /api/things/{thing_id}/fields": ids(thing_id="parent_id", field_id="text_field_id"),
         "PUT /api/things/{thing_id}/slot": ids(thing_id="thing_id"),
+        "DELETE /api/things/{thing_id}/events/{event_id}": ids(
+            thing_id="thing_id", event_id="event_id"
+        ),
         "DELETE /api/things/{thing_id}/classes/{class_id}": ids(thing_id="thing_id"),
         "PUT /api/things/{thing_id}/slots/{field_id}": on_shelf,
         "DELETE /api/things/{thing_id}/slots/{field_id}": on_shelf,

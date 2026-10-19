@@ -2,6 +2,7 @@
 // The next Thing must never show the previous one's children or history, also
 // while its own lists are still loading or after they failed (Rei #3 r2).
 import { flushPromises, mount } from '@vue/test-utils'
+import { NDialogProvider, NMessageProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -104,7 +105,12 @@ async function openGarageThenDrill(drillLists: () => Promise<never>) {
   })
   await router.push(`/things/${GARAGE}`)
   wrapper = mount(
-    { template: '<router-view />' },
+    {
+      // AppScaffold gives the real page these: its confirms and toasts need them.
+      components: { NDialogProvider, NMessageProvider },
+      template:
+        '<n-message-provider><n-dialog-provider><router-view /></n-dialog-provider></n-message-provider>',
+    },
     { attachTo: document.body, global: { plugins: [router, createPinia()] } },
   )
   await flushPromises()

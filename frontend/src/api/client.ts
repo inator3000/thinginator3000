@@ -105,6 +105,8 @@ export const api = {
     query: { cursor?: string | null; limit?: number },
     init: ApiRequestOptions = {},
   ) => request<ThingEventPage>(`/things/${id}/events`, { ...init, query }),
+  deleteThingEvent: (thingId: string, eventId: string) =>
+    request<void>(`/things/${thingId}/events/${eventId}`, { method: 'DELETE' }),
   tags: (init: ApiRequestOptions = {}) => request<Tag[]>('/things/tags', init),
   places: (init: ApiRequestOptions = {}) => request<{ items: PlaceSummary[] }>('/places', init),
   placeTree: (init: ApiRequestOptions = {}) =>

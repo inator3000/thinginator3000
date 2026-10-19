@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
 import { NIcon } from 'naive-ui'
+import { ActionMenu, SoftButton, useMediaQuery } from '@inator/ui-kit'
 import {
   AddOutline,
   CameraOutline,
   CreateOutline,
+  EllipsisVerticalOutline,
   ExtensionPuzzleOutline,
   DocumentTextOutline,
   FlagOutline,
@@ -12,11 +14,20 @@ import {
   TrashOutline,
 } from '@vicons/ionicons5'
 import type { EventKind } from '../lib/things'
+import CardAction from './CardAction.vue'
 
 defineProps<{
   events: { id: string; kind: EventKind; title: string; meta: string; when: string }[]
   dense?: boolean
+  /** Each entry offers "Delete entry"; the parent confirms and deletes. */
+  deletable?: boolean
 }>()
+const emit = defineEmits<{ delete: [id: string] }>()
+
+// With a mouse the bin shows on the row under the pointer (or holding focus);
+// a touch screen has no hover, so each row keeps a quiet ⋮ menu instead.
+const hover = useMediaQuery('(hover: hover)')
+const rowMenu = [{ key: 'delete', label: 'Delete entry' }]
 
 const icons: Record<EventKind, Component> = {
   created: AddOutline,
@@ -36,7 +47,7 @@ const icons: Record<EventKind, Component> = {
       v-for="event in events"
       :key="event.id"
       class="t-timeline__item"
-      :class="`t-timeline__item--${event.kind}`"
+      :class="[`t-timeline__item--${event.kind}`, { 't-timeline__item--deletable': deletable }]"
     >
       <span class="t-timeline__dot">
         <n-icon :size="13"><component :is="icons[event.kind]" /></n-icon>
@@ -46,6 +57,28 @@ const icons: Record<EventKind, Component> = {
         <span v-if="event.meta" class="t-timeline__meta">{{ event.meta }}</span>
       </div>
       <span class="t-timeline__when t-mono">{{ event.when }}</span>
+      <span v-if="deletable" class="t-timeline__action">
+        <CardAction
+          v-if="hover"
+          label="Delete entry"
+          :icon="TrashOutline"
+          @click="emit('delete', event.id)"
+        />
+        <ActionMenu
+          v-else
+          :options="rowMenu"
+          :aria-label="`${event.title} actions`"
+          @select="emit('delete', event.id)"
+        >
+          <template #trigger="{ ariaLabel }">
+            <SoftButton size="tiny" variant="quiet" icon-only :aria-label="ariaLabel">
+              <template #icon
+                ><n-icon :size="17"><EllipsisVerticalOutline /></n-icon></template
+              >
+            </SoftButton>
+          </template>
+        </ActionMenu>
+      </span>
     </li>
   </ol>
 </template>
@@ -145,6 +178,25 @@ const icons: Record<EventKind, Component> = {
   color: var(--color-text-dim);
   font-size: 11.5px;
   white-space: nowrap;
+}
+.t-timeline__item--deletable {
+  grid-template-columns: 26px minmax(0, 1fr) auto auto;
+}
+.t-timeline__action {
+  display: flex;
+  align-items: center;
+  margin-left: -6px;
+}
+/* The bin keeps its place while hidden, so the time does not jump under the pointer. */
+@media (hover: hover) {
+  .t-timeline__action {
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+  .t-timeline__item:hover .t-timeline__action,
+  .t-timeline__item:focus-within .t-timeline__action {
+    opacity: 1;
+  }
 }
 .t-timeline--dense .t-timeline__item {
   padding: 8px 0;

@@ -11,6 +11,7 @@ PARENT_NOT_FOUND = "thing.parent_not_found"
 MOVE_CYCLE = "thing.move_cycle"
 HAS_CHILDREN = "thing.has_children"
 FILTER_CONFLICT = "thing.filter_conflict"
+EVENT_NOT_FOUND = "thing.event_not_found"
 
 
 def thing_not_found() -> NotFoundError:
@@ -20,6 +21,11 @@ def thing_not_found() -> NotFoundError:
 def parent_not_found() -> NotFoundError:
     # Another workspace's Thing answers like one that never existed.
     return NotFoundError(PARENT_NOT_FOUND, "Parent thing not found")
+
+
+def event_not_found() -> NotFoundError:
+    # Another Thing's entry answers like one that never existed.
+    return NotFoundError(EVENT_NOT_FOUND, "History entry not found")
 
 
 def move_cycle() -> ConflictError:

@@ -53,20 +53,18 @@ import SlotLimitsDrawer from '../../components/SlotLimitsDrawer.vue'
 import ThingAvatar from '../../components/ThingAvatar.vue'
 import ThingDocuments from '../../components/ThingDocuments.vue'
 import ThingFormDrawer from '../../components/ThingFormDrawer.vue'
+import ThingHistory from '../../components/ThingHistory.vue'
 import ThingPhotos from '../../components/ThingPhotos.vue'
 import ThingRow from '../../components/ThingRow.vue'
 import ThingTile from '../../components/ThingTile.vue'
-import ThingTimeline from '../../components/ThingTimeline.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
 import {
-  describeEvent,
   formatDate,
   formatMoney,
   STATUS_LABELS,
   STATUS_TONES,
   thingSubtitle,
   warrantyState,
-  whenText,
 } from '../../lib/things'
 import type { ThingFormFocus } from '../../lib/thingForm'
 import { useThingView } from '../../lib/view'
@@ -167,14 +165,6 @@ async function filesChanged() {
   }
 }
 
-const timeline = computed(() =>
-  history.items.value.map((event) => ({
-    id: event.id,
-    ...describeEvent(event),
-    when: whenText(event.created_at),
-  })),
-)
-
 const specs = computed(() => {
   const t = thing.value
   if (!t) return []
@@ -221,11 +211,6 @@ const removeText = computed(() => {
       `${inSlots} ${inSlots === 1 ? 'thing leaves' : 'things leave'} its slots and ${inSlots === 1 ? 'stays' : 'stay'} inside`,
     )
   return parts.length ? `${parts.join('; ')}.` : 'Nothing is recorded in it yet.'
-})
-const historyHint = computed(() => {
-  if (history.hasMore.value) return ''
-  const count = history.items.value.length
-  return `${count} ${count === 1 ? 'event' : 'events'}`
 })
 const showInside = computed(() => !!thing.value && (thing.value.is_place || looseCount.value > 0))
 
@@ -485,17 +470,7 @@ function afterDelete() {
             </InteractiveRow>
           </PageCard>
 
-          <PageCard flush>
-            <SectionHeader title="History" :hint="historyHint" :flush="false" size="sm" />
-            <div class="t-history">
-              <InlineNotice v-if="history.loadError.value" tone="error">{{
-                history.loadError.value
-              }}</InlineNotice>
-              <ThingTimeline v-if="timeline.length" :events="timeline" />
-              <LoadingState v-else-if="history.loading.value" size="compact" />
-              <AutoLoadMore :pager="history" />
-            </div>
-          </PageCard>
+          <ThingHistory :thing-id="thingId" :pager="history" />
         </div>
 
         <div class="t-stack">
@@ -635,10 +610,6 @@ function afterDelete() {
   color: var(--color-text-muted);
   font-size: 14px;
   line-height: 1.45;
-}
-/* The timeline's events carry their own 10px row padding. */
-.t-history {
-  padding: 4px var(--inator-page-card-padding, 20px);
 }
 .t-inside__plus {
   display: grid;

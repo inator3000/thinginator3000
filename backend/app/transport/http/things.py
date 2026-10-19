@@ -258,6 +258,29 @@ async def list_thing_events(
     )
 
 
+@router.delete(
+    "/things/{thing_id}/events/{event_id}",
+    status_code=204,
+    responses=_errors(errors.THING_NOT_FOUND, errors.EVENT_NOT_FOUND),
+)
+async def delete_thing_event(
+    thing_id: UUID,
+    event_id: UUID,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Remove one history entry. The Thing itself does not change, and the
+    delete is not recorded as a new entry."""
+
+    await commands.delete_event(
+        thing_id=thing_id,
+        event_id=event_id,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
+
+
 @router.get("/places", response_model=PlacesOut)
 async def top_level_places(
     workspace: OperationContext = Depends(get_thing_context),

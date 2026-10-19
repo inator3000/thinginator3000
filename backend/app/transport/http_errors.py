@@ -19,6 +19,7 @@ def _unprocessable() -> ApplicationErrorHttpSpec:
 APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.THING_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.PARENT_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
+    errors.EVENT_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.MOVE_CYCLE: application_error_http_spec(ErrorKind.CONFLICT),
     errors.HAS_CHILDREN: application_error_http_spec(ErrorKind.CONFLICT),
     errors.FILTER_CONFLICT: application_error_http_spec(ErrorKind.INVALID_INPUT),
