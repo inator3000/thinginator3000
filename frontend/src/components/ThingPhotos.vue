@@ -56,8 +56,9 @@ const loader = useScopedLoader({
 const cover = computed(() => photos.value[0] ?? null)
 const others = computed(() => photos.value.slice(1))
 const full = computed(() => photos.value.length >= limit.value)
-// Beside the cover, up to two more; the last one shown says how many more there are.
-const shown = computed(() => others.value.slice(0, 2))
+// Beside the cover (under it on a phone, three across), up to two more; the
+// last one shown says how many more there are.
+const shown = computed(() => others.value.slice(0, isMobile.value ? 3 : 2))
 const hidden = computed(() => others.value.length - shown.value.length)
 // No photos: the card is one line that adds the first.
 const none = computed(
@@ -555,6 +556,12 @@ async function download() {
   }
   .t-photos__strip > * {
     aspect-ratio: 4 / 3;
+  }
+  .t-photos--pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .t-photos--pair .t-photos__strip {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>
