@@ -406,7 +406,7 @@ onBeforeRouteLeave(() => {
                     aria-label="Maximum count"
                   />
                 </FormField>
-                <FormField label="Accepts" group surface class="c-field__accepts">
+                <FormField label="Accepts" surface class="c-field__accepts">
                   <FormSelect
                     :value="field.accepts ?? ''"
                     :options="acceptsOptions"
