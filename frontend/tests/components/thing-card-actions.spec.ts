@@ -148,3 +148,12 @@ describe("an empty card's text", () => {
     await expectFocusOn(/^Model/)
   })
 })
+
+describe("the page header's pencil", () => {
+  // The ⋮ menu has no Edit any more, so this is the way in on every screen.
+  it('opens the edit form', async () => {
+    await openLamp()
+    await press(byLabel('Edit'))
+    expect(document.body.textContent).toContain('Edit Lamp')
+  })
+})

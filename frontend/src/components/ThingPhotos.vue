@@ -26,6 +26,7 @@ import { api } from '../api/client'
 import type { Photo } from '../api/contracts'
 import { formatBytes, PHOTO_ACCEPT, useAuthedImage, useOwnedObjectUrl } from '../lib/files'
 import CardAction from './CardAction.vue'
+import PhotoBackdrop from './PhotoBackdrop.vue'
 import PhotoThumb from './PhotoThumb.vue'
 
 const props = defineProps<{ thingId: string; thingName: string }>()
@@ -277,7 +278,10 @@ async function download() {
           :class="{ 't-photos--single': !others.length, 't-photos--pair': others.length === 1 }"
         >
           <button type="button" class="t-photos__hero" @click="show(cover!)">
-            <img v-if="coverSrc" :src="coverSrc" :alt="cover!.name">
+            <template v-if="coverSrc">
+              <PhotoBackdrop :src="coverSrc" />
+              <img :src="coverSrc" :alt="cover!.name">
+            </template>
             <span class="t-photos__caption">{{ thingName }} · {{ cover!.name }}</span>
           </button>
           <div v-if="shown.length" class="t-photos__strip">
@@ -286,6 +290,7 @@ async function download() {
               :key="photo.id"
               :photo="photo"
               :more="index === shown.length - 1 && hidden > 0 ? hidden : 0"
+              :whole="others.length === 1"
               @open="show(photo)"
             />
           </div>
@@ -389,9 +394,10 @@ async function download() {
   cursor: zoom-in;
 }
 .t-photos__hero img {
+  position: relative;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 .t-photos__caption {
   position: absolute;
@@ -429,7 +435,7 @@ async function download() {
 .t-photos--pair .t-photos__strip > * {
   aspect-ratio: 4 / 3;
 }
-/* One photo: the photo alone across the card, whole, on the inset surface. */
+/* One photo: the photo alone across the card. */
 .t-photos--single {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -437,9 +443,6 @@ async function download() {
   aspect-ratio: 16 / 10;
   max-height: 360px;
   width: 100%;
-}
-.t-photos--single .t-photos__hero img {
-  object-fit: contain;
 }
 .t-photos__uploading {
   margin-top: 10px;

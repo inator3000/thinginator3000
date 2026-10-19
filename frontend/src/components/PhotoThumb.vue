@@ -2,15 +2,27 @@
 import { computed } from 'vue'
 import type { Photo } from '../api/contracts'
 import { useAuthedImage } from '../lib/files'
+import PhotoBackdrop from './PhotoBackdrop.vue'
 
 // One small photo of a Thing's strip, loaded with the API's credentials.
-const props = withDefaults(defineProps<{ photo: Photo; more?: number }>(), { more: 0 })
+// `whole` shows all of it over a blurred copy instead of a cropped square.
+const props = withDefaults(defineProps<{ photo: Photo; more?: number; whole?: boolean }>(), {
+  more: 0,
+  whole: false,
+})
 defineEmits<{ open: [] }>()
 const src = useAuthedImage(computed(() => props.photo.thumbnail_url))
 </script>
 
 <template>
-  <button type="button" class="t-thumb" :aria-label="`Open ${photo.name}`" @click="$emit('open')">
+  <button
+    type="button"
+    class="t-thumb"
+    :class="{ 't-thumb--whole': whole }"
+    :aria-label="`Open ${photo.name}`"
+    @click="$emit('open')"
+  >
+    <PhotoBackdrop v-if="src && whole" :src="src" />
     <img v-if="src" :src="src" alt="">
     <span v-if="more" class="t-thumb__more">+{{ more }}</span>
   </button>
@@ -35,6 +47,10 @@ const src = useAuthedImage(computed(() => props.photo.thumbnail_url))
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.t-thumb--whole img {
+  position: relative;
+  object-fit: contain;
 }
 .t-thumb__more {
   position: absolute;

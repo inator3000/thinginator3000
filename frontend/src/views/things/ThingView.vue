@@ -29,7 +29,6 @@ import {
   ToneChip,
   CopyButton,
   useCursorPager,
-  useMediaQuery,
   useScopedLoader,
 } from '@inator/ui-kit'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
@@ -76,7 +75,6 @@ import '../../styles/things.css'
 const route = useRoute()
 const router = useRouter()
 const view = useThingView()
-const isMobile = useMediaQuery('(max-width: 767px)')
 
 const thingId = computed(() => String(route.params.id ?? ''))
 const thing = ref<Thing | null>(null)
@@ -241,12 +239,11 @@ const menu = computed(() => {
       label: `Mark as ${STATUS_LABELS[value].toLowerCase()}`,
     }))
   return [
-    { key: 'edit', label: 'Edit' },
     { key: 'move', label: 'Move to…' },
     { key: 'inside', label: 'Add inside' },
-    { key: 'class', label: 'Add class…' },
+    { key: 'class', label: 'Add class' },
     ...status,
-    { key: 'delete', label: 'Delete…' },
+    { key: 'delete', label: 'Delete' },
   ]
 })
 
@@ -268,8 +265,7 @@ function edit(focus: ThingFormFocus | null = null) {
 
 function onMenu(key: string | number) {
   const action = String(key)
-  if (action === 'edit') edit()
-  else if (action === 'move') moving.value = true
+  if (action === 'move') moving.value = true
   else if (action === 'inside') addingInside.value = true
   else if (action === 'class') addingClass.value = true
   else if (action === 'delete') deleting.value = true
@@ -381,7 +377,7 @@ function afterDelete() {
             }}</div>
           </div>
           <div class="t-head__actions">
-            <SoftButton v-if="!isMobile" size="small" @click="edit()">Edit</SoftButton>
+            <CardAction page label="Edit" :icon="CreateOutline" @click="edit()" />
             <ActionMenu :options="menu" aria-label="Thing actions" @select="onMenu" />
           </div>
         </div>
