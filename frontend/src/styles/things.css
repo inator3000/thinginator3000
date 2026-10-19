@@ -66,7 +66,10 @@
 /* At ≤420px the kit's SectionHeader aligns to the top so a hint can wrap
    under the title. A header with actions keeps its title line and its
    actions as tall as a tiny SoftButton (28px), so Edit / Add / Move (or an
-   icon) stay centred on the title as they are on desktop. */
+   icon) stay centred on the title as they are on desktop. The selectors are
+   the kit's internals: this is a workaround for ui-kit #108
+   (https://gitea.misaka.ai/inator3000/ui-kit/issues/108); remove it on the
+   repin that ships the fix. */
 @media (max-width: 420px) {
   .inator-section-header:has(> .inator-section-header__actions) .inator-section-header__title {
     line-height: 28px;
