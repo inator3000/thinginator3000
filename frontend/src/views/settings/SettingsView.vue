@@ -23,6 +23,7 @@ import {
   type TokenCreatePayload,
 } from '@inator/ui-kit'
 import { kit, transport } from '../../api/client'
+import HomeboxImportCard from '../../components/HomeboxImportCard.vue'
 import { useAuthStore } from '../../stores/auth'
 
 const auth = useAuthStore()
@@ -175,6 +176,8 @@ onMounted(() => {
       @copy-code="() => message.success('Invite code copied')"
       @copy-link="() => message.success('Invite link copied')"
     />
+
+    <HomeboxImportCard />
 
     <InlineNotice v-if="tokensError" tone="error">
       {{ tokensError }}

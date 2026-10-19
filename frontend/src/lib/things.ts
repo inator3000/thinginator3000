@@ -116,6 +116,7 @@ export type EventKind =
   | 'slot'
   | 'photo'
   | 'document'
+  | 'maintenance'
 
 export type EventView = { kind: EventKind; title: string; meta: string }
 
@@ -157,9 +158,10 @@ export function describeEvent(event: Pick<ThingEvent, 'event_type' | 'payload'>)
       const slot = payload.slot as Ref
       const where = parent ? `in ${parent.name}` : ''
       const asset = typeof payload.asset_id === 'number' ? assetLabel(payload.asset_id) : ''
+      const verb = payload.source === 'homebox' ? 'Imported from Homebox' : 'Added'
       return {
         kind: 'created',
-        title: asset ? `Added as ${asset}` : 'Added',
+        title: asset ? `${verb} as ${asset}` : verb,
         meta: slot ? `${where} · into ${slot.name}` : where,
       }
     }
@@ -322,6 +324,16 @@ export function describeEvent(event: Pick<ThingEvent, 'event_type' | 'payload'>)
       }
     case 'document_removed':
       return { kind: 'removed', title: 'Document removed', meta: name(payload.document as Ref, '') }
+    case 'maintenance': {
+      // Imported from Homebox, on the day it was done (or planned for).
+      const cost = formatMoney(payload.cost as string | null, payload.currency as string | null)
+      const parts = [payload.description as string | null, cost && `cost ${cost}`]
+      return {
+        kind: 'maintenance',
+        title: `${payload.scheduled ? 'Planned maintenance' : 'Maintenance'}: ${payload.name}`,
+        meta: parts.filter(Boolean).join(', '),
+      }
+    }
     default:
       return { kind: 'edited', title: event.event_type, meta: '' }
   }

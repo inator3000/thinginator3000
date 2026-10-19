@@ -5,6 +5,7 @@ import type {
   ChildrenPolicy,
   ClassDeleted,
   ClassInput,
+  ConflictPolicy,
   Dashboard,
   DocumentKind,
   DocumentList,
@@ -15,6 +16,7 @@ import type {
   PlaceNode,
   PlaceSummary,
   FieldValueInput,
+  ImportList,
   RegisterInput,
   SlotCandidates,
   Tag,
@@ -23,6 +25,7 @@ import type {
   ThingDeleted,
   ThingDocument,
   ThingEventPage,
+  ThingImport,
   ThingInput,
   ThingListQuery,
   NextAssetId,
@@ -173,6 +176,24 @@ export const api = {
     }),
   deleteDocument: (id: string, documentId: string) =>
     request<{ ok: boolean }>(`/things/${id}/documents/${documentId}`, { method: 'DELETE' }),
+  imports: (init: ApiRequestOptions = {}) => request<ImportList>('/imports', init),
+  importStatus: (id: string, init: ApiRequestOptions = {}) =>
+    request<ThingImport>(`/imports/${id}`, init),
+  /** Homebox's collection export: the ZIP itself is the body, streamed to the server's disk. */
+  uploadHomeboxExport: (file: File, init: ApiRequestOptions = {}) =>
+    request<ThingImport>('/imports/homebox', {
+      ...init,
+      method: 'POST',
+      query: { name: file.name },
+      headers: { 'Content-Type': 'application/zip' },
+      body: file,
+    }),
+  startImport: (id: string, conflictPolicy: ConflictPolicy) =>
+    request<ThingImport>(`/imports/${id}/start`, {
+      method: 'POST',
+      json: { conflict_policy: conflictPolicy },
+    }),
+  deleteImport: (id: string) => request<{ ok: boolean }>(`/imports/${id}`, { method: 'DELETE' }),
   /** A file URL the API handed out (`/api/things/…`), fetched with the API's credentials. */
   fileBlob: (url: string, init: ApiRequestOptions = {}) =>
     request<Blob>(url.startsWith(`${BASE}/`) ? url.slice(BASE.length) : url, {

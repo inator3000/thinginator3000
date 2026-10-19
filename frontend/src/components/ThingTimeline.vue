@@ -4,6 +4,7 @@ import { NIcon } from 'naive-ui'
 import { ActionMenu, SoftButton, useMediaQuery } from '@inator/ui-kit'
 import {
   AddOutline,
+  BuildOutline,
   CameraOutline,
   CreateOutline,
   EllipsisVerticalOutline,
@@ -38,6 +39,7 @@ const icons: Record<EventKind, Component> = {
   slot: ExtensionPuzzleOutline,
   photo: CameraOutline,
   document: DocumentTextOutline,
+  maintenance: BuildOutline,
 }
 </script>
 

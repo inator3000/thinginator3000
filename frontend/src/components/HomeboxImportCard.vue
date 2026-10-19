@@ -1,0 +1,391 @@
+<script setup lang="ts">
+import { computed, onMounted, onScopeDispose, ref } from 'vue'
+import { NProgress } from 'naive-ui'
+import {
+  ActionButton,
+  FileDropzone,
+  FormField,
+  InlineNotice,
+  MetricCard,
+  MetricGrid,
+  SegmentedPicker,
+  SettingsSection,
+  SoftButton,
+} from '@inator/ui-kit'
+import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
+import { api } from '../api/client'
+import type { ConflictPolicy, ThingImport } from '../api/contracts'
+import { isOutsideFileDrag, trackInPageDrags } from '../lib/drag'
+import { formatBytes } from '../lib/files'
+import { COUNT_KEYS, countsText, isRunning, progressPercent, warningText } from '../lib/imports'
+import { formatDate } from '../lib/things'
+
+// Settings → Import from Homebox: upload the collection export, look at the
+// preview, import it; the server runs it in the background and this polls.
+const POLL_MS = 1500
+const WARNINGS_SHOWN = 6
+
+const job = ref<ThingImport | null>(null)
+const lastDone = ref<ThingImport | null>(null)
+const files = ref<File[]>([])
+const policy = ref<ConflictPolicy>('renumber')
+const uploading = ref(false)
+const starting = ref(false)
+const discarding = ref(false)
+const failure = ref('')
+const forbidden = ref(false)
+const showAllWarnings = ref(false)
+
+const policyOptions: { label: string; value: ConflictPolicy }[] = [
+  { label: 'New numbers', value: 'renumber' },
+  { label: 'Skip them', value: 'skip' },
+]
+
+trackInPageDrags()
+function outsideOnly(event: DragEvent) {
+  if (!isOutsideFileDrag(event)) event.stopPropagation()
+}
+
+let timer: ReturnType<typeof setTimeout> | undefined
+function schedulePoll() {
+  clearTimeout(timer)
+  if (!job.value || !isRunning(job.value)) return
+  timer = setTimeout(poll, POLL_MS)
+}
+async function poll() {
+  const current = job.value
+  if (!current) return
+  try {
+    const next = await api.importStatus(current.id)
+    if (job.value?.id === next.id) job.value = next
+  } catch {
+    // A missed poll is retried on the next tick.
+  }
+  schedulePoll()
+}
+onScopeDispose(() => clearTimeout(timer))
+
+async function load() {
+  try {
+    const { items } = await api.imports()
+    const latest = items[0] ?? null
+    lastDone.value = items.find((item) => item.status === 'done') ?? null
+    // A finished import from another visit is history, not the card's state.
+    job.value = latest && latest.status !== 'done' ? latest : null
+    if (job.value?.status === 'ready' && job.value.preview.asset_id_conflicts) {
+      policy.value = job.value.conflict_policy
+    }
+    schedulePoll()
+  } catch (error) {
+    if (isApiError(error) && error.status === 403) forbidden.value = true
+    else failure.value = requestFailureMessage(error, 'Imports could not be loaded')
+  }
+}
+onMounted(load)
+
+async function upload() {
+  const file = files.value[0]
+  if (!file) return
+  uploading.value = true
+  failure.value = ''
+  try {
+    job.value = await api.uploadHomeboxExport(file)
+    policy.value = 'renumber'
+    showAllWarnings.value = false
+    files.value = []
+  } catch (error) {
+    failure.value = requestFailureMessage(error, 'The export could not be uploaded')
+  } finally {
+    uploading.value = false
+  }
+}
+
+async function start() {
+  if (!job.value) return
+  starting.value = true
+  failure.value = ''
+  try {
+    job.value = await api.startImport(job.value.id, policy.value)
+    schedulePoll()
+  } catch (error) {
+    failure.value = requestFailureMessage(error, 'The import could not be started')
+  } finally {
+    starting.value = false
+  }
+}
+
+async function discard() {
+  if (!job.value) return
+  discarding.value = true
+  failure.value = ''
+  try {
+    await api.deleteImport(job.value.id)
+    job.value = null
+  } catch (error) {
+    failure.value = requestFailureMessage(error, 'The import could not be discarded')
+  } finally {
+    discarding.value = false
+  }
+}
+
+function another() {
+  if (job.value?.status === 'done') lastDone.value = job.value
+  job.value = null
+  failure.value = ''
+}
+
+const state = computed(() => {
+  if (!job.value) return 'idle'
+  if (isRunning(job.value)) return 'running'
+  return job.value.status
+})
+const preview = computed(() => job.value?.preview)
+const result = computed(() => job.value?.result)
+const runWarnings = computed(() => result.value?.warnings ?? [])
+const shownWarnings = computed(() =>
+  showAllWarnings.value ? runWarnings.value : runWarnings.value.slice(0, WARNINGS_SHOWN),
+)
+const nothingNew = computed(
+  () => !!preview.value && countsText(preview.value.counts, COUNT_KEYS) === 'nothing',
+)
+const policyHint = computed(() =>
+  policy.value === 'renumber'
+    ? 'Your things keep their numbers; the imported ones get the next free numbers.'
+    : 'Imported things with a taken number are left out; what they held goes to the place above.',
+)
+const metrics = computed(() => {
+  const counts = preview.value?.counts
+  if (!counts) return []
+  return [
+    { label: 'Places', value: counts.places },
+    { label: 'Things', value: counts.things },
+    { label: 'Photos', value: counts.photos },
+    { label: 'Documents', value: counts.documents },
+    { label: 'Tags', value: counts.tags },
+    { label: 'Maintenance', value: counts.maintenance },
+  ]
+})
+</script>
+
+<template>
+  <SettingsSection
+    v-if="!forbidden"
+    title="Import from Homebox"
+    subtitle="Bring a Homebox inventory over: places, things, photos, documents, tags and maintenance."
+    padded
+    :busy="uploading || starting || state === 'running'"
+  >
+    <div class="t-import">
+      <!-- Upload -->
+      <template v-if="state === 'idle'">
+        <div
+          @dragenter.capture="outsideOnly"
+          @dragover.capture="outsideOnly"
+          @drop.capture="outsideOnly"
+        >
+          <FileDropzone
+            v-model="files"
+            accept=".zip,application/zip"
+            title="Choose the export ZIP or drop it here"
+            hint="In Homebox: Tools → Export · up to 1 GB"
+          />
+        </div>
+        <p v-if="uploading && files[0]" class="t-import__note">
+          Uploading {{ formatBytes(files[0].size) }}… keep this page open.
+        </p>
+        <p v-else-if="lastDone" class="t-import__note">
+          Last import {{ formatDate(lastDone.finished_at || lastDone.created_at) }}:
+          {{ countsText(lastDone.result, ['places', 'things', 'photos', 'documents']) }}.
+        </p>
+      </template>
+
+      <!-- Preview -->
+      <template v-else-if="state === 'ready' && job && preview">
+        <p class="t-import__file">
+          <span class="t-import__file-name">{{ job.file_name }}</span>
+          <span class="t-mono">{{ formatBytes(job.size_bytes) }}</span>
+        </p>
+        <MetricGrid :columns="3" :mobile-columns="2">
+          <MetricCard
+            v-for="metric in metrics"
+            :key="metric.label"
+            :label="metric.label"
+            :value="metric.value"
+            compact
+          />
+        </MetricGrid>
+        <InlineNotice v-if="preview.already_imported" tone="info">
+          {{ preview.already_imported }}
+          things from this export are already here and stay as they are.{{
+            nothingNew ? ' There is nothing new to import.' : ''
+          }}
+        </InlineNotice>
+        <FormField
+          v-if="preview.asset_id_conflicts"
+          :label="`${preview.asset_id_conflicts} asset ids are already taken`"
+          :hint="policyHint"
+          group
+        >
+          <SegmentedPicker
+            v-model="policy"
+            :options="policyOptions"
+            fit="content"
+            aria-label="Taken asset ids"
+          />
+        </FormField>
+        <InlineNotice v-if="preview.warnings.length" tone="warning">
+          <ul class="t-import__warnings">
+            <li v-for="warning in preview.warnings" :key="warning.code">
+              {{ warningText(warning) }}
+            </li>
+          </ul>
+        </InlineNotice>
+        <p class="t-import__note">
+          Prices come in as EUR. Custom fields go into the notes ({{ preview.custom_fields }}).
+          Homebox's own thumbnails are skipped; Thinginator makes its own.
+        </p>
+      </template>
+
+      <!-- Running -->
+      <template v-else-if="state === 'running' && job">
+        <p class="t-import__status">
+          {{ job.status === 'queued' ? 'Starting…' : 'Importing…' }}
+          <span class="t-mono">{{ job.done }} of {{ job.total }}</span>
+        </p>
+        <n-progress
+          type="line"
+          :percentage="progressPercent(job)"
+          :show-indicator="false"
+          :height="8"
+          processing
+        />
+        <p class="t-import__note">
+          {{
+            countsText(
+              job.result,
+              COUNT_KEYS.filter((key) => key !== 'tags'),
+            )
+          }}
+          so far. You can leave this page; the import goes on.
+        </p>
+      </template>
+
+      <!-- Done / stopped -->
+      <template v-else-if="(state === 'done' || state === 'failed') && job && result">
+        <InlineNotice v-if="state === 'failed'" tone="error">
+          {{ job.error }}
+          — stopped after {{ job.done }} of {{ job.total }}. What was imported stays; carrying on
+          imports the rest.
+        </InlineNotice>
+        <p v-else class="t-import__status">
+          Imported
+          {{
+            countsText(
+              result,
+              COUNT_KEYS.filter((key) => key !== 'tags'),
+            )
+          }}.
+        </p>
+        <ul class="t-import__facts">
+          <li v-if="result.tags_created">{{ result.tags_created }} new tags</li>
+          <li v-if="result.already_imported"> {{ result.already_imported }} were already here </li>
+          <li v-if="result.renumbered">{{ result.renumbered }} got new asset ids</li>
+          <li v-if="result.skipped_conflicts">
+            {{ result.skipped_conflicts }}
+            skipped: asset id taken
+          </li>
+          <li v-if="result.files_skipped">{{ result.files_skipped }} files skipped</li>
+        </ul>
+        <InlineNotice v-if="runWarnings.length" tone="warning">
+          <ul class="t-import__warnings">
+            <li v-for="(warning, index) in shownWarnings" :key="index">
+              {{ warningText(warning) }}
+            </li>
+          </ul>
+          <template v-if="runWarnings.length > WARNINGS_SHOWN" #action>
+            <SoftButton size="tiny" @click="showAllWarnings = !showAllWarnings">
+              {{ showAllWarnings ? 'Show fewer' : `Show all ${runWarnings.length}` }}
+            </SoftButton>
+          </template>
+        </InlineNotice>
+      </template>
+
+      <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+    </div>
+
+    <template v-if="state !== 'running'" #footer>
+      <template v-if="state === 'idle'">
+        <ActionButton :loading="uploading" :disabled="!files.length" @click="upload">
+          Upload and preview
+        </ActionButton>
+      </template>
+      <template v-else-if="state === 'ready'">
+        <SoftButton :loading="discarding" :disabled="starting" @click="discard">Discard</SoftButton>
+        <ActionButton :loading="starting" :disabled="discarding || nothingNew" @click="start">
+          Import
+        </ActionButton>
+      </template>
+      <template v-else-if="state === 'failed'">
+        <SoftButton :loading="discarding" :disabled="starting" @click="discard">Discard</SoftButton>
+        <ActionButton :loading="starting" :disabled="discarding" @click="start">
+          Carry on
+        </ActionButton>
+      </template>
+      <template v-else>
+        <SoftButton @click="another">Import another</SoftButton>
+      </template>
+    </template>
+  </SettingsSection>
+</template>
+
+<style scoped>
+.t-import {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.t-import__note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.t-import__file {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  font-size: 14px;
+}
+.t-import__file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.t-import__status {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  font-weight: 600;
+}
+.t-import__warnings,
+.t-import__facts {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.t-import__facts {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+.t-import__facts:empty {
+  display: none;
+}
+</style>

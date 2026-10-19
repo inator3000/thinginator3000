@@ -1,0 +1,222 @@
+// Settings → Import from Homebox: upload, preview with the asset-id choice,
+// start, progress polled until done; editors never see the card.
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ThingImport } from '../../src/api/contracts'
+
+const api = vi.hoisted(() => ({
+  imports: vi.fn(),
+  importStatus: vi.fn(),
+  uploadHomeboxExport: vi.fn(),
+  startImport: vi.fn(),
+  deleteImport: vi.fn(),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import { ApiError } from '@inator/ui-kit/api'
+import HomeboxImportCard from '../../src/components/HomeboxImportCard.vue'
+import { countsText, progressPercent } from '../../src/lib/imports'
+import { describeEvent } from '../../src/lib/things'
+
+const ID = '019f0000-0000-7000-8000-0000000000a1'
+const emptyResult = {
+  places: 0,
+  things: 0,
+  photos: 0,
+  documents: 0,
+  maintenance: 0,
+  tags_created: 0,
+  already_imported: 0,
+  renumbered: 0,
+  skipped_conflicts: 0,
+  files_skipped: 0,
+  warnings: [],
+}
+
+function job(overrides: Partial<ThingImport> = {}): ThingImport {
+  return {
+    id: ID,
+    source: 'homebox',
+    status: 'ready',
+    file_name: 'export.zip',
+    size_bytes: 108 * 1024 * 1024,
+    conflict_policy: 'renumber',
+    preview: {
+      counts: { places: 2, things: 5, photos: 4, documents: 1, tags: 2, maintenance: 1 },
+      new_tags: 1,
+      already_imported: 0,
+      asset_id_conflicts: 3,
+      custom_fields: 2,
+      skipped_thumbnails: 4,
+      exported_at: '2026-10-19T14:47:37Z',
+      warnings: [
+        { code: 'custom_type', message: 'Homebox type “test” is not carried over', count: 1 },
+      ],
+    },
+    result: { ...emptyResult },
+    done: 0,
+    total: 7,
+    error: null,
+    created_at: '2026-10-19T15:00:00Z',
+    finished_at: null,
+    ...overrides,
+  }
+}
+
+let wrapper: ReturnType<typeof mount> | undefined
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  vi.clearAllMocks()
+  vi.useRealTimers()
+  document.body.innerHTML = ''
+})
+
+function button(label: string): HTMLButtonElement {
+  const found = [...document.body.querySelectorAll('button')].find(
+    (element) => element.textContent?.trim() === label,
+  )
+  if (!found) throw new Error(`no button ${label}`)
+  return found as HTMLButtonElement
+}
+
+async function pick(file: File) {
+  const input = document.body.querySelector('input[type="file"]') as HTMLInputElement
+  Object.defineProperty(input, 'files', { value: [file], configurable: true })
+  input.dispatchEvent(new Event('change'))
+  await flushPromises()
+}
+
+describe('the Homebox import card', () => {
+  it('uploads the export, previews it, imports it and follows the progress', async () => {
+    vi.useFakeTimers()
+    api.imports.mockResolvedValue({ items: [] })
+    api.uploadHomeboxExport.mockResolvedValue(job())
+    api.startImport.mockResolvedValue(job({ status: 'queued' }))
+    api.importStatus
+      .mockResolvedValueOnce(
+        job({ status: 'running', done: 3, result: { ...emptyResult, things: 2 } }),
+      )
+      .mockResolvedValueOnce(
+        job({
+          status: 'done',
+          done: 7,
+          result: {
+            ...emptyResult,
+            places: 2,
+            things: 5,
+            photos: 3,
+            documents: 1,
+            renumbered: 3,
+            files_skipped: 1,
+            warnings: [{ code: 'file_skipped', message: 'Camera: “x.heic” — skipped', count: 1 }],
+          },
+        }),
+      )
+    wrapper = mount(HomeboxImportCard, { attachTo: document.body })
+    await flushPromises()
+
+    expect(button('Upload and preview').disabled).toBe(true)
+    const file = new File(['PK'], 'export.zip', { type: 'application/zip' })
+    await pick(file)
+    button('Upload and preview').click()
+    await flushPromises()
+    expect(api.uploadHomeboxExport).toHaveBeenCalledExactlyOnceWith(file)
+
+    const text = () => document.body.textContent ?? ''
+    expect(text()).toContain('3 asset ids are already taken')
+    expect(text()).toContain('Homebox type “test” is not carried over')
+    expect(text()).toContain('the imported ones get the next free numbers')
+    button('Import').click()
+    await flushPromises()
+    expect(api.startImport).toHaveBeenCalledExactlyOnceWith(ID, 'renumber')
+    expect(text()).toContain('Starting…')
+
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(text()).toContain('3 of 7')
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(text()).toContain('Imported 2 places, 5 things, 3 photos, 1 document.')
+    expect(text()).toContain('3 got new asset ids')
+    expect(text()).toContain('Camera: “x.heic” — skipped')
+    // Done: no more polling.
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(api.importStatus).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends the skip choice when the owner picks it', async () => {
+    api.imports.mockResolvedValue({ items: [job()] })
+    api.startImport.mockResolvedValue(job({ status: 'done', done: 7 }))
+    wrapper = mount(HomeboxImportCard, { attachTo: document.body })
+    await flushPromises()
+    const skip = [...document.body.querySelectorAll('[role="radio"], button')].find(
+      (element) => element.textContent?.trim() === 'Skip them',
+    ) as HTMLElement
+    skip.click()
+    await flushPromises()
+    button('Import').click()
+    await flushPromises()
+    expect(api.startImport).toHaveBeenCalledExactlyOnceWith(ID, 'skip')
+  })
+
+  it('offers to carry on with an import that stopped', async () => {
+    api.imports.mockResolvedValue({
+      items: [
+        job({ status: 'failed', done: 4, error: 'The import stopped on an unexpected error' }),
+      ],
+    })
+    api.startImport.mockResolvedValue(job({ status: 'queued', done: 4 }))
+    wrapper = mount(HomeboxImportCard, { attachTo: document.body })
+    await flushPromises()
+    expect(document.body.textContent).toContain('stopped after 4 of 7')
+    button('Carry on').click()
+    await flushPromises()
+    expect(api.startImport).toHaveBeenCalledOnce()
+  })
+
+  it('stays away for members who may not import', async () => {
+    api.imports.mockRejectedValue(
+      new ApiError(
+        new Response(null, { status: 403 }),
+        'Workspace role does not permit',
+        {},
+        'GET',
+      ),
+    )
+    wrapper = mount(HomeboxImportCard, { attachTo: document.body })
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('Import from Homebox')
+  })
+})
+
+describe('import texts', () => {
+  it('names only what is there', () => {
+    expect(countsText({ places: 1, things: 0, photos: 12 }, ['places', 'things', 'photos'])).toBe(
+      '1 place, 12 photos',
+    )
+    expect(countsText({ places: 0 }, ['places'])).toBe('nothing')
+    expect(progressPercent({ done: 2, total: 3 })).toBe(66)
+    expect(progressPercent({ done: 0, total: 0 })).toBe(0)
+  })
+
+  it('tells imported Things and their maintenance in the history', () => {
+    expect(
+      describeEvent({ event_type: 'created', payload: { asset_id: 7, source: 'homebox' } }).title,
+    ).toBe('Imported from Homebox as 000-007')
+    expect(
+      describeEvent({
+        event_type: 'maintenance',
+        payload: { name: 'New brushes', description: 'Both sides', cost: '12.50', currency: 'EUR' },
+      }),
+    ).toEqual({
+      kind: 'maintenance',
+      title: 'Maintenance: New brushes',
+      meta: 'Both sides, cost €12.50',
+    })
+    expect(
+      describeEvent({ event_type: 'maintenance', payload: { name: 'Oil', scheduled: true } }).title,
+    ).toBe('Planned maintenance: Oil')
+  })
+})
