@@ -337,23 +337,17 @@ function afterDelete() {
 
     <template v-else>
       <header class="t-head">
-        <Eyebrow tone="muted" class="t-head__path">
+        <!-- The path is where it lives; a top-level Thing has none to show. -->
+        <Eyebrow v-if="thing.path.length" tone="muted" class="t-head__path">
           <n-icon :size="13"><LocationOutline /></n-icon>
-          <template v-if="thing.path.length">
-            <template v-for="(step, index) in thing.path" :key="step.id">
-              <RouterLink :to="`/things/${step.id}`" class="t-head__crumb">{{
-                step.name
-              }}</RouterLink>
-              <n-icon v-if="index < thing.path.length - 1" :size="12" class="t-dim">
-                <ChevronForwardOutline />
-              </n-icon>
-            </template>
+          <template v-for="(step, index) in thing.path" :key="step.id">
+            <RouterLink :to="`/things/${step.id}`" class="t-head__crumb">{{
+              step.name
+            }}</RouterLink>
+            <n-icon v-if="index < thing.path.length - 1" :size="12" class="t-dim">
+              <ChevronForwardOutline />
+            </n-icon>
           </template>
-          <span v-else>Top level</span>
-          <!-- The path is where it lives: moving starts right beside it. -->
-          <span class="t-head__move">
-            <CardAction label="Move to…" :icon="EnterOutline" @click="moving = true" />
-          </span>
         </Eyebrow>
         <div class="t-head__row">
           <ThingAvatar :name="thing.name" :place="thing.is_place" :cover="thing.cover" :size="56" />
@@ -393,6 +387,7 @@ function afterDelete() {
             </p>
           </div>
           <div class="t-head__actions">
+            <CardAction page label="Move to…" :icon="EnterOutline" @click="moving = true" />
             <CardAction page label="Edit" :icon="CreateOutline" @click="edit()" />
             <ActionMenu :options="menu" aria-label="Thing actions" @select="onMenu" />
           </div>
@@ -715,11 +710,6 @@ function afterDelete() {
   gap: 4px 6px;
   margin: 0;
   font-size: 13px;
-}
-/* The icon button stands in the path's line without making it taller. */
-.t-head__move {
-  display: inline-flex;
-  margin-block: -8px;
 }
 .t-head__actions {
   display: flex;

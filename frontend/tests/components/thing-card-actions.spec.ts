@@ -158,12 +158,10 @@ describe("the page header's pencil", () => {
   })
 })
 
-describe("the path's move button", () => {
-  // The path at the top is the one place that shows where a Thing lives, a
-  // top-level one included: moving it starts there.
+describe("the page header's move button", () => {
+  // Beside the pencil, so a Thing with no path to show can still be moved.
   it('opens the Move drawer for a top-level Thing', async () => {
     await openLamp()
-    expect(document.body.textContent).toContain('Top level')
     expect(document.body.textContent).not.toContain('Move Lamp')
     await press(byLabel('Move to…'))
     expect(document.body.textContent).toContain('Move Lamp')
