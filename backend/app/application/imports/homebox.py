@@ -280,9 +280,23 @@ class HomeboxExport:
         return sum(len(entity.maintenance) for entity in self.entities)
 
 
+_SURROGATE = re.compile(r"[\ud800-\udfff]")
+
+
 def _text(value: Any) -> str:
-    # PostgreSQL text and JSONB refuse NUL; Homebox's SQLite store keeps it.
-    return value.replace("\x00", "").strip() if isinstance(value, str) else ""
+    """A text of the export, safe to store: PostgreSQL text and JSONB refuse
+    NUL (Homebox's SQLite store keeps it), and a lone surrogate (only a
+    hand-edited export has one) cannot be encoded at all."""
+
+    if not isinstance(value, str):
+        return ""
+    return _SURROGATE.sub("\ufffd", value.replace("\x00", "")).strip()
+
+
+def _id(value: Any) -> str | None:
+    """An id of the export: Homebox writes them as strings; anything else is none."""
+
+    return value if isinstance(value, str) and value else None
 
 
 def _short(value: Any, limit: int, cut: list[str]) -> str | None:
@@ -427,6 +441,8 @@ def _tags(names: list[str], capped: list[str]) -> list[str]:
 
 
 def _attachment_kind(kind: Any) -> str | None:
+    if not isinstance(kind, str):
+        return "other"
     if kind == PHOTO:
         return PHOTO
     if kind == THUMBNAIL:
@@ -447,8 +463,12 @@ def read_export(archive: HomeboxArchive) -> HomeboxExport:
         raise import_invalid_archive("unsupported_schema_version")
     raw_entities = _rows(archive.read_json("entities.json"))
     archive.check_things(len(raw_entities))
-    types = {row.get("id"): row for row in _rows(archive.read_json("entity_types.json"))}
-    tags = {row.get("id"): _text(row.get("name")) for row in _rows(archive.read_json("tags.json"))}
+    types = {_id(row.get("id")): row for row in _rows(archive.read_json("entity_types.json"))}
+    tags = {
+        _id(row.get("id")): _text(row.get("name")) for row in _rows(archive.read_json("tags.json"))
+    }
+    types.pop(None, None)
+    tags.pop(None, None)
 
     warnings: list[Notice] = []
     cut: list[str] = []
@@ -458,23 +478,23 @@ def read_export(archive: HomeboxArchive) -> HomeboxExport:
 
     tags_of: dict[str, list[str]] = defaultdict(list)
     for row in _rows(archive.read_json("tag_entities.json")):
-        name = tags.get(row.get("tag_id"))
+        name = tags.get(_id(row.get("tag_id")))
         if name:
-            tags_of[row.get("entity_id")].append(name[:TAG_MAX_LENGTH].strip())
+            tags_of[_id(row.get("entity_id"))].append(name[:TAG_MAX_LENGTH].strip())
 
     fields_of: dict[str, list[str]] = defaultdict(list)
     custom_fields = 0
     for row in _rows(archive.read_json("entity_fields.json")):
         line = _field_line(row)
         if line:
-            fields_of[row.get("entity_fields")].append(line)
+            fields_of[_id(row.get("entity_fields"))].append(line)
             custom_fields += 1
 
     maintenance_of: dict[str, list[Maintenance]] = defaultdict(list)
     for row in _rows(archive.read_json("maintenance_entries.json")):
         done_on = _date(row.get("date"))
         scheduled_on = _date(row.get("scheduled_date"))
-        maintenance_of[row.get("entity_id")].append(
+        maintenance_of[_id(row.get("entity_id"))].append(
             Maintenance(
                 name=_text(row.get("name")) or "Maintenance",
                 description=_text(row.get("description")),
@@ -493,9 +513,9 @@ def read_export(archive: HomeboxArchive) -> HomeboxExport:
         if kind is None:
             skipped_thumbnails += 1
             continue
-        attachment_id = row.get("id")
-        owner = row.get("entity_attachments")
-        if not isinstance(attachment_id, str) or not owner:
+        attachment_id = _id(row.get("id"))
+        owner = _id(row.get("entity_attachments"))
+        if attachment_id is None or owner is None:
             continue
         if not archive.has_attachment(attachment_id):
             missing_files += 1
@@ -520,10 +540,10 @@ def read_export(archive: HomeboxArchive) -> HomeboxExport:
     missing_asset_ids = 0
     entities: dict[str, Entity] = {}
     for raw in raw_entities:
-        ref = raw.get("id")
-        if not isinstance(ref, str) or not _UUID.fullmatch(ref) or ref in entities:
+        ref = _id(raw.get("id"))
+        if ref is None or not _UUID.fullmatch(ref) or ref in entities:
             continue
-        entity_type = types.get(raw.get("entity_type_entities"))
+        entity_type = types.get(_id(raw.get("entity_type_entities")))
         if entity_type is None:
             unknown_types += 1
         elif not _text(entity_type.get("name")).startswith("global."):
@@ -542,11 +562,11 @@ def read_export(archive: HomeboxArchive) -> HomeboxExport:
         photos = sorted(
             photos_of.get(ref, []), key=lambda item: (not item.primary, item.created_at)
         )
-        parent = raw.get("entity_children")
+        parent = _id(raw.get("entity_children"))
         archived = _flag(raw.get("archived"))
         entities[ref] = Entity(
             ref=ref,
-            parent_ref=parent if isinstance(parent, str) and parent else None,
+            parent_ref=parent,
             is_place=bool(entity_type and _flag(entity_type.get("is_location"))),
             name=_short(raw.get("name"), NAME_MAX_LENGTH, cut) or "Unnamed",
             notes=_short(_notes(raw, fields_of.get(ref, [])), NOTES_MAX_LENGTH, cut),
@@ -689,11 +709,10 @@ def read_export(archive: HomeboxArchive) -> HomeboxExport:
         if count:
             warnings.append(Notice(f"{label}_ignored", f"Homebox {label} are not imported", count))
 
-    exported_at = manifest.get("exportedAt")
     return HomeboxExport(
         entities=ordered,
         warnings=warnings,
-        exported_at=exported_at if isinstance(exported_at, str) else None,
+        exported_at=_short(manifest.get("exportedAt"), 64, []),
         skipped_thumbnails=skipped_thumbnails,
         custom_fields=custom_fields,
     )

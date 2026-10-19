@@ -812,3 +812,33 @@ async def test_nul_characters_in_homebox_texts_are_dropped(api_database, storage
     history = await alice.ok("GET", f"/api/things/{odd_out['id']}/events")
     assert any(event["payload"].get("name") == "Oiled" for event in history["items"])
     await _by_name(alice, "Charlie")
+
+
+async def test_a_hand_edited_export_with_odd_values_still_imports(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    odd_type = {"id": {}, "name": "Broken", "is_location": 0}
+    surrogate_type = {"id": new_id(), "name": "T\ud800", "is_location": 0}
+    first = entity("Alpha")
+    odd = entity("B\ud800x", entity_type_entities=surrogate_type["id"])
+    listy = entity("Listy", entity_type_entities=[])
+    last = entity("Charlie")
+    photo = attachment(last, kind=["photo"], title="weird.png")
+    photo["entity_attachments"] = last["id"]
+    data = homebox_zip(
+        [first, odd, listy, last],
+        types=[*TYPES, odd_type, surrogate_type],
+        tags=[{"id": new_id(), "name": "fine"}],
+        tag_entities=[{"entity_id": first["id"], "tag_id": []}],
+        attachments=[photo],
+        files={photo["id"]: image_bytes()},
+        manifest={"schemaVersion": 1, "exportedAt": "2026\u0000" + "x" * 1_000_000},
+    )
+    status, preview = await _upload(alice, data)
+    assert status == 201, preview
+    assert len(preview["preview"]["exported_at"]) <= 64
+    done = await _import_started(api_database, alice, preview["id"])
+    assert done["status"] == "done" and done["result"]["things"] == 4
+    assert (await _by_name(alice, "B�x"))["name"] == "B�x"
+    charlie = await _by_name(alice, "Charlie")
+    documents = (await alice.ok("GET", f"/api/things/{charlie['id']}/documents"))["items"]
+    assert [(doc["name"], doc["kind"]) for doc in documents] == [("weird.png", "other")]
