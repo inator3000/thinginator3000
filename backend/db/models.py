@@ -33,6 +33,7 @@ from sqlalchemy import (
     Uuid,
     false,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
@@ -168,10 +169,22 @@ class Thing(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, B
             "slot_field_id IS NULL OR parent_id IS NOT NULL", name="ck_things_slot_has_parent"
         ),
         Index("ix_things_workspace_parent_slot", "workspace_id", "parent_id", "slot_field_id"),
+        # Homebox's asset id: the number on a printed label, one per Thing of a
+        # workspace; a Thing may have none.
+        CheckConstraint("asset_id IS NULL OR asset_id >= 1", name="ck_things_asset_id"),
+        Index(
+            "uq_things_workspace_asset_id",
+            "workspace_id",
+            "asset_id",
+            unique=True,
+            postgresql_where=text("asset_id IS NOT NULL"),
+            sqlite_where=text("asset_id IS NOT NULL"),
+        ),
     )
 
     parent_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     slot_field_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    asset_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     name: Mapped[str] = mapped_column(String(200))
     # ``name_key(name)``, kept in step by ``_set_name_key``: lists sort by it.
     # Casefolding can lengthen a name (``ß`` → ``ss``) up to three times.

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from inator_backend_kit.errors import ConflictError, InvalidInputError, NotFoundError
 
 THING_NOT_FOUND = "thing.not_found"
@@ -37,6 +39,22 @@ def has_children(children_count: int) -> ConflictError:
 
 def filter_conflict() -> InvalidInputError:
     return InvalidInputError(FILTER_CONFLICT, "Use either parent_id or top_level, not both")
+
+
+ASSET_ID_TAKEN = "thing.asset_id_taken"
+
+
+def asset_id_taken(asset_id: int, label: str, thing_id: UUID, thing_name: str) -> ConflictError:
+    return ConflictError(
+        ASSET_ID_TAKEN,
+        f"Asset {label} already belongs to {thing_name}",
+        params={
+            "asset_id": asset_id,
+            "asset_label": label,
+            "thing_id": str(thing_id),
+            "thing_name": thing_name,
+        },
+    )
 
 
 CLASS_NOT_FOUND = "class.not_found"

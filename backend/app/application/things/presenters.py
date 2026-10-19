@@ -11,6 +11,7 @@ from sqlalchemy.orm import selectinload
 from app.application.classes import state
 from app.application.files import presenters as files
 from app.application.things import tree
+from app.contracts.asset_ids import asset_label
 from db.models import ClassField, Thing, ThingClass, ThingEvent
 
 # Things of one slot a Thing's page shows; ``count`` tells how many there are.
@@ -42,6 +43,8 @@ def _summary(
         "id": thing.id,
         "parent_id": thing.parent_id,
         "name": thing.name,
+        "asset_id": thing.asset_id,
+        "asset_label": asset_label(thing.asset_id),
         "is_place": thing.is_place,
         "status": thing.status,
         "quantity": thing.quantity,

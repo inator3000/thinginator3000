@@ -12,7 +12,7 @@ from sqlalchemy.orm import selectinload
 from app.application.classes import state as class_state
 from app.application.errors import has_children, move_cycle, parent_not_found
 from app.application.files.cleanup import file_ids_of, remove_stored
-from app.application.things import presenters, slots, tree
+from app.application.things import asset_ids, presenters, slots, tree
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing
 from app.contracts.things import (
@@ -32,6 +32,7 @@ DEFAULT_CURRENCY = "EUR"
 # say that they changed.
 _RECORDED_FIELDS = (
     "name",
+    "asset_id",
     "is_place",
     "quantity",
     "manufacturer",
@@ -115,9 +116,9 @@ async def create_thing(
     async with uow_factory() as uow:
         parent = None
         slot = None
-        if payload.parent_id is not None or payload.class_ids or payload.field_values:
-            # The tree's shape, and the classes' edits and deletes, check under this lock.
-            await tree.lock_tree(db, workspace_id)
+        # The tree's shape, the classes' edits and deletes, and the next free
+        # asset id are checked under this lock.
+        await tree.lock_tree(db, workspace_id)
         if payload.parent_id is not None:
             parent = await _owned_parent(db, workspace_id, payload.parent_id)
         if payload.slot_field_id is not None:
@@ -127,8 +128,14 @@ async def create_thing(
         classes = [
             await slots.owned_class(db, workspace_id, class_id) for class_id in payload.class_ids
         ]
+        if "asset_id" in payload.model_fields_set:
+            asset_id = payload.asset_id
+            if asset_id is not None:
+                await asset_ids.check_free(db, workspace_id, asset_id, None)
+        else:
+            asset_id = await asset_ids.next_free(db, workspace_id)
         fields = payload.model_dump(
-            exclude={"tags", "parent_id", "slot_field_id", "class_ids", "field_values"}
+            exclude={"tags", "parent_id", "slot_field_id", "class_ids", "field_values", "asset_id"}
         )
         if fields["price"] is not None and fields["currency"] is None:
             fields["currency"] = DEFAULT_CURRENCY
@@ -136,6 +143,7 @@ async def create_thing(
             workspace_id=workspace_id,
             parent_id=payload.parent_id,
             slot_field_id=payload.slot_field_id,
+            asset_id=asset_id,
             **fields,
         )
         db.add(thing)
@@ -143,6 +151,7 @@ async def create_thing(
         await _set_tags(db, workspace_id, thing.id, payload.tags)
         created = {
             "name": thing.name,
+            "asset_id": thing.asset_id,
             "status": thing.status,
             "parent": presenters.ref(parent),
             "tags": payload.tags,
@@ -184,8 +193,13 @@ async def update_thing(
 ) -> ThingOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
+        if payload.asset_id is not None:
+            # Asset ids are handed out under this lock (``create_thing``).
+            await tree.lock_tree(db, workspace_id)
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
         patch = payload.model_dump(exclude_unset=True)
+        if patch.get("asset_id") is not None:
+            await asset_ids.check_free(db, workspace_id, patch["asset_id"], thing.id)
         tags = patch.pop("tags", None)
         status = patch.pop("status", None)
         # A priced Thing always has a currency, whichever of the two the patch names.

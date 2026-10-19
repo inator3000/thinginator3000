@@ -125,7 +125,8 @@ async def lock_tree(db: AsyncSession, workspace_id: UUID) -> None:
 
     Two moves checked against each other's old state could close a cycle
     (A into B while B goes into A), and a subtree delete could miss a Thing
-    moved or created inside it meanwhile. On PostgreSQL this takes a row lock
+    moved or created inside it meanwhile. Asset ids are handed out under it
+    too: two creates never take the same next number. On PostgreSQL this takes a row lock
     on the workspace that only these writers ask for (``FOR NO KEY UPDATE``
     leaves plain inserts referencing the workspace alone). It is a PostgreSQL
     guarantee only: SQLite (tests) renders no lock, and two concurrent moves

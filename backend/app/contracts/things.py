@@ -20,6 +20,7 @@ from inator_backend_kit import (
 )
 from pydantic import AfterValidator, BeforeValidator, Field, field_validator, model_validator
 
+from app.contracts.asset_ids import MAX_ASSET_ID, parse_asset_id
 from app.contracts.classes import ClassRefOut, FieldType
 from app.contracts.files import ThingCoverOut
 
@@ -71,6 +72,18 @@ OptionalNotes = Annotated[Notes20000 | None, BeforeValidator(_blank_to_none)]
 CurrencyCode = Annotated[str, BeforeValidator(_upper), Field(pattern=r"^[A-Z]{3}$")]
 Price = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
 Quantity = Annotated[int, Field(ge=1, le=1_000_000)]
+
+
+def _asset_id_text(value: object) -> object:
+    """A label as Homebox writes it (``"000-001"``) is read as its number."""
+
+    if isinstance(value, str):
+        parsed = parse_asset_id(value)
+        return value if parsed is None else parsed
+    return value
+
+
+AssetId = Annotated[int, Field(ge=1, le=MAX_ASSET_ID), BeforeValidator(_asset_id_text)]
 ThingTags = Annotated[
     list[Tag64], bounded_collection(max_length=32), AfterValidator(_distinct_tags)
 ]
@@ -125,6 +138,8 @@ class ThingIn(_ThingFields):
     status: ThingStatus = ThingStatus.OWNED
     quantity: Quantity = 1
     tags: ThingTags = Field(default_factory=list)
+    # Left out: the workspace's next free number. ``null``: none.
+    asset_id: AssetId | None = None
     # Classes applied at once, in order; ``field_values`` may fill their fields.
     class_ids: ClassIds = Field(default_factory=list)
     field_values: FieldValues = Field(default_factory=list)
@@ -139,6 +154,8 @@ class ThingPatch(_ThingFields):
     status: ThingStatus | None = None
     quantity: Quantity | None = None
     tags: ThingTags | None = None
+    # ``null`` takes the number off the Thing.
+    asset_id: AssetId | None = None
 
     @field_validator("name", "is_place", "status", "quantity", "tags")
     @classmethod
@@ -195,6 +212,9 @@ class ThingSummaryOut(StrictResponseModel):
     id: UUID
     parent_id: UUID | None
     name: str
+    asset_id: int | None
+    # ``asset_id`` as Homebox prints it: ``000-001``.
+    asset_label: str | None
     is_place: bool
     status: ThingStatus
     quantity: int
@@ -281,6 +301,12 @@ class ThingOut(ThingSummaryOut):
     slot: ThingSlotRefOut | None
     photos_count: int
     documents_count: int
+
+
+class NextAssetIdOut(StrictResponseModel):
+    # ``null`` when the workspace's highest number is the largest there is.
+    asset_id: int | None
+    asset_label: str | None
 
 
 class ThingPageOut(StrictResponseModel):

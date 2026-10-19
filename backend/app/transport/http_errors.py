@@ -22,6 +22,7 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.MOVE_CYCLE: application_error_http_spec(ErrorKind.CONFLICT),
     errors.HAS_CHILDREN: application_error_http_spec(ErrorKind.CONFLICT),
     errors.FILTER_CONFLICT: application_error_http_spec(ErrorKind.INVALID_INPUT),
+    errors.ASSET_ID_TAKEN: application_error_http_spec(ErrorKind.CONFLICT),
     errors.CLASS_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.CLASS_NAME_TAKEN: application_error_http_spec(ErrorKind.CONFLICT),
     errors.CLASS_FIELD_UNKNOWN: _unprocessable(),

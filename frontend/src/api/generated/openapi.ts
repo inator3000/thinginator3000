@@ -282,6 +282,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/things/asset-ids/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Next Asset Id
+         * @description The number a Thing created now without one named gets.
+         */
+        get: operations["next_asset_id_api_things_asset_ids_next_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/things/by-asset/{asset}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Thing By Asset
+         * @description The Thing a printed label (``/a/000-001``) points at.
+         */
+        get: operations["get_thing_by_asset_api_things_by_asset__asset__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/things/tags": {
         parameters: {
             query?: never;
@@ -1028,6 +1068,13 @@ export interface components {
              */
             status: "unused" | "redeemed" | "expired" | "revoked";
         };
+        /** NextAssetIdOut */
+        NextAssetIdOut: {
+            /** Asset Id */
+            asset_id: number | null;
+            /** Asset Label */
+            asset_label: string | null;
+        };
         /** OperationOkOut */
         OperationOkOut: {
             /** Ok */
@@ -1305,6 +1352,8 @@ export interface components {
         };
         /** ThingIn */
         ThingIn: {
+            /** Asset Id */
+            asset_id?: number | null;
             /** Class Ids */
             class_ids?: string[];
             /** Currency */
@@ -1363,6 +1412,10 @@ export interface components {
         ThingOut: {
             /** Applied Classes */
             applied_classes: components["schemas"]["AppliedClassOut"][];
+            /** Asset Id */
+            asset_id: number | null;
+            /** Asset Label */
+            asset_label: string | null;
             /** Children Count */
             children_count: number;
             /** Classes */
@@ -1443,6 +1496,8 @@ export interface components {
          *     ``POST /api/things/{id}/move``.
          */
         ThingPatch: {
+            /** Asset Id */
+            asset_id?: number | null;
             /** Currency */
             currency?: string | null;
             /** Is Place */
@@ -1526,6 +1581,10 @@ export interface components {
         ThingStatus: "owned" | "wanted" | "gone";
         /** ThingSummaryOut */
         ThingSummaryOut: {
+            /** Asset Id */
+            asset_id: number | null;
+            /** Asset Label */
+            asset_label: string | null;
             /** Children Count */
             children_count: number;
             /** Classes */
@@ -3995,7 +4054,7 @@ export interface operations {
     list_things_api_things_get: {
         parameters: {
             query?: {
-                /** @description Matches name, manufacturer, model or serial number */
+                /** @description Matches name, manufacturer, model or serial number; an asset id (000-001, 000001 or 1) also matches that asset */
                 q?: string | null;
                 /** @description Only the Things directly inside this one */
                 parent_id?: string | null;
@@ -4248,7 +4307,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: thing.slot_full */
+            /** @description Application error: thing.asset_id_taken, thing.slot_full */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4257,7 +4316,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "thing.slot_full";
+                            code: "thing.asset_id_taken" | "thing.slot_full";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -4276,6 +4335,255 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "request_body_too_large";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    next_asset_id_api_things_asset_ids_next_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NextAssetIdOut"];
+                };
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The workspace does not exist or the user is not a member of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    get_thing_by_asset_api_things_by_asset__asset__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                /** @description 000-001, 000001 or 1, as Homebox reads it */
+                asset: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThingOut"];
+                };
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: thing.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "thing.not_found" | "workspace_not_found";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -4817,6 +5125,24 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: thing.asset_id_taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "thing.asset_id_taken";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

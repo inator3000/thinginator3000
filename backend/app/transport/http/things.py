@@ -2,17 +2,18 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query
 from inator_backend_kit.context import OperationContext
 from inator_backend_kit.dependency_error_responses import cursor_error_responses
 from inator_backend_kit.http_error_responses import application_error_responses
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
-from app.application.things import commands, queries, slots
+from app.application.things import asset_ids, commands, queries, slots
 from app.contracts.things import (
     ChildrenPolicy,
     DashboardOut,
+    NextAssetIdOut,
     PlacesOut,
     PlaceTreeOut,
     SlotCandidatesOut,
@@ -52,7 +53,10 @@ async def list_things(
     q: str | None = Query(
         default=None,
         max_length=200,
-        description="Matches name, manufacturer, model or serial number",
+        description=(
+            "Matches name, manufacturer, model or serial number; an asset id "
+            "(000-001, 000001 or 1) also matches that asset"
+        ),
     ),
     parent_id: UUID | None = Query(
         default=None, description="Only the Things directly inside this one"
@@ -99,6 +103,7 @@ async def list_things(
     status_code=201,
     responses=_errors(
         errors.PARENT_NOT_FOUND,
+        errors.ASSET_ID_TAKEN,
         errors.CLASS_NOT_FOUND,
         errors.SLOT_NOT_IN_CLASS,
         errors.SLOT_FULL,
@@ -124,6 +129,31 @@ async def list_tags(
     return await queries.list_tags(workspace=workspace, db=db)
 
 
+@router.get("/things/asset-ids/next", response_model=NextAssetIdOut)
+async def next_asset_id(
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """The number a Thing created now without one named gets."""
+
+    return await asset_ids.next_asset_id(workspace=workspace, db=db)
+
+
+@router.get(
+    "/things/by-asset/{asset}",
+    response_model=ThingOut,
+    responses=_errors(errors.THING_NOT_FOUND),
+)
+async def get_thing_by_asset(
+    asset: str = Path(max_length=32, description="000-001, 000001 or 1, as Homebox reads it"),
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """The Thing a printed label (``/a/000-001``) points at."""
+
+    return await asset_ids.thing_by_asset(label=asset, workspace=workspace, db=db)
+
+
 @router.get(
     "/things/{thing_id}", response_model=ThingOut, responses=_errors(errors.THING_NOT_FOUND)
 )
@@ -136,7 +166,9 @@ async def get_thing(
 
 
 @router.patch(
-    "/things/{thing_id}", response_model=ThingOut, responses=_errors(errors.THING_NOT_FOUND)
+    "/things/{thing_id}",
+    response_model=ThingOut,
+    responses=_errors(errors.THING_NOT_FOUND, errors.ASSET_ID_TAKEN),
 )
 async def update_thing(
     thing_id: UUID,

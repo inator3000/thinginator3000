@@ -79,7 +79,9 @@ async def _member(database, label: str) -> tuple[ProbeClient, str]:
     return _client({"authorization": f"Bearer {token}"}), token
 
 
-async def _seed(client: ProbeClient, token: str, label: str, files_on: str) -> dict[str, str]:
+async def _seed(
+    client: ProbeClient, token: str, label: str, files_on: str, asset_id: int
+) -> dict[str, str]:
     """One workspace's Things, named after ``label``."""
 
     rack = await _send(
@@ -118,6 +120,8 @@ async def _seed(client: ProbeClient, token: str, label: str, files_on: str) -> d
             "slot_field_id": bays,
             "notes": f"{label} notes",
             "class_ids": [rack["id"]],
+            # A number only this workspace has.
+            "asset_id": asset_id,
         },
     )
     await _send(client, "PATCH", f"/api/things/{lamp['id']}", {"status": "wanted"})
@@ -138,6 +142,7 @@ async def _seed(client: ProbeClient, token: str, label: str, files_on: str) -> d
     assert status == 201, document
     return {
         "thing_id": lamp["id"],
+        "asset": lamp["asset_label"],
         "parent_id": shelf["id"],
         "spare_id": spare["id"],
         "token_id": api_token["id"],
@@ -206,8 +211,8 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
         try:
             client_a, token_a = await _member(database, "alice")
             client_b, token_b = await _member(database, "bob")
-            foreign = await _seed(client_b, token_b, "bob", files_on="lamp")
-            own = await _seed(client_a, token_a, "alice", files_on="shelf")
+            foreign = await _seed(client_b, token_b, "bob", files_on="lamp", asset_id=900)
+            own = await _seed(client_a, token_a, "alice", files_on="shelf", asset_id=901)
 
             report = await run_cross_workspace_probes(
                 app.openapi(),
@@ -215,6 +220,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 client_b=client_b,
                 foreign_ids={
                     "thing_id": foreign["thing_id"],
+                    "asset": foreign["asset"],
                     "parent_id": foreign["parent_id"],
                     "within": foreign["parent_id"],
                     "token_id": foreign["token_id"],
@@ -227,6 +233,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 },
                 own_ids={
                     "thing_id": own["spare_id"],
+                    "asset": own["asset"],
                     "parent_id": own["parent_id"],
                     "within": own["parent_id"],
                     "token_id": own["token_id"],
@@ -238,6 +245,9 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "document_id": own["document_id"],
                 },
                 route_ids=_route_ids(foreign, own),
+                # An asset id is a number, not a uuid: one neither workspace has.
+                absent_id=lambda name: "000-777" if name == "asset" else str(uuid4()),
+                shared_values={"asset_id": "body field: a number, not a workspace id"},
                 foreign_markers=[
                     "bob shelf",
                     "bob lamp",

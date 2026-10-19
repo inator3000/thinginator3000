@@ -14,6 +14,7 @@ from app.application.classes import state as class_state
 from app.application.errors import filter_conflict, thing_not_found
 from app.application.files import presenters as files
 from app.application.things import presenters, tree
+from app.contracts.asset_ids import parse_asset_id
 from app.contracts.things import ThingSort, ThingStatus
 from db.models import Tag, Thing, ThingClass, ThingClassLink, ThingEvent, ThingTag, name_key
 
@@ -84,14 +85,15 @@ async def list_things(
     statement: Select = select(Thing).where(Thing.workspace_id == workspace_id)
     if q:
         pattern = like_pattern(q.strip())
-        statement = statement.where(
-            or_(
-                *(
-                    column.ilike(pattern, escape="\\")
-                    for column in (Thing.name, Thing.manufacturer, Thing.model, Thing.serial_number)
-                )
-            )
-        )
+        matches = [
+            column.ilike(pattern, escape="\\")
+            for column in (Thing.name, Thing.manufacturer, Thing.model, Thing.serial_number)
+        ]
+        # ``000-001``, ``000001`` and ``1`` also find asset 1.
+        asset_id = parse_asset_id(q)
+        if asset_id is not None:
+            matches.append(Thing.asset_id == asset_id)
+        statement = statement.where(or_(*matches))
     if parent_id is not None:
         statement = statement.where(Thing.parent_id == parent_id)
     if top_level:
