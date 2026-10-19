@@ -818,24 +818,42 @@ async def test_a_hand_edited_export_with_odd_values_still_imports(api_database, 
     alice = await member(api_database, "alice")
     odd_type = {"id": {}, "name": "Broken", "is_location": 0}
     surrogate_type = {"id": new_id(), "name": "T\ud800", "is_location": 0}
-    first = entity("Alpha")
+    many_types = [
+        {"id": new_id(), "name": f"Type {n} " + "y" * 1_000_000 * (n == 0), "is_location": 0}
+        for n in range(30)
+    ]
+    first = entity("Alpha", quantity=10**400)
+    fine = {"id": new_id(), "name": "fine"}
     odd = entity("B\ud800x", entity_type_entities=surrogate_type["id"])
     listy = entity("Listy", entity_type_entities=[])
     last = entity("Charlie")
     photo = attachment(last, kind=["photo"], title="weird.png")
-    photo["entity_attachments"] = last["id"]
+    stray = attachment(last, title="stray.png")
+    stray["entity_attachments"] = {"id": last["id"]}
     data = homebox_zip(
         [first, odd, listy, last],
-        types=[*TYPES, odd_type, surrogate_type],
-        tags=[{"id": new_id(), "name": "fine"}],
-        tag_entities=[{"entity_id": first["id"], "tag_id": []}],
-        attachments=[photo],
-        files={photo["id"]: image_bytes()},
+        types=[*TYPES, odd_type, surrogate_type, *many_types],
+        tags=[fine, {"id": ["x"], "name": "listed id"}],
+        tag_entities=[
+            {"entity_id": first["id"], "tag_id": []},
+            {"entity_id": {"x": 1}, "tag_id": fine["id"]},
+        ],
+        fields=[
+            {"entity_fields": [first["id"]], "name": "Lost", "type": "text", "text_value": "v"}
+        ],
+        maintenance=[{"entity_id": [1], "name": "Lost", "date": "2025-01-01T00:00:00Z"}],
+        attachments=[photo, stray],
+        files={photo["id"]: image_bytes(), stray["id"]: image_bytes()},
         manifest={"schemaVersion": 1, "exportedAt": "2026\u0000" + "x" * 1_000_000},
     )
     status, preview = await _upload(alice, data)
     assert status == 201, preview
     assert len(preview["preview"]["exported_at"]) <= 64
+    custom = [w for w in preview["preview"]["warnings"] if w["code"] == "custom_type"]
+    # Ten named (each name at most 200 characters), the rest in one line.
+    assert len(custom) == 11
+    assert max(len(warning["message"]) for warning in custom) < 400
+    assert custom[-1]["message"].startswith("21 more Homebox types")
     done = await _import_started(api_database, alice, preview["id"])
     assert done["status"] == "done" and done["result"]["things"] == 4
     assert (await _by_name(alice, "B�x"))["name"] == "B�x"

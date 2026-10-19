@@ -90,6 +90,8 @@ DOCUMENT_KINDS = {"manual": "manual", "receipt": "receipt", "warranty": "warrant
 THUMBNAIL = "thumbnail"
 
 PRICE_LIMIT = Decimal(10**12)  # Numeric(14, 2)
+# Custom types named one by one in the preview; the rest in one line.
+CUSTOM_TYPES_LISTED = 10
 
 
 class AttachmentUnreadable(Exception):
@@ -422,6 +424,12 @@ def _notes(raw: dict, field_lines: list[str]) -> str | None:
 def _quantity(value: Any, odd: list[Any]) -> int:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return 1
+    if isinstance(value, int):
+        # Any size json reads (10**400 has no float).
+        whole = min(max(value, 1), QUANTITY_MAX)
+        if whole != value:
+            odd.append(value)
+        return whole
     if not math.isfinite(value):
         odd.append(value)
         return QUANTITY_MAX if value == math.inf else 1
@@ -593,7 +601,9 @@ def read_export(archive: HomeboxArchive) -> HomeboxExport:
     ordered, orphans, cyclic = _parents_first(entities)
 
     duplicates = _duplicate_asset_ids(ordered)
-    for name, count in sorted(used_custom_types.items()):
+    custom_types = sorted(used_custom_types.items())
+    for name, count in custom_types[:CUSTOM_TYPES_LISTED]:
+        name = name[:TEXT_MAX_LENGTH]
         warnings.append(
             Notice(
                 "custom_type",
@@ -602,6 +612,15 @@ def read_export(archive: HomeboxArchive) -> HomeboxExport:
                 if count
                 else f"Homebox type “{name}” is not carried over (no thing uses it)",
                 count,
+            )
+        )
+    if rest := custom_types[CUSTOM_TYPES_LISTED:]:
+        warnings.append(
+            Notice(
+                "custom_type",
+                f"{len(rest)} more Homebox types are not carried over: their things are "
+                "imported as plain things",
+                sum(count for _name, count in rest),
             )
         )
     for condition, warning in (
