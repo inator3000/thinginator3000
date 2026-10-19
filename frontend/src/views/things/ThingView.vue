@@ -26,6 +26,7 @@ import {
   SectionHeader,
   SoftButton,
   ToneChip,
+  CopyButton,
   useCursorPager,
   useMediaQuery,
   useScopedLoader,
@@ -345,6 +346,14 @@ function afterDelete() {
           <div class="t-head__title-block">
             <h1 class="t-head__title">{{ thing.name }}</h1>
             <div class="t-head__chips">
+              <CopyButton
+                v-if="thing.asset_label"
+                :value="thing.asset_label"
+                label="Asset ID"
+                mono
+                size="tiny"
+                class="t-head__asset"
+              />
               <ToneChip :tone="STATUS_TONES[thing.status]" dot compact>{{
                 STATUS_LABELS[thing.status]
               }}</ToneChip>
@@ -713,6 +722,14 @@ function afterDelete() {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+/* The label's number as a chip; a tap copies it. */
+.t-head__asset {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 12px;
 }
 .t-head__sub {
   font-size: 13px;
