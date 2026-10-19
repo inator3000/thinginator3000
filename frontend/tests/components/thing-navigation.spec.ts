@@ -125,6 +125,7 @@ describe('opening another Thing from a Thing', () => {
     await flushPromises()
     const text = document.body.textContent ?? ''
     expect(text).not.toContain('Ladder')
+    expect(text).not.toContain('Added')
     expect(text).not.toContain('Inside')
   })
 })

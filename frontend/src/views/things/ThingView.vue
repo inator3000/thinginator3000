@@ -305,7 +305,7 @@ function afterDelete() {
                 >
               </template>
               <span class="t-line t-brand">Add inside</span>
-              <span v-if="!children.length && !inside.loading.value" class="t-meta">
+              <span v-if="!children.length && inside.loaded.value" class="t-meta">
                 <span class="t-line">Nothing inside yet</span>
               </span>
             </InteractiveRow>
