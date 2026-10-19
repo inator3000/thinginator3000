@@ -136,19 +136,28 @@ export function describeEvent(event: Pick<ThingEvent, 'event_type' | 'payload'>)
   switch (event.event_type) {
     case 'created': {
       const parent = payload.parent as Ref
-      return { kind: 'created', title: 'Added', meta: parent ? `in ${parent.name}` : '' }
+      const slot = payload.slot as Ref
+      const where = parent ? `in ${parent.name}` : ''
+      return {
+        kind: 'created',
+        title: 'Added',
+        meta: slot ? `${where} · into ${slot.name}` : where,
+      }
     }
     case 'moved': {
       const from = payload.from as Ref
       const to = payload.to as Ref
       const title = to ? `Moved to ${to.name}` : 'Moved to the top level'
-      const meta =
+      const slot = payload.slot as { from?: Ref; to?: Ref } | undefined
+      const meta = [
         payload.reason === 'parent_deleted'
           ? `${name(from, 'its place')} was deleted`
           : from
             ? `from ${from.name}`
-            : 'from the top level'
-      return { kind: 'moved', title, meta }
+            : 'from the top level',
+        slot?.to ? `into ${slot.to.name}` : slot?.from ? `out of ${slot.from.name}` : '',
+      ]
+      return { kind: 'moved', title, meta: meta.filter(Boolean).join(' · ') }
     }
     case 'status_changed': {
       const to = String(payload.to) as ThingStatus

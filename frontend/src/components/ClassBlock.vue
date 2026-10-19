@@ -190,7 +190,7 @@ function onQuiet(field: ThingField) {
   padding: 0 16px 14px;
 }
 .c-block__required {
-  border-color: rgba(255, 122, 26, 0.55);
+  border-color: color-mix(in srgb, var(--color-brand) 55%, transparent);
 }
 .c-slot {
   border-top: 1px solid var(--color-border);
@@ -228,9 +228,9 @@ function onQuiet(field: ThingField) {
 }
 .c-slot__placeholder {
   margin: 6px 12px;
-  border: 1px dashed rgba(255, 122, 26, 0.6);
+  border: 1px dashed color-mix(in srgb, var(--color-brand) 60%, transparent);
   border-radius: 10px;
-  background: rgba(255, 122, 26, 0.06);
+  background: color-mix(in srgb, var(--color-brand) 6%, transparent);
 }
 .c-slot__plus {
   display: grid;
@@ -239,7 +239,7 @@ function onQuiet(field: ThingField) {
   height: 36px;
   border-radius: 9px;
   background: var(--color-brand);
-  color: #1a1206;
+  color: var(--color-brand-fg, var(--color-surface-0));
 }
 .c-slot__required {
   margin-left: 6px;

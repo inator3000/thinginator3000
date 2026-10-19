@@ -132,15 +132,23 @@ async function save() {
   if (Object.keys(draftErrors(draft.value)).length) return
   saving.value = true
   failure.value = ''
+  // On edit a Save is several requests; once one has landed the page must show
+  // the server's Thing even if a later one fails, and a retry diffs against it.
+  let landed: Thing | null = null
   try {
     let saved: Thing
     if (props.thing) {
       saved = await api.updateThing(props.thing.id, patchPayload(draft.value, props.thing))
-      const before = new Set(props.thing.classes.map((applied) => applied.id))
-      for (const removed of removedClasses.value)
-        saved = await api.removeClass(saved.id, removed.id)
-      for (const id of classIds.value.filter((id) => !before.has(id)))
+      landed = saved
+      const wanted = [...classIds.value]
+      for (const applied of saved.classes.filter((cls) => !wanted.includes(cls.id))) {
+        saved = await api.removeClass(saved.id, applied.id)
+        landed = saved
+      }
+      for (const id of wanted.filter((id) => !saved.classes.some((cls) => cls.id === id))) {
         saved = await api.applyClass(saved.id, id)
+        landed = saved
+      }
     } else {
       saved = await api.createThing({
         ...createPayload(draft.value, parentId.value || null),
@@ -154,6 +162,7 @@ async function save() {
     show.value = false
   } catch (error) {
     failure.value = requestFailureMessage(error, 'The thing could not be saved')
+    if (landed) emit('saved', landed)
   } finally {
     saving.value = false
   }

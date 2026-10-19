@@ -45,6 +45,9 @@ const api = vi.hoisted(() => ({
     ],
   })),
   createThing: vi.fn(async (body: Record<string, unknown>) => ({ id: 't1', ...body })),
+  updateThing: vi.fn(),
+  removeClass: vi.fn(),
+  applyClass: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -62,8 +65,8 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-async function openForm() {
-  wrapper = mount(ThingFormDrawer, { props: { show: false }, attachTo: document.body })
+async function openForm(thing: Record<string, unknown> | null = null) {
+  wrapper = mount(ThingFormDrawer, { props: { show: false, thing }, attachTo: document.body })
   await wrapper.setProps({ show: true })
   await flushPromises()
 }
@@ -82,9 +85,9 @@ function inputNear(label: string): HTMLInputElement | null | undefined {
   return field?.querySelector('input')
 }
 
-async function save() {
+async function save(label = 'Add thing') {
   const button = [...document.body.querySelectorAll('button')].find(
-    (node) => node.textContent?.trim() === 'Add thing',
+    (node) => node.textContent?.trim() === label,
   )
   button?.click()
   await flushPromises()
@@ -122,5 +125,67 @@ describe('the add form', () => {
       class_ids: ['c-display'],
       field_values: [{ field_id: 'f-size', value: '27' }],
     })
+  })
+})
+
+describe('the edit form', () => {
+  const display = { id: 'c-display', name: 'Display' }
+  const phone = { id: 'c-phone', name: 'Phone' }
+  const lamp = {
+    id: 't-lamp',
+    parent_id: null,
+    name: 'Lamp',
+    is_place: false,
+    status: 'owned',
+    quantity: 1,
+    manufacturer: null,
+    model: null,
+    serial_number: null,
+    purchased_at: null,
+    price: null,
+    currency: null,
+    vendor: null,
+    warranty_until: null,
+    tags: [],
+    notes: null,
+    path: [],
+    children_count: 0,
+    descendants_count: 0,
+    slot_field_id: null,
+    classes: [display],
+    missing_required: [],
+    applied_classes: [],
+    slot: null,
+    created_at: '2026-10-19T10:00:00Z',
+    updated_at: '2026-10-19T10:00:00Z',
+  }
+
+  it('shows what landed when a later request fails, and a retry sends only the rest', async () => {
+    // Display is swapped for Phone. The first apply fails after the removal landed.
+    api.updateThing.mockResolvedValue({ ...lamp })
+    api.removeClass.mockResolvedValue({ ...lamp, classes: [] })
+    api.applyClass
+      .mockRejectedValueOnce(new Error('Phone is busy'))
+      .mockResolvedValueOnce({ ...lamp, classes: [phone] })
+    await openForm(lamp)
+    const select = wrapper
+      ?.findAllComponents({ name: 'Select' })
+      .find((node) => String(node.props('placeholder') ?? '').startsWith('Server'))
+    select?.vm.$emit('update:value', ['c-phone'])
+    await flushPromises()
+
+    await save('Save')
+    const saved = wrapper?.emitted('saved') ?? []
+    // The page learns that Display is gone even though the Save failed.
+    expect(saved).toHaveLength(1)
+    expect((saved[0]?.[0] as { classes: unknown[] }).classes).toEqual([])
+
+    // The page passes the Thing as the server has it now.
+    api.updateThing.mockResolvedValue({ ...lamp, classes: [] })
+    await wrapper?.setProps({ thing: { ...lamp, classes: [] } })
+    await save('Save')
+    expect(api.removeClass).toHaveBeenCalledOnce()
+    expect(api.applyClass).toHaveBeenCalledTimes(2)
+    expect(wrapper?.emitted('saved')).toHaveLength(2)
   })
 })

@@ -7,7 +7,6 @@ import {
   ActionButton,
   ActionMenu,
   EmptyState,
-  Eyebrow,
   FormField,
   FormSelect,
   FormStack,
@@ -16,12 +15,14 @@ import {
   LoadingState,
   ModalFooter,
   PageCard,
+  PageHeader,
   PageShell,
   ResponsiveDrawer,
   SectionHeader,
   SoftButton,
   ToggleField,
   ToneChip,
+  useConfirmAction,
 } from '@inator/ui-kit'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
@@ -43,6 +44,7 @@ import '../../styles/things.css'
 
 const route = useRoute()
 const router = useRouter()
+const confirmAction = useConfirmAction()
 
 const classId = computed(() => {
   const id = String(route.params.id ?? '')
@@ -249,7 +251,12 @@ async function removeClass() {
 
 onBeforeRouteLeave(() => {
   if (!dirty.value || saving.value || deleting.value) return true
-  return window.confirm('Leave without saving the class?')
+  return confirmAction({
+    title: 'Leave without saving?',
+    content: 'The changes to this class are not saved yet.',
+    confirmLabel: 'Leave',
+    tone: 'danger',
+  })
 })
 </script>
 
@@ -268,13 +275,8 @@ onBeforeRouteLeave(() => {
     </PageCard>
 
     <template v-else>
-      <header class="c-head">
-        <div class="c-head__title-block">
-          <Eyebrow tone="brand">Class</Eyebrow>
-          <h1 class="c-head__title">{{ draft.name.trim() || 'New class' }}</h1>
-          <div class="c-head__sub t-muted">{{ subtitle }}</div>
-        </div>
-        <div class="c-head__actions">
+      <PageHeader eyebrow="Class" :title="draft.name.trim() || 'New class'" :subtitle="subtitle">
+        <template #actions>
           <ActionButton :loading="saving" :disabled="!!classId && !dirty" @click="requestSave">
             {{ classId ? 'Save changes' : 'Create class' }}
           </ActionButton>
@@ -284,8 +286,8 @@ onBeforeRouteLeave(() => {
             aria-label="Class actions"
             @select="deleting = true"
           />
-        </div>
-      </header>
+        </template>
+      </PageHeader>
 
       <InlineNotice v-if="failure" tone="error" class="c-gap">{{ failure }}</InlineNotice>
 
@@ -553,36 +555,6 @@ onBeforeRouteLeave(() => {
 </template>
 
 <style scoped>
-.c-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 12px;
-  margin-bottom: var(--inator-page-section-gap, 16px);
-}
-.c-head__title-block {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  padding-left: 12px;
-  border-left: 3px solid var(--color-brand);
-}
-.c-head__title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-  overflow-wrap: anywhere;
-}
-.c-head__sub {
-  font-size: 13px;
-}
-.c-head__actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 .c-gap {
   margin-bottom: 12px;
 }
@@ -615,7 +587,7 @@ onBeforeRouteLeave(() => {
   border-top: 1px solid var(--color-border);
 }
 .c-field--error {
-  background: rgba(255, 122, 26, 0.05);
+  background: color-mix(in srgb, var(--color-brand) 5%, transparent);
 }
 .c-field__top {
   display: grid;
@@ -714,18 +686,6 @@ onBeforeRouteLeave(() => {
   }
   .c-field__value {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 767px) {
-  .c-head {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .c-head__actions {
-    grid-row: 1;
-    justify-self: end;
-  }
-  .c-head__title {
-    font-size: 22px;
   }
 }
 </style>

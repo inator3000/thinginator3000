@@ -119,4 +119,25 @@ describe("a Thing's class block", () => {
     expect(removed.title).toBe('No longer a Server')
     expect(removed.meta).toBe('2 values dropped · 1 out of its slots')
   })
+
+  it("tells a Thing's own history which slot it went into or left", () => {
+    const shelf = { id: 's', name: 'Shelf' }
+    const eva = { id: 'e', name: 'eva-02' }
+    const ram = { id: 'f', name: 'RAM' }
+    expect(
+      describeEvent({
+        event_type: 'moved',
+        payload: { from: shelf, to: eva, slot: { from: null, to: ram } },
+      }).meta,
+    ).toBe('from Shelf · into RAM')
+    expect(
+      describeEvent({
+        event_type: 'moved',
+        payload: { from: eva, to: shelf, slot: { from: ram, to: null } },
+      }).meta,
+    ).toBe('from eva-02 · out of RAM')
+    expect(describeEvent({ event_type: 'created', payload: { parent: eva, slot: ram } }).meta).toBe(
+      'in eva-02 · into RAM',
+    )
+  })
 })

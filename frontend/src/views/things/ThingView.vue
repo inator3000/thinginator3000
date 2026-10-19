@@ -351,11 +351,7 @@ function afterDelete() {
 
       <InlineNotice v-if="statusError" tone="error">{{ statusError }}</InlineNotice>
       <InlineNotice v-if="thing.missing_required.length" tone="warning" class="t-attention">
-        {{ thing.missing_required.length }}
-        required
-        {{ thing.missing_required.length === 1 ? 'part' : 'parts' }}
-        missing —
-        {{ thing.missing_required.join(', ') }}.
+        Required but missing: {{ thing.missing_required.join(', ') }}.
       </InlineNotice>
 
       <div class="t-cols">

@@ -103,11 +103,11 @@ const icons: Record<EventKind, Component> = {
   color: var(--thing-wanted);
 }
 .t-timeline__item--slot .t-timeline__dot {
-  border-color: rgba(255, 122, 26, 0.4);
+  border-color: color-mix(in srgb, var(--color-brand) 40%, transparent);
   color: var(--color-brand);
 }
 .t-timeline__item--removed .t-timeline__dot {
-  border-color: rgba(255, 122, 26, 0.4);
+  border-color: color-mix(in srgb, var(--color-brand) 40%, transparent);
   color: var(--color-brand);
 }
 .t-timeline__body {
