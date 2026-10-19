@@ -6,8 +6,8 @@ import {
   AddOutline,
   ChevronForwardOutline,
   CreateOutline,
+  EnterOutline,
   LocationOutline,
-  MoveOutline,
   PricetagOutline,
   ShieldCheckmarkOutline,
   WarningOutline,
@@ -352,7 +352,7 @@ function afterDelete() {
           <span v-else>Top level</span>
           <!-- The path is where it lives: moving starts right beside it. -->
           <span class="t-head__move">
-            <CardAction label="Move to…" :icon="MoveOutline" @click="moving = true" />
+            <CardAction label="Move to…" :icon="EnterOutline" @click="moving = true" />
           </span>
         </Eyebrow>
         <div class="t-head__row">
