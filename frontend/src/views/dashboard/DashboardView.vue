@@ -114,6 +114,13 @@ function addedBadge(iso: string) {
   return day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }
 
+/** The chip of a warranty row: the Thing page's wording, short. */
+function warrantyChip(days: number) {
+  if (days < 0) return 'expired'
+  if (days === 0) return 'today'
+  return days === 1 ? '1 day' : `${days} days`
+}
+
 function attentionText(thing: { purchased_at?: string | null; price?: string | null }) {
   if (!thing.purchased_at && !thing.price) return 'no date, no price'
   return thing.price ? 'no purchase date' : 'no price'
@@ -233,8 +240,12 @@ onMounted(load)
                   }}</span>
                 </span>
                 <template #trailing>
-                  <span class="t-mono t-muted t-row__trailing">{{ place.descendants_count }}</span>
-                  <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
+                  <span class="t-trail">
+                    <span class="t-mono t-muted t-row__trailing">{{
+                      place.descendants_count
+                    }}</span>
+                    <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
+                  </span>
                 </template>
               </InteractiveRow>
               <p v-if="!places.length" class="t-empty t-dash__pad"
@@ -271,7 +282,7 @@ onMounted(load)
                     :tone="warrantyState(item.thing.warranty_until)?.tone ?? 'neutral'"
                     compact
                   >
-                    {{ item.days_left < 0 ? 'expired' : `${item.days_left} days` }}
+                    {{ warrantyChip(item.days_left) }}
                   </ToneChip>
                 </template>
               </InteractiveRow>
@@ -377,7 +388,7 @@ onMounted(load)
 }
 .t-capture__sub {
   display: none;
-  color: var(--thing-muted);
+  color: var(--color-text-muted);
   font-size: 12.5px;
 }
 @media (min-width: 768px) {

@@ -60,7 +60,6 @@ const isMobile = useMediaQuery('(max-width: 767px)')
 const thingId = computed(() => String(route.params.id ?? ''))
 const thing = ref<Thing | null>(null)
 const missing = ref(false)
-const children = ref<ThingSummary[]>([])
 
 const editing = ref(false)
 const moving = ref(false)
@@ -71,22 +70,13 @@ const statusError = ref('')
 const loader = useScopedLoader({
   scope: () => thingId.value || null,
   resetOn: 'load',
-  load: async (id: string, { signal }) => {
-    const loaded = await api.getThing(id, { signal })
-    const inside =
-      loaded.children_count > 0
-        ? await api.listThings({ parent_id: id, limit: 200 }, { signal })
-        : { items: [] }
-    return { loaded, inside: inside.items }
-  },
-  apply: ({ loaded, inside }) => {
+  load: (id: string, { signal }) => api.getThing(id, { signal }),
+  apply: (loaded) => {
     thing.value = loaded
-    children.value = inside
     missing.value = false
   },
   reset: () => {
     thing.value = null
-    children.value = []
     missing.value = false
   },
   errorMessage: (error) => {
@@ -95,15 +85,35 @@ const loader = useScopedLoader({
   },
 })
 
+const inside = useCursorPager<ThingSummary>({
+  fetchPage: (cursor, { signal }) =>
+    api.listThings(
+      { parent_id: thingId.value, limit: 50, cursor: cursor ?? undefined },
+      { signal },
+    ),
+  errorMessage: (error) => requestFailureMessage(error, 'What is inside could not be loaded'),
+})
+const children = inside.items
+
 const history = useCursorPager<ThingEvent>({
   fetchPage: (cursor, { signal }) =>
     api.thingEvents(thingId.value, { cursor, limit: 20 }, { signal }),
   errorMessage: (error) => requestFailureMessage(error, 'History could not be loaded'),
 })
-watch(thingId, (id) => (id ? void history.reset() : history.clear()), { immediate: true })
+watch(
+  thingId,
+  (id) => {
+    for (const pager of [inside, history]) {
+      if (id) void pager.reset()
+      else pager.clear()
+    }
+  },
+  { immediate: true },
+)
 
 async function refresh() {
   await loader.load()
+  void inside.reset()
   void history.reset()
 }
 
@@ -282,6 +292,10 @@ function afterDelete() {
             <div v-else-if="children.length" class="t-tiles t-inside__tiles">
               <ThingTile v-for="child in children" :key="child.id" :thing="child" />
             </div>
+            <InlineNotice v-if="inside.loadError.value" tone="error" class="t-inside__error">
+              {{ inside.loadError.value }}
+            </InlineNotice>
+            <AutoLoadMore :pager="inside" />
             <InteractiveRow last class="t-inside__add" @activate="addingInside = true">
               <template #leading>
                 <span class="t-inside__plus"
@@ -420,6 +434,9 @@ function afterDelete() {
 .t-inside__tiles {
   padding: 12px 16px 16px;
 }
+.t-inside__error {
+  margin: 0 16px 12px;
+}
 .t-inside__plus {
   display: grid;
   place-items: center;
@@ -442,7 +459,7 @@ function afterDelete() {
   min-width: 0;
 }
 .t-head__crumb {
-  color: var(--thing-muted);
+  color: var(--color-text-muted);
   text-decoration: none;
 }
 .t-head__crumb:hover {
@@ -501,15 +518,15 @@ function afterDelete() {
   left: calc(var(--lvl) * 18px - 10px);
   width: 8px;
   height: 22px;
-  border-bottom: 1px solid #44444e;
-  border-left: 1px solid #44444e;
+  border-bottom: 1px solid var(--color-border-strong);
+  border-left: 1px solid var(--color-border-strong);
   border-bottom-left-radius: 5px;
   content: '';
 }
 .t-where__name {
   min-width: 0;
   overflow: hidden;
-  color: #e2e3e5;
+  color: var(--color-text);
   font-size: 14px;
   text-decoration: none;
   text-overflow: ellipsis;
@@ -519,7 +536,7 @@ a.t-where__name:hover {
   color: var(--color-brand);
 }
 .t-where__count {
-  color: var(--thing-dim);
+  color: var(--color-text-dim);
   font-size: 12px;
 }
 .t-where__self {
@@ -548,12 +565,12 @@ a.t-where__name:hover {
   color: var(--thing-wanted);
 }
 .t-warranty--neutral {
-  background: var(--thing-surface-2);
-  color: var(--thing-muted);
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
 }
 .t-notes {
   margin: 0 0 10px;
-  color: #d6d7da;
+  color: var(--color-text);
   font-size: 14px;
   line-height: 1.45;
   white-space: pre-line;

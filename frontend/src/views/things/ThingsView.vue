@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NIcon } from 'naive-ui'
+import { NIcon, NSelect } from 'naive-ui'
 import { AddOutline } from '@vicons/ionicons5'
 import {
   ActionButton,
@@ -14,8 +14,8 @@ import {
   PageHeader,
   PageShell,
   ResponsivePageAction,
-  SearchInput,
-  SelectChip,
+  FilterField,
+  FilterToolbar,
   useCursorPager,
 } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
@@ -32,20 +32,37 @@ const route = useRoute()
 const router = useRouter()
 const view = useThingView()
 
+const STATUSES: readonly string[] = ['owned', 'wanted', 'gone']
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// Filters come from the address too; a stale or hand-edited value is dropped, not sent.
 const query = ref(firstQueryValue(route.query.q) ?? '')
-const status = ref<'' | ThingStatus>((firstQueryValue(route.query.status) as ThingStatus) ?? '')
-const place = ref(firstQueryValue(route.query.place) ?? '')
-const tag = ref(firstQueryValue(route.query.tag) ?? '')
+const initialStatus = firstQueryValue(route.query.status) ?? ''
+const status = ref<'' | ThingStatus>(
+  STATUSES.includes(initialStatus) ? (initialStatus as ThingStatus) : '',
+)
+const initialPlace = firstQueryValue(route.query.place) ?? ''
+const place = ref(UUID.test(initialPlace) ? initialPlace : '')
+const tag = ref((firstQueryValue(route.query.tag) ?? '').slice(0, 64))
 const adding = ref(false)
+const filtersOpen = ref(false)
 
 const statusOptions = [
   { value: '', label: 'Any status' },
   { value: 'owned', label: 'Owned' },
   { value: 'wanted', label: 'Wanted' },
   { value: 'gone', label: 'Gone' },
-] as const
+]
 const placeOptions = ref<{ value: string; label: string }[]>([{ value: '', label: 'Everywhere' }])
 const tagOptions = ref<{ value: string; label: string }[]>([{ value: '', label: 'Any tag' }])
+
+const activeFilters = computed(() => [status.value, place.value, tag.value].filter(Boolean).length)
+
+function resetFilters() {
+  status.value = ''
+  place.value = ''
+  tag.value = ''
+}
 
 const filtered = computed(() => !!(query.value.trim() || status.value || place.value || tag.value))
 
@@ -137,6 +154,7 @@ onMounted(() => {
 <template>
   <PageShell :padding-bottom="96">
     <PageHeader title="Things" :subtitle="subtitle">
+      <template #mobile-actions><ViewToggle v-model="view" /></template>
       <template #actions>
         <ResponsivePageAction label="Add thing" :floating-hidden="adding" @click="adding = true">
           <template #icon
@@ -147,19 +165,27 @@ onMounted(() => {
     </PageHeader>
 
     <div class="t-stack">
-      <PageCard compact class="t-toolbar">
-        <SearchInput
-          v-model="query"
-          placeholder="Search name, model, serial…"
-          aria-label="Search things"
-          class="t-toolbar__search"
-        />
-        <div class="t-toolbar__chips">
-          <SelectChip v-model="status" :options="statusOptions" aria-label="Status" />
-          <SelectChip v-model="place" :options="placeOptions" aria-label="Place" />
-          <SelectChip v-model="tag" :options="tagOptions" aria-label="Tag" />
-          <ViewToggle v-model="view" class="t-toolbar__view" />
-        </div>
+      <PageCard compact>
+        <FilterToolbar
+          v-model:search="query"
+          v-model:show-filters="filtersOpen"
+          search-placeholder="Search things…"
+          search-aria-label="Search things"
+          :search-input-props="{ enterkeyhint: 'search', autocomplete: 'off' }"
+          :active-count="activeFilters"
+          @reset="resetFilters"
+        >
+          <FilterField label="Status">
+            <n-select v-model:value="status" :options="statusOptions" />
+          </FilterField>
+          <FilterField label="Place">
+            <n-select v-model:value="place" :options="placeOptions" filterable />
+          </FilterField>
+          <FilterField label="Tag">
+            <n-select v-model:value="tag" :options="tagOptions" filterable />
+          </FilterField>
+          <template #trailing><ViewToggle v-model="view" /></template>
+        </FilterToolbar>
       </PageCard>
 
       <InlineNotice v-if="loadError" tone="error">{{ loadError }}</InlineNotice>
@@ -202,34 +228,3 @@ onMounted(() => {
     <ThingFormDrawer v-model:show="adding" @saved="added" />
   </PageShell>
 </template>
-
-<style scoped>
-.t-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-.t-toolbar__search {
-  flex: 1 1 240px;
-  min-width: 0;
-}
-.t-toolbar__chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-@media (max-width: 767px) {
-  .t-toolbar__search {
-    flex-basis: 100%;
-  }
-  .t-toolbar__chips {
-    flex: 1 1 100%;
-  }
-  .t-toolbar__view {
-    margin-left: auto;
-  }
-}
-</style>

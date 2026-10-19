@@ -68,7 +68,7 @@ async function remove() {
 <style scoped>
 .t-delete__text {
   margin: 0;
-  color: var(--thing-muted);
+  color: var(--color-text-muted);
   font-size: 14px;
   line-height: 1.45;
 }

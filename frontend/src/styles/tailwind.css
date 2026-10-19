@@ -14,10 +14,9 @@
   --inator-page-card-padding: 16px;
   --inator-page-section-gap: 16px;
   --inator-section-divider: #25252c;
-  --thing-surface-2: #26262c;
-  --thing-border: #30303a;
-  --thing-muted: #a0a0a8;
-  --thing-dim: #6f6f78;
+  /* Mock F's steps, on the kit's own tokens: everything that reads them follows. */
+  --color-surface-2: #26262c;
+  --color-border: #30303a;
   --thing-ok: #5be7a9;
   --thing-info: #70c0e8;
   --thing-wanted: #f5c451;

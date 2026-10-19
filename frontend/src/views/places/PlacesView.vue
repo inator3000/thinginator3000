@@ -115,6 +115,6 @@ onMounted(load)
 
 <style scoped>
 .t-place-row--top {
-  border-top: 1px solid var(--thing-border);
+  border-top: 1px solid var(--color-border);
 }
 </style>

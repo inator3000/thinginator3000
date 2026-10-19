@@ -22,7 +22,8 @@ const emit = defineEmits<{ moved: [thing: Thing] }>()
 
 const query = ref('')
 const candidates = ref<ThingSummary[]>([])
-// The Thing itself and everything inside it: moving into one of them would close a loop.
+// The Thing itself and what is inside it (its first 200): moving into one of them would
+// close a loop. Past 200 the list may offer one, and the server refuses that move.
 const blocked = ref(new Set<string>())
 const loading = ref(false)
 const moving = ref('')
@@ -153,8 +154,8 @@ async function moveTo(parentId: string | null) {
   width: 36px;
   height: 36px;
   border-radius: 9px;
-  background: var(--thing-surface-2);
-  color: var(--thing-muted);
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
 }
 .t-move__none {
   padding: 12px 16px;

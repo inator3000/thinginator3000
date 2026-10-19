@@ -64,7 +64,7 @@ const icons: Record<EventKind, Component> = {
   bottom: 0;
   left: 12.5px;
   width: 1px;
-  background: var(--thing-border);
+  background: var(--color-border);
   content: '';
 }
 .t-timeline__item:first-child::before {
@@ -83,10 +83,10 @@ const icons: Record<EventKind, Component> = {
   place-items: center;
   width: 26px;
   height: 26px;
-  border: 1px solid var(--thing-border);
+  border: 1px solid var(--color-border);
   border-radius: 50%;
-  background: var(--thing-surface-2);
-  color: var(--thing-muted);
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
 }
 .t-timeline__item--created .t-timeline__dot {
   border-color: rgba(91, 231, 169, 0.35);
@@ -111,7 +111,7 @@ const icons: Record<EventKind, Component> = {
 .t-timeline__title {
   display: -webkit-box;
   overflow: hidden;
-  color: #ececef;
+  color: var(--color-text-strong);
   font-size: 14px;
   line-height: 1.3;
   -webkit-box-orient: vertical;
@@ -120,14 +120,14 @@ const icons: Record<EventKind, Component> = {
 .t-timeline__meta {
   margin-top: 1px;
   overflow: hidden;
-  color: var(--thing-muted);
+  color: var(--color-text-muted);
   font-size: 12.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .t-timeline__when {
   padding-left: 6px;
-  color: var(--thing-dim);
+  color: var(--color-text-dim);
   font-size: 11.5px;
   white-space: nowrap;
 }

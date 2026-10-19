@@ -39,10 +39,12 @@ const metaText = computed(() => {
       <span v-if="metaText" class="t-line">{{ metaText }}</span>
     </span>
     <template #trailing>
-      <span v-if="thing.children_count" class="t-mono t-muted t-row__trailing">
-        {{ insideText(thing.children_count) }}
+      <span class="t-trail">
+        <span v-if="thing.children_count" class="t-mono t-muted t-row__trailing">
+          {{ insideText(thing.children_count) }}
+        </span>
+        <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
       </span>
-      <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
     </template>
   </InteractiveRow>
 </template>

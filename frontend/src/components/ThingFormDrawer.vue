@@ -141,7 +141,9 @@ async function save() {
             @update:value="(value) => (parentId = value ? String(value) : null)"
           />
         </FormField>
-        <SegmentedPicker v-model="draft.status" :options="statusOptions" aria-label="Status" />
+        <FormField label="Status" group>
+          <SegmentedPicker v-model="draft.status" :options="statusOptions" aria-label="Status" />
+        </FormField>
         <ToggleField
           v-model:value="draft.is_place"
           label="It is a place"

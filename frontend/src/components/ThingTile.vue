@@ -60,9 +60,9 @@ const metaText = computed(() => {
   min-width: 0;
   height: 100%;
   padding: 8px;
-  border: 1px solid var(--thing-border);
+  border: 1px solid var(--color-border);
   border-radius: 12px;
-  background: var(--thing-surface-2);
+  background: var(--color-surface-2);
   color: inherit;
   text-decoration: none;
   transition: border-color 0.15s;
@@ -82,7 +82,7 @@ const metaText = computed(() => {
   place-items: center;
   aspect-ratio: 4 / 3;
   border-radius: 9px;
-  background: #1f1f25;
+  background: var(--color-surface-inset);
 }
 .t-tile__badge {
   position: absolute;
@@ -93,7 +93,7 @@ const metaText = computed(() => {
   padding: 2px 7px;
   border-radius: 999px;
   background: rgba(16, 16, 20, 0.72);
-  color: #e8e8ec;
+  color: var(--color-text-strong);
   font-size: 11px;
   font-weight: 600;
   line-height: 1.3;
@@ -114,7 +114,7 @@ const metaText = computed(() => {
   display: -webkit-box;
   min-height: calc(2 * 1.25em);
   overflow: hidden;
-  color: #f2f2f4;
+  color: var(--color-text-strong);
   font-size: 13.5px;
   font-weight: 600;
   line-height: 1.25;
@@ -124,11 +124,11 @@ const metaText = computed(() => {
 }
 .t-tile--wanted .t-tile__name,
 .t-tile--gone .t-tile__name {
-  color: var(--thing-muted);
+  color: var(--color-text-muted);
 }
 .t-tile__meta {
   overflow: hidden;
-  color: var(--thing-muted);
+  color: var(--color-text-muted);
   font-size: 12px;
   line-height: 1.3;
   text-overflow: ellipsis;
