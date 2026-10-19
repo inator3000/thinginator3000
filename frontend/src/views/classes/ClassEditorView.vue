@@ -355,33 +355,35 @@ onBeforeRouteLeave(() => {
               :class="{ 'c-field--error': errors[field.key] }"
             >
               <div class="c-field__top">
-                <n-input
-                  v-model:value="field.name"
-                  maxlength="80"
-                  placeholder="Field name"
-                  class="c-field__name"
-                  :status="errors[field.key] ? 'error' : undefined"
-                  :aria-label="`Field ${index + 1} name`"
-                />
-                <FormSelect
-                  :value="field.type"
-                  :options="typeOptions"
-                  :disabled="typeLocked(field)"
-                  class="c-field__type"
-                  aria-label="Field type"
-                  @update:value="(value) => setType(field, value as FieldType)"
-                />
-                <ActionMenu
-                  :options="fieldMenu(index)"
-                  aria-label="Field actions"
-                  @select="(key) => onFieldMenu(index, key)"
-                />
+                <FormField label="Field name" :error="errors[field.key]" surface>
+                  <n-input
+                    v-model:value="field.name"
+                    maxlength="80"
+                    placeholder="Capacity, Hostname, RAM…"
+                    :status="errors[field.key] ? 'error' : undefined"
+                    :aria-label="`Field ${index + 1} name`"
+                  />
+                </FormField>
+                <FormField label="Type" surface class="c-field__type">
+                  <FormSelect
+                    :value="field.type"
+                    :options="typeOptions"
+                    :disabled="typeLocked(field)"
+                    :aria-label="`Field ${index + 1} type`"
+                    @update:value="(value) => setType(field, value as FieldType)"
+                  />
+                </FormField>
+                <div class="c-field__menu">
+                  <ActionMenu
+                    :options="fieldMenu(index)"
+                    aria-label="Field actions"
+                    @select="(key) => onFieldMenu(index, key)"
+                  />
+                </div>
               </div>
-              <p v-if="errors[field.key]" class="c-field__error">{{ errors[field.key] }}</p>
 
               <div v-if="field.type === 'item'" class="c-field__slot">
-                <div class="c-field__cell">
-                  <span class="c-field__label">Required</span>
+                <FormField label="Required" surface>
                   <n-input-number
                     :value="field.min"
                     :min="0"
@@ -391,9 +393,8 @@ onBeforeRouteLeave(() => {
                     aria-label="Required count"
                     @update:value="(value) => (field.min = value ?? 0)"
                   />
-                </div>
-                <div class="c-field__cell">
-                  <span class="c-field__label">Max</span>
+                </FormField>
+                <FormField label="Max" surface>
                   <n-input-number
                     v-model:value="field.max"
                     :min="Math.max(1, field.min)"
@@ -404,9 +405,8 @@ onBeforeRouteLeave(() => {
                     button-placement="both"
                     aria-label="Maximum count"
                   />
-                </div>
-                <div class="c-field__cell c-field__cell--wide">
-                  <span class="c-field__label">Accepts</span>
+                </FormField>
+                <FormField label="Accepts" surface class="c-field__accepts">
                   <FormSelect
                     :value="field.accepts ?? ''"
                     :options="acceptsOptions"
@@ -414,17 +414,17 @@ onBeforeRouteLeave(() => {
                     aria-label="Accepted class"
                     @update:value="(value) => (field.accepts = value ? String(value) : null)"
                   />
-                </div>
+                </FormField>
               </div>
               <div v-else class="c-field__value">
-                <n-input
-                  v-if="field.type === 'number'"
-                  v-model:value="field.unit"
-                  maxlength="16"
-                  placeholder="Unit (GB, Hz, W)"
-                  class="c-field__unit"
-                  aria-label="Unit"
-                />
+                <FormField v-if="field.type === 'number'" label="Unit" optional surface>
+                  <n-input
+                    v-model:value="field.unit"
+                    maxlength="16"
+                    placeholder="GB, Hz, W"
+                    aria-label="Unit"
+                  />
+                </FormField>
                 <ToggleField
                   v-model="field.required"
                   size="small"
@@ -591,40 +591,31 @@ onBeforeRouteLeave(() => {
 }
 .c-field__top {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px auto;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 170px auto;
+  align-items: start;
   gap: 8px;
 }
-.c-field__error {
-  margin: -4px 0 0;
-  color: var(--color-brand);
-  font-size: 12.5px;
+/* The menu sits level with the inputs, below the fields' labels. */
+.c-field__menu {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  margin-top: 25px;
 }
 .c-field__slot {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
-  align-items: end;
-  gap: 10px 14px;
+  grid-template-columns: 150px 150px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px 12px;
 }
-.c-field__cell {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-.c-field__label {
-  color: var(--color-text-dim);
-  font-size: 11px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-.c-field__cell :deep(.n-input-number) {
-  width: 136px;
+.c-field__slot :deep(.n-input-number) {
+  width: 100%;
 }
 .c-field__value {
   display: grid;
-  grid-template-columns: 160px minmax(0, 1fr);
-  align-items: center;
-  gap: 10px 14px;
+  grid-template-columns: 170px minmax(0, 1fr);
+  align-items: end;
+  gap: 10px 12px;
 }
 .c-field__value > :only-child {
   grid-column: 1 / -1;
@@ -675,13 +666,13 @@ onBeforeRouteLeave(() => {
     grid-template-columns: minmax(0, 1fr) auto;
   }
   .c-field__type {
-    grid-column: 1;
+    grid-column: 1 / -1;
     grid-row: 2;
   }
   .c-field__slot {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .c-field__cell--wide {
+  .c-field__accepts {
     grid-column: 1 / -1;
   }
   .c-field__value {

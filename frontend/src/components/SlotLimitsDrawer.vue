@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import {
   ActionButton,
+  FormField,
   FormStack,
   InlineNotice,
   ModalFooter,
@@ -94,8 +95,7 @@ async function save() {
           </span>
         </div>
         <template v-if="limits[field.id]">
-          <div class="s-row__cell">
-            <span class="s-row__label">Required</span>
+          <FormField label="Required" surface>
             <n-input-number
               :value="limits[field.id]!.min"
               :min="0"
@@ -105,9 +105,8 @@ async function save() {
               aria-label="Required count"
               @update:value="(value) => (limits[field.id]!.min = value ?? 0)"
             />
-          </div>
-          <div class="s-row__cell">
-            <span class="s-row__label">Max</span>
+          </FormField>
+          <FormField label="Max" surface>
             <n-input-number
               v-model:value="limits[field.id]!.max"
               :min="Math.max(1, limits[field.id]!.min)"
@@ -118,7 +117,7 @@ async function save() {
               button-placement="both"
               aria-label="Maximum count"
             />
-          </div>
+          </FormField>
           <div class="s-row__actions">
             <SoftButton
               v-if="!same(limits[field.id]!, classLimits(field))"
@@ -164,18 +163,8 @@ async function save() {
 .s-row__class {
   font-size: 12.5px;
 }
-.s-row__cell {
-  display: grid;
-  gap: 4px;
-}
-.s-row__cell :deep(.n-input-number) {
+.s-row :deep(.n-input-number) {
   width: 100%;
-}
-.s-row__label {
-  color: var(--color-text-dim);
-  font-size: 11px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 .s-row__actions {
   grid-column: 1 / -1;
