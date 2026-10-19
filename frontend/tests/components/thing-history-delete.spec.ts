@@ -1,9 +1,11 @@
 // A history entry is deleted after a confirm: it leaves the list at once, and
-// comes back (with an error message) when the server refuses.
+// comes back (with an error message) when the server refuses; one already
+// gone (deleted from another tab) stays gone without an error.
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import { NDialogProvider, NMessageProvider } from 'naive-ui'
 import { useCursorPager } from '@inator/ui-kit'
+import { ApiError } from '@inator/ui-kit/api'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ThingEvent } from '../../src/api/contracts'
 
@@ -124,5 +126,22 @@ describe('deleting a history entry', () => {
     expect(rows()[0].textContent).toBe(first)
     expect(hint()).toContain('2 events')
     await vi.waitFor(() => expect(document.body.textContent).toContain('Service unavailable'))
+  })
+  it('keeps the row gone, quietly, when the entry was already deleted', async () => {
+    api.deleteThingEvent.mockRejectedValue(
+      new ApiError(
+        new Response(null, { status: 404 }),
+        'History entry not found',
+        { detail: { code: 'thing.event_not_found' } },
+        'DELETE',
+      ),
+    )
+    await openHistory()
+
+    await deleteFirst()
+
+    expect(rows()).toHaveLength(1)
+    expect(hint()).toContain('1 event')
+    expect(document.body.textContent).not.toContain('not found')
   })
 })
