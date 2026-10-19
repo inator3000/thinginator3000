@@ -164,9 +164,18 @@ describe('the edit form', () => {
     await openLamp()
     await press(byLabel('Edit'))
     await vi.waitFor(() => expect(document.body.querySelector('.t-form')).not.toBeNull())
-    const shown = [...document.body.querySelectorAll('.t-form [placeholder]')].map((node) =>
-      node.getAttribute('placeholder'),
-    )
+    // An input carries its placeholder as the attribute; a textarea and a
+    // select draw theirs in an element of their own.
+    const shown = [
+      ...[...document.body.querySelectorAll('.t-form [placeholder]')].map((node) =>
+        node.getAttribute('placeholder'),
+      ),
+      ...[
+        ...document.body.querySelectorAll(
+          '.t-form .n-input__placeholder, .t-form .n-base-selection-placeholder',
+        ),
+      ].map((node) => node.textContent?.trim()),
+    ]
     expect(shown.length).toBeGreaterThan(5)
     expect(
       shown.filter((text) => /^Please (Input|Select)$|^Select (Date|Time)$/.test(text ?? '')),

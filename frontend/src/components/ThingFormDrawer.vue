@@ -154,7 +154,8 @@ function focusField() {
 
 // The drawer opens under a resting pointer: whatever field lands there would
 // show naive's hover border, the same colour as focus, next to the field the
-// form focused. Hover shows once the pointer really moves.
+// form focused. Hover shows once the pointer really moves. Temporary, for this
+// form only, until the kit owns it for every drawer (ui-kit #109).
 const pointerMoved = ref(false)
 function onPointerMove(event: PointerEvent) {
   if (event.movementX || event.movementY) pointerMoved.value = true
@@ -335,12 +336,7 @@ async function save() {
             <n-input v-model:value="draft.serial_number" maxlength="200" placeholder="S/N" />
           </FormField>
           <FormField label="Quantity" :error="errors.quantity" surface data-focus="quantity">
-            <n-input-number
-              v-model:value="draft.quantity"
-              :min="1"
-              :precision="0"
-              placeholder="1"
-            />
+            <n-input-number v-model:value="draft.quantity" :min="1" :precision="0" placeholder="" />
           </FormField>
         </div>
 
@@ -430,11 +426,18 @@ async function save() {
   display: grid;
   gap: var(--inator-form-stack-gap, 14px);
 }
-/* Until the pointer moves, a field under it keeps its resting border. */
-.t-form--resting :deep(.n-input:not(.n-input--focus):hover .n-input__state-border),
+/* Until the pointer moves, a field under it keeps its resting border (an
+   error or warning keeps its own). Temporary: ui-kit #109. */
+.t-form--resting
+:deep(
+  .n-input:not(.n-input--focus):not(.n-input--error-status):not(.n-input--warning-status):hover
+    .n-input__state-border
+),
 .t-form--resting
   :deep(
-    .n-base-selection:not(.n-base-selection--focus):not(.n-base-selection--active):hover
+    .n-base-selection:not(.n-base-selection--focus):not(.n-base-selection--active):not(
+        .n-base-selection--error-status
+      ):not(.n-base-selection--warning-status):hover
       .n-base-selection__state-border
   ) {
   border: var(--n-border);
