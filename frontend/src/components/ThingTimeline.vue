@@ -112,7 +112,7 @@ const icons: Record<EventKind, Component> = {
 }
 .t-timeline__item--photo .t-timeline__dot,
 .t-timeline__item--document .t-timeline__dot {
-  border-color: rgba(112, 192, 232, 0.35);
+  border-color: color-mix(in srgb, var(--thing-info) 35%, transparent);
   color: var(--thing-info);
 }
 .t-timeline__item--removed .t-timeline__dot {

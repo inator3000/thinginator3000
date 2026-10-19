@@ -182,7 +182,7 @@ async function onMenu(document: ThingDocument, key: string | number) {
   color: var(--color-text-muted);
 }
 .t-docs__icon--pdf {
-  color: #ff6b6b;
+  color: var(--color-danger, var(--color-error, #ff8fa1));
 }
 .t-docs__icon--image {
   color: var(--thing-info);

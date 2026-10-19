@@ -41,7 +41,7 @@ const src = useAuthedImage(computed(() => props.photo.thumbnail_url))
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgba(10, 10, 14, 0.55);
+  background: color-mix(in srgb, var(--color-surface-0) 55%, transparent);
   color: var(--color-text-strong);
   font-size: 18px;
   font-weight: 700;

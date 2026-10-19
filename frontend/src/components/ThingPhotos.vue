@@ -355,7 +355,10 @@ async function download() {
   left: 0;
   overflow: hidden;
   padding: 18px 12px 8px;
-  background: linear-gradient(transparent, rgba(10, 10, 14, 0.78));
+  background: linear-gradient(
+    transparent,
+    color-mix(in srgb, var(--color-surface-0) 78%, transparent)
+  );
   color: var(--color-text-strong);
   font-size: 12px;
   text-align: left;
@@ -432,7 +435,7 @@ async function download() {
   height: 36px;
   border: 1px solid var(--color-border);
   border-radius: 50%;
-  background: rgba(16, 16, 20, 0.72);
+  background: color-mix(in srgb, var(--color-surface-0) 72%, transparent);
   color: var(--color-text-strong);
   cursor: pointer;
   transform: translateY(-50%);
