@@ -92,7 +92,7 @@ const metaText = computed(() => {
   overflow: hidden;
   padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(16, 16, 20, 0.72);
+  background: color-mix(in srgb, var(--color-surface-0) 72%, transparent);
   color: var(--color-text-strong);
   font-size: 11px;
   font-weight: 600;
