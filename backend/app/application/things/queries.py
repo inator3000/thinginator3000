@@ -1,0 +1,393 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+from inator_backend_kit import workspace_owned_row_or_error
+from inator_backend_kit.context import OperationContext
+from inator_backend_kit.pagination import CursorCodec, apply_keyset
+from sqlalchemy import Select, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.application.errors import filter_conflict, thing_not_found
+from app.application.things import presenters, tree
+from app.contracts.things import ThingSort, ThingStatus
+from db.models import Tag, Thing, ThingEvent, ThingTag, name_key
+
+THING_CURSORS = {
+    ThingSort.NAME: CursorCodec(namespace="thinginator.things", sort="name", key_types=(str, UUID)),
+    ThingSort.CREATED_DESC: CursorCodec(
+        namespace="thinginator.things", sort="created_desc", key_types=(datetime, UUID)
+    ),
+    ThingSort.UPDATED_DESC: CursorCodec(
+        namespace="thinginator.things", sort="updated_desc", key_types=(datetime, UUID)
+    ),
+}
+EVENT_CURSOR = CursorCodec(
+    namespace="thinginator.thing-events", sort="created_desc", key_types=(datetime, UUID)
+)
+WARRANTY_AHEAD_DAYS = 60
+WARRANTY_BEHIND_DAYS = 30
+
+
+def _sort_keys(sort: ThingSort):
+    if sort is ThingSort.NAME:
+        return (Thing.name_key, Thing.id), "asc", lambda row: (row.name_key, row.id)
+    if sort is ThingSort.CREATED_DESC:
+        return (Thing.created_at, Thing.id), "desc", lambda row: (row.created_at, row.id)
+    return (Thing.updated_at, Thing.id), "desc", lambda row: (row.updated_at, row.id)
+
+
+def _like(text: str) -> str:
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+async def get_owned_thing(
+    db: AsyncSession, workspace_id: UUID, thing_id: UUID, *, for_update: bool = False
+) -> Thing:
+    return await workspace_owned_row_or_error(
+        db,
+        Thing,
+        thing_id,
+        workspace_id,
+        error_factory=lambda _detail: thing_not_found(),
+        detail="Thing not found",
+        options=(selectinload(Thing.tags),),
+        for_update=for_update,
+    )
+
+
+async def list_things(
+    *,
+    q: str | None,
+    parent_id: UUID | None,
+    top_level: bool,
+    within: UUID | None,
+    is_place: bool | None,
+    status: ThingStatus | None,
+    tag: str | None,
+    sort: ThingSort,
+    limit: int,
+    cursor: str | None,
+    workspace: OperationContext,
+    db: AsyncSession,
+) -> dict:
+    if parent_id is not None and top_level:
+        raise filter_conflict()
+    workspace_id = workspace.workspace_id
+    statement: Select = select(Thing).where(Thing.workspace_id == workspace_id)
+    if q:
+        pattern = _like(q.strip())
+        statement = statement.where(
+            or_(
+                *(
+                    column.ilike(pattern, escape="\\")
+                    for column in (Thing.name, Thing.manufacturer, Thing.model, Thing.serial_number)
+                )
+            )
+        )
+    if parent_id is not None:
+        statement = statement.where(Thing.parent_id == parent_id)
+    if top_level:
+        statement = statement.where(Thing.parent_id.is_(None))
+    if within is not None:
+        inside = tree.descendants_cte(workspace_id, [within])
+        statement = statement.where(Thing.id.in_(select(inside.c.id)))
+    if is_place is not None:
+        statement = statement.where(Thing.is_place == is_place)
+    if status is not None:
+        statement = statement.where(Thing.status == status.value)
+    if tag:
+        statement = statement.where(
+            Thing.id.in_(
+                select(ThingTag.thing_id)
+                .join(
+                    Tag, (Tag.id == ThingTag.tag_id) & (Tag.workspace_id == ThingTag.workspace_id)
+                )
+                .where(Tag.workspace_id == workspace_id, Tag.name_key == name_key(tag))
+            )
+        )
+
+    total = (
+        await db.execute(select(func.count()).select_from(statement.order_by(None).subquery()))
+    ).scalar_one()
+
+    codec = THING_CURSORS[sort]
+    query = {
+        "q": q or "",
+        "parent_id": parent_id,
+        "top_level": top_level,
+        "within": within,
+        "is_place": is_place,
+        "status": status.value if status else None,
+        "tag": name_key(tag) if tag else None,
+    }
+    columns, direction, key = _sort_keys(sort)
+    rows = list(
+        (
+            await db.execute(
+                apply_keyset(
+                    statement.options(selectinload(Thing.tags)),
+                    columns=columns,
+                    values=codec.decode(cursor, query=query) if cursor else None,
+                    page_size=limit,
+                    direction=direction,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    items = rows[:limit]
+    has_more = len(rows) > limit
+    next_cursor = None
+    if has_more and items:
+        first, last_id = key(items[-1])
+        next_cursor = codec.encode(first, UUID(str(last_id)), query=query)
+    return {
+        "items": await presenters.summaries(db, workspace_id, items),
+        "next_cursor": next_cursor,
+        "has_more": has_more,
+        "total": total,
+    }
+
+
+async def get_thing(thing_id: UUID, workspace: OperationContext, db: AsyncSession) -> dict:
+    thing = await get_owned_thing(db, workspace.workspace_id, thing_id)
+    return await presenters.detail(db, workspace.workspace_id, thing)
+
+
+async def list_events(
+    thing_id: UUID,
+    limit: int,
+    cursor: str | None,
+    workspace: OperationContext,
+    db: AsyncSession,
+) -> dict:
+    workspace_id = workspace.workspace_id
+    await get_owned_thing(db, workspace_id, thing_id)
+    query = {"thing_id": thing_id}
+    rows = list(
+        (
+            await db.execute(
+                apply_keyset(
+                    select(ThingEvent).where(
+                        ThingEvent.workspace_id == workspace_id, ThingEvent.thing_id == thing_id
+                    ),
+                    columns=(ThingEvent.created_at, ThingEvent.id),
+                    values=EVENT_CURSOR.decode(cursor, query=query) if cursor else None,
+                    page_size=limit,
+                    direction="desc",
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    items = rows[:limit]
+    has_more = len(rows) > limit
+    next_cursor = None
+    if has_more and items:
+        last = items[-1]
+        next_cursor = EVENT_CURSOR.encode(last.created_at, UUID(str(last.id)), query=query)
+    return {
+        "items": [presenters.event_out(event) for event in items],
+        "next_cursor": next_cursor,
+        "has_more": has_more,
+    }
+
+
+async def list_tags(workspace: OperationContext, db: AsyncSession) -> list[dict]:
+    """Tags at least one Thing carries, by name."""
+
+    rows = await db.execute(
+        select(Tag, func.count(ThingTag.thing_id))
+        .join(ThingTag, (ThingTag.tag_id == Tag.id) & (ThingTag.workspace_id == Tag.workspace_id))
+        .where(Tag.workspace_id == workspace.workspace_id)
+        .group_by(Tag.id)
+        .order_by(Tag.name_key, Tag.id)
+    )
+    return [{"id": tag.id, "name": tag.name, "things_count": count} for tag, count in rows]
+
+
+async def _shape(
+    db: AsyncSession, workspace_id: UUID
+) -> list[tuple[UUID, UUID | None, str, str, bool]]:
+    """``(id, parent_id, name, name_key, is_place)`` of every Thing in the workspace."""
+
+    return [
+        tuple(row)
+        for row in await db.execute(
+            select(Thing.id, Thing.parent_id, Thing.name, Thing.name_key, Thing.is_place)
+            .where(Thing.workspace_id == workspace_id)
+            .order_by(Thing.name_key, Thing.id)
+        )
+    ]
+
+
+def _counts(shape) -> tuple[dict[UUID, list], dict[UUID, int]]:
+    """Each Thing's direct children (by name) and how many Things sit below it."""
+
+    children: dict[UUID, list] = {}
+    for row in shape:
+        if row[1] is not None:
+            children.setdefault(row[1], []).append(row)
+    descendants: dict[UUID, int] = {}
+    for row in shape:
+        stack, seen = [(row[0], False)], set()
+        while stack:
+            thing_id, expanded = stack.pop()
+            if thing_id in descendants:
+                continue
+            kids = [child[0] for child in children.get(thing_id, [])]
+            if expanded:
+                descendants[thing_id] = sum(1 + descendants.get(kid, 0) for kid in kids)
+            elif thing_id not in seen:
+                seen.add(thing_id)
+                stack.append((thing_id, True))
+                stack.extend((kid, False) for kid in kids)
+    return children, descendants
+
+
+async def top_level_places(workspace: OperationContext, db: AsyncSession) -> dict:
+    shape = await _shape(db, workspace.workspace_id)
+    children, descendants = _counts(shape)
+    return {
+        "items": [
+            {
+                "id": thing_id,
+                "name": name,
+                "children_count": len(children.get(thing_id, [])),
+                "descendants_count": descendants[thing_id],
+                "preview": [child[2] for child in children.get(thing_id, [])[:3]],
+            }
+            for thing_id, parent_id, name, _key, is_place in shape
+            if parent_id is None and is_place
+        ]
+    }
+
+
+async def place_tree(workspace: OperationContext, db: AsyncSession) -> dict:
+    shape = await _shape(db, workspace.workspace_id)
+    children, descendants = _counts(shape)
+    by_id = {row[0]: row for row in shape}
+
+    def place_parent(row) -> UUID | None:
+        parent_id, hops = row[1], 0
+        while parent_id is not None and hops <= tree.MAX_DEPTH:
+            parent = by_id[parent_id]
+            if parent[4]:
+                return parent_id
+            parent_id, hops = parent[1], hops + 1
+        return None
+
+    places = [row for row in shape if row[4]]
+    place_children: dict[UUID | None, list] = {}
+    for row in places:
+        place_children.setdefault(place_parent(row), []).append(row)
+
+    items: list[dict] = []
+    stack = [(row, None) for row in reversed(place_children.get(None, []))]
+    while stack:
+        row, parent_id = stack.pop()
+        items.append(
+            {
+                "id": row[0],
+                "parent_id": parent_id,
+                "name": row[2],
+                "children_count": len(children.get(row[0], [])),
+                "descendants_count": descendants[row[0]],
+            }
+        )
+        stack.extend((child, row[0]) for child in reversed(place_children.get(row[0], [])))
+    return {"items": items}
+
+
+async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
+    workspace_id = workspace.workspace_id
+    in_workspace = Thing.workspace_id == workspace_id
+    today = datetime.now(UTC).date()
+
+    status_counts = dict.fromkeys((status.value for status in ThingStatus), 0)
+    status_counts.update(
+        {
+            status: count
+            for status, count in await db.execute(
+                select(Thing.status, func.count()).where(in_workspace).group_by(Thing.status)
+            )
+        }
+    )
+    places, top_places = (
+        await db.execute(
+            select(
+                func.count().filter(Thing.is_place),
+                func.count().filter(Thing.is_place, Thing.parent_id.is_(None)),
+            ).where(in_workspace)
+        )
+    ).one()
+    added_last_7_days = (
+        await db.execute(
+            select(func.count()).where(
+                in_workspace, Thing.created_at >= datetime.now(UTC) - timedelta(days=7)
+            )
+        )
+    ).scalar_one()
+
+    async def things(statement: Select, limit: int) -> list[Thing]:
+        return list(
+            (await db.execute(statement.options(selectinload(Thing.tags)).limit(limit)))
+            .scalars()
+            .all()
+        )
+
+    recent = await things(
+        select(Thing)
+        .where(in_workspace, Thing.is_place.is_(False))
+        .order_by(Thing.created_at.desc(), Thing.id.desc()),
+        6,
+    )
+    warranties = await things(
+        select(Thing)
+        .where(
+            in_workspace,
+            Thing.status == ThingStatus.OWNED.value,
+            Thing.warranty_until >= today - timedelta(days=WARRANTY_BEHIND_DAYS),
+            Thing.warranty_until <= today + timedelta(days=WARRANTY_AHEAD_DAYS),
+        )
+        .order_by(Thing.warranty_until, Thing.id),
+        8,
+    )
+    attention_filter = (
+        in_workspace,
+        Thing.status == ThingStatus.OWNED.value,
+        Thing.is_place.is_(False),
+        or_(Thing.purchased_at.is_(None), Thing.price.is_(None)),
+    )
+    attention_count = (await db.execute(select(func.count()).where(*attention_filter))).scalar_one()
+    attention = await things(
+        select(Thing).where(*attention_filter).order_by(Thing.created_at.desc(), Thing.id.desc()),
+        5,
+    )
+
+    summaries = await presenters.summaries(
+        db,
+        workspace_id,
+        list({thing.id: thing for thing in recent + warranties + attention}.values()),
+    )
+    by_id = {summary["id"]: summary for summary in summaries}
+    return {
+        "things": sum(status_counts.values()),
+        "status_counts": status_counts,
+        "places": places,
+        "top_level_places": top_places,
+        "added_last_7_days": added_last_7_days,
+        "recently_added": [by_id[thing.id] for thing in recent],
+        "warranties_ending": [
+            {"thing": by_id[thing.id], "days_left": (thing.warranty_until - today).days}
+            for thing in warranties
+        ],
+        "needs_attention_count": attention_count,
+        "needs_attention": [by_id[thing.id] for thing in attention],
+    }

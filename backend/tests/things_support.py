@@ -1,0 +1,62 @@
+"""A signed-in member talking to the Things API through the real app."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from urllib.parse import urlencode
+from uuid import uuid4
+
+from inator_backend_kit import AsyncSessionBundle
+
+from db.models import InviteCode
+from tests.app_http import app_request
+
+PASSWORD = "things-test-password-1"
+
+
+@dataclass
+class Member:
+    token: str
+    # Each member signs in from its own client: the kit counts sign-ins per peer.
+    host: str
+
+    async def call(self, method: str, path: str, payload: dict | None = None, **query):
+        if query:
+            path = f"{path}?{urlencode({k: v for k, v in query.items() if v is not None})}"
+        return await app_request(
+            method,
+            path,
+            payload=payload,
+            headers={"authorization": f"Bearer {self.token}"},
+            client_host=self.host,
+        )
+
+    async def ok(self, method: str, path: str, payload: dict | None = None, **query) -> dict:
+        status, body, _cookies = await self.call(method, path, payload, **query)
+        assert status < 300, (method, path, status, body)
+        return body
+
+    async def thing(self, name: str, **fields) -> dict:
+        return await self.ok("POST", "/api/things", {"name": name, **fields})
+
+
+async def member(database: AsyncSessionBundle, label: str) -> Member:
+    """A user registered through the API, so they own a personal workspace."""
+
+    invite = f"invite-{uuid4().hex}"
+    async with database.session_factory() as db:
+        db.add(InviteCode(code=invite))
+        await db.commit()
+    host = f"{label}-{uuid4().hex[:6]}"
+    status, body, _cookies = await app_request(
+        "POST",
+        "/api/auth/register",
+        payload={
+            "username": f"{label}-{uuid4().hex[:8]}",
+            "password": PASSWORD,
+            "invite_code": invite,
+        },
+        client_host=host,
+    )
+    assert status == 200, body
+    return Member(token=body["access_token"], host=host)

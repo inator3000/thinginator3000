@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 from inator_backend_kit import (
+    SQLAlchemyUnitOfWorkFactory,
     WorkspaceConfig,
     create_backend_dependencies,
     create_workspace_dependency_bundle,
     make_workspace_operation_dependency,
 )
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ports.persistence import UnitOfWorkFactory
 from db.models import ApiToken, BrowserSession, User, Workspace, WorkspaceMembership
 from db.session import get_session
 
@@ -45,3 +48,9 @@ get_thing_context = make_workspace_operation_dependency(
     write_roles={"owner", "editor"},
     close_authorization_transaction=False,
 )
+
+
+def mutation_uow_factory(db: AsyncSession) -> UnitOfWorkFactory:
+    """Compose the request session with the shared SQLAlchemy UoW adapter."""
+
+    return SQLAlchemyUnitOfWorkFactory(db)
