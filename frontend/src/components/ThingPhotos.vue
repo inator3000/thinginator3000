@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { NIcon } from 'naive-ui'
 import {
+  AddOutline,
   CameraOutline,
   ChevronBackOutline,
   ChevronForwardOutline,
@@ -24,6 +25,7 @@ import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
 import type { Photo } from '../api/contracts'
 import { formatBytes, PHOTO_ACCEPT, useAuthedImage, useOwnedObjectUrl } from '../lib/files'
+import CardAction from './CardAction.vue'
 import PhotoThumb from './PhotoThumb.vue'
 
 const props = defineProps<{ thingId: string; thingName: string }>()
@@ -54,10 +56,13 @@ const loader = useScopedLoader({
 const cover = computed(() => photos.value[0] ?? null)
 const others = computed(() => photos.value.slice(1))
 const full = computed(() => photos.value.length >= limit.value)
-// Beside the cover there are two slots: the next photo and "Add photo" (two
-// photos once no more fit); the last one shown says how many more there are.
-const shown = computed(() => others.value.slice(0, full.value ? 2 : 1))
+// Beside the cover, up to two more; the last one shown says how many more there are.
+const shown = computed(() => others.value.slice(0, 2))
 const hidden = computed(() => others.value.length - shown.value.length)
+// No photos: the card is one line that adds the first.
+const none = computed(
+  () => !photos.value.length && !loader.error.value && !(loader.loading.value && !uploading.value),
+)
 const coverSrc = useAuthedImage(computed(() => cover.value?.thumbnail_url))
 
 function pick(input: HTMLInputElement | null) {
@@ -68,6 +73,30 @@ async function onPicked(event: Event) {
   const input = event.target as HTMLInputElement
   const files = [...(input.files ?? [])]
   input.value = ''
+  await add(files)
+}
+
+// Photos dragged onto the card from the desktop.
+const dragging = ref(false)
+function onDragOver(event: DragEvent) {
+  if (!event.dataTransfer?.types.includes('Files') || full.value || uploading.value) return
+  event.preventDefault()
+  event.dataTransfer.dropEffect = 'copy'
+  dragging.value = true
+}
+function onDragLeave(event: DragEvent) {
+  const card = event.currentTarget as HTMLElement | null
+  if (!card?.contains(event.relatedTarget as Node | null)) dragging.value = false
+}
+function onDrop(event: DragEvent) {
+  dragging.value = false
+  const files = [...(event.dataTransfer?.files ?? [])]
+  if (!files.length || full.value || uploading.value) return
+  event.preventDefault()
+  void add(files)
+}
+
+async function add(files: File[]) {
   if (!files.length) return
   problems.value = []
   const room = limit.value - photos.value.length
@@ -166,30 +195,14 @@ async function download() {
 </script>
 
 <template>
-  <PageCard>
-    <SectionHeader title="Photos" :hint="photos.length ? String(photos.length) : ''" size="sm">
-      <template #actions>
-        <SoftButton
-          v-if="isMobile"
-          size="tiny"
-          variant="quiet"
-          :disabled="full || !!uploading"
-          aria-label="Take a photo"
-          @click="pick(camera)"
-        >
-          <template #icon
-            ><n-icon><CameraOutline /></n-icon></template
-          >
-        </SoftButton>
-        <SoftButton
-          size="tiny"
-          variant="quiet"
-          :disabled="full || !!uploading"
-          @click="pick(picker)"
-          >Add photo</SoftButton
-        >
-      </template>
-    </SectionHeader>
+  <PageCard
+    :flush="none"
+    class="t-photos-card"
+    :class="{ 't-photos-card--drop': dragging }"
+    @dragover="onDragOver"
+    @dragleave="onDragLeave"
+    @drop="onDrop"
+  >
     <input
       ref="picker"
       type="file"
@@ -207,50 +220,80 @@ async function download() {
       @change="onPicked"
     >
 
-    <div class="inator-page-card__body">
-      <LoadingState v-if="loader.loading.value && !photos.length" size="compact" />
-      <InlineNotice v-else-if="loader.error.value" tone="error">{{
-        loader.error.value
-      }}</InlineNotice>
-
+    <div v-if="none" class="t-photos__none" :class="{ 't-photos__none--camera': isMobile }">
       <button
-        v-else-if="!photos.length"
         type="button"
-        class="t-photos__empty"
-        :disabled="!!uploading"
+        class="t-photos__none-add"
+        :disabled="!!uploading || full"
         @click="pick(picker)"
       >
-        <n-icon :size="26"><ImagesOutline /></n-icon>
-        <span class="t-strong">{{ uploading || 'Add photos' }}</span>
-        <span v-if="!uploading" class="t-muted">The first one becomes the cover</span>
-      </button>
-
-      <div v-else class="t-photos">
-        <button type="button" class="t-photos__hero" @click="show(cover!)">
-          <img v-if="coverSrc" :src="coverSrc" :alt="cover!.name">
-          <span class="t-photos__caption">{{ thingName }} · {{ cover!.name }}</span>
-        </button>
-        <div class="t-photos__strip">
-          <PhotoThumb
-            v-for="(photo, index) in shown"
-            :key="photo.id"
-            :photo="photo"
-            :more="index === shown.length - 1 && hidden > 0 ? hidden : 0"
-            @open="show(photo)"
-          />
-          <button
-            v-if="shown.length < 2 && !full"
-            type="button"
-            class="t-photos__add"
-            :disabled="!!uploading"
-            @click="pick(picker)"
+        <span class="t-photos__none-icon"
+          ><n-icon :size="18"><ImagesOutline /></n-icon></span
+        >
+        <span class="t-line">
+          <template v-if="uploading">{{ uploading }}</template>
+          <template v-else
+            ><span class="t-strong">No photos yet</span><span class="t-dim"> · </span
+            ><span class="t-brand">Add</span></template
           >
-            <n-icon :size="20"><CameraOutline /></n-icon>
-            <span>{{ uploading || 'Add photo' }}</span>
+        </span>
+      </button>
+      <CardAction
+        v-if="isMobile"
+        label="Take a photo"
+        :icon="CameraOutline"
+        :disabled="full || !!uploading"
+        @click="pick(camera)"
+      />
+    </div>
+
+    <template v-else>
+      <SectionHeader title="Photos" :hint="photos.length ? String(photos.length) : ''" size="sm">
+        <template #actions>
+          <CardAction
+            v-if="isMobile"
+            label="Take a photo"
+            :icon="CameraOutline"
+            :disabled="full || !!uploading"
+            @click="pick(camera)"
+          />
+          <CardAction
+            label="Add photos"
+            :icon="AddOutline"
+            :disabled="full || !!uploading"
+            @click="pick(picker)"
+          />
+        </template>
+      </SectionHeader>
+      <div class="inator-page-card__body">
+        <LoadingState v-if="loader.loading.value && !photos.length" size="compact" />
+        <InlineNotice v-else-if="loader.error.value" tone="error">{{
+          loader.error.value
+        }}</InlineNotice>
+        <div
+          v-else
+          class="t-photos"
+          :class="{ 't-photos--single': !others.length, 't-photos--pair': others.length === 1 }"
+        >
+          <button type="button" class="t-photos__hero" @click="show(cover!)">
+            <img v-if="coverSrc" :src="coverSrc" :alt="cover!.name">
+            <span class="t-photos__caption">{{ thingName }} · {{ cover!.name }}</span>
           </button>
+          <div v-if="shown.length" class="t-photos__strip">
+            <PhotoThumb
+              v-for="(photo, index) in shown"
+              :key="photo.id"
+              :photo="photo"
+              :more="index === shown.length - 1 && hidden > 0 ? hidden : 0"
+              @open="show(photo)"
+            />
+          </div>
         </div>
+        <p v-if="uploading" class="t-empty t-photos__uploading">{{ uploading }}</p>
       </div>
-      <InlineNotice v-if="problems.length" tone="error" class="t-photos__problems">
+    </template>
+    <div v-if="problems.length" :class="none ? 't-inset' : 't-photos__problems'">
+      <InlineNotice tone="error">
         <span v-for="problem in problems" :key="problem" class="t-photos__problem">{{
           problem
         }}</span>
@@ -368,44 +411,89 @@ async function download() {
 }
 .t-photos__strip {
   display: grid;
-  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
   gap: 10px;
   min-height: 0;
 }
-.t-photos__add:hover {
-  border-color: var(--color-brand);
-}
-.t-photos__add {
-  display: grid;
-  place-items: center;
+.t-photos__strip > * {
   min-height: 0;
-  padding: 0;
-  border-radius: 10px;
-  cursor: pointer;
-  gap: 4px;
-  align-content: center;
-  border: 1px dashed var(--color-border-strong);
-  background: transparent;
-  color: var(--color-text-muted);
-  font: inherit;
-  font-size: 12.5px;
 }
-.t-photos__empty {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
+/* Two photos: side by side, the same size. */
+.t-photos--pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.t-photos--pair .t-photos__strip {
+  align-self: start;
+}
+.t-photos--pair .t-photos__strip > * {
+  aspect-ratio: 4 / 3;
+}
+/* One photo: the photo alone across the card, whole, on the inset surface. */
+.t-photos--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.t-photos--single .t-photos__hero {
+  aspect-ratio: 16 / 10;
+  max-height: 360px;
   width: 100%;
-  padding: 26px 16px;
-  border: 1px dashed var(--color-border-strong);
-  border-radius: 10px;
-  background: transparent;
-  color: var(--color-text-muted);
+}
+.t-photos--single .t-photos__hero img {
+  object-fit: contain;
+}
+.t-photos__uploading {
+  margin-top: 10px;
+}
+/* No photos: one line, the whole of it adds the first. */
+.t-photos__none {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.t-photos__none--camera {
+  padding-right: 12px;
+}
+.t-photos__none-add {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 10px var(--inator-page-card-padding, 20px);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--color-text);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
+  text-align: left;
   cursor: pointer;
 }
-.t-photos__empty:hover {
+.t-photos__none-add:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-brand) 45%, transparent);
+  outline-offset: -2px;
+}
+.t-photos__none-add:disabled {
+  cursor: default;
+}
+.t-photos__none-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: 9px;
+  color: var(--color-text-muted);
+}
+.t-photos__none-add:hover:not(:disabled) .t-photos__none-icon,
+.t-photos-card--drop .t-photos__none-icon {
   border-color: var(--color-brand);
+  color: var(--color-brand);
+}
+.t-photos-card--drop {
+  outline: 2px dashed var(--color-brand);
+  outline-offset: -2px;
 }
 .t-photos__problems {
   margin-top: 10px;
@@ -462,7 +550,7 @@ async function download() {
     grid-template-columns: minmax(0, 1fr);
   }
   .t-photos__strip {
-    grid-template-rows: none;
+    grid-auto-rows: auto;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .t-photos__strip > * {

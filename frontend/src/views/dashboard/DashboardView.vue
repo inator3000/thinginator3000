@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { NIcon } from 'naive-ui'
 import {
   AddOutline,
+  ArrowForwardOutline,
   ChevronForwardOutline,
   CubeOutline,
   HeartOutline,
@@ -22,12 +23,12 @@ import {
   RankedBarRow,
   SearchInput,
   SectionHeader,
-  SoftButton,
   ToneChip,
 } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Dashboard, PlaceSummary, Thing } from '../../api/contracts'
+import CardAction from '../../components/CardAction.vue'
 import ThingAvatar from '../../components/ThingAvatar.vue'
 import ThingFormDrawer from '../../components/ThingFormDrawer.vue'
 import ThingTile from '../../components/ThingTile.vue'
@@ -197,9 +198,7 @@ onMounted(load)
             <PageCard>
               <SectionHeader title="Recently added" size="sm">
                 <template #actions>
-                  <SoftButton size="tiny" variant="quiet" @click="router.push('/things')"
-                    >All things</SoftButton
-                  >
+                  <CardAction label="All things" :icon="ArrowForwardOutline" to="/things" />
                 </template>
               </SectionHeader>
               <div
@@ -227,9 +226,7 @@ onMounted(load)
                 size="sm"
               >
                 <template #actions>
-                  <SoftButton size="tiny" variant="quiet" @click="router.push('/places')"
-                    >Browse</SoftButton
-                  >
+                  <CardAction label="All places" :icon="ArrowForwardOutline" to="/places" />
                 </template>
               </SectionHeader>
               <InteractiveRow
@@ -335,9 +332,13 @@ onMounted(load)
             <PageCard>
               <SectionHeader title="Classes" :hint="String(board.classes.length)" size="sm">
                 <template #actions>
-                  <SoftButton size="tiny" variant="quiet" @click="router.push('/classes')">{{
-                    board.classes.length ? 'All' : 'New class'
-                  }}</SoftButton>
+                  <CardAction
+                    v-if="board.classes.length"
+                    label="All classes"
+                    :icon="ArrowForwardOutline"
+                    to="/classes"
+                  />
+                  <CardAction v-else label="New class" :icon="AddOutline" to="/classes/new" />
                 </template>
               </SectionHeader>
               <div v-if="board.classes.length" class="inator-page-card__body t-dash__classes">

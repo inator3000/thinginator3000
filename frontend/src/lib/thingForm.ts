@@ -20,6 +20,12 @@ export type ThingDraft = {
   notes: string
 }
 
+/** The field a card's pencil opens the Thing form at: its section comes into view, the field gets focus. */
+export type ThingFormFocus = keyof Pick<
+  ThingDraft,
+  'manufacturer' | 'model' | 'serial_number' | 'quantity' | 'purchased_at' | 'tags' | 'notes'
+>
+
 export function emptyDraft(overrides: Partial<ThingDraft> = {}): ThingDraft {
   return {
     name: '',

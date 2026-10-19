@@ -4,9 +4,10 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { NIcon } from 'naive-ui'
 import {
   AddOutline,
-  CheckmarkCircle,
   ChevronForwardOutline,
+  CreateOutline,
   LocationOutline,
+  MoveOutline,
   PricetagOutline,
   ShieldCheckmarkOutline,
   WarningOutline,
@@ -43,6 +44,7 @@ import type {
   ThingSummary,
 } from '../../api/contracts'
 import AddClassDrawer from '../../components/AddClassDrawer.vue'
+import CardAction from '../../components/CardAction.vue'
 import ClassBlock from '../../components/ClassBlock.vue'
 import ClassValuesDrawer from '../../components/ClassValuesDrawer.vue'
 import DeleteThingDrawer from '../../components/DeleteThingDrawer.vue'
@@ -67,6 +69,7 @@ import {
   warrantyState,
   whenText,
 } from '../../lib/things'
+import type { ThingFormFocus } from '../../lib/thingForm'
 import { useThingView } from '../../lib/view'
 import '../../styles/things.css'
 
@@ -80,6 +83,8 @@ const thing = ref<Thing | null>(null)
 const missing = ref(false)
 
 const editing = ref(false)
+// Where a card's pencil opened the form; the page header's Edit opens it at the top.
+const editFocus = ref<ThingFormFocus | null>(null)
 const moving = ref(false)
 const deleting = ref(false)
 const addingInside = ref(false)
@@ -176,10 +181,14 @@ const specs = computed(() => {
   const t = thing.value
   if (!t) return []
   return [
-    { label: 'Manufacturer', value: t.manufacturer },
-    { label: 'Model', value: t.model },
-    { label: 'Serial number', value: t.serial_number },
-    { label: 'Quantity', value: t.quantity > 1 ? `×${t.quantity}` : '1' },
+    { label: 'Manufacturer', value: t.manufacturer, focus: 'manufacturer' as const },
+    { label: 'Model', value: t.model, focus: 'model' as const },
+    { label: 'Serial number', value: t.serial_number, focus: 'serial_number' as const },
+    {
+      label: 'Quantity',
+      value: t.quantity > 1 ? `×${t.quantity}` : '1',
+      focus: 'quantity' as const,
+    },
   ]
 })
 const filledSpecs = computed(() => specs.value.filter((spec) => spec.value))
@@ -252,9 +261,14 @@ async function setStatus(status: ThingStatus) {
   }
 }
 
+function edit(focus: ThingFormFocus | null = null) {
+  editFocus.value = focus
+  editing.value = true
+}
+
 function onMenu(key: string | number) {
   const action = String(key)
-  if (action === 'edit') editing.value = true
+  if (action === 'edit') edit()
   else if (action === 'move') moving.value = true
   else if (action === 'inside') addingInside.value = true
   else if (action === 'class') addingClass.value = true
@@ -367,7 +381,7 @@ function afterDelete() {
             }}</div>
           </div>
           <div class="t-head__actions">
-            <SoftButton v-if="!isMobile" size="small" @click="editing = true">Edit</SoftButton>
+            <SoftButton v-if="!isMobile" size="small" @click="edit()">Edit</SoftButton>
             <ActionMenu :options="menu" aria-label="Thing actions" @select="onMenu" />
           </div>
         </div>
@@ -385,10 +399,11 @@ function afterDelete() {
           <PageCard>
             <SectionHeader title="Details" size="sm">
               <template #actions>
-                <SoftButton size="tiny" variant="quiet" @click="addingClass = true"
-                  >+ Class</SoftButton
-                >
-                <SoftButton size="tiny" variant="quiet" @click="editing = true">Edit</SoftButton>
+                <CardAction
+                  label="Edit details"
+                  :icon="CreateOutline"
+                  @click="edit('manufacturer')"
+                />
               </template>
             </SectionHeader>
             <div class="inator-page-card__body t-specs">
@@ -401,7 +416,7 @@ function afterDelete() {
                 :key="spec.label"
                 type="button"
                 class="t-spec t-spec--empty"
-                @click="editing = true"
+                @click="edit(spec.focus)"
               >
                 <span class="t-spec__label">{{ spec.label }}</span>
                 <span class="t-spec__value t-spec__value--empty">tap to set</span>
@@ -415,8 +430,9 @@ function afterDelete() {
               :hint="slottedCount ? `${slottedCount} installed` : ''"
               size="sm"
             >
-              <template v-if="slottedCount" #actions>
-                <ViewToggle v-model="view" />
+              <template #actions>
+                <ViewToggle v-if="slottedCount" v-model="view" />
+                <CardAction label="Add class" :icon="AddOutline" @click="addingClass = true" />
               </template>
             </SectionHeader>
             <ClassBlock
@@ -479,7 +495,7 @@ function afterDelete() {
           <PageCard>
             <SectionHeader title="Where it lives" size="sm">
               <template #actions>
-                <SoftButton size="tiny" variant="quiet" @click="moving = true">Move</SoftButton>
+                <CardAction label="Move" :icon="MoveOutline" @click="moving = true" />
               </template>
             </SectionHeader>
             <div class="inator-page-card__body">
@@ -513,9 +529,15 @@ function afterDelete() {
                   </span>
                 </li>
               </ol>
-              <p v-if="!thing.path.length" class="t-empty t-where__loose"
-                >Not inside anything yet.</p
+              <button
+                v-if="!thing.path.length"
+                type="button"
+                class="t-empty-action t-where__loose"
+                @click="moving = true"
               >
+                <n-icon :size="15" class="t-brand"><MoveOutline /></n-icon>
+                <span>Not inside anything yet · put it in a place</span>
+              </button>
               <p v-if="thing.slot" class="t-where__slot">
                 <span class="t-muted">Fills</span>
                 <strong>{{ thing.slot.field_name }}</strong>
@@ -534,12 +556,11 @@ function afterDelete() {
           <PageCard>
             <SectionHeader title="Purchase & warranty" size="sm">
               <template #actions>
-                <n-icon v-if="thing.purchased_at && thing.price" :size="16" class="t-ok"
-                  ><CheckmarkCircle /></n-icon
-                >
-                <SoftButton v-else size="tiny" variant="quiet" @click="editing = true"
-                  >Add</SoftButton
-                >
+                <CardAction
+                  label="Edit purchase & warranty"
+                  :icon="CreateOutline"
+                  @click="edit('purchased_at')"
+                />
               </template>
             </SectionHeader>
             <div class="inator-page-card__body">
@@ -562,7 +583,10 @@ function afterDelete() {
                 >
                 <dd v-else class="t-dim">not recorded</dd>
               </dl>
-              <p v-else class="t-empty">No purchase date, price or warranty yet.</p>
+              <button v-else type="button" class="t-empty-action" @click="edit('purchased_at')">
+                <n-icon :size="15" class="t-brand"><AddOutline /></n-icon>
+                <span>Add purchase date, price or warranty</span>
+              </button>
               <div v-if="warranty" class="t-warranty" :class="`t-warranty--${warranty.tone}`">
                 <n-icon :size="15">
                   <component
@@ -577,12 +601,19 @@ function afterDelete() {
           <PageCard>
             <SectionHeader title="Notes & tags" size="sm">
               <template #actions>
-                <SoftButton size="tiny" variant="quiet" @click="editing = true">Edit</SoftButton>
+                <CardAction
+                  label="Edit notes & tags"
+                  :icon="CreateOutline"
+                  @click="edit('notes')"
+                />
               </template>
             </SectionHeader>
             <div class="inator-page-card__body">
               <p v-if="thing.notes" class="t-notes">{{ thing.notes }}</p>
-              <p v-else class="t-empty t-notes">No notes yet.</p>
+              <button v-else type="button" class="t-empty-action t-notes" @click="edit('notes')">
+                <n-icon :size="15" class="t-brand"><AddOutline /></n-icon>
+                <span>Add notes</span>
+              </button>
               <div class="t-tags">
                 <ToneChip v-for="tag in thing.tags" :key="tag" compact>
                   <template #leading
@@ -590,7 +621,7 @@ function afterDelete() {
                   >
                   {{ tag }}
                 </ToneChip>
-                <button type="button" class="t-tags__add" @click="editing = true">+ tag</button>
+                <button type="button" class="t-tags__add" @click="edit('tags')">+ tag</button>
               </div>
             </div>
           </PageCard>
@@ -599,7 +630,7 @@ function afterDelete() {
         </div>
       </div>
 
-      <ThingFormDrawer v-model:show="editing" :thing="thing" @saved="refresh" />
+      <ThingFormDrawer v-model:show="editing" :thing="thing" :focus="editFocus" @saved="refresh" />
       <ThingFormDrawer
         v-model:show="addingInside"
         :parent="{ id: thing.id, name: thing.name, is_place: thing.is_place }"

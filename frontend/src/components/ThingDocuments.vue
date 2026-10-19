@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { NIcon } from 'naive-ui'
-import { DocumentTextOutline, ImageOutline, ReaderOutline } from '@vicons/ionicons5'
+import { AddOutline, DocumentTextOutline, ImageOutline, ReaderOutline } from '@vicons/ionicons5'
 import {
   ActionMenu,
   InlineNotice,
@@ -9,7 +9,6 @@ import {
   LoadingState,
   PageCard,
   SectionHeader,
-  SoftButton,
   ToneChip,
   useScopedLoader,
 } from '@inator/ui-kit'
@@ -19,6 +18,7 @@ import { api } from '../api/client'
 import type { ThingDocument } from '../api/contracts'
 import { documentIcon, formatBytes } from '../lib/files'
 import { DOCUMENT_KIND_LABELS, formatDate } from '../lib/things'
+import CardAction from './CardAction.vue'
 import DocumentDrawer from './DocumentDrawer.vue'
 
 const props = defineProps<{ thingId: string }>()
@@ -109,18 +109,24 @@ async function onMenu(document: ThingDocument, key: string | number) {
       size="sm"
     >
       <template #actions>
-        <SoftButton size="tiny" variant="quiet" :disabled="documents.length >= limit" @click="add"
-          >Add</SoftButton
-        >
+        <CardAction
+          label="Add a document"
+          :icon="AddOutline"
+          :disabled="documents.length >= limit"
+          @click="add"
+        />
       </template>
     </SectionHeader>
     <LoadingState v-if="loader.loading.value && !documents.length" size="compact" />
     <div v-else-if="loader.error.value" class="t-inset">
       <InlineNotice tone="error">{{ loader.error.value }}</InlineNotice>
     </div>
-    <p v-else-if="!documents.length" class="t-empty t-inset">
-      Manuals, receipts and warranty cards go here.
-    </p>
+    <div v-else-if="!documents.length" class="t-inset">
+      <button type="button" class="t-empty-action" @click="add">
+        <n-icon :size="15" class="t-brand"><AddOutline /></n-icon>
+        <span>Add a manual, receipt or warranty card</span>
+      </button>
+    </div>
     <InteractiveRow
       v-for="(document, index) in documents"
       :key="document.id"

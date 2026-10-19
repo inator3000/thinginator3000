@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { NDatePicker, NInput, NInputNumber, NSelect } from 'naive-ui'
 import {
   ActionButton,
@@ -24,6 +24,7 @@ import {
   emptyDraft,
   patchPayload,
   type ThingDraft,
+  type ThingFormFocus,
 } from '../lib/thingForm'
 
 const props = withDefaults(
@@ -34,8 +35,10 @@ const props = withDefaults(
     parent?: ThingRef | null
     /** Start values for a new Thing (the dashboard's quick add passes the name). */
     initial?: Partial<ThingDraft>
+    /** A card's pencil: open at this field's section and focus the field. */
+    focus?: ThingFormFocus | null
   }>(),
-  { thing: null, parent: null, initial: () => ({}) },
+  { thing: null, parent: null, initial: () => ({}), focus: null },
 )
 const show = defineModel<boolean>('show', { required: true })
 const emit = defineEmits<{ saved: [thing: Thing] }>()
@@ -126,8 +129,34 @@ async function loadChoices() {
   }
 }
 
+const form = useTemplateRef<HTMLFormElement>('form')
+const flashing = ref<string | null>(null)
+let flashTimer: ReturnType<typeof setTimeout> | undefined
+
+// Brings the asked-for field into view and focuses it, its section lit for a
+// moment. Runs once the form is in and again when the drawer has slid in,
+// after the kit's own first-control focus.
+function focusField() {
+  const target = props.focus
+  const field = target ? form.value?.querySelector<HTMLElement>(`[data-focus="${target}"]`) : null
+  if (!target || !field) return
+  // A date picker's box takes focus as Tab gives it: ringed, its calendar shut.
+  field
+    .querySelector<HTMLElement>('.n-input[tabindex="0"], input, textarea')
+    ?.focus({ preventScroll: true })
+  field.scrollIntoView({ block: 'center' })
+  if (flashing.value === null) {
+    flashing.value = field.closest<HTMLElement>('[data-section]')?.dataset.section ?? null
+    clearTimeout(flashTimer)
+    flashTimer = setTimeout(() => (flashing.value = null), 1600)
+  }
+}
+
 watch(show, (open) => {
-  if (!open) return
+  if (!open) {
+    flashing.value = null
+    return
+  }
   failure.value = ''
   touched.value = false
   draft.value = props.thing ? draftFrom(props.thing) : emptyDraft(props.initial)
@@ -138,6 +167,19 @@ watch(show, (open) => {
   void loadChoices()
   if (!props.thing) void loadNextAsset()
 })
+// The drawer builds the form a tick after it opens, and naive's focus trap
+// takes focus as it mounts: the field takes it back right after that.
+watch(form, (element) => {
+  if (element && show.value) setTimeout(focusField, 0)
+})
+
+// A section a pencil can open the form at, lit while it is the one asked for.
+function section(name: string, layout = 't-form__grid') {
+  return {
+    'data-section': name,
+    class: [layout, 't-form__section', { 't-form__section--lit': flashing.value === name }],
+  }
+}
 
 async function save() {
   touched.value = true
@@ -182,8 +224,14 @@ async function save() {
 </script>
 
 <template>
-  <ResponsiveDrawer v-model="show" :title="title" :width="560" height-preset="viewport">
-    <form class="t-form" @submit.prevent="save">
+  <ResponsiveDrawer
+    v-model="show"
+    :title="title"
+    :width="560"
+    height-preset="viewport"
+    @after-enter="focusField"
+  >
+    <form ref="form" class="t-form" @submit.prevent="save">
       <FormStack>
         <div class="t-form__name">
           <FormField label="Name" :error="errors.name" surface>
@@ -261,23 +309,23 @@ async function save() {
           description="A room, shelf or box: it shows under Places."
         />
 
-        <div class="t-form__grid">
-          <FormField label="Manufacturer" optional surface>
+        <div v-bind="section('details')">
+          <FormField label="Manufacturer" optional surface data-focus="manufacturer">
             <n-input v-model:value="draft.manufacturer" maxlength="200" placeholder="Sony" />
           </FormField>
-          <FormField label="Model" optional surface>
+          <FormField label="Model" optional surface data-focus="model">
             <n-input v-model:value="draft.model" maxlength="200" placeholder="ILCE-7M3" />
           </FormField>
-          <FormField label="Serial number" optional surface>
+          <FormField label="Serial number" optional surface data-focus="serial_number">
             <n-input v-model:value="draft.serial_number" maxlength="200" />
           </FormField>
-          <FormField label="Quantity" :error="errors.quantity" surface>
+          <FormField label="Quantity" :error="errors.quantity" surface data-focus="quantity">
             <n-input-number v-model:value="draft.quantity" :min="1" :precision="0" />
           </FormField>
         </div>
 
-        <div class="t-form__grid">
-          <FormField label="Bought on" optional surface>
+        <div v-bind="section('purchase')">
+          <FormField label="Bought on" optional surface data-focus="purchased_at">
             <n-date-picker
               v-model:formatted-value="draft.purchased_at"
               type="date"
@@ -304,23 +352,25 @@ async function save() {
           </FormField>
         </div>
 
-        <FormField label="Tags" optional surface>
-          <n-select
-            v-model:value="draft.tags"
-            multiple
-            filterable
-            tag
-            :options="tagOptions"
-            placeholder="Type a tag and press Enter"
-          />
-        </FormField>
-        <FormField label="Notes" optional surface>
-          <n-input
-            v-model:value="draft.notes"
-            type="textarea"
-            :autosize="{ minRows: 3, maxRows: 8 }"
-          />
-        </FormField>
+        <div v-bind="section('notes', 't-form__stack')">
+          <FormField label="Notes" optional surface data-focus="notes">
+            <n-input
+              v-model:value="draft.notes"
+              type="textarea"
+              :autosize="{ minRows: 3, maxRows: 8 }"
+            />
+          </FormField>
+          <FormField label="Tags" optional surface data-focus="tags">
+            <n-select
+              v-model:value="draft.tags"
+              multiple
+              filterable
+              tag
+              :options="tagOptions"
+              placeholder="Type a tag and press Enter"
+            />
+          </FormField>
+        </div>
         <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
       </FormStack>
     </form>
@@ -348,6 +398,21 @@ async function save() {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+.t-form__stack {
+  display: grid;
+  gap: var(--inator-form-stack-gap, 14px);
+}
+/* The section a card's pencil opened the form at, outlined for a moment. */
+.t-form__section {
+  border-radius: 12px;
+  outline: 2px solid transparent;
+  outline-offset: 6px;
+  transition: outline-color 0.6s ease;
+}
+.t-form__section--lit {
+  outline-color: color-mix(in srgb, var(--color-brand) 45%, transparent);
+  transition: none;
 }
 .t-form__grid :deep(.n-date-picker),
 .t-form__grid :deep(.n-input-number) {
