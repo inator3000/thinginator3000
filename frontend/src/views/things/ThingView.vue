@@ -350,6 +350,10 @@ function afterDelete() {
             </template>
           </template>
           <span v-else>Top level</span>
+          <!-- The path is where it lives: moving starts right beside it. -->
+          <span class="t-head__move">
+            <CardAction label="Move to…" :icon="MoveOutline" @click="moving = true" />
+          </span>
         </Eyebrow>
         <div class="t-head__row">
           <ThingAvatar :name="thing.name" :place="thing.is_place" :cover="thing.cover" :size="56" />
@@ -375,6 +379,18 @@ function afterDelete() {
             <div v-if="thingSubtitle(thing)" class="t-head__sub t-muted">{{
               thingSubtitle(thing)
             }}</div>
+            <p v-if="thing.slot" class="t-head__slot">
+              <span class="t-muted">Fills</span>
+              <strong>{{ thing.slot.field_name }}</strong>
+              <span class="t-muted">of its {{ thing.slot.class_name }}</span>
+              <ToneChip
+                v-if="thing.slot.off_class && thing.slot.accepts_class"
+                tone="warning"
+                compact
+              >
+                not a {{ thing.slot.accepts_class.name }}
+              </ToneChip>
+            </p>
           </div>
           <div class="t-head__actions">
             <CardAction page label="Edit" :icon="CreateOutline" @click="edit()" />
@@ -488,67 +504,6 @@ function afterDelete() {
         </div>
 
         <div class="t-stack">
-          <PageCard>
-            <SectionHeader title="Where it lives" size="sm">
-              <template #actions>
-                <CardAction label="Move" :icon="MoveOutline" @click="moving = true" />
-              </template>
-            </SectionHeader>
-            <div class="inator-page-card__body">
-              <ol class="t-where">
-                <li
-                  v-for="(step, index) in thing.path"
-                  :key="step.id"
-                  class="t-where__item"
-                  :style="{ '--lvl': index }"
-                >
-                  <ThingAvatar :name="step.name" :place="step.is_place" :size="28" />
-                  <RouterLink :to="`/things/${step.id}`" class="t-where__name">{{
-                    step.name
-                  }}</RouterLink>
-                </li>
-                <li
-                  class="t-where__item t-where__item--self"
-                  :style="{ '--lvl': thing.path.length }"
-                >
-                  <ThingAvatar
-                    :name="thing.name"
-                    :place="thing.is_place"
-                    :cover="thing.cover"
-                    :size="28"
-                    class="t-where__self"
-                  />
-                  <span class="t-where__name t-strong">{{ thing.name }}</span>
-                  <span v-if="thing.children_count" class="t-where__count t-mono">
-                    {{ thing.children_count }}
-                    inside
-                  </span>
-                </li>
-              </ol>
-              <button
-                v-if="!thing.path.length"
-                type="button"
-                class="t-empty-action t-where__loose"
-                @click="moving = true"
-              >
-                <n-icon :size="15" class="t-brand"><MoveOutline /></n-icon>
-                <span>Not inside anything yet · put it in a place</span>
-              </button>
-              <p v-if="thing.slot" class="t-where__slot">
-                <span class="t-muted">Fills</span>
-                <strong>{{ thing.slot.field_name }}</strong>
-                <span class="t-muted">of its {{ thing.slot.class_name }}</span>
-                <ToneChip
-                  v-if="thing.slot.off_class && thing.slot.accepts_class"
-                  tone="warning"
-                  compact
-                >
-                  not a {{ thing.slot.accepts_class.name }}
-                </ToneChip>
-              </p>
-            </div>
-          </PageCard>
-
           <PageCard>
             <SectionHeader title="Purchase & warranty" size="sm">
               <template #actions>
@@ -680,14 +635,6 @@ function afterDelete() {
   display: grid;
   gap: 10px;
 }
-.t-where__slot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-  margin: 12px 0 0;
-  font-size: 13.5px;
-}
 .t-remove__text {
   margin: 0 0 12px;
   color: var(--color-text-muted);
@@ -761,59 +708,23 @@ function afterDelete() {
 .t-head__sub {
   font-size: 13px;
 }
+.t-head__slot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 0;
+  font-size: 13px;
+}
+/* The icon button stands in the path's line without making it taller. */
+.t-head__move {
+  display: inline-flex;
+  margin-block: -8px;
+}
 .t-head__actions {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.t-where {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.t-where__item {
-  position: relative;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  padding-left: calc(var(--lvl) * 18px);
-}
-.t-where__item:not(:first-child)::before {
-  position: absolute;
-  top: -8px;
-  left: calc(var(--lvl) * 18px - 10px);
-  width: 8px;
-  height: 22px;
-  border-bottom: 1px solid var(--color-border-strong);
-  border-left: 1px solid var(--color-border-strong);
-  border-bottom-left-radius: 5px;
-  content: '';
-}
-.t-where__name {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--color-text);
-  font-size: 14px;
-  text-decoration: none;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-a.t-where__name:hover {
-  color: var(--color-brand);
-}
-.t-where__count {
-  color: var(--color-text-dim);
-  font-size: 12px;
-}
-.t-where__self {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 1px;
-}
-.t-where__loose {
-  margin-top: 10px;
 }
 .t-warranty {
   display: inline-flex;

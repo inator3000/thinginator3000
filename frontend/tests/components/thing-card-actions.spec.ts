@@ -158,6 +158,18 @@ describe("the page header's pencil", () => {
   })
 })
 
+describe("the path's move button", () => {
+  // The path at the top is the one place that shows where a Thing lives, a
+  // top-level one included: moving it starts there.
+  it('opens the Move drawer for a top-level Thing', async () => {
+    await openLamp()
+    expect(document.body.textContent).toContain('Top level')
+    expect(document.body.textContent).not.toContain('Move Lamp')
+    await press(byLabel('Move to…'))
+    expect(document.body.textContent).toContain('Move Lamp')
+  })
+})
+
 describe('the edit form', () => {
   // naive's stand-ins ("Please Input", "Select Date") read as unfinished UI.
   it('shows no naive default placeholder in any field', async () => {
