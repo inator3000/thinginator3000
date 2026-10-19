@@ -1,0 +1,40 @@
+name: checks
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thinginator3000-checks-${{ gitea.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    uses: inator3000/ci-kit/.gitea/workflows/app-ci.yml@41067ee144631441aef4865fca224a9f33075ef0
+    with:
+      commit-sha: ${{ gitea.event.pull_request.head.sha || gitea.sha }}
+    secrets:
+      REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
+      REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+
+  # Kept so the required status context stays `checks / release-ready
+  # (pull_request)`. The entry point has its own aggregate job, but that job
+  # lives inside ci-kit and would reach branch protection under a different
+  # name, so every repository's protection would have to be edited inside the
+  # same window as its merge.
+  release-ready:
+    name: release-ready
+    if: ${{ always() }}
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful release gates
+        env:
+          CHECKS_RESULT: ${{ needs.checks.result }}
+        run: |
+          set -euo pipefail
+          test "${CHECKS_RESULT}" = success

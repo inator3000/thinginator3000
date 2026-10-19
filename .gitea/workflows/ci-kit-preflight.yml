@@ -1,0 +1,21 @@
+name: ci-kit preflight
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thinginator3000-production
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    uses: inator3000/ci-kit/.gitea/workflows/app-preflight.yml@41067ee144631441aef4865fca224a9f33075ef0
+    with:
+      commit-sha: ${{ gitea.sha }}
+      branch: main
+    secrets:
+      REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
+      REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}

@@ -1,0 +1,15 @@
+@layer theme, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+:root {
+  color-scheme: dark;
+  --color-brand-fg: #160b02;
+  --color-accent: #f2c97d;
+}
+
+@theme {
+  --color-brand: #ff7a1a;
+  --color-brand-fg: #160b02;
+  --color-accent: #f2c97d;
+}
