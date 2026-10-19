@@ -93,3 +93,66 @@ async def _fills(alice, how: str, box_id: str, psu: str) -> list:
         )
         for unit in units
     ]
+
+
+@pytest.mark.parametrize("how", ["set_values", "create"])
+async def test_a_type_change_and_a_value_racing_never_leave_a_mismatch(
+    postgres_database: str, how: str
+) -> None:
+    # A class edit counts a field's values under the tree lock; a value written
+    # meanwhile (on a Thing, or with a new one) takes the same lock. Either the
+    # value lands first and the type change is refused, or the type changes
+    # first and the text is no number.
+    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+        alice = await member(database, "alice")
+        for round_number in range(10):
+            cls = await alice.ok(
+                "POST",
+                "/api/classes",
+                {"name": f"Box {round_number}", "fields": [{"name": "Label", "type": "text"}]},
+            )
+            label = cls["fields"][0]["id"]
+            value = {"field_id": label, "value": "hello"}
+            if how == "create":
+                write = alice.call(
+                    "POST",
+                    "/api/things",
+                    {"name": "box", "class_ids": [cls["id"]], "field_values": [value]},
+                )
+            else:
+                box = await alice.thing(f"box {round_number}", class_ids=[cls["id"]])
+                write = alice.call("PUT", f"/api/things/{box['id']}/fields", {"values": [value]})
+            answers = await asyncio.gather(
+                alice.call(
+                    "PUT",
+                    f"/api/classes/{cls['id']}",
+                    {
+                        "name": cls["name"],
+                        "fields": [{"id": label, "name": "Label", "type": "number"}],
+                    },
+                ),
+                write,
+            )
+            done = 201 if how == "create" else 200
+            statuses = [status for status, _body, _cookies in answers]
+            assert statuses in ([200, 422], [409, done]), answers
+            now = await alice.ok("GET", f"/api/classes/{cls['id']}")
+            field = now["fields"][0]
+            assert (field["type"], field["values_count"]) in (("number", 0), ("text", 1))
+
+
+async def test_deleting_a_class_while_it_is_applied_never_fails(postgres_database: str) -> None:
+    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+        alice = await member(database, "alice")
+        for round_number in range(10):
+            cls = await alice.ok("POST", "/api/classes", {"name": f"Gone {round_number}"})
+            lamp = await alice.thing(f"lamp {round_number}")
+            answers = await asyncio.gather(
+                alice.call("DELETE", f"/api/classes/{cls['id']}?detach=true"),
+                alice.call("POST", f"/api/things/{lamp['id']}/classes", {"class_id": cls["id"]}),
+            )
+            statuses = sorted(status for status, _body, _cookies in answers)
+            assert statuses in ([200, 200], [200, 404]), answers
+            assert (await alice.ok("GET", f"/api/things/{lamp['id']}"))["classes"] == []

@@ -66,6 +66,7 @@ async def get_class(
         errors.ACCEPTS_CLASS_NOT_FOUND,
         errors.CLASS_FIELD_UNKNOWN,
         errors.CLASS_FIELD_TYPE_IN_USE,
+        errors.SLOT_MAX_BELOW_COUNT,
     ),
 )
 async def update_class(

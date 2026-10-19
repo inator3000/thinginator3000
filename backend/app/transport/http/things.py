@@ -333,7 +333,9 @@ async def set_slot(
 @router.put(
     "/things/{thing_id}/slots/{field_id}",
     response_model=ThingOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.SLOT_NOT_IN_CLASS),
+    responses=_errors(
+        errors.THING_NOT_FOUND, errors.SLOT_NOT_IN_CLASS, errors.SLOT_MAX_BELOW_COUNT
+    ),
 )
 async def set_slot_override(
     thing_id: UUID,
@@ -357,7 +359,9 @@ async def set_slot_override(
 @router.delete(
     "/things/{thing_id}/slots/{field_id}",
     response_model=ThingOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.SLOT_NOT_IN_CLASS),
+    responses=_errors(
+        errors.THING_NOT_FOUND, errors.SLOT_NOT_IN_CLASS, errors.SLOT_MAX_BELOW_COUNT
+    ),
 )
 async def clear_slot_override(
     thing_id: UUID,

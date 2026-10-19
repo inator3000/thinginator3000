@@ -145,6 +145,7 @@ async def update_class(
         await _accepted_classes_exist(db, workspace_id, payload.fields, cls.id)
 
         usage = await slots.field_usage(db, workspace_id, list(existing))
+        fullest = await slots.fullest_slots(db, workspace_id, list(existing))
         for spec in payload.fields:
             if spec.id is None:
                 continue
@@ -152,6 +153,10 @@ async def update_class(
             values_count, slotted_count = usage[item.id]
             if spec.type.value != item.field_type and (values_count or slotted_count):
                 raise errors.class_field_type_in_use(item.name, values_count, slotted_count)
+            # Like a fill past the max, a max below what a Thing holds is refused.
+            most = fullest.get(item.id, 0)
+            if spec.type.value == "item" and spec.max is not None and most > spec.max:
+                raise errors.slot_max_below_count(item.name, spec.max, most)
 
         removed = [item for field_id, item in existing.items() if field_id not in kept]
         if removed:

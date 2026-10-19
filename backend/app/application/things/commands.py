@@ -113,8 +113,10 @@ async def create_thing(
     async with uow_factory() as uow:
         parent = None
         slot = None
-        if payload.parent_id is not None:
+        if payload.parent_id is not None or payload.class_ids or payload.field_values:
+            # The tree's shape, and the classes' edits and deletes, check under this lock.
             await tree.lock_tree(db, workspace_id)
+        if payload.parent_id is not None:
             parent = await _owned_parent(db, workspace_id, payload.parent_id)
         if payload.slot_field_id is not None:
             slot = await slots.check_room(

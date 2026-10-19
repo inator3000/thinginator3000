@@ -616,3 +616,49 @@ async def test_another_workspaces_classes_are_out_of_reach(api_database) -> None
     assert (await alice.ok("GET", f"/api/things/{alice_server['id']}"))["classes"][0][
         "name"
     ] == "Server"
+
+
+async def test_a_max_below_what_a_thing_holds_is_refused(api_database) -> None:
+    alice = await member(api_database, "alice")
+    c = await _classes(alice)
+    f = c["f"]
+    ram = f["RAM"]["id"]
+    eva = await alice.thing("eva-02", class_ids=[c["server"]["id"]])
+    await alice.ok("PUT", f"/api/things/{eva['id']}/slots/{ram}", {"min": 0, "max": 4})
+    for n in (1, 2, 3):
+        await alice.thing(f"DIMM {n}", parent_id=eva["id"], slot_field_id=ram)
+
+    # Its own max: not below the 3 it holds; nor back to the class's 2.
+    status, body, _ = await alice.call(
+        "PUT", f"/api/things/{eva['id']}/slots/{ram}", {"min": 0, "max": 2}
+    )
+    assert status == 409 and body["detail"]["code"] == "slot.max_below_count"
+    assert body["detail"]["params"] == {"field": "RAM", "max": 2, "count": 3}
+    status, body, _ = await alice.call("DELETE", f"/api/things/{eva['id']}/slots/{ram}")
+    assert status == 409 and body["detail"]["params"] == {"field": "RAM", "max": 2, "count": 3}
+
+    # The class's max may drop below eva-02's 3: eva-02 keeps its own max of 4.
+    fields = [
+        {"id": f["Serial"]["id"], "name": "Serial", "type": "text", "required": True},
+        {"id": f["CPU"]["id"], "name": "CPU", "type": "item", "min": 1, "max": 1},
+        {"id": ram, "name": "RAM", "type": "item", "max": 1},
+        {"id": f["PSU"]["id"], "name": "PSU", "type": "item", "min": 1},
+        {"id": f["GPU"]["id"], "name": "GPU", "type": "item"},
+    ]
+    await alice.ok("PUT", f"/api/classes/{c['server']['id']}", {"name": "Server", "fields": fields})
+    # Not below what a Thing on the class's limits holds.
+    plain = await alice.thing("eva-03", class_ids=[c["server"]["id"]])
+    for n in (1, 2):
+        await alice.thing(f"stick {n}", parent_id=plain["id"])
+    first = await alice.thing("stick 0", parent_id=plain["id"], slot_field_id=ram)
+    fields[2]["max"] = 2
+    await alice.ok("PUT", f"/api/classes/{c['server']['id']}", {"name": "Server", "fields": fields})
+    await alice.thing("stick 3", parent_id=plain["id"], slot_field_id=ram)
+    fields[2]["max"] = 1
+    status, body, _ = await alice.call(
+        "PUT", f"/api/classes/{c['server']['id']}", {"name": "Server", "fields": fields}
+    )
+    assert status == 409 and body["detail"]["params"] == {"field": "RAM", "max": 1, "count": 2}
+    # Taking one out makes room for the lower max.
+    await alice.ok("PUT", f"/api/things/{first['id']}/slot", {"slot_field_id": None})
+    await alice.ok("PUT", f"/api/classes/{c['server']['id']}", {"name": "Server", "fields": fields})

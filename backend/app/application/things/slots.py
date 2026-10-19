@@ -165,6 +165,8 @@ async def apply_class(
 ) -> ThingOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
+        # Class edits and deletes check the Things that carry the class under this lock.
+        await tree.lock_tree(db, workspace_id)
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
         cls = await owned_class(db, workspace_id, class_id)
         if await link_class(db, workspace_id, thing, cls):
@@ -265,6 +267,8 @@ async def set_values(
 ) -> ThingOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
+        # A class edit may change a field's type: it counts values under this lock.
+        await tree.lock_tree(db, workspace_id)
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
         classes = (await state.load(db, workspace_id, [thing.id]))[thing.id]
         changes = await write_values(db, workspace_id, thing.id, classes, values)
@@ -407,6 +411,10 @@ async def set_override(
         current = classes.overrides.get(item.id)
         before = _limits(current.min_count, current.max_count) if current else None
         after = _limits(payload.min, payload.max) if payload else None
+        new_max = payload.max if payload else item.max_count
+        count = classes.slot_counts.get(item.id, 0)
+        if new_max is not None and count > new_max:
+            raise errors.slot_max_below_count(item.name, new_max, count)
         if before != after:
             if payload is None:
                 await db.delete(current)
@@ -549,6 +557,34 @@ async def clear_slots_of_fields(
         child.slot_field_id = None
     await db.flush()
     return len(children)
+
+
+async def fullest_slots(
+    db: AsyncSession, workspace_id: UUID, field_ids: list[UUID]
+) -> dict[UUID, int]:
+    """For each item field, the most Things one parent holds in it, among the
+    parents that keep the class's limits (an override has its own max)."""
+
+    if not field_ids:
+        return {}
+    own_limits = select(ThingSlotOverride.thing_id).where(
+        ThingSlotOverride.workspace_id == workspace_id,
+        ThingSlotOverride.field_id == Thing.slot_field_id,
+    )
+    per_parent = (
+        select(Thing.slot_field_id.label("field_id"), func.count().label("count"))
+        .where(
+            Thing.workspace_id == workspace_id,
+            Thing.slot_field_id.in_(field_ids),
+            Thing.parent_id.not_in(own_limits),
+        )
+        .group_by(Thing.slot_field_id, Thing.parent_id)
+        .subquery()
+    )
+    rows = await db.execute(
+        select(per_parent.c.field_id, func.max(per_parent.c.count)).group_by(per_parent.c.field_id)
+    )
+    return dict(rows.all())
 
 
 async def field_usage(

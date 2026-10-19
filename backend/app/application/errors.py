@@ -50,6 +50,7 @@ FIELD_NOT_APPLICABLE = "thing.field_not_applicable"
 INVALID_NUMBER = "thing.invalid_number"
 SLOT_NOT_IN_CLASS = "thing.slot_not_in_class"
 SLOT_FULL = "thing.slot_full"
+SLOT_MAX_BELOW_COUNT = "slot.max_below_count"
 
 
 def class_not_found() -> NotFoundError:
@@ -110,3 +111,11 @@ def slot_not_in_class() -> InvalidInputError:
 
 def slot_full(max_count: int) -> ConflictError:
     return ConflictError(SLOT_FULL, "The slot is full", params={"max": max_count})
+
+
+def slot_max_below_count(field: str, max_count: int, count: int) -> ConflictError:
+    return ConflictError(
+        SLOT_MAX_BELOW_COUNT,
+        "A thing already holds more in this slot than the new maximum",
+        params={"field": field, "max": max_count, "count": count},
+    )
