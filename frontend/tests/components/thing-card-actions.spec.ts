@@ -157,3 +157,19 @@ describe("the page header's pencil", () => {
     expect(document.body.textContent).toContain('Edit Lamp')
   })
 })
+
+describe('the edit form', () => {
+  // naive's stand-ins ("Please Input", "Select Date") read as unfinished UI.
+  it('shows no naive default placeholder in any field', async () => {
+    await openLamp()
+    await press(byLabel('Edit'))
+    await vi.waitFor(() => expect(document.body.querySelector('.t-form')).not.toBeNull())
+    const shown = [...document.body.querySelectorAll('.t-form [placeholder]')].map((node) =>
+      node.getAttribute('placeholder'),
+    )
+    expect(shown.length).toBeGreaterThan(5)
+    expect(
+      shown.filter((text) => /^Please (Input|Select)$|^Select (Date|Time)$/.test(text ?? '')),
+    ).toEqual([])
+  })
+})

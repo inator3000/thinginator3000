@@ -387,6 +387,7 @@ onBeforeRouteLeave(() => {
                   <n-input-number
                     :value="field.min"
                     :min="0"
+                    placeholder="0"
                     :max="100"
                     :precision="0"
                     button-placement="both"

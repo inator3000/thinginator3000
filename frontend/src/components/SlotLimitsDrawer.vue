@@ -99,6 +99,7 @@ async function save() {
             <n-input-number
               :value="limits[field.id]!.min"
               :min="0"
+              placeholder="0"
               :max="100"
               :precision="0"
               button-placement="both"

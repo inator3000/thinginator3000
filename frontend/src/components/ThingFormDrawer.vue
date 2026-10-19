@@ -152,11 +152,20 @@ function focusField() {
   }
 }
 
+// The drawer opens under a resting pointer: whatever field lands there would
+// show naive's hover border, the same colour as focus, next to the field the
+// form focused. Hover shows once the pointer really moves.
+const pointerMoved = ref(false)
+function onPointerMove(event: PointerEvent) {
+  if (event.movementX || event.movementY) pointerMoved.value = true
+}
+
 watch(show, (open) => {
   if (!open) {
     flashing.value = null
     return
   }
+  pointerMoved.value = false
   failure.value = ''
   touched.value = false
   draft.value = props.thing ? draftFrom(props.thing) : emptyDraft(props.initial)
@@ -231,7 +240,13 @@ async function save() {
     height-preset="viewport"
     @after-enter="focusField"
   >
-    <form ref="form" class="t-form" @submit.prevent="save">
+    <form
+      ref="form"
+      class="t-form"
+      :class="{ 't-form--resting': !pointerMoved }"
+      @pointermove="onPointerMove"
+      @submit.prevent="save"
+    >
       <FormStack>
         <div class="t-form__name">
           <FormField label="Name" :error="errors.name" surface>
@@ -317,10 +332,15 @@ async function save() {
             <n-input v-model:value="draft.model" maxlength="200" placeholder="ILCE-7M3" />
           </FormField>
           <FormField label="Serial number" optional surface data-focus="serial_number">
-            <n-input v-model:value="draft.serial_number" maxlength="200" />
+            <n-input v-model:value="draft.serial_number" maxlength="200" placeholder="S/N" />
           </FormField>
           <FormField label="Quantity" :error="errors.quantity" surface data-focus="quantity">
-            <n-input-number v-model:value="draft.quantity" :min="1" :precision="0" />
+            <n-input-number
+              v-model:value="draft.quantity"
+              :min="1"
+              :precision="0"
+              placeholder="1"
+            />
           </FormField>
         </div>
 
@@ -331,10 +351,15 @@ async function save() {
               type="date"
               value-format="yyyy-MM-dd"
               clearable
+              placeholder="Pick a date"
             />
           </FormField>
           <FormField label="Shop" optional surface>
-            <n-input v-model:value="draft.vendor" maxlength="200" />
+            <n-input
+              v-model:value="draft.vendor"
+              maxlength="200"
+              placeholder="Where you bought it"
+            />
           </FormField>
           <FormField label="Price" optional :error="errors.price" surface>
             <n-input v-model:value="draft.price" inputmode="decimal" placeholder="0.00" />
@@ -348,6 +373,7 @@ async function save() {
               type="date"
               value-format="yyyy-MM-dd"
               clearable
+              placeholder="Pick a date"
             />
           </FormField>
         </div>
@@ -358,6 +384,7 @@ async function save() {
               v-model:value="draft.notes"
               type="textarea"
               :autosize="{ minRows: 3, maxRows: 8 }"
+              placeholder="Anything worth remembering"
             />
           </FormField>
           <FormField label="Tags" optional surface data-focus="tags">
@@ -402,6 +429,15 @@ async function save() {
 .t-form__stack {
   display: grid;
   gap: var(--inator-form-stack-gap, 14px);
+}
+/* Until the pointer moves, a field under it keeps its resting border. */
+.t-form--resting :deep(.n-input:not(.n-input--focus):hover .n-input__state-border),
+.t-form--resting
+  :deep(
+    .n-base-selection:not(.n-base-selection--focus):not(.n-base-selection--active):hover
+      .n-base-selection__state-border
+  ) {
+  border: var(--n-border);
 }
 /* The section a card's pencil opened the form at, outlined for a moment. */
 .t-form__section {
