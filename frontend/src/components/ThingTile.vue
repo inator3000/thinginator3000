@@ -59,7 +59,7 @@ const metaText = computed(() => {
           badgeText
         }}</span
       >
-      <span v-if="thing.asset_label" class="t-tile__asset">{{ thing.asset_label }}</span>
+      <span v-if="thing.asset_label" class="t-mono t-tile__asset">{{ thing.asset_label }}</span>
     </span>
     <span class="t-tile__body">
       <span class="t-tile__name">{{ thing.name }}</span>
@@ -136,7 +136,6 @@ const metaText = computed(() => {
   border-radius: 6px;
   background: color-mix(in srgb, var(--color-surface-0) 72%, transparent);
   color: var(--color-text-muted);
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 10.5px;
   line-height: 1.4;
 }

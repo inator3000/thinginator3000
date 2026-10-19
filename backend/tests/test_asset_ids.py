@@ -214,6 +214,36 @@ async def test_concurrent_creates_on_postgresql_never_share_a_number(
             assert answers[3][0] == 201, answers[3]
 
 
+async def test_concurrent_number_changes_on_postgresql_answer_409_never_500(
+    postgres_database: str,
+) -> None:
+    # A PATCH that sets a number checks it under the same lock as the creates:
+    # a lost race is the documented 409, not the unique index's error.
+    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+        alice = await member(database, "alice")
+        for round_number in range(8):
+            first = await alice.thing(f"A{round_number}", asset_id=None)
+            second = await alice.thing(f"B{round_number}", asset_id=None)
+            wanted = 1000 + round_number
+            answers = await asyncio.gather(
+                alice.call("PATCH", f"/api/things/{first['id']}", {"asset_id": wanted}),
+                alice.call("PATCH", f"/api/things/{second['id']}", {"asset_id": wanted}),
+            )
+            assert sorted(status for status, _, _ in answers) == [200, 409], answers
+
+        # The number a new Thing would get, taken by a PATCH while a create runs.
+        for round_number in range(8):
+            spare = await alice.thing(f"spare{round_number}", asset_id=None)
+            following = (await alice.ok("GET", "/api/things/asset-ids/next"))["asset_id"]
+            answers = await asyncio.gather(
+                alice.call("PATCH", f"/api/things/{spare['id']}", {"asset_id": following}),
+                alice.call("POST", "/api/things", {"name": f"auto{round_number}"}),
+            )
+            statuses = [status for status, _, _ in answers]
+            assert statuses[1] == 201 and statuses[0] in (200, 409), answers
+
+
 def _alembic(database_url: str, revision: str) -> None:
     subprocess.run(
         [sys.executable, "-m", "alembic", "-c", "alembic.ini", "upgrade", revision],
