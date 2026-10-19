@@ -58,7 +58,8 @@ const cover = computed(() => photos.value[0] ?? null)
 const others = computed(() => photos.value.slice(1))
 const full = computed(() => photos.value.length >= limit.value)
 // Beside the cover (under it on a phone, three across), up to two more; the
-// last one shown says how many more there are.
+// last one shown says how many more there are. Beside the cover they show
+// whole like the cover; a phone's small strip crops them.
 const shown = computed(() => others.value.slice(0, isMobile.value ? 3 : 2))
 const hidden = computed(() => others.value.length - shown.value.length)
 // No photos: the card is one line that adds the first.
@@ -290,7 +291,7 @@ async function download() {
               :key="photo.id"
               :photo="photo"
               :more="index === shown.length - 1 && hidden > 0 ? hidden : 0"
-              :whole="others.length === 1"
+              :whole="others.length === 1 || !isMobile"
               @open="show(photo)"
             />
           </div>
@@ -394,7 +395,8 @@ async function download() {
   cursor: zoom-in;
 }
 .t-photos__hero img {
-  position: relative;
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -416,11 +418,14 @@ async function download() {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Beside the cover the tiles share exactly its height: the strip is sized as
+   if empty, so no photo in it (a tall portrait, say) can grow the row. */
 .t-photos__strip {
   display: grid;
   grid-auto-rows: minmax(0, 1fr);
   gap: 10px;
   min-height: 0;
+  contain: size;
 }
 .t-photos__strip > * {
   min-height: 0;
@@ -431,6 +436,7 @@ async function download() {
 }
 .t-photos--pair .t-photos__strip {
   align-self: start;
+  contain: none;
 }
 .t-photos--pair .t-photos__strip > * {
   aspect-ratio: 4 / 3;
@@ -556,6 +562,7 @@ async function download() {
   .t-photos__strip {
     grid-auto-rows: auto;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    contain: none;
   }
   .t-photos__strip > * {
     aspect-ratio: 4 / 3;

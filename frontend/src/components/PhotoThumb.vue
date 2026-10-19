@@ -43,13 +43,15 @@ const src = useAuthedImage(computed(() => props.photo.thumbnail_url))
 .t-thumb:hover {
   border-color: var(--color-brand);
 }
+/* Out of the flow: the tile's box never depends on the photo's shape. */
 .t-thumb img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 .t-thumb--whole img {
-  position: relative;
   object-fit: contain;
 }
 .t-thumb__more {
