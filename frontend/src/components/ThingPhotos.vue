@@ -24,6 +24,7 @@ import { requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
 import type { Photo } from '../api/contracts'
+import { isOutsideFileDrag, trackInPageDrags } from '../lib/drag'
 import { formatBytes, PHOTO_ACCEPT, useAuthedImage, useOwnedObjectUrl } from '../lib/files'
 import CardAction from './CardAction.vue'
 import PhotoBackdrop from './PhotoBackdrop.vue'
@@ -79,10 +80,12 @@ async function onPicked(event: Event) {
   await add(files)
 }
 
-// Photos dragged onto the card from the desktop.
+// Photos dragged onto the card from the desktop — never one of the page's own
+// photos nudged with the mouse.
+trackInPageDrags()
 const dragging = ref(false)
 function onDragOver(event: DragEvent) {
-  if (!event.dataTransfer?.types.includes('Files') || full.value || uploading.value) return
+  if (!event.dataTransfer || !isOutsideFileDrag(event) || full.value || uploading.value) return
   event.preventDefault()
   event.dataTransfer.dropEffect = 'copy'
   dragging.value = true
@@ -93,6 +96,7 @@ function onDragLeave(event: DragEvent) {
 }
 function onDrop(event: DragEvent) {
   dragging.value = false
+  if (!isOutsideFileDrag(event)) return
   const files = [...(event.dataTransfer?.files ?? [])]
   if (!files.length || full.value || uploading.value) return
   event.preventDefault()
@@ -140,6 +144,12 @@ watch(openIndex, () => {
   confirmDelete.value = false
   actionError.value = ''
 })
+
+// The name says nothing a reader needs (files are named by the camera); the
+// alt text says whose photo it is and which.
+function photoLabel(photo: Photo) {
+  return `${props.thingName}, photo ${photos.value.indexOf(photo) + 1}`
+}
 
 function show(photo: Photo) {
   openIndex.value = photos.value.findIndex((item) => item.id === photo.id)
@@ -281,15 +291,15 @@ async function download() {
           <button type="button" class="t-photos__hero" @click="show(cover!)">
             <template v-if="coverSrc">
               <PhotoBackdrop :src="coverSrc" />
-              <img :src="coverSrc" :alt="cover!.name">
+              <img :src="coverSrc" :alt="photoLabel(cover!)" draggable="false">
             </template>
-            <span class="t-photos__caption">{{ thingName }} · {{ cover!.name }}</span>
           </button>
           <div v-if="shown.length" class="t-photos__strip">
             <PhotoThumb
               v-for="(photo, index) in shown"
               :key="photo.id"
               :photo="photo"
+              :label="photoLabel(photo)"
               :more="index === shown.length - 1 && hidden > 0 ? hidden : 0"
               :whole="others.length === 1 || !isMobile"
               @open="show(photo)"
@@ -327,8 +337,9 @@ async function download() {
         <img
           v-if="openOriginal || openThumb"
           :src="openOriginal || openThumb"
-          :alt="open.name"
+          :alt="photoLabel(open)"
           class="t-lightbox__image"
+          draggable="false"
         >
         <template v-if="photos.length > 1">
           <button
@@ -400,23 +411,6 @@ async function download() {
   width: 100%;
   height: 100%;
   object-fit: contain;
-}
-.t-photos__caption {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  overflow: hidden;
-  padding: 18px 12px 8px;
-  background: linear-gradient(
-    transparent,
-    color-mix(in srgb, var(--color-surface-0) 78%, transparent)
-  );
-  color: var(--color-text-strong);
-  font-size: 12px;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 /* Beside the cover the tiles share exactly its height: the strip is sized as
    if empty, so no photo in it (a tall portrait, say) can grow the row. */

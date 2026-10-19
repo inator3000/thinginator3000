@@ -41,6 +41,7 @@ const metaText = computed(() => {
         v-if="cover"
         :src="cover"
         alt=""
+        draggable="false"
         class="t-tile__photo"
         :class="{ 't-tile__photo--dim': wanted || gone }"
       >

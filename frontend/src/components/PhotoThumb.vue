@@ -6,10 +6,13 @@ import PhotoBackdrop from './PhotoBackdrop.vue'
 
 // One small photo of a Thing's strip, loaded with the API's credentials.
 // `whole` shows all of it over a blurred copy instead of a cropped square.
-const props = withDefaults(defineProps<{ photo: Photo; more?: number; whole?: boolean }>(), {
-  more: 0,
-  whole: false,
-})
+const props = withDefaults(
+  defineProps<{ photo: Photo; label: string; more?: number; whole?: boolean }>(),
+  {
+    more: 0,
+    whole: false,
+  },
+)
 defineEmits<{ open: [] }>()
 const src = useAuthedImage(computed(() => props.photo.thumbnail_url))
 </script>
@@ -19,11 +22,11 @@ const src = useAuthedImage(computed(() => props.photo.thumbnail_url))
     type="button"
     class="t-thumb"
     :class="{ 't-thumb--whole': whole }"
-    :aria-label="`Open ${photo.name}`"
+    :aria-label="`Open ${label}`"
     @click="$emit('open')"
   >
     <PhotoBackdrop v-if="src && whole" :src="src" />
-    <img v-if="src" :src="src" alt="">
+    <img v-if="src" :src="src" alt="" draggable="false">
     <span v-if="more" class="t-thumb__more">+{{ more }}</span>
   </button>
 </template>

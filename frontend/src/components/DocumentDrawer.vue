@@ -14,6 +14,7 @@ import {
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { DocumentKind, ThingDocument } from '../api/contracts'
+import { isOutsideFileDrag, trackInPageDrags } from '../lib/drag'
 import { DOCUMENT_ACCEPT } from '../lib/files'
 import { DOCUMENT_KIND_LABELS } from '../lib/things'
 
@@ -37,6 +38,13 @@ const kind = ref<KindChoice>('none')
 const busy = ref(false)
 const failure = ref('')
 const editing = computed(() => !!props.document)
+
+// The kit's drop zone takes any drag with files in it; one of the page's own
+// photos dragged in is not a document to add.
+trackInPageDrags()
+function outsideOnly(event: DragEvent) {
+  if (!isOutsideFileDrag(event)) event.stopPropagation()
+}
 
 watch(show, (open) => {
   if (!open) return
@@ -82,13 +90,19 @@ async function save() {
 <template>
   <ResponsiveDrawer v-model="show" :title="editing ? 'Edit document' : 'Add document'" :width="480">
     <FormStack>
-      <FileDropzone
+      <div
         v-if="!editing"
-        v-model="files"
-        :accept="DOCUMENT_ACCEPT"
-        title="Choose a file or drop it here"
-        hint="PDF, photo or text · up to 25 MB"
-      />
+        @dragenter.capture="outsideOnly"
+        @dragover.capture="outsideOnly"
+        @drop.capture="outsideOnly"
+      >
+        <FileDropzone
+          v-model="files"
+          :accept="DOCUMENT_ACCEPT"
+          title="Choose a file or drop it here"
+          hint="PDF, photo or text · up to 25 MB"
+        />
+      </div>
       <FormField label="Name" :optional="!editing" surface>
         <n-input v-model:value="name" maxlength="200" placeholder="Owner's manual" />
       </FormField>

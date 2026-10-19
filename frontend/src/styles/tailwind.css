@@ -18,3 +18,9 @@
   --color-brand-fg: #160b02;
   --color-accent: #f2c97d;
 }
+
+/* The app's photos are not drag sources: a slight drag on one is a click that
+   wobbled, never a file to drop somewhere (Misaka 17830). */
+img {
+  -webkit-user-drag: none;
+}
