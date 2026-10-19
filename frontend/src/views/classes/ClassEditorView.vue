@@ -383,7 +383,7 @@ onBeforeRouteLeave(() => {
               </div>
 
               <div v-if="field.type === 'item'" class="c-field__slot">
-                <FormField label="Required" surface>
+                <FormField label="Required" group surface>
                   <n-input-number
                     :value="field.min"
                     :min="0"
@@ -394,7 +394,7 @@ onBeforeRouteLeave(() => {
                     @update:value="(value) => (field.min = value ?? 0)"
                   />
                 </FormField>
-                <FormField label="Max" surface>
+                <FormField label="Max" group surface>
                   <n-input-number
                     v-model:value="field.max"
                     :min="Math.max(1, field.min)"
@@ -406,7 +406,7 @@ onBeforeRouteLeave(() => {
                     aria-label="Maximum count"
                   />
                 </FormField>
-                <FormField label="Accepts" surface class="c-field__accepts">
+                <FormField label="Accepts" group surface class="c-field__accepts">
                   <FormSelect
                     :value="field.accepts ?? ''"
                     :options="acceptsOptions"
@@ -607,6 +607,11 @@ onBeforeRouteLeave(() => {
   grid-template-columns: 150px 150px minmax(0, 1fr);
   align-items: start;
   gap: 10px 12px;
+}
+/* ui-kit 1.0.0: a group FormField's legend ignores the flex gap; give it the
+   6 px the label variant has, so these captions sit like "Field name". */
+.c-field__slot :deep(legend.inator-form-field__label) {
+  padding-bottom: 6px;
 }
 .c-field__slot :deep(.n-input-number) {
   width: 100%;

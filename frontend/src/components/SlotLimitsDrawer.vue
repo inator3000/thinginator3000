@@ -95,7 +95,7 @@ async function save() {
           </span>
         </div>
         <template v-if="limits[field.id]">
-          <FormField label="Required" surface>
+          <FormField label="Required" group surface>
             <n-input-number
               :value="limits[field.id]!.min"
               :min="0"
@@ -106,7 +106,7 @@ async function save() {
               @update:value="(value) => (limits[field.id]!.min = value ?? 0)"
             />
           </FormField>
-          <FormField label="Max" surface>
+          <FormField label="Max" group surface>
             <n-input-number
               v-model:value="limits[field.id]!.max"
               :min="Math.max(1, limits[field.id]!.min)"
@@ -162,6 +162,11 @@ async function save() {
 }
 .s-row__class {
   font-size: 12.5px;
+}
+/* ui-kit 1.0.0: a group FormField's legend ignores the flex gap; give it the
+   6 px the label variant has, so these captions sit like "Field name". */
+.s-row :deep(legend.inator-form-field__label) {
+  padding-bottom: 6px;
 }
 .s-row :deep(.n-input-number) {
   width: 100%;
