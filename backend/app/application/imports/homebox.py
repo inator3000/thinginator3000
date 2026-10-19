@@ -437,7 +437,12 @@ def read_export(archive: HomeboxArchive) -> HomeboxExport:
         )
         (photos_of if kind == PHOTO else documents_of)[owner].append(attachment)
 
-    used_custom_types: dict[str, int] = defaultdict(int)
+    # Every type the export defines beyond Homebox's two, used or not.
+    used_custom_types: dict[str, int] = {
+        _text(row.get("name")) or "unnamed": 0
+        for row in types.values()
+        if not _text(row.get("name")).startswith("global.")
+    }
     unknown_types = 0
     location_overrides = 0
     missing_asset_ids = 0
@@ -450,7 +455,8 @@ def read_export(archive: HomeboxArchive) -> HomeboxExport:
         if entity_type is None:
             unknown_types += 1
         elif not _text(entity_type.get("name")).startswith("global."):
-            used_custom_types[_text(entity_type.get("name")) or "unnamed"] += 1
+            custom = _text(entity_type.get("name")) or "unnamed"
+            used_custom_types[custom] = used_custom_types.get(custom, 0) + 1
         if raw.get("entity_location_entities"):
             location_overrides += 1
         asset_id = raw.get("asset_id")
@@ -499,7 +505,9 @@ def read_export(archive: HomeboxArchive) -> HomeboxExport:
             Notice(
                 "custom_type",
                 f"Homebox type “{name}” is not carried over: its things are imported "
-                "as plain things",
+                "as plain things"
+                if count
+                else f"Homebox type “{name}” is not carried over (no thing uses it)",
                 count,
             )
         )

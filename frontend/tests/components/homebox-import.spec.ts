@@ -139,7 +139,8 @@ describe('the Homebox import card', () => {
     expect(text()).toContain('3 of 7')
     await vi.advanceTimersByTimeAsync(1500)
     expect(text()).toContain('Imported 2 places, 5 things, 3 photos, 1 document.')
-    expect(text()).toContain('3 got new asset ids')
+    expect(text()).toContain('3 things got new asset ids')
+    expect(text()).toContain('1 file skipped')
     expect(text()).toContain('Camera: “x.heic” — skipped')
     // Done: no more polling.
     await vi.advanceTimersByTimeAsync(5000)

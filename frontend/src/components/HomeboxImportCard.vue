@@ -17,7 +17,14 @@ import { api } from '../api/client'
 import type { ConflictPolicy, ThingImport } from '../api/contracts'
 import { isOutsideFileDrag, trackInPageDrags } from '../lib/drag'
 import { formatBytes } from '../lib/files'
-import { COUNT_KEYS, countsText, isRunning, progressPercent, warningText } from '../lib/imports'
+import {
+  COUNT_KEYS,
+  countsText,
+  isRunning,
+  plural,
+  progressPercent,
+  warningText,
+} from '../lib/imports'
 import { formatDate } from '../lib/things'
 
 // Settings → Import from Homebox: upload the collection export, look at the
@@ -148,6 +155,25 @@ const shownWarnings = computed(() =>
 const nothingNew = computed(
   () => !!preview.value && countsText(preview.value.counts, COUNT_KEYS) === 'nothing',
 )
+const alreadyText = computed(() => {
+  const count = preview.value?.already_imported ?? 0
+  const verb = count === 1 ? 'is' : 'are'
+  const rest = nothingNew.value ? ' There is nothing new to import.' : ''
+  return `${plural(count, 'thing')} from this export ${verb} already here and stay as they are.${rest}`
+})
+const facts = computed(() => {
+  const done = result.value
+  if (!done) return []
+  return [
+    done.tags_created && plural(done.tags_created, 'new tag'),
+    done.already_imported &&
+      `${plural(done.already_imported, 'thing was', 'things were')} already here`,
+    done.renumbered &&
+      plural(done.renumbered, 'thing got a new asset id', 'things got new asset ids'),
+    done.skipped_conflicts && `${plural(done.skipped_conflicts, 'thing')} skipped: asset id taken`,
+    done.files_skipped && `${plural(done.files_skipped, 'file')} skipped`,
+  ].filter((fact): fact is string => !!fact)
+})
 const policyHint = computed(() =>
   policy.value === 'renumber'
     ? 'Your things keep their numbers; the imported ones get the next free numbers.'
@@ -215,15 +241,11 @@ const metrics = computed(() => {
           />
         </MetricGrid>
         <InlineNotice v-if="preview.already_imported" tone="info">
-          {{ preview.already_imported }}
-          things from this export are already here and stay as they are.{{
-            nothingNew ? ' There is nothing new to import.' : ''
-          }}
+          {{ alreadyText }}
         </InlineNotice>
         <FormField
           v-if="preview.asset_id_conflicts"
-          :label="`${preview.asset_id_conflicts} asset ids are already taken`"
-          :hint="policyHint"
+          :label="`${plural(preview.asset_id_conflicts, 'asset id is', 'asset ids are')} already taken`"
           group
         >
           <SegmentedPicker
@@ -232,6 +254,7 @@ const metrics = computed(() => {
             fit="content"
             aria-label="Taken asset ids"
           />
+          <p class="t-import__note">{{ policyHint }}</p>
         </FormField>
         <InlineNotice v-if="preview.warnings.length" tone="warning">
           <ul class="t-import__warnings">
@@ -287,14 +310,7 @@ const metrics = computed(() => {
           }}.
         </p>
         <ul class="t-import__facts">
-          <li v-if="result.tags_created">{{ result.tags_created }} new tags</li>
-          <li v-if="result.already_imported"> {{ result.already_imported }} were already here </li>
-          <li v-if="result.renumbered">{{ result.renumbered }} got new asset ids</li>
-          <li v-if="result.skipped_conflicts">
-            {{ result.skipped_conflicts }}
-            skipped: asset id taken
-          </li>
-          <li v-if="result.files_skipped">{{ result.files_skipped }} files skipped</li>
+          <li v-for="fact in facts" :key="fact">{{ fact }}</li>
         </ul>
         <InlineNotice v-if="runWarnings.length" tone="warning">
           <ul class="t-import__warnings">

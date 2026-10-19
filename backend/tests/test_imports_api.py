@@ -27,6 +27,7 @@ from db.models import ThingImport, WorkspaceMembership, utc_now
 from tests.app_http import app_request
 from tests.files_support import PDF, image_bytes
 from tests.homebox_support import (
+    TYPES,
     attachment,
     entity,
     homebox_zip,
@@ -652,3 +653,27 @@ async def test_one_import_runs_at_a_time_and_a_pending_one_can_be_discarded(
         first["id"]
     ]
     assert [thing["name"] for thing in await _all_things(alice)] == ["Lamp"]
+
+
+async def test_custom_homebox_types_are_listed_and_their_things_imported_plain(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    server_type = {"id": new_id(), "name": "Server", "is_location": 0}
+    spare_type = {"id": new_id(), "name": "Spare", "is_location": 0}
+    rack = entity("Rack", entity_type_entities=server_type["id"])
+    data = homebox_zip([rack], types=[*TYPES, server_type, spare_type])
+    status, preview = await _upload(alice, data)
+    assert status == 201
+    custom = {
+        warning["message"]: warning["count"]
+        for warning in preview["preview"]["warnings"]
+        if warning["code"] == "custom_type"
+    }
+    assert custom == {
+        "Homebox type “Server” is not carried over: its things are imported as plain things": 1,
+        "Homebox type “Spare” is not carried over (no thing uses it)": 0,
+    }
+    await _import_started(api_database, alice, preview["id"])
+    rack_out = await _by_name(alice, "Rack")
+    assert not rack_out["is_place"] and rack_out["classes"] == []

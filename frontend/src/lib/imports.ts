@@ -35,3 +35,8 @@ export function isRunning(job: Pick<ThingImport, 'status'> | null | undefined): 
 export function warningText(warning: { message: string; count: number }): string {
   return warning.count > 1 ? `${warning.message} (${warning.count})` : warning.message
 }
+
+/** `1 file`, `3 files`; `many` defaults to `one` + s. */
+export function plural(count: number, one: string, many = `${one}s`): string {
+  return `${count} ${count === 1 ? one : many}`
+}
