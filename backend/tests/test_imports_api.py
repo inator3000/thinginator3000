@@ -59,7 +59,14 @@ def storage(tmp_path: Path) -> Iterator[dict]:
     guard = DiskSpaceGuard(tmp_path, 1 * MiB, statvfs=lambda _path: _Stats(state["free"]))
     store = DiskFileStore(tmp_path / "thing-files", guard)
     archives = DiskImportArchives(tmp_path / "thing-files" / ".imports", guard)
-    limits = {"max_bytes": 64 * MiB, "max_entries": 1000, "max_uncompressed_bytes": 256 * MiB}
+    limits = {
+        "max_bytes": 64 * MiB,
+        "max_entries": 1000,
+        "max_uncompressed_bytes": 256 * MiB,
+        # The deployment's defaults.
+        "max_json_bytes": 16 * MiB,
+        "max_json_containers": 300_000,
+    }
     app.dependency_overrides[get_file_store] = lambda: store
     app.dependency_overrides[get_import_archives] = lambda: archives
     app.dependency_overrides[get_import_limits] = lambda: ImportLimits(**limits)
@@ -677,3 +684,69 @@ async def test_custom_homebox_types_are_listed_and_their_things_imported_plain(
     await _import_started(api_database, alice, preview["id"])
     rack_out = await _by_name(alice, "Rack")
     assert not rack_out["is_place"] and rack_out["classes"] == []
+
+
+async def test_data_files_that_would_parse_into_too_much_memory_are_refused(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    # 64 MiB of empty objects deflate to some 65 KB, pass the archive's limits
+    # and would take ~1.7 GiB to parse.
+    flood = io.BytesIO()
+    with zipfile.ZipFile(flood, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", '{"schemaVersion": 1}')
+        archive.writestr("entities.json", "[" + "{}," * (64 * MiB // 3) + "{}]")
+    assert len(flood.getvalue()) < 512 * 1024
+    status, body = await _upload(alice, flood.getvalue())
+    assert status == 413
+    assert body["detail"]["code"] == "import.export_too_complex"
+
+    # Within the byte budget, but more objects than the parse may build.
+    storage["limits"]["max_json_containers"] = 1000
+    status, body = await _upload(alice, homebox_zip([entity(f"Thing {n}") for n in range(1001)]))
+    assert status == 413
+    assert body["detail"]["code"] == "import.export_too_complex"
+    assert _archive_files(storage) == []
+
+
+async def test_values_beyond_a_things_bounds_are_clamped_and_saved_back_as_they_are(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    huge = entity("Screws", quantity=3_000_000_000)
+    wordy = entity("Diary", notes="x" * 30_000)
+    tags = [{"id": new_id(), "name": f"tag {n}"} for n in range(40)]
+    tagged = entity("Tagged")
+    after = entity("After")
+    data = homebox_zip(
+        [huge, wordy, tagged, after],
+        tags=tags,
+        tag_entities=[{"entity_id": tagged["id"], "tag_id": tag["id"]} for tag in tags],
+        fields=[
+            {"entity_fields": after["id"], "name": "Atoms", "type": "number", "number_value": 1e30}
+        ],
+    )
+    status, preview = await _upload(alice, data)
+    assert status == 201, preview
+    codes = {warning["code"] for warning in preview["preview"]["warnings"]}
+    assert {"quantity_rounded", "text_shortened", "tags_capped"} <= codes
+    done = await _import_started(api_database, alice, preview["id"])
+    # One odd value never stops the import: the Thing after it comes in too.
+    assert done["status"] == "done" and done["result"]["things"] == 4
+
+    screws = await _by_name(alice, "Screws")
+    diary = await _by_name(alice, "Diary")
+    tagged_out = await _by_name(alice, "Tagged")
+    assert screws["quantity"] == 1_000_000
+    assert len(diary["notes"]) == 20_000
+    assert len(tagged_out["tags"]) == 32
+    assert "Atoms: 1e+30" in (await _by_name(alice, "After"))["notes"]
+    # The owner can save each one back unchanged.
+    tag_names = [tag["name"] if isinstance(tag, dict) else tag for tag in tagged_out["tags"]]
+    for thing, patch in (
+        (screws, {"quantity": screws["quantity"]}),
+        (diary, {"notes": diary["notes"]}),
+        (tagged_out, {"tags": tag_names}),
+    ):
+        status, body, _ = await alice.call("PATCH", f"/api/things/{thing['id']}", patch)
+        assert status == 200, body

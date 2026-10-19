@@ -133,9 +133,8 @@ describe('the Homebox import card', () => {
     button('Import').click()
     await flushPromises()
     expect(api.startImport).toHaveBeenCalledExactlyOnceWith(ID, 'renumber')
-    expect(text()).toContain('Starting…')
-
-    await vi.advanceTimersByTimeAsync(1500)
+    // The first look comes at once, then one every 1.5 s.
+    await vi.advanceTimersByTimeAsync(0)
     expect(text()).toContain('3 of 7')
     await vi.advanceTimersByTimeAsync(1500)
     expect(text()).toContain('Imported 2 places, 5 things, 3 photos, 1 document.')
@@ -145,6 +144,24 @@ describe('the Homebox import card', () => {
     // Done: no more polling.
     await vi.advanceTimersByTimeAsync(5000)
     expect(api.importStatus).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops polling with the card, even with a poll in flight', async () => {
+    vi.useFakeTimers()
+    let answer: (value: ThingImport) => void = () => {}
+    api.imports.mockResolvedValue({ items: [job({ status: 'running', done: 1 })] })
+    api.importStatus.mockImplementation(
+      () => new Promise<ThingImport>((resolve) => (answer = resolve)),
+    )
+    wrapper = mount(HomeboxImportCard, { attachTo: document.body })
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.importStatus).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+    wrapper = undefined
+    answer(job({ status: 'running', done: 2 }))
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(api.importStatus).toHaveBeenCalledTimes(1)
   })
 
   it('sends the skip choice when the owner picks it', async () => {

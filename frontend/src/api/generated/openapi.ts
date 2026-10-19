@@ -4043,7 +4043,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: import.archive_too_large, import.too_large; The request body is larger than 1073741824 bytes (request_body_too_large) */
+            /** @description Application error: import.archive_too_large, import.export_too_complex, import.too_large; The request body is larger than 1073741824 bytes (request_body_too_large) */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -4052,7 +4052,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "import.archive_too_large" | "import.too_large" | "request_body_too_large";
+                            code: "import.archive_too_large" | "import.export_too_complex" | "import.too_large" | "request_body_too_large";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

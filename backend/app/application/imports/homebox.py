@@ -13,12 +13,25 @@ column for the ``children`` edge), so nesting is kept. Homebox's zero dates
 (``0001-01-01``) are empty. Details Thinginator has no field for go into the
 notes: the description, warranty details, lifetime warranty, insured, the
 sale and every custom field as ``Name: value``. Archived or sold means gone.
+What does not fit a Thing's own bounds (``contracts.things``) is clamped to
+them with a warning, so every imported Thing can be saved back as it is.
+
+The JSON files are parsed whole, and parsing costs far more memory than the
+bytes it reads (measured: up to ~25 bytes of Python objects per byte for
+nested objects, ~13 for short strings or numbers). So the JSON files of an
+export share one byte budget and one budget of objects and arrays
+(``ImportLimits.max_json_bytes`` / ``max_json_containers``), counted before
+anything is parsed, and one export is parsed at a time in the process: with
+the defaults a parse stays under ~200 MiB at worst (measured with 16 MiB of
+floats, of short CJK strings, and of the most objects allowed).
 """
 
 from __future__ import annotations
 
 import json
+import math
 import re
+import threading
 import zipfile
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -27,8 +40,20 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Self
 
-from app.application.errors import import_archive_too_large, import_invalid_archive
+from app.application.errors import (
+    import_archive_too_large,
+    import_export_too_complex,
+    import_invalid_archive,
+)
 from app.contracts.asset_ids import MAX_ASSET_ID
+from app.contracts.things import (
+    NAME_MAX_LENGTH,
+    NOTES_MAX_LENGTH,
+    QUANTITY_MAX,
+    TAG_MAX_LENGTH,
+    TAGS_MAX,
+    TEXT_MAX_LENGTH,
+)
 from app.ports.imports import ImportLimits
 
 SOURCE = "homebox"
@@ -48,7 +73,8 @@ JSON_FILES = frozenset(
         "notifiers.json",
     }
 )
-JSON_MAX_BYTES = 64 * 1024 * 1024
+# One parse at a time per process (the upload's preview, the worker's run).
+_PARSE_SLOT = threading.BoundedSemaphore(1)
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _ATTACHMENT_ENTRY = re.compile(rf"attachments/({_UUID.pattern})")
 
@@ -58,9 +84,6 @@ DOCUMENT_KINDS = {"manual": "manual", "receipt": "receipt", "warranty": "warrant
 # makes its own from the photo.
 THUMBNAIL = "thumbnail"
 
-NAME_MAX = 200
-TEXT_MAX = 200
-TAG_MAX = 64
 PRICE_LIMIT = Decimal(10**12)  # Numeric(14, 2)
 
 
@@ -84,6 +107,9 @@ class HomeboxArchive:
             raise
 
     def _index(self, limits: ImportLimits) -> None:
+        self._limits = limits
+        self._json_bytes_left = limits.max_json_bytes
+        self._json_containers_left = limits.max_json_containers
         infos = self._zip.infolist()
         if len(infos) > limits.max_entries or (
             sum(info.file_size for info in infos) > limits.max_uncompressed_bytes
@@ -110,6 +136,13 @@ class HomeboxArchive:
             target[key] = info
         if "manifest.json" not in self.json_entries or "entities.json" not in self.json_entries:
             raise import_invalid_archive("missing_manifest")
+        if sum(info.file_size for info in self.json_entries.values()) > limits.max_json_bytes:
+            self._too_complex()
+
+    def _too_complex(self):
+        raise import_export_too_complex(
+            self._limits.max_json_bytes, self._limits.max_json_containers
+        )
 
     def close(self) -> None:
         self._zip.close()
@@ -139,9 +172,17 @@ class HomeboxArchive:
         if info is None:
             return [] if name != "manifest.json" else {}
         try:
-            data = self._read(info, JSON_MAX_BYTES)
+            data = self._read(info, self._json_bytes_left)
         except AttachmentUnreadable as error:
+            if str(error) == "too_large":
+                self._too_complex()
             raise import_invalid_archive(f"unreadable:{name}") from error
+        self._json_bytes_left -= len(data)
+        # Every object or array the parse would build, and then some (a
+        # bracket inside a string counts too): counted before it is built.
+        self._json_containers_left -= data.count(b"{") + data.count(b"[")
+        if self._json_containers_left < 0:
+            self._too_complex()
         try:
             return json.loads(data)
         except (ValueError, UnicodeDecodeError) as error:
@@ -288,7 +329,11 @@ def _flag(value: Any) -> bool:
 
 def _number_text(value: Any) -> str:
     amount = Decimal(str(value))
-    return str(amount.quantize(Decimal(1))) if amount == amount.to_integral() else str(amount)
+    try:
+        return str(amount.quantize(Decimal(1))) if amount == amount.to_integral() else str(amount)
+    except InvalidOperation:
+        # Too many digits for the context (1e30): as Python writes it.
+        return repr(value)
 
 
 def _field_line(row: dict) -> str | None:
@@ -351,10 +396,22 @@ def _notes(raw: dict, field_lines: list[str]) -> str | None:
 def _quantity(value: Any, odd: list[Any]) -> int:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return 1
-    whole = round(value)
-    if whole != value or whole < 1:
+    if not math.isfinite(value):
         odd.append(value)
-    return max(whole, 1)
+        return QUANTITY_MAX if value == math.inf else 1
+    whole = min(max(round(value), 1), QUANTITY_MAX)
+    if whole != value:
+        odd.append(value)
+    return whole
+
+
+def _tags(names: list[str], capped: list[str]) -> list[str]:
+    """One tag per name whatever its case (the first spelling), at most ``TAGS_MAX``."""
+
+    distinct = list({name.casefold(): name for name in reversed(names) if name}.values())[::-1]
+    if len(distinct) > TAGS_MAX:
+        capped.append(names[0])
+    return distinct[:TAGS_MAX]
 
 
 def _attachment_kind(kind: Any) -> str | None:
@@ -383,12 +440,14 @@ def read_export(archive: HomeboxArchive) -> HomeboxExport:
     warnings: list[Notice] = []
     cut: list[str] = []
     odd_quantities: list[Any] = []
+    capped: list[str] = []
+    dropped_prices: list[str] = []
 
     tags_of: dict[str, list[str]] = defaultdict(list)
     for row in _rows(archive.read_json("tag_entities.json")):
         name = tags.get(row.get("tag_id"))
         if name:
-            tags_of[row.get("entity_id")].append(name[:TAG_MAX])
+            tags_of[row.get("entity_id")].append(name[:TAG_MAX_LENGTH].strip())
 
     fields_of: dict[str, list[str]] = defaultdict(list)
     custom_fields = 0
@@ -476,26 +535,27 @@ def read_export(archive: HomeboxArchive) -> HomeboxExport:
             ref=ref,
             parent_ref=parent if isinstance(parent, str) and parent else None,
             is_place=bool(entity_type and _flag(entity_type.get("is_location"))),
-            name=_short(raw.get("name"), NAME_MAX, cut) or "Unnamed",
-            notes=_notes(raw, fields_of.get(ref, [])),
+            name=_short(raw.get("name"), NAME_MAX_LENGTH, cut) or "Unnamed",
+            notes=_short(_notes(raw, fields_of.get(ref, [])), NOTES_MAX_LENGTH, cut),
             status="gone" if archived or _sale(raw) else "owned",
             quantity=_quantity(raw.get("quantity", 1), odd_quantities),
-            manufacturer=_short(raw.get("manufacturer"), TEXT_MAX, cut),
-            model=_short(raw.get("model_number"), TEXT_MAX, cut),
-            serial_number=_short(raw.get("serial_number"), TEXT_MAX, cut),
+            manufacturer=_short(raw.get("manufacturer"), TEXT_MAX_LENGTH, cut),
+            model=_short(raw.get("model_number"), TEXT_MAX_LENGTH, cut),
+            serial_number=_short(raw.get("serial_number"), TEXT_MAX_LENGTH, cut),
             purchased_at=_date(raw.get("purchase_date")),
             price=_money(raw.get("purchase_price")),
-            vendor=_short(raw.get("purchase_from"), TEXT_MAX, cut),
+            vendor=_short(raw.get("purchase_from"), TEXT_MAX_LENGTH, cut),
             warranty_until=_date(raw.get("warranty_expires")),
             asset_id=asset_id,
             created_at=_instant(raw.get("created_at")),
-            tags=list(dict.fromkeys(tags_of.get(ref, []))),
+            tags=_tags(tags_of.get(ref, []), capped),
             photos=photos,
             documents=sorted(documents_of.get(ref, []), key=lambda item: item.created_at),
             maintenance=sorted(maintenance_of.get(ref, []), key=lambda item: item.on or date.min),
         )
         if entities[ref].price is not None and entities[ref].price >= PRICE_LIMIT:
             entities[ref].price = None
+            dropped_prices.append(ref)
 
     ordered, orphans, cyclic = _parents_first(entities)
 
@@ -566,7 +626,28 @@ def read_export(archive: HomeboxArchive) -> HomeboxExport:
         ),
         (
             len(cut),
-            Notice("text_shortened", "Texts longer than 200 characters were shortened", len(cut)),
+            Notice(
+                "text_shortened",
+                "Texts longer than a thing allows (names and details 200 characters, "
+                "notes 20,000) were shortened",
+                len(cut),
+            ),
+        ),
+        (
+            len(capped),
+            Notice(
+                "tags_capped",
+                f"Things with more than {TAGS_MAX} tags keep the first {TAGS_MAX}",
+                len(capped),
+            ),
+        ),
+        (
+            len(dropped_prices),
+            Notice(
+                "price_dropped",
+                "Prices too large to keep were left out",
+                len(dropped_prices),
+            ),
         ),
         (
             missing_files,
@@ -657,7 +738,8 @@ def _duplicate_asset_ids(entities: list[Entity]) -> int:
 def open_export(path: Path, limits: ImportLimits) -> tuple[HomeboxArchive, HomeboxExport]:
     archive = HomeboxArchive(path, limits)
     try:
-        return archive, read_export(archive)
+        with _PARSE_SLOT:
+            return archive, read_export(archive)
     except BaseException:
         archive.close()
         raise

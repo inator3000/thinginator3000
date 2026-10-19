@@ -9026,6 +9026,7 @@
                         "code": {
                           "enum": [
                             "import.archive_too_large",
+                            "import.export_too_complex",
                             "import.too_large",
                             "request_body_too_large"
                           ],
@@ -9071,7 +9072,7 @@
                 }
               }
             },
-            "description": "Application error: import.archive_too_large, import.too_large; The request body is larger than 1073741824 bytes (request_body_too_large)"
+            "description": "Application error: import.archive_too_large, import.export_too_complex, import.too_large; The request body is larger than 1073741824 bytes (request_body_too_large)"
           },
           "422": {
             "content": {

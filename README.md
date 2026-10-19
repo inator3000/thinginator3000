@@ -152,6 +152,12 @@ The archive is never extracted: only the export's own entries are read, each
 with a bounded read, other names (`../`, other folders) are ignored, and an
 archive with more than `THING_IMPORT_MAX_ENTRIES` (20,000) entries or more
 than `THING_IMPORT_MAX_UNCOMPRESSED_BYTES` (4 GiB) unpacked is refused (413).
+The export's JSON files are parsed whole, which costs up to ~25 times their
+size in memory, so together they may hold at most
+`THING_IMPORT_MAX_JSON_BYTES` (16 MiB, some 10,000 Homebox items) and
+`THING_IMPORT_MAX_JSON_CONTAINERS` (300,000 objects and arrays), counted
+before parsing (413 `import.export_too_complex`); one export is parsed at a
+time, under ~200 MiB at worst.
 
 The upload answers a preview (places, things, photos, documents, tags,
 maintenance entries, asset ids already taken, Things an earlier run already
@@ -168,6 +174,9 @@ locations are places, the parent link is kept, archived or sold Things are
 `gone`, prices are EUR, and what Thinginator has no field for (description,
 warranty details, lifetime warranty, insured, the sale, custom fields) goes
 into the notes; maintenance entries become history entries on their date.
+Values beyond a Thing's own bounds (quantity up to 1,000,000, 200-character
+names and details, 20,000-character notes, 32 tags) are clamped to them with a
+warning, so every imported Thing can be edited and saved as it is.
 
 A reverse proxy in front must accept the upload's size: Nginx Proxy Manager's
 default `client_max_body_size` is 2000m, enough for the 1 GiB limit.

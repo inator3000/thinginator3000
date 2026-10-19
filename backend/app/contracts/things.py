@@ -10,10 +10,8 @@ from uuid import UUID
 
 from inator_backend_kit import (
     BoundedDate,
-    Notes20000,
     StrictRequestModel,
     StrictResponseModel,
-    Tag64,
     bounded_collection,
     bounded_string,
     normalize_optional_string,
@@ -65,13 +63,24 @@ def _distinct_tags(tags: list[str]) -> list[str]:
     return distinct
 
 
-ThingName = Annotated[str, bounded_string(min_length=1, max_length=200, strip_whitespace=True)]
-Text200 = Annotated[str, bounded_string(max_length=200)]
+# A Thing's bounds; the Homebox import clamps what it brings to the same ones.
+NAME_MAX_LENGTH = 200
+TEXT_MAX_LENGTH = 200
+NOTES_MAX_LENGTH = 20_000
+TAG_MAX_LENGTH = 64
+TAGS_MAX = 32
+QUANTITY_MAX = 1_000_000
+
+ThingName = Annotated[
+    str, bounded_string(min_length=1, max_length=NAME_MAX_LENGTH, strip_whitespace=True)
+]
+Text200 = Annotated[str, bounded_string(max_length=TEXT_MAX_LENGTH)]
 OptionalText200 = Annotated[Text200 | None, BeforeValidator(_blank_to_none)]
-OptionalNotes = Annotated[Notes20000 | None, BeforeValidator(_blank_to_none)]
+Notes = Annotated[str, bounded_string(max_length=NOTES_MAX_LENGTH)]
+OptionalNotes = Annotated[Notes | None, BeforeValidator(_blank_to_none)]
 CurrencyCode = Annotated[str, BeforeValidator(_upper), Field(pattern=r"^[A-Z]{3}$")]
 Price = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
-Quantity = Annotated[int, Field(ge=1, le=1_000_000)]
+Quantity = Annotated[int, Field(ge=1, le=QUANTITY_MAX)]
 
 
 def _asset_id_text(value: object) -> object:
@@ -84,8 +93,11 @@ def _asset_id_text(value: object) -> object:
 
 
 AssetId = Annotated[int, Field(ge=1, le=MAX_ASSET_ID), BeforeValidator(_asset_id_text)]
+TagName = Annotated[
+    str, bounded_string(min_length=1, max_length=TAG_MAX_LENGTH, strip_whitespace=True)
+]
 ThingTags = Annotated[
-    list[Tag64], bounded_collection(max_length=32), AfterValidator(_distinct_tags)
+    list[TagName], bounded_collection(max_length=TAGS_MAX), AfterValidator(_distinct_tags)
 ]
 
 

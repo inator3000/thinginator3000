@@ -52,6 +52,7 @@ def _declared_length(request: Request) -> int | None:
         errors.IMPORT_TOO_LARGE,
         errors.IMPORT_INVALID_ARCHIVE,
         errors.IMPORT_ARCHIVE_TOO_LARGE,
+        errors.IMPORT_EXPORT_TOO_COMPLEX,
         INSUFFICIENT_STORAGE,
     ),
     openapi_extra={

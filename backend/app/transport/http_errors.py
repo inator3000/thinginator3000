@@ -52,6 +52,9 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.IMPORT_ARCHIVE_TOO_LARGE: application_error_http_spec(
         ErrorKind.INVALID_INPUT, status_code=413
     ),
+    errors.IMPORT_EXPORT_TOO_COMPLEX: application_error_http_spec(
+        ErrorKind.INVALID_INPUT, status_code=413
+    ),
     # The kit's DiskSpaceGuard raises it while the file store is below its reserve.
     INSUFFICIENT_STORAGE: application_error_http_spec(ErrorKind.INSUFFICIENT_STORAGE),
 }

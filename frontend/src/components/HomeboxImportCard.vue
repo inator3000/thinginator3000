@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onScopeDispose, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { NProgress } from 'naive-ui'
 import {
   ActionButton,
@@ -11,6 +11,7 @@ import {
   SegmentedPicker,
   SettingsSection,
   SoftButton,
+  usePolling,
 } from '@inator/ui-kit'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
@@ -53,24 +54,19 @@ function outsideOnly(event: DragEvent) {
   if (!isOutsideFileDrag(event)) event.stopPropagation()
 }
 
-let timer: ReturnType<typeof setTimeout> | undefined
-function schedulePoll() {
-  clearTimeout(timer)
-  if (!job.value || !isRunning(job.value)) return
-  timer = setTimeout(poll, POLL_MS)
-}
+// While the worker has it: one request at a time, none in a hidden tab, and
+// none once the card is gone (the kit's poller).
 async function poll() {
   const current = job.value
-  if (!current) return
+  if (!current || !isRunning(current)) return
   try {
     const next = await api.importStatus(current.id)
     if (job.value?.id === next.id) job.value = next
   } catch {
     // A missed poll is retried on the next tick.
   }
-  schedulePoll()
 }
-onScopeDispose(() => clearTimeout(timer))
+usePolling(poll, { intervalMs: POLL_MS, immediate: false, enabled: () => isRunning(job.value) })
 
 async function load() {
   try {
@@ -82,7 +78,6 @@ async function load() {
     if (job.value?.status === 'ready' && job.value.preview.asset_id_conflicts) {
       policy.value = job.value.conflict_policy
     }
-    schedulePoll()
   } catch (error) {
     if (isApiError(error) && error.status === 403) forbidden.value = true
     else failure.value = requestFailureMessage(error, 'Imports could not be loaded')
@@ -113,7 +108,6 @@ async function start() {
   failure.value = ''
   try {
     job.value = await api.startImport(job.value.id, policy.value)
-    schedulePoll()
   } catch (error) {
     failure.value = requestFailureMessage(error, 'The import could not be started')
   } finally {

@@ -192,6 +192,7 @@ IMPORT_NOT_STARTABLE = "import.not_startable"
 IMPORT_TOO_LARGE = "import.too_large"
 IMPORT_INVALID_ARCHIVE = "import.invalid_archive"
 IMPORT_ARCHIVE_TOO_LARGE = "import.archive_too_large"
+IMPORT_EXPORT_TOO_COMPLEX = "import.export_too_complex"
 
 
 def import_not_found() -> NotFoundError:
@@ -232,4 +233,12 @@ def import_archive_too_large(max_entries: int, max_uncompressed_bytes: int) -> I
         IMPORT_ARCHIVE_TOO_LARGE,
         "The export unpacks to more files or bytes than allowed",
         params={"max_entries": max_entries, "max_uncompressed_bytes": max_uncompressed_bytes},
+    )
+
+
+def import_export_too_complex(max_json_bytes: int, max_json_containers: int) -> InvalidInputError:
+    return InvalidInputError(
+        IMPORT_EXPORT_TOO_COMPLEX,
+        "The export's data files are larger or more deeply structured than allowed",
+        params={"max_json_bytes": max_json_bytes, "max_json_containers": max_json_containers},
     )
