@@ -47,4 +47,5 @@ THING_IMPORT_MAX_UNCOMPRESSED_BYTES = int(
 # The export's JSON files are parsed whole: their budget bounds the parse's
 # memory (README "Import from Homebox").
 THING_IMPORT_MAX_JSON_BYTES = int(os.getenv("THING_IMPORT_MAX_JSON_BYTES", str(16 * MiB)))
-THING_IMPORT_MAX_JSON_CONTAINERS = int(os.getenv("THING_IMPORT_MAX_JSON_CONTAINERS", "300000"))
+THING_IMPORT_MAX_JSON_CONTAINERS = int(os.getenv("THING_IMPORT_MAX_JSON_CONTAINERS", "100000"))
+THING_IMPORT_MAX_THINGS = int(os.getenv("THING_IMPORT_MAX_THINGS", "20000"))

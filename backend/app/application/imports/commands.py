@@ -139,33 +139,36 @@ async def create_import(
     workspace_id = workspace.workspace_id
     discarded: list[UUID] = []
     try:
-        export = await anyio.to_thread.run_sync(
-            _read_preview_source, archives.path(workspace_id, import_id), limits
-        )
-        async with uow_factory() as uow:
-            jobs = await _workspace_imports(db, workspace_id, for_update=True)
-            if any(is_active(job) for job in jobs):
-                raise import_in_progress()
-            for job in jobs:
-                if job.status != "done":
-                    discarded.append(job.id)
-                    await db.delete(job)
-            job = ThingImport(
-                id=import_id,
-                workspace_id=workspace_id,
-                source=homebox.SOURCE,
-                status="ready",
-                file_name=clean_name(file_name, "homebox-export.zip"),
-                size_bytes=size_bytes,
-                preview=await measure(db, workspace_id, export),
-                result=dict(EMPTY_RESULT),
-                total=len(export.entities),
-                done=0,
+        # The parsed export lives until its preview is stored: one at a time.
+        async with homebox.export_slot():
+            export = await anyio.to_thread.run_sync(
+                _read_preview_source, archives.path(workspace_id, import_id), limits
             )
-            db.add(job)
-            await db.flush()
-            result = ImportOut.model_validate(import_out(job))
-            await uow.commit()
+            async with uow_factory() as uow:
+                jobs = await _workspace_imports(db, workspace_id, for_update=True)
+                if any(is_active(job) for job in jobs):
+                    raise import_in_progress()
+                for job in jobs:
+                    if job.status != "done":
+                        discarded.append(job.id)
+                        await db.delete(job)
+                job = ThingImport(
+                    id=import_id,
+                    workspace_id=workspace_id,
+                    source=homebox.SOURCE,
+                    status="ready",
+                    file_name=clean_name(file_name, "homebox-export.zip"),
+                    size_bytes=size_bytes,
+                    preview=await measure(db, workspace_id, export),
+                    result=dict(EMPTY_RESULT),
+                    total=len(export.entities),
+                    done=0,
+                )
+                db.add(job)
+                await db.flush()
+                result = ImportOut.model_validate(import_out(job))
+                await uow.commit()
+            del export
     except BaseException:
         with anyio.CancelScope(shield=True):
             await anyio.to_thread.run_sync(archives.remove, workspace_id, import_id)

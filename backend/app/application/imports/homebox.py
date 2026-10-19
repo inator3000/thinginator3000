@@ -21,17 +21,19 @@ bytes it reads (measured: up to ~25 bytes of Python objects per byte for
 nested objects, ~13 for short strings or numbers). So the JSON files of an
 export share one byte budget and one budget of objects and arrays
 (``ImportLimits.max_json_bytes`` / ``max_json_containers``), counted before
-anything is parsed, and one export is parsed at a time in the process: with
-the defaults a parse stays under ~200 MiB at worst (measured with 16 MiB of
-floats, of short CJK strings, and of the most objects allowed).
+anything is parsed, and an export holds at most ``max_things`` entities, so
+what a read keeps afterwards stays small too. One export is read at a time in
+the process (``export_slot``): the upload holds it through its preview, the
+worker while it parses; the worker's export stays with its run.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import re
-import threading
+import weakref
 import zipfile
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -39,6 +41,8 @@ from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Self
+
+import anyio
 
 from app.application.errors import (
     import_archive_too_large,
@@ -73,8 +77,9 @@ JSON_FILES = frozenset(
         "notifiers.json",
     }
 )
-# One parse at a time per process (the upload's preview, the worker's run).
-_PARSE_SLOT = threading.BoundedSemaphore(1)
+_SLOTS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, anyio.CapacityLimiter] = (
+    weakref.WeakKeyDictionary()
+)
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _ATTACHMENT_ENTRY = re.compile(rf"attachments/({_UUID.pattern})")
 
@@ -141,8 +146,14 @@ class HomeboxArchive:
 
     def _too_complex(self):
         raise import_export_too_complex(
-            self._limits.max_json_bytes, self._limits.max_json_containers
+            self._limits.max_json_bytes, self._limits.max_json_containers, self._limits.max_things
         )
+
+    def check_things(self, count: int) -> None:
+        """What a run keeps in memory grows with the Things: at most ``max_things``."""
+
+        if count > self._limits.max_things:
+            self._too_complex()
 
     def close(self) -> None:
         self._zip.close()
@@ -185,7 +196,7 @@ class HomeboxArchive:
             self._too_complex()
         try:
             return json.loads(data)
-        except (ValueError, UnicodeDecodeError) as error:
+        except (ValueError, UnicodeDecodeError, RecursionError) as error:
             raise import_invalid_archive(f"bad_json:{name}") from error
 
     def has_attachment(self, attachment_id: str) -> bool:
@@ -270,7 +281,8 @@ class HomeboxExport:
 
 
 def _text(value: Any) -> str:
-    return value.strip() if isinstance(value, str) else ""
+    # PostgreSQL text and JSONB refuse NUL; Homebox's SQLite store keeps it.
+    return value.replace("\x00", "").strip() if isinstance(value, str) else ""
 
 
 def _short(value: Any, limit: int, cut: list[str]) -> str | None:
@@ -434,6 +446,7 @@ def read_export(archive: HomeboxArchive) -> HomeboxExport:
     if not isinstance(manifest, dict) or manifest.get("schemaVersion") != SCHEMA_VERSION:
         raise import_invalid_archive("unsupported_schema_version")
     raw_entities = _rows(archive.read_json("entities.json"))
+    archive.check_things(len(raw_entities))
     types = {row.get("id"): row for row in _rows(archive.read_json("entity_types.json"))}
     tags = {row.get("id"): _text(row.get("name")) for row in _rows(archive.read_json("tags.json"))}
 
@@ -735,11 +748,23 @@ def _duplicate_asset_ids(entities: list[Entity]) -> int:
     return duplicates
 
 
+def export_slot() -> anyio.CapacityLimiter:
+    """One export read at a time in the process: the upload holds it through
+    its preview, the worker while it parses. Waiting holds no worker thread."""
+
+    loop = asyncio.get_running_loop()
+    slot = _SLOTS.get(loop)
+    if slot is None:
+        slot = _SLOTS[loop] = anyio.CapacityLimiter(1)
+    return slot
+
+
 def open_export(path: Path, limits: ImportLimits) -> tuple[HomeboxArchive, HomeboxExport]:
+    """Run under ``export_slot``."""
+
     archive = HomeboxArchive(path, limits)
     try:
-        with _PARSE_SLOT:
-            return archive, read_export(archive)
+        return archive, read_export(archive)
     except BaseException:
         archive.close()
         raise

@@ -93,4 +93,5 @@ def get_import_limits() -> ImportLimits:
         max_uncompressed_bytes=config.THING_IMPORT_MAX_UNCOMPRESSED_BYTES,
         max_json_bytes=config.THING_IMPORT_MAX_JSON_BYTES,
         max_json_containers=config.THING_IMPORT_MAX_JSON_CONTAINERS,
+        max_things=config.THING_IMPORT_MAX_THINGS,
     )

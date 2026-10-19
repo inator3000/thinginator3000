@@ -155,9 +155,11 @@ than `THING_IMPORT_MAX_UNCOMPRESSED_BYTES` (4 GiB) unpacked is refused (413).
 The export's JSON files are parsed whole, which costs up to ~25 times their
 size in memory, so together they may hold at most
 `THING_IMPORT_MAX_JSON_BYTES` (16 MiB, some 10,000 Homebox items) and
-`THING_IMPORT_MAX_JSON_CONTAINERS` (300,000 objects and arrays), counted
-before parsing (413 `import.export_too_complex`); one export is parsed at a
-time, under ~200 MiB at worst.
+`THING_IMPORT_MAX_JSON_CONTAINERS` (100,000 objects and arrays), counted
+before parsing, and at most `THING_IMPORT_MAX_THINGS` (20,000) items and
+locations (413 `import.export_too_complex`). One export is read at a time
+(the upload through its preview, the worker while it parses); a parse peaks
+under ~200 MiB and what a run keeps of it is some tens of MiB.
 
 The upload answers a preview (places, things, photos, documents, tags,
 maintenance entries, asset ids already taken, Things an earlier run already

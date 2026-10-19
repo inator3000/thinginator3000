@@ -236,9 +236,15 @@ def import_archive_too_large(max_entries: int, max_uncompressed_bytes: int) -> I
     )
 
 
-def import_export_too_complex(max_json_bytes: int, max_json_containers: int) -> InvalidInputError:
+def import_export_too_complex(
+    max_json_bytes: int, max_json_containers: int, max_things: int
+) -> InvalidInputError:
     return InvalidInputError(
         IMPORT_EXPORT_TOO_COMPLEX,
-        "The export's data files are larger or more deeply structured than allowed",
-        params={"max_json_bytes": max_json_bytes, "max_json_containers": max_json_containers},
+        "The export holds more things or more data than one import allows",
+        params={
+            "max_json_bytes": max_json_bytes,
+            "max_json_containers": max_json_containers,
+            "max_things": max_things,
+        },
     )

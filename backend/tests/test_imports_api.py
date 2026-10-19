@@ -65,7 +65,8 @@ def storage(tmp_path: Path) -> Iterator[dict]:
         "max_uncompressed_bytes": 256 * MiB,
         # The deployment's defaults.
         "max_json_bytes": 16 * MiB,
-        "max_json_containers": 300_000,
+        "max_json_containers": 100_000,
+        "max_things": 20_000,
     }
     app.dependency_overrides[get_file_store] = lambda: store
     app.dependency_overrides[get_import_archives] = lambda: archives
@@ -701,6 +702,23 @@ async def test_data_files_that_would_parse_into_too_much_memory_are_refused(
     assert status == 413
     assert body["detail"]["code"] == "import.export_too_complex"
 
+    # 299,000 minimal entities: 13 MiB, an 823 KB ZIP, ~255 MiB once read.
+    many = io.BytesIO()
+    with zipfile.ZipFile(many, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", '{"schemaVersion": 1}')
+        rows = ",".join(f'{{"id":"{new_id()}"}}' for _ in range(299_000))
+        archive.writestr("entities.json", f"[{rows}]")
+    status, body = await _upload(alice, many.getvalue())
+    assert status == 413
+    assert body["detail"]["code"] == "import.export_too_complex"
+
+    # More Things than one import brings.
+    storage["limits"]["max_things"] = 3
+    status, body = await _upload(alice, homebox_zip([entity(f"Thing {n}") for n in range(4)]))
+    assert status == 413
+    assert body["detail"]["params"]["max_things"] == 3
+    storage["limits"]["max_things"] = 20_000
+
     # Within the byte budget, but more objects than the parse may build.
     storage["limits"]["max_json_containers"] = 1000
     status, body = await _upload(alice, homebox_zip([entity(f"Thing {n}") for n in range(1001)]))
@@ -750,3 +768,47 @@ async def test_values_beyond_a_things_bounds_are_clamped_and_saved_back_as_they_
     ):
         status, body, _ = await alice.call("PATCH", f"/api/things/{thing['id']}", patch)
         assert status == 200, body
+
+
+async def test_nesting_too_deep_to_parse_is_not_an_export(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    storage["limits"]["max_json_containers"] = 300_000
+    deep = io.BytesIO()
+    with zipfile.ZipFile(deep, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", '{"schemaVersion": 1}')
+        archive.writestr("entities.json", "[" * 200_000 + "]" * 200_000)
+    status, body = await _upload(alice, deep.getvalue())
+    assert status == 422
+    assert body["detail"]["code"] == "import.invalid_archive"
+    assert _archive_files(storage) == []
+
+
+async def test_nul_characters_in_homebox_texts_are_dropped(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    first = entity("Alpha")
+    odd = entity("B\u0000x", notes="line\u0000one", manufacturer="Ma\u0000kita")
+    tag = {"id": new_id(), "name": "to\u0000ols"}
+    last = entity("Charlie")
+    data = homebox_zip(
+        [first, odd, last],
+        tags=[tag],
+        tag_entities=[{"entity_id": odd["id"], "tag_id": tag["id"]}],
+        maintenance=[
+            {
+                "entity_id": odd["id"],
+                "name": "Oil\u0000ed",
+                "description": "",
+                "date": "2025-01-02T00:00:00Z",
+                "scheduled_date": "0001-01-01T00:00:00Z",
+                "cost": 0,
+            }
+        ],
+    )
+    done = await _import(api_database, alice, data)
+    assert done["status"] == "done" and done["result"]["things"] == 3
+    odd_out = await _by_name(alice, "Bx")
+    assert odd_out["notes"] == "lineone" and odd_out["manufacturer"] == "Makita"
+    assert [tag["name"] if isinstance(tag, dict) else tag for tag in odd_out["tags"]] == ["tools"]
+    history = await alice.ok("GET", f"/api/things/{odd_out['id']}/events")
+    assert any(event["payload"].get("name") == "Oiled" for event in history["items"])
+    await _by_name(alice, "Charlie")

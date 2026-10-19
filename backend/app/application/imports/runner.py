@@ -184,9 +184,12 @@ async def _run(
     file_limits: FileLimits,
     import_limits: ImportLimits,
 ) -> Lease:
-    archive, export = await anyio.to_thread.run_sync(
-        homebox.open_export, archives.path(job.workspace_id, job.id), import_limits
-    )
+    # Parsed under the process's export slot; the export (at most
+    # ``max_things`` entities) then stays with the run.
+    async with homebox.export_slot():
+        archive, export = await anyio.to_thread.run_sync(
+            homebox.open_export, archives.path(job.workspace_id, job.id), import_limits
+        )
     try:
         entities = {entity.ref: entity for entity in export.entities}
         # Numbers handed out to Things whose asset id is taken start above the

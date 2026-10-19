@@ -10,14 +10,16 @@ from uuid import UUID
 
 @dataclass(frozen=True, slots=True)
 class ImportLimits:
-    """The largest upload, how far its ZIP may unpack (entries, bytes), and
-    how much JSON its data files may hold (bytes, objects and arrays)."""
+    """The largest upload, how far its ZIP may unpack (entries, bytes), how
+    much JSON its data files may hold (bytes, objects and arrays) and how many
+    Things it may bring."""
 
     max_bytes: int
     max_entries: int
     max_uncompressed_bytes: int
     max_json_bytes: int
     max_json_containers: int
+    max_things: int
 
 
 class ArchiveWriter(Protocol):
