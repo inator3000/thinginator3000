@@ -11,6 +11,7 @@ from sqlalchemy.orm import selectinload
 
 from app.application.classes import state as class_state
 from app.application.errors import has_children, move_cycle, parent_not_found
+from app.application.files.cleanup import file_ids_of, remove_stored
 from app.application.things import presenters, slots, tree
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing
@@ -22,6 +23,7 @@ from app.contracts.things import (
     ThingOut,
     ThingPatch,
 )
+from app.ports.files import FileStore
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import Tag, Thing, ThingTag, name_key, utc_now
 
@@ -321,6 +323,7 @@ async def delete_thing(
     workspace: OperationContext,
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
+    store: FileStore,
 ) -> ThingDeletedOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
@@ -363,6 +366,9 @@ async def delete_thing(
             descendants = await tree.descendant_ids(db, workspace_id, thing.id)
             deleted_descendants = len(descendants)
             doomed.extend(descendants)
+        # Under the tree lock, which every file upload takes to commit: no
+        # file can join the subtree between this read and the delete.
+        doomed_files = await file_ids_of(db, workspace_id, doomed)
 
         decision = children.value if child_rows and children else None
         db.add(
@@ -406,4 +412,5 @@ async def delete_thing(
             ok=True, deleted_descendants=deleted_descendants, moved_children=moved_children
         )
         await uow.commit()
-        return result
+    await remove_stored(store, workspace_id, doomed_files)
+    return result

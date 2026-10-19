@@ -233,7 +233,9 @@ onMounted(load)
                 :last="index === places.length - 1"
                 @activate="router.push(`/things/${place.id}`)"
               >
-                <template #leading><ThingAvatar :name="place.name" place /></template>
+                <template #leading
+                  ><ThingAvatar :name="place.name" :cover="place.cover" place /></template
+                >
                 <span class="t-line t-strong">{{ place.name }}</span>
                 <span class="t-meta">
                   <span class="t-line">{{
@@ -273,7 +275,9 @@ onMounted(load)
                 :last="index === board.warranties_ending.length - 1"
                 @activate="router.push(`/things/${item.thing.id}`)"
               >
-                <template #leading><ThingAvatar :name="item.thing.name" /></template>
+                <template #leading
+                  ><ThingAvatar :name="item.thing.name" :cover="item.thing.cover" /></template
+                >
                 <span class="t-line t-strong">{{ item.thing.name }}</span>
                 <span class="t-meta">
                   <span class="t-line">until {{ formatDate(item.thing.warranty_until) }}</span>

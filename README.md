@@ -94,6 +94,52 @@ turns them off (`/openapi.json` is always served). `DB_POOL_SIZE` (5) and
 statement and end a session left idle inside a transaction; `0` leaves
 PostgreSQL's own setting (no limit by default).
 
+## Storage
+
+Photos and documents of Things are stored under `THING_FILES_DIR`,
+`/app/thing-files` inside the container. `docker-compose.yml` bind-mounts it
+from `THING_FILES_HOST_DIR`, by default `./thing-files` next to the compose
+file, so the files live in a plain host directory: back it up together with
+the database. Files are named by generated ids
+(`<workspace id>/<file id>.orig`, `.thumb` for a photo's thumbnail); the
+uploaded name is kept in the database only.
+
+The API runs as `10001:10001`. Docker creates a missing bind-mount source as
+`root:root`, which is what the first start finds, so Compose starts the
+image's small launcher as root with only `CHOWN`, `DAC_OVERRIDE`, `SETUID` and
+`SETGID`. It hands the directory (and anything a root process left in it) to
+`10001:10001` with backend-kit's descriptor-pinned handoff, which refuses
+symlinks, nested mounts, hard links and special files, then drops to
+`10001:10001` with no capabilities and no-new-privileges before it starts the
+API. The migration commands skip the handoff. No `chown` by hand is needed.
+Uploads larger than 1 MiB spool to `thing-files/.multipart-spool` instead of
+the 64 MiB memory-backed `/tmp`.
+
+Photos: JPEG, PNG, WebP or AVIF (HEIC is refused: Pillow has no decoder for
+it; phones convert to JPEG when they upload), at most `THING_PHOTOS_MAX` (20)
+per Thing. The original is kept as uploaded; a 480 px WebP thumbnail without
+metadata (EXIF orientation applied, GPS dropped) serves lists and cards.
+One photo is decoded at a time and only at thumbnail scale where the format
+allows it (baseline JPEG); a PNG or progressive JPEG over 40 MP or a
+WebP/AVIF over 16 MP is refused (422), so one decode stays under ~400 MiB of
+the container's 1 GiB.
+Documents: PDF, one of those images, or plain UTF-8 text, at most
+`THING_DOCUMENTS_MAX` (50) per Thing. Types are judged by the bytes, never by
+the name or the client's `Content-Type`. One file is at most
+`THING_FILE_MAX_BYTES` (25 MiB); larger answers 413. Downloads need the API's
+credentials, stay inside the caller's workspace and are served with
+`X-Content-Type-Options: nosniff` and a sandboxing CSP; documents as
+attachments.
+
+The file store keeps backend-kit's free-space reserve, `DISK_RESERVE_BYTES`
+(plain bytes, 512 MiB by default): below it every upload answers 507
+`insufficient_storage` before a byte is written, and `/api/ready` answers
+503, so a deploy onto a full disk fails its smoke. Reads keep working; freeing
+space is enough to recover. Deleting a photo, a document or a Thing (its
+subtree too, with `children=delete_subtree`) removes the files once the
+database change has committed; an upload whose database write fails removes
+the file it had written.
+
 ## Managed releases
 
 The pinned `ci-kit` workflow builds and tests the exact commit against a

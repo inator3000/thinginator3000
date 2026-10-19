@@ -105,9 +105,24 @@ export function insideText(count: number): string {
   return count ? `${count} inside` : ''
 }
 
-export type EventKind = 'created' | 'edited' | 'moved' | 'status' | 'removed' | 'slot'
+export type EventKind =
+  | 'created'
+  | 'edited'
+  | 'moved'
+  | 'status'
+  | 'removed'
+  | 'slot'
+  | 'photo'
+  | 'document'
 
 export type EventView = { kind: EventKind; title: string; meta: string }
+
+export const DOCUMENT_KIND_LABELS: Record<string, string> = {
+  manual: 'Manual',
+  receipt: 'Receipt',
+  warranty: 'Warranty',
+  other: 'Other',
+}
 
 type Ref = { id: string; name: string } | null | undefined
 
@@ -277,6 +292,32 @@ export function describeEvent(event: Pick<ThingEvent, 'event_type' | 'payload'>)
         meta: to ? `${to.min} required · ${to.max === null ? 'no limit' : `max ${to.max}`}` : '',
       }
     }
+    case 'photo_added':
+      return {
+        kind: 'photo',
+        title: payload.cover ? 'Photo added as the cover' : 'Photo added',
+        meta: name(payload.photo as Ref, ''),
+      }
+    case 'photo_removed':
+      return { kind: 'removed', title: 'Photo removed', meta: name(payload.photo as Ref, '') }
+    case 'cover_changed':
+      return { kind: 'photo', title: 'Cover changed', meta: name(payload.to as Ref, '') }
+    case 'document_added': {
+      const kind = payload.kind ? DOCUMENT_KIND_LABELS[String(payload.kind)] : ''
+      return {
+        kind: 'document',
+        title: kind ? `${kind} added` : 'Document added',
+        meta: name(payload.document as Ref, ''),
+      }
+    }
+    case 'document_updated':
+      return {
+        kind: 'document',
+        title: 'Document changed',
+        meta: name(payload.document as Ref, ''),
+      }
+    case 'document_removed':
+      return { kind: 'removed', title: 'Document removed', meta: name(payload.document as Ref, '') }
     default:
       return { kind: 'edited', title: event.event_type, meta: '' }
   }

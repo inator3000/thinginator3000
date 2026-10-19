@@ -12,6 +12,7 @@ from sqlalchemy.orm import selectinload
 
 from app.application.classes import state as class_state
 from app.application.errors import filter_conflict, thing_not_found
+from app.application.files import presenters as files
 from app.application.things import presenters, tree
 from app.contracts.things import ThingSort, ThingStatus
 from db.models import Tag, Thing, ThingClass, ThingClassLink, ThingEvent, ThingTag, name_key
@@ -273,6 +274,8 @@ def _counts(shape) -> tuple[dict[UUID, list], dict[UUID, int]]:
 async def top_level_places(workspace: OperationContext, db: AsyncSession) -> dict:
     shape = await _shape(db, workspace.workspace_id)
     children, descendants = _counts(shape)
+    top_level = [row[0] for row in shape if row[1] is None and row[4]]
+    covers = await files.covers(db, workspace.workspace_id, top_level)
     return {
         "items": [
             {
@@ -281,6 +284,7 @@ async def top_level_places(workspace: OperationContext, db: AsyncSession) -> dic
                 "children_count": len(children.get(thing_id, [])),
                 "descendants_count": descendants[thing_id],
                 "preview": [child[2] for child in children.get(thing_id, [])[:3]],
+                "cover": covers.get(thing_id),
             }
             for thing_id, parent_id, name, _key, is_place in shape
             if parent_id is None and is_place
@@ -303,6 +307,7 @@ async def place_tree(workspace: OperationContext, db: AsyncSession) -> dict:
         return None
 
     places = [row for row in shape if row[4]]
+    covers = await files.covers(db, workspace.workspace_id, [row[0] for row in places])
     place_children: dict[UUID | None, list] = {}
     for row in places:
         place_children.setdefault(place_parent(row), []).append(row)
@@ -318,6 +323,7 @@ async def place_tree(workspace: OperationContext, db: AsyncSession) -> dict:
                 "name": row[2],
                 "children_count": len(children.get(row[0], [])),
                 "descendants_count": descendants[row[0]],
+                "cover": covers.get(row[0]),
             }
         )
         stack.extend((child, row[0]) for child in reversed(place_children.get(row[0], [])))

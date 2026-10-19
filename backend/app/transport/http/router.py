@@ -1,8 +1,10 @@
 from fastapi import APIRouter
 
-from app.transport.http import classes, things, workspaces
+from app.transport.http import classes, file_uploads, files, things, workspaces
 
 router = APIRouter()
 router.include_router(workspaces.router, prefix="/api")
 router.include_router(things.router, prefix="/api")
 router.include_router(classes.router, prefix="/api")
+router.include_router(files.router, prefix="/api")
+router.include_router(file_uploads.router, prefix="/api")

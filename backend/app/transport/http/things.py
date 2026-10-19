@@ -31,6 +31,8 @@ from app.contracts.things import (
     ThingSort,
     ThingStatus,
 )
+from app.infrastructure.file_store import get_file_store
+from app.ports.files import FileStore
 from app.transport.dependencies import get_db, get_thing_context, mutation_uow_factory
 from app.transport.http_errors import APPLICATION_ERROR_CATALOG
 
@@ -193,13 +195,17 @@ async def delete_thing(
     ),
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
+    store: FileStore = Depends(get_file_store),
 ):
+    """Its photos and documents (and those of a deleted subtree) go with it."""
+
     return await commands.delete_thing(
         thing_id=thing_id,
         children=children,
         workspace=workspace,
         db=db,
         uow_factory=mutation_uow_factory(db),
+        store=store,
     )
 
 

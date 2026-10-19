@@ -87,3 +87,10 @@ export type SlotCandidates = SuccessJson<
   'get'
 >
 export type SlotCandidate = Component<'SlotCandidateOut'>
+export type ThingCover = Component<'ThingCoverOut'>
+export type Photo = Component<'PhotoOut'>
+export type PhotoList = Component<'PhotoListOut'>
+export type ThingDocument = Component<'DocumentOut'>
+export type DocumentList = Component<'DocumentListOut'>
+export type DocumentKind = Component<'DocumentKind'>
+export type DocumentPatch = JsonRequest<'/api/things/{thing_id}/documents/{document_id}', 'patch'>

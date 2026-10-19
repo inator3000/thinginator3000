@@ -3,8 +3,10 @@ import type { Component } from 'vue'
 import { NIcon } from 'naive-ui'
 import {
   AddOutline,
+  CameraOutline,
   CreateOutline,
   ExtensionPuzzleOutline,
+  DocumentTextOutline,
   FlagOutline,
   SwapHorizontalOutline,
   TrashOutline,
@@ -23,6 +25,8 @@ const icons: Record<EventKind, Component> = {
   status: FlagOutline,
   removed: TrashOutline,
   slot: ExtensionPuzzleOutline,
+  photo: CameraOutline,
+  document: DocumentTextOutline,
 }
 </script>
 
@@ -105,6 +109,11 @@ const icons: Record<EventKind, Component> = {
 .t-timeline__item--slot .t-timeline__dot {
   border-color: color-mix(in srgb, var(--color-brand) 40%, transparent);
   color: var(--color-brand);
+}
+.t-timeline__item--photo .t-timeline__dot,
+.t-timeline__item--document .t-timeline__dot {
+  border-color: rgba(112, 192, 232, 0.35);
+  color: var(--thing-info);
 }
 .t-timeline__item--removed .t-timeline__dot {
   border-color: color-mix(in srgb, var(--color-brand) 40%, transparent);

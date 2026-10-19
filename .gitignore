@@ -15,6 +15,9 @@ wheels/
 .env
 .env.deploy-state
 
+# Photos and documents (the Compose bind mount)
+thing-files/
+
 # IDE
 .idea/
 .vscode/

@@ -100,7 +100,7 @@ onMounted(load)
         :class="{ 't-place-row--top': node.level === 0 && index > 0 }"
         @activate="router.push(`/things/${node.id}`)"
       >
-        <template #leading><ThingAvatar :name="node.name" place /></template>
+        <template #leading><ThingAvatar :name="node.name" :cover="node.cover" place /></template>
         <span class="t-line" :class="node.level === 0 ? 't-strong' : ''">{{ node.name }}</span>
         <span class="t-meta"><span class="t-line">{{ countText(node) }}</span></span>
         <template #trailing>

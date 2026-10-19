@@ -31,7 +31,13 @@ const metaText = computed(() => {
 <template>
   <InteractiveRow :last="last" class="t-thing-row" @activate="router.push(`/things/${thing.id}`)">
     <template #leading>
-      <ThingAvatar :name="thing.name" :place="thing.is_place" :dim="away" class="t-row__thumb" />
+      <ThingAvatar
+        :name="thing.name"
+        :place="thing.is_place"
+        :cover="thing.cover"
+        :dim="away"
+        class="t-row__thumb"
+      />
     </template>
     <span class="t-line" :class="away ? 't-muted' : 't-strong'">{{ thing.name }}</span>
     <span v-if="away || metaText || flag" class="t-meta">

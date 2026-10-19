@@ -10,6 +10,7 @@ from inator_backend_kit import AsyncSessionBundle
 
 from db.models import InviteCode
 from tests.app_http import app_request
+from tests.files_support import download, upload
 
 PASSWORD = "things-test-password-1"
 
@@ -38,6 +39,12 @@ class Member:
 
     async def thing(self, name: str, **fields) -> dict:
         return await self.ok("POST", "/api/things", {"name": name, **fields})
+
+    async def upload(self, path: str, data: bytes, file_name: str = "file.bin", **fields: str):
+        return await upload(self.token, self.host, path, data, file_name, **fields)
+
+    async def download(self, path: str) -> tuple[int, dict[str, str], bytes]:
+        return await download(self.token, self.host, path)
 
 
 async def member(database: AsyncSessionBundle, label: str) -> Member:

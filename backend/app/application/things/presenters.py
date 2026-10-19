@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application.classes import state
+from app.application.files import presenters as files
 from app.application.things import tree
 from db.models import ClassField, Thing, ThingClass, ThingEvent
 
@@ -31,7 +32,11 @@ def field_ref(cls: ThingClass, item: ClassField) -> dict:
 
 
 def _summary(
-    thing: Thing, path: list[Thing], children_count: int, classes: state.ThingClasses
+    thing: Thing,
+    path: list[Thing],
+    children_count: int,
+    classes: state.ThingClasses,
+    cover: dict | None,
 ) -> dict:
     return {
         "id": thing.id,
@@ -52,6 +57,7 @@ def _summary(
         "slot_field_id": thing.slot_field_id,
         "classes": [class_ref(cls) for cls in classes.classes],
         "missing_required": classes.missing_required(),
+        "cover": cover,
         "created_at": thing.created_at,
         "updated_at": thing.updated_at,
     }
@@ -64,8 +70,11 @@ async def summaries(db: AsyncSession, workspace_id: UUID, things: list[Thing]) -
     thing_paths = await tree.paths(db, workspace_id, ids)
     counts = await tree.children_counts(db, workspace_id, ids)
     classes = await state.load(db, workspace_id, ids)
+    covers = await files.covers(db, workspace_id, ids)
     return [
-        _summary(thing, thing_paths[thing.id], counts[thing.id], classes[thing.id])
+        _summary(
+            thing, thing_paths[thing.id], counts[thing.id], classes[thing.id], covers.get(thing.id)
+        )
         for thing in things
     ]
 
@@ -217,6 +226,7 @@ async def detail(db: AsyncSession, workspace_id: UUID, thing: Thing) -> dict:
         "descendants_count": descendants[thing.id],
         "applied_classes": await _applied_classes(db, workspace_id, thing, classes),
         "slot": await _own_slot(db, workspace_id, thing),
+        **await files.file_counts(db, workspace_id, thing.id),
     }
 
 

@@ -25,3 +25,12 @@ DB_ENGINE_DEFAULTS = {
     "statement_timeout_seconds": 30,
     "idle_in_transaction_session_timeout_seconds": 60,
 }
+
+# Photos and documents of Things. The directory is the Compose bind mount
+# (``THING_FILES_HOST_DIR`` on the host); paths below it come from generated
+# ids only. The free-space reserve is the kit's ``DISK_RESERVE_BYTES``.
+MiB = 1024 * 1024
+THING_FILES_DIR = os.getenv("THING_FILES_DIR", "/app/thing-files")
+THING_FILE_MAX_BYTES = int(os.getenv("THING_FILE_MAX_BYTES", str(25 * MiB)))
+THING_PHOTOS_MAX = int(os.getenv("THING_PHOTOS_MAX", "20"))
+THING_DOCUMENTS_MAX = int(os.getenv("THING_DOCUMENTS_MAX", "50"))

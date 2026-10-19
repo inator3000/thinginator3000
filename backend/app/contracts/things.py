@@ -21,6 +21,7 @@ from inator_backend_kit import (
 from pydantic import AfterValidator, BeforeValidator, Field, field_validator, model_validator
 
 from app.contracts.classes import ClassRefOut, FieldType
+from app.contracts.files import ThingCoverOut
 
 
 class ThingStatus(StrEnum):
@@ -213,6 +214,7 @@ class ThingSummaryOut(StrictResponseModel):
     # Names of required fields left empty and slots holding fewer Things than
     # their minimum; empty = nothing missing.
     missing_required: list[str]
+    cover: ThingCoverOut | None
     created_at: datetime
     updated_at: datetime
 
@@ -277,6 +279,8 @@ class ThingOut(ThingSummaryOut):
     descendants_count: int
     applied_classes: list[AppliedClassOut]
     slot: ThingSlotRefOut | None
+    photos_count: int
+    documents_count: int
 
 
 class ThingPageOut(StrictResponseModel):
@@ -336,6 +340,7 @@ class PlaceSummaryOut(StrictResponseModel):
     descendants_count: int
     # A few of the Things directly inside, by name.
     preview: list[str]
+    cover: ThingCoverOut | None
 
 
 class PlacesOut(StrictResponseModel):
@@ -348,6 +353,7 @@ class PlaceNodeOut(StrictResponseModel):
     name: str
     children_count: int
     descendants_count: int
+    cover: ThingCoverOut | None
 
 
 class PlaceTreeOut(StrictResponseModel):

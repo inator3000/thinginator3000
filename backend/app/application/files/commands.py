@@ -1,0 +1,347 @@
+"""Adding, ordering, renaming and removing a Thing's photos and documents.
+
+The order of an upload keeps the database and the disk consistent:
+
+1. ``admit_upload`` answers what it can before the body is read (the Thing,
+   the per-Thing limit, the disk reserve) and closes the read transaction, so
+   no transaction stays open while a slow client sends its file;
+2. the bytes are checked and the files written (atomically) before the row;
+3. the row and its event commit under the workspace's tree lock, the same
+   lock a Thing delete holds, so a file cannot be added to a Thing that is
+   being deleted with its subtree. If that transaction fails, the files
+   written in step 2 are removed again: no orphan stays on disk.
+
+Removals run the other way round: the row goes first, the files once that has
+committed (a failed unlink leaves an unreferenced file, never a dangling row).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from uuid import UUID
+
+import anyio
+from inator_backend_kit import close_clean_read_transaction, uuid7
+from inator_backend_kit.context import OperationContext
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.application.errors import file_limit, file_not_found, photo_order_mismatch
+from app.application.files import media
+from app.application.files.cleanup import remove_stored
+from app.application.files.presenters import (
+    DOCUMENT,
+    PHOTO,
+    document_out,
+    photo_list,
+    photo_out,
+    ref,
+)
+from app.application.files.reads import count_files, owned_file, photos_of
+from app.application.things import tree
+from app.application.things.history import event as thing_event
+from app.application.things.queries import get_owned_thing
+from app.contracts.files import (
+    DocumentKind,
+    DocumentOut,
+    DocumentPatch,
+    FileDeletedOut,
+    PhotoListOut,
+    PhotoOrderIn,
+    PhotoOut,
+)
+from app.ports.files import FileLimits, FileStore, Variant
+from app.ports.persistence import UnitOfWorkFactory
+from db.models import ThingFile
+
+
+@dataclass(frozen=True)
+class Upload:
+    file_name: str | None
+    data: bytes
+
+
+def _limit(role: str, limits: FileLimits) -> int:
+    return limits.photos_max if role == PHOTO else limits.documents_max
+
+
+async def admit_upload(
+    thing_id: UUID,
+    role: str,
+    workspace: OperationContext,
+    db: AsyncSession,
+    store: FileStore,
+    limits: FileLimits,
+) -> None:
+    """Refuse an upload before its body is read: unknown Thing (404), the
+    Thing's limit reached (409), the disk below its reserve (507)."""
+
+    await get_owned_thing(db, workspace.workspace_id, thing_id)
+    limit = _limit(role, limits)
+    if await count_files(db, workspace.workspace_id, thing_id, role) >= limit:
+        raise file_limit(limit)
+    store.check_free_space()
+    await close_clean_read_transaction(db)
+
+
+async def _store_then_commit(
+    *,
+    store: FileStore,
+    workspace_id: UUID,
+    file_id: UUID,
+    contents: dict[Variant, bytes],
+    commit,
+):
+    """Write the files, then run ``commit``; remove the files if it fails."""
+
+    store.check_free_space()
+    await anyio.to_thread.run_sync(store.write, workspace_id, file_id, contents)
+    try:
+        return await commit()
+    except BaseException:
+        with anyio.CancelScope(shield=True):
+            await anyio.to_thread.run_sync(store.remove, workspace_id, file_id)
+        raise
+
+
+async def add_photo(
+    thing_id: UUID,
+    upload: Upload,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+    store: FileStore,
+    limits: FileLimits,
+) -> PhotoOut:
+    workspace_id = workspace.workspace_id
+    processed = await anyio.to_thread.run_sync(media.photo, upload.data)
+    file_id = uuid7()
+
+    async def commit() -> PhotoOut:
+        async with uow_factory() as uow:
+            await tree.lock_tree(db, workspace_id)
+            thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+            photos = await photos_of(db, workspace_id, thing.id)
+            if len(photos) >= limits.photos_max:
+                raise file_limit(limits.photos_max)
+            photo = ThingFile(
+                id=file_id,
+                workspace_id=workspace_id,
+                thing_id=thing.id,
+                role=PHOTO,
+                name=media.clean_name(upload.file_name, "photo"),
+                content_type=processed.content_type,
+                size_bytes=len(upload.data),
+                sha256=media.sha256(upload.data),
+                width=processed.width,
+                height=processed.height,
+                position=(photos[-1].position + 1) if photos else 0,
+            )
+            db.add(photo)
+            db.add(
+                thing_event(
+                    workspace_id,
+                    thing.id,
+                    "photo_added",
+                    {"photo": ref(photo), "cover": not photos},
+                )
+            )
+            await db.flush()
+            result = PhotoOut.model_validate(photo_out(photo, is_cover=not photos))
+            await uow.commit()
+            return result
+
+    return await _store_then_commit(
+        store=store,
+        workspace_id=workspace_id,
+        file_id=file_id,
+        contents={Variant.ORIGINAL: upload.data, Variant.THUMBNAIL: processed.thumbnail},
+        commit=commit,
+    )
+
+
+async def add_document(
+    thing_id: UUID,
+    upload: Upload,
+    name: str | None,
+    kind: DocumentKind | None,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+    store: FileStore,
+    limits: FileLimits,
+) -> DocumentOut:
+    workspace_id = workspace.workspace_id
+    content_type = await anyio.to_thread.run_sync(media.document_type, upload.data)
+    file_id = uuid7()
+
+    async def commit() -> DocumentOut:
+        async with uow_factory() as uow:
+            await tree.lock_tree(db, workspace_id)
+            thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+            if await count_files(db, workspace_id, thing.id, DOCUMENT) >= limits.documents_max:
+                raise file_limit(limits.documents_max)
+            document = ThingFile(
+                id=file_id,
+                workspace_id=workspace_id,
+                thing_id=thing.id,
+                role=DOCUMENT,
+                name=name or media.clean_name(upload.file_name, "document"),
+                content_type=content_type,
+                size_bytes=len(upload.data),
+                sha256=media.sha256(upload.data),
+                kind=kind.value if kind else None,
+            )
+            db.add(document)
+            db.add(
+                thing_event(
+                    workspace_id,
+                    thing.id,
+                    "document_added",
+                    {"document": ref(document), "kind": document.kind},
+                )
+            )
+            await db.flush()
+            result = DocumentOut.model_validate(document_out(document))
+            await uow.commit()
+            return result
+
+    return await _store_then_commit(
+        store=store,
+        workspace_id=workspace_id,
+        file_id=file_id,
+        contents={Variant.ORIGINAL: upload.data},
+        commit=commit,
+    )
+
+
+async def _reordered(
+    db: AsyncSession,
+    workspace_id: UUID,
+    thing_id: UUID,
+    photos: list[ThingFile],
+    order: list[ThingFile],
+) -> None:
+    """Store ``order`` as the photos' positions and record a new cover."""
+
+    old_cover = photos[0] if photos else None
+    for position, photo in enumerate(order):
+        photo.position = position
+    new_cover = order[0] if order else None
+    if old_cover is not None and new_cover is not None and old_cover.id != new_cover.id:
+        db.add(
+            thing_event(
+                workspace_id,
+                thing_id,
+                "cover_changed",
+                {"from": ref(old_cover), "to": ref(new_cover)},
+            )
+        )
+    await db.flush()
+
+
+async def set_cover(
+    thing_id: UUID,
+    photo_id: UUID,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+    limits: FileLimits,
+) -> PhotoListOut:
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+        photos = await photos_of(db, workspace_id, thing.id)
+        chosen = next((photo for photo in photos if photo.id == photo_id), None)
+        if chosen is None:
+            raise file_not_found()
+        order = [chosen, *(photo for photo in photos if photo.id != photo_id)]
+        await _reordered(db, workspace_id, thing.id, photos, order)
+        result = PhotoListOut.model_validate(photo_list(order, limits.photos_max))
+        await uow.commit()
+        return result
+
+
+async def reorder_photos(
+    thing_id: UUID,
+    payload: PhotoOrderIn,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+    limits: FileLimits,
+) -> PhotoListOut:
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+        photos = await photos_of(db, workspace_id, thing.id)
+        by_id = {photo.id: photo for photo in photos}
+        if len(payload.photo_ids) != len(by_id) or set(payload.photo_ids) != set(by_id):
+            raise photo_order_mismatch()
+        order = [by_id[photo_id] for photo_id in payload.photo_ids]
+        await _reordered(db, workspace_id, thing.id, photos, order)
+        result = PhotoListOut.model_validate(photo_list(order, limits.photos_max))
+        await uow.commit()
+        return result
+
+
+async def update_document(
+    thing_id: UUID,
+    document_id: UUID,
+    payload: DocumentPatch,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> DocumentOut:
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+        document = await owned_file(db, workspace_id, thing.id, document_id, DOCUMENT)
+        patch = payload.model_dump(exclude_unset=True)
+        changes = {}
+        if patch.get("name") is not None and patch["name"] != document.name:
+            changes["name"] = {"from": document.name, "to": patch["name"]}
+            document.name = patch["name"]
+        if "kind" in patch:
+            kind = patch["kind"].value if patch["kind"] else None
+            if kind != document.kind:
+                changes["kind"] = {"from": document.kind, "to": kind}
+                document.kind = kind
+        if changes:
+            db.add(
+                thing_event(
+                    workspace_id,
+                    thing.id,
+                    "document_updated",
+                    {"document": ref(document), "changes": changes},
+                )
+            )
+        await db.flush()
+        result = DocumentOut.model_validate(document_out(document))
+        await uow.commit()
+        return result
+
+
+async def remove_file(
+    thing_id: UUID,
+    file_id: UUID,
+    role: str,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+    store: FileStore,
+) -> FileDeletedOut:
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+        file = await owned_file(db, workspace_id, thing.id, file_id, role)
+        if role == PHOTO:
+            photos = await photos_of(db, workspace_id, thing.id)
+            remaining = [photo for photo in photos if photo.id != file.id]
+            db.add(thing_event(workspace_id, thing.id, "photo_removed", {"photo": ref(file)}))
+            await _reordered(db, workspace_id, thing.id, photos, remaining)
+        else:
+            db.add(thing_event(workspace_id, thing.id, "document_removed", {"document": ref(file)}))
+        await db.delete(file)
+        await db.flush()
+        await uow.commit()
+    await remove_stored(store, workspace_id, [file_id])
+    return FileDeletedOut(ok=True)

@@ -49,7 +49,9 @@ import FillSlotDrawer from '../../components/FillSlotDrawer.vue'
 import MoveDrawer from '../../components/MoveDrawer.vue'
 import SlotLimitsDrawer from '../../components/SlotLimitsDrawer.vue'
 import ThingAvatar from '../../components/ThingAvatar.vue'
+import ThingDocuments from '../../components/ThingDocuments.vue'
 import ThingFormDrawer from '../../components/ThingFormDrawer.vue'
+import ThingPhotos from '../../components/ThingPhotos.vue'
 import ThingRow from '../../components/ThingRow.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import ThingTimeline from '../../components/ThingTimeline.vue'
@@ -146,6 +148,19 @@ async function refresh() {
   await loader.load()
   void inside.reset()
   void history.reset()
+}
+
+// A photo or document changed: the cover, the counts and the history follow,
+// without blanking the page the way a full reload does.
+async function filesChanged() {
+  const id = thingId.value
+  void history.reset()
+  try {
+    const fresh = await api.getThing(id)
+    if (thingId.value === id) thing.value = fresh
+  } catch {
+    // The page keeps the Thing it shows; the next visit reloads it.
+  }
 }
 
 const timeline = computed(() =>
@@ -326,7 +341,7 @@ function afterDelete() {
           <span v-else>Top level</span>
         </Eyebrow>
         <div class="t-head__row">
-          <ThingAvatar :name="thing.name" :place="thing.is_place" :size="56" />
+          <ThingAvatar :name="thing.name" :place="thing.is_place" :cover="thing.cover" :size="56" />
           <div class="t-head__title-block">
             <h1 class="t-head__title">{{ thing.name }}</h1>
             <div class="t-head__chips">
@@ -356,6 +371,8 @@ function afterDelete() {
 
       <div class="t-cols">
         <div class="t-stack">
+          <ThingPhotos :thing-id="thing.id" :thing-name="thing.name" @changed="filesChanged" />
+
           <PageCard>
             <SectionHeader title="Details" size="sm">
               <template #actions>
@@ -468,6 +485,7 @@ function afterDelete() {
                 <ThingAvatar
                   :name="thing.name"
                   :place="thing.is_place"
+                  :cover="thing.cover"
                   :size="28"
                   class="t-where__self"
                 />
@@ -552,6 +570,8 @@ function afterDelete() {
               <button type="button" class="t-tags__add" @click="editing = true">+ tag</button>
             </div>
           </PageCard>
+
+          <ThingDocuments :thing-id="thing.id" @changed="filesChanged" />
         </div>
       </div>
 

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ThingSummary } from '../api/contracts'
 import { insideText, pathText, thingSubtitle } from '../lib/things'
+import { useAuthedImage } from '../lib/files'
 import ThingAvatar from './ThingAvatar.vue'
 
 const props = withDefaults(
@@ -21,6 +22,7 @@ const badgeText = computed(
     props.badge ||
     (wanted.value ? 'Wanted' : gone.value ? 'Gone' : insideText(props.thing.children_count)),
 )
+const cover = useAuthedImage(computed(() => props.thing.cover?.thumbnail_url))
 const metaText = computed(() => {
   const where = pathText(props.thing.path)
   const sub = thingSubtitle(props.thing)
@@ -35,7 +37,20 @@ const metaText = computed(() => {
     :class="{ 't-tile--wanted': wanted, 't-tile--gone': gone }"
   >
     <span class="t-tile__art">
-      <ThingAvatar :name="thing.name" :place="thing.is_place" :dim="wanted || gone" :size="52" />
+      <img
+        v-if="cover"
+        :src="cover"
+        alt=""
+        class="t-tile__photo"
+        :class="{ 't-tile__photo--dim': wanted || gone }"
+      >
+      <ThingAvatar
+        v-else
+        :name="thing.name"
+        :place="thing.is_place"
+        :dim="wanted || gone"
+        :size="52"
+      />
       <span
         v-if="badgeText"
         class="t-tile__badge"
@@ -81,8 +96,20 @@ const metaText = computed(() => {
   display: grid;
   place-items: center;
   aspect-ratio: 4 / 3;
+  overflow: hidden;
   border-radius: 9px;
   background: var(--color-surface-inset);
+}
+.t-tile__photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+.t-tile__photo--dim {
+  opacity: 0.55;
 }
 .t-tile__badge {
   position: absolute;

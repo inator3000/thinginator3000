@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from inator_backend_kit.disk_space import INSUFFICIENT_STORAGE
 from inator_backend_kit.errors import ErrorKind
 from inator_backend_kit.http_errors import ApplicationErrorHttpSpec, application_error_http_spec
 
@@ -33,6 +34,16 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.SLOT_NOT_IN_CLASS: _unprocessable(),
     errors.SLOT_FULL: application_error_http_spec(ErrorKind.CONFLICT),
     errors.SLOT_MAX_BELOW_COUNT: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.FILE_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
+    errors.FILE_MISSING: application_error_http_spec(ErrorKind.INVALID_INPUT, status_code=422),
+    errors.FILE_TOO_LARGE: application_error_http_spec(ErrorKind.INVALID_INPUT, status_code=413),
+    errors.FILE_UNSUPPORTED: application_error_http_spec(ErrorKind.INVALID_INPUT, status_code=422),
+    errors.FILE_LIMIT: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.PHOTO_ORDER_MISMATCH: application_error_http_spec(
+        ErrorKind.INVALID_INPUT, status_code=422
+    ),
+    # The kit's DiskSpaceGuard raises it while the file store is below its reserve.
+    INSUFFICIENT_STORAGE: application_error_http_spec(ErrorKind.INSUFFICIENT_STORAGE),
 }
 
 

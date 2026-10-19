@@ -119,3 +119,44 @@ def slot_max_below_count(field: str, max_count: int, count: int) -> ConflictErro
         "A thing already holds more in this slot than the new maximum",
         params={"field": field, "max": max_count, "count": count},
     )
+
+
+FILE_NOT_FOUND = "file.not_found"
+FILE_MISSING = "file.missing"
+FILE_TOO_LARGE = "file.too_large"
+FILE_UNSUPPORTED = "file.unsupported_type"
+FILE_LIMIT = "file.limit_reached"
+PHOTO_ORDER_MISMATCH = "file.photo_order_mismatch"
+
+
+def file_not_found() -> NotFoundError:
+    return NotFoundError(FILE_NOT_FOUND, "File not found")
+
+
+def file_missing() -> InvalidInputError:
+    return InvalidInputError(FILE_MISSING, "Send the file as the multipart field 'file'")
+
+
+def file_too_large(max_bytes: int) -> InvalidInputError:
+    return InvalidInputError(
+        FILE_TOO_LARGE, "The file is larger than allowed", params={"max_bytes": max_bytes}
+    )
+
+
+def unsupported_file() -> InvalidInputError:
+    return InvalidInputError(
+        FILE_UNSUPPORTED,
+        "Photos must be JPEG, PNG, WebP or AVIF; documents PDF, one of those images or text",
+    )
+
+
+def file_limit(limit: int) -> ConflictError:
+    return ConflictError(
+        FILE_LIMIT,
+        "This thing already has as many files of this kind as allowed",
+        params={"limit": limit},
+    )
+
+
+def photo_order_mismatch() -> InvalidInputError:
+    return InvalidInputError(PHOTO_ORDER_MISMATCH, "List every photo of the thing exactly once")

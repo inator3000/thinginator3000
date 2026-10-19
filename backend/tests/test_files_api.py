@@ -1,0 +1,498 @@
+"""Photos and documents of a Thing as a client sees them, and what stays on disk.
+
+Every test runs on a SQLite file and, with ``INATOR_TEST_POSTGRES_URL``, on
+its own PostgreSQL database; each has its own file store directory.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from io import BytesIO
+from pathlib import Path
+from uuid import UUID
+
+import pytest
+from inator_backend_kit import DiskSpaceGuard
+from PIL import Image
+
+from app.application.files import media
+from app.infrastructure.file_store import DiskFileStore, get_file_store
+from app.ports.files import FileLimits
+from app.transport.dependencies import get_file_limits
+from tests.files_support import PDF, image_bytes, multiscan_jpeg
+from tests.things_support import member
+
+pytestmark = pytest.mark.asyncio
+
+
+class _Stats:
+    def __init__(self, free: int) -> None:
+        self.f_bavail = free
+        self.f_frsize = 1
+
+
+@pytest.fixture
+def file_store(tmp_path: Path) -> Iterator[DiskFileStore]:
+    """The app's file store in this test's own directory, plenty of space."""
+
+    from app.main import app
+
+    root = tmp_path / "thing-files"
+    store = DiskFileStore(root, DiskSpaceGuard(tmp_path, 0))
+    app.dependency_overrides[get_file_store] = lambda: store
+    try:
+        yield store
+    finally:
+        app.dependency_overrides.pop(get_file_store, None)
+
+
+@pytest.fixture
+def file_limits() -> Iterator[dict]:
+    """Change the deployment's file limits for one test: ``file_limits.update(...)``."""
+
+    from app.main import app
+
+    values = {"max_bytes": 25 * 1024 * 1024, "photos_max": 20, "documents_max": 50}
+    app.dependency_overrides[get_file_limits] = lambda: FileLimits(**values)
+    try:
+        yield values
+    finally:
+        app.dependency_overrides.pop(get_file_limits, None)
+
+
+def _stored(store: DiskFileStore, file_id: str) -> list[Path]:
+    """Every object on disk that belongs to this file (original, thumbnail)."""
+
+    return sorted(store.root.glob(f"*/{UUID(file_id).hex}.*"))
+
+
+def _all_files(store: DiskFileStore) -> list[Path]:
+    return sorted(path for path in store.root.rglob("*") if path.is_file())
+
+
+async def _events(alice, thing_id: str) -> list[str]:
+    page = await alice.ok("GET", f"/api/things/{thing_id}/events")
+    return [event["event_type"] for event in page["items"]]
+
+
+async def test_a_photo_round_trips_and_becomes_the_cover(api_database, file_store) -> None:
+    alice = await member(api_database, "alice")
+    garage = await alice.thing("Garage", is_place=True)
+    drill = await alice.thing("Makita DHP484", parent_id=garage["id"])
+    # A phone photo: stored sideways with an EXIF orientation and a GPS tag.
+    original = image_bytes("red", (64, 48), "JPEG", exif_orientation=6)
+
+    status, photo = await alice.upload(
+        f"/api/things/{drill['id']}/photos", original, "../../etc/IMG_0001.jpg"
+    )
+    assert status == 201, photo
+    assert photo["is_cover"] is True
+    assert photo["name"] == "IMG_0001.jpg"
+    assert photo["content_type"] == "image/jpeg"
+    assert photo["size_bytes"] == len(original)
+    assert (photo["width"], photo["height"]) == (48, 64)
+
+    status, headers, body = await alice.download(photo["original_url"])
+    assert status == 200
+    assert body == original
+    assert headers["content-type"] == "image/jpeg"
+    assert headers["x-content-type-options"] == "nosniff"
+    assert headers["content-disposition"].startswith('inline; filename="IMG_0001.jpg"')
+
+    status, headers, body = await alice.download(photo["thumbnail_url"])
+    assert status == 200
+    assert headers["content-type"] == "image/webp"
+    thumbnail = Image.open(BytesIO(body))
+    assert thumbnail.format == "WEBP"
+    assert thumbnail.size == (48, 64)  # upright
+    assert not thumbnail.getexif()  # no orientation, no GPS
+
+    # The cover travels with the Thing in its page, in lists and in places.
+    thing = await alice.ok("GET", f"/api/things/{drill['id']}")
+    assert thing["cover"]["id"] == photo["id"]
+    assert thing["cover"]["thumbnail_url"] == photo["thumbnail_url"]
+    assert (thing["photos_count"], thing["documents_count"]) == (1, 0)
+    listed = await alice.ok("GET", "/api/things", parent_id=garage["id"])
+    assert listed["items"][0]["cover"]["id"] == photo["id"]
+    status, garage_photo = await alice.upload(
+        f"/api/things/{garage['id']}/photos", image_bytes(), "garage.png"
+    )
+    assert status == 201
+    places = await alice.ok("GET", "/api/places")
+    assert places["items"][0]["cover"]["id"] == garage_photo["id"]
+    tree = await alice.ok("GET", "/api/places/tree")
+    assert tree["items"][0]["cover"]["id"] == garage_photo["id"]
+    dashboard = await alice.ok("GET", "/api/dashboard")
+    covers = {item["id"]: item["cover"] for item in dashboard["recently_added"]}
+    assert covers[drill["id"]]["id"] == photo["id"]
+
+    assert await _events(alice, drill["id"]) == ["photo_added", "created"]
+    assert len(_stored(file_store, photo["id"])) == 2
+
+
+async def test_cover_rules(api_database, file_store) -> None:
+    alice = await member(api_database, "alice")
+    camera = await alice.thing("Fujifilm X-T5")
+    path = f"/api/things/{camera['id']}/photos"
+    ids = []
+    for color in ("red", "green", "blue"):
+        status, photo = await alice.upload(path, image_bytes(color), f"{color}.png")
+        assert status == 201
+        ids.append(photo["id"])
+    red, green, blue = ids
+
+    listed = await alice.ok("GET", path)
+    assert [item["id"] for item in listed["items"]] == ids
+    assert [item["is_cover"] for item in listed["items"]] == [True, False, False]
+
+    # The chosen photo moves to the front, the others keep their order.
+    chosen = await alice.ok("POST", f"{path}/{blue}/cover")
+    assert [item["id"] for item in chosen["items"]] == [blue, red, green]
+    assert (await alice.ok("GET", f"/api/things/{camera['id']}"))["cover"]["id"] == blue
+
+    reordered = await alice.ok("PUT", f"{path}/order", {"photo_ids": [green, blue, red]})
+    assert [item["id"] for item in reordered["items"]] == [green, blue, red]
+    assert reordered["items"][0]["is_cover"] is True
+
+    status, body, _ = await alice.call("PUT", f"{path}/order", {"photo_ids": [green, blue]})
+    assert status == 422
+    assert body["detail"]["code"] == "file.photo_order_mismatch"
+    status, body, _ = await alice.call("PUT", f"{path}/order", {"photo_ids": [green, blue, blue]})
+    assert status == 422
+
+    # Removing the cover makes the next photo the cover.
+    await alice.ok("DELETE", f"{path}/{green}")
+    assert (await alice.ok("GET", f"/api/things/{camera['id']}"))["cover"]["id"] == blue
+    await alice.ok("DELETE", f"{path}/{blue}")
+    await alice.ok("DELETE", f"{path}/{red}")
+    assert (await alice.ok("GET", f"/api/things/{camera['id']}"))["cover"] is None
+
+    # Newest first: each removal of a cover also records the new cover.
+    assert await _events(alice, camera["id"]) == [
+        "photo_removed",
+        "cover_changed",
+        "photo_removed",
+        "cover_changed",
+        "photo_removed",
+        "cover_changed",
+        "cover_changed",
+        "photo_added",
+        "photo_added",
+        "photo_added",
+        "created",
+    ]
+    assert _all_files(file_store) == []
+
+
+async def test_documents_upload_rename_download_delete(api_database, file_store) -> None:
+    alice = await member(api_database, "alice")
+    drill = await alice.thing("Makita DHP484")
+    path = f"/api/things/{drill['id']}/documents"
+
+    status, manual = await alice.upload(path, PDF, "dhp484-manual.pdf", kind="manual")
+    assert status == 201, manual
+    assert (manual["name"], manual["kind"], manual["content_type"]) == (
+        "dhp484-manual.pdf",
+        "manual",
+        "application/pdf",
+    )
+    status, receipt = await alice.upload(
+        path, "Paid 129 €\n".encode(), "receipt.txt", name="Receipt, Bauhaus"
+    )
+    assert status == 201, receipt
+    assert receipt["content_type"] == "text/plain; charset=utf-8"
+    assert receipt["kind"] is None
+
+    listed = await alice.ok("GET", path)
+    assert [item["name"] for item in listed["items"]] == ["dhp484-manual.pdf", "Receipt, Bauhaus"]
+
+    renamed = await alice.ok(
+        "PATCH", f"{path}/{manual['id']}", {"name": "Garantiekarte", "kind": "warranty"}
+    )
+    assert (renamed["name"], renamed["kind"]) == ("Garantiekarte", "warranty")
+    cleared = await alice.ok("PATCH", f"{path}/{manual['id']}", {"kind": None})
+    assert cleared["kind"] is None
+
+    status, headers, body = await alice.download(renamed["download_url"])
+    assert status == 200
+    assert body == PDF
+    assert headers["content-type"] == "application/pdf"
+    assert headers["x-content-type-options"] == "nosniff"
+    # Saved, never rendered by the API's origin; the name gets its extension back.
+    assert headers["content-disposition"].startswith('attachment; filename="Garantiekarte.pdf"')
+    status, headers, _ = await alice.download(receipt["download_url"])
+    assert "filename*=UTF-8''Receipt%2C%20Bauhaus.txt" in headers["content-disposition"]
+
+    assert (await alice.ok("GET", f"/api/things/{drill['id']}"))["documents_count"] == 2
+    await alice.ok("DELETE", f"{path}/{manual['id']}")
+    assert _stored(file_store, manual["id"]) == []
+    assert len(_stored(file_store, receipt["id"])) == 1
+    status, _, _ = await alice.download(manual["download_url"])
+    assert status == 404
+    assert await _events(alice, drill["id"]) == [
+        "document_removed",
+        "document_updated",
+        "document_updated",
+        "document_added",
+        "document_added",
+        "created",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("route", "data", "name"),
+    [
+        # HTML and SVG never get in, whatever the name says.
+        ("photos", b"<html><script>alert(1)</script></html>", "cat.png"),
+        ("photos", PDF, "manual.jpg"),
+        ("documents", b'<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>', "a.pdf"),
+        ("documents", b"\x00\x01binary\xff", "notes.txt"),
+        ("documents", b"", "empty.pdf"),
+    ],
+)
+async def test_a_file_of_the_wrong_type_is_refused(
+    api_database, file_store, route, data, name
+) -> None:
+    alice = await member(api_database, "alice")
+    thing = await alice.thing("Lamp")
+
+    status, body = await alice.upload(f"/api/things/{thing['id']}/{route}", data, name)
+    assert status == 422, body
+    assert body["detail"]["code"] == "file.unsupported_type"
+    assert _all_files(file_store) == []
+    assert (await alice.ok("GET", f"/api/things/{thing['id']}/{route}"))["items"] == []
+
+
+async def test_upload_without_a_file_is_refused(api_database, file_store) -> None:
+    alice = await member(api_database, "alice")
+    thing = await alice.thing("Lamp")
+    status, body, _ = await alice.call("POST", f"/api/things/{thing['id']}/photos", {"x": 1})
+    assert status == 422
+    assert body["detail"]["code"] == "file.missing"
+
+
+async def test_a_file_above_the_size_limit_is_refused(
+    api_database, file_store, file_limits
+) -> None:
+    alice = await member(api_database, "alice")
+    thing = await alice.thing("Lamp")
+    photo = image_bytes(size=(256, 256))
+    file_limits["max_bytes"] = len(photo) - 1
+
+    status, body = await alice.upload(f"/api/things/{thing['id']}/photos", photo, "big.png")
+    assert status == 413
+    assert body["detail"]["code"] == "file.too_large"
+    assert body["detail"]["params"] == {"max_bytes": len(photo) - 1}
+    assert _all_files(file_store) == []
+
+
+async def test_a_thing_holds_a_limited_number_of_photos(
+    api_database, file_store, file_limits
+) -> None:
+    alice = await member(api_database, "alice")
+    thing = await alice.thing("Lamp")
+    file_limits["photos_max"] = 2
+    path = f"/api/things/{thing['id']}/photos"
+    for _ in range(2):
+        assert (await alice.upload(path, image_bytes(), "a.png"))[0] == 201
+    status, body = await alice.upload(path, image_bytes(), "a.png")
+    assert status == 409
+    assert body["detail"]["code"] == "file.limit_reached"
+    assert len(_all_files(file_store)) == 4  # two originals, two thumbnails
+
+
+async def test_a_full_disk_refuses_uploads_with_507(api_database, tmp_path) -> None:
+    from app.main import app
+
+    alice = await member(api_database, "alice")
+    thing = await alice.thing("Lamp")
+    # 100 MiB free against a 512 MiB reserve.
+    guard = DiskSpaceGuard(tmp_path, 512 * 1024 * 1024, statvfs=lambda _: _Stats(100 * 1024**2))
+    store = DiskFileStore(tmp_path / "thing-files", guard)
+    app.dependency_overrides[get_file_store] = lambda: store
+    try:
+        for route, data in (("photos", image_bytes()), ("documents", PDF)):
+            status, body = await alice.upload(f"/api/things/{thing['id']}/{route}", data, "x")
+            assert status == 507, body
+            assert body["detail"]["code"] == "insufficient_storage"
+        # Reads keep working.
+        assert (await alice.ok("GET", f"/api/things/{thing['id']}/photos"))["items"] == []
+    finally:
+        app.dependency_overrides.pop(get_file_store, None)
+    assert _all_files(store) == []
+
+
+async def test_another_workspaces_thing_takes_no_files(api_database, file_store) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    lamp = await alice.thing("Lamp")
+    status, photo = await alice.upload(f"/api/things/{lamp['id']}/photos", image_bytes(), "a.png")
+    assert status == 201
+
+    for route, data in (("photos", image_bytes()), ("documents", PDF)):
+        status, body = await bob.upload(f"/api/things/{lamp['id']}/{route}", data, "b.png")
+        assert status == 404, body
+        assert body["detail"]["code"] == "thing.not_found"
+    for url in (photo["original_url"], photo["thumbnail_url"]):
+        status, _, body = await bob.download(url)
+        assert status == 404
+        assert body != image_bytes()
+    listed = await alice.ok("GET", f"/api/things/{lamp['id']}/photos")
+    assert [item["id"] for item in listed["items"]] == [photo["id"]]
+    assert len(_all_files(file_store)) == 2
+
+
+async def test_deleting_things_removes_their_files(api_database, file_store) -> None:
+    alice = await member(api_database, "alice")
+    box = await alice.thing("Cables box", is_place=True)
+    hub = await alice.thing("USB hub", parent_id=box["id"])
+    cable = await alice.thing("USB-C cable", parent_id=hub["id"])
+    lamp = await alice.thing("Lamp")
+
+    async def add(thing):
+        _, photo = await alice.upload(f"/api/things/{thing['id']}/photos", image_bytes(), "p.png")
+        _, document = await alice.upload(f"/api/things/{thing['id']}/documents", PDF, "d.pdf")
+        return [photo["id"], document["id"]]
+
+    box_files, hub_files, cable_files, lamp_files = [await add(t) for t in (box, hub, cable, lamp)]
+
+    # Moving the children up keeps their files; the deleted Thing's go.
+    await alice.ok("DELETE", f"/api/things/{box['id']}", children="move_to_parent")
+    assert all(_stored(file_store, file_id) == [] for file_id in box_files)
+    assert all(_stored(file_store, file_id) for file_id in hub_files + cable_files)
+
+    # A subtree delete removes every file below it.
+    await alice.ok("DELETE", f"/api/things/{hub['id']}", children="delete_subtree")
+    assert all(_stored(file_store, file_id) == [] for file_id in hub_files + cable_files)
+    # Only the untouched lamp's photo (original + thumbnail) and document remain.
+    lamp_hexes = {UUID(file_id).hex for file_id in lamp_files}
+    remaining = _all_files(file_store)
+    assert len(remaining) == 3
+    assert {path.name.split(".")[0] for path in remaining} == lamp_hexes
+
+
+async def test_a_failed_commit_leaves_no_file_behind(api_database, file_store, monkeypatch) -> None:
+    from app.transport.http import file_uploads as files_routes
+
+    alice = await member(api_database, "alice")
+    lamp = await alice.thing("Lamp")
+    real_factory = files_routes.mutation_uow_factory
+
+    class FailingCommit(Exception):
+        pass
+
+    def failing_factory(db):
+        factory = real_factory(db)
+
+        def make():
+            uow = factory()
+
+            async def commit():
+                raise FailingCommit
+
+            uow.commit = commit
+            return uow
+
+        return make
+
+    monkeypatch.setattr(files_routes, "mutation_uow_factory", failing_factory)
+    for route, data in (("photos", image_bytes()), ("documents", PDF)):
+        with pytest.raises(FailingCommit):
+            await alice.upload(f"/api/things/{lamp['id']}/{route}", data, "x.png")
+    monkeypatch.undo()
+
+    assert _all_files(file_store) == []
+    for route in ("photos", "documents"):
+        assert (await alice.ok("GET", f"/api/things/{lamp['id']}/{route}"))["items"] == []
+    assert await _events(alice, lamp["id"]) == ["created"]
+
+
+async def test_photos_are_decoded_within_a_pixel_budget(
+    api_database, file_store, monkeypatch
+) -> None:
+    """A PNG decodes whole and is held to the budget; a baseline JPEG decodes
+    at thumbnail scale, so the same size passes; a progressive one does not
+    (the memory bound of one upload)."""
+
+    alice = await member(api_database, "alice")
+    thing = await alice.thing("Camera")
+    monkeypatch.setitem(media.MAX_DECODED_PIXELS, "PNG", 4_000_000)
+    monkeypatch.setitem(media.MAX_DECODED_PIXELS, "JPEG", 4_000_000)
+    path = f"/api/things/{thing['id']}/photos"
+
+    status, body = await alice.upload(path, image_bytes(size=(2400, 1800)), "big.png")
+    assert status == 422, body
+    assert body["detail"]["code"] == "file.unsupported_type"
+
+    # 12 MP: decoded at 1/2 scale (2000×1500, 3 MP) for its thumbnail.
+    big = image_bytes(size=(4000, 3000), fmt="JPEG")
+    status, photo = await alice.upload(path, big, "big.jpg")
+    assert status == 201, photo
+    assert (photo["width"], photo["height"]) == (4000, 3000)
+    _, _, thumbnail = await alice.download(photo["thumbnail_url"])
+    assert Image.open(BytesIO(thumbnail)).size == (480, 360)
+
+    # A JPEG whose first scan carries fewer components than the frame (a
+    # progressive one, a baseline one with a scan per component) buffers its
+    # coefficients at full size: its declared size counts.
+    progressive = BytesIO()
+    Image.new("RGB", (4000, 3000), "teal").save(progressive, "JPEG", progressive=True)
+    for name, data in (
+        ("progressive.jpg", progressive.getvalue()),
+        ("multiscan.jpg", multiscan_jpeg(4000, 3000)),
+    ):
+        status, body = await alice.upload(path, data, name)
+        assert status == 422, (name, body)
+        assert body["detail"]["code"] == "file.unsupported_type"
+    status, small = await alice.upload(path, multiscan_jpeg(1600, 1200), "small.jpg")
+    assert status == 201, small
+
+    # A scan marker inside an APP segment (an EXIF thumbnail's) is not the image's.
+    fake_scan = b"\xff\xe1\x00\x0aExif\xff\xda\x01\x01"
+    status, photo = await alice.upload(path, big[:2] + fake_scan + big[2:], "app1.jpg")
+    assert status == 201, photo
+
+
+@pytest.mark.parametrize("route", ["photos", "documents"])
+async def test_an_upload_racing_a_subtree_delete_leaves_no_file(
+    api_database_url, api_database, file_store, monkeypatch, route
+) -> None:
+    """The upload commits under the tree lock the subtree delete holds: an
+    upload into the subtree that started before the delete committed answers
+    404 and removes what it wrote, instead of committing a row the delete's
+    cascade then drops with its files left on disk. PostgreSQL only (SQLite
+    renders no row lock)."""
+
+    import asyncio
+
+    from app.application.things import commands as thing_commands
+
+    if not api_database_url.startswith("postgresql"):
+        pytest.skip("the tree lock is a PostgreSQL row lock")
+    alice = await member(api_database, "alice")
+    box = await alice.thing("Cables box", is_place=True)
+    hub = await alice.thing("USB hub", parent_id=box["id"])
+
+    reading = asyncio.Event()
+    real_file_ids_of = thing_commands.file_ids_of
+
+    async def slow_file_ids_of(db, workspace_id, thing_ids):
+        found = await real_file_ids_of(db, workspace_id, thing_ids)
+        reading.set()
+        await asyncio.sleep(0.5)  # the delete holds the lock a while longer
+        return found
+
+    monkeypatch.setattr(thing_commands, "file_ids_of", slow_file_ids_of)
+    data = image_bytes() if route == "photos" else PDF
+
+    async def upload_once_the_delete_holds_the_lock():
+        await reading.wait()
+        return await alice.upload(f"/api/things/{hub['id']}/{route}", data, "late.png")
+
+    deleted, (status, body) = await asyncio.gather(
+        alice.ok("DELETE", f"/api/things/{box['id']}", children="delete_subtree"),
+        upload_once_the_delete_holds_the_lock(),
+    )
+    assert deleted["deleted_descendants"] == 1
+    assert status == 404, body
+    assert _all_files(file_store) == []

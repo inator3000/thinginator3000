@@ -6,7 +6,12 @@ import type {
   ClassDeleted,
   ClassInput,
   Dashboard,
+  DocumentKind,
+  DocumentList,
+  DocumentPatch,
   LoginInput,
+  Photo,
+  PhotoList,
   PlaceNode,
   PlaceSummary,
   FieldValueInput,
@@ -16,6 +21,7 @@ import type {
   Thing,
   ThingClass,
   ThingDeleted,
+  ThingDocument,
   ThingEventPage,
   ThingInput,
   ThingListQuery,
@@ -133,4 +139,46 @@ export const api = {
     init: ApiRequestOptions = {},
   ) =>
     request<SlotCandidates>(`/things/${thingId}/slots/${fieldId}/candidates`, { ...init, query }),
+  photos: (id: string, init: ApiRequestOptions = {}) =>
+    request<PhotoList>(`/things/${id}/photos`, init),
+  uploadPhoto: (id: string, file: File) =>
+    request<Photo>(`/things/${id}/photos`, { method: 'POST', body: fileForm(file) }),
+  deletePhoto: (id: string, photoId: string) =>
+    request<{ ok: boolean }>(`/things/${id}/photos/${photoId}`, { method: 'DELETE' }),
+  setCover: (id: string, photoId: string) =>
+    request<PhotoList>(`/things/${id}/photos/${photoId}/cover`, { method: 'POST' }),
+  reorderPhotos: (id: string, photoIds: string[]) =>
+    request<PhotoList>(`/things/${id}/photos/order`, {
+      method: 'PUT',
+      json: { photo_ids: photoIds },
+    }),
+  documents: (id: string, init: ApiRequestOptions = {}) =>
+    request<DocumentList>(`/things/${id}/documents`, init),
+  uploadDocument: (id: string, file: File, fields: { name?: string; kind?: DocumentKind | null }) =>
+    request<ThingDocument>(`/things/${id}/documents`, {
+      method: 'POST',
+      body: fileForm(file, fields),
+    }),
+  updateDocument: (id: string, documentId: string, data: DocumentPatch) =>
+    request<ThingDocument>(`/things/${id}/documents/${documentId}`, {
+      method: 'PATCH',
+      json: data,
+    }),
+  deleteDocument: (id: string, documentId: string) =>
+    request<{ ok: boolean }>(`/things/${id}/documents/${documentId}`, { method: 'DELETE' }),
+  /** A file URL the API handed out (`/api/things/…`), fetched with the API's credentials. */
+  fileBlob: (url: string, init: ApiRequestOptions = {}) =>
+    request<Blob>(url.startsWith(`${BASE}/`) ? url.slice(BASE.length) : url, {
+      ...init,
+      responseType: 'blob',
+    }),
+}
+
+function fileForm(file: File, fields: Record<string, string | null | undefined> = {}): FormData {
+  const form = new FormData()
+  for (const [key, value] of Object.entries(fields)) {
+    if (value) form.append(key, value)
+  }
+  form.append('file', file, file.name)
+  return form
 }

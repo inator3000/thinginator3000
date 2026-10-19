@@ -31,6 +31,7 @@ from inator_backend_kit.workspace_testing import (
 from db.base import Base
 from db.models import InviteCode, Thing, User, Workspace, WorkspaceMembership
 from tests.databases import fresh_database
+from tests.files_support import PDF, image_bytes, upload
 
 # Tables with a workspace column that the kit's auth layer scopes itself.
 GLOBAL_TABLES = {
@@ -63,7 +64,7 @@ async def _send(client: ProbeClient, method: str, path: str, body: Any = None, *
     return json.loads(response.text) if response.text else None
 
 
-async def _member(database, label: str) -> ProbeClient:
+async def _member(database, label: str) -> tuple[ProbeClient, str]:
     invite = f"invite-{uuid4().hex}"
     async with database.session_factory() as db:
         db.add(InviteCode(code=invite))
@@ -74,10 +75,11 @@ async def _member(database, label: str) -> ProbeClient:
         "/api/auth/register",
         {"username": f"{label}-{uuid4().hex[:8]}", "password": PASSWORD, "invite_code": invite},
     )
-    return _client({"authorization": f"Bearer {registered['access_token']}"})
+    token = registered["access_token"]
+    return _client({"authorization": f"Bearer {token}"}), token
 
 
-async def _seed(client: ProbeClient, label: str) -> dict[str, str]:
+async def _seed(client: ProbeClient, token: str, label: str, files_on: str) -> dict[str, str]:
     """One workspace's Things, named after ``label``."""
 
     rack = await _send(
@@ -120,14 +122,27 @@ async def _seed(client: ProbeClient, label: str) -> dict[str, str]:
     )
     await _send(client, "PATCH", f"/api/things/{lamp['id']}", {"status": "wanted"})
     spare = await _send(client, "POST", "/api/things", {"name": f"{label} spare"})
-    token = await _send(
+    api_token = await _send(
         client, "POST", "/api/tokens", {"name": f"{label} token", "currentPassword": PASSWORD}
     )
+    # The photo and the document hang from the lamp (B) or the shelf (A: A's
+    # spare is deleted by the DELETE probe before the file DELETEs run).
+    owner = {"lamp": lamp, "shelf": shelf}[files_on]["id"]
+    status, photo = await upload(
+        token, label, f"/api/things/{owner}/photos", image_bytes(), f"{label} photo.png"
+    )
+    assert status == 201, photo
+    status, document = await upload(
+        token, label, f"/api/things/{owner}/documents", PDF, f"{label} manual.pdf", kind="manual"
+    )
+    assert status == 201, document
     return {
         "thing_id": lamp["id"],
         "parent_id": shelf["id"],
         "spare_id": spare["id"],
-        "token_id": token["id"],
+        "token_id": api_token["id"],
+        "photo_id": photo["id"],
+        "document_id": document["id"],
         "class_id": rack["id"],
         "spare_class_id": spare_class["id"],
         "item_field_id": bays,
@@ -156,6 +171,16 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
         "GET /api/things/{thing_id}/slots/{field_id}/candidates": on_shelf,
         "PUT /api/classes/{class_id}": ids(class_id="spare_class_id"),
         "DELETE /api/classes/{class_id}": ids(class_id="spare_class_id"),
+        **{
+            route: RouteIds(own={"thing_id": own["parent_id"]})
+            for route in (
+                "PUT /api/things/{thing_id}/photos/order",
+                "POST /api/things/{thing_id}/photos/{photo_id}/cover",
+                "DELETE /api/things/{thing_id}/photos/{photo_id}",
+                "PATCH /api/things/{thing_id}/documents/{document_id}",
+                "DELETE /api/things/{thing_id}/documents/{document_id}",
+            )
+        },
     }
 
 
@@ -179,10 +204,10 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
 
         app.dependency_overrides[get_db] = _db
         try:
-            client_a = await _member(database, "alice")
-            client_b = await _member(database, "bob")
-            foreign = await _seed(client_b, "bob")
-            own = await _seed(client_a, "alice")
+            client_a, token_a = await _member(database, "alice")
+            client_b, token_b = await _member(database, "bob")
+            foreign = await _seed(client_b, token_b, "bob", files_on="lamp")
+            own = await _seed(client_a, token_a, "alice", files_on="shelf")
 
             report = await run_cross_workspace_probes(
                 app.openapi(),
@@ -197,6 +222,8 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "accepts_class_id": foreign["class_id"],
                     "field_id": foreign["item_field_id"],
                     "slot_field_id": foreign["item_field_id"],
+                    "photo_id": foreign["photo_id"],
+                    "document_id": foreign["document_id"],
                 },
                 own_ids={
                     "thing_id": own["spare_id"],
@@ -207,6 +234,8 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "accepts_class_id": own["class_id"],
                     "field_id": own["item_field_id"],
                     "slot_field_id": own["item_field_id"],
+                    "photo_id": own["photo_id"],
+                    "document_id": own["document_id"],
                 },
                 route_ids=_route_ids(foreign, own),
                 foreign_markers=[
@@ -217,11 +246,20 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "bob token",
                     "bob rack class",
                     "bob bays",
+                    "bob photo",
+                    "bob manual",
                 ],
                 excluded={
                     "DELETE /api/invites/{code}": (
                         "invite codes are installation-wide and admin-only, not workspace rows"
                     ),
+                    **{
+                        f"POST /api/things/{{thing_id}}/{kind}": (
+                            "multipart upload the JSON probe client cannot send; "
+                            "test_files_api covers B's thing_id"
+                        )
+                        for kind in ("photos", "documents")
+                    },
                 },
                 bodies={
                     "POST /api/things": lambda ids: {
@@ -248,10 +286,18 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "PUT /api/things/{thing_id}/slots/{field_id}": {"min": 1, "max": 4},
                     "POST /api/classes": lambda ids: _class_body("probe new class", ids),
                     "PUT /api/classes/{class_id}": lambda ids: _class_body("probe edited", ids),
+                    "PUT /api/things/{thing_id}/photos/order": lambda ids: {
+                        "photo_ids": [ids["photo_id"]]
+                    },
+                    "PATCH /api/things/{thing_id}/documents/{document_id}": {"kind": "receipt"},
                 },
             )
             report.assert_clean()
-            assert report.excluded == ("DELETE /api/invites/{code}",)
+            assert set(report.excluded) == {
+                "DELETE /api/invites/{code}",
+                "POST /api/things/{thing_id}/photos",
+                "POST /api/things/{thing_id}/documents",
+            }
             # The runner proves something only if it reached the routes.
             assert len(report.probed) >= 18, report.probed
 

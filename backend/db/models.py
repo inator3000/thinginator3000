@@ -17,6 +17,7 @@ from inator_backend_kit import (
 )
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
@@ -437,3 +438,50 @@ class ThingSlotOverride(WorkspaceOwnedMixin, Base):
     field_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     min_count: Mapped[int] = mapped_column(Integer)
     max_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+FILE_ROLES = ("photo", "document")
+DOCUMENT_KINDS = ("manual", "receipt", "warranty", "other")
+
+
+class ThingFile(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
+    """A photo or a document of a Thing; its bytes live in the file store under
+    the workspace's and its own id, never under a client-supplied name.
+
+    Photos keep an order (``position``); the first one is the Thing's cover.
+    Rows go with their Thing (``ON DELETE CASCADE``); the files on disk are
+    removed by the application once that delete has committed.
+    """
+
+    __tablename__ = "thing_files"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["thing_id", "workspace_id"],
+            ["things.id", "things.workspace_id"],
+            name="fk_thing_files_thing_workspace",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(f"role IN {FILE_ROLES!r}", name="ck_thing_files_role"),
+        CheckConstraint(f"kind IS NULL OR kind IN {DOCUMENT_KINDS!r}", name="ck_thing_files_kind"),
+        CheckConstraint("size_bytes >= 0", name="ck_thing_files_size"),
+        Index(
+            "ix_thing_files_workspace_thing_role", "workspace_id", "thing_id", "role", "position"
+        ),
+    )
+
+    thing_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True))
+    role: Mapped[str] = mapped_column(String(16))
+    # Display name: the uploaded file's name, a document's can be renamed.
+    name: Mapped[str] = mapped_column(String(200))
+    content_type: Mapped[str] = mapped_column(String(100))
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    sha256: Mapped[str] = mapped_column(String(64))
+    # Photos only, after the EXIF orientation is applied.
+    width: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Documents only.
+    kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
