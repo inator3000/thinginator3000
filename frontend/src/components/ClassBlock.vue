@@ -187,7 +187,7 @@ function onQuiet(field: ThingField) {
   white-space: nowrap;
 }
 .c-block__specs {
-  padding: 0 16px 14px;
+  padding: var(--inator-page-card-content-gap, 14px) var(--inator-page-card-padding, 20px);
 }
 .c-block__required {
   border-color: color-mix(in srgb, var(--color-brand) 55%, transparent);
@@ -199,7 +199,7 @@ function onQuiet(field: ThingField) {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 16px 4px;
+  padding: 10px var(--inator-page-card-padding, 20px) 4px;
 }
 .c-slot__name {
   color: var(--color-text-muted);
@@ -224,7 +224,7 @@ function onQuiet(field: ThingField) {
   cursor: pointer;
 }
 .c-slot__tiles {
-  padding: 8px 16px 14px;
+  padding: 8px var(--inator-page-card-padding, 20px) 14px;
 }
 .c-slot__placeholder {
   margin: 6px 12px;
@@ -250,7 +250,7 @@ function onQuiet(field: ThingField) {
   text-transform: uppercase;
 }
 .c-slot__more {
-  margin: 0 16px 10px;
+  margin: 0 var(--inator-page-card-padding, 20px) 10px;
   color: var(--color-brand);
   font-size: 12.5px;
 }
@@ -270,7 +270,7 @@ function onQuiet(field: ThingField) {
 }
 .c-block__quiet {
   margin: 0;
-  padding: 10px 16px 14px;
+  padding: 10px var(--inator-page-card-padding, 20px) 14px;
   border-top: 1px solid var(--color-border);
   font-size: 13px;
   line-height: 1.6;

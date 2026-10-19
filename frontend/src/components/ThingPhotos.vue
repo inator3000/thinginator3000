@@ -207,54 +207,55 @@ async function download() {
       @change="onPicked"
     >
 
-    <LoadingState v-if="loader.loading.value && !photos.length" size="compact" />
-    <InlineNotice v-else-if="loader.error.value" tone="error">{{
-      loader.error.value
-    }}</InlineNotice>
+    <div class="inator-page-card__body">
+      <LoadingState v-if="loader.loading.value && !photos.length" size="compact" />
+      <InlineNotice v-else-if="loader.error.value" tone="error">{{
+        loader.error.value
+      }}</InlineNotice>
 
-    <button
-      v-else-if="!photos.length"
-      type="button"
-      class="t-photos__empty"
-      :disabled="!!uploading"
-      @click="pick(picker)"
-    >
-      <n-icon :size="26"><ImagesOutline /></n-icon>
-      <span class="t-strong">{{ uploading || 'Add photos' }}</span>
-      <span v-if="!uploading" class="t-muted">The first one becomes the cover</span>
-    </button>
-
-    <div v-else class="t-photos">
-      <button type="button" class="t-photos__hero" @click="show(cover!)">
-        <img v-if="coverSrc" :src="coverSrc" :alt="cover!.name">
-        <span class="t-photos__caption">{{ thingName }} · {{ cover!.name }}</span>
+      <button
+        v-else-if="!photos.length"
+        type="button"
+        class="t-photos__empty"
+        :disabled="!!uploading"
+        @click="pick(picker)"
+      >
+        <n-icon :size="26"><ImagesOutline /></n-icon>
+        <span class="t-strong">{{ uploading || 'Add photos' }}</span>
+        <span v-if="!uploading" class="t-muted">The first one becomes the cover</span>
       </button>
-      <div class="t-photos__strip">
-        <PhotoThumb
-          v-for="(photo, index) in shown"
-          :key="photo.id"
-          :photo="photo"
-          :more="index === shown.length - 1 && hidden > 0 ? hidden : 0"
-          @open="show(photo)"
-        />
-        <button
-          v-if="shown.length < 2 && !full"
-          type="button"
-          class="t-photos__add"
-          :disabled="!!uploading"
-          @click="pick(picker)"
-        >
-          <n-icon :size="20"><CameraOutline /></n-icon>
-          <span>{{ uploading || 'Add photo' }}</span>
-        </button>
-      </div>
-    </div>
-    <InlineNotice v-if="problems.length" tone="error" class="t-photos__problems">
-      <span v-for="problem in problems" :key="problem" class="t-photos__problem">{{
-        problem
-      }}</span>
-    </InlineNotice>
 
+      <div v-else class="t-photos">
+        <button type="button" class="t-photos__hero" @click="show(cover!)">
+          <img v-if="coverSrc" :src="coverSrc" :alt="cover!.name">
+          <span class="t-photos__caption">{{ thingName }} · {{ cover!.name }}</span>
+        </button>
+        <div class="t-photos__strip">
+          <PhotoThumb
+            v-for="(photo, index) in shown"
+            :key="photo.id"
+            :photo="photo"
+            :more="index === shown.length - 1 && hidden > 0 ? hidden : 0"
+            @open="show(photo)"
+          />
+          <button
+            v-if="shown.length < 2 && !full"
+            type="button"
+            class="t-photos__add"
+            :disabled="!!uploading"
+            @click="pick(picker)"
+          >
+            <n-icon :size="20"><CameraOutline /></n-icon>
+            <span>{{ uploading || 'Add photo' }}</span>
+          </button>
+        </div>
+      </div>
+      <InlineNotice v-if="problems.length" tone="error" class="t-photos__problems">
+        <span v-for="problem in problems" :key="problem" class="t-photos__problem">{{
+          problem
+        }}</span>
+      </InlineNotice>
+    </div>
     <ModalCard
       v-model:show="showLightbox"
       :title="open?.name ?? ''"

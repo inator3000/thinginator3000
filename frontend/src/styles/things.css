@@ -56,6 +56,26 @@
   color: var(--color-text-muted);
 }
 
+/* Content of a flush card that is not a row (empty text, tiles, a notice):
+   the card's inset, under the header strip by the header-to-body gap, as the
+   kit's own list cards place their empty state. */
+.t-inset {
+  padding: var(--inator-page-card-content-gap, 14px) var(--inator-page-card-padding, 20px);
+}
+
+/* At ≤420px the kit's SectionHeader aligns to the top so a hint can wrap
+   under the title. A header with actions keeps its title line and its
+   actions as tall as a tiny SoftButton (28px), so Edit / Add / Move (or an
+   icon) stay centred on the title as they are on desktop. */
+@media (max-width: 420px) {
+  .inator-section-header:has(> .inator-section-header__actions) .inator-section-header__title {
+    line-height: 28px;
+  }
+  .inator-section-header__actions {
+    min-height: 28px;
+  }
+}
+
 /* two columns on desktop: content + a 340px side column */
 .t-cols {
   display: grid;

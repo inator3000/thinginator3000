@@ -382,7 +382,7 @@ function afterDelete() {
                 <SoftButton size="tiny" variant="quiet" @click="editing = true">Edit</SoftButton>
               </template>
             </SectionHeader>
-            <div class="t-specs">
+            <div class="inator-page-card__body t-specs">
               <div v-for="spec in filledSpecs" :key="spec.label" class="t-spec">
                 <span class="t-spec__label">{{ spec.label }}</span>
                 <span class="t-spec__value">{{ spec.value }}</span>
@@ -431,12 +431,14 @@ function afterDelete() {
             <template v-if="children.length && view === 'rows'">
               <ThingRow v-for="child in children" :key="child.id" :thing="child" />
             </template>
-            <div v-else-if="children.length" class="t-tiles t-inside__tiles">
-              <ThingTile v-for="child in children" :key="child.id" :thing="child" />
+            <div v-else-if="children.length" class="t-inset">
+              <div class="t-tiles">
+                <ThingTile v-for="child in children" :key="child.id" :thing="child" />
+              </div>
             </div>
-            <InlineNotice v-if="inside.loadError.value" tone="error" class="t-inside__error">
-              {{ inside.loadError.value }}
-            </InlineNotice>
+            <div v-if="inside.loadError.value" class="t-inset">
+              <InlineNotice tone="error">{{ inside.loadError.value }}</InlineNotice>
+            </div>
             <AutoLoadMore :pager="inside" />
             <InteractiveRow last class="t-inside__add" @activate="addingInside = true">
               <template #leading>
@@ -451,14 +453,16 @@ function afterDelete() {
             </InteractiveRow>
           </PageCard>
 
-          <PageCard>
-            <SectionHeader title="History" :hint="historyHint" size="sm" />
-            <InlineNotice v-if="history.loadError.value" tone="error">{{
-              history.loadError.value
-            }}</InlineNotice>
-            <ThingTimeline v-if="timeline.length" :events="timeline" />
-            <LoadingState v-else-if="history.loading.value" size="compact" />
-            <AutoLoadMore :pager="history" />
+          <PageCard flush>
+            <SectionHeader title="History" :hint="historyHint" :flush="false" size="sm" />
+            <div class="t-history">
+              <InlineNotice v-if="history.loadError.value" tone="error">{{
+                history.loadError.value
+              }}</InlineNotice>
+              <ThingTimeline v-if="timeline.length" :events="timeline" />
+              <LoadingState v-else-if="history.loading.value" size="compact" />
+              <AutoLoadMore :pager="history" />
+            </div>
           </PageCard>
         </div>
 
@@ -469,46 +473,53 @@ function afterDelete() {
                 <SoftButton size="tiny" variant="quiet" @click="moving = true">Move</SoftButton>
               </template>
             </SectionHeader>
-            <ol class="t-where">
-              <li
-                v-for="(step, index) in thing.path"
-                :key="step.id"
-                class="t-where__item"
-                :style="{ '--lvl': index }"
+            <div class="inator-page-card__body">
+              <ol class="t-where">
+                <li
+                  v-for="(step, index) in thing.path"
+                  :key="step.id"
+                  class="t-where__item"
+                  :style="{ '--lvl': index }"
+                >
+                  <ThingAvatar :name="step.name" :place="step.is_place" :size="28" />
+                  <RouterLink :to="`/things/${step.id}`" class="t-where__name">{{
+                    step.name
+                  }}</RouterLink>
+                </li>
+                <li
+                  class="t-where__item t-where__item--self"
+                  :style="{ '--lvl': thing.path.length }"
+                >
+                  <ThingAvatar
+                    :name="thing.name"
+                    :place="thing.is_place"
+                    :cover="thing.cover"
+                    :size="28"
+                    class="t-where__self"
+                  />
+                  <span class="t-where__name t-strong">{{ thing.name }}</span>
+                  <span v-if="thing.children_count" class="t-where__count t-mono">
+                    {{ thing.children_count }}
+                    inside
+                  </span>
+                </li>
+              </ol>
+              <p v-if="!thing.path.length" class="t-empty t-where__loose"
+                >Not inside anything yet.</p
               >
-                <ThingAvatar :name="step.name" :place="step.is_place" :size="28" />
-                <RouterLink :to="`/things/${step.id}`" class="t-where__name">{{
-                  step.name
-                }}</RouterLink>
-              </li>
-              <li class="t-where__item t-where__item--self" :style="{ '--lvl': thing.path.length }">
-                <ThingAvatar
-                  :name="thing.name"
-                  :place="thing.is_place"
-                  :cover="thing.cover"
-                  :size="28"
-                  class="t-where__self"
-                />
-                <span class="t-where__name t-strong">{{ thing.name }}</span>
-                <span v-if="thing.children_count" class="t-where__count t-mono">
-                  {{ thing.children_count }}
-                  inside
-                </span>
-              </li>
-            </ol>
-            <p v-if="!thing.path.length" class="t-empty t-where__loose">Not inside anything yet.</p>
-            <p v-if="thing.slot" class="t-where__slot">
-              <span class="t-muted">Fills</span>
-              <strong>{{ thing.slot.field_name }}</strong>
-              <span class="t-muted">of its {{ thing.slot.class_name }}</span>
-              <ToneChip
-                v-if="thing.slot.off_class && thing.slot.accepts_class"
-                tone="warning"
-                compact
-              >
-                not a {{ thing.slot.accepts_class.name }}
-              </ToneChip>
-            </p>
+              <p v-if="thing.slot" class="t-where__slot">
+                <span class="t-muted">Fills</span>
+                <strong>{{ thing.slot.field_name }}</strong>
+                <span class="t-muted">of its {{ thing.slot.class_name }}</span>
+                <ToneChip
+                  v-if="thing.slot.off_class && thing.slot.accepts_class"
+                  tone="warning"
+                  compact
+                >
+                  not a {{ thing.slot.accepts_class.name }}
+                </ToneChip>
+              </p>
+            </div>
           </PageCard>
 
           <PageCard>
@@ -522,33 +533,35 @@ function afterDelete() {
                 >
               </template>
             </SectionHeader>
-            <dl v-if="hasPurchase" class="t-kv">
-              <dt>Bought</dt>
-              <dd :class="{ 't-dim': !thing.purchased_at }">{{
-                formatDate(thing.purchased_at) || 'not recorded'
-              }}</dd>
-              <dt>Price</dt>
-              <dd :class="thing.price ? 't-num' : 't-dim'">
-                {{ formatMoney(thing.price, thing.currency) || 'not recorded' }}
-              </dd>
-              <template v-if="thing.vendor">
-                <dt>Shop</dt>
-                <dd>{{ thing.vendor }}</dd>
-              </template>
-              <dt>Warranty</dt>
-              <dd v-if="thing.warranty_until"
-                ><span class="t-muted">until</span> {{ formatDate(thing.warranty_until) }}</dd
-              >
-              <dd v-else class="t-dim">not recorded</dd>
-            </dl>
-            <p v-else class="t-empty">No purchase date, price or warranty yet.</p>
-            <div v-if="warranty" class="t-warranty" :class="`t-warranty--${warranty.tone}`">
-              <n-icon :size="15">
-                <component
-                  :is="warranty.tone === 'success' ? ShieldCheckmarkOutline : WarningOutline"
-                />
-              </n-icon>
-              <span>{{ warranty.text }}</span>
+            <div class="inator-page-card__body">
+              <dl v-if="hasPurchase" class="t-kv">
+                <dt>Bought</dt>
+                <dd :class="{ 't-dim': !thing.purchased_at }">{{
+                  formatDate(thing.purchased_at) || 'not recorded'
+                }}</dd>
+                <dt>Price</dt>
+                <dd :class="thing.price ? 't-num' : 't-dim'">
+                  {{ formatMoney(thing.price, thing.currency) || 'not recorded' }}
+                </dd>
+                <template v-if="thing.vendor">
+                  <dt>Shop</dt>
+                  <dd>{{ thing.vendor }}</dd>
+                </template>
+                <dt>Warranty</dt>
+                <dd v-if="thing.warranty_until"
+                  ><span class="t-muted">until</span> {{ formatDate(thing.warranty_until) }}</dd
+                >
+                <dd v-else class="t-dim">not recorded</dd>
+              </dl>
+              <p v-else class="t-empty">No purchase date, price or warranty yet.</p>
+              <div v-if="warranty" class="t-warranty" :class="`t-warranty--${warranty.tone}`">
+                <n-icon :size="15">
+                  <component
+                    :is="warranty.tone === 'success' ? ShieldCheckmarkOutline : WarningOutline"
+                  />
+                </n-icon>
+                <span>{{ warranty.text }}</span>
+              </div>
             </div>
           </PageCard>
 
@@ -558,16 +571,18 @@ function afterDelete() {
                 <SoftButton size="tiny" variant="quiet" @click="editing = true">Edit</SoftButton>
               </template>
             </SectionHeader>
-            <p v-if="thing.notes" class="t-notes">{{ thing.notes }}</p>
-            <p v-else class="t-empty t-notes">No notes yet.</p>
-            <div class="t-tags">
-              <ToneChip v-for="tag in thing.tags" :key="tag" compact>
-                <template #leading
-                  ><n-icon :size="12"><PricetagOutline /></n-icon></template
-                >
-                {{ tag }}
-              </ToneChip>
-              <button type="button" class="t-tags__add" @click="editing = true">+ tag</button>
+            <div class="inator-page-card__body">
+              <p v-if="thing.notes" class="t-notes">{{ thing.notes }}</p>
+              <p v-else class="t-empty t-notes">No notes yet.</p>
+              <div class="t-tags">
+                <ToneChip v-for="tag in thing.tags" :key="tag" compact>
+                  <template #leading
+                    ><n-icon :size="12"><PricetagOutline /></n-icon></template
+                  >
+                  {{ tag }}
+                </ToneChip>
+                <button type="button" class="t-tags__add" @click="editing = true">+ tag</button>
+              </div>
             </div>
           </PageCard>
 
@@ -643,11 +658,9 @@ function afterDelete() {
   font-size: 14px;
   line-height: 1.45;
 }
-.t-inside__tiles {
-  padding: 12px 16px 16px;
-}
-.t-inside__error {
-  margin: 0 16px 12px;
+/* The timeline's events carry their own 10px row padding. */
+.t-history {
+  padding: 4px var(--inator-page-card-padding, 20px);
 }
 .t-inside__plus {
   display: grid;

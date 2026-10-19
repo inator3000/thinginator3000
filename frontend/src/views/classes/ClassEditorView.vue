@@ -295,7 +295,7 @@ onBeforeRouteLeave(() => {
         <div class="t-stack">
           <PageCard v-if="!classId">
             <SectionHeader title="Start from" hint="a starting point you can change" size="sm" />
-            <div class="c-templates">
+            <div class="inator-page-card__body c-templates">
               <button
                 v-for="item in CLASS_TEMPLATES"
                 :key="item.name"
@@ -344,7 +344,7 @@ onBeforeRouteLeave(() => {
               :flush="false"
               size="sm"
             />
-            <p v-if="!draft.fields.length" class="t-empty c-pad">
+            <p v-if="!draft.fields.length" class="t-empty t-inset">
               No fields yet. Text and number fields hold a value; an item slot holds other things (a
               Server's RAM).
             </p>
@@ -494,7 +494,7 @@ onBeforeRouteLeave(() => {
                 </span>
               </template>
             </InteractiveRow>
-            <p v-if="!members.length" class="t-empty c-pad">
+            <p v-if="!members.length" class="t-empty t-inset">
               No thing has this class yet. Add it from a thing's page.
             </p>
           </PageCard>
@@ -558,9 +558,6 @@ onBeforeRouteLeave(() => {
 .c-gap {
   margin-bottom: 12px;
 }
-.c-pad {
-  padding: 4px 16px 14px;
-}
 .c-templates {
   display: flex;
   flex-wrap: wrap;
@@ -583,7 +580,7 @@ onBeforeRouteLeave(() => {
 .c-field {
   display: grid;
   gap: 10px;
-  padding: 14px 16px;
+  padding: 14px var(--inator-page-card-padding, 20px);
   border-top: 1px solid var(--color-border);
 }
 .c-field--error {

@@ -202,7 +202,10 @@ onMounted(load)
                   >
                 </template>
               </SectionHeader>
-              <div v-if="board.recently_added.length" class="t-tiles t-dash__recent">
+              <div
+                v-if="board.recently_added.length"
+                class="inator-page-card__body t-tiles t-dash__recent"
+              >
                 <ThingTile
                   v-for="thing in board.recently_added"
                   :key="thing.id"
@@ -211,7 +214,9 @@ onMounted(load)
                   :badge="thing.status === 'owned' ? addedBadge(thing.created_at) : ''"
                 />
               </div>
-              <p v-else class="t-empty">Only places so far.</p>
+              <div v-else class="inator-page-card__body">
+                <p class="t-empty">Only places so far.</p>
+              </div>
             </PageCard>
 
             <PageCard flush>
@@ -251,7 +256,7 @@ onMounted(load)
                   </span>
                 </template>
               </InteractiveRow>
-              <p v-if="!places.length" class="t-empty t-dash__pad"
+              <p v-if="!places.length" class="t-empty t-inset"
                 >No places yet: add a room or a box to sort things into.</p
               >
             </PageCard>
@@ -291,7 +296,7 @@ onMounted(load)
                   </ToneChip>
                 </template>
               </InteractiveRow>
-              <p v-if="!board.warranties_ending.length" class="t-empty t-dash__pad">
+              <p v-if="!board.warranties_ending.length" class="t-empty t-inset">
                 Nothing ends in the next 60 days.
               </p>
             </PageCard>
@@ -318,7 +323,7 @@ onMounted(load)
                   <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
                 </template>
               </InteractiveRow>
-              <p v-if="!board.needs_attention.length" class="t-empty t-dash__pad">
+              <p v-if="!board.needs_attention.length" class="t-empty t-inset">
                 {{
                   board.classes.length
                     ? 'Every thing has what its classes require.'
@@ -335,7 +340,7 @@ onMounted(load)
                   }}</SoftButton>
                 </template>
               </SectionHeader>
-              <div v-if="board.classes.length" class="t-dash__classes">
+              <div v-if="board.classes.length" class="inator-page-card__body t-dash__classes">
                 <RankedBarRow
                   v-for="cls in board.classes.slice(0, 6)"
                   :key="cls.id"
@@ -344,9 +349,11 @@ onMounted(load)
                   :max="board.classes[0]?.things_count || 1"
                 />
               </div>
-              <p v-else class="t-empty">
-                No classes yet: templates like Server or Phone give things fields and slots.
-              </p>
+              <div v-else class="inator-page-card__body">
+                <p class="t-empty">
+                  No classes yet: templates like Server or Phone give things fields and slots.
+                </p>
+              </div>
             </PageCard>
           </div>
         </div>
@@ -455,8 +462,5 @@ onMounted(load)
   .t-dash__recent {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-.t-dash__pad {
-  padding: 0 16px 14px;
 }
 </style>

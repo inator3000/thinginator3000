@@ -115,10 +115,10 @@ async function onMenu(document: ThingDocument, key: string | number) {
       </template>
     </SectionHeader>
     <LoadingState v-if="loader.loading.value && !documents.length" size="compact" />
-    <InlineNotice v-else-if="loader.error.value" tone="error" class="t-docs__notice">{{
-      loader.error.value
-    }}</InlineNotice>
-    <p v-else-if="!documents.length" class="t-empty t-docs__empty">
+    <div v-else-if="loader.error.value" class="t-inset">
+      <InlineNotice tone="error">{{ loader.error.value }}</InlineNotice>
+    </div>
+    <p v-else-if="!documents.length" class="t-empty t-inset">
       Manuals, receipts and warranty cards go here.
     </p>
     <InteractiveRow
@@ -151,9 +151,9 @@ async function onMenu(document: ThingDocument, key: string | number) {
         />
       </template>
     </InteractiveRow>
-    <InlineNotice v-if="actionError" tone="error" class="t-docs__notice">{{
-      actionError
-    }}</InlineNotice>
+    <div v-if="actionError" class="t-inset">
+      <InlineNotice tone="error">{{ actionError }}</InlineNotice>
+    </div>
     <DocumentDrawer
       v-model:show="drawer"
       :thing-id="thingId"
@@ -164,13 +164,6 @@ async function onMenu(document: ThingDocument, key: string | number) {
 </template>
 
 <style scoped>
-.t-docs__empty {
-  margin: 0;
-  padding: 0 16px 16px;
-}
-.t-docs__notice {
-  margin: 0 16px 12px;
-}
 .t-docs__icon {
   display: grid;
   place-items: center;
