@@ -1,0 +1,210 @@
+import { parseLocalDate } from '@inator/ui-kit'
+import type { ThingEvent, ThingRef, ThingStatus } from '../api/contracts'
+
+const DAY_MS = 86_400_000
+
+export const STATUS_LABELS: Record<ThingStatus, string> = {
+  owned: 'Owned',
+  wanted: 'Wanted',
+  gone: 'Gone',
+}
+
+export const STATUS_TONES: Record<ThingStatus, 'success' | 'warning' | 'neutral'> = {
+  owned: 'success',
+  wanted: 'warning',
+  gone: 'neutral',
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  name: 'name',
+  notes: 'notes',
+  tags: 'tags',
+  is_place: 'place',
+  quantity: 'quantity',
+  manufacturer: 'manufacturer',
+  model: 'model',
+  serial_number: 'serial number',
+  purchased_at: 'purchase date',
+  price: 'price',
+  currency: 'currency',
+  vendor: 'shop',
+  warranty_until: 'warranty',
+}
+
+/** `3 Feb 2026` for an ISO date (`2026-02-03`), read as a local calendar day. */
+export function formatDate(value: string | null | undefined): string {
+  if (!value) return ''
+  const day = parseLocalDate(value.slice(0, 10))
+  if (!day) return value
+  return day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+/** Whole local days from `today` to the ISO date; negative once it has passed. */
+function daysUntil(value: string, today: Date = new Date()): number {
+  const day = parseLocalDate(value.slice(0, 10))
+  if (!day) return Number.NaN
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  return Math.round((day.getTime() - start.getTime()) / DAY_MS)
+}
+
+export function formatMoney(price: string | null | undefined, currency: string | null | undefined) {
+  if (price === null || price === undefined || price === '') return ''
+  const amount = Number(price)
+  if (!Number.isFinite(amount)) return price
+  const whole = Number.isInteger(amount)
+  try {
+    return new Intl.NumberFormat('en-GB', {
+      style: 'currency',
+      currency: currency || 'EUR',
+      minimumFractionDigits: whole ? 0 : 2,
+      maximumFractionDigits: 2,
+    }).format(amount)
+  } catch {
+    return `${price} ${currency ?? ''}`.trim()
+  }
+}
+
+export type WarrantyState = { days: number; text: string; tone: 'success' | 'warning' | 'neutral' }
+
+/** How a warranty end reads: green with time left, amber within 60 days, grey once over. */
+export function warrantyState(
+  until: string | null | undefined,
+  today?: Date,
+): WarrantyState | null {
+  if (!until) return null
+  const days = daysUntil(until, today)
+  if (Number.isNaN(days)) return null
+  if (days < 0) {
+    const ago = -days
+    return { days, text: `expired ${ago} ${ago === 1 ? 'day' : 'days'} ago`, tone: 'neutral' }
+  }
+  if (days === 0) return { days, text: 'ends today', tone: 'warning' }
+  return {
+    days,
+    text: `${days} ${days === 1 ? 'day' : 'days'} left`,
+    tone: days <= 60 ? 'warning' : 'success',
+  }
+}
+
+export function pathText(path: readonly ThingRef[]): string {
+  return path.map((step) => step.name).join(' › ')
+}
+
+/** The one line under a Thing's name: what it is, or how many. */
+export function thingSubtitle(thing: {
+  manufacturer?: string | null
+  model?: string | null
+  quantity: number
+}): string {
+  const parts = [thing.manufacturer, thing.model].filter((part): part is string => !!part)
+  if (thing.quantity > 1) parts.push(`×${thing.quantity}`)
+  return parts.join(' · ')
+}
+
+export function insideText(count: number): string {
+  return count ? `${count} inside` : ''
+}
+
+export type EventKind = 'created' | 'edited' | 'moved' | 'status' | 'removed'
+
+export type EventView = { kind: EventKind; title: string; meta: string }
+
+type Ref = { id: string; name: string } | null | undefined
+
+function name(ref: Ref, fallback: string): string {
+  return ref?.name ?? fallback
+}
+
+function value(field: string, raw: unknown): string {
+  if (raw === null || raw === undefined || raw === '') return 'none'
+  if (field === 'purchased_at' || field === 'warranty_until') return formatDate(String(raw))
+  if (field === 'is_place') return raw ? 'yes' : 'no'
+  return String(raw)
+}
+
+function childrenDecision(payload: Record<string, unknown>): string {
+  const moved = Number(payload.moved_children ?? 0)
+  const deleted = Number(payload.deleted_descendants ?? 0)
+  if (payload.children === 'move_to_parent') return `${moved} inside moved up`
+  if (payload.children === 'delete_subtree') return `${deleted} inside deleted with it`
+  return ''
+}
+
+/** A history row: what happened, in a title and one detail line. */
+export function describeEvent(event: Pick<ThingEvent, 'event_type' | 'payload'>): EventView {
+  const payload = event.payload as Record<string, unknown>
+  switch (event.event_type) {
+    case 'created': {
+      const parent = payload.parent as Ref
+      return { kind: 'created', title: 'Added', meta: parent ? `in ${parent.name}` : '' }
+    }
+    case 'moved': {
+      const from = payload.from as Ref
+      const to = payload.to as Ref
+      const title = to ? `Moved to ${to.name}` : 'Moved to the top level'
+      const meta =
+        payload.reason === 'parent_deleted'
+          ? `${name(from, 'its place')} was deleted`
+          : from
+            ? `from ${from.name}`
+            : 'from the top level'
+      return { kind: 'moved', title, meta }
+    }
+    case 'status_changed': {
+      const to = String(payload.to) as ThingStatus
+      const from = String(payload.from) as ThingStatus
+      return {
+        kind: 'status',
+        title: `Marked ${(STATUS_LABELS[to] ?? to).toLowerCase()}`,
+        meta: `was ${(STATUS_LABELS[from] ?? from).toLowerCase()}`,
+      }
+    }
+    case 'updated': {
+      const fields = (payload.fields as string[] | undefined) ?? []
+      const changes = (payload.changes as Record<string, { from: unknown; to: unknown }>) ?? {}
+      const only = fields.length === 1 ? fields[0] : undefined
+      if (only && changes[only]) {
+        const change = changes[only]
+        return {
+          kind: 'edited',
+          title: `Changed ${FIELD_LABELS[only] ?? only}`,
+          meta: `${value(only, change.from)} → ${value(only, change.to)}`,
+        }
+      }
+      const tags = payload.tags as { added?: string[]; removed?: string[] } | undefined
+      if (only === 'tags' && tags) {
+        const parts = [
+          ...(tags.added ?? []).map((tag) => `+${tag}`),
+          ...(tags.removed ?? []).map((tag) => `−${tag}`),
+        ]
+        return { kind: 'edited', title: 'Changed tags', meta: parts.join(' ') }
+      }
+      return {
+        kind: 'edited',
+        title: only ? `Changed ${FIELD_LABELS[only] ?? only}` : 'Edited',
+        meta: only ? '' : fields.map((field) => FIELD_LABELS[field] ?? field).join(', '),
+      }
+    }
+    case 'child_deleted':
+      return {
+        kind: 'removed',
+        title: `Deleted ${name(payload.child as Ref, 'a thing')}`,
+        meta: childrenDecision(payload),
+      }
+    case 'deleted':
+      return { kind: 'removed', title: 'Deleted', meta: childrenDecision(payload) }
+    default:
+      return { kind: 'edited', title: event.event_type, meta: '' }
+  }
+}
+
+/** `14:05` today, `Yesterday`, else the date. */
+export function whenText(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso)
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  if (at.getTime() >= startOfToday) {
+    return at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  }
+  if (at.getTime() >= startOfToday - DAY_MS) return 'Yesterday'
+  return at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}

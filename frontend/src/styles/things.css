@@ -1,0 +1,173 @@
+/* Shared pieces of the Things pages (mock F). Loaded by the views, not the entry. */
+.t-muted {
+  color: var(--thing-muted);
+}
+.t-dim {
+  color: var(--thing-dim);
+}
+.t-brand {
+  color: var(--color-brand);
+}
+.t-ok {
+  color: var(--thing-ok);
+}
+.t-mono {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.t-num {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #f2f2f4;
+}
+.t-strong {
+  font-weight: 600;
+  color: #f2f2f4;
+}
+.t-line {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t-meta {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--thing-muted);
+}
+.t-meta > .t-line {
+  flex: 1 1 60px;
+}
+.t-stack {
+  display: grid;
+  gap: var(--inator-page-section-gap, 16px);
+  min-width: 0;
+  align-content: start;
+}
+.t-empty {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--thing-muted);
+}
+
+/* two columns on desktop: content + a 340px side column */
+.t-cols {
+  display: grid;
+  gap: var(--inator-page-section-gap, 16px);
+  min-width: 0;
+}
+.t-cols > * {
+  min-width: 0;
+}
+@media (min-width: 1024px) {
+  .t-cols {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    align-items: start;
+  }
+}
+
+/* key/value list: purchase, warranty */
+.t-kv {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+  font-size: 14px;
+}
+.t-kv dt {
+  color: var(--thing-muted);
+}
+.t-kv dd {
+  margin: 0;
+  font-weight: 500;
+  text-align: right;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* spec grid of the basic fields */
+.t-specs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.t-spec {
+  display: grid;
+  gap: 2px;
+  padding: 9px 12px;
+  border: 1px solid var(--thing-border);
+  border-radius: 10px;
+  background: var(--thing-surface-2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  min-width: 0;
+}
+button.t-spec {
+  cursor: pointer;
+}
+.t-spec--empty {
+  border-style: dashed;
+  background: transparent;
+}
+.t-spec__label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--thing-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.t-spec__value {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #f2f2f4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t-spec__value--empty {
+  color: var(--color-brand);
+  font-weight: 500;
+}
+@media (max-width: 480px) {
+  .t-specs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* card tiles */
+.t-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 16px 14px;
+  align-items: stretch;
+}
+@media (max-width: 767px) {
+  .t-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 10px;
+  }
+}
+
+.t-row__thumb {
+  flex: none;
+}
+.t-row__trailing {
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.inator-interactive-row__trailing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

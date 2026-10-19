@@ -1,13 +1,416 @@
 <script setup lang="ts">
-import { EmptyState, PageHeader, PageShell } from '@inator/ui-kit'
+import { computed, onMounted, ref, type Component } from 'vue'
+import { useRouter } from 'vue-router'
+import { NIcon } from 'naive-ui'
+import {
+  AddOutline,
+  ChevronForwardOutline,
+  CubeOutline,
+  HeartOutline,
+  ShieldCheckmarkOutline,
+} from '@vicons/ionicons5'
+import {
+  DashboardHeader,
+  EmptyState,
+  InlineNotice,
+  InteractiveRow,
+  LoadingState,
+  MetricCard,
+  MetricGrid,
+  PageCard,
+  PageShell,
+  SearchInput,
+  SectionHeader,
+  SoftButton,
+  ToneChip,
+} from '@inator/ui-kit'
+import { requestFailureMessage } from '@inator/ui-kit/api'
+import { api } from '../../api/client'
+import type { Dashboard, PlaceSummary, Thing } from '../../api/contracts'
+import ThingAvatar from '../../components/ThingAvatar.vue'
+import ThingFormDrawer from '../../components/ThingFormDrawer.vue'
+import ThingTile from '../../components/ThingTile.vue'
+import { formatDate, warrantyState } from '../../lib/things'
+import type { ThingDraft } from '../../lib/thingForm'
+import { useAuthStore } from '../../stores/auth'
+import '../../styles/things.css'
+
+const router = useRouter()
+const auth = useAuthStore()
+
+const board = ref<Dashboard | null>(null)
+const places = ref<PlaceSummary[]>([])
+const loading = ref(true)
+const failure = ref('')
+const query = ref('')
+const adding = ref(false)
+const addDefaults = ref<Partial<ThingDraft>>({})
+
+const captures: {
+  key: string
+  icon: Component
+  label: string
+  sub: string
+  draft: Partial<ThingDraft>
+}[] = [
+  {
+    key: 'add',
+    icon: AddOutline,
+    label: 'Add thing',
+    sub: 'Name it, drop it somewhere',
+    draft: {},
+  },
+  {
+    key: 'place',
+    icon: CubeOutline,
+    label: 'Add place',
+    sub: 'A room, a shelf, a box',
+    draft: { is_place: true },
+  },
+  {
+    key: 'wish',
+    icon: HeartOutline,
+    label: 'Add wanted',
+    sub: 'Something to get later',
+    draft: { status: 'wanted' },
+  },
+]
+
+function capture(draft: Partial<ThingDraft>) {
+  addDefaults.value = draft
+  adding.value = true
+}
+
+async function load() {
+  failure.value = ''
+  try {
+    const [summary, top] = await Promise.all([api.dashboard(), api.places()])
+    board.value = summary
+    places.value = top.items
+  } catch (error) {
+    failure.value = requestFailureMessage(error, 'The dashboard could not be loaded')
+  } finally {
+    loading.value = false
+  }
+}
+
+function search() {
+  const q = query.value.trim()
+  void router.push(q ? { path: '/things', query: { q } } : '/things')
+}
+
+function added(thing: Thing) {
+  void router.push(`/things/${thing.id}`)
+}
+
+const expired = computed(
+  () => board.value?.warranties_ending.filter((item) => item.days_left < 0).length ?? 0,
+)
+
+function addedBadge(iso: string) {
+  const day = new Date(iso)
+  const today = new Date()
+  if (day.toDateString() === today.toDateString()) return 'Today'
+  return day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
+
+function attentionText(thing: { purchased_at?: string | null; price?: string | null }) {
+  if (!thing.purchased_at && !thing.price) return 'no date, no price'
+  return thing.price ? 'no purchase date' : 'no price'
+}
+
+onMounted(load)
 </script>
 
 <template>
-  <PageShell>
-    <PageHeader title="Dashboard" />
-    <EmptyState
-      title="No things yet"
-      description="Things you add, and where they are, will show up here."
-    />
+  <PageShell :padding-bottom="48">
+    <DashboardHeader :username="auth.user?.username ?? ''" />
+
+    <div class="t-stack">
+      <PageCard compact>
+        <form role="search" @submit.prevent="search">
+          <SearchInput
+            v-model="query"
+            placeholder="Find a thing by name, model or serial…"
+            aria-label="Find a thing"
+          />
+        </form>
+      </PageCard>
+
+      <div class="t-capture">
+        <button
+          v-for="item in captures"
+          :key="item.key"
+          type="button"
+          class="t-capture__btn"
+          :class="`t-capture__btn--${item.key}`"
+          @click="capture(item.draft)"
+        >
+          <span class="t-capture__icon"
+            ><n-icon :size="24"><component :is="item.icon" /></n-icon></span
+          >
+          <span class="t-capture__text">
+            <span class="t-capture__label">{{ item.label }}</span>
+            <span class="t-capture__sub">{{ item.sub }}</span>
+          </span>
+        </button>
+      </div>
+
+      <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+      <LoadingState v-if="loading" label="Loading…" />
+
+      <template v-else-if="board">
+        <MetricGrid :columns="4" :mobile-columns="2">
+          <MetricCard label="Things" :value="board.things" compact>
+            <template #meta>{{
+              board.added_last_7_days ? `+${board.added_last_7_days} this week` : 'none new this week'
+            }}</template>
+          </MetricCard>
+          <MetricCard label="Places" :value="board.places" compact>
+            <template #meta>{{ board.top_level_places }} top level</template>
+          </MetricCard>
+          <MetricCard label="Wanted" :value="board.status_counts.wanted" tone="brand" compact>
+            <template #meta>to get later</template>
+          </MetricCard>
+          <MetricCard label="Gone" :value="board.status_counts.gone" compact>
+            <template #meta>sold, given, thrown</template>
+          </MetricCard>
+        </MetricGrid>
+
+        <PageCard v-if="!board.things">
+          <EmptyState
+            title="No things yet"
+            description="Start with a place (Garage, Office) and put things inside it, or add a thing on its own."
+          />
+        </PageCard>
+
+        <div v-else class="t-cols">
+          <div class="t-stack">
+            <PageCard>
+              <SectionHeader title="Recently added" size="sm">
+                <template #actions>
+                  <SoftButton size="tiny" variant="quiet" @click="router.push('/things')"
+                    >All things</SoftButton
+                  >
+                </template>
+              </SectionHeader>
+              <div v-if="board.recently_added.length" class="t-tiles t-dash__recent">
+                <ThingTile
+                  v-for="thing in board.recently_added"
+                  :key="thing.id"
+                  :thing="thing"
+                  meta="path"
+                  :badge="thing.status === 'owned' ? addedBadge(thing.created_at) : ''"
+                />
+              </div>
+              <p v-else class="t-empty">Only places so far.</p>
+            </PageCard>
+
+            <PageCard flush>
+              <SectionHeader
+                title="Places"
+                :hint="`${places.length} top level`"
+                :flush="false"
+                size="sm"
+              >
+                <template #actions>
+                  <SoftButton size="tiny" variant="quiet" @click="router.push('/places')"
+                    >Browse</SoftButton
+                  >
+                </template>
+              </SectionHeader>
+              <InteractiveRow
+                v-for="(place, index) in places"
+                :key="place.id"
+                :last="index === places.length - 1"
+                @activate="router.push(`/things/${place.id}`)"
+              >
+                <template #leading><ThingAvatar :name="place.name" place /></template>
+                <span class="t-line t-strong">{{ place.name }}</span>
+                <span class="t-meta">
+                  <span class="t-line">{{
+                    place.preview.length ? place.preview.join(' · ') : 'empty'
+                  }}</span>
+                </span>
+                <template #trailing>
+                  <span class="t-mono t-muted t-row__trailing">{{ place.descendants_count }}</span>
+                  <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
+                </template>
+              </InteractiveRow>
+              <p v-if="!places.length" class="t-empty t-dash__pad"
+                >No places yet: add a room or a box to sort things into.</p
+              >
+            </PageCard>
+          </div>
+
+          <div class="t-stack">
+            <PageCard flush>
+              <SectionHeader
+                title="Warranties ending"
+                :hint="expired ? `${expired} expired` : 'next 60 days'"
+                :flush="false"
+                size="sm"
+              >
+                <template #actions>
+                  <n-icon :size="16" class="t-muted"><ShieldCheckmarkOutline /></n-icon>
+                </template>
+              </SectionHeader>
+              <InteractiveRow
+                v-for="(item, index) in board.warranties_ending"
+                :key="item.thing.id"
+                :last="index === board.warranties_ending.length - 1"
+                @activate="router.push(`/things/${item.thing.id}`)"
+              >
+                <template #leading><ThingAvatar :name="item.thing.name" /></template>
+                <span class="t-line t-strong">{{ item.thing.name }}</span>
+                <span class="t-meta">
+                  <span class="t-line">until {{ formatDate(item.thing.warranty_until) }}</span>
+                </span>
+                <template #trailing>
+                  <ToneChip
+                    :tone="warrantyState(item.thing.warranty_until)?.tone ?? 'neutral'"
+                    compact
+                  >
+                    {{ item.days_left < 0 ? 'expired' : `${item.days_left} days` }}
+                  </ToneChip>
+                </template>
+              </InteractiveRow>
+              <p v-if="!board.warranties_ending.length" class="t-empty t-dash__pad">
+                Nothing ends in the next 60 days.
+              </p>
+            </PageCard>
+
+            <PageCard flush>
+              <SectionHeader
+                title="Needs attention"
+                :hint="String(board.needs_attention_count)"
+                :flush="false"
+                size="sm"
+              />
+              <InteractiveRow
+                v-for="(thing, index) in board.needs_attention"
+                :key="thing.id"
+                :last="index === board.needs_attention.length - 1"
+                @activate="router.push(`/things/${thing.id}`)"
+              >
+                <span class="t-line">
+                  <span class="t-strong">{{ thing.name }}</span>
+                  <span class="t-dim"> · </span>
+                  <span class="t-brand">{{ attentionText(thing) }}</span>
+                </span>
+                <template #trailing>
+                  <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
+                </template>
+              </InteractiveRow>
+              <p v-if="!board.needs_attention.length" class="t-empty t-dash__pad">
+                Every thing has its purchase date and price.
+              </p>
+            </PageCard>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <ThingFormDrawer v-model:show="adding" :initial="addDefaults" @saved="added" />
   </PageShell>
 </template>
+
+<style scoped>
+.t-capture {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.t-capture__btn {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px 8px 12px;
+  border: 1px solid var(--inator-page-card-border);
+  border-radius: 14px;
+  background: var(--inator-page-card-background);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.t-capture__btn:hover {
+  border-color: var(--color-brand);
+}
+.t-capture__btn--add {
+  border-color: var(--color-brand);
+  background: var(--color-brand);
+  color: var(--color-brand-fg);
+}
+.t-capture__btn--add .t-capture__icon {
+  background: rgba(0, 0, 0, 0.14);
+  color: var(--color-brand-fg);
+}
+.t-capture__btn--add .t-capture__sub {
+  color: rgba(22, 11, 2, 0.7);
+}
+.t-capture__btn--wish .t-capture__icon {
+  background: var(--thing-wanted-soft);
+  color: var(--thing-wanted);
+}
+.t-capture__icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--thing-brand-soft);
+  color: var(--color-brand);
+}
+.t-capture__text {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.t-capture__label {
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.2;
+  text-align: center;
+}
+.t-capture__sub {
+  display: none;
+  color: var(--thing-muted);
+  font-size: 12.5px;
+}
+@media (min-width: 768px) {
+  .t-capture {
+    gap: 16px;
+  }
+  .t-capture__btn {
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-items: start;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 18px;
+    text-align: left;
+  }
+  .t-capture__text {
+    justify-items: start;
+  }
+  .t-capture__label {
+    font-size: 15px;
+  }
+  .t-capture__sub {
+    display: block;
+  }
+}
+.t-dash__recent {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 767px) {
+  .t-dash__recent {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.t-dash__pad {
+  padding: 0 16px 14px;
+}
+</style>

@@ -24,7 +24,9 @@
   "spa_paths": [
     "/login",
     "/register",
-    "/settings"
+    "/settings",
+    "/things",
+    "/places"
   ],
   "pwa": {
     "manifest_path": "/manifest.webmanifest",

@@ -21,6 +21,21 @@ export const router = createRouter({
       meta: { title: 'Dashboard', requiresAuth: true },
     },
     {
+      path: '/things',
+      component: () => import('./views/things/ThingsView.vue'),
+      meta: { title: 'Things', requiresAuth: true },
+    },
+    {
+      path: '/things/:id',
+      component: () => import('./views/things/ThingView.vue'),
+      meta: { title: 'Thing', requiresAuth: true },
+    },
+    {
+      path: '/places',
+      component: () => import('./views/places/PlacesView.vue'),
+      meta: { title: 'Places', requiresAuth: true },
+    },
+    {
       path: '/settings',
       component: () => import('./views/settings/SettingsView.vue'),
       meta: { title: 'Settings', requiresAuth: true },

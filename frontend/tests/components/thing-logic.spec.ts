@@ -1,0 +1,169 @@
+// What the Things pages say about a Thing, and what the edit form sends: an edit
+// sends only the fields it changed (a stale form must not overwrite the rest),
+// and history rows read as sentences rather than field dumps.
+import { describe, expect, it } from 'vitest'
+import type { Thing } from '../../src/api/contracts'
+import {
+  createPayload,
+  draftErrors,
+  draftFrom,
+  emptyDraft,
+  patchPayload,
+} from '../../src/lib/thingForm'
+import { describeEvent, formatMoney, warrantyState } from '../../src/lib/things'
+
+const monitor: Thing = {
+  id: '019f0000-0000-7000-8000-000000000001',
+  parent_id: '019f0000-0000-7000-8000-000000000002',
+  name: 'LG 27GP850-B',
+  is_place: false,
+  status: 'owned',
+  quantity: 1,
+  manufacturer: 'LG',
+  model: '27GP850-B',
+  serial_number: '0123',
+  purchased_at: '2026-02-03',
+  price: '399.90',
+  currency: 'EUR',
+  vendor: 'Rozetka',
+  warranty_until: '2028-02-03',
+  tags: ['desk', 'monitor'],
+  notes: 'Main monitor',
+  path: [],
+  children_count: 0,
+  descendants_count: 0,
+  created_at: '2026-02-03T10:00:00Z',
+  updated_at: '2026-02-03T10:00:00Z',
+}
+
+describe('the edit form', () => {
+  it('sends nothing for an untouched Thing', () => {
+    expect(patchPayload(draftFrom(monitor), monitor)).toEqual({})
+  })
+
+  it('sends only the fields that changed, cleared ones as null', () => {
+    const draft = { ...draftFrom(monitor), vendor: '  ', price: '399.9', serial_number: '123' }
+    expect(patchPayload(draft, monitor)).toEqual({ vendor: null, serial_number: '123' })
+  })
+
+  it('sends the currency with a new price', () => {
+    const draft = { ...draftFrom(monitor), price: '420,50', currency: 'uah' }
+    expect(patchPayload(draft, monitor)).toEqual({ price: '420.50', currency: 'UAH' })
+  })
+
+  it('creates with blanks as nulls and no currency without a price', () => {
+    const payload = createPayload(emptyDraft({ name: ' Drill ', tags: [' tools ', ''] }), null)
+    expect(payload).toMatchObject({
+      name: 'Drill',
+      parent_id: null,
+      price: null,
+      currency: null,
+      manufacturer: null,
+      tags: ['tools'],
+    })
+  })
+
+  it('names what keeps a draft from saving', () => {
+    expect(draftErrors(emptyDraft({ name: ' ', quantity: 0, price: '12.345' }))).toEqual({
+      name: 'Give it a name',
+      quantity: 'At least 1',
+      price: 'A price like 149.99',
+    })
+    expect(draftErrors(emptyDraft({ name: 'Lamp', price: '20', currency: 'E' }))).toEqual({
+      currency: 'Three letters, like EUR',
+    })
+  })
+})
+
+describe('warranty', () => {
+  const today = new Date(2026, 9, 19)
+
+  it('is green with time left, amber within 60 days, grey once over', () => {
+    expect(warrantyState('2027-10-19', today)).toEqual({
+      days: 365,
+      text: '365 days left',
+      tone: 'success',
+    })
+    expect(warrantyState('2026-11-02', today)).toEqual({
+      days: 14,
+      text: '14 days left',
+      tone: 'warning',
+    })
+    expect(warrantyState('2026-10-19', today)?.text).toBe('ends today')
+    expect(warrantyState('2026-10-18', today)).toEqual({
+      days: -1,
+      text: 'expired 1 day ago',
+      tone: 'neutral',
+    })
+    expect(warrantyState(null, today)).toBeNull()
+  })
+})
+
+describe('money', () => {
+  it('drops cents only from whole amounts', () => {
+    expect(formatMoney('1849.00', 'EUR')).toBe('€1,849')
+    expect(formatMoney('399.90', 'EUR')).toBe('€399.90')
+    expect(formatMoney(null, 'EUR')).toBe('')
+  })
+})
+
+describe('history rows', () => {
+  it('tells a move, including one caused by deleting the old place', () => {
+    expect(
+      describeEvent({
+        event_type: 'moved',
+        payload: { from: { id: 'a', name: 'Desk' }, to: { id: 'b', name: 'Office' } },
+      }),
+    ).toEqual({ kind: 'moved', title: 'Moved to Office', meta: 'from Desk' })
+    expect(
+      describeEvent({
+        event_type: 'moved',
+        payload: { from: { id: 'a', name: 'Desk' }, to: null, reason: 'parent_deleted' },
+      }),
+    ).toEqual({ kind: 'moved', title: 'Moved to the top level', meta: 'Desk was deleted' })
+  })
+
+  it('shows a single change with its old and new value', () => {
+    expect(
+      describeEvent({
+        event_type: 'updated',
+        payload: {
+          fields: ['warranty_until'],
+          changes: { warranty_until: { from: null, to: '2027-01-01' } },
+        },
+      }),
+    ).toEqual({ kind: 'edited', title: 'Changed warranty', meta: 'none → 1 Jan 2027' })
+  })
+
+  it('lists several changed fields, and tag changes as + and −', () => {
+    expect(
+      describeEvent({
+        event_type: 'updated',
+        payload: { fields: ['notes', 'vendor'], changes: { vendor: { from: 'A', to: 'B' } } },
+      }).meta,
+    ).toBe('notes, shop')
+    expect(
+      describeEvent({
+        event_type: 'updated',
+        payload: { fields: ['tags'], changes: {}, tags: { added: ['winter'], removed: ['old'] } },
+      }).meta,
+    ).toBe('+winter −old')
+  })
+
+  it('tells what happened to the things inside a deleted one', () => {
+    expect(
+      describeEvent({
+        event_type: 'child_deleted',
+        payload: {
+          child: { id: 'x', name: 'Box' },
+          children: 'delete_subtree',
+          moved_children: 0,
+          deleted_descendants: 3,
+        },
+      }),
+    ).toEqual({ kind: 'removed', title: 'Deleted Box', meta: '3 inside deleted with it' })
+    expect(
+      describeEvent({ event_type: 'status_changed', payload: { from: 'owned', to: 'gone' } }),
+    ).toEqual({ kind: 'status', title: 'Marked gone', meta: 'was owned' })
+  })
+})

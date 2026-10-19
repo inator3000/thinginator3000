@@ -55,3 +55,20 @@ export type ApiToken = DeclaredFields<Component<'WorkspaceApiTokenOut'>>
  * @public
  */
 export const sameInvite: KitInvite = {} as Component<'InviteOut'>
+
+export type Thing = Component<'ThingOut'>
+export type ThingSummary = Component<'ThingSummaryOut'>
+export type ThingRef = Component<'ThingRefOut'>
+export type ThingStatus = Component<'ThingStatus'>
+export type ChildrenPolicy = Component<'ChildrenPolicy'>
+export type ThingInput = JsonRequest<'/api/things', 'post'>
+export type ThingPatch = JsonRequest<'/api/things/{thing_id}', 'patch'>
+export type ThingPage = SuccessJson<'/api/things', 'get'>
+export type ThingDeleted = SuccessJson<'/api/things/{thing_id}', 'delete'>
+export type ThingEvent = Component<'ThingEventOut'>
+export type ThingEventPage = SuccessJson<'/api/things/{thing_id}/events', 'get'>
+export type Tag = Component<'TagOut'>
+export type PlaceSummary = Component<'PlaceSummaryOut'>
+export type PlaceNode = Component<'PlaceNodeOut'>
+export type Dashboard = SuccessJson<'/api/dashboard', 'get'>
+export type ThingListQuery = NonNullable<Operation<'/api/things', 'get'>['parameters']['query']>

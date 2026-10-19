@@ -1,0 +1,120 @@
+import type { Thing, ThingInput, ThingPatch, ThingStatus } from '../api/contracts'
+
+export type ThingDraft = {
+  name: string
+  is_place: boolean
+  status: ThingStatus
+  quantity: number
+  manufacturer: string
+  model: string
+  serial_number: string
+  purchased_at: string | null
+  price: string
+  currency: string
+  vendor: string
+  warranty_until: string | null
+  tags: string[]
+  notes: string
+}
+
+export function emptyDraft(overrides: Partial<ThingDraft> = {}): ThingDraft {
+  return {
+    name: '',
+    is_place: false,
+    status: 'owned',
+    quantity: 1,
+    manufacturer: '',
+    model: '',
+    serial_number: '',
+    purchased_at: null,
+    price: '',
+    currency: 'EUR',
+    vendor: '',
+    warranty_until: null,
+    tags: [],
+    notes: '',
+    ...overrides,
+  }
+}
+
+export function draftFrom(thing: Thing): ThingDraft {
+  return {
+    name: thing.name,
+    is_place: thing.is_place,
+    status: thing.status,
+    quantity: thing.quantity,
+    manufacturer: thing.manufacturer ?? '',
+    model: thing.model ?? '',
+    serial_number: thing.serial_number ?? '',
+    purchased_at: thing.purchased_at ?? null,
+    price: thing.price ?? '',
+    currency: thing.currency ?? 'EUR',
+    vendor: thing.vendor ?? '',
+    warranty_until: thing.warranty_until ?? null,
+    tags: [...thing.tags],
+    notes: thing.notes ?? '',
+  }
+}
+
+const PRICE = /^\d{1,12}([.,]\d{1,2})?$/
+
+/** The draft's problems, by field; empty when it can be saved. */
+export function draftErrors(draft: ThingDraft): Partial<Record<keyof ThingDraft, string>> {
+  const errors: Partial<Record<keyof ThingDraft, string>> = {}
+  if (!draft.name.trim()) errors.name = 'Give it a name'
+  if (!Number.isInteger(draft.quantity) || draft.quantity < 1) errors.quantity = 'At least 1'
+  const price = draft.price.trim()
+  if (price && !PRICE.test(price)) errors.price = 'A price like 149.99'
+  if (price && !/^[A-Za-z]{3}$/.test(draft.currency.trim()))
+    errors.currency = 'Three letters, like EUR'
+  return errors
+}
+
+const text = (value: string) => value.trim() || null
+
+function fields(draft: ThingDraft) {
+  const price = draft.price.trim()
+  return {
+    name: draft.name.trim(),
+    is_place: draft.is_place,
+    status: draft.status,
+    quantity: draft.quantity,
+    manufacturer: text(draft.manufacturer),
+    model: text(draft.model),
+    serial_number: text(draft.serial_number),
+    purchased_at: draft.purchased_at || null,
+    price: price ? price.replace(',', '.') : null,
+    currency: price ? draft.currency.trim().toUpperCase() : null,
+    vendor: text(draft.vendor),
+    warranty_until: draft.warranty_until || null,
+    notes: text(draft.notes),
+    tags: draft.tags.map((tag) => tag.trim()).filter(Boolean),
+  }
+}
+
+export function createPayload(draft: ThingDraft, parentId: string | null): ThingInput {
+  return { ...fields(draft), parent_id: parentId }
+}
+
+function same(key: string, a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, index) => item === b[index])
+  }
+  // 1899.5 is the stored 1899.50.
+  if (key === 'price' && typeof a === 'string' && typeof b === 'string') {
+    return Number(a) === Number(b)
+  }
+  return a === b
+}
+
+/** Only what the edit changed: an untouched field is not sent, so it cannot overwrite. */
+export function patchPayload(draft: ThingDraft, thing: Thing): ThingPatch {
+  const next = fields(draft)
+  const before = fields(draftFrom(thing))
+  const patch: Record<string, unknown> = {}
+  for (const key of Object.keys(next) as (keyof typeof next)[]) {
+    if (!same(key, next[key], before[key])) patch[key] = next[key]
+  }
+  if ('price' in patch && next.price !== null) patch.currency = next.currency
+  return patch as ThingPatch
+}

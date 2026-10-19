@@ -1,0 +1,137 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
+import type { ThingSummary } from '../api/contracts'
+import { insideText, pathText, thingSubtitle } from '../lib/things'
+import ThingAvatar from './ThingAvatar.vue'
+
+const props = withDefaults(
+  defineProps<{
+    thing: ThingSummary
+    meta?: 'sub' | 'path'
+    /** Top-left badge; defaults to wanted/gone or how many are inside. */
+    badge?: string
+  }>(),
+  { meta: 'sub', badge: '' },
+)
+const wanted = computed(() => props.thing.status === 'wanted')
+const gone = computed(() => props.thing.status === 'gone')
+const badgeText = computed(
+  () =>
+    props.badge ||
+    (wanted.value ? 'Wanted' : gone.value ? 'Gone' : insideText(props.thing.children_count)),
+)
+const metaText = computed(() => {
+  const where = pathText(props.thing.path)
+  const sub = thingSubtitle(props.thing)
+  return props.meta === 'path' ? where || sub || 'Top level' : sub || where || 'Top level'
+})
+</script>
+
+<template>
+  <RouterLink
+    :to="`/things/${thing.id}`"
+    class="t-tile"
+    :class="{ 't-tile--wanted': wanted, 't-tile--gone': gone }"
+  >
+    <span class="t-tile__art">
+      <ThingAvatar :name="thing.name" :place="thing.is_place" :dim="wanted || gone" :size="52" />
+      <span
+        v-if="badgeText"
+        class="t-tile__badge"
+        :class="{ 't-tile__badge--wanted': wanted && !badge }"
+        >{{
+          badgeText
+        }}</span
+      >
+    </span>
+    <span class="t-tile__body">
+      <span class="t-tile__name">{{ thing.name }}</span>
+      <span class="t-tile__meta">{{ metaText }}</span>
+    </span>
+  </RouterLink>
+</template>
+
+<style scoped>
+.t-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  padding: 8px;
+  border: 1px solid var(--thing-border);
+  border-radius: 12px;
+  background: var(--thing-surface-2);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s;
+}
+.t-tile:hover,
+.t-tile:focus-visible {
+  border-color: var(--color-brand);
+  outline: none;
+}
+.t-tile--wanted,
+.t-tile--gone {
+  border-style: dashed;
+}
+.t-tile__art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  border-radius: 9px;
+  background: #1f1f25;
+}
+.t-tile__badge {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  max-width: calc(100% - 14px);
+  overflow: hidden;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(16, 16, 20, 0.72);
+  color: #e8e8ec;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t-tile__badge--wanted {
+  background: rgba(245, 196, 81, 0.92);
+  color: #1a1202;
+}
+.t-tile__body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 0 2px 2px;
+}
+.t-tile__name {
+  display: -webkit-box;
+  min-height: calc(2 * 1.25em);
+  overflow: hidden;
+  color: #f2f2f4;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.t-tile--wanted .t-tile__name,
+.t-tile--gone .t-tile__name {
+  color: var(--thing-muted);
+}
+.t-tile__meta {
+  overflow: hidden;
+  color: var(--thing-muted);
+  font-size: 12px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>

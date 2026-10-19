@@ -1,0 +1,48 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useRouter } from 'vue-router'
+import { NIcon } from 'naive-ui'
+import { ChevronForwardOutline } from '@vicons/ionicons5'
+import { InteractiveRow, ToneChip } from '@inator/ui-kit'
+import type { ThingSummary } from '../api/contracts'
+import { insideText, pathText, STATUS_LABELS, thingSubtitle } from '../lib/things'
+import ThingAvatar from './ThingAvatar.vue'
+
+const props = withDefaults(
+  defineProps<{
+    thing: ThingSummary
+    last?: boolean
+    /** The second line: what it is, or where it lives. */
+    meta?: 'sub' | 'path'
+  }>(),
+  { last: false, meta: 'sub' },
+)
+const router = useRouter()
+const away = computed(() => props.thing.status !== 'owned')
+const metaText = computed(() => {
+  const where = pathText(props.thing.path)
+  const sub = thingSubtitle(props.thing)
+  return props.meta === 'path' ? where || sub : sub || where
+})
+</script>
+
+<template>
+  <InteractiveRow :last="last" class="t-thing-row" @activate="router.push(`/things/${thing.id}`)">
+    <template #leading>
+      <ThingAvatar :name="thing.name" :place="thing.is_place" :dim="away" class="t-row__thumb" />
+    </template>
+    <span class="t-line" :class="away ? 't-muted' : 't-strong'">{{ thing.name }}</span>
+    <span v-if="away || metaText" class="t-meta">
+      <ToneChip v-if="away" :tone="thing.status === 'wanted' ? 'warning' : 'neutral'" compact>
+        {{ STATUS_LABELS[thing.status].toLowerCase() }}
+      </ToneChip>
+      <span v-if="metaText" class="t-line">{{ metaText }}</span>
+    </span>
+    <template #trailing>
+      <span v-if="thing.children_count" class="t-mono t-muted t-row__trailing">
+        {{ insideText(thing.children_count) }}
+      </span>
+      <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
+    </template>
+  </InteractiveRow>
+</template>

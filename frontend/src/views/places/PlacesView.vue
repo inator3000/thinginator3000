@@ -1,0 +1,120 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { NIcon } from 'naive-ui'
+import { AddOutline, ChevronForwardOutline } from '@vicons/ionicons5'
+import {
+  ActionButton,
+  EmptyState,
+  InlineNotice,
+  InteractiveRow,
+  LoadingState,
+  PageCard,
+  PageHeader,
+  PageShell,
+  ResponsivePageAction,
+} from '@inator/ui-kit'
+import { requestFailureMessage } from '@inator/ui-kit/api'
+import { api } from '../../api/client'
+import type { PlaceNode, Thing } from '../../api/contracts'
+import ThingAvatar from '../../components/ThingAvatar.vue'
+import ThingFormDrawer from '../../components/ThingFormDrawer.vue'
+import '../../styles/things.css'
+
+const router = useRouter()
+const nodes = ref<PlaceNode[]>([])
+const loading = ref(true)
+const failure = ref('')
+const adding = ref(false)
+
+// The tree comes parents first, so a node's depth is its parent's plus one.
+const rows = computed(() => {
+  const depth = new Map<string, number>()
+  return nodes.value.map((node) => {
+    const level = node.parent_id ? (depth.get(node.parent_id) ?? 0) + 1 : 0
+    depth.set(node.id, level)
+    return { ...node, level }
+  })
+})
+const topLevel = computed(() => rows.value.filter((row) => row.level === 0).length)
+
+async function load() {
+  loading.value = true
+  failure.value = ''
+  try {
+    nodes.value = (await api.placeTree()).items
+  } catch (error) {
+    failure.value = requestFailureMessage(error, 'Places could not be loaded')
+  } finally {
+    loading.value = false
+  }
+}
+
+function added(thing: Thing) {
+  void router.push(`/things/${thing.id}`)
+}
+
+function countText(node: PlaceNode) {
+  if (!node.descendants_count) return 'empty'
+  if (node.descendants_count === node.children_count) return `${node.children_count} inside`
+  return `${node.children_count} inside · ${node.descendants_count} in all`
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <PageShell :padding-bottom="96">
+    <PageHeader
+      title="Places"
+      :subtitle="nodes.length ? `${nodes.length} places · ${topLevel} top level` : ''"
+    >
+      <template #actions>
+        <ResponsivePageAction label="Add place" :floating-hidden="adding" @click="adding = true">
+          <template #icon
+            ><n-icon><AddOutline /></n-icon></template
+          >
+        </ResponsivePageAction>
+      </template>
+    </PageHeader>
+
+    <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+    <LoadingState v-if="loading && !nodes.length" label="Loading places…" />
+    <PageCard v-else-if="!nodes.length && !failure">
+      <EmptyState
+        title="No places yet"
+        description="A room, a shelf, a box: anything that holds things. Places can hold places."
+      >
+        <template #actions>
+          <ActionButton @click="adding = true">Add place</ActionButton>
+        </template>
+      </EmptyState>
+    </PageCard>
+    <PageCard v-else flush>
+      <InteractiveRow
+        v-for="(node, index) in rows"
+        :key="node.id"
+        :indent="node.level"
+        :last="index === rows.length - 1"
+        class="t-place-row"
+        :class="{ 't-place-row--top': node.level === 0 && index > 0 }"
+        @activate="router.push(`/things/${node.id}`)"
+      >
+        <template #leading><ThingAvatar :name="node.name" place /></template>
+        <span class="t-line" :class="node.level === 0 ? 't-strong' : ''">{{ node.name }}</span>
+        <span class="t-meta"><span class="t-line">{{ countText(node) }}</span></span>
+        <template #trailing>
+          <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
+        </template>
+      </InteractiveRow>
+    </PageCard>
+
+    <ThingFormDrawer v-model:show="adding" :initial="{ is_place: true }" @saved="added" />
+  </PageShell>
+</template>
+
+<style scoped>
+.t-place-row--top {
+  border-top: 1px solid var(--thing-border);
+}
+</style>

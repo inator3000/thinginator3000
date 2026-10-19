@@ -6,6 +6,23 @@
   color-scheme: dark;
   --color-brand-fg: #160b02;
   --color-accent: #f2c97d;
+  /* Cards stand clear of the page: a lighter surface, a visible border, 16px apart. */
+  --inator-app-content-background: #121215;
+  --inator-page-card-background: #1c1c21;
+  --inator-page-card-border: #30303a;
+  --inator-page-card-radius: 14px;
+  --inator-page-card-padding: 16px;
+  --inator-page-section-gap: 16px;
+  --inator-section-divider: #25252c;
+  --thing-surface-2: #26262c;
+  --thing-border: #30303a;
+  --thing-muted: #a0a0a8;
+  --thing-dim: #6f6f78;
+  --thing-ok: #5be7a9;
+  --thing-info: #70c0e8;
+  --thing-wanted: #f5c451;
+  --thing-wanted-soft: rgba(245, 196, 81, 0.14);
+  --thing-brand-soft: rgba(255, 122, 26, 0.14);
 }
 
 @theme {

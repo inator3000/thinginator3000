@@ -1,0 +1,583 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { NIcon } from 'naive-ui'
+import {
+  AddOutline,
+  CheckmarkCircle,
+  ChevronForwardOutline,
+  LocationOutline,
+  PricetagOutline,
+  ShieldCheckmarkOutline,
+  WarningOutline,
+} from '@vicons/ionicons5'
+import {
+  ActionMenu,
+  AutoLoadMore,
+  EmptyState,
+  Eyebrow,
+  InlineNotice,
+  InteractiveRow,
+  LoadingState,
+  PageCard,
+  PageShell,
+  SectionHeader,
+  SoftButton,
+  ToneChip,
+  useCursorPager,
+  useMediaQuery,
+  useScopedLoader,
+} from '@inator/ui-kit'
+import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
+import { api } from '../../api/client'
+import type { Thing, ThingEvent, ThingStatus, ThingSummary } from '../../api/contracts'
+import DeleteThingDrawer from '../../components/DeleteThingDrawer.vue'
+import MoveDrawer from '../../components/MoveDrawer.vue'
+import ThingAvatar from '../../components/ThingAvatar.vue'
+import ThingFormDrawer from '../../components/ThingFormDrawer.vue'
+import ThingRow from '../../components/ThingRow.vue'
+import ThingTile from '../../components/ThingTile.vue'
+import ThingTimeline from '../../components/ThingTimeline.vue'
+import ViewToggle from '../../components/ViewToggle.vue'
+import {
+  describeEvent,
+  formatDate,
+  formatMoney,
+  STATUS_LABELS,
+  STATUS_TONES,
+  thingSubtitle,
+  warrantyState,
+  whenText,
+} from '../../lib/things'
+import { useThingView } from '../../lib/view'
+import '../../styles/things.css'
+
+const route = useRoute()
+const router = useRouter()
+const view = useThingView()
+const isMobile = useMediaQuery('(max-width: 767px)')
+
+const thingId = computed(() => String(route.params.id ?? ''))
+const thing = ref<Thing | null>(null)
+const missing = ref(false)
+const children = ref<ThingSummary[]>([])
+
+const editing = ref(false)
+const moving = ref(false)
+const deleting = ref(false)
+const addingInside = ref(false)
+const statusError = ref('')
+
+const loader = useScopedLoader({
+  scope: () => thingId.value || null,
+  resetOn: 'load',
+  load: async (id: string, { signal }) => {
+    const loaded = await api.getThing(id, { signal })
+    const inside =
+      loaded.children_count > 0
+        ? await api.listThings({ parent_id: id, limit: 200 }, { signal })
+        : { items: [] }
+    return { loaded, inside: inside.items }
+  },
+  apply: ({ loaded, inside }) => {
+    thing.value = loaded
+    children.value = inside
+    missing.value = false
+  },
+  reset: () => {
+    thing.value = null
+    children.value = []
+    missing.value = false
+  },
+  errorMessage: (error) => {
+    missing.value = isNotFoundFailure(error)
+    return requestFailureMessage(error, 'This thing could not be loaded')
+  },
+})
+
+const history = useCursorPager<ThingEvent>({
+  fetchPage: (cursor, { signal }) =>
+    api.thingEvents(thingId.value, { cursor, limit: 20 }, { signal }),
+  errorMessage: (error) => requestFailureMessage(error, 'History could not be loaded'),
+})
+watch(thingId, (id) => (id ? void history.reset() : history.clear()), { immediate: true })
+
+async function refresh() {
+  await loader.load()
+  void history.reset()
+}
+
+const timeline = computed(() =>
+  history.items.value.map((event) => ({
+    id: event.id,
+    ...describeEvent(event),
+    when: whenText(event.created_at),
+  })),
+)
+
+const specs = computed(() => {
+  const t = thing.value
+  if (!t) return []
+  return [
+    { label: 'Manufacturer', value: t.manufacturer },
+    { label: 'Model', value: t.model },
+    { label: 'Serial number', value: t.serial_number },
+    { label: 'Quantity', value: t.quantity > 1 ? `×${t.quantity}` : '1' },
+  ]
+})
+const filledSpecs = computed(() => specs.value.filter((spec) => spec.value))
+const hasPurchase = computed(() => {
+  const t = thing.value
+  return !!t && !!(t.purchased_at || t.price || t.vendor || t.warranty_until)
+})
+const warranty = computed(() => warrantyState(thing.value?.warranty_until))
+const insideHint = computed(() => {
+  const t = thing.value
+  if (!t || !t.children_count) return ''
+  return t.descendants_count > t.children_count
+    ? `${t.children_count} · ${t.descendants_count} in all`
+    : String(t.children_count)
+})
+const historyHint = computed(() => {
+  if (history.hasMore.value) return ''
+  const count = history.items.value.length
+  return `${count} ${count === 1 ? 'event' : 'events'}`
+})
+const showInside = computed(
+  () => !!thing.value && (thing.value.is_place || children.value.length > 0),
+)
+
+const menu = computed(() => {
+  const t = thing.value
+  if (!t) return []
+  const status = (['owned', 'wanted', 'gone'] as ThingStatus[])
+    .filter((value) => value !== t.status)
+    .map((value) => ({
+      key: `status:${value}`,
+      label: `Mark as ${STATUS_LABELS[value].toLowerCase()}`,
+    }))
+  return [
+    { key: 'edit', label: 'Edit' },
+    { key: 'move', label: 'Move to…' },
+    { key: 'inside', label: 'Add inside' },
+    ...status,
+    { key: 'delete', label: 'Delete…' },
+  ]
+})
+
+async function setStatus(status: ThingStatus) {
+  if (!thing.value) return
+  statusError.value = ''
+  try {
+    thing.value = await api.updateThing(thing.value.id, { status })
+    void history.reset()
+  } catch (error) {
+    statusError.value = requestFailureMessage(error, 'The status could not be changed')
+  }
+}
+
+function onMenu(key: string | number) {
+  const action = String(key)
+  if (action === 'edit') editing.value = true
+  else if (action === 'move') moving.value = true
+  else if (action === 'inside') addingInside.value = true
+  else if (action === 'delete') deleting.value = true
+  else if (action.startsWith('status:')) void setStatus(action.slice(7) as ThingStatus)
+}
+
+function afterDelete() {
+  const parent = thing.value?.path.at(-1)
+  void router.replace(parent ? `/things/${parent.id}` : '/things')
+}
+</script>
+
+<template>
+  <PageShell :padding-bottom="48">
+    <LoadingState v-if="loader.loading.value && !thing" label="Loading…" />
+    <PageCard v-else-if="!thing">
+      <EmptyState
+        :title="missing ? 'This thing is gone' : 'Something went wrong'"
+        :description="missing ? 'It was deleted, or it was never here.' : (loader.error.value ?? '')"
+      >
+        <template #actions>
+          <SoftButton @click="router.push('/things')">All things</SoftButton>
+        </template>
+      </EmptyState>
+    </PageCard>
+
+    <template v-else>
+      <header class="t-head">
+        <Eyebrow tone="muted" class="t-head__path">
+          <n-icon :size="13"><LocationOutline /></n-icon>
+          <template v-if="thing.path.length">
+            <template v-for="(step, index) in thing.path" :key="step.id">
+              <RouterLink :to="`/things/${step.id}`" class="t-head__crumb">{{
+                step.name
+              }}</RouterLink>
+              <n-icon v-if="index < thing.path.length - 1" :size="12" class="t-dim">
+                <ChevronForwardOutline />
+              </n-icon>
+            </template>
+          </template>
+          <span v-else>Top level</span>
+        </Eyebrow>
+        <div class="t-head__row">
+          <ThingAvatar :name="thing.name" :place="thing.is_place" :size="56" />
+          <div class="t-head__title-block">
+            <h1 class="t-head__title">{{ thing.name }}</h1>
+            <div class="t-head__chips">
+              <ToneChip :tone="STATUS_TONES[thing.status]" dot compact>{{
+                STATUS_LABELS[thing.status]
+              }}</ToneChip>
+              <ToneChip v-if="thing.is_place" tone="brand" compact>Place</ToneChip>
+            </div>
+            <div v-if="thingSubtitle(thing)" class="t-head__sub t-muted">{{
+              thingSubtitle(thing)
+            }}</div>
+          </div>
+          <div class="t-head__actions">
+            <SoftButton v-if="!isMobile" size="small" @click="editing = true">Edit</SoftButton>
+            <ActionMenu :options="menu" aria-label="Thing actions" @select="onMenu" />
+          </div>
+        </div>
+      </header>
+
+      <InlineNotice v-if="statusError" tone="error">{{ statusError }}</InlineNotice>
+
+      <div class="t-cols">
+        <div class="t-stack">
+          <PageCard>
+            <SectionHeader title="Details" size="sm">
+              <template #actions>
+                <SoftButton size="tiny" variant="quiet" @click="editing = true">Edit</SoftButton>
+              </template>
+            </SectionHeader>
+            <div class="t-specs">
+              <div v-for="spec in filledSpecs" :key="spec.label" class="t-spec">
+                <span class="t-spec__label">{{ spec.label }}</span>
+                <span class="t-spec__value">{{ spec.value }}</span>
+              </div>
+              <button
+                v-for="spec in specs.filter((item) => !item.value).slice(0, 2)"
+                :key="spec.label"
+                type="button"
+                class="t-spec t-spec--empty"
+                @click="editing = true"
+              >
+                <span class="t-spec__label">{{ spec.label }}</span>
+                <span class="t-spec__value t-spec__value--empty">tap to set</span>
+              </button>
+            </div>
+          </PageCard>
+
+          <PageCard v-if="showInside" flush>
+            <SectionHeader title="Inside" :hint="insideHint" :flush="false" size="sm">
+              <template v-if="children.length" #actions>
+                <ViewToggle v-model="view" />
+              </template>
+            </SectionHeader>
+            <template v-if="children.length && view === 'rows'">
+              <ThingRow v-for="child in children" :key="child.id" :thing="child" />
+            </template>
+            <div v-else-if="children.length" class="t-tiles t-inside__tiles">
+              <ThingTile v-for="child in children" :key="child.id" :thing="child" />
+            </div>
+            <InteractiveRow last class="t-inside__add" @activate="addingInside = true">
+              <template #leading>
+                <span class="t-inside__plus"
+                  ><n-icon :size="16"><AddOutline /></n-icon></span
+                >
+              </template>
+              <span class="t-line t-brand">Add inside</span>
+              <span v-if="!children.length" class="t-meta">
+                <span class="t-line">Nothing inside yet</span>
+              </span>
+            </InteractiveRow>
+          </PageCard>
+
+          <PageCard>
+            <SectionHeader title="History" :hint="historyHint" size="sm" />
+            <InlineNotice v-if="history.loadError.value" tone="error">{{
+              history.loadError.value
+            }}</InlineNotice>
+            <ThingTimeline v-if="timeline.length" :events="timeline" />
+            <LoadingState v-else-if="history.loading.value" size="compact" />
+            <AutoLoadMore :pager="history" />
+          </PageCard>
+        </div>
+
+        <div class="t-stack">
+          <PageCard>
+            <SectionHeader title="Where it lives" size="sm">
+              <template #actions>
+                <SoftButton size="tiny" variant="quiet" @click="moving = true">Move</SoftButton>
+              </template>
+            </SectionHeader>
+            <ol class="t-where">
+              <li
+                v-for="(step, index) in thing.path"
+                :key="step.id"
+                class="t-where__item"
+                :style="{ '--lvl': index }"
+              >
+                <ThingAvatar :name="step.name" :place="step.is_place" :size="28" />
+                <RouterLink :to="`/things/${step.id}`" class="t-where__name">{{
+                  step.name
+                }}</RouterLink>
+              </li>
+              <li class="t-where__item t-where__item--self" :style="{ '--lvl': thing.path.length }">
+                <ThingAvatar
+                  :name="thing.name"
+                  :place="thing.is_place"
+                  :size="28"
+                  class="t-where__self"
+                />
+                <span class="t-where__name t-strong">{{ thing.name }}</span>
+                <span v-if="thing.children_count" class="t-where__count t-mono">
+                  {{ thing.children_count }}
+                  inside
+                </span>
+              </li>
+            </ol>
+            <p v-if="!thing.path.length" class="t-empty t-where__loose">Not inside anything yet.</p>
+          </PageCard>
+
+          <PageCard>
+            <SectionHeader title="Purchase & warranty" size="sm">
+              <template #actions>
+                <n-icon v-if="thing.purchased_at && thing.price" :size="16" class="t-ok"
+                  ><CheckmarkCircle /></n-icon
+                >
+                <SoftButton v-else size="tiny" variant="quiet" @click="editing = true"
+                  >Add</SoftButton
+                >
+              </template>
+            </SectionHeader>
+            <dl v-if="hasPurchase" class="t-kv">
+              <dt>Bought</dt>
+              <dd :class="{ 't-dim': !thing.purchased_at }">{{
+                formatDate(thing.purchased_at) || 'not recorded'
+              }}</dd>
+              <dt>Price</dt>
+              <dd :class="thing.price ? 't-num' : 't-dim'">
+                {{ formatMoney(thing.price, thing.currency) || 'not recorded' }}
+              </dd>
+              <template v-if="thing.vendor">
+                <dt>Shop</dt>
+                <dd>{{ thing.vendor }}</dd>
+              </template>
+              <dt>Warranty</dt>
+              <dd v-if="thing.warranty_until"
+                ><span class="t-muted">until</span> {{ formatDate(thing.warranty_until) }}</dd
+              >
+              <dd v-else class="t-dim">not recorded</dd>
+            </dl>
+            <p v-else class="t-empty">No purchase date, price or warranty yet.</p>
+            <div v-if="warranty" class="t-warranty" :class="`t-warranty--${warranty.tone}`">
+              <n-icon :size="15">
+                <component
+                  :is="warranty.tone === 'success' ? ShieldCheckmarkOutline : WarningOutline"
+                />
+              </n-icon>
+              <span>{{ warranty.text }}</span>
+            </div>
+          </PageCard>
+
+          <PageCard>
+            <SectionHeader title="Notes & tags" size="sm">
+              <template #actions>
+                <SoftButton size="tiny" variant="quiet" @click="editing = true">Edit</SoftButton>
+              </template>
+            </SectionHeader>
+            <p v-if="thing.notes" class="t-notes">{{ thing.notes }}</p>
+            <p v-else class="t-empty t-notes">No notes yet.</p>
+            <div class="t-tags">
+              <ToneChip v-for="tag in thing.tags" :key="tag" compact>
+                <template #leading
+                  ><n-icon :size="12"><PricetagOutline /></n-icon></template
+                >
+                {{ tag }}
+              </ToneChip>
+              <button type="button" class="t-tags__add" @click="editing = true">+ tag</button>
+            </div>
+          </PageCard>
+        </div>
+      </div>
+
+      <ThingFormDrawer v-model:show="editing" :thing="thing" @saved="refresh" />
+      <ThingFormDrawer
+        v-model:show="addingInside"
+        :parent="{ id: thing.id, name: thing.name, is_place: thing.is_place }"
+        @saved="refresh"
+      />
+      <MoveDrawer v-model:show="moving" :thing="thing" @moved="refresh" />
+      <DeleteThingDrawer v-model:show="deleting" :thing="thing" @deleted="afterDelete" />
+    </template>
+  </PageShell>
+</template>
+
+<style scoped>
+.t-inside__tiles {
+  padding: 12px 16px 16px;
+}
+.t-inside__plus {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px dashed var(--color-brand);
+  border-radius: 9px;
+  color: var(--color-brand);
+}
+.t-head {
+  display: grid;
+  gap: 8px;
+  margin-bottom: var(--inator-page-section-gap, 16px);
+}
+.t-head__path {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.t-head__crumb {
+  color: var(--thing-muted);
+  text-decoration: none;
+}
+.t-head__crumb:hover {
+  color: var(--color-brand);
+}
+.t-head__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+}
+.t-head__title-block {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.t-head__title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.t-head__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.t-head__sub {
+  font-size: 13px;
+}
+.t-head__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.t-where {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.t-where__item {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding-left: calc(var(--lvl) * 18px);
+}
+.t-where__item:not(:first-child)::before {
+  position: absolute;
+  top: -8px;
+  left: calc(var(--lvl) * 18px - 10px);
+  width: 8px;
+  height: 22px;
+  border-bottom: 1px solid #44444e;
+  border-left: 1px solid #44444e;
+  border-bottom-left-radius: 5px;
+  content: '';
+}
+.t-where__name {
+  min-width: 0;
+  overflow: hidden;
+  color: #e2e3e5;
+  font-size: 14px;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+a.t-where__name:hover {
+  color: var(--color-brand);
+}
+.t-where__count {
+  color: var(--thing-dim);
+  font-size: 12px;
+}
+.t-where__self {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 1px;
+}
+.t-where__loose {
+  margin-top: 10px;
+}
+.t-warranty {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.t-warranty--success {
+  background: rgba(91, 231, 169, 0.12);
+  color: var(--thing-ok);
+}
+.t-warranty--warning {
+  background: var(--thing-wanted-soft);
+  color: var(--thing-wanted);
+}
+.t-warranty--neutral {
+  background: var(--thing-surface-2);
+  color: var(--thing-muted);
+}
+.t-notes {
+  margin: 0 0 10px;
+  color: #d6d7da;
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.t-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.t-tags__add {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--color-brand);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+@media (max-width: 767px) {
+  .t-head__title {
+    font-size: 22px;
+  }
+}
+</style>

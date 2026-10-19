@@ -10,8 +10,12 @@ const route = useRoute()
 const auth = useAuthStore()
 
 const isPublic = computed(() => !!route.meta.public)
-// Things, Places, Lists and Classes join the menu with their pages.
-const menuOptions = [menuItem('Dashboard', '/', navIcons.dashboard)]
+// Lists and Classes join the menu with their pages.
+const menuOptions = [
+  menuItem('Dashboard', '/', navIcons.dashboard),
+  menuItem('Things', '/things', navIcons.inventory),
+  menuItem('Places', '/places', navIcons.home),
+]
 const bottomMenuOptions = [
   menuItem('Settings', '/settings', navIcons.settings),
   menuItem('Sign out', '__logout', navIcons.logout),
