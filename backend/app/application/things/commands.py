@@ -9,8 +9,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.application.classes import state as class_state
 from app.application.errors import has_children, move_cycle, parent_not_found
-from app.application.things import presenters, tree
+from app.application.things import presenters, slots, tree
+from app.application.things.history import event
 from app.application.things.queries import get_owned_thing
 from app.contracts.things import (
     ChildrenPolicy,
@@ -21,7 +23,7 @@ from app.contracts.things import (
     ThingPatch,
 )
 from app.ports.persistence import UnitOfWorkFactory
-from db.models import Tag, Thing, ThingEvent, ThingTag, name_key, utc_now
+from db.models import Tag, Thing, ThingTag, name_key, utc_now
 
 DEFAULT_CURRENCY = "EUR"
 # Fields whose old and new values an ``updated`` event records; notes only
@@ -39,15 +41,6 @@ _RECORDED_FIELDS = (
     "vendor",
     "warranty_until",
 )
-
-
-def _event(workspace_id: UUID, thing_id: UUID, event_type: str, payload: dict) -> ThingEvent:
-    return ThingEvent(
-        workspace_id=workspace_id,
-        thing_id=thing_id,
-        event_type=event_type,
-        payload=presenters.json_value(payload),
-    )
 
 
 async def _owned_parent(db: AsyncSession, workspace_id: UUID, parent_id: UUID) -> Thing:
@@ -119,29 +112,58 @@ async def create_thing(
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
         parent = None
+        slot = None
         if payload.parent_id is not None:
             await tree.lock_tree(db, workspace_id)
             parent = await _owned_parent(db, workspace_id, payload.parent_id)
-        fields = payload.model_dump(exclude={"tags", "parent_id"})
+        if payload.slot_field_id is not None:
+            slot = await slots.check_room(
+                db, workspace_id, payload.parent_id, payload.slot_field_id, None
+            )
+        classes = [
+            await slots.owned_class(db, workspace_id, class_id) for class_id in payload.class_ids
+        ]
+        fields = payload.model_dump(
+            exclude={"tags", "parent_id", "slot_field_id", "class_ids", "field_values"}
+        )
         if fields["price"] is not None and fields["currency"] is None:
             fields["currency"] = DEFAULT_CURRENCY
-        thing = Thing(workspace_id=workspace_id, parent_id=payload.parent_id, **fields)
+        thing = Thing(
+            workspace_id=workspace_id,
+            parent_id=payload.parent_id,
+            slot_field_id=payload.slot_field_id,
+            **fields,
+        )
         db.add(thing)
         await db.flush()
         await _set_tags(db, workspace_id, thing.id, payload.tags)
-        db.add(
-            _event(
-                workspace_id,
-                thing.id,
-                "created",
-                {
-                    "name": thing.name,
-                    "status": thing.status,
-                    "parent": presenters.ref(parent),
-                    "tags": payload.tags,
-                },
+        created = {
+            "name": thing.name,
+            "status": thing.status,
+            "parent": presenters.ref(parent),
+            "tags": payload.tags,
+        }
+        if slot is not None:
+            created["slot"] = presenters.field_ref(*slot)
+        db.add(event(workspace_id, thing.id, "created", created))
+        if slot is not None:
+            db.add(
+                event(
+                    workspace_id,
+                    parent.id,
+                    "slot_filled",
+                    {"field": presenters.field_ref(*slot), "child": presenters.ref(thing)},
+                )
             )
-        )
+        for cls in classes:
+            await slots.link_class(db, workspace_id, thing, cls)
+        if payload.field_values:
+            state_now = (await class_state.load(db, workspace_id, [thing.id]))[thing.id]
+            changes = await slots.write_values(
+                db, workspace_id, thing.id, state_now, payload.field_values
+            )
+            if changes:
+                db.add(event(workspace_id, thing.id, "fields_changed", {"changes": changes}))
         await db.flush()
         # Validated before the commit: a projection that fails rolls the change back.
         result = ThingOut.model_validate(await _reloaded(db, workspace_id, thing.id))
@@ -207,9 +229,9 @@ async def update_thing(
             payload_out: dict = {"fields": fields, "changes": changes}
             if tag_change:
                 payload_out["tags"] = tag_change
-            db.add(_event(workspace_id, thing.id, "updated", payload_out))
+            db.add(event(workspace_id, thing.id, "updated", payload_out))
         if status_change:
-            db.add(_event(workspace_id, thing.id, "status_changed", status_change))
+            db.add(event(workspace_id, thing.id, "status_changed", status_change))
         if changes or notes_changed or tag_change or status_change:
             # Set here: a change of tags alone touches no column of the Thing.
             thing.updated_at = utc_now()
@@ -238,19 +260,52 @@ async def move_thing(
                 db, workspace_id, new_parent.id
             ):
                 raise move_cycle()
+        new_slot = None
+        if payload.slot_field_id is not None:
+            new_slot = await slots.check_room(
+                db, workspace_id, payload.parent_id, payload.slot_field_id, thing
+            )
         if thing.parent_id != payload.parent_id:
             old_parent = (
                 await db.get(Thing, thing.parent_id) if thing.parent_id is not None else None
             )
+            old_slot = await slots.current_slot(db, workspace_id, thing)
             thing.parent_id = payload.parent_id
-            db.add(
-                _event(
-                    workspace_id,
-                    thing.id,
-                    "moved",
-                    {"from": presenters.ref(old_parent), "to": presenters.ref(new_parent)},
+            # A move takes the Thing out of its slot unless it names a new one.
+            thing.slot_field_id = payload.slot_field_id
+            moved = {"from": presenters.ref(old_parent), "to": presenters.ref(new_parent)}
+            if old_slot or new_slot:
+                moved["slot"] = {
+                    "from": presenters.field_ref(*old_slot) if old_slot else None,
+                    "to": presenters.field_ref(*new_slot) if new_slot else None,
+                }
+            db.add(event(workspace_id, thing.id, "moved", moved))
+            if old_slot is not None:
+                db.add(
+                    event(
+                        workspace_id,
+                        old_parent.id,
+                        "slot_cleared",
+                        {"field": presenters.field_ref(*old_slot), "child": presenters.ref(thing)},
+                    )
                 )
-            )
+            if new_slot is not None:
+                db.add(
+                    event(
+                        workspace_id,
+                        new_parent.id,
+                        "slot_filled",
+                        {"field": presenters.field_ref(*new_slot), "child": presenters.ref(thing)},
+                    )
+                )
+            thing.updated_at = utc_now()
+            await db.flush()
+        elif payload.slot_field_id is not None and payload.slot_field_id != thing.slot_field_id:
+            # Same parent: only the slot changes.
+            old_slot = await slots.current_slot(db, workspace_id, thing)
+            thing.slot_field_id = payload.slot_field_id
+            db.add_all(slots.slot_events(workspace_id, thing, thing.parent_id, old_slot, new_slot))
+            thing.updated_at = utc_now()
             await db.flush()
         # Validated before the commit: a projection that fails rolls the change back.
         result = ThingOut.model_validate(await _reloaded(db, workspace_id, thing.id))
@@ -288,19 +343,17 @@ async def delete_thing(
         deleted_descendants = 0
         if child_rows and children is ChildrenPolicy.MOVE_TO_PARENT:
             for child in child_rows:
+                old_slot = await slots.current_slot(db, workspace_id, child)
                 child.parent_id = thing.parent_id
-                db.add(
-                    _event(
-                        workspace_id,
-                        child.id,
-                        "moved",
-                        {
-                            "from": presenters.ref(thing),
-                            "to": presenters.ref(parent),
-                            "reason": "parent_deleted",
-                        },
-                    )
-                )
+                child.slot_field_id = None
+                moved = {
+                    "from": presenters.ref(thing),
+                    "to": presenters.ref(parent),
+                    "reason": "parent_deleted",
+                }
+                if old_slot is not None:
+                    moved["slot"] = {"from": presenters.field_ref(*old_slot), "to": None}
+                db.add(event(workspace_id, child.id, "moved", moved))
             moved_children = len(child_rows)
             await db.flush()
         doomed = [thing.id]
@@ -311,7 +364,7 @@ async def delete_thing(
 
         decision = children.value if child_rows and children else None
         db.add(
-            _event(
+            event(
                 workspace_id,
                 thing.id,
                 "deleted",
@@ -325,7 +378,7 @@ async def delete_thing(
         )
         if parent is not None:
             db.add(
-                _event(
+                event(
                     workspace_id,
                     parent.id,
                     "child_deleted",

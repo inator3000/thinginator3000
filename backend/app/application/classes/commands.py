@@ -1,0 +1,259 @@
+"""Creating, editing and deleting classes.
+
+Renaming, reordering and adding fields is free. Deleting a field drops its
+values and takes the Things out of its slots (they stay inside); changing the
+type of a field in use is refused; deleting a class Things carry needs
+``detach``. What a change does to Things is in their history.
+"""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from inator_backend_kit.context import OperationContext
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.application import errors
+from app.application.classes import queries
+from app.application.things import presenters, slots, tree
+from app.application.things.history import event
+from app.contracts.classes import ClassDeletedOut, ClassFieldIn, ClassIn, ClassOut
+from app.ports.persistence import UnitOfWorkFactory
+from db.models import (
+    ClassField,
+    ThingClass,
+    ThingClassLink,
+    ThingSlotOverride,
+    name_key,
+    utc_now,
+)
+
+
+async def _name_free(
+    db: AsyncSession, workspace_id: UUID, name: str, own_id: UUID | None = None
+) -> None:
+    taken = (
+        await db.execute(
+            select(ThingClass.id).where(
+                ThingClass.workspace_id == workspace_id, ThingClass.name_key == name_key(name)
+            )
+        )
+    ).scalar_one_or_none()
+    if taken is not None and taken != own_id:
+        raise errors.class_name_taken()
+
+
+async def _accepted_classes_exist(
+    db: AsyncSession, workspace_id: UUID, fields: list[ClassFieldIn], own_id: UUID | None
+) -> None:
+    wanted = {item.accepts_class_id for item in fields} - {None, own_id}
+    if not wanted:
+        return
+    found = set(
+        (
+            await db.execute(
+                select(ThingClass.id).where(
+                    ThingClass.workspace_id == workspace_id, ThingClass.id.in_(wanted)
+                )
+            )
+        ).scalars()
+    )
+    if found != wanted:
+        raise errors.accepts_class_not_found()
+
+
+def _write_field(item: ClassField, spec: ClassFieldIn, position: int) -> None:
+    item.position = position
+    item.name = spec.name
+    item.field_type = spec.type.value
+    item.unit = spec.unit
+    item.required = spec.required
+    item.min_count = spec.min
+    item.max_count = spec.max
+    item.accepts_class_id = spec.accepts_class_id
+
+
+async def _flush_name(db: AsyncSession) -> None:
+    try:
+        async with db.begin_nested():
+            await db.flush()
+    except IntegrityError:
+        # Another request took the name first.
+        raise errors.class_name_taken() from None
+
+
+async def _result(db: AsyncSession, workspace_id: UUID, class_id: UUID) -> ClassOut:
+    cls = (
+        await db.execute(
+            select(ThingClass)
+            .options(selectinload(ThingClass.fields))
+            .where(ThingClass.id == class_id, ThingClass.workspace_id == workspace_id)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    (out,) = await queries.present(db, workspace_id, [cls])
+    return ClassOut.model_validate(out)
+
+
+async def create_class(
+    payload: ClassIn,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> ClassOut:
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        if any(spec.id is not None for spec in payload.fields):
+            raise errors.class_field_unknown()
+        await _name_free(db, workspace_id, payload.name)
+        await _accepted_classes_exist(db, workspace_id, payload.fields, None)
+        cls = ThingClass(
+            workspace_id=workspace_id, name=payload.name, description=payload.description
+        )
+        db.add(cls)
+        await _flush_name(db)
+        for position, spec in enumerate(payload.fields):
+            item = ClassField(workspace_id=workspace_id, class_id=cls.id)
+            _write_field(item, spec, position)
+            db.add(item)
+        await db.flush()
+        result = await _result(db, workspace_id, cls.id)
+        await uow.commit()
+        return result
+
+
+async def update_class(
+    class_id: UUID,
+    payload: ClassIn,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> ClassOut:
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        # Slots may empty: the same lock as every other slot change.
+        await tree.lock_tree(db, workspace_id)
+        cls = await slots.owned_class(db, workspace_id, class_id)
+        existing = {item.id: item for item in cls.fields}
+        kept = {spec.id for spec in payload.fields if spec.id is not None}
+        if not kept <= existing.keys():
+            raise errors.class_field_unknown()
+        await _name_free(db, workspace_id, payload.name, cls.id)
+        await _accepted_classes_exist(db, workspace_id, payload.fields, cls.id)
+
+        usage = await slots.field_usage(db, workspace_id, list(existing))
+        for spec in payload.fields:
+            if spec.id is None:
+                continue
+            item = existing[spec.id]
+            values_count, slotted_count = usage[item.id]
+            if spec.type.value != item.field_type and (values_count or slotted_count):
+                raise errors.class_field_type_in_use(item.name, values_count, slotted_count)
+
+        removed = [item for field_id, item in existing.items() if field_id not in kept]
+        if removed:
+            await _remove_fields(db, workspace_id, cls, removed)
+
+        for position, spec in enumerate(payload.fields):
+            if spec.id is None:
+                item = ClassField(workspace_id=workspace_id, class_id=cls.id)
+                db.add(item)
+            else:
+                item = existing[spec.id]
+                if item.field_type == "item" and spec.type.value != "item":
+                    await db.execute(
+                        delete(ThingSlotOverride).where(
+                            ThingSlotOverride.workspace_id == workspace_id,
+                            ThingSlotOverride.field_id == item.id,
+                        )
+                    )
+            _write_field(item, spec, position)
+        cls.name = payload.name
+        cls.description = payload.description
+        cls.updated_at = utc_now()
+        await _flush_name(db)
+        result = await _result(db, workspace_id, cls.id)
+        await uow.commit()
+        return result
+
+
+async def _remove_fields(
+    db: AsyncSession, workspace_id: UUID, cls: ThingClass, removed: list[ClassField]
+) -> None:
+    field_ids = [item.id for item in removed]
+    by_id = {item.id: item for item in removed}
+    await slots.clear_slots_of_fields(
+        db, workspace_id, [(cls, item) for item in removed], "field_removed"
+    )
+    dropped: dict[UUID, list[str]] = {}
+    for thing_id, field_id in await slots.things_with_values(db, workspace_id, field_ids):
+        dropped.setdefault(thing_id, []).append(by_id[field_id].name)
+    for thing_id, names in dropped.items():
+        db.add(
+            event(
+                workspace_id,
+                thing_id,
+                "class_fields_removed",
+                {"class": presenters.class_ref(cls), "dropped_values": sorted(names)},
+            )
+        )
+    # Values and slot overrides go with the fields (ON DELETE CASCADE).
+    await db.execute(
+        delete(ClassField).where(
+            ClassField.workspace_id == workspace_id, ClassField.id.in_(field_ids)
+        ),
+        execution_options={"synchronize_session": False},
+    )
+    for item in removed:
+        db.expunge(item)
+    await db.flush()
+
+
+async def delete_class(
+    class_id: UUID,
+    detach: bool,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> ClassDeletedOut:
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        await tree.lock_tree(db, workspace_id)
+        cls = await slots.owned_class(db, workspace_id, class_id)
+        thing_ids = list(
+            (
+                await db.execute(
+                    select(ThingClassLink.thing_id).where(
+                        ThingClassLink.workspace_id == workspace_id,
+                        ThingClassLink.class_id == cls.id,
+                    )
+                )
+            ).scalars()
+        )
+        if thing_ids and not detach:
+            raise errors.class_in_use(len(thing_ids))
+        for thing_id in thing_ids:
+            await slots.unlink_class(db, workspace_id, thing_id, cls, "class_deleted")
+        # Slots that asked for this class now take anything.
+        await db.execute(
+            update(ClassField)
+            .where(ClassField.workspace_id == workspace_id, ClassField.accepts_class_id == cls.id)
+            .values(accepts_class_id=None),
+            execution_options={"synchronize_session": False},
+        )
+        await db.flush()
+        await db.execute(
+            delete(ThingClass).where(
+                ThingClass.workspace_id == workspace_id, ThingClass.id == cls.id
+            ),
+            execution_options={"synchronize_session": False},
+        )
+        for item in cls.fields:
+            db.expunge(item)
+        db.expunge(cls)
+        result = ClassDeletedOut(ok=True, detached_things=len(thing_ids))
+        await uow.commit()
+        return result

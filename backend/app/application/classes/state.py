@@ -1,0 +1,222 @@
+"""What the classes applied to Things say about them: values, slots, what is missing.
+
+Loaded for many Things at once (a list page, a slot's children), in a fixed
+number of queries whatever their count.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from decimal import Decimal
+from uuid import UUID
+
+from sqlalchemy import and_, exists, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased, selectinload
+
+from db.models import (
+    ClassField,
+    Thing,
+    ThingClass,
+    ThingClassLink,
+    ThingFieldValue,
+    ThingSlotOverride,
+)
+
+
+def number_text(value: Decimal) -> str:
+    """``32``, ``2.5``: a stored number without its trailing zeros."""
+
+    text = format(value, "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text
+
+
+@dataclass
+class ThingClasses:
+    """The classes applied to one Thing and how it fills them."""
+
+    classes: list[ThingClass] = field(default_factory=list)
+    values: dict[UUID, ThingFieldValue] = field(default_factory=dict)
+    overrides: dict[UUID, ThingSlotOverride] = field(default_factory=dict)
+    # Things in each of its slots.
+    slot_counts: dict[UUID, int] = field(default_factory=dict)
+
+    def limits(self, item: ClassField) -> tuple[int, int | None]:
+        override = self.overrides.get(item.id)
+        if override is not None:
+            return override.min_count, override.max_count
+        return item.min_count, item.max_count
+
+    def value_text(self, item: ClassField) -> str | None:
+        value = self.values.get(item.id)
+        if value is None:
+            return None
+        if item.field_type == "number":
+            return number_text(value.number_value) if value.number_value is not None else None
+        return value.text_value
+
+    def is_missing(self, item: ClassField) -> bool:
+        if item.field_type == "item":
+            return self.slot_counts.get(item.id, 0) < self.limits(item)[0]
+        return item.required and self.value_text(item) is None
+
+    def missing_required(self) -> list[str]:
+        return [item.name for cls in self.classes for item in cls.fields if self.is_missing(item)]
+
+    def field(self, field_id: UUID) -> tuple[ThingClass, ClassField] | None:
+        for cls in self.classes:
+            for item in cls.fields:
+                if item.id == field_id:
+                    return cls, item
+        return None
+
+
+async def load(
+    db: AsyncSession, workspace_id: UUID, thing_ids: Iterable[UUID]
+) -> dict[UUID, ThingClasses]:
+    ids = list(dict.fromkeys(thing_ids))
+    result = {thing_id: ThingClasses() for thing_id in ids}
+    if not ids:
+        return result
+    links = list(
+        (
+            await db.execute(
+                select(ThingClassLink.thing_id, ThingClassLink.class_id)
+                .where(
+                    ThingClassLink.workspace_id == workspace_id, ThingClassLink.thing_id.in_(ids)
+                )
+                .order_by(ThingClassLink.thing_id, ThingClassLink.position)
+            )
+        ).all()
+    )
+    if not links:
+        return result
+    classes = await classes_by_id(db, workspace_id, {class_id for _thing, class_id in links})
+    for thing_id, class_id in links:
+        result[thing_id].classes.append(classes[class_id])
+    for value in (
+        await db.execute(
+            select(ThingFieldValue).where(
+                ThingFieldValue.workspace_id == workspace_id, ThingFieldValue.thing_id.in_(ids)
+            )
+        )
+    ).scalars():
+        result[value.thing_id].values[value.field_id] = value
+    for override in (
+        await db.execute(
+            select(ThingSlotOverride).where(
+                ThingSlotOverride.workspace_id == workspace_id, ThingSlotOverride.thing_id.in_(ids)
+            )
+        )
+    ).scalars():
+        result[override.thing_id].overrides[override.field_id] = override
+    for parent_id, field_id, count in await db.execute(
+        select(Thing.parent_id, Thing.slot_field_id, func.count())
+        .where(
+            Thing.workspace_id == workspace_id,
+            Thing.parent_id.in_(ids),
+            Thing.slot_field_id.is_not(None),
+        )
+        .group_by(Thing.parent_id, Thing.slot_field_id)
+    ):
+        result[parent_id].slot_counts[field_id] = count
+    return result
+
+
+async def classes_by_id(
+    db: AsyncSession, workspace_id: UUID, class_ids: Iterable[UUID]
+) -> dict[UUID, ThingClass]:
+    ids = list(class_ids)
+    if not ids:
+        return {}
+    rows = (
+        await db.execute(
+            select(ThingClass)
+            .options(selectinload(ThingClass.fields))
+            .where(ThingClass.workspace_id == workspace_id, ThingClass.id.in_(ids))
+        )
+    ).scalars()
+    return {cls.id: cls for cls in rows}
+
+
+async def class_ids_of(
+    db: AsyncSession, workspace_id: UUID, thing_ids: Iterable[UUID]
+) -> dict[UUID, set[UUID]]:
+    ids = list(thing_ids)
+    result: dict[UUID, set[UUID]] = {thing_id: set() for thing_id in ids}
+    if not ids:
+        return result
+    for thing_id, class_id in await db.execute(
+        select(ThingClassLink.thing_id, ThingClassLink.class_id).where(
+            ThingClassLink.workspace_id == workspace_id, ThingClassLink.thing_id.in_(ids)
+        )
+    ):
+        result[thing_id].add(class_id)
+    return result
+
+
+def needs_attention_clause(workspace_id: UUID):
+    """True for a Thing with a required field left empty or a slot short of its
+    minimum: the SQL twin of ``ThingClasses.missing_required``. The inner
+    queries name ``Thing`` explicitly: two levels down, SQLAlchemy would add
+    a second ``things`` to their FROM instead of correlating."""
+
+    link = aliased(ThingClassLink)
+    item = aliased(ClassField)
+    value = aliased(ThingFieldValue)
+    override = aliased(ThingSlotOverride)
+    child = aliased(Thing)
+    empty_required = exists(
+        select(1)
+        .select_from(link)
+        .join(item, and_(item.class_id == link.class_id, item.workspace_id == link.workspace_id))
+        .where(
+            link.workspace_id == workspace_id,
+            link.thing_id == Thing.id,
+            item.field_type.in_(("text", "number")),
+            item.required.is_(True),
+            ~exists(
+                select(1)
+                .where(
+                    value.workspace_id == workspace_id,
+                    value.thing_id == Thing.id,
+                    value.field_id == item.id,
+                )
+                .correlate(Thing, item)
+            ),
+        )
+    )
+    in_slot = (
+        select(func.count())
+        .select_from(child)
+        .where(
+            child.workspace_id == workspace_id,
+            child.parent_id == Thing.id,
+            child.slot_field_id == item.id,
+        )
+        .correlate(Thing, item)
+        .scalar_subquery()
+    )
+    short_slot = exists(
+        select(1)
+        .select_from(link)
+        .join(item, and_(item.class_id == link.class_id, item.workspace_id == link.workspace_id))
+        .outerjoin(
+            override,
+            and_(
+                override.workspace_id == workspace_id,
+                override.thing_id == Thing.id,
+                override.field_id == item.id,
+            ),
+        )
+        .where(
+            link.workspace_id == workspace_id,
+            link.thing_id == Thing.id,
+            item.field_type == "item",
+            func.coalesce(override.min_count, item.min_count) > in_slot,
+        )
+    )
+    return empty_required | short_slot

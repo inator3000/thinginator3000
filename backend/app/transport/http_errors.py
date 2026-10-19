@@ -7,6 +7,13 @@ from inator_backend_kit.http_errors import ApplicationErrorHttpSpec, application
 
 from app.application import errors
 
+
+def _unprocessable() -> ApplicationErrorHttpSpec:
+    # A well-formed request naming something that does not fit (a slot of a
+    # class the parent lacks): 422, like the other validation failures.
+    return application_error_http_spec(ErrorKind.INVALID_INPUT, status_code=422)
+
+
 # The application's own failure codes and the HTTP answer of each.
 APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.THING_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
@@ -14,6 +21,17 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.MOVE_CYCLE: application_error_http_spec(ErrorKind.CONFLICT),
     errors.HAS_CHILDREN: application_error_http_spec(ErrorKind.CONFLICT),
     errors.FILTER_CONFLICT: application_error_http_spec(ErrorKind.INVALID_INPUT),
+    errors.CLASS_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
+    errors.CLASS_NAME_TAKEN: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.CLASS_FIELD_UNKNOWN: _unprocessable(),
+    errors.CLASS_FIELD_TYPE_IN_USE: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.CLASS_IN_USE: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.ACCEPTS_CLASS_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
+    errors.CLASS_NOT_APPLIED: application_error_http_spec(ErrorKind.NOT_FOUND),
+    errors.FIELD_NOT_APPLICABLE: _unprocessable(),
+    errors.INVALID_NUMBER: _unprocessable(),
+    errors.SLOT_NOT_IN_CLASS: _unprocessable(),
+    errors.SLOT_FULL: application_error_http_spec(ErrorKind.CONFLICT),
 }
 
 

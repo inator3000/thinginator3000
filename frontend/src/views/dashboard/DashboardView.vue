@@ -121,9 +121,9 @@ function warrantyChip(days: number) {
   return days === 1 ? '1 day' : `${days} days`
 }
 
-function attentionText(thing: { purchased_at?: string | null; price?: string | null }) {
-  if (!thing.purchased_at && !thing.price) return 'no date, no price'
-  return thing.price ? 'no purchase date' : 'no price'
+function attentionText(thing: { missing_required: string[] }) {
+  const [first, ...rest] = thing.missing_required
+  return rest.length ? `${first} +${rest.length} missing` : `${first} missing`
 }
 
 onMounted(load)

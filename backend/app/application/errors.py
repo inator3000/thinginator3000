@@ -37,3 +37,76 @@ def has_children(children_count: int) -> ConflictError:
 
 def filter_conflict() -> InvalidInputError:
     return InvalidInputError(FILTER_CONFLICT, "Use either parent_id or top_level, not both")
+
+
+CLASS_NOT_FOUND = "class.not_found"
+CLASS_NAME_TAKEN = "class.name_taken"
+CLASS_FIELD_UNKNOWN = "class.field_unknown"
+CLASS_FIELD_TYPE_IN_USE = "class.field_type_in_use"
+CLASS_IN_USE = "class.in_use"
+ACCEPTS_CLASS_NOT_FOUND = "class.accepts_class_not_found"
+CLASS_NOT_APPLIED = "thing.class_not_applied"
+FIELD_NOT_APPLICABLE = "thing.field_not_applicable"
+INVALID_NUMBER = "thing.invalid_number"
+SLOT_NOT_IN_CLASS = "thing.slot_not_in_class"
+SLOT_FULL = "thing.slot_full"
+
+
+def class_not_found() -> NotFoundError:
+    # Another workspace's class answers like one that never existed.
+    return NotFoundError(CLASS_NOT_FOUND, "Class not found")
+
+
+def class_name_taken() -> ConflictError:
+    return ConflictError(CLASS_NAME_TAKEN, "Another class already has this name")
+
+
+def class_field_unknown() -> InvalidInputError:
+    return InvalidInputError(CLASS_FIELD_UNKNOWN, "A field id is not a field of this class")
+
+
+def class_field_type_in_use(field: str, values_count: int, slotted_count: int) -> ConflictError:
+    return ConflictError(
+        CLASS_FIELD_TYPE_IN_USE,
+        "The field's type cannot change while Things have values in it or sit in it",
+        params={"field": field, "values_count": values_count, "slotted_count": slotted_count},
+    )
+
+
+def class_in_use(things_count: int) -> ConflictError:
+    return ConflictError(
+        CLASS_IN_USE,
+        "Things carry this class: say detach=true to remove it from them",
+        params={"things_count": things_count},
+    )
+
+
+def accepts_class_not_found() -> NotFoundError:
+    return NotFoundError(ACCEPTS_CLASS_NOT_FOUND, "The class a slot accepts was not found")
+
+
+def class_not_applied() -> NotFoundError:
+    return NotFoundError(CLASS_NOT_APPLIED, "The thing does not carry this class")
+
+
+def field_not_applicable() -> InvalidInputError:
+    return InvalidInputError(
+        FIELD_NOT_APPLICABLE,
+        "The field is not a text or number field of a class the thing carries",
+    )
+
+
+def invalid_number(field: str) -> InvalidInputError:
+    return InvalidInputError(
+        INVALID_NUMBER, "The value of a number field must be a number", params={"field": field}
+    )
+
+
+def slot_not_in_class() -> InvalidInputError:
+    return InvalidInputError(
+        SLOT_NOT_IN_CLASS, "The slot is not an item field of a class the parent carries"
+    )
+
+
+def slot_full(max_count: int) -> ConflictError:
+    return ConflictError(SLOT_FULL, "The slot is full", params={"max": max_count})

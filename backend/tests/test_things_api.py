@@ -341,14 +341,10 @@ async def test_dashboard_counts_and_flags(api_database) -> None:
         ("Old router", -5),
         ("Pixel 8", 14),
     ]
-    # Owned, not a place, missing a purchase date or a price.
-    assert board["needs_attention_count"] == 4
-    assert {item["name"] for item in board["needs_attention"]} == {
-        "eva-02",
-        "Kingston Fury 32 GB",
-        "Samsung 990 Pro",
-        "Makita DHP484",
-    }
+    # Attention comes from classes (test_classes_api): none applied, none needed.
+    assert board["needs_attention_count"] == 0
+    assert board["needs_attention"] == []
+    assert board["classes"] == []
 
 
 async def test_events_page_newest_first(api_database) -> None:

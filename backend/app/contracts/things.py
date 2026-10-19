@@ -18,7 +18,9 @@ from inator_backend_kit import (
     bounded_string,
     normalize_optional_string,
 )
-from pydantic import AfterValidator, BeforeValidator, Field, field_validator
+from pydantic import AfterValidator, BeforeValidator, Field, field_validator, model_validator
+
+from app.contracts.classes import ClassRefOut, FieldType
 
 
 class ThingStatus(StrEnum):
@@ -73,6 +75,25 @@ ThingTags = Annotated[
 ]
 
 
+def _distinct_ids(ids: list[UUID]) -> list[UUID]:
+    return list(dict.fromkeys(ids))
+
+
+ClassIds = Annotated[list[UUID], bounded_collection(max_length=16), AfterValidator(_distinct_ids)]
+FieldValue = Annotated[str, bounded_string(max_length=2000)]
+
+
+class FieldValueIn(StrictRequestModel):
+    """A value of a ``text`` or ``number`` field of one of the Thing's classes;
+    numbers as text (``"32"``, ``"2.5"``); ``null`` or blank empties it."""
+
+    field_id: UUID
+    value: Annotated[FieldValue | None, BeforeValidator(_blank_to_none)]
+
+
+FieldValues = Annotated[list[FieldValueIn], bounded_collection(max_length=128)]
+
+
 class _ThingFields(StrictRequestModel):
     notes: OptionalNotes = None
     manufacturer: OptionalText200 = None
@@ -88,10 +109,15 @@ class _ThingFields(StrictRequestModel):
 class ThingIn(_ThingFields):
     name: ThingName
     parent_id: UUID | None = None
+    # The parent's slot (an item field of a class applied to it) the new Thing fills.
+    slot_field_id: UUID | None = None
     is_place: bool = False
     status: ThingStatus = ThingStatus.OWNED
     quantity: Quantity = 1
     tags: ThingTags = Field(default_factory=list)
+    # Classes applied at once, in order; ``field_values`` may fill their fields.
+    class_ids: ClassIds = Field(default_factory=list)
+    field_values: FieldValues = Field(default_factory=list)
 
 
 class ThingPatch(_ThingFields):
@@ -113,9 +139,40 @@ class ThingPatch(_ThingFields):
 
 
 class ThingMoveIn(StrictRequestModel):
-    """The new parent; ``null`` moves the Thing to the top level."""
+    """The new parent; ``null`` moves the Thing to the top level. A move leaves
+    the Thing's slot unless ``slot_field_id`` names one of the new parent's."""
 
     parent_id: UUID | None
+    slot_field_id: UUID | None = None
+
+
+class ThingSlotIn(StrictRequestModel):
+    """The parent's item field the Thing fills; ``null`` leaves it just inside."""
+
+    slot_field_id: UUID | None
+
+
+class ThingClassIn(StrictRequestModel):
+    class_id: UUID
+
+
+class ThingFieldValuesIn(StrictRequestModel):
+    """Only the fields named change."""
+
+    values: FieldValues
+
+
+class SlotOverrideIn(StrictRequestModel):
+    """This Thing's own ``min``/``max`` for one item field, in place of the class's."""
+
+    min: Annotated[int, Field(ge=0, le=100)]
+    max: Annotated[int, Field(ge=1, le=1000)] | None
+
+    @model_validator(mode="after")
+    def _max_not_below_min(self) -> SlotOverrideIn:
+        if self.max is not None and self.max < self.min:
+            raise ValueError("max must not be below min")
+        return self
 
 
 class ThingRefOut(StrictResponseModel):
@@ -141,8 +198,67 @@ class ThingSummaryOut(StrictResponseModel):
     # Ancestors from the top level down to the parent; empty at the top level.
     path: list[ThingRefOut]
     children_count: int
+    # The parent's item field this Thing fills, if any.
+    slot_field_id: UUID | None
+    classes: list[ClassRefOut]
+    # Names of required fields left empty and slots holding fewer Things than
+    # their minimum; empty = nothing missing.
+    missing_required: list[str]
     created_at: datetime
     updated_at: datetime
+
+
+class SlotStateOut(StrictResponseModel):
+    """An item field as this Thing has it."""
+
+    # Effective, after this Thing's own override.
+    min: int
+    max: int | None
+    class_min: int
+    class_max: int | None
+    overridden: bool
+    count: int
+    # Required Things still missing: ``max(0, min - count)``.
+    missing: int
+    # Room left; ``null`` = no limit.
+    free: int | None
+    accepts_class: ClassRefOut | None
+    # The Things in the slot, by name.
+    children: list[ThingSummaryOut]
+    # Those of ``children`` without the accepted class (allowed, flagged).
+    off_class_ids: list[UUID]
+
+
+class ThingFieldOut(StrictResponseModel):
+    id: UUID
+    name: str
+    type: FieldType
+    unit: str | None
+    required: bool
+    # ``text`` and ``number`` fields; numbers as text.
+    value: str | None
+    # A required field left empty, or a slot short of its minimum.
+    missing: bool
+    slot: SlotStateOut | None
+
+
+class AppliedClassOut(StrictResponseModel):
+    id: UUID
+    name: str
+    description: str | None
+    fields: list[ThingFieldOut]
+
+
+class ThingSlotRefOut(StrictResponseModel):
+    """The slot of its parent this Thing fills."""
+
+    field_id: UUID
+    field_name: str
+    class_id: UUID
+    class_name: str
+    accepts_class: ClassRefOut | None
+    # The slot asks for a class this Thing does not carry.
+    off_class: bool
 
 
 class ThingOut(ThingSummaryOut):
@@ -150,6 +266,8 @@ class ThingOut(ThingSummaryOut):
     serial_number: str | None
     vendor: str | None
     descendants_count: int
+    applied_classes: list[AppliedClassOut]
+    slot: ThingSlotRefOut | None
 
 
 class ThingPageOut(StrictResponseModel):
@@ -158,6 +276,19 @@ class ThingPageOut(StrictResponseModel):
     has_more: bool
     # Every Thing the filters match, across all pages.
     total: int
+
+
+class SlotCandidateOut(StrictResponseModel):
+    thing: ThingSummaryOut
+    # It sits in another Thing or another slot now: filling moves it.
+    will_move: bool
+
+
+class SlotCandidatesOut(StrictResponseModel):
+    accepts_class: ClassRefOut | None
+    # Things of the accepted class (empty when the slot takes anything).
+    accepted: list[SlotCandidateOut]
+    others: list[SlotCandidateOut]
 
 
 class ThingDeletedOut(StrictResponseModel):
@@ -228,6 +359,12 @@ class WarrantyOut(StrictResponseModel):
     days_left: int
 
 
+class ClassCountOut(StrictResponseModel):
+    id: UUID
+    name: str
+    things_count: int
+
+
 class DashboardOut(StrictResponseModel):
     things: int
     status_counts: StatusCountsOut
@@ -237,6 +374,9 @@ class DashboardOut(StrictResponseModel):
     recently_added: list[ThingSummaryOut]
     # Owned Things whose warranty ends within 60 days or ended within the last 30.
     warranties_ending: list[WarrantyOut]
-    # Owned non-place Things with no purchase date or no price.
+    # Owned Things with a required field empty or a slot short of its
+    # minimum (``missing_required`` says which); the newest few.
     needs_attention_count: int
     needs_attention: list[ThingSummaryOut]
+    # Every class with how many Things carry it, most used first.
+    classes: list[ClassCountOut]

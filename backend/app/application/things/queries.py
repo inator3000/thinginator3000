@@ -10,10 +10,11 @@ from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.application.classes import state as class_state
 from app.application.errors import filter_conflict, thing_not_found
 from app.application.things import presenters, tree
 from app.contracts.things import ThingSort, ThingStatus
-from db.models import Tag, Thing, ThingEvent, ThingTag, name_key
+from db.models import Tag, Thing, ThingClass, ThingClassLink, ThingEvent, ThingTag, name_key
 
 THING_CURSORS = {
     ThingSort.NAME: CursorCodec(namespace="thinginator.things", sort="name", key_types=(str, UUID)),
@@ -39,7 +40,7 @@ def _sort_keys(sort: ThingSort):
     return (Thing.updated_at, Thing.id), "desc", lambda row: (row.updated_at, row.id)
 
 
-def _like(text: str) -> str:
+def like_pattern(text: str) -> str:
     escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{escaped}%"
 
@@ -68,6 +69,8 @@ async def list_things(
     is_place: bool | None,
     status: ThingStatus | None,
     tag: str | None,
+    class_id: UUID | None = None,
+    slotted: bool | None = None,
     sort: ThingSort,
     limit: int,
     cursor: str | None,
@@ -79,7 +82,7 @@ async def list_things(
     workspace_id = workspace.workspace_id
     statement: Select = select(Thing).where(Thing.workspace_id == workspace_id)
     if q:
-        pattern = _like(q.strip())
+        pattern = like_pattern(q.strip())
         statement = statement.where(
             or_(
                 *(
@@ -110,6 +113,20 @@ async def list_things(
             )
         )
 
+    if class_id is not None:
+        statement = statement.where(
+            Thing.id.in_(
+                select(ThingClassLink.thing_id).where(
+                    ThingClassLink.workspace_id == workspace_id,
+                    ThingClassLink.class_id == class_id,
+                )
+            )
+        )
+    if slotted is not None:
+        statement = statement.where(
+            Thing.slot_field_id.is_not(None) if slotted else Thing.slot_field_id.is_(None)
+        )
+
     total = (
         await db.execute(select(func.count()).select_from(statement.order_by(None).subquery()))
     ).scalar_one()
@@ -123,6 +140,8 @@ async def list_things(
         "is_place": is_place,
         "status": status.value if status else None,
         "tag": name_key(tag) if tag else None,
+        "class_id": class_id,
+        "slotted": slotted,
     }
     columns, direction, key = _sort_keys(sort)
     rows = list(
@@ -362,13 +381,26 @@ async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
     attention_filter = (
         in_workspace,
         Thing.status == ThingStatus.OWNED.value,
-        Thing.is_place.is_(False),
-        or_(Thing.purchased_at.is_(None), Thing.price.is_(None)),
+        class_state.needs_attention_clause(workspace_id),
     )
     attention_count = (await db.execute(select(func.count()).where(*attention_filter))).scalar_one()
     attention = await things(
         select(Thing).where(*attention_filter).order_by(Thing.created_at.desc(), Thing.id.desc()),
         5,
+    )
+
+    class_counts = list(
+        await db.execute(
+            select(ThingClass.id, ThingClass.name, func.count(ThingClassLink.thing_id))
+            .outerjoin(
+                ThingClassLink,
+                (ThingClassLink.class_id == ThingClass.id)
+                & (ThingClassLink.workspace_id == ThingClass.workspace_id),
+            )
+            .where(ThingClass.workspace_id == workspace_id)
+            .group_by(ThingClass.id, ThingClass.name, ThingClass.name_key)
+            .order_by(func.count(ThingClassLink.thing_id).desc(), ThingClass.name_key)
+        )
     )
 
     summaries = await presenters.summaries(
@@ -390,4 +422,8 @@ async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
         ],
         "needs_attention_count": attention_count,
         "needs_attention": [by_id[thing.id] for thing in attention],
+        "classes": [
+            {"id": class_id, "name": name, "things_count": count}
+            for class_id, name, count in class_counts
+        ],
     }

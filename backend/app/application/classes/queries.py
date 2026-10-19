@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+from uuid import UUID
+
+from inator_backend_kit.context import OperationContext
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.application.classes import state
+from app.application.things import slots
+from db.models import ThingClass, ThingClassLink
+
+
+async def things_counts(
+    db: AsyncSession, workspace_id: UUID, class_ids: list[UUID]
+) -> dict[UUID, int]:
+    counts = dict.fromkeys(class_ids, 0)
+    if class_ids:
+        counts.update(
+            dict(
+                (
+                    await db.execute(
+                        select(ThingClassLink.class_id, func.count())
+                        .where(
+                            ThingClassLink.workspace_id == workspace_id,
+                            ThingClassLink.class_id.in_(class_ids),
+                        )
+                        .group_by(ThingClassLink.class_id)
+                    )
+                ).all()
+            )
+        )
+    return counts
+
+
+async def present(db: AsyncSession, workspace_id: UUID, classes: list[ThingClass]) -> list[dict]:
+    field_ids = [item.id for cls in classes for item in cls.fields]
+    usage = await slots.field_usage(db, workspace_id, field_ids)
+    counts = await things_counts(db, workspace_id, [cls.id for cls in classes])
+    accepts_ids = {item.accepts_class_id for cls in classes for item in cls.fields}
+    accepts_ids.discard(None)
+    names = {cls.id: cls for cls in classes}
+    names.update(
+        await state.classes_by_id(db, workspace_id, [i for i in accepts_ids if i not in names])
+    )
+
+    def field_out(item) -> dict:
+        values_count, slotted_count = usage[item.id]
+        accepts = names.get(item.accepts_class_id)
+        return {
+            "id": item.id,
+            "name": item.name,
+            "type": item.field_type,
+            "unit": item.unit,
+            "required": item.required,
+            "min": item.min_count,
+            "max": item.max_count,
+            "accepts_class": {"id": accepts.id, "name": accepts.name} if accepts else None,
+            "values_count": values_count,
+            "slotted_count": slotted_count,
+        }
+
+    return [
+        {
+            "id": cls.id,
+            "name": cls.name,
+            "description": cls.description,
+            "fields": [field_out(item) for item in cls.fields],
+            "things_count": counts[cls.id],
+            "created_at": cls.created_at,
+            "updated_at": cls.updated_at,
+        }
+        for cls in classes
+    ]
+
+
+async def list_classes(workspace: OperationContext, db: AsyncSession) -> dict:
+    workspace_id = workspace.workspace_id
+    classes = list(
+        (
+            await db.execute(
+                select(ThingClass)
+                .options(selectinload(ThingClass.fields))
+                .where(ThingClass.workspace_id == workspace_id)
+                .order_by(ThingClass.name_key, ThingClass.id)
+            )
+        ).scalars()
+    )
+    return {"items": await present(db, workspace_id, classes)}
+
+
+async def get_class(class_id: UUID, workspace: OperationContext, db: AsyncSession) -> dict:
+    cls = await slots.owned_class(db, workspace.workspace_id, class_id)
+    (out,) = await present(db, workspace.workspace_id, [cls])
+    return out

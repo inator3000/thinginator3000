@@ -22,6 +22,7 @@ from inator_backend_kit import uuid7
 from inator_backend_kit.workspace_testing import (
     ProbeClient,
     ProbeRequest,
+    RouteIds,
     asgi_probe_client,
     find_unscoped_workspace_tables,
     run_cross_workspace_probes,
@@ -79,17 +80,43 @@ async def _member(database, label: str) -> ProbeClient:
 async def _seed(client: ProbeClient, label: str) -> dict[str, str]:
     """One workspace's Things, named after ``label``."""
 
+    rack = await _send(
+        client,
+        "POST",
+        "/api/classes",
+        {
+            "name": f"{label} rack class",
+            "fields": [
+                {"name": f"{label} label", "type": "text", "required": True},
+                {"name": f"{label} bays", "type": "item", "min": 1},
+            ],
+        },
+    )
+    spare_class = await _send(client, "POST", "/api/classes", {"name": f"{label} spare class"})
+    label_field, bays = (field["id"] for field in rack["fields"])
     shelf = await _send(
         client,
         "POST",
         "/api/things",
-        {"name": f"{label} shelf", "is_place": True, "tags": [f"{label}-tag"]},
+        {
+            "name": f"{label} shelf",
+            "is_place": True,
+            "tags": [f"{label}-tag"],
+            "class_ids": [rack["id"]],
+            "field_values": [{"field_id": label_field, "value": f"{label} value"}],
+        },
     )
     lamp = await _send(
         client,
         "POST",
         "/api/things",
-        {"name": f"{label} lamp", "parent_id": shelf["id"], "notes": f"{label} notes"},
+        {
+            "name": f"{label} lamp",
+            "parent_id": shelf["id"],
+            "slot_field_id": bays,
+            "notes": f"{label} notes",
+            "class_ids": [rack["id"]],
+        },
     )
     await _send(client, "PATCH", f"/api/things/{lamp['id']}", {"status": "wanted"})
     spare = await _send(client, "POST", "/api/things", {"name": f"{label} spare"})
@@ -101,6 +128,41 @@ async def _seed(client: ProbeClient, label: str) -> dict[str, str]:
         "parent_id": shelf["id"],
         "spare_id": spare["id"],
         "token_id": token["id"],
+        "class_id": rack["id"],
+        "spare_class_id": spare_class["id"],
+        "item_field_id": bays,
+        "text_field_id": label_field,
+    }
+
+
+def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteIds]:
+    """Where a name means another entity than in ``foreign_ids``: the Thing
+    that carries the class, its text field, the class nothing carries."""
+
+    def ids(**names: str) -> RouteIds:
+        return RouteIds(
+            foreign={name: foreign[key] for name, key in names.items()},
+            own={name: own[key] for name, key in names.items()},
+        )
+
+    on_shelf = ids(thing_id="parent_id")
+    return {
+        "POST /api/things": ids(field_id="text_field_id"),
+        "PUT /api/things/{thing_id}/fields": ids(thing_id="parent_id", field_id="text_field_id"),
+        "PUT /api/things/{thing_id}/slot": ids(thing_id="thing_id"),
+        "DELETE /api/things/{thing_id}/classes/{class_id}": ids(thing_id="thing_id"),
+        "PUT /api/things/{thing_id}/slots/{field_id}": on_shelf,
+        "DELETE /api/things/{thing_id}/slots/{field_id}": on_shelf,
+        "GET /api/things/{thing_id}/slots/{field_id}/candidates": on_shelf,
+        "PUT /api/classes/{class_id}": ids(class_id="spare_class_id"),
+        "DELETE /api/classes/{class_id}": ids(class_id="spare_class_id"),
+    }
+
+
+def _class_body(name: str, ids: dict[str, str]) -> dict:
+    return {
+        "name": name,
+        "fields": [{"name": "Bay", "type": "item", "accepts_class_id": ids["accepts_class_id"]}],
     }
 
 
@@ -131,14 +193,31 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "parent_id": foreign["parent_id"],
                     "within": foreign["parent_id"],
                     "token_id": foreign["token_id"],
+                    "class_id": foreign["class_id"],
+                    "accepts_class_id": foreign["class_id"],
+                    "field_id": foreign["item_field_id"],
+                    "slot_field_id": foreign["item_field_id"],
                 },
                 own_ids={
                     "thing_id": own["spare_id"],
                     "parent_id": own["parent_id"],
                     "within": own["parent_id"],
                     "token_id": own["token_id"],
+                    "class_id": own["class_id"],
+                    "accepts_class_id": own["class_id"],
+                    "field_id": own["item_field_id"],
+                    "slot_field_id": own["item_field_id"],
                 },
-                foreign_markers=["bob shelf", "bob lamp", "bob notes", "bob-tag", "bob token"],
+                route_ids=_route_ids(foreign, own),
+                foreign_markers=[
+                    "bob shelf",
+                    "bob lamp",
+                    "bob notes",
+                    "bob-tag",
+                    "bob token",
+                    "bob rack class",
+                    "bob bays",
+                ],
                 excluded={
                     "DELETE /api/invites/{code}": (
                         "invite codes are installation-wide and admin-only, not workspace rows"
@@ -148,22 +227,46 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "POST /api/things": lambda ids: {
                         "name": "probe thing",
                         "parent_id": ids["parent_id"],
+                        "slot_field_id": ids["slot_field_id"],
+                        "class_ids": [ids["class_id"]],
+                        "field_values": [{"field_id": ids["field_id"], "value": "probe"}],
                     },
                     "PATCH /api/things/{thing_id}": {"notes": "probe"},
-                    "POST /api/things/{thing_id}/move": lambda ids: {"parent_id": ids["parent_id"]},
+                    "POST /api/things/{thing_id}/move": lambda ids: {
+                        "parent_id": ids["parent_id"],
+                        "slot_field_id": ids["slot_field_id"],
+                    },
+                    "POST /api/things/{thing_id}/classes": lambda ids: {
+                        "class_id": ids["class_id"]
+                    },
+                    "PUT /api/things/{thing_id}/fields": lambda ids: {
+                        "values": [{"field_id": ids["field_id"], "value": "probe"}]
+                    },
+                    "PUT /api/things/{thing_id}/slot": lambda ids: {
+                        "slot_field_id": ids["slot_field_id"]
+                    },
+                    "PUT /api/things/{thing_id}/slots/{field_id}": {"min": 1, "max": 4},
+                    "POST /api/classes": lambda ids: _class_body("probe new class", ids),
+                    "PUT /api/classes/{class_id}": lambda ids: _class_body("probe edited", ids),
                 },
             )
             report.assert_clean()
             assert report.excluded == ("DELETE /api/invites/{code}",)
             # The runner proves something only if it reached the routes.
-            assert len(report.probed) >= 8, report.probed
+            assert len(report.probed) >= 18, report.probed
 
             # The optional filters name a Thing too: B's answers like none.
             for name in ("parent_id", "within"):
                 listed = await _send(client_a, "GET", "/api/things", **{name: foreign["parent_id"]})
                 assert listed["items"] == [] and listed["total"] == 0
             # The id-free summaries carry only A's own rows.
-            for path in ("/api/things/tags", "/api/places", "/api/places/tree", "/api/dashboard"):
+            for path in (
+                "/api/things/tags",
+                "/api/places",
+                "/api/places/tree",
+                "/api/dashboard",
+                "/api/classes",
+            ):
                 text = json.dumps(await _send(client_a, "GET", path))
                 assert "alice" in text, path
                 assert "bob" not in text and foreign["parent_id"] not in text, path
@@ -171,6 +274,11 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
             bob_lamp = await _send(client_b, "GET", f"/api/things/{foreign['thing_id']}")
             assert bob_lamp["parent_id"] == foreign["parent_id"]
             assert bob_lamp["notes"] == "bob notes"
+            assert bob_lamp["slot"]["field_id"] == foreign["item_field_id"]
+            bob_shelf = await _send(client_b, "GET", f"/api/things/{foreign['parent_id']}")
+            (bob_class,) = bob_shelf["applied_classes"]
+            assert bob_class["fields"][0]["value"] == "bob value"
+            assert bob_class["fields"][1]["slot"]["max"] is None
         finally:
             app.dependency_overrides.pop(get_db, None)
 

@@ -4,10 +4,16 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
+from app.application.classes import state
 from app.application.things import tree
-from db.models import Thing, ThingEvent
+from db.models import ClassField, Thing, ThingClass, ThingEvent
+
+# Things of one slot a Thing's page shows; ``count`` tells how many there are.
+SLOT_CHILDREN_SHOWN = 100
 
 
 def ref(thing: Thing | None) -> dict | None:
@@ -16,7 +22,17 @@ def ref(thing: Thing | None) -> dict | None:
     return {"id": thing.id, "name": thing.name, "is_place": thing.is_place}
 
 
-def _summary(thing: Thing, path: list[Thing], children_count: int) -> dict:
+def class_ref(cls: ThingClass | None) -> dict | None:
+    return None if cls is None else {"id": cls.id, "name": cls.name}
+
+
+def field_ref(cls: ThingClass, item: ClassField) -> dict:
+    return {"id": item.id, "name": item.name, "class": class_ref(cls)}
+
+
+def _summary(
+    thing: Thing, path: list[Thing], children_count: int, classes: state.ThingClasses
+) -> dict:
     return {
         "id": thing.id,
         "parent_id": thing.parent_id,
@@ -33,6 +49,9 @@ def _summary(thing: Thing, path: list[Thing], children_count: int) -> dict:
         "tags": [tag.name for tag in thing.tags],
         "path": [ref(ancestor) for ancestor in path],
         "children_count": children_count,
+        "slot_field_id": thing.slot_field_id,
+        "classes": [class_ref(cls) for cls in classes.classes],
+        "missing_required": classes.missing_required(),
         "created_at": thing.created_at,
         "updated_at": thing.updated_at,
     }
@@ -44,18 +63,160 @@ async def summaries(db: AsyncSession, workspace_id: UUID, things: list[Thing]) -
     ids = [thing.id for thing in things]
     thing_paths = await tree.paths(db, workspace_id, ids)
     counts = await tree.children_counts(db, workspace_id, ids)
-    return [_summary(thing, thing_paths[thing.id], counts[thing.id]) for thing in things]
+    classes = await state.load(db, workspace_id, ids)
+    return [
+        _summary(thing, thing_paths[thing.id], counts[thing.id], classes[thing.id])
+        for thing in things
+    ]
+
+
+async def _accepts_refs(
+    db: AsyncSession, workspace_id: UUID, classes: list[ThingClass]
+) -> dict[UUID, dict]:
+    ids = {item.accepts_class_id for cls in classes for item in cls.fields}
+    ids.discard(None)
+    known = {cls.id: cls for cls in classes if cls.id in ids}
+    missing = ids - known.keys()
+    if missing:
+        rows = await db.execute(
+            select(ThingClass).where(
+                ThingClass.workspace_id == workspace_id, ThingClass.id.in_(missing)
+            )
+        )
+        known.update({cls.id: cls for cls in rows.scalars()})
+    return {class_id: class_ref(cls) for class_id, cls in known.items()}
+
+
+async def _slot_children(
+    db: AsyncSession, workspace_id: UUID, thing: Thing, slot_ids: list[UUID]
+) -> dict[UUID, list[Thing]]:
+    result: dict[UUID, list[Thing]] = {slot_id: [] for slot_id in slot_ids}
+    if not slot_ids:
+        return result
+    rows = (
+        await db.execute(
+            select(Thing)
+            .options(selectinload(Thing.tags))
+            .where(
+                Thing.workspace_id == workspace_id,
+                Thing.parent_id == thing.id,
+                Thing.slot_field_id.in_(slot_ids),
+            )
+            .order_by(Thing.name_key, Thing.id)
+        )
+    ).scalars()
+    for child in rows:
+        if len(result[child.slot_field_id]) < SLOT_CHILDREN_SHOWN:
+            result[child.slot_field_id].append(child)
+    return result
+
+
+async def _applied_classes(
+    db: AsyncSession, workspace_id: UUID, thing: Thing, classes: state.ThingClasses
+) -> list[dict]:
+    accepts = await _accepts_refs(db, workspace_id, classes.classes)
+    slot_ids = [
+        item.id for cls in classes.classes for item in cls.fields if item.field_type == "item"
+    ]
+    children = await _slot_children(db, workspace_id, thing, slot_ids)
+    all_children = [child for rows in children.values() for child in rows]
+    child_summaries = {
+        summary["id"]: summary for summary in await summaries(db, workspace_id, all_children)
+    }
+    child_classes = await state.class_ids_of(db, workspace_id, [c.id for c in all_children])
+
+    def field_out(item: ClassField) -> dict:
+        out = {
+            "id": item.id,
+            "name": item.name,
+            "type": item.field_type,
+            "unit": item.unit,
+            "required": item.required,
+            "value": None,
+            "missing": classes.is_missing(item),
+            "slot": None,
+        }
+        if item.field_type != "item":
+            out["value"] = classes.value_text(item)
+            return out
+        low, high = classes.limits(item)
+        count = classes.slot_counts.get(item.id, 0)
+        inside = children[item.id]
+        out["slot"] = {
+            "min": low,
+            "max": high,
+            "class_min": item.min_count,
+            "class_max": item.max_count,
+            "overridden": item.id in classes.overrides,
+            "count": count,
+            "missing": max(0, low - count),
+            "free": None if high is None else max(0, high - count),
+            "accepts_class": accepts.get(item.accepts_class_id),
+            "children": [child_summaries[child.id] for child in inside],
+            "off_class_ids": [
+                child.id
+                for child in inside
+                if item.accepts_class_id is not None
+                and item.accepts_class_id not in child_classes[child.id]
+            ],
+        }
+        return out
+
+    return [
+        {
+            "id": cls.id,
+            "name": cls.name,
+            "description": cls.description,
+            "fields": [field_out(item) for item in cls.fields],
+        }
+        for cls in classes.classes
+    ]
+
+
+async def _own_slot(db: AsyncSession, workspace_id: UUID, thing: Thing) -> dict | None:
+    if thing.slot_field_id is None:
+        return None
+    row = (
+        await db.execute(
+            select(ClassField, ThingClass)
+            .join(
+                ThingClass,
+                (ThingClass.id == ClassField.class_id)
+                & (ThingClass.workspace_id == ClassField.workspace_id),
+            )
+            .where(ClassField.workspace_id == workspace_id, ClassField.id == thing.slot_field_id)
+        )
+    ).one()
+    item, cls = row
+    accepts = None
+    off_class = False
+    if item.accepts_class_id is not None:
+        accepted = await db.get(ThingClass, item.accepts_class_id)
+        accepts = class_ref(accepted)
+        mine = await state.class_ids_of(db, workspace_id, [thing.id])
+        off_class = item.accepts_class_id not in mine[thing.id]
+    return {
+        "field_id": item.id,
+        "field_name": item.name,
+        "class_id": cls.id,
+        "class_name": cls.name,
+        "accepts_class": accepts,
+        "off_class": off_class,
+    }
 
 
 async def detail(db: AsyncSession, workspace_id: UUID, thing: Thing) -> dict:
     (summary,) = await summaries(db, workspace_id, [thing])
     descendants = await tree.descendants_counts(db, workspace_id, [thing.id])
+    classes = (await state.load(db, workspace_id, [thing.id]))[thing.id]
     return {
         **summary,
         "notes": thing.notes,
         "serial_number": thing.serial_number,
         "vendor": thing.vendor,
         "descendants_count": descendants[thing.id],
+        "applied_classes": await _applied_classes(db, workspace_id, thing, classes),
+        "slot": await _own_slot(db, workspace_id, thing),
     }
 
 

@@ -154,9 +154,23 @@ class Thing(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, B
         Index("ix_things_workspace_created", "workspace_id", "created_at", "id"),
         Index("ix_things_workspace_updated", "workspace_id", "updated_at", "id"),
         Index("ix_things_workspace_warranty", "workspace_id", "warranty_until"),
+        # The class field (an ``item`` field of a class applied to the parent)
+        # this Thing fills. No ON DELETE action: a composite SET NULL would
+        # clear the workspace too, so the application clears slots before it
+        # deletes a field.
+        ForeignKeyConstraint(
+            ["slot_field_id", "workspace_id"],
+            ["class_fields.id", "class_fields.workspace_id"],
+            name="fk_things_slot_field_workspace",
+        ),
+        CheckConstraint(
+            "slot_field_id IS NULL OR parent_id IS NOT NULL", name="ck_things_slot_has_parent"
+        ),
+        Index("ix_things_workspace_parent_slot", "workspace_id", "parent_id", "slot_field_id"),
     )
 
     parent_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    slot_field_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     name: Mapped[str] = mapped_column(String(200))
     # ``name_key(name)``, kept in step by ``_set_name_key``: lists sort by it.
     # Casefolding can lengthen a name (``ß`` → ``ss``) up to three times.
@@ -263,3 +277,163 @@ class ThingEvent(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMix
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, server_default=func.now()
     )
+
+
+FIELD_TYPES = ("text", "number", "item")
+
+
+class ThingClass(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
+    """A workspace's template for Things (Server, Phone, Memory module): ordered
+    fields a Thing of the class fills in, and item fields (slots) for the
+    Things inside it."""
+
+    __tablename__ = "thing_classes"
+    __table_args__ = (
+        UniqueConstraint("id", "workspace_id", name="uq_thing_classes_id_workspace"),
+        UniqueConstraint("workspace_id", "name_key", name="uq_thing_classes_workspace_name_key"),
+    )
+
+    name: Mapped[str] = mapped_column(String(120))
+    name_key: Mapped[str] = mapped_column(String(360))
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now(), onupdate=utc_now
+    )
+
+    fields: Mapped[list[ClassField]] = relationship(
+        order_by="ClassField.position",
+        primaryjoin="ThingClass.id == ClassField.class_id",
+        foreign_keys="ClassField.class_id",
+        viewonly=True,
+    )
+
+    @validates("name")
+    def _set_name_key(self, _key: str, name: str) -> str:
+        self.name_key = name_key(name)
+        return name
+
+
+class ClassField(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, Base):
+    """One field of a class: ``text`` or ``number`` (a value per Thing), or
+    ``item`` (a slot the Thing's children fill, ``min_count`` of them required
+    and at most ``max_count``, ``NULL`` = no limit)."""
+
+    __tablename__ = "class_fields"
+    __table_args__ = (
+        UniqueConstraint("id", "workspace_id", name="uq_class_fields_id_workspace"),
+        ForeignKeyConstraint(
+            ["class_id", "workspace_id"],
+            ["thing_classes.id", "thing_classes.workspace_id"],
+            name="fk_class_fields_class_workspace",
+            ondelete="CASCADE",
+        ),
+        # Cleared by the application before the accepted class goes (see
+        # ``Thing.slot_field_id`` for why there is no SET NULL).
+        ForeignKeyConstraint(
+            ["accepts_class_id", "workspace_id"],
+            ["thing_classes.id", "thing_classes.workspace_id"],
+            name="fk_class_fields_accepts_class_workspace",
+        ),
+        CheckConstraint(f"field_type IN {FIELD_TYPES!r}", name="ck_class_fields_type"),
+        CheckConstraint("min_count >= 0", name="ck_class_fields_min"),
+        CheckConstraint(
+            "max_count IS NULL OR (max_count >= 1 AND max_count >= min_count)",
+            name="ck_class_fields_max",
+        ),
+        Index("ix_class_fields_workspace_class", "workspace_id", "class_id", "position"),
+    )
+
+    class_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True))
+    position: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(String(80))
+    field_type: Mapped[str] = mapped_column(String(16))
+    unit: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    required: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    min_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    max_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    accepts_class_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+
+
+class ThingClassLink(WorkspaceOwnedMixin, Base):
+    """A class applied to a Thing; a Thing may carry several, in order."""
+
+    __tablename__ = "thing_class_links"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["thing_id", "workspace_id"],
+            ["things.id", "things.workspace_id"],
+            name="fk_thing_class_links_thing_workspace",
+            ondelete="CASCADE",
+        ),
+        # No cascade: deleting a class that Things carry is an explicit detach.
+        ForeignKeyConstraint(
+            ["class_id", "workspace_id"],
+            ["thing_classes.id", "thing_classes.workspace_id"],
+            name="fk_thing_class_links_class_workspace",
+        ),
+        Index("ix_thing_class_links_workspace_class", "workspace_id", "class_id"),
+    )
+
+    thing_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    class_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer)
+
+
+class ThingFieldValue(WorkspaceOwnedMixin, Base):
+    """A Thing's value of a ``text`` or ``number`` field; no row = empty."""
+
+    __tablename__ = "thing_field_values"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["thing_id", "workspace_id"],
+            ["things.id", "things.workspace_id"],
+            name="fk_thing_field_values_thing_workspace",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["field_id", "workspace_id"],
+            ["class_fields.id", "class_fields.workspace_id"],
+            name="fk_thing_field_values_field_workspace",
+            ondelete="CASCADE",
+        ),
+        Index("ix_thing_field_values_workspace_field", "workspace_id", "field_id"),
+    )
+
+    thing_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    field_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    text_value: Mapped[str | None] = mapped_column(Text, nullable=True)
+    number_value: Mapped[Decimal | None] = mapped_column(Numeric(24, 6), nullable=True)
+
+
+class ThingSlotOverride(WorkspaceOwnedMixin, Base):
+    """One Thing's own ``min``/``max`` for an item field ("this board has 4 DIMM")."""
+
+    __tablename__ = "thing_slot_overrides"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["thing_id", "workspace_id"],
+            ["things.id", "things.workspace_id"],
+            name="fk_thing_slot_overrides_thing_workspace",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["field_id", "workspace_id"],
+            ["class_fields.id", "class_fields.workspace_id"],
+            name="fk_thing_slot_overrides_field_workspace",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("min_count >= 0", name="ck_thing_slot_overrides_min"),
+        CheckConstraint(
+            "max_count IS NULL OR (max_count >= 1 AND max_count >= min_count)",
+            name="ck_thing_slot_overrides_max",
+        ),
+        Index("ix_thing_slot_overrides_workspace_field", "workspace_id", "field_id"),
+    )
+
+    thing_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    field_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    min_count: Mapped[int] = mapped_column(Integer)
+    max_count: Mapped[int | None] = mapped_column(Integer, nullable=True)

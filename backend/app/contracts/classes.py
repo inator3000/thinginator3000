@@ -1,0 +1,138 @@
+"""Request and response schemas of classes: templates of fields and slots for Things."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from enum import StrEnum
+from typing import Annotated
+from uuid import UUID
+
+from inator_backend_kit import (
+    StrictRequestModel,
+    StrictResponseModel,
+    bounded_collection,
+    bounded_string,
+    normalize_optional_string,
+)
+from pydantic import BeforeValidator, Field, field_validator, model_validator
+
+
+class FieldType(StrEnum):
+    TEXT = "text"
+    NUMBER = "number"
+    # A slot: other Things (children of the Thing) fill it.
+    ITEM = "item"
+
+
+def _blank_to_none(value: object) -> object:
+    return normalize_optional_string(value) if isinstance(value, str) else value
+
+
+ClassName = Annotated[str, bounded_string(min_length=1, max_length=120, strip_whitespace=True)]
+FieldName = Annotated[str, bounded_string(min_length=1, max_length=80, strip_whitespace=True)]
+OptionalUnit = Annotated[
+    Annotated[str, bounded_string(max_length=16)] | None, BeforeValidator(_blank_to_none)
+]
+OptionalDescription = Annotated[
+    Annotated[str, bounded_string(max_length=2000)] | None, BeforeValidator(_blank_to_none)
+]
+SlotMin = Annotated[int, Field(ge=0, le=100)]
+SlotMax = Annotated[int, Field(ge=1, le=1000)]
+
+
+class ClassFieldIn(StrictRequestModel):
+    """One field of a class. ``id`` keeps an existing field (its values and the
+    Things in its slot stay through a rename or a move); a field without one is
+    new, and an existing field the request leaves out is deleted."""
+
+    id: UUID | None = None
+    name: FieldName
+    type: FieldType
+    # ``number`` only: GB, Hz, ″, W.
+    unit: OptionalUnit = None
+    # ``text`` and ``number``: an empty value makes the Thing need attention
+    # (saving is never refused).
+    required: bool = False
+    # ``item`` only: how many Things the slot needs, and at most holds (``null`` = no limit).
+    min: SlotMin = 0
+    max: SlotMax | None = None
+    # ``item`` only: the class the slot is meant for. A soft rule: a Thing
+    # without it still goes in, flagged.
+    accepts_class_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def _settings_fit_the_type(self) -> ClassFieldIn:
+        if self.type is FieldType.ITEM:
+            if self.unit is not None or self.required:
+                raise ValueError("an item field has min and max, not unit or required")
+            if self.max is not None and self.max < self.min:
+                raise ValueError("max must not be below min")
+        else:
+            if self.min or self.max is not None or self.accepts_class_id is not None:
+                raise ValueError("only item fields have min, max and accepts_class_id")
+            if self.type is FieldType.TEXT and self.unit is not None:
+                raise ValueError("only number fields have a unit")
+        return self
+
+
+ClassFields = Annotated[list[ClassFieldIn], bounded_collection(max_length=64)]
+
+
+class ClassIn(StrictRequestModel):
+    """A whole class; ``PUT`` replaces it (fields in order, see ``ClassFieldIn.id``)."""
+
+    name: ClassName
+    description: OptionalDescription = None
+    fields: ClassFields = Field(default_factory=list)
+
+    @field_validator("fields")
+    @classmethod
+    def _distinct_fields(cls, fields: list[ClassFieldIn]) -> list[ClassFieldIn]:
+        names = [field.name.casefold() for field in fields]
+        if len(set(names)) != len(names):
+            raise ValueError("field names must differ (whatever their case)")
+        ids = [field.id for field in fields if field.id is not None]
+        if len(set(ids)) != len(ids):
+            raise ValueError("a field id may appear once")
+        return fields
+
+
+class ClassRefOut(StrictResponseModel):
+    id: UUID
+    name: str
+
+
+class ClassFieldOut(StrictResponseModel):
+    id: UUID
+    name: str
+    type: FieldType
+    unit: str | None
+    required: bool
+    min: int
+    max: int | None
+    accepts_class: ClassRefOut | None
+    # What deleting the field (or changing its type) would touch: Things with
+    # a value in it, and Things sitting in it as a slot.
+    values_count: int
+    slotted_count: int
+
+
+class ClassOut(StrictResponseModel):
+    id: UUID
+    name: str
+    description: str | None
+    fields: list[ClassFieldOut]
+    # Things the class is applied to.
+    things_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class ClassListOut(StrictResponseModel):
+    items: list[ClassOut]
+
+
+class ClassDeletedOut(StrictResponseModel):
+    ok: bool
+    # Things the class was removed from (``detach=true``).
+    detached_things: int
