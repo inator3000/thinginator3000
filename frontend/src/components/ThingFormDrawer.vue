@@ -194,17 +194,11 @@ async function save() {
               :status="errors.name ? 'error' : undefined"
             />
           </FormField>
-          <FormField
-            label="Asset ID"
-            optional
-            :error="errors.asset"
-            :hint="editing ? 'Empty: no label number' : 'Empty: the next free number'"
-            surface
-          >
+          <FormField label="Asset ID" optional :error="errors.asset" surface>
             <n-input
               v-model:value="draft.asset"
               class="t-form__asset"
-              :placeholder="editing ? '000-000' : nextAsset || '000-001'"
+              :placeholder="editing ? 'None' : nextAsset || 'Next free'"
               inputmode="numeric"
               maxlength="12"
               :status="errors.asset ? 'error' : undefined"
