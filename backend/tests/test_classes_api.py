@@ -508,13 +508,20 @@ async def test_number_fields_take_numbers_only(api_database) -> None:
             {"values": [{"field_id": capacity, "value": text}]},
         )
         assert _field(page, "Memory module", "Capacity")["value"] == shown
-    for bad in ("sixteen", "NaN", "1e30"):
+    # The last one rounds up to 19 whole digits, more than a stored number holds.
+    for bad in ("sixteen", "NaN", "1e30", "999999999999999999.9999995"):
         status, body, _ = await alice.call(
             "PUT",
             f"/api/things/{stick['id']}/fields",
             {"values": [{"field_id": capacity, "value": bad}]},
         )
         assert status == 422 and body["detail"]["code"] == "thing.invalid_number", bad
+    status, _body, _ = await alice.call(
+        "PUT",
+        f"/api/things/{stick['id']}/fields",
+        {"values": [{"field_id": capacity, "value": "8"}, {"field_id": capacity, "value": None}]},
+    )
+    assert status == 422
     cleared = await alice.ok(
         "PUT",
         f"/api/things/{stick['id']}/fields",

@@ -91,7 +91,16 @@ class FieldValueIn(StrictRequestModel):
     value: Annotated[FieldValue | None, BeforeValidator(_blank_to_none)]
 
 
-FieldValues = Annotated[list[FieldValueIn], bounded_collection(max_length=128)]
+def _distinct_fields(values: list[FieldValueIn]) -> list[FieldValueIn]:
+    ids = [value.field_id for value in values]
+    if len(set(ids)) != len(ids):
+        raise ValueError("a field may appear once")
+    return values
+
+
+FieldValues = Annotated[
+    list[FieldValueIn], bounded_collection(max_length=128), AfterValidator(_distinct_fields)
+]
 
 
 class _ThingFields(StrictRequestModel):

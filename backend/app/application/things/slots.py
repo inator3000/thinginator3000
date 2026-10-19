@@ -203,12 +203,14 @@ async def remove_class(
 
 def _parse_number(item: ClassField, text: str) -> Decimal:
     try:
-        number = Decimal(text.strip().replace(",", "."))
+        # Rounded before the range check: rounding can carry into the 19th
+        # whole digit. Past the context's 28 digits quantize itself refuses.
+        number = Decimal(text.strip().replace(",", ".")).quantize(Decimal("0.000001"))
     except InvalidOperation:
         raise errors.invalid_number(item.name) from None
     if not number.is_finite() or abs(number) >= MAX_NUMBER:
         raise errors.invalid_number(item.name)
-    return number.quantize(Decimal("0.000001"))
+    return number
 
 
 async def write_values(

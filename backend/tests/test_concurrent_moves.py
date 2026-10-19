@@ -40,9 +40,12 @@ async def test_cross_moves_on_postgresql_close_no_loop(postgres_database: str) -
             assert (a_now["parent_id"] is None) != (b_now["parent_id"] is None)
 
 
-async def test_two_things_racing_for_the_last_place_in_a_slot(postgres_database: str) -> None:
-    # The slot's room is counted under the same tree lock: one of two
-    # concurrent fills of the last place lands, the other is told it is full.
+@pytest.mark.parametrize("how", ["create", "set_slot", "move"])
+async def test_two_things_racing_for_the_last_place_in_a_slot(
+    postgres_database: str, how: str
+) -> None:
+    # Every way into a slot counts its room under the same tree lock: one of
+    # two concurrent fills of the last place lands, the other is told it is full.
     url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
     async with database_bundle(url.render_as_string(hide_password=False)) as database:
         alice = await member(database, "alice")
@@ -54,17 +57,39 @@ async def test_two_things_racing_for_the_last_place_in_a_slot(postgres_database:
         psu = server["fields"][0]["id"]
         for round_number in range(10):
             box = await alice.thing(f"eva-{round_number}", class_ids=[server["id"]])
-            answers = await asyncio.gather(
-                *(
-                    alice.call(
-                        "POST",
-                        "/api/things",
-                        {"name": f"PSU {n}", "parent_id": box["id"], "slot_field_id": psu},
-                    )
-                    for n in (1, 2)
-                )
-            )
+            calls = await _fills(alice, how, box["id"], psu)
+            answers = await asyncio.gather(*calls)
             statuses = sorted(status for status, _body, _cookies in answers)
-            assert statuses == [201, 409], answers
+            assert statuses == [200 if how != "create" else 201, 409], answers
             page = await alice.ok("GET", f"/api/things/{box['id']}")
             assert page["applied_classes"][0]["fields"][0]["slot"]["count"] == 1
+
+
+async def _fills(alice, how: str, box_id: str, psu: str) -> list:
+    """Two requests that each put a Thing into the box's PSU slot; for
+    set_slot and move the Things exist first, so only the fills race."""
+
+    if how == "create":
+        return [
+            alice.call(
+                "POST",
+                "/api/things",
+                {"name": f"PSU {n}", "parent_id": box_id, "slot_field_id": psu},
+            )
+            for n in (1, 2)
+        ]
+    units = [
+        await alice.thing(f"PSU {n}", parent_id=box_id if how == "set_slot" else None)
+        for n in (1, 2)
+    ]
+    if how == "set_slot":
+        return [
+            alice.call("PUT", f"/api/things/{unit['id']}/slot", {"slot_field_id": psu})
+            for unit in units
+        ]
+    return [
+        alice.call(
+            "POST", f"/api/things/{unit['id']}/move", {"parent_id": box_id, "slot_field_id": psu}
+        )
+        for unit in units
+    ]
