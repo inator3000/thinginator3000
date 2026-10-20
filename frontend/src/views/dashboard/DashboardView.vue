@@ -101,7 +101,7 @@ onMounted(load)
 </script>
 
 <template>
-  <PageShell :padding-bottom="48">
+  <PageShell :padding-bottom="96">
     <DashboardHeader :username="auth.user?.username ?? ''">
       <template #actions>
         <ResponsivePageAction label="Add thing" :floating-hidden="adding" @click="adding = true">

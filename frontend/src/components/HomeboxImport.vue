@@ -58,12 +58,15 @@ const forbidden = ref(false)
 const showAllWarnings = ref(false)
 
 const props = withDefaults(
-  defineProps<{ /** Offer "Back" to the import types. */ back?: boolean }>(),
-  {
-    back: false,
-  },
+  defineProps<{
+    /** Offer "Back" to the import types. */
+    back?: boolean
+    /** Where the actions go (the drawer's footer); in place when unset. */
+    footerTo?: string | null
+  }>(),
+  { back: false, footerTo: null },
 )
-const emit = defineEmits<{ back: []; imported: [] }>()
+const emit = defineEmits<{ back: []; close: []; imported: []; busy: [busy: boolean] }>()
 
 const policyOptions: { label: string; value: ConflictPolicy }[] = [
   { label: 'New numbers', value: 'renumber' },
@@ -88,6 +91,13 @@ async function poll() {
   }
 }
 usePolling(poll, { intervalMs: POLL_MS, immediate: false, enabled: () => isRunning(job.value) })
+// While a request is out, the drawer cannot be dismissed: closing it would
+// lose an upload still streaming (or the answer to a start or discard).
+watch(
+  () => uploading.value || starting.value || discarding.value,
+  (busy) => emit('busy', busy),
+  { immediate: true },
+)
 // The list behind can show what arrived.
 watch(
   () => job.value?.status,
@@ -246,9 +256,15 @@ const metrics = computed(() => {
 </script>
 
 <template>
-  <InlineNotice v-if="forbidden" tone="info">
-    Only the workspace's owners can import.
-  </InlineNotice>
+  <div v-if="forbidden" class="t-import">
+    <InlineNotice tone="info">Only the workspace's owners can import.</InlineNotice>
+    <Teleport :to="props.footerTo || 'body'" defer :disabled="!props.footerTo">
+      <ModalFooter>
+        <SoftButton v-if="props.back" @click="emit('back')">Back</SoftButton>
+        <SoftButton v-else @click="emit('close')">Close</SoftButton>
+      </ModalFooter>
+    </Teleport>
+  </div>
   <div v-else class="t-import" :aria-busy="uploading || starting || state === 'running'">
     <!-- Upload -->
     <template v-if="state === 'idle'">
@@ -265,7 +281,7 @@ const metrics = computed(() => {
         />
       </div>
       <p v-if="uploading && files[0]" class="t-import__note">
-        Uploading {{ formatBytes(files[0].size) }}… keep this page open.
+        Uploading {{ formatBytes(files[0].size) }}… keep this open.
       </p>
       <p v-else-if="lastDone" class="t-import__note">
         Last import {{ formatDate(lastDone.finished_at || lastDone.created_at) }}:
@@ -406,29 +422,40 @@ const metrics = computed(() => {
 
     <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
 
-    <ModalFooter v-if="state !== 'running'">
-      <template v-if="state === 'idle'">
-        <SoftButton v-if="props.back" :disabled="uploading" @click="emit('back')">Back</SoftButton>
-        <ActionButton :loading="uploading" :disabled="!files.length" @click="upload">
-          Upload and preview
-        </ActionButton>
-      </template>
-      <template v-else-if="state === 'ready'">
-        <SoftButton :loading="discarding" :disabled="starting" @click="discard">Discard</SoftButton>
-        <ActionButton :loading="starting" :disabled="discarding || nothingNew" @click="start">
-          Import
-        </ActionButton>
-      </template>
-      <template v-else-if="state === 'failed'">
-        <SoftButton :loading="discarding" :disabled="starting" @click="discard">Discard</SoftButton>
-        <ActionButton :loading="starting" :disabled="discarding" @click="start">
-          Carry on
-        </ActionButton>
-      </template>
-      <template v-else>
-        <SoftButton @click="another">Import another</SoftButton>
-      </template>
-    </ModalFooter>
+    <Teleport :to="props.footerTo || 'body'" defer :disabled="!props.footerTo">
+      <ModalFooter>
+        <template v-if="state === 'running'">
+          <SoftButton @click="emit('close')">Close</SoftButton>
+        </template>
+        <template v-else-if="state === 'idle'">
+          <SoftButton v-if="props.back" :disabled="uploading" @click="emit('back')"
+            >Back</SoftButton
+          >
+          <ActionButton :loading="uploading" :disabled="!files.length" @click="upload">
+            Upload and preview
+          </ActionButton>
+        </template>
+        <template v-else-if="state === 'ready'">
+          <SoftButton :loading="discarding" :disabled="starting" @click="discard"
+            >Discard</SoftButton
+          >
+          <ActionButton :loading="starting" :disabled="discarding || nothingNew" @click="start">
+            Import
+          </ActionButton>
+        </template>
+        <template v-else-if="state === 'failed'">
+          <SoftButton :loading="discarding" :disabled="starting" @click="discard"
+            >Discard</SoftButton
+          >
+          <ActionButton :loading="starting" :disabled="discarding" @click="start">
+            Carry on
+          </ActionButton>
+        </template>
+        <template v-else>
+          <SoftButton @click="another">Import another</SoftButton>
+        </template>
+      </ModalFooter>
+    </Teleport>
   </div>
 </template>
 

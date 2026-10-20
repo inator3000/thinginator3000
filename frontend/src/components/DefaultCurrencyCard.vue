@@ -14,7 +14,7 @@ const saving = ref(false)
 const failure = ref('')
 const options = computed(() => currencyOptions(settings.defaultCurrency))
 // Editors and viewers see the default; only owners get the picker.
-const owner = ref(settings.canChange())
+const owner = ref(settings.isOwner())
 
 async function pick(value: string | number | null) {
   if (!owner.value || typeof value !== 'string' || value === settings.defaultCurrency) return
@@ -31,7 +31,7 @@ async function pick(value: string | number | null) {
 }
 
 onMounted(() => {
-  owner.value = settings.canChange()
+  owner.value = settings.isOwner()
   void settings.load()
 })
 </script>

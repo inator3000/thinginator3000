@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, type Component } from 'vue'
+import { computed, ref, useId, watch, type Component } from 'vue'
 import { NIcon } from 'naive-ui'
 import { ArchiveOutline, ChevronForwardOutline } from '@vicons/ionicons5'
 import { InteractiveRow, PageCard, ResponsiveDrawer } from '@inator/ui-kit'
@@ -28,12 +28,17 @@ const emit = defineEmits<{ imported: [] }>()
 
 const source = ref<Source | null>(null)
 const checking = ref(false)
+// A source's flow says when a request is out; the drawer then stays open.
+const busy = ref(false)
+// The flow's actions are pinned in the drawer's footer.
+const footerId = `import-footer-${useId()}`
 const title = computed(() => (source.value ? TITLES[source.value] : 'What do you import?'))
 
 watch(
   show,
   async (open) => {
     if (!open) return
+    busy.value = false
     source.value = null
     checking.value = true
     try {
@@ -51,7 +56,16 @@ watch(
 </script>
 
 <template>
-  <ResponsiveDrawer v-model="show" :title="title" :width="560" height-preset="viewport">
+  <ResponsiveDrawer
+    v-model="show"
+    :title="title"
+    :width="560"
+    height-preset="viewport"
+    :closable="!busy"
+    :mask-closable="!busy"
+    :swipe-to-close="!busy"
+    :close-on-esc="!busy"
+  >
     <PageCard v-if="!source && !checking" flush role="list" aria-label="Import types">
       <InteractiveRow
         v-for="(item, index) in SOURCES"
@@ -73,8 +87,12 @@ watch(
     <HomeboxImport
       v-else-if="source === 'homebox'"
       back
+      :footer-to="`#${footerId}`"
       @back="source = null"
+      @close="show = false"
+      @busy="(value) => (busy = value)"
       @imported="emit('imported')"
     />
+    <template v-if="source" #footer><div :id="footerId" /></template>
   </ResponsiveDrawer>
 </template>

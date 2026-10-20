@@ -30,6 +30,7 @@ import ThingRow from '../../components/ThingRow.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
 import { useThingView } from '../../lib/view'
+import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
 
 const route = useRoute()
@@ -50,7 +51,12 @@ const place = ref(UUID.test(initialPlace) ? initialPlace : '')
 const tag = ref((firstQueryValue(route.query.tag) ?? '').slice(0, 64))
 const adding = ref(false)
 const importing = ref(false)
-const pageMenu: ActionMenuOption[] = [{ label: 'Import…', key: 'import' }]
+const settings = useSettingsStore()
+// Only owners import; with nothing else in it, the ⋮ menu is theirs alone.
+const owner = ref(settings.isOwner())
+const pageMenu = computed<ActionMenuOption[]>(() =>
+  owner.value ? [{ label: 'Import…', key: 'import' }] : [],
+)
 
 function pageAction(key: string | number) {
   if (key === 'import') importing.value = true
@@ -172,7 +178,12 @@ onMounted(() => {
     <PageHeader title="Things" :subtitle="subtitle">
       <template #mobile-actions>
         <ViewToggle v-model="view" />
-        <ActionMenu :options="pageMenu" aria-label="More actions" @select="pageAction">
+        <ActionMenu
+          v-if="pageMenu.length"
+          :options="pageMenu"
+          aria-label="More actions"
+          @select="pageAction"
+        >
           <template #trigger="{ ariaLabel }">
             <SoftButton icon-only :aria-label="ariaLabel">
               <template #icon
@@ -183,7 +194,12 @@ onMounted(() => {
         </ActionMenu>
       </template>
       <template #actions>
-        <ActionMenu :options="pageMenu" aria-label="More actions" @select="pageAction">
+        <ActionMenu
+          v-if="pageMenu.length"
+          :options="pageMenu"
+          aria-label="More actions"
+          @select="pageAction"
+        >
           <template #trigger="{ ariaLabel }">
             <SoftButton icon-only :aria-label="ariaLabel">
               <template #icon
@@ -262,6 +278,6 @@ onMounted(() => {
     </div>
 
     <ThingFormDrawer v-model:show="adding" @saved="added" />
-    <ImportDrawer v-model:show="importing" @imported="imported" />
+    <ImportDrawer v-if="owner" v-model:show="importing" @imported="imported" />
   </PageShell>
 </template>

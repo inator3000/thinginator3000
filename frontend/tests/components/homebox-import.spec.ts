@@ -291,6 +291,53 @@ describe('the import drawer', () => {
     expect(api.importStatus).toHaveBeenCalled()
   })
 
+  it('opens again on a previewed import and on one that stopped', async () => {
+    api.imports.mockResolvedValue({ items: [job({ status: 'ready' })] })
+    wrapper = mount(ImportDrawer, { props: { show: true }, attachTo: document.body })
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('What do you import?')
+    expect(document.body.textContent).toContain('Prices are in')
+    wrapper.unmount()
+    document.body.innerHTML = ''
+
+    api.imports.mockResolvedValue({ items: [job({ status: 'failed', done: 4, error: 'Stopped' })] })
+    wrapper = mount(ImportDrawer, { props: { show: true }, attachTo: document.body })
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('What do you import?')
+    expect(button('Carry on')).toBeTruthy()
+  })
+
+  it('keeps the flow’s actions in the drawer’s footer', async () => {
+    api.imports.mockResolvedValue({ items: [job({ status: 'ready' })] })
+    wrapper = mount(ImportDrawer, { props: { show: true }, attachTo: document.body })
+    await flushPromises()
+    expect(button('Import').closest('[id^="import-footer-"]')).not.toBeNull()
+    expect(button('Discard').closest('[id^="import-footer-"]')).not.toBeNull()
+  })
+
+  it('cannot be dismissed while an upload is out', async () => {
+    api.imports.mockResolvedValue({ items: [] })
+    let finish: (value: ThingImport) => void = () => {}
+    api.uploadHomeboxExport.mockImplementation(
+      () => new Promise<ThingImport>((resolve) => (finish = resolve)),
+    )
+    wrapper = mount(ImportDrawer, { props: { show: true }, attachTo: document.body })
+    await flushPromises()
+    ;(document.body.querySelector('[role="listitem"] button') as HTMLElement).click()
+    await flushPromises()
+    await pick(new File(['zip'], 'export.zip', { type: 'application/zip' }))
+    const drawer = () => wrapper!.findComponent({ name: 'ResponsiveDrawer' })
+    expect(drawer().props('closable')).toBe(true)
+    button('Upload and preview').click()
+    await flushPromises()
+    for (const prop of ['closable', 'maskClosable', 'swipeToClose']) {
+      expect(drawer().props(prop)).toBe(false)
+    }
+    finish(job())
+    await flushPromises()
+    expect(drawer().props('closable')).toBe(true)
+  })
+
   it('tells the page when an import it follows is done', async () => {
     vi.useFakeTimers()
     api.imports.mockResolvedValue({ items: [job({ status: 'running', done: 3 })] })

@@ -32,8 +32,8 @@ export const useSettingsStore = defineStore('settings', () => {
     return pending
   }
 
-  /** Only the workspace's owners change its settings; every member reads them. */
-  function canChange(): boolean {
+  /** Whether the user owns the active workspace: only owners change its settings or import. */
+  function isOwner(): boolean {
     const key = workspaceKey()
     return workspaceStore.workspaces.some(
       (workspace) => String(workspace.id) === key && workspace.role === 'owner',
@@ -46,5 +46,5 @@ export const useSettingsStore = defineStore('settings', () => {
     loadedFor.value = workspaceKey()
   }
 
-  return { defaultCurrency, load, canChange, saveDefaultCurrency }
+  return { defaultCurrency, load, isOwner, saveDefaultCurrency }
 })
