@@ -149,7 +149,7 @@ async def test_the_dashboard_totals_each_currency_apart(api_database) -> None:
     dashboard = await alice.ok("GET", "/api/dashboard")
     assert [
         (row["currency"], row["total"], row["things"]) for row in dashboard["paid_by_currency"]
-    ] == [("EUR", "1849.00", 2), ("UAH", "145000.50", 2), ("USD", "320.00", 1)]
+    ] == [("UAH", "145000.50", 2), ("EUR", "1849.00", 2), ("USD", "320.00", 1)]
 
     empty = await member(api_database, "carol")
     assert (await empty.ok("GET", "/api/dashboard"))["paid_by_currency"] == []

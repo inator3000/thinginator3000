@@ -441,6 +441,6 @@ class DashboardOut(StrictResponseModel):
     # Every class with how many Things carry it, most used first.
     classes: list[ClassCountOut]
     # What the owned Things cost (their recorded purchase prices), one total
-    # per currency, the most used first: prices in different currencies are
-    # never added together.
+    # per currency, the workspace's default first, then the most used: prices
+    # in different currencies are never added together.
     paid_by_currency: list[CurrencyTotalOut]

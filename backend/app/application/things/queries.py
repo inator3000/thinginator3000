@@ -7,13 +7,14 @@ from uuid import UUID
 from inator_backend_kit import workspace_owned_row_or_error
 from inator_backend_kit.context import OperationContext
 from inator_backend_kit.pagination import CursorCodec, apply_keyset
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application.classes import state as class_state
 from app.application.errors import filter_conflict, thing_not_found
 from app.application.files import presenters as files
+from app.application.settings.commands import default_currency
 from app.application.things import presenters, tree
 from app.contracts.asset_ids import parse_asset_id
 from app.contracts.things import ThingSort, ThingStatus
@@ -415,6 +416,7 @@ async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
         )
     )
 
+    default = await default_currency(db, workspace_id)
     paid = list(
         await db.execute(
             select(Thing.currency, func.sum(Thing.price), func.count())
@@ -425,7 +427,11 @@ async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
                 Thing.currency.is_not(None),
             )
             .group_by(Thing.currency)
-            .order_by(func.count().desc(), Thing.currency)
+            .order_by(
+                case((Thing.currency == default, 0), else_=1),
+                func.count().desc(),
+                Thing.currency,
+            )
         )
     )
 
