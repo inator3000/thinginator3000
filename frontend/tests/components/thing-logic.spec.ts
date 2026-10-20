@@ -11,7 +11,7 @@ import {
   patchPayload,
 } from '../../src/lib/thingForm'
 import { currencyOptions, formatMoney } from '../../src/lib/currency'
-import { describeEvent, warrantyState } from '../../src/lib/things'
+import { describeEvent, thingSubtitle, warrantyState } from '../../src/lib/things'
 
 const monitor: Thing = {
   id: '019f0000-0000-7000-8000-000000000001',
@@ -98,6 +98,16 @@ describe('the edit form', () => {
     expect(draftErrors(emptyDraft('EUR', { name: 'Lamp', price: '20', currency: 'E' }))).toEqual({
       currency: 'Pick a currency',
     })
+  })
+})
+
+describe('list rows', () => {
+  it('still say how many there are, with or without maker and model', () => {
+    expect(thingSubtitle({ manufacturer: null, model: null, quantity: 3 })).toBe('×3')
+    expect(thingSubtitle({ manufacturer: 'LG', model: '27GP850-B', quantity: 2 })).toBe(
+      'LG · 27GP850-B · ×2',
+    )
+    expect(thingSubtitle({ manufacturer: 'LG', model: null, quantity: 1 })).toBe('LG')
   })
 })
 

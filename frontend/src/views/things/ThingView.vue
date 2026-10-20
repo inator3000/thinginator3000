@@ -62,9 +62,10 @@ import ViewToggle from '../../components/ViewToggle.vue'
 import { formatMoney } from '../../lib/currency'
 import {
   formatDate,
+  makerModelText,
+  nestedText,
   STATUS_LABELS,
   STATUS_TONES,
-  thingSubtitle,
   warrantyState,
 } from '../../lib/things'
 import type { ThingFormFocus } from '../../lib/thingForm'
@@ -197,9 +198,9 @@ const looseCount = computed(() => (thing.value?.children_count ?? 0) - slottedCo
 const insideHint = computed(() => {
   const t = thing.value
   if (!t || !looseCount.value) return ''
-  // With slots, "in all" would count the parts too.
+  // With slots, the nested count would count the parts too.
   return t.descendants_count > looseCount.value && !slottedCount.value
-    ? `${looseCount.value} · ${t.descendants_count} in all`
+    ? `${looseCount.value} · ${nestedText(t.descendants_count)}`
     : String(looseCount.value)
 })
 const removeText = computed(() => {
@@ -358,8 +359,9 @@ function afterDelete() {
                 cls.name
               }}</ToneChip>
             </div>
-            <div v-if="thingSubtitle(thing)" class="t-head__sub t-muted">{{
-              thingSubtitle(thing)
+            <!-- Quantity lives in Details; the header says only what the Thing is. -->
+            <div v-if="makerModelText(thing)" class="t-head__sub t-muted">{{
+              makerModelText(thing)
             }}</div>
             <p v-if="thing.slot" class="t-head__slot">
               <span class="t-muted">Fills</span>

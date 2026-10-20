@@ -19,6 +19,7 @@ import { api } from '../../api/client'
 import type { PlaceNode, Thing } from '../../api/contracts'
 import ThingAvatar from '../../components/ThingAvatar.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
+import { nestedText } from '../../lib/things'
 import '../../styles/things.css'
 
 const router = useRouter()
@@ -57,7 +58,7 @@ function added(thing: Thing) {
 function countText(node: PlaceNode) {
   if (!node.descendants_count) return 'empty'
   if (node.descendants_count === node.children_count) return `${node.children_count} inside`
-  return `${node.children_count} inside · ${node.descendants_count} in all`
+  return `${node.children_count} inside · ${nestedText(node.descendants_count)}`
 }
 
 onMounted(load)

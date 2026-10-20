@@ -76,15 +76,28 @@ export function pathText(path: readonly ThingRef[]): string {
   return path.map((step) => step.name).join(' › ')
 }
 
-/** The one line under a Thing's name: what it is, or how many. */
+/** What a Thing is: maker and model. The Thing page header shows only this. */
+export function makerModelText(thing: {
+  manufacturer?: string | null
+  model?: string | null
+}): string {
+  return [thing.manufacturer, thing.model].filter((part): part is string => !!part).join(' · ')
+}
+
+/** The one line under a Thing's name in lists: what it is, or how many. */
 export function thingSubtitle(thing: {
   manufacturer?: string | null
   model?: string | null
   quantity: number
 }): string {
-  const parts = [thing.manufacturer, thing.model].filter((part): part is string => !!part)
-  if (thing.quantity > 1) parts.push(`×${thing.quantity}`)
-  return parts.join(' · ')
+  const what = makerModelText(thing)
+  if (thing.quantity <= 1) return what
+  return what ? `${what} · ×${thing.quantity}` : `×${thing.quantity}`
+}
+
+/** "N incl. nested": every Thing below, at any depth, not just the direct ones. */
+export function nestedText(count: number): string {
+  return `${count} incl. nested`
 }
 
 export function insideText(count: number): string {

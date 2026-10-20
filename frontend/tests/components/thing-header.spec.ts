@@ -10,7 +10,9 @@ const KITCHEN = '019f0000-0000-7000-8000-0000000000c1'
 const SHELF = '019f0000-0000-7000-8000-0000000000c2'
 const JACKET = '019f0000-0000-7000-8000-0000000000c3'
 
-function thing(path: { id: string; name: string; is_place: boolean }[]) {
+type Path = { id: string; name: string; is_place: boolean }[]
+
+function thing(path: Path, overrides: Record<string, unknown> = {}) {
   return {
     id: JACKET,
     parent_id: path.at(-1)?.id ?? null,
@@ -41,6 +43,7 @@ function thing(path: { id: string; name: string; is_place: boolean }[]) {
     cover: null,
     created_at: '2026-10-19T10:00:00Z',
     updated_at: '2026-10-19T10:00:00Z',
+    ...overrides,
   }
 }
 const empty = { items: [], next_cursor: null, has_more: false, total: 0 }
@@ -70,8 +73,8 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function open(path: { id: string; name: string; is_place: boolean }[]) {
-  api.getThing.mockResolvedValue(thing(path))
+async function open(path: Path, overrides: Record<string, unknown> = {}) {
+  api.getThing.mockResolvedValue(thing(path, overrides))
   api.listThings.mockResolvedValue(empty)
   api.thingEvents.mockResolvedValue(empty)
   api.photos.mockResolvedValue({ items: [], limit: 20 })
@@ -132,5 +135,27 @@ describe('the Thing page header', () => {
     expect(header.querySelector('img')).toBeNull()
     // Nothing before the name: the old badge read "WJ" in front of it.
     expect(header.textContent?.trim()).toMatch(/^Winter jacket/)
+  })
+
+  it('leaves the quantity to Details and drops an empty subtitle line', async () => {
+    const header = await open([], { name: 'PSU Chieftronic', quantity: 3 })
+    expect(header.textContent).not.toContain('×3')
+    // Nothing else to say about it, so no blank line under the chips.
+    expect(header.querySelector('.t-head__sub')).toBeNull()
+    expect(document.body.textContent).toMatch(/Quantity\s*×3/)
+  })
+
+  it('says what the Thing is under the name, without the quantity', async () => {
+    const header = await open([], { manufacturer: 'Supermicro', model: 'SYS-5019C', quantity: 2 })
+    expect(header.querySelector('.t-head__sub')?.textContent?.trim()).toBe('Supermicro · SYS-5019C')
+    expect(header.textContent).not.toContain('×2')
+  })
+})
+
+describe('the Inside card count', () => {
+  it('reads the nested total as "incl. nested"', async () => {
+    await open([], { is_place: true, children_count: 8, descendants_count: 101 })
+    expect(document.body.textContent).toContain('8 · 101 incl. nested')
+    expect(document.body.textContent).not.toContain('in all')
   })
 })
