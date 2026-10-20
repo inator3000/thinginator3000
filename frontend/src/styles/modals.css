@@ -1,11 +1,18 @@
-/* The kit's ModalCard, as every edit surface of the app uses it. */
+/* App-local until ui-kit #112: the kit pins the footer on the desktop card
+   and exposes its body inset. Drop this file on that release. */
 
-/* The card's own side padding, for lists that run edge to edge. */
+/* The body's side padding, as ModalCard 1.0 sets it (card, sheet, and both
+   at 640 px and below), for lists that run edge to edge. */
 .inator-modal-card {
   --t-modal-pad: 22px;
 }
 .inator-modal-card.inator-modal-card--sheet {
   --t-modal-pad: 18px;
+}
+@media (max-width: 640px) {
+  .inator-modal-card.inator-modal-card {
+    --t-modal-pad: 16px;
+  }
 }
 .t-modal-bleed {
   margin-inline: calc(-1 * var(--t-modal-pad, 16px));
