@@ -158,6 +158,10 @@ async def test_a_patch_that_writes_into_a_hidden_block_shows_it(api_database) ->
         "PATCH", f"/api/things/{garage['id']}", {"notes": "cold", "price": None}
     )
     assert untouched["purchase_shown"] is False
+    # A currency without a price is no purchase value either.
+    currency_only = await alice.ok("PATCH", f"/api/things/{garage['id']}", {"currency": "EUR"})
+    assert currency_only["purchase_shown"] is False
+    assert (await _history(alice, garage["id"]))[0]["event_type"] == "updated"
     shown = await alice.ok("PATCH", f"/api/things/{garage['id']}", {"vendor": "Builder"})
 
     assert shown["purchase_shown"] is True and shown["vendor"] == "Builder"

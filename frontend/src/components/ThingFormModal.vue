@@ -73,10 +73,19 @@ const title = computed(() =>
       : 'Add thing',
 )
 const errors = computed(() => (touched.value ? draftErrors(draft.value) : {}))
-// Only the built-in classes the Thing shows; a new place starts without Purchase & warranty.
+// Only the built-in classes the Thing shows. A new place starts without
+// Purchase & warranty; set as the form opens and as "It is a place" flips,
+// never while a purchase field is being typed in.
 const detailsShown = computed(() => props.thing?.details_shown ?? true)
+const newPurchaseShown = ref(true)
 const purchaseShown = computed(() =>
-  props.thing ? props.thing.purchase_shown : purchaseShownOnCreate(draft.value),
+  props.thing ? props.thing.purchase_shown : newPurchaseShown.value,
+)
+watch(
+  () => draft.value.is_place,
+  () => {
+    newPurchaseShown.value = purchaseShownOnCreate(draft.value)
+  },
 )
 const classOptions = computed(() =>
   classes.value.map((cls) => ({ label: cls.name, value: cls.id })),
@@ -193,6 +202,7 @@ watch(show, (open) => {
   draft.value = props.thing
     ? draftFrom(props.thing, settings.defaultCurrency)
     : emptyDraft(settings.defaultCurrency, props.initial)
+  newPurchaseShown.value = purchaseShownOnCreate(draft.value)
   currencyPicked.value = false
   void settings.load().then(() => {
     if (currencyPicked.value || (props.thing && props.thing.currency)) return

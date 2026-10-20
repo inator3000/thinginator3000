@@ -57,7 +57,7 @@ export function removeBuiltinText(thing: Values, block: BuiltinBlock): string {
     : `${cleared}.`
 }
 
-/** A new Thing's form shows Purchase & warranty; a new place's only once something is in it. */
+/** A new Thing's form shows Purchase & warranty; a new place's only with something already in it. */
 export function purchaseShownOnCreate(
   draft: Pick<ThingDraft, 'is_place' | 'purchased_at' | 'price' | 'vendor' | 'warranty_until'>,
 ): boolean {

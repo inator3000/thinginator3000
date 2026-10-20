@@ -279,6 +279,36 @@ describe('the Thing form', () => {
     expect(labels.some((label) => label?.startsWith('Price'))).toBe(false)
   })
 
+  it('keeps Purchase & warranty while it is typed in, place or not', async () => {
+    const labels = () =>
+      [...document.body.querySelectorAll('.inator-form-field__label')].map((node) =>
+        node.textContent?.trim(),
+      )
+    const shop = () =>
+      [...document.body.querySelectorAll('.inator-form-field')]
+        .find((field) => field.textContent?.includes('Shop'))
+        ?.querySelector('input') as HTMLInputElement
+    const type = async (value: string) => {
+      shop().value = value
+      shop().dispatchEvent(new Event('input'))
+      await flushPromises()
+    }
+    const placeSwitch = () =>
+      document.body.querySelector('.inator-toggle-field [role="switch"]') as HTMLElement
+
+    await form({})
+    await press(placeSwitch())
+    // Switched to a place with nothing bought: the section goes.
+    expect(labels().some((label) => label?.startsWith('Bought on'))).toBe(false)
+    await press(placeSwitch())
+    await type('IKEA')
+    await press(placeSwitch())
+    // A place with a shop typed in keeps it, and clearing the shop keeps it too.
+    expect(labels().some((label) => label?.startsWith('Bought on'))).toBe(true)
+    await type('')
+    expect(labels().some((label) => label?.startsWith('Bought on'))).toBe(true)
+  })
+
   it('a new place starts without Purchase & warranty, a new thing with it', async () => {
     const place = await form({ initial: { is_place: true } })
     expect(place.some((label) => label?.startsWith('Bought on'))).toBe(false)
