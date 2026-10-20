@@ -42,4 +42,12 @@
 }
 .inator-modal-card.t-modal--tall .n-card-content {
   flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+/* A short list leaves the footer on the card's bottom edge, not under the list. */
+.inator-modal-card.t-modal--tall:not(.inator-modal-card--sheet)
+  .n-card-content
+  > .inator-modal-footer:last-child {
+  margin-top: auto;
 }
