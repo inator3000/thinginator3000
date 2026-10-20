@@ -37,13 +37,22 @@ from app.application.files.presenters import DOCUMENT, PHOTO
 from app.application.imports import homebox
 from app.application.imports.preview import EMPTY_RESULT
 from app.application.things import presenters, tree
-from app.application.things.commands import DEFAULT_CURRENCY
 from app.application.things.history import event
 from app.application.things.tags import tag_ids_for
 from app.contracts.asset_ids import MAX_ASSET_ID
+from app.contracts.things import TAGS_MAX
 from app.ports.files import FileLimits, FileStore, Variant
 from app.ports.imports import ImportArchives, ImportLimits
-from db.models import Tag, Thing, ThingFile, ThingImport, ThingTag, name_key, utc_now
+from db.models import (
+    DEFAULT_CURRENCY,
+    Tag,
+    Thing,
+    ThingFile,
+    ThingImport,
+    ThingTag,
+    name_key,
+    utc_now,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -72,6 +81,10 @@ class _Job:
     workspace_id: UUID
     actor_id: UUID | None
     conflict_policy: str
+    # What the export's prices, sales and maintenance costs are in.
+    currency: str
+    # Given to every Thing the run creates, before its own.
+    tags: list[str]
     done: int
     result: dict
 
@@ -115,6 +128,8 @@ async def run_next(
             workspace_id=row["workspace_id"],
             actor_id=row["created_by_id"],
             conflict_policy=row["conflict_policy"],
+            currency=row["currency"] or DEFAULT_CURRENCY,
+            tags=list(row["tags"] or []),
             done=row["done"],
             result={**EMPTY_RESULT, **(row["result"] or {})},
         )
@@ -188,7 +203,10 @@ async def _run(
     # ``max_things`` entities) then stays with the run.
     async with homebox.export_slot():
         archive, export = await anyio.to_thread.run_sync(
-            homebox.open_export, archives.path(job.workspace_id, job.id), import_limits
+            homebox.open_export,
+            archives.path(job.workspace_id, job.id),
+            import_limits,
+            job.currency,
         )
     try:
         entities = {entity.ref: entity for entity in export.entities}
@@ -444,7 +462,7 @@ class _Run:
             serial_number=entity.serial_number,
             purchased_at=entity.purchased_at,
             price=entity.price,
-            currency=DEFAULT_CURRENCY if entity.price is not None else None,
+            currency=self.job.currency if entity.price is not None else None,
             vendor=entity.vendor,
             warranty_until=entity.warranty_until,
             created_at=created_at,
@@ -452,7 +470,7 @@ class _Run:
         db.add(thing)
         await db.flush()
 
-        tags = list({name_key(tag): tag for tag in entity.tags}.values())
+        tags = _merged_tags(self.job.tags, entity.tags)
         if tags:
             known = set(
                 (
@@ -516,7 +534,7 @@ class _Run:
         created.created_at = created_at
         db.add(created)
         for entry in entity.maintenance:
-            db.add(_maintenance_event(workspace_id, thing.id, entry, created_at))
+            db.add(_maintenance_event(workspace_id, thing.id, entry, created_at, self.job.currency))
 
         self.result["places" if entity.is_place else "things"] += 1
         self.result["photos"] += photos
@@ -526,14 +544,28 @@ class _Run:
         await db.commit()
 
 
+def _merged_tags(run_tags: list[str], own: list[str]) -> list[str]:
+    """The run's tags, then the Thing's own: one per name whatever its case
+    (the first spelling), at most a Thing's ``TAGS_MAX``."""
+
+    merged: dict[str, str] = {}
+    for tag in [*run_tags, *own]:
+        merged.setdefault(name_key(tag), tag)
+    return list(merged.values())[:TAGS_MAX]
+
+
 def _maintenance_event(
-    workspace_id: UUID, thing_id: UUID, entry: homebox.Maintenance, fallback: datetime
+    workspace_id: UUID,
+    thing_id: UUID,
+    entry: homebox.Maintenance,
+    fallback: datetime,
+    currency: str,
 ):
     payload: dict[str, Any] = {
         "name": entry.name,
         "description": entry.description or None,
         "cost": entry.cost,
-        "currency": DEFAULT_CURRENCY if entry.cost is not None else None,
+        "currency": currency if entry.cost is not None else None,
         "date": entry.on,
         "scheduled": entry.scheduled,
         "source": homebox.SOURCE,

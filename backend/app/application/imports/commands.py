@@ -29,6 +29,7 @@ from app.application.errors import (
 from app.application.files.media import clean_name
 from app.application.imports import homebox
 from app.application.imports.preview import EMPTY_RESULT, import_out, is_active, measure
+from app.application.settings.commands import default_currency
 from app.contracts.imports import ImportDeletedOut, ImportOut, ImportStartIn
 from app.ports.imports import ImportArchives, ImportLimits
 from app.ports.persistence import UnitOfWorkFactory
@@ -201,6 +202,11 @@ async def start_import(
             raise import_not_startable(status)
         job.status = "queued"
         job.conflict_policy = payload.conflict_policy.value
+        job.currency = payload.currency or job.currency or await default_currency(db, workspace_id)
+        if payload.tags is not None:
+            job.tags = payload.tags
+        elif job.tags is None:
+            job.tags = []
         job.available_at = utc_now()
         job.lease_token = None
         job.lease_expires_at = None

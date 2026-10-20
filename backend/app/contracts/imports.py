@@ -8,6 +8,8 @@ from uuid import UUID
 
 from inator_backend_kit import StrictRequestModel, StrictResponseModel
 
+from app.contracts.things import CurrencyCode, ThingTags
+
 
 class ImportStatus(StrEnum):
     # Uploaded and previewed: nothing is imported until it is started.
@@ -84,6 +86,10 @@ class ImportOut(StrictResponseModel):
     file_name: str
     size_bytes: int
     conflict_policy: ConflictPolicy
+    # What the export's prices are in; null until it is started.
+    currency: str | None
+    # Tags every imported Thing gets next to its own; empty until it is started.
+    tags: list[str]
     preview: ImportPreviewOut
     result: ImportResultOut
     # Things handled so far, of ``total`` (imported, skipped or found from a previous run).
@@ -101,6 +107,15 @@ class ImportListOut(StrictResponseModel):
 
 class ImportStartIn(StrictRequestModel):
     conflict_policy: ConflictPolicy = ConflictPolicy.RENUMBER
+    # What the export's purchase prices, sale prices and maintenance costs are
+    # in (Homebox records no currency). Omitted: the workspace's default, or
+    # for an import that stopped, the currency it started with.
+    currency: CurrencyCode | None = None
+    # Tags every Thing this run creates gets next to its Homebox tags (one per
+    # name whatever its case; a workspace tag of that name is reused). Things a
+    # previous run imported are left alone. Omitted: none, or for an import
+    # that stopped, the tags it started with.
+    tags: ThingTags | None = None
 
 
 class ImportDeletedOut(StrictResponseModel):

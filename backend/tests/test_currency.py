@@ -1,0 +1,196 @@
+"""Currencies: a workspace's default, a Thing's own, and totals per currency.
+
+No exchange rates exist in the app: a price keeps the currency it was
+recorded in, and prices in different currencies are never added together.
+Every test runs on a SQLite file and, with ``INATOR_TEST_POSTGRES_URL``, on
+its own PostgreSQL database; the migration runs on PostgreSQL only.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy import make_url, text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from db.models import WorkspaceMembership
+from tests.app_http import app_request
+from tests.things_support import member
+
+pytestmark = pytest.mark.asyncio
+
+BACKEND = Path(__file__).parents[1]
+
+
+async def test_a_new_workspace_prices_in_euro_until_its_owner_picks_another(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    assert await alice.ok("GET", "/api/settings") == {"default_currency": "EUR"}
+
+    changed = await alice.ok("PUT", "/api/settings", {"default_currency": " uah "})
+    assert changed == {"default_currency": "UAH"}
+    assert await alice.ok("GET", "/api/settings") == {"default_currency": "UAH"}
+
+    for wrong in ("EURO", "E1R", "", None):
+        status, body, _ = await alice.call("PUT", "/api/settings", {"default_currency": wrong})
+        assert status == 422, (wrong, body)
+    assert await alice.ok("GET", "/api/settings") == {"default_currency": "UAH"}
+
+
+async def test_a_price_without_a_currency_takes_the_workspace_default(api_database) -> None:
+    alice = await member(api_database, "alice")
+    await alice.ok("PUT", "/api/settings", {"default_currency": "UAH"})
+
+    kettle = await alice.thing("Kettle", price="1200")
+    assert kettle["currency"] == "UAH"
+    # A Thing priced later, by a patch naming the price only.
+    lamp = await alice.thing("Lamp")
+    assert lamp["price"] is None and lamp["currency"] is None
+    lamp = await alice.ok("PATCH", f"/api/things/{lamp['id']}", {"price": "15.50"})
+    assert lamp["currency"] == "UAH"
+
+
+async def test_a_currency_given_is_kept_and_a_new_default_converts_nothing(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    camera = await alice.thing("Camera", price="399.99", currency="usd")
+    assert camera["currency"] == "USD"
+    drill = await alice.thing("Drill", price="129.50")
+    assert drill["currency"] == "EUR"
+
+    await alice.ok("PUT", "/api/settings", {"default_currency": "PLN"})
+    camera = await alice.ok("GET", f"/api/things/{camera['id']}")
+    drill = await alice.ok("GET", f"/api/things/{drill['id']}")
+    assert (camera["price"], camera["currency"]) == ("399.99", "USD")
+    assert (drill["price"], drill["currency"]) == ("129.50", "EUR")
+    # Changing the price of a Thing keeps the currency it has.
+    drill = await alice.ok("PATCH", f"/api/things/{drill['id']}", {"price": "99"})
+    assert drill["currency"] == "EUR"
+
+
+async def test_each_workspace_has_its_own_default(api_database) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    await alice.ok("PUT", "/api/settings", {"default_currency": "UAH"})
+
+    assert await bob.ok("GET", "/api/settings") == {"default_currency": "EUR"}
+    assert (await bob.thing("Bike", price="500"))["currency"] == "EUR"
+
+    # Bob cannot read or change Alice's workspace's settings.
+    alice_workspace = (await alice.ok("GET", "/api/workspaces"))["default_workspace_id"]
+    headers = {"authorization": f"Bearer {bob.token}", "x-workspace-id": alice_workspace}
+    for method, payload in (("GET", None), ("PUT", {"default_currency": "USD"})):
+        status, _body, _ = await app_request(
+            method, "/api/settings", payload=payload, headers=headers, client_host=bob.host
+        )
+        assert status in (403, 404), (method, status)
+    assert await alice.ok("GET", "/api/settings") == {"default_currency": "UAH"}
+
+
+async def test_members_read_the_default_and_only_owners_change_it(api_database) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    alice_workspace = (await alice.ok("GET", "/api/workspaces"))["default_workspace_id"]
+    me = await bob.ok("GET", "/api/auth/me")
+    async with api_database.session_factory() as db:
+        db.add(
+            WorkspaceMembership(
+                workspace_id=UUID(alice_workspace), user_id=UUID(me["id"]), role="editor"
+            )
+        )
+        await db.commit()
+    headers = {"authorization": f"Bearer {bob.token}", "x-workspace-id": alice_workspace}
+
+    status, body, _ = await app_request(
+        "GET", "/api/settings", headers=headers, client_host=bob.host
+    )
+    assert (status, body) == (200, {"default_currency": "EUR"})
+    status, body, _ = await app_request(
+        "PUT",
+        "/api/settings",
+        payload={"default_currency": "USD"},
+        headers=headers,
+        client_host=bob.host,
+    )
+    assert status == 403, body
+    # An editor's new Things still take the workspace's default.
+    status, body, _ = await app_request(
+        "POST",
+        "/api/things",
+        payload={"name": "Tent", "price": "80"},
+        headers=headers,
+        client_host=bob.host,
+    )
+    assert status == 201 and body["currency"] == "EUR", body
+
+
+async def test_the_dashboard_totals_each_currency_apart(api_database) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    await alice.ok("PUT", "/api/settings", {"default_currency": "UAH"})
+    await alice.thing("Server", price="120000")
+    await alice.thing("Phone", price="25000.50")
+    await alice.thing("Monitor", price="399.99", currency="EUR")
+    await alice.thing("Drill", price="1449.01", currency="EUR")
+    await alice.thing("Camera", price="320", currency="USD")
+    await alice.thing("Unpriced")
+    # Not owned: neither a wish nor what is gone counts.
+    await alice.thing("Lens", price="900", currency="USD", status="wanted")
+    await alice.thing("Old phone", price="5000", status="gone")
+    await bob.thing("Bike", price="777", currency="USD")
+
+    dashboard = await alice.ok("GET", "/api/dashboard")
+    assert [
+        (row["currency"], row["total"], row["things"]) for row in dashboard["paid_by_currency"]
+    ] == [("EUR", "1849.00", 2), ("UAH", "145000.50", 2), ("USD", "320.00", 1)]
+
+    empty = await member(api_database, "carol")
+    assert (await empty.ok("GET", "/api/dashboard"))["paid_by_currency"] == []
+
+
+def _alembic(database_url: str, revision: str) -> None:
+    subprocess.run(
+        [sys.executable, "-m", "alembic", "-c", "alembic.ini", "upgrade", revision],
+        cwd=BACKEND,
+        env={**os.environ, "DATABASE_URL": database_url},
+        check=True,
+        capture_output=True,
+    )
+
+
+async def test_migration_keeps_existing_workspaces_on_euro(postgres_database: str) -> None:
+    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
+    database_url = url.render_as_string(hide_password=False)
+    _alembic(database_url, "0006_imports")
+    workspace_id = uuid4()
+    engine = create_async_engine(database_url)
+    try:
+        async with engine.begin() as connection:
+            await connection.execute(
+                text("INSERT INTO workspaces (id, name, kind) VALUES (:id, 'Home', 'shared')"),
+                {"id": workspace_id},
+            )
+        _alembic(database_url, "head")
+        async with engine.begin() as connection:
+            currency = (
+                await connection.execute(
+                    text("SELECT default_currency FROM workspaces WHERE id = :id"),
+                    {"id": workspace_id},
+                )
+            ).scalar_one()
+            assert currency == "EUR"
+        with pytest.raises(Exception, match="ck_workspaces_default_currency"):
+            async with engine.begin() as connection:
+                await connection.execute(
+                    text("UPDATE workspaces SET default_currency = 'eur' WHERE id = :id"),
+                    {"id": workspace_id},
+                )
+    finally:
+        await engine.dispose()

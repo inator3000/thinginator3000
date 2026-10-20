@@ -69,6 +69,10 @@ class BrowserSession(UUIDv7BrowserSessionMixin, Base):
     __tablename__ = "browser_sessions"
 
 
+# A workspace's default currency until its owner picks another.
+DEFAULT_CURRENCY = "EUR"
+
+
 class Workspace(UUIDv7UserWorkspaceMixin, Base):
     __tablename__ = "workspaces"
     __table_args__ = (
@@ -78,8 +82,17 @@ class Workspace(UUIDv7UserWorkspaceMixin, Base):
             "(kind = 'shared' AND personal_owner_user_id IS NULL)",
             name="ck_workspaces_personal_owner",
         ),
+        CheckConstraint(
+            "length(default_currency) = 3 AND upper(default_currency) = default_currency",
+            name="ck_workspaces_default_currency",
+        ),
     )
 
+    # ISO 4217: what new Things, maintenance costs and imports are priced in
+    # when they name no currency themselves.
+    default_currency: Mapped[str] = mapped_column(
+        String(3), default=DEFAULT_CURRENCY, server_default=DEFAULT_CURRENCY
+    )
     memberships: Mapped[list[WorkspaceMembership]] = relationship(
         back_populates="workspace", cascade="all, delete-orphan"
     )
@@ -546,6 +559,10 @@ class ThingImport(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMi
     conflict_policy: Mapped[str] = mapped_column(
         String(16), default="renumber", server_default="renumber"
     )
+    # What the export's prices are in (Homebox records none); set when it is started.
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    # Tags every Thing the run creates gets, next to its own; set when it is started.
+    tags: Mapped[list | None] = mapped_column(json_type(), nullable=True)
     # What the archive holds, measured once at upload (counts, conflicts,
     # warnings), and what the run did so far.
     preview: Mapped[dict] = mapped_column(json_type(), default=dict)

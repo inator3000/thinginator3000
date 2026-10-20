@@ -382,7 +382,7 @@ def _field_line(row: dict) -> str | None:
     return f"{name}: {text}"
 
 
-def _sale(raw: dict) -> str | None:
+def _sale(raw: dict, currency: str | None) -> str | None:
     to = _text(raw.get("sold_to"))
     on = _date(raw.get("sold_date"))
     price = _money(raw.get("sold_price"))
@@ -395,13 +395,13 @@ def _sale(raw: dict) -> str | None:
     if on:
         line += f" on {on.isoformat()}"
     if price:
-        line += f" for {price}"
+        line += f" for {price} {currency}" if currency else f" for {price}"
     if notes:
         line += f"\nSale notes: {notes}"
     return line
 
 
-def _notes(raw: dict, field_lines: list[str]) -> str | None:
+def _notes(raw: dict, field_lines: list[str], currency: str | None) -> str | None:
     blocks = [text for text in (_text(raw.get("notes")), _text(raw.get("description"))) if text]
     details = []
     if _flag(raw.get("lifetime_warranty")):
@@ -411,7 +411,7 @@ def _notes(raw: dict, field_lines: list[str]) -> str | None:
         details.append(f"Warranty: {warranty}")
     if _flag(raw.get("insured")):
         details.append("Insured")
-    sale = _sale(raw)
+    sale = _sale(raw, currency)
     if sale:
         details.append(sale)
     if details:
@@ -462,7 +462,7 @@ def _rows(value: Any) -> list[dict]:
     return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
 
 
-def read_export(archive: HomeboxArchive) -> HomeboxExport:
+def read_export(archive: HomeboxArchive, currency: str | None = None) -> HomeboxExport:
     """Every entity of the archive as a Thing to create, parents first, and
     what could not be carried over as warnings."""
 
@@ -577,8 +577,8 @@ def read_export(archive: HomeboxArchive) -> HomeboxExport:
             parent_ref=parent,
             is_place=bool(entity_type and _flag(entity_type.get("is_location"))),
             name=_short(raw.get("name"), NAME_MAX_LENGTH, cut) or "Unnamed",
-            notes=_short(_notes(raw, fields_of.get(ref, [])), NOTES_MAX_LENGTH, cut),
-            status="gone" if archived or _sale(raw) else "owned",
+            notes=_short(_notes(raw, fields_of.get(ref, []), currency), NOTES_MAX_LENGTH, cut),
+            status="gone" if archived or _sale(raw, None) else "owned",
             quantity=_quantity(raw.get("quantity", 1), odd_quantities),
             manufacturer=_short(raw.get("manufacturer"), TEXT_MAX_LENGTH, cut),
             model=_short(raw.get("model_number"), TEXT_MAX_LENGTH, cut),
@@ -797,12 +797,15 @@ def export_slot() -> anyio.CapacityLimiter:
     return slot
 
 
-def open_export(path: Path, limits: ImportLimits) -> tuple[HomeboxArchive, HomeboxExport]:
-    """Run under ``export_slot``."""
+def open_export(
+    path: Path, limits: ImportLimits, currency: str | None = None
+) -> tuple[HomeboxArchive, HomeboxExport]:
+    """Run under ``export_slot``. ``currency`` is what the export's prices are
+    in (Homebox records none): a sale written into the notes names it."""
 
     archive = HomeboxArchive(path, limits)
     try:
-        return archive, read_export(archive)
+        return archive, read_export(archive, currency)
     except BaseException:
         archive.close()
         raise

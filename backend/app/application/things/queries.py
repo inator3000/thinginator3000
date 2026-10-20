@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from uuid import UUID
 
 from inator_backend_kit import workspace_owned_row_or_error
@@ -32,6 +33,9 @@ EVENT_CURSOR = CursorCodec(
 )
 WARRANTY_AHEAD_DAYS = 60
 WARRANTY_BEHIND_DAYS = 30
+
+
+CENT = Decimal("0.01")
 
 
 def _sort_keys(sort: ThingSort):
@@ -411,6 +415,20 @@ async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
         )
     )
 
+    paid = list(
+        await db.execute(
+            select(Thing.currency, func.sum(Thing.price), func.count())
+            .where(
+                in_workspace,
+                Thing.status == ThingStatus.OWNED.value,
+                Thing.price.is_not(None),
+                Thing.currency.is_not(None),
+            )
+            .group_by(Thing.currency)
+            .order_by(func.count().desc(), Thing.currency)
+        )
+    )
+
     summaries = await presenters.summaries(
         db,
         workspace_id,
@@ -433,5 +451,9 @@ async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
         "classes": [
             {"id": class_id, "name": name, "things_count": count}
             for class_id, name, count in class_counts
+        ],
+        "paid_by_currency": [
+            {"currency": currency, "total": Decimal(total).quantize(CENT), "things": count}
+            for currency, total, count in paid
         ],
     }

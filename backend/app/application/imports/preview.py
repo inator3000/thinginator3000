@@ -112,6 +112,8 @@ def import_out(job: ThingImport) -> dict:
         "file_name": job.file_name,
         "size_bytes": job.size_bytes,
         "conflict_policy": job.conflict_policy,
+        "currency": job.currency,
+        "tags": job.tags or [],
         "preview": job.preview,
         "result": {**EMPTY_RESULT, **(job.result or {})},
         "done": job.done,

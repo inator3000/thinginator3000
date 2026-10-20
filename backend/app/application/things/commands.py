@@ -11,6 +11,7 @@ from sqlalchemy.orm import selectinload
 from app.application.classes import state as class_state
 from app.application.errors import event_not_found, has_children, move_cycle, parent_not_found
 from app.application.files.cleanup import file_ids_of, remove_stored
+from app.application.settings.commands import default_currency
 from app.application.things import asset_ids, presenters, slots, tree
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing
@@ -27,7 +28,6 @@ from app.ports.files import FileStore
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import Thing, ThingEvent, ThingTag, name_key, utc_now
 
-DEFAULT_CURRENCY = "EUR"
 # Fields whose old and new values an ``updated`` event records; notes only
 # say that they changed.
 _RECORDED_FIELDS = (
@@ -116,7 +116,7 @@ async def create_thing(
             exclude={"tags", "parent_id", "slot_field_id", "class_ids", "field_values", "asset_id"}
         )
         if fields["price"] is not None and fields["currency"] is None:
-            fields["currency"] = DEFAULT_CURRENCY
+            fields["currency"] = await default_currency(db, workspace_id)
         thing = Thing(
             workspace_id=workspace_id,
             parent_id=payload.parent_id,
@@ -185,7 +185,7 @@ async def update_thing(
             patch.get("price", thing.price) is not None
             and patch.get("currency", thing.currency) is None
         ):
-            patch["currency"] = DEFAULT_CURRENCY
+            patch["currency"] = await default_currency(db, workspace_id)
 
         changes = {}
         notes_changed = False

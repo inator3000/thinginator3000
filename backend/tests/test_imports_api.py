@@ -227,7 +227,9 @@ async def test_an_export_becomes_places_and_things_with_their_details(
 
     phone_out = await _by_name(alice, "Old phone")
     assert phone_out["status"] == "gone"
-    assert phone_out["notes"] == "Sold to Neighbour on 2025-06-01 for 40.00\nSale notes: With case"
+    assert (
+        phone_out["notes"] == "Sold to Neighbour on 2025-06-01 for 40.00 EUR\nSale notes: With case"
+    )
     assert (await _by_name(alice, "Attic box"))["status"] == "gone"
 
     history = await alice.ok("GET", f"/api/things/{drill_out['id']}/events")
@@ -860,3 +862,101 @@ async def test_a_hand_edited_export_with_odd_values_still_imports(api_database, 
     charlie = await _by_name(alice, "Charlie")
     documents = (await alice.ok("GET", f"/api/things/{charlie['id']}/documents"))["items"]
     assert [(doc["name"], doc["kind"]) for doc in documents] == [("weird.png", "other")]
+
+
+async def test_the_chosen_currency_prices_purchases_sales_and_maintenance(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    await alice.ok("PUT", "/api/settings", {"default_currency": "PLN"})
+    kettle = entity("Kettle", purchase_price=1200)
+    radio = entity("Radio", sold_to="Neighbour", sold_price=300)
+    data = homebox_zip(
+        [kettle, radio],
+        maintenance=[{"entity_id": kettle["id"], "name": "Descale", "cost": 50}],
+    )
+    status, preview = await _upload(alice, data)
+    assert status == 201 and preview["currency"] is None
+
+    started = await alice.ok("POST", f"/api/imports/{preview['id']}/start", {"currency": "uah"})
+    assert started["currency"] == "UAH"
+    assert await run_queued_import(api_database)
+    assert (await alice.ok("GET", f"/api/imports/{preview['id']}"))["status"] == "done"
+
+    kettle_out = await _by_name(alice, "Kettle")
+    assert (kettle_out["price"], kettle_out["currency"]) == ("1200.00", "UAH")
+    assert (await _by_name(alice, "Radio"))["notes"] == "Sold to Neighbour for 300.00 UAH"
+    history = await alice.ok("GET", f"/api/things/{kettle_out['id']}/events")
+    maintenance = next(e for e in history["items"] if e["event_type"] == "maintenance")
+    assert maintenance["payload"]["currency"] == "UAH"
+
+
+async def test_an_import_started_without_a_currency_takes_the_workspace_default(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    await alice.ok("PUT", "/api/settings", {"default_currency": "CZK"})
+    done = await _import(api_database, alice, homebox_zip([entity("Kettle", purchase_price=990)]))
+    assert done["currency"] == "CZK"
+    assert (await _by_name(alice, "Kettle"))["currency"] == "CZK"
+
+    status, _body, _ = await alice.call(
+        "POST", f"/api/imports/{done['id']}/start", {"currency": "CZKK"}
+    )
+    assert status == 422
+
+
+async def test_tags_given_at_the_start_go_on_every_imported_thing_once(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    await alice.thing("Lamp", tags=["HomeBox"])
+    garage = entity("Garage", place=True)
+    drill = entity("Drill", parent=garage["id"])
+    tags = [{"id": new_id(), "name": "homebox"}, {"id": new_id(), "name": "Power"}]
+    data = homebox_zip(
+        [garage, drill],
+        tags=tags,
+        tag_entities=[
+            {"entity_id": drill["id"], "tag_id": tags[0]["id"]},
+            {"entity_id": drill["id"], "tag_id": tags[1]["id"]},
+        ],
+    )
+    status, preview = await _upload(alice, data)
+    assert status == 201 and preview["tags"] == []
+    started = await alice.ok(
+        "POST",
+        f"/api/imports/{preview['id']}/start",
+        {"tags": ["homebox", "From garage", "from GARAGE"]},
+    )
+    assert started["tags"] == ["homebox", "From garage"]
+    assert await run_queued_import(api_database)
+
+    def names(thing: dict) -> list[str]:
+        return sorted(tag["name"] if isinstance(tag, dict) else tag for tag in thing["tags"])
+
+    # The workspace's "HomeBox" is reused whatever its case, and a Homebox tag
+    # of the same name is not added twice.
+    assert names(await _by_name(alice, "Garage")) == ["From garage", "HomeBox"]
+    assert names(await _by_name(alice, "Drill")) == ["From garage", "HomeBox", "Power"]
+    workspace_tags = await alice.ok("GET", "/api/things/tags")
+    assert sorted(tag["name"] for tag in workspace_tags) == [
+        "From garage",
+        "HomeBox",
+        "Power",
+    ]
+
+    # The same export again with other tags: what is already there is left alone.
+    status, again = await _upload(alice, data)
+    assert status == 201 and again["preview"]["already_imported"] == 2
+    await alice.ok("POST", f"/api/imports/{again['id']}/start", {"tags": ["second run"]})
+    assert await run_queued_import(api_database)
+    assert names(await _by_name(alice, "Drill")) == ["From garage", "HomeBox", "Power"]
+    assert "second run" not in [tag["name"] for tag in await alice.ok("GET", "/api/things/tags")]
+
+
+async def test_an_import_started_without_tags_adds_none(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    done = await _import(api_database, alice, homebox_zip([entity("Kettle")]))
+    assert done["tags"] == []
+    assert (await _by_name(alice, "Kettle"))["tags"] == []

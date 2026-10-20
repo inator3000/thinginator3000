@@ -66,6 +66,16 @@ get_import_context = make_workspace_operation_dependency(
 )
 
 
+# A workspace's settings: every member reads them, its owners change them.
+get_settings_context = make_workspace_operation_dependency(
+    get_current_workspace,
+    get_db,
+    read_methods={"GET", "HEAD", "OPTIONS"},
+    write_roles={"owner"},
+    close_authorization_transaction=False,
+)
+
+
 def mutation_uow_factory(db: AsyncSession) -> UnitOfWorkFactory:
     """Compose the request session with the shared SQLAlchemy UoW adapter."""
 

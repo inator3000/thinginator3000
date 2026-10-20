@@ -412,6 +412,13 @@ class WarrantyOut(StrictResponseModel):
     days_left: int
 
 
+class CurrencyTotalOut(StrictResponseModel):
+    currency: str
+    total: Decimal
+    # Things whose price is in the total.
+    things: int
+
+
 class ClassCountOut(StrictResponseModel):
     id: UUID
     name: str
@@ -433,3 +440,7 @@ class DashboardOut(StrictResponseModel):
     needs_attention: list[ThingSummaryOut]
     # Every class with how many Things carry it, most used first.
     classes: list[ClassCountOut]
+    # What the owned Things cost (their recorded purchase prices), one total
+    # per currency, the most used first: prices in different currencies are
+    # never added together.
+    paid_by_currency: list[CurrencyTotalOut]

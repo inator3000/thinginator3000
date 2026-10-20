@@ -6,6 +6,7 @@ from app.transport.http import (
     files,
     import_uploads,
     imports,
+    settings,
     things,
     workspaces,
 )
@@ -18,3 +19,4 @@ router.include_router(files.router, prefix="/api")
 router.include_router(file_uploads.router, prefix="/api")
 router.include_router(import_uploads.router, prefix="/api")
 router.include_router(imports.router, prefix="/api")
+router.include_router(settings.router, prefix="/api")
