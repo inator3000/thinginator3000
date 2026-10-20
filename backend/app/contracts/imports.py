@@ -112,9 +112,11 @@ class ImportStartIn(StrictRequestModel):
     # for an import that stopped, the currency it started with.
     currency: CurrencyCode | None = None
     # Tags every Thing this run creates gets next to its Homebox tags (one per
-    # name whatever its case; a workspace tag of that name is reused). Things a
-    # previous run imported are left alone. Omitted: none, or for an import
-    # that stopped, the tags it started with.
+    # name whatever its case; a workspace tag of that name is reused), before
+    # them where a Thing would hold more than 32. Things a previous run
+    # imported are left alone. Omitted: none, or for an import that stopped,
+    # the tags it started with. Once Things are imported, the currency and tags
+    # stay: a different value is a 409.
     tags: ThingTags | None = None
 
 

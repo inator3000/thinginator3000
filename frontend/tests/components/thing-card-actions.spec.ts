@@ -41,6 +41,7 @@ const lamp = {
 const empty = { items: [], next_cursor: null, has_more: false, total: 0 }
 
 const api = vi.hoisted(() => ({
+  settings: vi.fn(async () => ({ default_currency: 'EUR' })),
   getThing: vi.fn(),
   listThings: vi.fn(),
   thingEvents: vi.fn(),

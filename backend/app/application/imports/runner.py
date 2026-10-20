@@ -470,7 +470,13 @@ class _Run:
         db.add(thing)
         await db.flush()
 
-        tags = _merged_tags(self.job.tags, entity.tags)
+        tags, left_out = _merged_tags(self.job.tags, entity.tags)
+        if left_out:
+            self._warn(
+                "tags_left_out",
+                f"{entity.name}: {left_out} of its own tags left out"
+                f" — a thing holds at most {TAGS_MAX} with the import's tags",
+            )
         if tags:
             known = set(
                 (
@@ -544,14 +550,18 @@ class _Run:
         await db.commit()
 
 
-def _merged_tags(run_tags: list[str], own: list[str]) -> list[str]:
+def _merged_tags(run_tags: list[str], own: list[str]) -> tuple[list[str], int]:
     """The run's tags, then the Thing's own: one per name whatever its case
-    (the first spelling), at most a Thing's ``TAGS_MAX``."""
+    (the first spelling), at most a Thing's ``TAGS_MAX``; and how many of its
+    own did not fit."""
 
     merged: dict[str, str] = {}
     for tag in [*run_tags, *own]:
         merged.setdefault(name_key(tag), tag)
-    return list(merged.values())[:TAGS_MAX]
+    kept = list(merged.values())[:TAGS_MAX]
+    kept_keys = {name_key(tag) for tag in kept}
+    left_out = len({name_key(tag) for tag in own} - kept_keys)
+    return kept, left_out
 
 
 def _maintenance_event(

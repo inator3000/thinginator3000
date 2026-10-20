@@ -13,9 +13,11 @@ const message = useMessage()
 const saving = ref(false)
 const failure = ref('')
 const options = computed(() => currencyOptions(settings.defaultCurrency))
+// Editors and viewers see the default; only owners get the picker.
+const owner = ref(settings.canChange())
 
 async function pick(value: string | number | null) {
-  if (typeof value !== 'string' || value === settings.defaultCurrency) return
+  if (!owner.value || typeof value !== 'string' || value === settings.defaultCurrency) return
   saving.value = true
   failure.value = ''
   try {
@@ -28,7 +30,10 @@ async function pick(value: string | number | null) {
   }
 }
 
-onMounted(() => void settings.load())
+onMounted(() => {
+  owner.value = settings.canChange()
+  void settings.load()
+})
 </script>
 
 <template>
@@ -40,7 +45,11 @@ onMounted(() => void settings.load())
   >
     <FormField
       label="Default currency"
-      hint="Prices already recorded keep their own currency."
+      :hint="
+        owner
+          ? 'Prices already recorded keep their own currency.'
+          : 'The workspace’s owners change it.'
+      "
       :error="failure"
       surface
     >
@@ -48,7 +57,7 @@ onMounted(() => void settings.load())
         :value="settings.defaultCurrency"
         :options="options"
         :loading="saving"
-        :disabled="saving"
+        :disabled="saving || !owner"
         filterable
         aria-label="Default currency"
         @update:value="pick"

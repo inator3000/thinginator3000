@@ -24,6 +24,7 @@ from app.application.errors import (
     import_in_progress,
     import_not_found,
     import_not_startable,
+    import_run_settings_fixed,
     import_too_large,
 )
 from app.application.files.media import clean_name
@@ -33,7 +34,7 @@ from app.application.settings.commands import default_currency
 from app.contracts.imports import ImportDeletedOut, ImportOut, ImportStartIn
 from app.ports.imports import ImportArchives, ImportLimits
 from app.ports.persistence import UnitOfWorkFactory
-from db.models import ThingImport, utc_now
+from db.models import DEFAULT_CURRENCY, ThingImport, utc_now
 
 LIST_LIMIT = 10
 
@@ -202,11 +203,24 @@ async def start_import(
             raise import_not_startable(status)
         job.status = "queued"
         job.conflict_policy = payload.conflict_policy.value
-        job.currency = payload.currency or job.currency or await default_currency(db, workspace_id)
-        if payload.tags is not None:
-            job.tags = payload.tags
-        elif job.tags is None:
-            job.tags = []
+        if job.done > 0:
+            # What it imported already carries them; one that stopped before
+            # 0007_currency imported in euro.
+            fixed_currency = job.currency or DEFAULT_CURRENCY
+            fixed_tags = job.tags or []
+            if (payload.currency is not None and payload.currency != fixed_currency) or (
+                payload.tags is not None and payload.tags != fixed_tags
+            ):
+                raise import_run_settings_fixed(fixed_currency, fixed_tags)
+            job.currency, job.tags = fixed_currency, fixed_tags
+        else:
+            job.currency = (
+                payload.currency or job.currency or await default_currency(db, workspace_id)
+            )
+            if payload.tags is not None:
+                job.tags = payload.tags
+            elif job.tags is None:
+                job.tags = []
         job.available_at = utc_now()
         job.lease_token = None
         job.lease_expires_at = None

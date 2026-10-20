@@ -189,6 +189,7 @@ def photo_order_mismatch() -> InvalidInputError:
 IMPORT_NOT_FOUND = "import.not_found"
 IMPORT_IN_PROGRESS = "import.in_progress"
 IMPORT_NOT_STARTABLE = "import.not_startable"
+IMPORT_RUN_SETTINGS_FIXED = "import.run_settings_fixed"
 IMPORT_TOO_LARGE = "import.too_large"
 IMPORT_INVALID_ARCHIVE = "import.invalid_archive"
 IMPORT_ARCHIVE_TOO_LARGE = "import.archive_too_large"
@@ -211,6 +212,15 @@ def import_not_startable(status: str) -> ConflictError:
         IMPORT_NOT_STARTABLE,
         "This import cannot be started now",
         params={"status": status},
+    )
+
+
+def import_run_settings_fixed(currency: str, tags: list[str]) -> ConflictError:
+    # Things it imported already carry them: the rest must match.
+    return ConflictError(
+        IMPORT_RUN_SETTINGS_FIXED,
+        "An import that already imported things keeps the currency and tags it started with",
+        params={"currency": currency, "tags": ", ".join(tags)},
     )
 
 

@@ -47,6 +47,7 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.IMPORT_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.IMPORT_IN_PROGRESS: application_error_http_spec(ErrorKind.CONFLICT),
     errors.IMPORT_NOT_STARTABLE: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.IMPORT_RUN_SETTINGS_FIXED: application_error_http_spec(ErrorKind.CONFLICT),
     errors.IMPORT_TOO_LARGE: application_error_http_spec(ErrorKind.INVALID_INPUT, status_code=413),
     errors.IMPORT_INVALID_ARCHIVE: _unprocessable(),
     errors.IMPORT_ARCHIVE_TOO_LARGE: application_error_http_spec(

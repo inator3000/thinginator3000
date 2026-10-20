@@ -10111,7 +10111,7 @@
     },
     "/api/imports/{import_id}/start": {
       "post": {
-        "description": "Import a previewed export in the background, or carry on with one that\nstopped. ``conflict_policy`` says what happens to a Thing whose asset id\nis taken: ``renumber`` (default) or ``skip``.",
+        "description": "Import a previewed export in the background, or carry on with one that\nstopped. ``conflict_policy`` says what happens to a Thing whose asset id\nis taken: ``renumber`` (default) or ``skip``. ``currency`` and ``tags``\nare set by the first start; once Things are imported, a different value\nis a 409 (``import.run_settings_fixed``).",
         "operationId": "start_import_api_imports__import_id__start_post",
         "parameters": [
           {
@@ -10465,7 +10465,8 @@
                         "code": {
                           "enum": [
                             "import.in_progress",
-                            "import.not_startable"
+                            "import.not_startable",
+                            "import.run_settings_fixed"
                           ],
                           "type": "string"
                         },
@@ -10509,7 +10510,7 @@
                 }
               }
             },
-            "description": "Application error: import.in_progress, import.not_startable"
+            "description": "Application error: import.in_progress, import.not_startable, import.run_settings_fixed"
           },
           "413": {
             "content": {

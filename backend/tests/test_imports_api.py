@@ -960,3 +960,100 @@ async def test_an_import_started_without_tags_adds_none(api_database, storage) -
     done = await _import(api_database, alice, homebox_zip([entity("Kettle")]))
     assert done["tags"] == []
     assert (await _by_name(alice, "Kettle"))["tags"] == []
+
+
+async def _stop_after_two(api_database, alice: Member, storage, start: dict) -> str:
+    """Start an import of four priced Things that fails after two; its id."""
+
+    from app.main import app
+
+    things = [entity(f"Thing {n}", purchase_price=100) for n in range(4)]
+    attachments = [attachment(thing, title=f"{thing['name']}.png") for thing in things]
+    data = homebox_zip(
+        things, attachments=attachments, files={a["id"]: image_bytes() for a in attachments}
+    )
+    status, preview = await _upload(alice, data)
+    assert status == 201
+    await alice.ok("POST", f"/api/imports/{preview['id']}/start", start)
+    app.dependency_overrides[get_file_store] = lambda: _FailingStore(storage["store"], 3)
+    try:
+        assert await run_queued_import(api_database)
+    finally:
+        app.dependency_overrides[get_file_store] = lambda: storage["store"]
+    async with api_database.session_factory() as db:
+        await db.execute(
+            update(ThingImport).values(status="failed", available_at=None, finished_at=utc_now())
+        )
+        await db.commit()
+    stopped = await alice.ok("GET", f"/api/imports/{preview['id']}")
+    assert (stopped["status"], stopped["done"]) == ("failed", 2)
+    return preview["id"]
+
+
+async def test_carrying_on_keeps_the_currency_and_tags_it_started_with(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    import_id = await _stop_after_two(
+        api_database, alice, storage, {"currency": "UAH", "tags": ["first"]}
+    )
+    await alice.ok("PUT", "/api/settings", {"default_currency": "PLN"})
+
+    for change in ({"currency": "USD"}, {"tags": ["second"]}, {"tags": []}):
+        status, body, _ = await alice.call("POST", f"/api/imports/{import_id}/start", change)
+        assert status == 409, (change, body)
+        assert body["detail"]["code"] == "import.run_settings_fixed"
+    # The same values, or none, carry on.
+    started = await alice.ok(
+        "POST", f"/api/imports/{import_id}/start", {"currency": "uah", "tags": ["first"]}
+    )
+    assert (started["currency"], started["tags"]) == ("UAH", ["first"])
+    assert await run_queued_import(api_database)
+    assert (await alice.ok("GET", f"/api/imports/{import_id}"))["status"] == "done"
+    for n in range(4):
+        thing = await _by_name(alice, f"Thing {n}")
+        assert thing["currency"] == "UAH", n
+        assert [t["name"] if isinstance(t, dict) else t for t in thing["tags"]] == ["first"], n
+
+
+async def test_an_import_stopped_before_currencies_existed_carries_on_in_euro(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    import_id = await _stop_after_two(api_database, alice, storage, {})
+    # As the run left it before 0007_currency: imported in euro, nothing stored.
+    async with api_database.session_factory() as db:
+        await db.execute(update(ThingImport).values(currency=None, tags=None))
+        await db.commit()
+    await alice.ok("PUT", "/api/settings", {"default_currency": "PLN"})
+
+    started = await alice.ok("POST", f"/api/imports/{import_id}/start", {})
+    assert (started["currency"], started["tags"]) == ("EUR", [])
+    assert await run_queued_import(api_database)
+    assert {(await _by_name(alice, f"Thing {n}"))["currency"] for n in range(4)} == {"EUR"}
+
+
+async def test_run_tags_that_leave_a_things_own_tags_out_say_so(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    crowded = entity("Crowded")
+    own = [{"id": new_id(), "name": f"own {n:02d}"} for n in range(32)]
+    data = homebox_zip(
+        [crowded, entity("Plain")],
+        tags=own,
+        tag_entities=[{"entity_id": crowded["id"], "tag_id": tag["id"]} for tag in own],
+    )
+    status, preview = await _upload(alice, data)
+    assert status == 201
+    await alice.ok("POST", f"/api/imports/{preview['id']}/start", {"tags": ["homebox"]})
+    assert await run_queued_import(api_database)
+    done = await alice.ok("GET", f"/api/imports/{preview['id']}")
+
+    names = [
+        t["name"] if isinstance(t, dict) else t for t in (await _by_name(alice, "Crowded"))["tags"]
+    ]
+    assert len(names) == 32 and "homebox" in names
+    warnings = [w for w in done["result"]["warnings"] if w["code"] == "tags_left_out"]
+    assert len(warnings) == 1 and warnings[0]["message"].startswith("Crowded: 1 of its own tags")
+    assert [
+        t["name"] if isinstance(t, dict) else t for t in (await _by_name(alice, "Plain"))["tags"]
+    ] == ["homebox"]

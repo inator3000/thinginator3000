@@ -274,7 +274,9 @@ export interface paths {
          * Start Import
          * @description Import a previewed export in the background, or carry on with one that
          *     stopped. ``conflict_policy`` says what happens to a Thing whose asset id
-         *     is taken: ``renumber`` (default) or ``skip``.
+         *     is taken: ``renumber`` (default) or ``skip``. ``currency`` and ``tags``
+         *     are set by the first start; once Things are imported, a different value
+         *     is a 409 (``import.run_settings_fixed``).
          */
         post: operations["start_import_api_imports__import_id__start_post"];
         delete?: never;
@@ -4548,7 +4550,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: import.in_progress, import.not_startable */
+            /** @description Application error: import.in_progress, import.not_startable, import.run_settings_fixed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4557,7 +4559,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "import.in_progress" | "import.not_startable";
+                            code: "import.in_progress" | "import.not_startable" | "import.run_settings_fixed";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

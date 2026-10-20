@@ -32,11 +32,19 @@ export const useSettingsStore = defineStore('settings', () => {
     return pending
   }
 
+  /** Only the workspace's owners change its settings; every member reads them. */
+  function canChange(): boolean {
+    const key = workspaceKey()
+    return workspaceStore.workspaces.some(
+      (workspace) => String(workspace.id) === key && workspace.role === 'owner',
+    )
+  }
+
   async function saveDefaultCurrency(code: string): Promise<void> {
     const settings = await api.updateSettings({ default_currency: code })
     defaultCurrency.value = settings.default_currency
     loadedFor.value = workspaceKey()
   }
 
-  return { defaultCurrency, load, saveDefaultCurrency }
+  return { defaultCurrency, load, canChange, saveDefaultCurrency }
 })

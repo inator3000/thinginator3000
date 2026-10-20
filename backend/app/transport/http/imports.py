@@ -57,7 +57,10 @@ async def get_import(
     "/imports/{import_id}/start",
     response_model=ImportOut,
     responses=_errors(
-        errors.IMPORT_NOT_FOUND, errors.IMPORT_IN_PROGRESS, errors.IMPORT_NOT_STARTABLE
+        errors.IMPORT_NOT_FOUND,
+        errors.IMPORT_IN_PROGRESS,
+        errors.IMPORT_NOT_STARTABLE,
+        errors.IMPORT_RUN_SETTINGS_FIXED,
     ),
 )
 async def start_import(
@@ -68,7 +71,9 @@ async def start_import(
 ):
     """Import a previewed export in the background, or carry on with one that
     stopped. ``conflict_policy`` says what happens to a Thing whose asset id
-    is taken: ``renumber`` (default) or ``skip``."""
+    is taken: ``renumber`` (default) or ``skip``. ``currency`` and ``tags``
+    are set by the first start; once Things are imported, a different value
+    is a 409 (``import.run_settings_fixed``)."""
 
     return await commands.start_import(import_id, payload, workspace, db, mutation_uow_factory(db))
 
