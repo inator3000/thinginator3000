@@ -17,7 +17,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ click: [event: MouseEvent] }>()
 
-// A tap on a touch screen would leave the tooltip standing over the drawer it opened.
+// A tap on a touch screen would leave the tooltip standing over the modal it opened.
 const hover = useMediaQuery('(hover: hover)')
 </script>
 

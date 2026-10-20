@@ -88,7 +88,7 @@ async function openLamp() {
     },
     {
       attachTo: document.body,
-      // naive's focus trap finds the drawer as the element after its sentinel: a
+      // naive's focus trap finds the dialog as the element after its sentinel: a
       // stubbed transition would put its own element there.
       global: { plugins: [router, createPinia()], stubs: { transition: false } },
     },
@@ -167,7 +167,7 @@ describe("the page header's pencil", () => {
 
 describe("the page header's move button", () => {
   // Beside the pencil, so a Thing with no path to show can still be moved.
-  it('opens the Move drawer for a top-level Thing', async () => {
+  it('opens the Move dialog for a top-level Thing', async () => {
     await openLamp()
     expect(document.body.textContent).not.toContain('Move Lamp')
     await press(byLabel('Move to…'))

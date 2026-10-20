@@ -6,8 +6,8 @@ import {
   FormField,
   FormStack,
   InlineNotice,
+  ModalCard,
   ModalFooter,
-  ResponsiveDrawer,
   SoftButton,
 } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
@@ -53,11 +53,10 @@ async function save() {
 </script>
 
 <template>
-  <ResponsiveDrawer
-    v-model="show"
+  <ModalCard
+    v-model:show="show"
     :title="block ? `${block.name} of ${thing.name}` : ''"
-    :width="480"
-    height-preset="viewport"
+    size="compact"
   >
     <form class="v-form" @submit.prevent="save">
       <FormStack>
@@ -85,5 +84,5 @@ async function save() {
         <ActionButton :loading="busy" @click="save">Save</ActionButton>
       </ModalFooter>
     </template>
-  </ResponsiveDrawer>
+  </ModalCard>
 </template>

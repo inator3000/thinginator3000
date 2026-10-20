@@ -3,13 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { NIcon } from 'naive-ui'
 import { AddOutline } from '@vicons/ionicons5'
-import {
-  InlineNotice,
-  InteractiveRow,
-  LoadingState,
-  ResponsiveDrawer,
-  SearchInput,
-} from '@inator/ui-kit'
+import { InlineNotice, InteractiveRow, LoadingState, ModalCard, SearchInput } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { Thing, ThingClass } from '../api/contracts'
@@ -64,17 +58,17 @@ async function apply(cls: ThingClass) {
 </script>
 
 <template>
-  <ResponsiveDrawer
-    v-model="show"
+  <ModalCard
+    v-model:show="show"
     :title="`Add a class to ${thing.name}`"
-    :width="480"
-    height-preset="viewport"
+    size="compact"
+    class="t-modal--tall"
   >
     <div class="a-sheet">
       <SearchInput v-model="query" placeholder="Search classes…" aria-label="Search classes" />
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
       <LoadingState v-if="loading && !classes.length" size="compact" label="Loading…" />
-      <div class="a-list">
+      <div class="t-modal-bleed">
         <InteractiveRow
           v-for="cls in offered"
           :key="cls.id"
@@ -100,16 +94,13 @@ async function apply(cls: ThingClass) {
         </InteractiveRow>
       </div>
     </div>
-  </ResponsiveDrawer>
+  </ModalCard>
 </template>
 
 <style scoped>
 .a-sheet {
   display: grid;
   gap: 12px;
-}
-.a-list {
-  margin: 0 -16px;
 }
 .a-plus {
   display: grid;

@@ -6,7 +6,7 @@ import {
   InlineNotice,
   InteractiveRow,
   LoadingState,
-  ResponsiveDrawer,
+  ModalCard,
   SearchInput,
   ToneChip,
 } from '@inator/ui-kit'
@@ -85,12 +85,7 @@ async function moveTo(parentId: string | null) {
 </script>
 
 <template>
-  <ResponsiveDrawer
-    v-model="show"
-    :title="`Move ${thing.name}`"
-    :width="480"
-    height-preset="viewport"
-  >
+  <ModalCard v-model:show="show" :title="`Move ${thing.name}`" size="compact" class="t-modal--tall">
     <div class="t-move">
       <SearchInput
         v-model="query"
@@ -98,7 +93,7 @@ async function moveTo(parentId: string | null) {
         aria-label="Search where to move"
       />
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
-      <div class="t-move__list">
+      <div class="t-modal-bleed">
         <InteractiveRow :disabled="thing.parent_id === null || !!moving" @activate="moveTo(null)">
           <template #leading>
             <span class="t-move__top"
@@ -137,16 +132,13 @@ async function moveTo(parentId: string | null) {
         </p>
       </div>
     </div>
-  </ResponsiveDrawer>
+  </ModalCard>
 </template>
 
 <style scoped>
 .t-move {
   display: grid;
   gap: 12px;
-}
-.t-move__list {
-  margin: 0 -16px;
 }
 .t-move__top {
   display: grid;

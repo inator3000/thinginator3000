@@ -1,8 +1,7 @@
 // Things → Import…: the import types first, then Homebox's flow: upload, preview
 // with the asset-id choice, start, progress polled until done; an unfinished
-// import comes back when the drawer opens again; editors are told they cannot import.
+// import comes back when the dialog opens again; editors are told they cannot import.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDrawer } from 'naive-ui'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ThingImport } from '../../src/api/contracts'
@@ -23,7 +22,7 @@ vi.mock('../../src/api/client', async (original) => {
 
 import { ApiError } from '@inator/ui-kit/api'
 import HomeboxImport from '../../src/components/HomeboxImport.vue'
-import ImportDrawer from '../../src/components/ImportDrawer.vue'
+import ImportModal from '../../src/components/ImportModal.vue'
 import { countsText, progressPercent } from '../../src/lib/imports'
 import { describeEvent } from '../../src/lib/things'
 
@@ -255,7 +254,7 @@ describe('the Homebox import card', () => {
   })
 })
 
-describe('the import drawer', () => {
+describe('the import dialog', () => {
   function rows() {
     return [...document.body.querySelectorAll('[role="listitem"]')].map((row) =>
       row.textContent?.trim(),
@@ -264,7 +263,7 @@ describe('the import drawer', () => {
 
   it("asks what is imported first, then runs that source's flow", async () => {
     api.imports.mockResolvedValue({ items: [] })
-    wrapper = mount(ImportDrawer, { props: { show: true }, attachTo: document.body })
+    wrapper = mount(ImportModal, { props: { show: true }, attachTo: document.body })
     await flushPromises()
     expect(document.body.textContent).toContain('What do you import?')
     expect(rows()).toHaveLength(1)
@@ -282,7 +281,7 @@ describe('the import drawer', () => {
     vi.useFakeTimers()
     api.imports.mockResolvedValue({ items: [job({ status: 'running', done: 3 })] })
     api.importStatus.mockResolvedValue(job({ status: 'running', done: 5 }))
-    wrapper = mount(ImportDrawer, { props: { show: false }, attachTo: document.body })
+    wrapper = mount(ImportModal, { props: { show: false }, attachTo: document.body })
     await wrapper.setProps({ show: true })
     await flushPromises()
     expect(document.body.textContent).not.toContain('What do you import?')
@@ -294,7 +293,7 @@ describe('the import drawer', () => {
 
   it('opens again on a previewed import and on one that stopped', async () => {
     api.imports.mockResolvedValue({ items: [job({ status: 'ready' })] })
-    wrapper = mount(ImportDrawer, { props: { show: true }, attachTo: document.body })
+    wrapper = mount(ImportModal, { props: { show: true }, attachTo: document.body })
     await flushPromises()
     expect(document.body.textContent).not.toContain('What do you import?')
     expect(document.body.textContent).toContain('Prices are in')
@@ -302,63 +301,71 @@ describe('the import drawer', () => {
     document.body.innerHTML = ''
 
     api.imports.mockResolvedValue({ items: [job({ status: 'failed', done: 4, error: 'Stopped' })] })
-    wrapper = mount(ImportDrawer, { props: { show: true }, attachTo: document.body })
+    wrapper = mount(ImportModal, { props: { show: true }, attachTo: document.body })
     await flushPromises()
     expect(document.body.textContent).not.toContain('What do you import?')
     expect(button('Carry on')).toBeTruthy()
   })
 
-  it('keeps the flow’s actions in the drawer’s footer', async () => {
+  it('keeps the flow’s actions in the dialog’s footer', async () => {
     api.imports.mockResolvedValue({ items: [job({ status: 'ready' })] })
-    wrapper = mount(ImportDrawer, { props: { show: true }, attachTo: document.body })
+    wrapper = mount(ImportModal, { props: { show: true }, attachTo: document.body })
     await flushPromises()
     expect(button('Import').closest('[id^="import-footer-"]')).not.toBeNull()
     expect(button('Discard').closest('[id^="import-footer-"]')).not.toBeNull()
   })
 
-  it('cannot be dismissed while an upload is out', async () => {
+  it('cannot be dismissed while an upload or a start is out', async () => {
     api.imports.mockResolvedValue({ items: [] })
     let finish: (value: ThingImport) => void = () => {}
     api.uploadHomeboxExport.mockImplementation(
       () => new Promise<ThingImport>((resolve) => (finish = resolve)),
     )
-    wrapper = mount(ImportDrawer, { props: { show: true }, attachTo: document.body })
+    wrapper = mount(ImportModal, { props: { show: true }, attachTo: document.body })
     await flushPromises()
     ;(document.body.querySelector('[role="listitem"] button') as HTMLElement).click()
     await flushPromises()
     await pick(new File(['zip'], 'export.zip', { type: 'application/zip' }))
-    const drawer = () => wrapper!.findComponent({ name: 'ResponsiveDrawer' })
-    expect(drawer().props('closable')).toBe(true)
+    // Escape and the header's close button, as a user tries them; counts the closes asked for.
+    const closes = () => (wrapper!.emitted('update:show') ?? []).filter(([value]) => !value).length
+    const closeButton = () => document.body.querySelector<HTMLElement>('.n-card-header__close')
+    async function tryToClose() {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }),
+      )
+      closeButton()?.click()
+      await flushPromises()
+    }
+    expect(closeButton()).not.toBeNull()
     button('Upload and preview').click()
     await flushPromises()
-    for (const prop of ['closable', 'maskClosable', 'swipeToClose']) {
-      expect(drawer().props(prop)).toBe(false)
-    }
-    expect(wrapper!.findComponent(NDrawer).props('closeOnEsc')).toBe(false)
+    expect(closeButton()).toBeNull()
+    await tryToClose()
+    expect(closes()).toBe(0)
     finish(job())
     await flushPromises()
-    expect(drawer().props('closable')).toBe(true)
-    expect(wrapper!.findComponent(NDrawer).props('closeOnEsc')).toBe(true)
+    expect(closeButton()).not.toBeNull()
 
-    // Starting it holds the drawer the same way until the answer comes.
+    // Starting it holds the modal the same way until the answer comes.
     let started: (value: ThingImport) => void = () => {}
     api.startImport.mockImplementation(
       () => new Promise<ThingImport>((resolve) => (started = resolve)),
     )
     button('Import').click()
     await flushPromises()
-    expect(drawer().props('closable')).toBe(false)
-    expect(wrapper!.findComponent(NDrawer).props('closeOnEsc')).toBe(false)
+    await tryToClose()
+    expect(closes()).toBe(0)
     started(job({ status: 'queued' }))
     await flushPromises()
-    expect(drawer().props('closable')).toBe(true)
+    await tryToClose()
+    expect(closes()).toBe(1)
   })
 
   it('tells the page when an import it follows is done', async () => {
     vi.useFakeTimers()
     api.imports.mockResolvedValue({ items: [job({ status: 'running', done: 3 })] })
     api.importStatus.mockResolvedValue(job({ status: 'done', done: 7 }))
-    wrapper = mount(ImportDrawer, { props: { show: true }, attachTo: document.body })
+    wrapper = mount(ImportModal, { props: { show: true }, attachTo: document.body })
     await flushPromises()
     await vi.advanceTimersByTimeAsync(0)
     await flushPromises()

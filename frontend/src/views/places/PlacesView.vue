@@ -18,7 +18,7 @@ import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { PlaceNode, Thing } from '../../api/contracts'
 import ThingAvatar from '../../components/ThingAvatar.vue'
-import ThingFormDrawer from '../../components/ThingFormDrawer.vue'
+import ThingFormModal from '../../components/ThingFormModal.vue'
 import '../../styles/things.css'
 
 const router = useRouter()
@@ -109,7 +109,7 @@ onMounted(load)
       </InteractiveRow>
     </PageCard>
 
-    <ThingFormDrawer v-model:show="adding" :initial="{ is_place: true }" @saved="added" />
+    <ThingFormModal v-model:show="adding" :initial="{ is_place: true }" @saved="added" />
   </PageShell>
 </template>
 

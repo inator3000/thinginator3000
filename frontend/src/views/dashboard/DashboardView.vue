@@ -29,7 +29,7 @@ import { api } from '../../api/client'
 import type { Dashboard, PlaceSummary, Thing } from '../../api/contracts'
 import CardAction from '../../components/CardAction.vue'
 import ThingAvatar from '../../components/ThingAvatar.vue'
-import ThingFormDrawer from '../../components/ThingFormDrawer.vue'
+import ThingFormModal from '../../components/ThingFormModal.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import { formatMoney } from '../../lib/currency'
 import { formatDate, warrantyState } from '../../lib/things'
@@ -339,7 +339,7 @@ onMounted(load)
       </template>
     </div>
 
-    <ThingFormDrawer v-model:show="adding" @saved="added" />
+    <ThingFormModal v-model:show="adding" @saved="added" />
   </PageShell>
 </template>
 

@@ -20,10 +20,10 @@ import {
   InlineNotice,
   InteractiveRow,
   LoadingState,
+  ModalCard,
   ModalFooter,
   PageCard,
   PageShell,
-  ResponsiveDrawer,
   SectionHeader,
   SoftButton,
   ToneChip,
@@ -42,17 +42,17 @@ import type {
   ThingStatus,
   ThingSummary,
 } from '../../api/contracts'
-import AddClassDrawer from '../../components/AddClassDrawer.vue'
+import AddClassModal from '../../components/AddClassModal.vue'
 import CardAction from '../../components/CardAction.vue'
 import ClassBlock from '../../components/ClassBlock.vue'
-import ClassValuesDrawer from '../../components/ClassValuesDrawer.vue'
-import DeleteThingDrawer from '../../components/DeleteThingDrawer.vue'
-import FillSlotDrawer from '../../components/FillSlotDrawer.vue'
-import MoveDrawer from '../../components/MoveDrawer.vue'
-import SlotLimitsDrawer from '../../components/SlotLimitsDrawer.vue'
+import ClassValuesModal from '../../components/ClassValuesModal.vue'
+import DeleteThingModal from '../../components/DeleteThingModal.vue'
+import FillSlotModal from '../../components/FillSlotModal.vue'
+import MoveModal from '../../components/MoveModal.vue'
+import SlotLimitsModal from '../../components/SlotLimitsModal.vue'
 import ThingAvatar from '../../components/ThingAvatar.vue'
 import ThingDocuments from '../../components/ThingDocuments.vue'
-import ThingFormDrawer from '../../components/ThingFormDrawer.vue'
+import ThingFormModal from '../../components/ThingFormModal.vue'
 import ThingHistory from '../../components/ThingHistory.vue'
 import ThingPhotos from '../../components/ThingPhotos.vue'
 import ThingRow from '../../components/ThingRow.vue'
@@ -86,7 +86,7 @@ const deleting = ref(false)
 const addingInside = ref(false)
 const addingClass = ref(false)
 const statusError = ref('')
-// The class block a drawer works on.
+// The class block a modal works on.
 const fillField = ref<(ThingField & { slot: SlotState }) | null>(null)
 const fillClass = ref('')
 const filling = ref(false)
@@ -551,38 +551,38 @@ function afterDelete() {
         </div>
       </div>
 
-      <ThingFormDrawer v-model:show="editing" :thing="thing" :focus="editFocus" @saved="refresh" />
-      <ThingFormDrawer
+      <ThingFormModal v-model:show="editing" :thing="thing" :focus="editFocus" @saved="refresh" />
+      <ThingFormModal
         v-model:show="addingInside"
         :parent="{ id: thing.id, name: thing.name, is_place: thing.is_place }"
         @saved="refresh"
       />
-      <MoveDrawer v-model:show="moving" :thing="thing" @moved="refresh" />
-      <DeleteThingDrawer v-model:show="deleting" :thing="thing" @deleted="afterDelete" />
-      <AddClassDrawer v-model:show="addingClass" :thing="thing" @applied="applied" />
-      <FillSlotDrawer
+      <MoveModal v-model:show="moving" :thing="thing" @moved="refresh" />
+      <DeleteThingModal v-model:show="deleting" :thing="thing" @deleted="afterDelete" />
+      <AddClassModal v-model:show="addingClass" :thing="thing" @applied="applied" />
+      <FillSlotModal
         v-model:show="filling"
         :thing="thing"
         :field="fillField"
         :class-name="fillClass"
         @filled="refresh"
       />
-      <ClassValuesDrawer
+      <ClassValuesModal
         v-model:show="editingValues"
         :thing="thing"
         :block="valuesBlock"
         @saved="applied"
       />
-      <SlotLimitsDrawer
+      <SlotLimitsModal
         v-model:show="editingLimits"
         :thing="thing"
         :block="limitsBlock"
         @saved="refresh"
       />
-      <ResponsiveDrawer
-        v-model="removingClass"
+      <ModalCard
+        v-model:show="removingClass"
         :title="`Remove ${removingBlock?.name ?? 'class'} from ${thing.name}?`"
-        :width="460"
+        size="narrow"
       >
         <p class="t-remove__text">{{ removeText }}</p>
         <InlineNotice v-if="removeError" tone="error">{{ removeError }}</InlineNotice>
@@ -592,7 +592,7 @@ function afterDelete() {
             <SoftButton tone="danger" :loading="removeBusy" @click="removeClass">Remove</SoftButton>
           </ModalFooter>
         </template>
-      </ResponsiveDrawer>
+      </ModalCard>
     </template>
   </PageShell>
 </template>

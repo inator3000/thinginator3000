@@ -6,8 +6,8 @@ import {
   FormField,
   FormStack,
   InlineNotice,
+  ModalCard,
   ModalFooter,
-  ResponsiveDrawer,
   SegmentedPicker,
   SoftButton,
 } from '@inator/ui-kit'
@@ -88,7 +88,7 @@ async function save() {
 </script>
 
 <template>
-  <ResponsiveDrawer v-model="show" :title="editing ? 'Edit document' : 'Add document'" :width="480">
+  <ModalCard v-model:show="show" :title="editing ? 'Edit document' : 'Add document'" size="narrow">
     <FormStack>
       <div
         v-if="!editing"
@@ -119,5 +119,5 @@ async function save() {
         }}</SoftButton>
       </ModalFooter>
     </template>
-  </ResponsiveDrawer>
+  </ModalCard>
 </template>

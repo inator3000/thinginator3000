@@ -5,8 +5,8 @@ import {
   FormField,
   FormStack,
   InlineNotice,
+  ModalCard,
   ModalFooter,
-  ResponsiveDrawer,
   SoftButton,
 } from '@inator/ui-kit'
 import { NInputNumber } from 'naive-ui'
@@ -76,12 +76,7 @@ async function save() {
 </script>
 
 <template>
-  <ResponsiveDrawer
-    v-model="show"
-    :title="`Slots of ${thing.name}`"
-    :width="520"
-    height-preset="viewport"
-  >
+  <ModalCard v-model:show="show" :title="`Slots of ${thing.name}`" size="compact">
     <FormStack>
       <p class="s-text">
         Only for {{ thing.name }}: when its {{ block?.name ?? 'class' }} differs from the others
@@ -138,7 +133,7 @@ async function save() {
         <ActionButton :loading="busy" @click="save">Save</ActionButton>
       </ModalFooter>
     </template>
-  </ResponsiveDrawer>
+  </ModalCard>
 </template>
 
 <style scoped>

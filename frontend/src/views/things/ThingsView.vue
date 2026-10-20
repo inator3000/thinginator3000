@@ -24,8 +24,8 @@ import {
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Thing, ThingStatus, ThingSummary } from '../../api/contracts'
-import ImportDrawer from '../../components/ImportDrawer.vue'
-import ThingFormDrawer from '../../components/ThingFormDrawer.vue'
+import ImportModal from '../../components/ImportModal.vue'
+import ThingFormModal from '../../components/ThingFormModal.vue'
 import ThingRow from '../../components/ThingRow.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
@@ -277,7 +277,7 @@ onMounted(() => {
       <AutoLoadMore :pager="pager" />
     </div>
 
-    <ThingFormDrawer v-model:show="adding" @saved="added" />
-    <ImportDrawer v-if="owner" v-model:show="importing" @imported="imported" />
+    <ThingFormModal v-model:show="adding" @saved="added" />
+    <ImportModal v-if="owner" v-model:show="importing" @imported="imported" />
   </PageShell>
 </template>

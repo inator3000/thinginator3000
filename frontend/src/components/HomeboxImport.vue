@@ -61,7 +61,7 @@ const props = withDefaults(
   defineProps<{
     /** Offer "Back" to the import types. */
     back?: boolean
-    /** Where the actions go (the drawer's footer); in place when unset. */
+    /** Where the actions go (the modal's footer); in place when unset. */
     footerTo?: string | null
   }>(),
   { back: false, footerTo: null },
@@ -91,7 +91,7 @@ async function poll() {
   }
 }
 usePolling(poll, { intervalMs: POLL_MS, immediate: false, enabled: () => isRunning(job.value) })
-// While a request is out, the drawer cannot be dismissed: closing it would
+// While a request is out, the modal cannot be dismissed: closing it would
 // lose an upload still streaming (or the answer to a start or discard).
 watch(
   () => uploading.value || starting.value || discarding.value,

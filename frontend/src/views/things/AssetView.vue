@@ -14,7 +14,7 @@ import {
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Thing } from '../../api/contracts'
-import ThingFormDrawer from '../../components/ThingFormDrawer.vue'
+import ThingFormModal from '../../components/ThingFormModal.vue'
 import { assetLabel, parseAssetId } from '../../lib/assetIds'
 
 // A printed label's link (`/a/000-001`, as Homebox made them): straight on to its Thing.
@@ -85,7 +85,7 @@ watch(written, () => void resolve(), { immediate: true })
         </div>
       </PageCard>
     </template>
-    <ThingFormDrawer v-model:show="creating" :initial="{ asset: label }" @saved="created" />
+    <ThingFormModal v-model:show="creating" :initial="{ asset: label }" @saved="created" />
   </PageShell>
 </template>
 

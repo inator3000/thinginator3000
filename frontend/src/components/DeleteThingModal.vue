@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { NRadio, NRadioGroup } from 'naive-ui'
-import { FormStack, InlineNotice, ModalFooter, ResponsiveDrawer, SoftButton } from '@inator/ui-kit'
+import { FormStack, InlineNotice, ModalCard, ModalFooter, SoftButton } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { ChildrenPolicy, Thing } from '../api/contracts'
@@ -36,7 +36,7 @@ async function remove() {
 </script>
 
 <template>
-  <ResponsiveDrawer v-model="show" :title="`Delete ${thing.name}?`" :width="460">
+  <ModalCard v-model:show="show" :title="`Delete ${thing.name}?`" size="narrow">
     <FormStack>
       <p class="t-delete__text">
         It disappears from your things. To keep it in its history instead, mark it as gone.
@@ -62,7 +62,7 @@ async function remove() {
         <SoftButton tone="danger" :loading="busy" @click="remove">Delete</SoftButton>
       </ModalFooter>
     </template>
-  </ResponsiveDrawer>
+  </ModalCard>
 </template>
 
 <style scoped>

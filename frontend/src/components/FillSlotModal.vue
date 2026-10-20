@@ -9,8 +9,8 @@ import {
   InlineNotice,
   InteractiveRow,
   LoadingState,
+  ModalCard,
   ModalFooter,
-  ResponsiveDrawer,
   SearchInput,
   SegmentedPicker,
   SoftButton,
@@ -170,11 +170,11 @@ async function install() {
 </script>
 
 <template>
-  <ResponsiveDrawer
-    v-model="show"
+  <ModalCard
+    v-model:show="show"
     :title="field ? `Fill ${field.name}` : 'Fill'"
-    :width="520"
-    height-preset="viewport"
+    size="compact"
+    class="t-modal--tall"
   >
     <div v-if="field" class="f-sheet">
       <p class="f-sheet__sub t-muted">
@@ -308,7 +308,7 @@ async function install() {
         }}</ActionButton>
       </ModalFooter>
     </template>
-  </ResponsiveDrawer>
+  </ModalCard>
 </template>
 
 <style scoped>

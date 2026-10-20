@@ -145,7 +145,7 @@ the file it had written.
 Things → ⋮ → Import… → Homebox export (.zip) takes Homebox's collection
 export (Homebox 0.27: Tools → Export, a ZIP with `manifest.json` schema
 version 1). Only the workspace's owners see Import…. The import runs on the
-server: closing the drawer leaves it running, and Import… opens again on an
+server: closing the dialog leaves it running, and Import… opens again on an
 import that is not finished. The upload is the ZIP itself as the request body
 (`POST /api/imports/homebox`, `application/zip`), streamed to
 `thing-files/.imports/<workspace id>/<import id>.zip` under the same disk

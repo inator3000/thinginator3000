@@ -22,7 +22,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
-import ThingFormDrawer from '../../src/components/ThingFormDrawer.vue'
+import ThingFormModal from '../../src/components/ThingFormModal.vue'
 import AssetView from '../../src/views/things/AssetView.vue'
 
 let wrapper: ReturnType<typeof mount> | undefined
@@ -92,7 +92,7 @@ async function click(label: string) {
 }
 
 async function openForm(props: Record<string, unknown> = {}) {
-  wrapper = mount(ThingFormDrawer, { props: { show: false, ...props }, attachTo: document.body })
+  wrapper = mount(ThingFormModal, { props: { show: false, ...props }, attachTo: document.body })
   await wrapper.setProps({ show: true })
   await flushPromises()
 }

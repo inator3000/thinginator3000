@@ -19,14 +19,14 @@ import type { ThingDocument } from '../api/contracts'
 import { documentIcon, formatBytes } from '../lib/files'
 import { DOCUMENT_KIND_LABELS, formatDate } from '../lib/things'
 import CardAction from './CardAction.vue'
-import DocumentDrawer from './DocumentDrawer.vue'
+import DocumentModal from './DocumentModal.vue'
 
 const props = defineProps<{ thingId: string }>()
 const emit = defineEmits<{ changed: [] }>()
 
 const documents = ref<ThingDocument[]>([])
 const limit = ref(50)
-const drawer = ref(false)
+const documentOpen = ref(false)
 const editingDocument = ref<ThingDocument | null>(null)
 const actionError = ref('')
 const confirming = ref<string | null>(null)
@@ -49,7 +49,7 @@ const icons = { pdf: DocumentTextOutline, image: ImageOutline, text: ReaderOutli
 
 function add() {
   editingDocument.value = null
-  drawer.value = true
+  documentOpen.value = true
 }
 
 async function saved() {
@@ -82,7 +82,7 @@ async function onMenu(document: ThingDocument, key: string | number) {
   if (action === 'download') void download(document)
   else if (action === 'edit') {
     editingDocument.value = document
-    drawer.value = true
+    documentOpen.value = true
   } else if (action === 'delete') {
     if (confirming.value !== document.id) {
       confirming.value = document.id
@@ -160,8 +160,8 @@ async function onMenu(document: ThingDocument, key: string | number) {
     <div v-if="actionError" class="t-inset">
       <InlineNotice tone="error">{{ actionError }}</InlineNotice>
     </div>
-    <DocumentDrawer
-      v-model:show="drawer"
+    <DocumentModal
+      v-model:show="documentOpen"
       :thing-id="thingId"
       :document="editingDocument"
       @saved="saved"

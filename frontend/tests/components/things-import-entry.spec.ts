@@ -1,5 +1,5 @@
 // Things → ⋮ → Import…: only the workspace's owners get it, and an import the
-// drawer follows to its end refreshes the list and its place/tag filters.
+// dialog follows to its end refreshes the list and its place/tag filters.
 import { flushPromises, mount } from '@vue/test-utils'
 import { NDialogProvider, NMessageProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
@@ -19,7 +19,7 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 import { workspaceStore } from '../../src/api/client'
-import ImportDrawer from '../../src/components/ImportDrawer.vue'
+import ImportModal from '../../src/components/ImportModal.vue'
 import ThingsView from '../../src/views/things/ThingsView.vue'
 
 let wrapper: ReturnType<typeof mount> | undefined
@@ -66,7 +66,7 @@ describe('the Things page import entry', () => {
     const lists = api.listThings.mock.calls.length
     const tags = api.tags.mock.calls.length
     const places = api.placeTree.mock.calls.length
-    wrapper?.findComponent(ImportDrawer).vm.$emit('imported')
+    wrapper?.findComponent(ImportModal).vm.$emit('imported')
     await flushPromises()
     expect(api.listThings.mock.calls.length).toBeGreaterThan(lists)
     expect(api.tags.mock.calls.length).toBeGreaterThan(tags)
@@ -76,6 +76,6 @@ describe('the Things page import entry', () => {
   it('shows members who are not owners no import entry', async () => {
     await openThings('editor')
     expect(menuButtons()).toHaveLength(0)
-    expect(wrapper?.findComponent(ImportDrawer).exists()).toBe(false)
+    expect(wrapper?.findComponent(ImportModal).exists()).toBe(false)
   })
 })

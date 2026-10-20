@@ -7,8 +7,8 @@ import {
   FormSelect,
   FormStack,
   InlineNotice,
+  ModalCard,
   ModalFooter,
-  ResponsiveDrawer,
   SectionHeader,
   SegmentedPicker,
   SoftButton,
@@ -141,8 +141,8 @@ const flashing = ref<string | null>(null)
 let flashTimer: ReturnType<typeof setTimeout> | undefined
 
 // Brings the asked-for field's section into view, heading first, and focuses
-// the field, the section lit for a moment. Runs once the form is in and again when the drawer has slid in,
-// after the kit's own first-control focus.
+// the field, the section lit for a moment. Runs once the form is in and again when the modal has opened,
+// after naive's own first-control focus.
 function focusField() {
   const target = props.focus
   const field = target ? form.value?.querySelector<HTMLElement>(`[data-focus="${target}"]`) : null
@@ -161,10 +161,10 @@ function focusField() {
   }
 }
 
-// The drawer opens under a resting pointer: whatever field lands there would
+// The modal opens under a resting pointer: whatever field lands there would
 // show naive's hover border, the same colour as focus, next to the field the
 // form focused. Hover shows once the pointer really moves. Temporary, for this
-// form only, until the kit owns it for every drawer (ui-kit #109).
+// form only, until the kit owns it for every modal (ui-kit #109).
 const pointerMoved = ref(false)
 function onPointerMove(event: PointerEvent) {
   if (event.movementX || event.movementY) pointerMoved.value = true
@@ -200,7 +200,7 @@ watch(show, (open) => {
   void loadChoices()
   if (!props.thing) void loadNextAsset()
 })
-// The drawer builds the form a tick after it opens, and naive's focus trap
+// The modal builds the form a tick after it opens, and naive's focus trap
 // takes focus as it mounts: the field takes it back right after that.
 watch(form, (element) => {
   if (element && show.value) setTimeout(focusField, 0)
@@ -257,13 +257,7 @@ async function save() {
 </script>
 
 <template>
-  <ResponsiveDrawer
-    v-model="show"
-    :title="title"
-    :width="560"
-    height-preset="viewport"
-    @after-enter="focusField"
-  >
+  <ModalCard v-model:show="show" :title="title" size="compact" @after-enter="focusField">
     <form
       ref="form"
       class="t-form"
@@ -448,7 +442,7 @@ async function save() {
         }}</ActionButton>
       </ModalFooter>
     </template>
-  </ResponsiveDrawer>
+  </ModalCard>
 </template>
 
 <style scoped>

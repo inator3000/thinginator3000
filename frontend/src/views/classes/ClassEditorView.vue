@@ -13,11 +13,11 @@ import {
   InlineNotice,
   InteractiveRow,
   LoadingState,
+  ModalCard,
   ModalFooter,
   PageCard,
   PageHeader,
   PageShell,
-  ResponsiveDrawer,
   SectionHeader,
   SoftButton,
   ToggleField,
@@ -502,7 +502,7 @@ onBeforeRouteLeave(() => {
         </div>
       </div>
 
-      <ResponsiveDrawer v-model="confirmingSave" title="Remove fields in use?" :width="460">
+      <ModalCard v-model:show="confirmingSave" title="Remove fields in use?" size="narrow">
         <FormStack>
           <p class="c-text">Saving deletes these fields:</p>
           <ul class="c-list">
@@ -525,13 +525,13 @@ onBeforeRouteLeave(() => {
             <SoftButton tone="danger" :loading="saving" @click="save">Save and remove</SoftButton>
           </ModalFooter>
         </template>
-      </ResponsiveDrawer>
+      </ModalCard>
 
-      <ResponsiveDrawer
+      <ModalCard
         v-if="original"
-        v-model="deleting"
+        v-model:show="deleting"
         :title="`Delete ${original.name}?`"
-        :width="460"
+        size="narrow"
       >
         <FormStack>
           <p v-if="original.things_count" class="c-text">
@@ -550,7 +550,7 @@ onBeforeRouteLeave(() => {
             }}</SoftButton>
           </ModalFooter>
         </template>
-      </ResponsiveDrawer>
+      </ModalCard>
     </template>
   </PageShell>
 </template>

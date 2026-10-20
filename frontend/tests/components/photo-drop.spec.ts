@@ -16,7 +16,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
-import DocumentDrawer from '../../src/components/DocumentDrawer.vue'
+import DocumentModal from '../../src/components/DocumentModal.vue'
 import ThingPhotos from '../../src/components/ThingPhotos.vue'
 import { clearImageCache } from '../../src/lib/files'
 
@@ -115,9 +115,9 @@ describe('the Photos card', () => {
   })
 })
 
-describe('the Add document drawer', () => {
-  async function drawer() {
-    wrapper = mount(DocumentDrawer, {
+describe('the Add document dialog', () => {
+  async function dialog() {
+    wrapper = mount(DocumentModal, {
       props: { thingId: THING, show: true },
       attachTo: document.body,
     })
@@ -126,7 +126,7 @@ describe('the Add document drawer', () => {
   }
 
   it('takes no file from a drag that started in the page', async () => {
-    const zone = await drawer()
+    const zone = await dialog()
     const file = image()
     drag('dragstart', document.body, [file])
     drag('drop', zone, [file])
@@ -136,7 +136,7 @@ describe('the Add document drawer', () => {
   })
 
   it('takes a file dragged in from outside', async () => {
-    const zone = await drawer()
+    const zone = await dialog()
     drag('drop', zone, [image()])
     await flushPromises()
     expect(document.body.textContent).toContain('image.jpg')

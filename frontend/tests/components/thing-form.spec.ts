@@ -58,7 +58,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
-import ThingFormDrawer from '../../src/components/ThingFormDrawer.vue'
+import ThingFormModal from '../../src/components/ThingFormModal.vue'
 
 let wrapper: ReturnType<typeof mount> | undefined
 
@@ -72,7 +72,7 @@ afterEach(() => {
 })
 
 async function openForm(thing: Record<string, unknown> | null = null) {
-  wrapper = mount(ThingFormDrawer, { props: { show: false, thing }, attachTo: document.body })
+  wrapper = mount(ThingFormModal, { props: { show: false, thing }, attachTo: document.body })
   await wrapper.setProps({ show: true })
   await flushPromises()
 }
@@ -140,7 +140,7 @@ describe('the add form', () => {
   it('sends the chosen classes with the values of their fields', async () => {
     await openForm()
     await type(inputNear('Name'), 'LG 27GP850-B')
-    const form = wrapper?.findComponent(ThingFormDrawer)
+    const form = wrapper?.findComponent(ThingFormModal)
     // The class picker is naive's select: set its model as a pick would.
     const select = form
       ?.findAllComponents({ name: 'Select' })

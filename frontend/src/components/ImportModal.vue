@@ -2,7 +2,7 @@
 import { computed, ref, useId, watch, type Component } from 'vue'
 import { NIcon } from 'naive-ui'
 import { ArchiveOutline, ChevronForwardOutline } from '@vicons/ionicons5'
-import { InteractiveRow, PageCard, ResponsiveDrawer } from '@inator/ui-kit'
+import { InteractiveRow, ModalCard, PageCard } from '@inator/ui-kit'
 import { api } from '../api/client'
 import HomeboxImport from './HomeboxImport.vue'
 import '../styles/things.css'
@@ -28,9 +28,9 @@ const emit = defineEmits<{ imported: [] }>()
 
 const source = ref<Source | null>(null)
 const checking = ref(false)
-// A source's flow says when a request is out; the drawer then stays open.
+// A source's flow says when a request is out; the modal then stays open.
 const busy = ref(false)
-// The flow's actions are pinned in the drawer's footer.
+// The flow's actions are pinned in the modal's footer.
 const footerId = `import-footer-${useId()}`
 const title = computed(() => (source.value ? TITLES[source.value] : 'What do you import?'))
 
@@ -56,16 +56,7 @@ watch(
 </script>
 
 <template>
-  <ResponsiveDrawer
-    v-model="show"
-    :title="title"
-    :width="560"
-    height-preset="viewport"
-    :closable="!busy"
-    :mask-closable="!busy"
-    :swipe-to-close="!busy"
-    :close-on-esc="!busy"
-  >
+  <ModalCard v-model:show="show" :title="title" size="medium" :busy="busy">
     <PageCard v-if="!source && !checking" flush role="list" aria-label="Import types">
       <InteractiveRow
         v-for="(item, index) in SOURCES"
@@ -93,6 +84,6 @@ watch(
       @busy="(value) => (busy = value)"
       @imported="emit('imported')"
     />
-    <template v-if="source" #footer><div :id="footerId" /></template>
-  </ResponsiveDrawer>
+    <template v-if="source" #footer><div :id="footerId" class="t-modal-footer" /></template>
+  </ModalCard>
 </template>
