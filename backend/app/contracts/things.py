@@ -36,6 +36,13 @@ class ChildrenPolicy(StrEnum):
     DELETE_SUBTREE = "delete_subtree"
 
 
+class BuiltinBlock(StrEnum):
+    """A built-in class: columns of every Thing, shown or hidden per Thing."""
+
+    DETAILS = "details"
+    PURCHASE = "purchase"
+
+
 class ThingSort(StrEnum):
     NAME = "name"
     CREATED_DESC = "created_desc"
@@ -292,6 +299,28 @@ class AppliedClassOut(StrictResponseModel):
     fields: list[ThingFieldOut]
 
 
+class BuiltinFieldOut(StrictResponseModel):
+    # The Thing's own field: ``quantity``, ``price``…
+    key: str
+    name: str
+    # ``text``, ``number``, ``date`` or ``money`` (a price with its currency).
+    type: str
+
+
+class BuiltinClassOut(StrictResponseModel):
+    """Its fields cannot be renamed, retyped or deleted; nor can the class."""
+
+    key: BuiltinBlock
+    name: str
+    fields: list[BuiltinFieldOut]
+    # Things that show it.
+    things_count: int
+
+
+class BuiltinClassesOut(StrictResponseModel):
+    items: list[BuiltinClassOut]
+
+
 class ThingSlotRefOut(StrictResponseModel):
     """The slot of its parent this Thing fills."""
 
@@ -327,12 +356,17 @@ class ContentsValueOut(StrictResponseModel):
     # ``own`` and ``total`` together.
     with_self: list[CurrencyTotalOut]
     # Owned Things below it without a price (places, which have none by
-    # nature, aside).
+    # nature, and Things without Purchase & warranty aside).
     unpriced: int
 
 
 class ThingOut(ThingSummaryOut):
     notes: str | None
+    # Whether the page shows Details (manufacturer, model, serial number,
+    # quantity) and Purchase & warranty. Removing a block clears its values
+    # and hides it; a request that writes a value into a hidden one shows it.
+    details_shown: bool
+    purchase_shown: bool
     serial_number: str | None
     vendor: str | None
     descendants_count: int

@@ -36,7 +36,7 @@ from app.application.files import media
 from app.application.files.presenters import DOCUMENT, PHOTO
 from app.application.imports import homebox
 from app.application.imports.preview import EMPTY_RESULT
-from app.application.things import presenters, tree
+from app.application.things import builtin, presenters, tree
 from app.application.things.history import event
 from app.application.things.tags import tag_ids_for
 from app.contracts.asset_ids import MAX_ASSET_ID
@@ -467,6 +467,12 @@ class _Run:
             warranty_until=entity.warranty_until,
             created_at=created_at,
         )
+        # The defaults of a Thing made here: a place shows Purchase & warranty
+        # only with something recorded in it.
+        for flag, shown in builtin.shown_on_create(
+            entity.is_place, builtin.PURCHASE.values(thing)
+        ).items():
+            setattr(thing, flag, shown)
         db.add(thing)
         await db.flush()
 

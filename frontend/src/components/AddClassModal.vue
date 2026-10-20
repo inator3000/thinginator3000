@@ -3,10 +3,18 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { NIcon } from 'naive-ui'
 import { AddOutline } from '@vicons/ionicons5'
-import { InlineNotice, InteractiveRow, LoadingState, ModalCard, SearchInput } from '@inator/ui-kit'
+import {
+  InlineNotice,
+  InteractiveRow,
+  LoadingState,
+  ModalCard,
+  SearchInput,
+  ToneChip,
+} from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
-import type { Thing, ThingClass } from '../api/contracts'
+import type { BuiltinBlock, Thing, ThingClass } from '../api/contracts'
+import { BUILTIN_NAMES, BUILTIN_SUMMARY, hiddenBuiltins } from '../lib/builtin'
 import { classSummary } from '../lib/classes'
 import ThingAvatar from './ThingAvatar.vue'
 
@@ -21,13 +29,18 @@ const loading = ref(false)
 const busy = ref('')
 const failure = ref('')
 
+const matches = (name: string) => {
+  const q = query.value.trim().toLocaleLowerCase()
+  return !q || name.toLocaleLowerCase().includes(q)
+}
 const offered = computed(() => {
   const applied = new Set(props.thing.classes.map((cls) => cls.id))
-  const q = query.value.trim().toLocaleLowerCase()
-  return classes.value.filter(
-    (cls) => !applied.has(cls.id) && (!q || cls.name.toLocaleLowerCase().includes(q)),
-  )
+  return classes.value.filter((cls) => !applied.has(cls.id) && matches(cls.name))
 })
+// The built-in classes this Thing hides come first: adding one shows it again, empty.
+const builtins = computed(() =>
+  hiddenBuiltins(props.thing).filter((block) => matches(BUILTIN_NAMES[block])),
+)
 
 watch(show, async (open) => {
   if (!open) return
@@ -42,6 +55,19 @@ watch(show, async (open) => {
     loading.value = false
   }
 })
+
+async function showBuiltin(block: BuiltinBlock) {
+  busy.value = block
+  failure.value = ''
+  try {
+    emit('applied', await api.showBuiltin(props.thing.id, block))
+    show.value = false
+  } catch (error) {
+    failure.value = requestFailureMessage(error, `${BUILTIN_NAMES[block]} could not be added`)
+  } finally {
+    busy.value = ''
+  }
+}
 
 async function apply(cls: ThingClass) {
   busy.value = cls.id
@@ -69,6 +95,19 @@ async function apply(cls: ThingClass) {
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
       <LoadingState v-if="loading && !classes.length" size="compact" label="Loading…" />
       <div class="t-modal-bleed">
+        <InteractiveRow
+          v-for="block in builtins"
+          :key="block"
+          :disabled="!!busy"
+          @activate="showBuiltin(block)"
+        >
+          <template #leading><ThingAvatar :name="BUILTIN_NAMES[block]" /></template>
+          <span class="a-name">
+            <span class="t-line t-strong">{{ BUILTIN_NAMES[block] }}</span>
+            <ToneChip compact>Built-in</ToneChip>
+          </span>
+          <span class="t-meta"><span class="t-line">{{ BUILTIN_SUMMARY[block] }}</span></span>
+        </InteractiveRow>
         <InteractiveRow
           v-for="cls in offered"
           :key="cls.id"
@@ -101,6 +140,17 @@ async function apply(cls: ThingClass) {
 .a-sheet {
   display: grid;
   gap: 12px;
+}
+.a-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+}
+/* The chip goes under a name too long for the row, never cuts it short. */
+.a-name > :last-child {
+  flex: none;
 }
 .a-plus {
   display: grid;

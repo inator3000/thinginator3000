@@ -17,6 +17,7 @@ import {
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { Thing, ThingClass, ThingRef, ThingStatus } from '../api/contracts'
+import { purchaseShownOnCreate } from '../lib/builtin'
 import { currencyOptions } from '../lib/currency'
 import { STATUS_LABELS } from '../lib/things'
 import {
@@ -72,6 +73,11 @@ const title = computed(() =>
       : 'Add thing',
 )
 const errors = computed(() => (touched.value ? draftErrors(draft.value) : {}))
+// Only the built-in classes the Thing shows; a new place starts without Purchase & warranty.
+const detailsShown = computed(() => props.thing?.details_shown ?? true)
+const purchaseShown = computed(() =>
+  props.thing ? props.thing.purchase_shown : purchaseShownOnCreate(draft.value),
+)
 const classOptions = computed(() =>
   classes.value.map((cls) => ({ label: cls.name, value: cls.id })),
 )
@@ -344,7 +350,7 @@ async function save() {
           />
         </FormStack>
 
-        <FormStack as="section" :gap="12" v-bind="section('details')">
+        <FormStack v-if="detailsShown" as="section" :gap="12" v-bind="section('details')">
           <SectionHeader title="Details" size="sm" />
           <div class="t-form__grid">
             <FormField label="Manufacturer" optional surface data-focus="manufacturer">
@@ -367,7 +373,7 @@ async function save() {
           </div>
         </FormStack>
 
-        <FormStack as="section" :gap="12" v-bind="section('purchase')">
+        <FormStack v-if="purchaseShown" as="section" :gap="12" v-bind="section('purchase')">
           <SectionHeader title="Purchase &amp; warranty" size="sm" />
           <div class="t-form__grid">
             <FormField label="Bought on" optional surface data-focus="purchased_at">

@@ -190,6 +190,8 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
             thing_id="thing_id", event_id="event_id"
         ),
         "DELETE /api/things/{thing_id}/classes/{class_id}": ids(thing_id="thing_id"),
+        # The spare Thing is gone by then: the Thing DELETE probe deletes it.
+        "DELETE /api/things/{thing_id}/builtin/{block}": ids(thing_id="thing_id"),
         "PUT /api/things/{thing_id}/slots/{field_id}": on_shelf,
         "DELETE /api/things/{thing_id}/slots/{field_id}": on_shelf,
         "GET /api/things/{thing_id}/slots/{field_id}/candidates": on_shelf,
@@ -270,7 +272,11 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 route_ids=_route_ids(foreign, own),
                 # An asset id is a number, not a uuid: one neither workspace has.
                 absent_id=lambda name: "000-777" if name == "asset" else str(uuid4()),
-                shared_values={"asset_id": "body field: a number, not a workspace id"},
+                shared_values={
+                    "asset_id": "body field: a number, not a workspace id",
+                    # A built-in class: the same two in every workspace.
+                    "block": "purchase",
+                },
                 foreign_markers=[
                     "bob shelf",
                     "bob lamp",

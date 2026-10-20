@@ -31,6 +31,7 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.CLASS_IN_USE: application_error_http_spec(ErrorKind.CONFLICT),
     errors.ACCEPTS_CLASS_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.CLASS_NOT_APPLIED: application_error_http_spec(ErrorKind.NOT_FOUND),
+    errors.BUILTIN_NOT_SHOWN: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.FIELD_NOT_APPLICABLE: _unprocessable(),
     errors.INVALID_NUMBER: _unprocessable(),
     errors.SLOT_NOT_IN_CLASS: _unprocessable(),

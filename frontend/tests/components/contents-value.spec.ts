@@ -40,6 +40,8 @@ function thing(path: Path, overrides: Record<string, unknown> = {}) {
     classes: [],
     missing_required: [],
     applied_classes: [],
+    details_shown: true,
+    purchase_shown: true,
     slot: null,
     cover: null,
     created_at: '2026-10-19T10:00:00Z',

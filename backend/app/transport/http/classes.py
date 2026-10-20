@@ -9,7 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
 from app.application.classes import commands, queries
+from app.application.things import builtin
 from app.contracts.classes import ClassDeletedOut, ClassIn, ClassListOut, ClassOut
+from app.contracts.things import BuiltinClassesOut
 from app.transport.dependencies import get_db, get_thing_context, mutation_uow_factory
 from app.transport.http_errors import APPLICATION_ERROR_CATALOG
 
@@ -18,6 +20,17 @@ router = APIRouter(tags=["classes"])
 
 def _errors(*codes: str) -> dict:
     return application_error_responses(APPLICATION_ERROR_CATALOG, *codes)
+
+
+@router.get("/classes/builtin", response_model=BuiltinClassesOut)
+async def builtin_classes(
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Details and Purchase & warranty: every Thing has their fields, each Thing
+    shows them or not. Neither they nor their fields can be changed."""
+
+    return await builtin.builtin_classes(workspace=workspace, db=db)
 
 
 @router.get("/classes", response_model=ClassListOut)

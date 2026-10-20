@@ -230,6 +230,8 @@ async def detail(db: AsyncSession, workspace_id: UUID, thing: Thing) -> dict:
         **summary,
         "notes": thing.notes,
         "serial_number": thing.serial_number,
+        "details_shown": thing.details_shown,
+        "purchase_shown": thing.purchase_shown,
         "vendor": thing.vendor,
         "descendants_count": descendants[thing.id],
         "contents_value": contents[thing.id],

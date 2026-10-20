@@ -1,0 +1,290 @@
+// Details and Purchase & warranty behave like classes: each card's ⋮ removes it
+// from the Thing (its values cleared, after a confirm), the Add class picker
+// offers a hidden one back first, the Classes page lists both read-only, and
+// the Thing form shows only the sections the Thing shows.
+import { flushPromises, mount } from '@vue/test-utils'
+import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { createPinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+const CAMERA = '019f0000-0000-7000-8000-0000000000c1'
+const camera = {
+  id: CAMERA,
+  parent_id: null,
+  name: 'Camera',
+  asset_id: null,
+  asset_label: null,
+  is_place: false,
+  status: 'owned',
+  quantity: 1,
+  manufacturer: 'Sony',
+  model: null,
+  serial_number: null,
+  purchased_at: '2024-03-02',
+  price: '1299.00',
+  currency: 'USD',
+  vendor: 'Rozetka',
+  warranty_until: '2027-03-02',
+  tags: [],
+  notes: null,
+  path: [],
+  children_count: 0,
+  descendants_count: 0,
+  slot_field_id: null,
+  classes: [],
+  missing_required: [],
+  applied_classes: [],
+  details_shown: true,
+  purchase_shown: true,
+  slot: null,
+  cover: null,
+  contents_value: { parts: [], inside: [], total: [], own: [], with_self: [], unpriced: 0 },
+  photos_count: 0,
+  documents_count: 0,
+  created_at: '2026-10-19T10:00:00Z',
+  updated_at: '2026-10-19T10:00:00Z',
+}
+const empty = { items: [], next_cursor: null, has_more: false, total: 0 }
+const server = {
+  id: '019f0000-0000-7000-8000-0000000000d1',
+  name: 'Server',
+  description: null,
+  fields: [],
+  things_count: 0,
+  created_at: '2026-10-19T10:00:00Z',
+  updated_at: '2026-10-19T10:00:00Z',
+}
+const builtins = [
+  {
+    key: 'details',
+    name: 'Details',
+    things_count: 12,
+    fields: [
+      { key: 'manufacturer', name: 'Manufacturer', type: 'text' },
+      { key: 'quantity', name: 'Quantity', type: 'number' },
+    ],
+  },
+  {
+    key: 'purchase',
+    name: 'Purchase & warranty',
+    things_count: 9,
+    fields: [
+      { key: 'purchased_at', name: 'Bought on', type: 'date' },
+      { key: 'price', name: 'Price', type: 'money' },
+    ],
+  },
+]
+
+const api = vi.hoisted(() => ({
+  settings: vi.fn(async () => ({ default_currency: 'EUR' })),
+  getThing: vi.fn(),
+  listThings: vi.fn(),
+  thingEvents: vi.fn(),
+  photos: vi.fn(),
+  documents: vi.fn(),
+  tags: vi.fn(async () => []),
+  classes: vi.fn(async () => ({ items: [] as unknown[] })),
+  builtinClasses: vi.fn(async () => ({ items: [] as unknown[] })),
+  removeBuiltin: vi.fn(),
+  showBuiltin: vi.fn(),
+  nextAssetId: vi.fn(async () => ({ asset_id: 7, asset_label: '000-007' })),
+  placeTree: vi.fn(async () => ({ items: [] })),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import ThingFormModal from '../../src/components/ThingFormModal.vue'
+import BuiltinClassView from '../../src/views/classes/BuiltinClassView.vue'
+import ClassesView from '../../src/views/classes/ClassesView.vue'
+import ThingView from '../../src/views/things/ThingView.vue'
+
+let wrapper: ReturnType<typeof mount> | undefined
+
+beforeEach(() => vi.clearAllMocks())
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+})
+
+async function open(path: string, thing: Record<string, unknown> = camera) {
+  api.getThing.mockResolvedValue({ ...thing })
+  api.listThings.mockResolvedValue(empty)
+  api.thingEvents.mockResolvedValue(empty)
+  api.photos.mockResolvedValue({ items: [], limit: 20 })
+  api.documents.mockResolvedValue({ items: [], limit: 50 })
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/things/:id', component: ThingView },
+      { path: '/classes', component: ClassesView },
+      { path: '/classes/built-in/:block', component: BuiltinClassView },
+      { path: '/:rest(.*)*', component: { template: '<p />' } },
+    ],
+  })
+  await router.push(path)
+  wrapper = mount(
+    {
+      components: { NDialogProvider, NMessageProvider },
+      template:
+        '<n-message-provider><n-dialog-provider><router-view /></n-dialog-provider></n-message-provider>',
+    },
+    {
+      attachTo: document.body,
+      global: { plugins: [router, createPinia()], stubs: { transition: false } },
+    },
+  )
+  await flushPromises()
+  return router
+}
+
+async function press(element: Element | null | undefined) {
+  if (!(element instanceof HTMLElement)) throw new Error('no such control')
+  element.click()
+  await flushPromises()
+}
+
+const byLabel = (label: string) => document.body.querySelector(`[aria-label="${label}"]`)
+const byText = (text: string) =>
+  [...document.body.querySelectorAll('button')].find((node) => node.textContent?.trim() === text)
+const headings = () =>
+  [...document.body.querySelectorAll('.inator-section-header__title, h2, h3')].map((node) =>
+    node.textContent?.trim(),
+  )
+
+async function choose(menu: string, label: string) {
+  await press(byLabel(menu))
+  const item = [...document.body.querySelectorAll('.n-dropdown-option-body')].find((option) =>
+    option.textContent?.trim().startsWith(label),
+  )
+  await press(item)
+}
+
+describe('removing a built-in class from a Thing', () => {
+  it('confirms how many values go, clears them and hides the card', async () => {
+    await open(`/things/${CAMERA}`)
+    api.removeBuiltin.mockResolvedValue({
+      ...camera,
+      purchased_at: null,
+      price: null,
+      currency: null,
+      vendor: null,
+      warranty_until: null,
+      purchase_shown: false,
+    })
+    expect(headings()).toContain('Purchase & warranty')
+
+    await choose('Purchase & warranty actions', 'Remove from this thing')
+    expect(document.body.textContent).toContain('Remove Purchase & warranty from Camera?')
+    expect(document.body.textContent).toContain('4 values will be cleared.')
+    await press(byText('Remove'))
+
+    expect(api.removeBuiltin).toHaveBeenCalledWith(CAMERA, 'purchase')
+    expect(headings()).not.toContain('Purchase & warranty')
+    expect(byLabel('Edit purchase & warranty')).toBeNull()
+    expect(headings()).toContain('Details')
+  })
+
+  it('says the quantity goes back to 1', async () => {
+    await open(`/things/${CAMERA}`, { ...camera, quantity: 3 })
+    await choose('Details actions', 'Remove from this thing')
+    expect(document.body.textContent).toContain(
+      '2 values will be cleared; quantity goes back to 1.',
+    )
+  })
+
+  it('cancelling keeps the card and sends nothing', async () => {
+    await open(`/things/${CAMERA}`)
+    await choose('Details actions', 'Remove from this thing')
+    await press(byText('Cancel'))
+    expect(api.removeBuiltin).not.toHaveBeenCalled()
+    expect(headings()).toContain('Details')
+  })
+})
+
+describe('the Add class picker', () => {
+  it('offers a hidden built-in class first and shows it again', async () => {
+    api.classes.mockResolvedValue({ items: [server] })
+    await open(`/things/${CAMERA}`, { ...camera, purchase_shown: false })
+    api.showBuiltin.mockResolvedValue({ ...camera })
+    expect(headings()).not.toContain('Purchase & warranty')
+
+    await choose('Thing actions', 'Add class')
+    const rows = [...document.body.querySelectorAll('.n-modal .inator-interactive-row')].map(
+      (row) => row.textContent ?? '',
+    )
+    expect(rows[0]).toContain('Purchase & warranty')
+    expect(rows[0]).toContain('Built-in')
+    expect(rows[1]).toContain('Server')
+    // Details is shown already: it is not offered.
+    expect(rows.some((row) => row.includes('Details'))).toBe(false)
+
+    await press(document.body.querySelector('.n-modal .inator-interactive-row__main'))
+    expect(api.showBuiltin).toHaveBeenCalledWith(CAMERA, 'purchase')
+    expect(headings()).toContain('Purchase & warranty')
+  })
+})
+
+describe('the Classes page', () => {
+  it('lists the built-in classes first, marked', async () => {
+    api.classes.mockResolvedValue({ items: [server] })
+    api.builtinClasses.mockResolvedValue({ items: builtins })
+    await open('/classes')
+    const rows = [...document.body.querySelectorAll('.inator-interactive-row')].map(
+      (row) => row.textContent ?? '',
+    )
+    expect(rows.map((row) => row.includes('Built-in'))).toEqual([true, true, false])
+    expect(rows[0]).toContain('Details')
+    expect(rows[0]).toContain('12 things')
+    expect(rows[1]).toContain('Purchase & warranty')
+    expect(rows[2]).toContain('Server')
+  })
+
+  it("shows a built-in class's fields with nothing to change", async () => {
+    api.builtinClasses.mockResolvedValue({ items: builtins })
+    await open('/classes/built-in/purchase')
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('Purchase & warranty')
+    expect(text).toContain('Bought on')
+    expect(text).toContain('Price and currency')
+    expect(document.body.querySelectorAll('input, textarea, select')).toHaveLength(0)
+    expect(byLabel('Class actions')).toBeNull()
+    expect(byText('Save changes')).toBeUndefined()
+  })
+})
+
+describe('the Thing form', () => {
+  async function form(props: Record<string, unknown>) {
+    wrapper = mount(ThingFormModal, {
+      props: { show: false, ...props },
+      attachTo: document.body,
+      global: { plugins: [createPinia()], stubs: { transition: false } },
+    })
+    // The form fills its draft as it opens.
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    return [...document.body.querySelectorAll('.inator-form-field__label')].map((node) =>
+      node.textContent?.trim(),
+    )
+  }
+
+  it('leaves out the sections the Thing hides', async () => {
+    const labels = await form({ thing: { ...camera, purchase_shown: false } })
+    expect(labels.some((label) => label?.startsWith('Manufacturer'))).toBe(true)
+    expect(labels.some((label) => label?.startsWith('Bought on'))).toBe(false)
+    expect(labels.some((label) => label?.startsWith('Price'))).toBe(false)
+  })
+
+  it('a new place starts without Purchase & warranty, a new thing with it', async () => {
+    const place = await form({ initial: { is_place: true } })
+    expect(place.some((label) => label?.startsWith('Bought on'))).toBe(false)
+    wrapper?.unmount()
+    document.body.innerHTML = ''
+    const thing = await form({})
+    expect(thing.some((label) => label?.startsWith('Bought on'))).toBe(true)
+  })
+})

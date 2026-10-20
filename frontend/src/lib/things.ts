@@ -236,6 +236,25 @@ export function describeEvent(event: Pick<ThingEvent, 'event_type' | 'payload'>)
         meta: parts.filter(Boolean).join(' · '),
       }
     }
+    case 'builtin_added':
+      return {
+        kind: 'edited',
+        title: `Added ${payload.name ?? 'a built-in class'}`,
+        meta: payload.reason === 'values_set' ? 'a value was set in it' : '',
+      }
+    case 'builtin_removed': {
+      const dropped = Number(payload.dropped_values ?? 0)
+      const changes = (payload.changes as Record<string, unknown> | undefined) ?? {}
+      const parts = [
+        dropped ? `${dropped} ${dropped === 1 ? 'value' : 'values'} cleared` : '',
+        'quantity' in changes ? 'quantity back to 1' : '',
+      ]
+      return {
+        kind: 'removed',
+        title: `Removed ${payload.name ?? 'a built-in class'}`,
+        meta: parts.filter(Boolean).join(' · '),
+      }
+    }
     case 'class_fields_removed': {
       const dropped = (payload.dropped_values as string[] | undefined) ?? []
       return {

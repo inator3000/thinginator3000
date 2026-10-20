@@ -102,7 +102,8 @@ async def contents_values(
     ``parts`` adds up what fills the root's slots (with everything below
     them), ``inside`` everything else below it, ``total`` both; ``own`` is the
     root's own price and ``with_self`` that plus ``total``. ``unpriced``
-    counts owned Things below the root that have no price, places aside.
+    counts owned Things below the root that have no price, places and Things
+    without Purchase & warranty aside.
     Each list leads with the root's ``first_currency``.
     """
 
@@ -114,8 +115,13 @@ async def contents_values(
     rows = await db.execute(
         select(walk.c.root_id, walk.c.kind, currency, func.sum(Thing.price), func.count())
         .join(Thing, Thing.id == walk.c.id)
-        # A room or a shelf has no price by nature: it is not "without price".
-        .where(Thing.workspace_id == workspace_id, owned(), priced() | ~Thing.is_place)
+        # A room or a shelf has no price by nature, nor has a Thing whose
+        # Purchase & warranty was removed: neither is "without price".
+        .where(
+            Thing.workspace_id == workspace_id,
+            owned(),
+            priced() | (~Thing.is_place & Thing.purchase_shown),
+        )
         .group_by(walk.c.root_id, walk.c.kind, currency)
     )
     groups: dict[UUID, dict[int, dict[str, tuple[Decimal, int]]]] = {

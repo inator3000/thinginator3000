@@ -12,7 +12,7 @@ from app.application.classes import state as class_state
 from app.application.errors import event_not_found, has_children, move_cycle, parent_not_found
 from app.application.files.cleanup import file_ids_of, remove_stored
 from app.application.settings.commands import default_currency
-from app.application.things import asset_ids, presenters, slots, tree
+from app.application.things import asset_ids, builtin, presenters, slots, tree
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing
 from app.application.things.tags import tag_ids_for
@@ -122,6 +122,7 @@ async def create_thing(
             parent_id=payload.parent_id,
             slot_field_id=payload.slot_field_id,
             asset_id=asset_id,
+            **builtin.shown_on_create(payload.is_place, fields),
             **fields,
         )
         db.add(thing)
@@ -228,7 +229,12 @@ async def update_thing(
             db.add(event(workspace_id, thing.id, "updated", payload_out))
         if status_change:
             db.add(event(workspace_id, thing.id, "status_changed", status_change))
-        if changes or notes_changed or tag_change or status_change:
+        # A value written into a hidden built-in class shows it again.
+        revealed = builtin.reveal_written(
+            workspace_id, thing, {field: patch[field] for field in changes}
+        )
+        db.add_all(revealed)
+        if changes or notes_changed or tag_change or status_change or revealed:
             # Set here: a change of tags alone touches no column of the Thing.
             thing.updated_at = utc_now()
         await db.flush()

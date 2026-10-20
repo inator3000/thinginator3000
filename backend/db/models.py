@@ -34,6 +34,7 @@ from sqlalchemy import (
     false,
     func,
     text,
+    true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
@@ -222,6 +223,9 @@ class Thing(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, B
     currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     vendor: Mapped[str | None] = mapped_column(String(200), nullable=True)
     warranty_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # The built-in classes (``app.application.things.builtin``) the Thing shows.
+    details_shown: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    purchase_shown: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     # Where an imported Thing came from (``homebox:<entity id>``): a second
     # run of the same import finds it and adds nothing.
     import_ref: Mapped[str | None] = mapped_column(String(120), nullable=True)

@@ -37,6 +37,8 @@ const monitor: Thing = {
   classes: [],
   missing_required: [],
   applied_classes: [],
+  details_shown: true,
+  purchase_shown: true,
   slot: null,
   created_at: '2026-02-03T10:00:00Z',
   updated_at: '2026-02-03T10:00:00Z',

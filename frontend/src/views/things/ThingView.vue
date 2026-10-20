@@ -37,6 +37,7 @@ import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type {
   AppliedClass,
+  BuiltinBlock,
   SlotState,
   Thing,
   ThingEvent,
@@ -60,6 +61,7 @@ import ContentsValueChip from '../../components/ContentsValueChip.vue'
 import ThingRow from '../../components/ThingRow.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
+import { BUILTIN_NAMES, removeBuiltinText } from '../../lib/builtin'
 import { hasContentsValue } from '../../lib/contentsValue'
 import { formatMoney } from '../../lib/currency'
 import {
@@ -101,6 +103,8 @@ const editingValues = ref(false)
 const limitsBlock = ref<AppliedClass | null>(null)
 const editingLimits = ref(false)
 const removingBlock = ref<AppliedClass | null>(null)
+// Details or Purchase & warranty, removed like a class.
+const removingBuiltin = ref<BuiltinBlock | null>(null)
 const removingClass = ref(false)
 const removeBusy = ref(false)
 const removeError = ref('')
@@ -205,7 +209,15 @@ const insideHint = computed(() => {
     ? `${looseCount.value} · ${nestedText(t.descendants_count)}`
     : String(looseCount.value)
 })
+const removeName = computed(() =>
+  removingBuiltin.value
+    ? BUILTIN_NAMES[removingBuiltin.value]
+    : (removingBlock.value?.name ?? 'class'),
+)
 const removeText = computed(() => {
+  if (removingBuiltin.value && thing.value) {
+    return removeBuiltinText(thing.value, removingBuiltin.value)
+  }
   const block = removingBlock.value
   if (!block) return ''
   const values = block.fields.filter((field) => field.value !== null).length
@@ -281,9 +293,19 @@ function openLimits(block: AppliedClass) {
 
 function openRemove(block: AppliedClass) {
   removingBlock.value = block
+  removingBuiltin.value = null
   removeError.value = ''
   removingClass.value = true
 }
+
+function openRemoveBuiltin(block: BuiltinBlock) {
+  removingBuiltin.value = block
+  removingBlock.value = null
+  removeError.value = ''
+  removingClass.value = true
+}
+
+const builtinMenu = [{ key: 'remove', label: 'Remove from this thing…' }]
 
 function applied(next: Thing) {
   thing.value = next
@@ -291,16 +313,23 @@ function applied(next: Thing) {
 }
 
 async function removeClass() {
-  if (!thing.value || !removingBlock.value) return
+  if (!thing.value || !(removingBlock.value || removingBuiltin.value)) return
   removeBusy.value = true
   removeError.value = ''
   try {
-    thing.value = await api.removeClass(thing.value.id, removingBlock.value.id)
+    thing.value = removingBuiltin.value
+      ? await api.removeBuiltin(thing.value.id, removingBuiltin.value)
+      : await api.removeClass(thing.value.id, removingBlock.value!.id)
     removingClass.value = false
     void inside.reset()
     void history.reset()
   } catch (error) {
-    removeError.value = requestFailureMessage(error, 'The class could not be removed')
+    removeError.value = requestFailureMessage(
+      error,
+      removingBuiltin.value
+        ? `${removeName.value} could not be removed`
+        : 'The class could not be removed',
+    )
   } finally {
     removeBusy.value = false
   }
@@ -409,13 +438,18 @@ function afterDelete() {
         />
 
         <div class="t-stack t-cols__main">
-          <PageCard>
+          <PageCard v-if="thing.details_shown">
             <SectionHeader title="Details" size="sm">
               <template #actions>
                 <CardAction
                   label="Edit details"
                   :icon="CreateOutline"
                   @click="edit('manufacturer')"
+                />
+                <ActionMenu
+                  :options="builtinMenu"
+                  aria-label="Details actions"
+                  @select="openRemoveBuiltin('details')"
                 />
               </template>
             </SectionHeader>
@@ -495,13 +529,18 @@ function afterDelete() {
         </div>
 
         <div class="t-stack t-cols__side">
-          <PageCard>
+          <PageCard v-if="thing.purchase_shown">
             <SectionHeader title="Purchase & warranty" size="sm">
               <template #actions>
                 <CardAction
                   label="Edit purchase & warranty"
                   :icon="CreateOutline"
                   @click="edit('purchased_at')"
+                />
+                <ActionMenu
+                  :options="builtinMenu"
+                  aria-label="Purchase & warranty actions"
+                  @select="openRemoveBuiltin('purchase')"
                 />
               </template>
             </SectionHeader>
@@ -602,7 +641,7 @@ function afterDelete() {
       />
       <ModalCard
         v-model:show="removingClass"
-        :title="`Remove ${removingBlock?.name ?? 'class'} from ${thing.name}?`"
+        :title="`Remove ${removeName} from ${thing.name}?`"
         size="narrow"
       >
         <p class="t-remove__text">{{ removeText }}</p>

@@ -70,6 +70,7 @@ CLASS_FIELD_TYPE_IN_USE = "class.field_type_in_use"
 CLASS_IN_USE = "class.in_use"
 ACCEPTS_CLASS_NOT_FOUND = "class.accepts_class_not_found"
 CLASS_NOT_APPLIED = "thing.class_not_applied"
+BUILTIN_NOT_SHOWN = "thing.builtin_not_shown"
 FIELD_NOT_APPLICABLE = "thing.field_not_applicable"
 INVALID_NUMBER = "thing.invalid_number"
 SLOT_NOT_IN_CLASS = "thing.slot_not_in_class"
@@ -112,6 +113,10 @@ def accepts_class_not_found() -> NotFoundError:
 
 def class_not_applied() -> NotFoundError:
     return NotFoundError(CLASS_NOT_APPLIED, "The thing does not carry this class")
+
+
+def builtin_not_shown() -> NotFoundError:
+    return NotFoundError(BUILTIN_NOT_SHOWN, "The thing does not show this built-in class")
 
 
 def field_not_applicable() -> InvalidInputError:

@@ -9,8 +9,9 @@ from inator_backend_kit.http_error_responses import application_error_responses
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
-from app.application.things import asset_ids, commands, queries, slots
+from app.application.things import asset_ids, builtin, commands, queries, slots
 from app.contracts.things import (
+    BuiltinBlock,
     ChildrenPolicy,
     DashboardOut,
     NextAssetIdOut,
@@ -343,6 +344,53 @@ async def remove_class(
     return await slots.remove_class(
         thing_id=thing_id,
         class_id=class_id,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.post(
+    "/things/{thing_id}/builtin/{block}",
+    response_model=ThingOut,
+    responses=_errors(errors.THING_NOT_FOUND),
+)
+async def add_builtin_class(
+    thing_id: UUID,
+    block: BuiltinBlock,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Show a built-in class again, empty; one already shown changes nothing."""
+
+    return await builtin.add_block(
+        thing_id=thing_id,
+        block_key=block,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.delete(
+    "/things/{thing_id}/builtin/{block}",
+    response_model=ThingOut,
+    responses=_errors(errors.THING_NOT_FOUND, errors.BUILTIN_NOT_SHOWN),
+)
+async def remove_builtin_class(
+    thing_id: UUID,
+    block: BuiltinBlock,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Clear the built-in class's values (quantity back to 1) and hide it.
+
+    A later create or patch that writes a value into a hidden one shows it again.
+    """
+
+    return await builtin.remove_block(
+        thing_id=thing_id,
+        block_key=block,
         workspace=workspace,
         db=db,
         uow_factory=mutation_uow_factory(db),

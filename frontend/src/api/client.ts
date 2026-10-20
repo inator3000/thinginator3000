@@ -2,6 +2,8 @@ import { createInatorApiContext, createKitRoutes, type ApiRequestOptions } from 
 import type {
   ApiToken,
   AuthTokens,
+  BuiltinBlock,
+  BuiltinClass,
   ChildrenPolicy,
   ClassDeleted,
   ClassInput,
@@ -117,6 +119,8 @@ export const api = {
     request<{ items: PlaceNode[] }>('/places/tree', init),
   dashboard: (init: ApiRequestOptions = {}) => request<Dashboard>('/dashboard', init),
   classes: (init: ApiRequestOptions = {}) => request<{ items: ThingClass[] }>('/classes', init),
+  builtinClasses: (init: ApiRequestOptions = {}) =>
+    request<{ items: BuiltinClass[] }>('/classes/builtin', init),
   getClass: (id: string, init: ApiRequestOptions = {}) =>
     request<ThingClass>(`/classes/${id}`, init),
   createClass: (data: ClassInput) =>
@@ -132,6 +136,10 @@ export const api = {
     request<Thing>(`/things/${thingId}/classes`, { method: 'POST', json: { class_id: classId } }),
   removeClass: (thingId: string, classId: string) =>
     request<Thing>(`/things/${thingId}/classes/${classId}`, { method: 'DELETE' }),
+  showBuiltin: (thingId: string, block: BuiltinBlock) =>
+    request<Thing>(`/things/${thingId}/builtin/${block}`, { method: 'POST' }),
+  removeBuiltin: (thingId: string, block: BuiltinBlock) =>
+    request<Thing>(`/things/${thingId}/builtin/${block}`, { method: 'DELETE' }),
   setFieldValues: (thingId: string, values: FieldValueInput[]) =>
     request<Thing>(`/things/${thingId}/fields`, { method: 'PUT', json: { values } }),
   setSlot: (thingId: string, slotFieldId: string | null) =>
