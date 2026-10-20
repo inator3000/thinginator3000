@@ -16,7 +16,6 @@ import {
   ActionMenu,
   AutoLoadMore,
   EmptyState,
-  Eyebrow,
   InlineNotice,
   InteractiveRow,
   LoadingState,
@@ -50,7 +49,6 @@ import DeleteThingModal from '../../components/DeleteThingModal.vue'
 import FillSlotModal from '../../components/FillSlotModal.vue'
 import MoveModal from '../../components/MoveModal.vue'
 import SlotLimitsModal from '../../components/SlotLimitsModal.vue'
-import ThingAvatar from '../../components/ThingAvatar.vue'
 import ThingDocuments from '../../components/ThingDocuments.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
 import ThingHistory from '../../components/ThingHistory.vue'
@@ -321,62 +319,57 @@ function afterDelete() {
     </PageCard>
 
     <template v-else>
+      <!-- No thumbnail here: the Photos card right below shows the photo. -->
       <header class="t-head">
-        <!-- The path is where it lives; a top-level Thing has none to show. -->
-        <Eyebrow v-if="thing.path.length" tone="muted" class="t-head__path">
-          <n-icon :size="13"><LocationOutline /></n-icon>
-          <template v-for="(step, index) in thing.path" :key="step.id">
-            <RouterLink :to="`/things/${step.id}`" class="t-head__crumb">{{
-              step.name
-            }}</RouterLink>
-            <n-icon v-if="index < thing.path.length - 1" :size="12" class="t-dim">
-              <ChevronForwardOutline />
-            </n-icon>
-          </template>
-        </Eyebrow>
         <div class="t-head__row">
-          <ThingAvatar :name="thing.name" :place="thing.is_place" :cover="thing.cover" :size="56" />
-          <div class="t-head__title-block">
-            <h1 class="t-head__title">{{ thing.name }}</h1>
-            <div class="t-head__chips">
-              <CopyButton
-                v-if="thing.asset_label"
-                :value="thing.asset_label"
-                label="Asset ID"
-                mono
-                size="tiny"
-                class="t-head__asset"
-              />
-              <ToneChip :tone="STATUS_TONES[thing.status]" dot compact>{{
-                STATUS_LABELS[thing.status]
-              }}</ToneChip>
-              <ToneChip v-if="thing.is_place" tone="brand" compact>Place</ToneChip>
-              <ToneChip v-for="cls in thing.classes" :key="cls.id" tone="brand" compact>{{
-                cls.name
-              }}</ToneChip>
-            </div>
-            <div v-if="thingSubtitle(thing)" class="t-head__sub t-muted">{{
-              thingSubtitle(thing)
-            }}</div>
-            <p v-if="thing.slot" class="t-head__slot">
-              <span class="t-muted">Fills</span>
-              <strong>{{ thing.slot.field_name }}</strong>
-              <span class="t-muted">of its {{ thing.slot.class_name }}</span>
-              <ToneChip
-                v-if="thing.slot.off_class && thing.slot.accepts_class"
-                tone="warning"
-                compact
-              >
-                not a {{ thing.slot.accepts_class.name }}
-              </ToneChip>
-            </p>
-          </div>
+          <h1 class="t-head__title">{{ thing.name }}</h1>
           <div class="t-head__actions">
             <CardAction page label="Move to…" :icon="EnterOutline" @click="moving = true" />
             <CardAction page label="Edit" :icon="CreateOutline" @click="edit()" />
             <ActionMenu :options="menu" aria-label="Thing actions" @select="onMenu" />
           </div>
         </div>
+        <!-- The path is where it lives; a top-level Thing has none to show. -->
+        <nav v-if="thing.path.length" class="t-head__path" aria-label="Where it lives">
+          <n-icon :size="14" class="t-head__pin"><LocationOutline /></n-icon>
+          <!-- Each chevron stays with the crumb before it, so a wrapped line never starts with one. -->
+          <span v-for="(step, index) in thing.path" :key="step.id" class="t-head__step">
+            <RouterLink :to="`/things/${step.id}`" class="t-head__crumb">{{
+              step.name
+            }}</RouterLink>
+            <n-icon v-if="index < thing.path.length - 1" :size="12" class="t-dim">
+              <ChevronForwardOutline />
+            </n-icon>
+          </span>
+        </nav>
+        <div class="t-head__chips">
+          <CopyButton
+            v-if="thing.asset_label"
+            :value="thing.asset_label"
+            label="Asset ID"
+            mono
+            size="tiny"
+            class="t-head__asset"
+          />
+          <ToneChip :tone="STATUS_TONES[thing.status]" dot compact>{{
+            STATUS_LABELS[thing.status]
+          }}</ToneChip>
+          <ToneChip v-if="thing.is_place" tone="brand" compact>Place</ToneChip>
+          <ToneChip v-for="cls in thing.classes" :key="cls.id" tone="brand" compact>{{
+            cls.name
+          }}</ToneChip>
+        </div>
+        <div v-if="thingSubtitle(thing)" class="t-head__sub t-muted">{{
+          thingSubtitle(thing)
+        }}</div>
+        <p v-if="thing.slot" class="t-head__slot">
+          <span class="t-muted">Fills</span>
+          <strong>{{ thing.slot.field_name }}</strong>
+          <span class="t-muted">of its {{ thing.slot.class_name }}</span>
+          <ToneChip v-if="thing.slot.off_class && thing.slot.accepts_class" tone="warning" compact>
+            not a {{ thing.slot.accepts_class.name }}
+          </ToneChip>
+        </p>
       </header>
 
       <InlineNotice v-if="statusError" tone="error">{{ statusError }}</InlineNotice>
@@ -622,36 +615,47 @@ function afterDelete() {
 }
 .t-head {
   display: grid;
-  gap: 8px;
+  gap: 6px;
   margin-bottom: var(--inator-page-section-gap, 16px);
 }
+.t-head__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+}
+/* One quiet line under the title: normal-case muted text, wraps between crumbs. */
 .t-head__path {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 2px 5px;
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--inator-font-body);
+  line-height: 1.35;
+}
+.t-head__pin {
+  margin-right: 1px;
+}
+.t-head__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
 }
 .t-head__crumb {
-  color: var(--color-text-muted);
+  color: inherit;
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
 .t-head__crumb:hover {
   color: var(--color-brand);
 }
-.t-head__row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 12px;
-}
-.t-head__title-block {
-  display: grid;
-  gap: 5px;
-  min-width: 0;
-}
 .t-head__title {
   margin: 0;
+  /* The first line sits centred on the 32 px action buttons. */
+  padding-top: calc((32px - 1.15em) / 2);
   font-size: 24px;
   font-weight: 700;
   letter-spacing: -0.02em;
