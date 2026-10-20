@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { NProgress, NSelect } from 'naive-ui'
 import {
   ActionButton,
@@ -9,8 +9,8 @@ import {
   InlineNotice,
   MetricCard,
   MetricGrid,
+  ModalFooter,
   SegmentedPicker,
-  SettingsSection,
   SoftButton,
   usePolling,
 } from '@inator/ui-kit'
@@ -31,8 +31,9 @@ import {
 import { formatDate } from '../lib/things'
 import { useSettingsStore } from '../stores/settings'
 
-// Settings → Import from Homebox: upload the collection export, look at the
-// preview, import it; the server runs it in the background and this polls.
+// Import → Homebox export: upload the collection export, look at the preview,
+// import it; the server runs it in the background and this polls. Opened
+// again, it shows the import where it is (running, stopped, ready).
 const POLL_MS = 1500
 const WARNINGS_SHOWN = 6
 // Offered on every new preview; the owner can clear it.
@@ -55,6 +56,14 @@ const discarding = ref(false)
 const failure = ref('')
 const forbidden = ref(false)
 const showAllWarnings = ref(false)
+
+const props = withDefaults(
+  defineProps<{ /** Offer "Back" to the import types. */ back?: boolean }>(),
+  {
+    back: false,
+  },
+)
+const emit = defineEmits<{ back: []; imported: [] }>()
 
 const policyOptions: { label: string; value: ConflictPolicy }[] = [
   { label: 'New numbers', value: 'renumber' },
@@ -79,6 +88,13 @@ async function poll() {
   }
 }
 usePolling(poll, { intervalMs: POLL_MS, immediate: false, enabled: () => isRunning(job.value) })
+// The list behind can show what arrived.
+watch(
+  () => job.value?.status,
+  (status, before) => {
+    if (status === 'done' && before && before !== 'done') emit('imported')
+  },
+)
 
 async function load() {
   try {
@@ -230,173 +246,169 @@ const metrics = computed(() => {
 </script>
 
 <template>
-  <SettingsSection
-    v-if="!forbidden"
-    title="Import from Homebox"
-    subtitle="Bring a Homebox inventory over: places, things, photos, documents, tags and maintenance."
-    padded
-    :busy="uploading || starting || state === 'running'"
-  >
-    <div class="t-import">
-      <!-- Upload -->
-      <template v-if="state === 'idle'">
-        <div
-          @dragenter.capture="outsideOnly"
-          @dragover.capture="outsideOnly"
-          @drop.capture="outsideOnly"
-        >
-          <FileDropzone
-            v-model="files"
-            accept=".zip,application/zip"
-            title="Choose the export ZIP or drop it here"
-            hint="In Homebox: Tools → Export · up to 1 GB"
-          />
-        </div>
-        <p v-if="uploading && files[0]" class="t-import__note">
-          Uploading {{ formatBytes(files[0].size) }}… keep this page open.
-        </p>
-        <p v-else-if="lastDone" class="t-import__note">
-          Last import {{ formatDate(lastDone.finished_at || lastDone.created_at) }}:
-          {{ countsText(lastDone.result, ['places', 'things', 'photos', 'documents']) }}.
-        </p>
-      </template>
-
-      <!-- Preview -->
-      <template v-else-if="state === 'ready' && job && preview">
-        <p class="t-import__file">
-          <span class="t-import__file-name">{{ job.file_name }}</span>
-          <span class="t-mono">{{ formatBytes(job.size_bytes) }}</span>
-        </p>
-        <MetricGrid :columns="3" :mobile-columns="2">
-          <MetricCard
-            v-for="metric in metrics"
-            :key="metric.label"
-            :label="metric.label"
-            :value="metric.value"
-            compact
-          />
-        </MetricGrid>
-        <InlineNotice v-if="preview.already_imported" tone="info">
-          {{ alreadyText }}
-        </InlineNotice>
-        <FormField
-          v-if="preview.asset_id_conflicts"
-          :label="`${plural(preview.asset_id_conflicts, 'asset id is', 'asset ids are')} already taken`"
-          group
-        >
-          <SegmentedPicker
-            v-model="policy"
-            :options="policyOptions"
-            fit="content"
-            aria-label="Taken asset ids"
-          />
-          <p class="t-import__note">{{ policyHint }}</p>
-        </FormField>
-        <InlineNotice v-if="preview.warnings.length" tone="warning">
-          <ul class="t-import__warnings">
-            <li v-for="warning in preview.warnings" :key="warning.code">
-              {{ warningText(warning) }}
-            </li>
-          </ul>
-        </InlineNotice>
-        <FormField
-          label="Prices are in"
-          hint="Homebox keeps no currency: purchase and sale prices and maintenance costs get this one."
-          surface
-        >
-          <FormSelect
-            :value="currency"
-            :options="currencyChoices"
-            filterable
-            aria-label="Prices are in"
-            @update:value="(value) => typeof value === 'string' && (currency = value)"
-          />
-        </FormField>
-        <FormField
-          label="Tag imported things"
-          optional
-          hint="Every imported thing gets these tags next to its Homebox tags."
-          surface
-        >
-          <n-select
-            v-model:value="runTags"
-            multiple
-            filterable
-            tag
-            clearable
-            :options="tagOptions"
-            placeholder="Type a tag and press Enter"
-            aria-label="Tag imported things"
-          />
-        </FormField>
-        <p class="t-import__note">
-          Custom fields go into the notes ({{ preview.custom_fields }}). Homebox's own thumbnails
-          are skipped; Thinginator makes its own.
-        </p>
-      </template>
-
-      <!-- Running -->
-      <template v-else-if="state === 'running' && job">
-        <p class="t-import__status">
-          {{ job.status === 'queued' ? 'Starting…' : 'Importing…' }}
-          <span class="t-mono">{{ job.done }} of {{ job.total }}</span>
-        </p>
-        <n-progress
-          type="line"
-          :percentage="progressPercent(job)"
-          :show-indicator="false"
-          :height="8"
-          processing
+  <InlineNotice v-if="forbidden" tone="info">
+    Only the workspace's owners can import.
+  </InlineNotice>
+  <div v-else class="t-import" :aria-busy="uploading || starting || state === 'running'">
+    <!-- Upload -->
+    <template v-if="state === 'idle'">
+      <div
+        @dragenter.capture="outsideOnly"
+        @dragover.capture="outsideOnly"
+        @drop.capture="outsideOnly"
+      >
+        <FileDropzone
+          v-model="files"
+          accept=".zip,application/zip"
+          title="Choose the export ZIP or drop it here"
+          hint="In Homebox: Tools → Export · up to 1 GB"
         />
-        <p class="t-import__note">
-          {{
-            countsText(
-              job.result,
-              COUNT_KEYS.filter((key) => key !== 'tags'),
-            )
-          }}
-          so far. You can leave this page; the import goes on.
-        </p>
-      </template>
+      </div>
+      <p v-if="uploading && files[0]" class="t-import__note">
+        Uploading {{ formatBytes(files[0].size) }}… keep this page open.
+      </p>
+      <p v-else-if="lastDone" class="t-import__note">
+        Last import {{ formatDate(lastDone.finished_at || lastDone.created_at) }}:
+        {{ countsText(lastDone.result, ['places', 'things', 'photos', 'documents']) }}.
+      </p>
+    </template>
 
-      <!-- Done / stopped -->
-      <template v-else-if="(state === 'done' || state === 'failed') && job && result">
-        <InlineNotice v-if="state === 'failed'" tone="error">
-          {{ job.error }}
-          — stopped after {{ job.done }} of {{ job.total }}. What was imported stays; carrying on
-          imports the rest.
-        </InlineNotice>
-        <p v-else class="t-import__status">
-          Imported
-          {{
-            countsText(
-              result,
-              COUNT_KEYS.filter((key) => key !== 'tags'),
-            )
-          }}.
-        </p>
-        <ul class="t-import__facts">
-          <li v-for="fact in facts" :key="fact">{{ fact }}</li>
+    <!-- Preview -->
+    <template v-else-if="state === 'ready' && job && preview">
+      <p class="t-import__file">
+        <span class="t-import__file-name">{{ job.file_name }}</span>
+        <span class="t-mono">{{ formatBytes(job.size_bytes) }}</span>
+      </p>
+      <MetricGrid :columns="3" :mobile-columns="2">
+        <MetricCard
+          v-for="metric in metrics"
+          :key="metric.label"
+          :label="metric.label"
+          :value="metric.value"
+          compact
+        />
+      </MetricGrid>
+      <InlineNotice v-if="preview.already_imported" tone="info">
+        {{ alreadyText }}
+      </InlineNotice>
+      <FormField
+        v-if="preview.asset_id_conflicts"
+        :label="`${plural(preview.asset_id_conflicts, 'asset id is', 'asset ids are')} already taken`"
+        group
+      >
+        <SegmentedPicker
+          v-model="policy"
+          :options="policyOptions"
+          fit="content"
+          aria-label="Taken asset ids"
+        />
+        <p class="t-import__note">{{ policyHint }}</p>
+      </FormField>
+      <InlineNotice v-if="preview.warnings.length" tone="warning">
+        <ul class="t-import__warnings">
+          <li v-for="warning in preview.warnings" :key="warning.code">
+            {{ warningText(warning) }}
+          </li>
         </ul>
-        <InlineNotice v-if="runWarnings.length" tone="warning">
-          <ul class="t-import__warnings">
-            <li v-for="(warning, index) in shownWarnings" :key="index">
-              {{ warningText(warning) }}
-            </li>
-          </ul>
-          <template v-if="runWarnings.length > WARNINGS_SHOWN" #action>
-            <SoftButton size="tiny" @click="showAllWarnings = !showAllWarnings">
-              {{ showAllWarnings ? 'Show fewer' : `Show all ${runWarnings.length}` }}
-            </SoftButton>
-          </template>
-        </InlineNotice>
-      </template>
+      </InlineNotice>
+      <FormField
+        label="Prices are in"
+        hint="Homebox keeps no currency: purchase and sale prices and maintenance costs get this one."
+        surface
+      >
+        <FormSelect
+          :value="currency"
+          :options="currencyChoices"
+          filterable
+          aria-label="Prices are in"
+          @update:value="(value) => typeof value === 'string' && (currency = value)"
+        />
+      </FormField>
+      <FormField
+        label="Tag imported things"
+        optional
+        hint="Every imported thing gets these tags next to its Homebox tags."
+        surface
+      >
+        <n-select
+          v-model:value="runTags"
+          multiple
+          filterable
+          tag
+          clearable
+          :options="tagOptions"
+          placeholder="Type a tag and press Enter"
+          aria-label="Tag imported things"
+        />
+      </FormField>
+      <p class="t-import__note">
+        Custom fields go into the notes ({{ preview.custom_fields }}). Homebox's own thumbnails are
+        skipped; Thinginator makes its own.
+      </p>
+    </template>
 
-      <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
-    </div>
+    <!-- Running -->
+    <template v-else-if="state === 'running' && job">
+      <p class="t-import__status">
+        {{ job.status === 'queued' ? 'Starting…' : 'Importing…' }}
+        <span class="t-mono">{{ job.done }} of {{ job.total }}</span>
+      </p>
+      <n-progress
+        type="line"
+        :percentage="progressPercent(job)"
+        :show-indicator="false"
+        :height="8"
+        processing
+      />
+      <p class="t-import__note">
+        {{
+          countsText(
+            job.result,
+            COUNT_KEYS.filter((key) => key !== 'tags'),
+          )
+        }}
+        so far. You can close this; the import goes on.
+      </p>
+    </template>
 
-    <template v-if="state !== 'running'" #footer>
+    <!-- Done / stopped -->
+    <template v-else-if="(state === 'done' || state === 'failed') && job && result">
+      <InlineNotice v-if="state === 'failed'" tone="error">
+        {{ job.error }}
+        — stopped after {{ job.done }} of {{ job.total }}. What was imported stays; carrying on
+        imports the rest.
+      </InlineNotice>
+      <p v-else class="t-import__status">
+        Imported
+        {{
+          countsText(
+            result,
+            COUNT_KEYS.filter((key) => key !== 'tags'),
+          )
+        }}.
+      </p>
+      <ul class="t-import__facts">
+        <li v-for="fact in facts" :key="fact">{{ fact }}</li>
+      </ul>
+      <InlineNotice v-if="runWarnings.length" tone="warning">
+        <ul class="t-import__warnings">
+          <li v-for="(warning, index) in shownWarnings" :key="index">
+            {{ warningText(warning) }}
+          </li>
+        </ul>
+        <template v-if="runWarnings.length > WARNINGS_SHOWN" #action>
+          <SoftButton size="tiny" @click="showAllWarnings = !showAllWarnings">
+            {{ showAllWarnings ? 'Show fewer' : `Show all ${runWarnings.length}` }}
+          </SoftButton>
+        </template>
+      </InlineNotice>
+    </template>
+
+    <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+
+    <ModalFooter v-if="state !== 'running'">
       <template v-if="state === 'idle'">
+        <SoftButton v-if="props.back" :disabled="uploading" @click="emit('back')">Back</SoftButton>
         <ActionButton :loading="uploading" :disabled="!files.length" @click="upload">
           Upload and preview
         </ActionButton>
@@ -416,8 +428,8 @@ const metrics = computed(() => {
       <template v-else>
         <SoftButton @click="another">Import another</SoftButton>
       </template>
-    </template>
-  </SettingsSection>
+    </ModalFooter>
+  </div>
 </template>
 
 <style scoped>

@@ -2,9 +2,11 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NIcon, NSelect } from 'naive-ui'
-import { AddOutline } from '@vicons/ionicons5'
+import { AddOutline, EllipsisVerticalOutline } from '@vicons/ionicons5'
 import {
   ActionButton,
+  ActionMenu,
+  type ActionMenuOption,
   AutoLoadMore,
   EmptyState,
   firstQueryValue,
@@ -14,6 +16,7 @@ import {
   PageHeader,
   PageShell,
   ResponsivePageAction,
+  SoftButton,
   FilterField,
   FilterToolbar,
   useCursorPager,
@@ -21,6 +24,7 @@ import {
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Thing, ThingStatus, ThingSummary } from '../../api/contracts'
+import ImportDrawer from '../../components/ImportDrawer.vue'
 import ThingFormDrawer from '../../components/ThingFormDrawer.vue'
 import ThingRow from '../../components/ThingRow.vue'
 import ThingTile from '../../components/ThingTile.vue'
@@ -45,6 +49,12 @@ const initialPlace = firstQueryValue(route.query.place) ?? ''
 const place = ref(UUID.test(initialPlace) ? initialPlace : '')
 const tag = ref((firstQueryValue(route.query.tag) ?? '').slice(0, 64))
 const adding = ref(false)
+const importing = ref(false)
+const pageMenu: ActionMenuOption[] = [{ label: 'Import…', key: 'import' }]
+
+function pageAction(key: string | number) {
+  if (key === 'import') importing.value = true
+}
 const filtersOpen = ref(false)
 
 const statusOptions = [
@@ -122,6 +132,12 @@ watch(query, () => {
 })
 watch([status, place, tag], reload)
 
+// What an import brought shows at once, with its places and tags in the filters.
+function imported() {
+  void pager.reset()
+  void loadChoices()
+}
+
 function reload() {
   void router.replace({
     query: {
@@ -154,8 +170,28 @@ onMounted(() => {
 <template>
   <PageShell :padding-bottom="96">
     <PageHeader title="Things" :subtitle="subtitle">
-      <template #mobile-actions><ViewToggle v-model="view" /></template>
+      <template #mobile-actions>
+        <ViewToggle v-model="view" />
+        <ActionMenu :options="pageMenu" aria-label="More actions" @select="pageAction">
+          <template #trigger="{ ariaLabel }">
+            <SoftButton icon-only :aria-label="ariaLabel">
+              <template #icon
+                ><n-icon><EllipsisVerticalOutline /></n-icon></template
+              >
+            </SoftButton>
+          </template>
+        </ActionMenu>
+      </template>
       <template #actions>
+        <ActionMenu :options="pageMenu" aria-label="More actions" @select="pageAction">
+          <template #trigger="{ ariaLabel }">
+            <SoftButton icon-only :aria-label="ariaLabel">
+              <template #icon
+                ><n-icon><EllipsisVerticalOutline /></n-icon></template
+              >
+            </SoftButton>
+          </template>
+        </ActionMenu>
         <ResponsivePageAction label="Add thing" :floating-hidden="adding" @click="adding = true">
           <template #icon
             ><n-icon><AddOutline /></n-icon></template
@@ -226,5 +262,6 @@ onMounted(() => {
     </div>
 
     <ThingFormDrawer v-model:show="adding" @saved="added" />
+    <ImportDrawer v-model:show="importing" @imported="imported" />
   </PageShell>
 </template>

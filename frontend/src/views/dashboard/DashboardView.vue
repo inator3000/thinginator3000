@@ -1,17 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, type Component } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { NIcon } from 'naive-ui'
 import {
   AddOutline,
   ArrowForwardOutline,
   ChevronForwardOutline,
-  CubeOutline,
-  HeartOutline,
   ShieldCheckmarkOutline,
 } from '@vicons/ionicons5'
 import {
   DashboardHeader,
+  ResponsivePageAction,
   EmptyState,
   InlineNotice,
   InteractiveRow,
@@ -34,7 +33,6 @@ import ThingFormDrawer from '../../components/ThingFormDrawer.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import { formatMoney } from '../../lib/currency'
 import { formatDate, warrantyState } from '../../lib/things'
-import type { ThingDraft } from '../../lib/thingForm'
 import { useAuthStore } from '../../stores/auth'
 import '../../styles/things.css'
 
@@ -47,42 +45,6 @@ const loading = ref(true)
 const failure = ref('')
 const query = ref('')
 const adding = ref(false)
-const addDefaults = ref<Partial<ThingDraft>>({})
-
-const captures: {
-  key: string
-  icon: Component
-  label: string
-  sub: string
-  draft: Partial<ThingDraft>
-}[] = [
-  {
-    key: 'add',
-    icon: AddOutline,
-    label: 'Add thing',
-    sub: 'Name it, drop it somewhere',
-    draft: {},
-  },
-  {
-    key: 'place',
-    icon: CubeOutline,
-    label: 'Add place',
-    sub: 'A room, a shelf, a box',
-    draft: { is_place: true },
-  },
-  {
-    key: 'wish',
-    icon: HeartOutline,
-    label: 'Add wanted',
-    sub: 'Something to get later',
-    draft: { status: 'wanted' },
-  },
-]
-
-function capture(draft: Partial<ThingDraft>) {
-  addDefaults.value = draft
-  adding.value = true
-}
 
 async function load() {
   failure.value = ''
@@ -140,7 +102,15 @@ onMounted(load)
 
 <template>
   <PageShell :padding-bottom="48">
-    <DashboardHeader :username="auth.user?.username ?? ''" />
+    <DashboardHeader :username="auth.user?.username ?? ''">
+      <template #actions>
+        <ResponsivePageAction label="Add thing" :floating-hidden="adding" @click="adding = true">
+          <template #icon
+            ><n-icon><AddOutline /></n-icon></template
+          >
+        </ResponsivePageAction>
+      </template>
+    </DashboardHeader>
 
     <div class="t-stack">
       <PageCard compact>
@@ -152,25 +122,6 @@ onMounted(load)
           />
         </form>
       </PageCard>
-
-      <div class="t-capture">
-        <button
-          v-for="item in captures"
-          :key="item.key"
-          type="button"
-          class="t-capture__btn"
-          :class="`t-capture__btn--${item.key}`"
-          @click="capture(item.draft)"
-        >
-          <span class="t-capture__icon"
-            ><n-icon :size="24"><component :is="item.icon" /></n-icon></span
-          >
-          <span class="t-capture__text">
-            <span class="t-capture__label">{{ item.label }}</span>
-            <span class="t-capture__sub">{{ item.sub }}</span>
-          </span>
-        </button>
-      </div>
 
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
       <LoadingState v-if="loading" label="Loading…" />
@@ -388,7 +339,7 @@ onMounted(load)
       </template>
     </div>
 
-    <ThingFormDrawer v-model:show="adding" :initial="addDefaults" @saved="added" />
+    <ThingFormDrawer v-model:show="adding" @saved="added" />
   </PageShell>
 </template>
 
@@ -415,92 +366,6 @@ onMounted(load)
 .t-dash__classes {
   display: grid;
   gap: 10px;
-}
-.t-capture {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-.t-capture__btn {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 14px 8px 12px;
-  border: 1px solid var(--inator-page-card-border);
-  border-radius: 14px;
-  background: var(--inator-page-card-background);
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  transition: border-color 0.15s;
-}
-.t-capture__btn:hover {
-  border-color: var(--color-brand);
-}
-.t-capture__btn--add {
-  border-color: var(--color-brand);
-  background: var(--color-brand);
-  color: var(--color-brand-fg);
-}
-.t-capture__btn--add .t-capture__icon {
-  background: rgba(0, 0, 0, 0.14);
-  color: var(--color-brand-fg);
-}
-.t-capture__btn--add .t-capture__sub {
-  color: rgba(22, 11, 2, 0.7);
-}
-.t-capture__btn--wish .t-capture__icon {
-  background: var(--thing-wanted-soft);
-  color: var(--thing-wanted);
-}
-.t-capture__icon {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: var(--thing-brand-soft);
-  color: var(--color-brand);
-}
-.t-capture__text {
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-  min-width: 0;
-}
-.t-capture__label {
-  font-size: 13.5px;
-  font-weight: 650;
-  line-height: 1.2;
-  text-align: center;
-}
-.t-capture__sub {
-  display: none;
-  color: var(--color-text-muted);
-  font-size: 12.5px;
-}
-@media (min-width: 768px) {
-  .t-capture {
-    gap: 16px;
-  }
-  .t-capture__btn {
-    grid-template-columns: auto minmax(0, 1fr);
-    justify-items: start;
-    align-items: center;
-    gap: 14px;
-    padding: 16px 18px;
-    text-align: left;
-  }
-  .t-capture__text {
-    justify-items: start;
-  }
-  .t-capture__label {
-    font-size: 15px;
-  }
-  .t-capture__sub {
-    display: block;
-  }
 }
 .t-dash__recent {
   grid-template-columns: repeat(3, minmax(0, 1fr));

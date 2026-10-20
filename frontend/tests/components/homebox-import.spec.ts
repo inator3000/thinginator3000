@@ -1,5 +1,6 @@
-// Settings → Import from Homebox: upload, preview with the asset-id choice,
-// start, progress polled until done; editors never see the card.
+// Things → Import…: the import types first, then Homebox's flow: upload, preview
+// with the asset-id choice, start, progress polled until done; an unfinished
+// import comes back when the drawer opens again; editors are told they cannot import.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,7 +21,8 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 import { ApiError } from '@inator/ui-kit/api'
-import HomeboxImportCard from '../../src/components/HomeboxImportCard.vue'
+import HomeboxImport from '../../src/components/HomeboxImport.vue'
+import ImportDrawer from '../../src/components/ImportDrawer.vue'
 import { countsText, progressPercent } from '../../src/lib/imports'
 import { describeEvent } from '../../src/lib/things'
 
@@ -126,7 +128,7 @@ describe('the Homebox import card', () => {
           },
         }),
       )
-    wrapper = mount(HomeboxImportCard, { attachTo: document.body })
+    wrapper = mount(HomeboxImport, { attachTo: document.body })
     await flushPromises()
 
     expect(button('Upload and preview').disabled).toBe(true)
@@ -167,7 +169,7 @@ describe('the Homebox import card', () => {
     api.importStatus.mockImplementation(
       () => new Promise<ThingImport>((resolve) => (answer = resolve)),
     )
-    wrapper = mount(HomeboxImportCard, { attachTo: document.body })
+    wrapper = mount(HomeboxImport, { attachTo: document.body })
     await flushPromises()
     await vi.advanceTimersByTimeAsync(0)
     expect(api.importStatus).toHaveBeenCalledTimes(1)
@@ -181,7 +183,7 @@ describe('the Homebox import card', () => {
   it('sends the skip choice when the owner picks it', async () => {
     api.imports.mockResolvedValue({ items: [job()] })
     api.startImport.mockResolvedValue(job({ status: 'done', done: 7 }))
-    wrapper = mount(HomeboxImportCard, { attachTo: document.body })
+    wrapper = mount(HomeboxImport, { attachTo: document.body })
     await flushPromises()
     const skip = [...document.body.querySelectorAll('[role="radio"], button')].find(
       (element) => element.textContent?.trim() === 'Skip them',
@@ -203,7 +205,7 @@ describe('the Homebox import card', () => {
       ],
     })
     api.startImport.mockResolvedValue(job({ status: 'queued', done: 4 }))
-    wrapper = mount(HomeboxImportCard, { attachTo: document.body })
+    wrapper = mount(HomeboxImport, { attachTo: document.body })
     await flushPromises()
     expect(document.body.textContent).toContain('stopped after 4 of 7')
     button('Carry on').click()
@@ -215,7 +217,7 @@ describe('the Homebox import card', () => {
   it('imports in the currency and with the tags the owner picks', async () => {
     api.imports.mockResolvedValue({ items: [job()] })
     api.startImport.mockResolvedValue(job({ status: 'queued' }))
-    wrapper = mount(HomeboxImportCard, { attachTo: document.body })
+    wrapper = mount(HomeboxImport, { attachTo: document.body })
     await flushPromises()
     const selects = wrapper.findAllComponents({ name: 'FormSelect' })
     const currency = selects.find((select) => select.props('ariaLabel') === 'Prices are in')
@@ -245,9 +247,59 @@ describe('the Homebox import card', () => {
         'GET',
       ),
     )
-    wrapper = mount(HomeboxImportCard, { attachTo: document.body })
+    wrapper = mount(HomeboxImport, { attachTo: document.body })
     await flushPromises()
-    expect(document.body.textContent).not.toContain('Import from Homebox')
+    expect(document.body.textContent).toContain("Only the workspace's owners can import.")
+    expect(document.body.querySelector('input[type="file"]')).toBeNull()
+  })
+})
+
+describe('the import drawer', () => {
+  function rows() {
+    return [...document.body.querySelectorAll('[role="listitem"]')].map((row) =>
+      row.textContent?.trim(),
+    )
+  }
+
+  it("asks what is imported first, then runs that source's flow", async () => {
+    api.imports.mockResolvedValue({ items: [] })
+    wrapper = mount(ImportDrawer, { props: { show: true }, attachTo: document.body })
+    await flushPromises()
+    expect(document.body.textContent).toContain('What do you import?')
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toContain('Homebox export (.zip)')
+    ;(document.body.querySelector('[role="listitem"] button') as HTMLElement).click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('Import from Homebox')
+    expect(document.body.querySelector('input[type="file"]')).not.toBeNull()
+    button('Back').click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('What do you import?')
+  })
+
+  it('opens again on an import that is still running', async () => {
+    vi.useFakeTimers()
+    api.imports.mockResolvedValue({ items: [job({ status: 'running', done: 3 })] })
+    api.importStatus.mockResolvedValue(job({ status: 'running', done: 5 }))
+    wrapper = mount(ImportDrawer, { props: { show: false }, attachTo: document.body })
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('What do you import?')
+    expect(document.body.textContent).toContain('Importing…')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(document.body.textContent).toContain('5 of 7')
+    expect(api.importStatus).toHaveBeenCalled()
+  })
+
+  it('tells the page when an import it follows is done', async () => {
+    vi.useFakeTimers()
+    api.imports.mockResolvedValue({ items: [job({ status: 'running', done: 3 })] })
+    api.importStatus.mockResolvedValue(job({ status: 'done', done: 7 }))
+    wrapper = mount(ImportDrawer, { props: { show: true }, attachTo: document.body })
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(0)
+    await flushPromises()
+    expect(wrapper.emitted('imported')).toHaveLength(1)
   })
 })
 
