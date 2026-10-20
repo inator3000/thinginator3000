@@ -10,6 +10,7 @@ import {
   StarOutline,
 } from '@vicons/ionicons5'
 import {
+  INATOR_MOBILE_BREAKPOINT,
   InlineNotice,
   LoadingState,
   ModalCard,
@@ -33,7 +34,7 @@ import PhotoThumb from './PhotoThumb.vue'
 const props = defineProps<{ thingId: string; thingName: string }>()
 const emit = defineEmits<{ changed: [] }>()
 
-const isMobile = useMediaQuery('(max-width: 767px)')
+const isMobile = useMediaQuery(`(max-width: ${INATOR_MOBILE_BREAKPOINT}px)`)
 const photos = ref<Photo[]>([])
 const limit = ref(20)
 const uploading = ref('')

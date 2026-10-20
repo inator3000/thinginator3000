@@ -16,6 +16,7 @@ import {
   ActionMenu,
   AutoLoadMore,
   EmptyState,
+  INATOR_MOBILE_BREAKPOINT,
   InlineNotice,
   InteractiveRow,
   LoadingState,
@@ -73,7 +74,7 @@ import '../../styles/things.css'
 const route = useRoute()
 const router = useRouter()
 const view = useThingView()
-const isPhone = useMediaQuery('(max-width: 767px)')
+const isPhone = useMediaQuery(`(max-width: ${INATOR_MOBILE_BREAKPOINT}px)`)
 const actionsSlot = computed(() => (isPhone.value ? 'mobile-actions' : 'actions'))
 
 const thingId = computed(() => String(route.params.id ?? ''))
@@ -680,7 +681,7 @@ function afterDelete() {
   font-size: 12px;
 }
 .t-head__sub {
-  font-size: 13px;
+  font-size: var(--inator-font-body);
 }
 .t-head__slot {
   display: flex;
@@ -688,7 +689,7 @@ function afterDelete() {
   align-items: center;
   gap: 4px 6px;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--inator-font-body);
 }
 .t-head__actions {
   display: flex;
