@@ -237,13 +237,21 @@ async def list_tags(workspace: OperationContext, db: AsyncSession) -> list[dict]
 
 async def _shape(
     db: AsyncSession, workspace_id: UUID
-) -> list[tuple[UUID, UUID | None, str, str, bool]]:
-    """``(id, parent_id, name, name_key, is_place)`` of every Thing in the workspace."""
+) -> list[tuple[UUID, UUID | None, str, str, bool, str | None]]:
+    """``(id, parent_id, name, name_key, is_place, currency)`` of every Thing in
+    the workspace."""
 
     return [
         tuple(row)
         for row in await db.execute(
-            select(Thing.id, Thing.parent_id, Thing.name, Thing.name_key, Thing.is_place)
+            select(
+                Thing.id,
+                Thing.parent_id,
+                Thing.name,
+                Thing.name_key,
+                Thing.is_place,
+                Thing.currency,
+            )
             .where(Thing.workspace_id == workspace_id)
             .order_by(Thing.name_key, Thing.id)
         )
@@ -289,7 +297,7 @@ async def top_level_places(workspace: OperationContext, db: AsyncSession) -> dic
                 "preview": [child[2] for child in children.get(thing_id, [])[:3]],
                 "cover": covers.get(thing_id),
             }
-            for thing_id, parent_id, name, _key, is_place in shape
+            for thing_id, parent_id, name, _key, is_place, _currency in shape
             if parent_id is None and is_place
         ]
     }
@@ -314,7 +322,10 @@ async def place_tree(workspace: OperationContext, db: AsyncSession) -> dict:
     covers = await files.covers(db, workspace.workspace_id, place_ids)
     default = await default_currency(db, workspace.workspace_id)
     values = await value.contents_values(
-        db, workspace.workspace_id, place_ids, first_currency=dict.fromkeys(place_ids, default)
+        db,
+        workspace.workspace_id,
+        place_ids,
+        first_currency={row[0]: row[5] or default for row in places},
     )
     place_children: dict[UUID | None, list] = {}
     for row in places:

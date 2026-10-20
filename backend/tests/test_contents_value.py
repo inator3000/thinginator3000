@@ -103,6 +103,51 @@ async def test_a_branch_below_a_part_counts_from_its_own_view(api_database) -> N
     box = (await alice.ok("GET", f"/api/things/{t['box']['id']}"))["contents_value"]
     assert _money(box["own"]) == []
     assert _money(box["total"]) == _money(box["with_self"]) == [("UAH", "420.00", 1)]
+    # Its own missing price is not one "inside" it.
+    assert box["unpriced"] == 0
+
+
+async def test_unpriced_counts_what_is_below_never_the_thing_itself(api_database) -> None:
+    alice = await member(api_database, "alice")
+    case = await alice.thing("PC case")
+    await alice.thing("PSU", parent_id=case["id"])
+    empty = await alice.thing("Box")
+
+    case_value = (await alice.ok("GET", f"/api/things/{case['id']}"))["contents_value"]
+    empty_value = (await alice.ok("GET", f"/api/things/{empty['id']}"))["contents_value"]
+
+    assert case_value["unpriced"] == 1
+    assert empty_value["unpriced"] == 0
+
+
+async def test_currencies_most_things_are_priced_in_come_next(api_database) -> None:
+    alice = await member(api_database, "alice")
+    await alice.ok("PUT", "/api/settings", {"default_currency": "UAH"})
+    box = await alice.thing("Box")
+    await alice.thing("Plug", parent_id=box["id"], price="5", currency="EUR")
+    await alice.thing("Cable", parent_id=box["id"], price="7", currency="USD")
+    await alice.thing("Cable #2", parent_id=box["id"], price="8", currency="USD")
+
+    value = (await alice.ok("GET", f"/api/things/{box['id']}"))["contents_value"]
+
+    # No UAH inside: two USD prices come before one EUR price.
+    assert _money(value["total"]) == [("USD", "15.00", 2), ("EUR", "5.00", 1)]
+
+
+async def test_a_place_leads_with_its_own_currency_on_its_page_and_row(api_database) -> None:
+    alice = await member(api_database, "alice")
+    garage = await alice.thing("Garage", is_place=True, price="10", currency="USD")
+    await alice.thing("Tyres", parent_id=garage["id"], price="320", currency="EUR")
+    await alice.thing("Drill", parent_id=garage["id"], price="4999", currency="UAH")
+    await alice.thing("Bits", parent_id=garage["id"], price="300", currency="UAH")
+    await alice.thing("Lamp", parent_id=garage["id"], price="15", currency="USD")
+
+    page = (await alice.ok("GET", f"/api/things/{garage['id']}"))["contents_value"]
+    (row,) = (await alice.ok("GET", "/api/places/tree"))["items"]
+
+    expected = [("USD", "15.00", 1), ("UAH", "5299.00", 2), ("EUR", "320.00", 1)]
+    assert _money(page["total"]) == expected
+    assert _money(row["contents_value"]["total"]) == expected
 
 
 async def test_a_thing_with_nothing_inside_is_worth_nothing_but_itself(api_database) -> None:

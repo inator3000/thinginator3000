@@ -129,6 +129,14 @@ async function breakdown(header: Element) {
   return tipLines()
 }
 
+/** A real pointer sequence: naive's click-outside listens to mousedown/mouseup. */
+async function tap(target: Element) {
+  target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, detail: 1 }))
+  target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, detail: 1 }))
+  target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+  await flushPromises()
+}
+
 /** A phone: no hover, so a tap opens and closes the breakdown. */
 function touchScreen() {
   const real = window.matchMedia.bind(window)
@@ -162,13 +170,34 @@ describe('the contents value chip', () => {
     button.dispatchEvent(new MouseEvent('mouseenter'))
     await flushPromises()
     expect(tipLines()).toEqual([])
-    button.click()
-    await flushPromises()
+    await tap(button)
     expect(tipLines()).toHaveLength(3)
     expect(button.getAttribute('aria-expanded')).toBe('true')
-    button.click()
+    // The second tap on the chip closes it (the pointer-up there is not "outside").
+    await tap(button)
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    await tap(button)
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    await tap(document.body)
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('toggles with Enter or Space after Escape closed it', async () => {
+    const header = await open([], { contents_value: server, descendants_count: 9 })
+    const button = chip(header) as HTMLElement
+    button.dispatchEvent(new MouseEvent('mouseenter'))
+    await flushPromises()
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
     expect(button.getAttribute('aria-expanded')).toBe('false')
+    // A keyboard-activated click carries no pointer (detail 0).
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }))
+    await flushPromises()
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    // A mouse click while hovering leaves it open.
+    await tap(button)
+    expect(button.getAttribute('aria-expanded')).toBe('true')
   })
 
   it('leaves out the lines a place has nothing for', async () => {

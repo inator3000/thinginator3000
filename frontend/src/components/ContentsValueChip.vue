@@ -12,6 +12,7 @@ const props = defineProps<{ value: ContentsValue; name: string }>()
 
 const hoverable = useMediaQuery('(hover: hover)')
 const open = ref(false)
+const chip = ref<{ $el?: Element } | null>(null)
 const priced = computed(() => props.value.total.length > 0)
 const note = computed(() => unpricedText(props.value.unpriced))
 
@@ -19,8 +20,17 @@ function onFocus(event: FocusEvent) {
   if ((event.target as HTMLElement).matches(':focus-visible')) open.value = true
 }
 
-function onClick() {
-  if (!hoverable.value) open.value = !open.value
+// A tap toggles; so do Enter and Space (a click with no pointer behind it),
+// which on a hover device is the way back after Escape closed it.
+function onClick(event: MouseEvent) {
+  if (!hoverable.value || event.detail === 0) open.value = !open.value
+}
+
+// The breakdown is teleported, so a tap on the chip itself counts as
+// "outside" too: leave that one to onClick.
+function onClickOutside(event: MouseEvent) {
+  if (chip.value?.$el?.contains(event.target as Node)) return
+  open.value = false
 }
 </script>
 
@@ -30,10 +40,11 @@ function onClick() {
     trigger="manual"
     :show="open"
     placement="bottom-start"
-    @clickoutside="open = false"
+    @clickoutside="onClickOutside"
   >
     <template #trigger>
       <ToneChip
+        ref="chip"
         as="button"
         type="button"
         compact
