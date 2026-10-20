@@ -23,7 +23,7 @@ from PIL import ExifTags, Image, ImageOps, UnidentifiedImageError
 from app.application.errors import unsupported_file
 
 # Pillow format name -> the media type the file is served with. HEIC is not
-# here: Pillow 12 has no HEIF decoder (phones convert to JPEG on upload).
+# here: Pillow (13 included) has no HEIF decoder (phones convert to JPEG on upload).
 PHOTO_FORMATS = {
     "JPEG": "image/jpeg",
     "PNG": "image/png",
@@ -73,7 +73,8 @@ _STANDALONE_MARKERS = {0x01, *range(0xD0, 0xD9)}  # TEM, RSTn, SOI: no length
 _FRAME_MARKERS = set(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}  # SOFn (not DHT, JPG, DAC)
 # Baseline, extended and progressive frames (Huffman or arithmetic). Lossless
 # and hierarchical frames are refused: libjpeg-turbo ignores the DCT scale in
-# lossless mode and writes full-width rows into the buffer ``draft`` shrank.
+# lossless mode and writes full-width rows into the buffer ``draft`` shrank
+# (heap corruption before Pillow 13, an OSError since).
 _DECODABLE_FRAMES = {0xC0, 0xC1, 0xC2, 0xC9, 0xCA}
 
 
