@@ -26,7 +26,11 @@ export type ThingFormFocus = keyof Pick<
   'manufacturer' | 'model' | 'serial_number' | 'quantity' | 'purchased_at' | 'tags' | 'notes'
 >
 
-export function emptyDraft(overrides: Partial<ThingDraft> = {}): ThingDraft {
+/** A new Thing's draft, priced in the workspace's default currency unless `overrides` names one. */
+export function emptyDraft(
+  defaultCurrency: string,
+  overrides: Partial<ThingDraft> = {},
+): ThingDraft {
   return {
     name: '',
     asset: '',
@@ -38,7 +42,7 @@ export function emptyDraft(overrides: Partial<ThingDraft> = {}): ThingDraft {
     serial_number: '',
     purchased_at: null,
     price: '',
-    currency: 'EUR',
+    currency: defaultCurrency,
     vendor: '',
     warranty_until: null,
     tags: [],
@@ -47,7 +51,8 @@ export function emptyDraft(overrides: Partial<ThingDraft> = {}): ThingDraft {
   }
 }
 
-export function draftFrom(thing: Thing): ThingDraft {
+/** An existing Thing's draft; an unpriced one offers `defaultCurrency` for a price added now. */
+export function draftFrom(thing: Thing, defaultCurrency: string): ThingDraft {
   return {
     name: thing.name,
     asset: assetLabel(thing.asset_id),
@@ -59,7 +64,7 @@ export function draftFrom(thing: Thing): ThingDraft {
     serial_number: thing.serial_number ?? '',
     purchased_at: thing.purchased_at ?? null,
     price: thing.price ?? '',
-    currency: thing.currency ?? 'EUR',
+    currency: thing.currency ?? defaultCurrency,
     vendor: thing.vendor ?? '',
     warranty_until: thing.warranty_until ?? null,
     tags: [...thing.tags],
@@ -78,8 +83,7 @@ export function draftErrors(draft: ThingDraft): Partial<Record<keyof ThingDraft,
   if (!Number.isInteger(draft.quantity) || draft.quantity < 1) errors.quantity = 'At least 1'
   const price = draft.price.trim()
   if (price && !PRICE.test(price)) errors.price = 'A price like 149.99'
-  if (price && !/^[A-Za-z]{3}$/.test(draft.currency.trim()))
-    errors.currency = 'Three letters, like EUR'
+  if (price && !/^[A-Za-z]{3}$/.test(draft.currency.trim())) errors.currency = 'Pick a currency'
   return errors
 }
 
@@ -126,7 +130,7 @@ function same(key: string, a: unknown, b: unknown): boolean {
 /** Only what the edit changed: an untouched field is not sent, so it cannot overwrite. */
 export function patchPayload(draft: ThingDraft, thing: Thing): ThingPatch {
   const next = fields(draft)
-  const before = fields(draftFrom(thing))
+  const before = fields(draftFrom(thing, next.currency ?? ''))
   const patch: Record<string, unknown> = {}
   for (const key of Object.keys(next) as (keyof typeof next)[]) {
     if (!same(key, next[key], before[key])) patch[key] = next[key]

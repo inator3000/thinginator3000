@@ -99,3 +99,5 @@ export type DocumentPatch = JsonRequest<'/api/things/{thing_id}/documents/{docum
 export type ThingImport = Component<'ImportOut'>
 export type ImportList = Component<'ImportListOut'>
 export type ConflictPolicy = Component<'ConflictPolicy'>
+export type ImportStart = JsonRequest<'/api/imports/{import_id}/start', 'post'>
+export type WorkspaceSettings = Component<'WorkspaceSettingsOut'>

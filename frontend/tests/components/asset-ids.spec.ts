@@ -1,13 +1,14 @@
 // Asset ids as Homebox prints them (`000-001`): what the form sends for the number typed,
 // and where a printed label's link (`/a/000-001`) takes the user.
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia } from 'pinia'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError } from '@inator/ui-kit/api'
 import { assetLabel, parseAssetId } from '../../src/lib/assetIds'
 
 const api = vi.hoisted(() => ({
+  settings: vi.fn(async () => ({ default_currency: 'EUR' })),
   tags: vi.fn(async () => []),
   placeTree: vi.fn(async () => ({ items: [] })),
   classes: vi.fn(async () => ({ items: [] })),
@@ -25,6 +26,8 @@ import ThingFormDrawer from '../../src/components/ThingFormDrawer.vue'
 import AssetView from '../../src/views/things/AssetView.vue'
 
 let wrapper: ReturnType<typeof mount> | undefined
+
+beforeEach(() => setActivePinia(createPinia()))
 
 afterEach(() => {
   wrapper?.unmount()

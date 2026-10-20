@@ -58,9 +58,9 @@ import ThingPhotos from '../../components/ThingPhotos.vue'
 import ThingRow from '../../components/ThingRow.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
+import { formatMoney } from '../../lib/currency'
 import {
   formatDate,
-  formatMoney,
   STATUS_LABELS,
   STATUS_TONES,
   thingSubtitle,

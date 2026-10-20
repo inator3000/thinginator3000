@@ -1,6 +1,7 @@
 import { parseLocalDate } from '@inator/ui-kit'
 import type { ThingEvent, ThingRef, ThingStatus } from '../api/contracts'
 import { assetLabel } from './assetIds'
+import { formatMoney } from './currency'
 
 const DAY_MS = 86_400_000
 
@@ -47,23 +48,6 @@ function daysUntil(value: string, today: Date = new Date()): number {
   if (!day) return Number.NaN
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate())
   return Math.round((day.getTime() - start.getTime()) / DAY_MS)
-}
-
-export function formatMoney(price: string | null | undefined, currency: string | null | undefined) {
-  if (price === null || price === undefined || price === '') return ''
-  const amount = Number(price)
-  if (!Number.isFinite(amount)) return price
-  const whole = Number.isInteger(amount)
-  try {
-    return new Intl.NumberFormat('en-GB', {
-      style: 'currency',
-      currency: currency || 'EUR',
-      minimumFractionDigits: whole ? 0 : 2,
-      maximumFractionDigits: 2,
-    }).format(amount)
-  } catch {
-    return `${price} ${currency ?? ''}`.trim()
-  }
 }
 
 export type WarrantyState = { days: number; text: string; tone: 'success' | 'warning' | 'neutral' }

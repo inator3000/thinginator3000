@@ -2,9 +2,11 @@
 // with the values typed into the fields those classes bring; and how the form
 // groups its fields under the Thing page's card titles.
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({
+  settings: vi.fn(async () => ({ default_currency: 'EUR' })),
   tags: vi.fn(async () => []),
   placeTree: vi.fn(async () => ({ items: [] })),
   classes: vi.fn(async () => ({
@@ -60,6 +62,8 @@ import ThingFormDrawer from '../../src/components/ThingFormDrawer.vue'
 
 let wrapper: ReturnType<typeof mount> | undefined
 
+beforeEach(() => setActivePinia(createPinia()))
+
 afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
@@ -104,6 +108,33 @@ describe('the add form', () => {
     await save()
     expect(api.createThing).toHaveBeenCalledOnce()
     expect(api.createThing.mock.calls[0]?.[0]).toMatchObject({ name: 'Garage', is_place: true })
+  })
+
+  it('prices a new thing in the workspace default currency unless another is picked', async () => {
+    api.settings.mockResolvedValueOnce({ default_currency: 'UAH' })
+    await openForm()
+    await type(inputNear('Name'), 'Kettle')
+    await type(inputNear('Price'), '1200')
+    const currency = wrapper
+      ?.findAllComponents({ name: 'FormSelect' })
+      .find((node) => node.props('ariaLabel') === 'Currency')
+    expect(currency?.props('value')).toBe('UAH')
+    await save()
+    expect(api.createThing.mock.calls[0]?.[0]).toMatchObject({ price: '1200', currency: 'UAH' })
+
+    api.createThing.mockClear()
+    wrapper?.unmount()
+    document.body.innerHTML = ''
+    await openForm()
+    await type(inputNear('Name'), 'Camera')
+    await type(inputNear('Price'), '320')
+    wrapper
+      ?.findAllComponents({ name: 'FormSelect' })
+      .find((node) => node.props('ariaLabel') === 'Currency')
+      ?.vm.$emit('update:value', 'USD')
+    await flushPromises()
+    await save()
+    expect(api.createThing.mock.calls[0]?.[0]).toMatchObject({ price: '320', currency: 'USD' })
   })
 
   it('sends the chosen classes with the values of their fields', async () => {

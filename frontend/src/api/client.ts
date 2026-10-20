@@ -5,7 +5,6 @@ import type {
   ChildrenPolicy,
   ClassDeleted,
   ClassInput,
-  ConflictPolicy,
   Dashboard,
   DocumentKind,
   DocumentList,
@@ -17,6 +16,7 @@ import type {
   PlaceSummary,
   FieldValueInput,
   ImportList,
+  ImportStart,
   RegisterInput,
   SlotCandidates,
   Tag,
@@ -32,6 +32,7 @@ import type {
   ThingPage,
   ThingPatch,
   User,
+  WorkspaceSettings,
 } from './contracts'
 
 export type * from './contracts'
@@ -188,12 +189,12 @@ export const api = {
       headers: { 'Content-Type': 'application/zip' },
       body: file,
     }),
-  startImport: (id: string, conflictPolicy: ConflictPolicy) =>
-    request<ThingImport>(`/imports/${id}/start`, {
-      method: 'POST',
-      json: { conflict_policy: conflictPolicy },
-    }),
+  startImport: (id: string, data: ImportStart) =>
+    request<ThingImport>(`/imports/${id}/start`, { method: 'POST', json: data }),
   deleteImport: (id: string) => request<{ ok: boolean }>(`/imports/${id}`, { method: 'DELETE' }),
+  settings: (init: ApiRequestOptions = {}) => request<WorkspaceSettings>('/settings', init),
+  updateSettings: (data: WorkspaceSettings) =>
+    request<WorkspaceSettings>('/settings', { method: 'PUT', json: data }),
   /** A file URL the API handed out (`/api/things/…`), fetched with the API's credentials. */
   fileBlob: (url: string, init: ApiRequestOptions = {}) =>
     request<Blob>(url.startsWith(`${BASE}/`) ? url.slice(BASE.length) : url, {

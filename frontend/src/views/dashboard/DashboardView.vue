@@ -32,6 +32,7 @@ import CardAction from '../../components/CardAction.vue'
 import ThingAvatar from '../../components/ThingAvatar.vue'
 import ThingFormDrawer from '../../components/ThingFormDrawer.vue'
 import ThingTile from '../../components/ThingTile.vue'
+import { formatMoney } from '../../lib/currency'
 import { formatDate, warrantyState } from '../../lib/things'
 import type { ThingDraft } from '../../lib/thingForm'
 import { useAuthStore } from '../../stores/auth'
@@ -127,6 +128,12 @@ function attentionText(thing: { missing_required: string[] }) {
   const [first, ...rest] = thing.missing_required
   return rest.length ? `${first} +${rest.length} missing` : `${first} missing`
 }
+
+// "5 owned things with a price"
+const pricedText = computed(() => {
+  const count = (board.value?.paid_by_currency ?? []).reduce((sum, row) => sum + row.things, 0)
+  return count === 1 ? '1 owned thing' : `${count} owned things`
+})
 
 onMounted(load)
 </script>
@@ -260,6 +267,26 @@ onMounted(load)
           </div>
 
           <div class="t-stack">
+            <PageCard v-if="board.paid_by_currency.length">
+              <SectionHeader title="What it cost" :hint="pricedText" size="sm" />
+              <div class="inator-page-card__body t-dash__paid">
+                <p class="t-dash__paid-total t-num">
+                  <span
+                    v-for="row in board.paid_by_currency"
+                    :key="row.currency"
+                    class="t-dash__paid-item"
+                    :title="`${row.things} ${row.things === 1 ? 'thing' : 'things'} in ${row.currency}`"
+                    >{{
+                      formatMoney(row.total, row.currency)
+                    }}</span
+                  >
+                </p>
+                <p v-if="board.paid_by_currency.length > 1" class="t-empty">
+                  One total per currency: prices are never converted.
+                </p>
+              </div>
+            </PageCard>
+
             <PageCard flush>
               <SectionHeader
                 title="Warranties ending"
@@ -366,6 +393,25 @@ onMounted(load)
 </template>
 
 <style scoped>
+.t-dash__paid {
+  display: grid;
+  gap: 6px;
+}
+.t-dash__paid-total {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+/* ₴145,000 · €1,849 · $320: an amount never breaks, the list wraps between them. */
+.t-dash__paid-item {
+  white-space: nowrap;
+}
+.t-dash__paid-item + .t-dash__paid-item::before {
+  content: ' · ';
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
 .t-dash__classes {
   display: grid;
   gap: 10px;

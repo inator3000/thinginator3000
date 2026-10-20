@@ -10,7 +10,8 @@ import {
   emptyDraft,
   patchPayload,
 } from '../../src/lib/thingForm'
-import { describeEvent, formatMoney, warrantyState } from '../../src/lib/things'
+import { currencyOptions, formatMoney } from '../../src/lib/currency'
+import { describeEvent, warrantyState } from '../../src/lib/things'
 
 const monitor: Thing = {
   id: '019f0000-0000-7000-8000-000000000001',
@@ -43,21 +44,41 @@ const monitor: Thing = {
 
 describe('the edit form', () => {
   it('sends nothing for an untouched Thing', () => {
-    expect(patchPayload(draftFrom(monitor), monitor)).toEqual({})
+    expect(patchPayload(draftFrom(monitor, 'UAH'), monitor)).toEqual({})
   })
 
   it('sends only the fields that changed, cleared ones as null', () => {
-    const draft = { ...draftFrom(monitor), vendor: '  ', price: '399.9', serial_number: '123' }
+    const draft = {
+      ...draftFrom(monitor, 'UAH'),
+      vendor: '  ',
+      price: '399.9',
+      serial_number: '123',
+    }
     expect(patchPayload(draft, monitor)).toEqual({ vendor: null, serial_number: '123' })
   })
 
   it('sends the currency with a new price', () => {
-    const draft = { ...draftFrom(monitor), price: '420,50', currency: 'uah' }
+    const draft = { ...draftFrom(monitor, 'UAH'), price: '420,50', currency: 'uah' }
     expect(patchPayload(draft, monitor)).toEqual({ price: '420.50', currency: 'UAH' })
   })
 
+  it('prices a new Thing in the workspace default unless another currency is picked', () => {
+    const priced = { ...emptyDraft('UAH'), name: 'Kettle', price: '1200' }
+    expect(createPayload(priced, null)).toMatchObject({ price: '1200', currency: 'UAH' })
+    expect(createPayload({ ...priced, currency: 'PLN' }, null)).toMatchObject({ currency: 'PLN' })
+  })
+
+  it('offers the workspace default for a price added to an unpriced Thing', () => {
+    const lamp: Thing = { ...monitor, price: null, currency: null }
+    const draft = { ...draftFrom(lamp, 'UAH'), price: '15' }
+    expect(patchPayload(draft, lamp)).toEqual({ price: '15', currency: 'UAH' })
+  })
+
   it('creates with blanks as nulls and no currency without a price', () => {
-    const payload = createPayload(emptyDraft({ name: ' Drill ', tags: [' tools ', ''] }), null)
+    const payload = createPayload(
+      emptyDraft('EUR', { name: ' Drill ', tags: [' tools ', ''] }),
+      null,
+    )
     expect(payload).toMatchObject({
       name: 'Drill',
       parent_id: null,
@@ -69,13 +90,13 @@ describe('the edit form', () => {
   })
 
   it('names what keeps a draft from saving', () => {
-    expect(draftErrors(emptyDraft({ name: ' ', quantity: 0, price: '12.345' }))).toEqual({
+    expect(draftErrors(emptyDraft('EUR', { name: ' ', quantity: 0, price: '12.345' }))).toEqual({
       name: 'Give it a name',
       quantity: 'At least 1',
       price: 'A price like 149.99',
     })
-    expect(draftErrors(emptyDraft({ name: 'Lamp', price: '20', currency: 'E' }))).toEqual({
-      currency: 'Three letters, like EUR',
+    expect(draftErrors(emptyDraft('EUR', { name: 'Lamp', price: '20', currency: 'E' }))).toEqual({
+      currency: 'Pick a currency',
     })
   })
 })
@@ -109,6 +130,35 @@ describe('money', () => {
     expect(formatMoney('1849.00', 'EUR')).toBe('€1,849')
     expect(formatMoney('399.90', 'EUR')).toBe('€399.90')
     expect(formatMoney(null, 'EUR')).toBe('')
+  })
+
+  it('shows each currency with its own symbol', () => {
+    expect(formatMoney('12000', 'UAH')).toBe('₴12,000')
+    expect(formatMoney('320', 'USD')).toBe('$320')
+    expect(formatMoney('49.5', 'PLN')).toBe('zł\u00a049.50')
+    expect(formatMoney('10', 'CHF')).toBe('CHF\u00a010')
+  })
+
+  it('offers the common currencies first, then every other code once', () => {
+    const [common, all] = currencyOptions() as { children: { value: string }[] }[]
+    expect(common.children.map((option) => option.value)).toEqual([
+      'UAH',
+      'EUR',
+      'USD',
+      'PLN',
+      'GBP',
+      'CHF',
+      'CZK',
+    ])
+    const rest = all.children.map((option) => option.value)
+    expect(rest).toContain('JPY')
+    expect(rest).not.toContain('EUR')
+    expect(new Set(rest).size).toBe(rest.length)
+  })
+
+  it('keeps a stored code the list does not know choosable', () => {
+    const [, all] = currencyOptions('XQQ') as { children: { value: string }[] }[]
+    expect(all.children[0].value).toBe('XQQ')
   })
 })
 

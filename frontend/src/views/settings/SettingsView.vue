@@ -23,6 +23,7 @@ import {
   type TokenCreatePayload,
 } from '@inator/ui-kit'
 import { kit, transport } from '../../api/client'
+import DefaultCurrencyCard from '../../components/DefaultCurrencyCard.vue'
 import HomeboxImportCard from '../../components/HomeboxImportCard.vue'
 import { useAuthStore } from '../../stores/auth'
 
@@ -159,6 +160,8 @@ onMounted(() => {
         />
       </template>
     </AccountSettingsCard>
+
+    <DefaultCurrencyCard />
 
     <TokenList
       :tokens="tokens"

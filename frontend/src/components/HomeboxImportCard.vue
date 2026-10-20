@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { NProgress } from 'naive-ui'
+import { NProgress, NSelect } from 'naive-ui'
 import {
   ActionButton,
   FileDropzone,
   FormField,
+  FormSelect,
   InlineNotice,
   MetricCard,
   MetricGrid,
@@ -17,6 +18,7 @@ import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { ConflictPolicy, ThingImport } from '../api/contracts'
 import { isOutsideFileDrag, trackInPageDrags } from '../lib/drag'
+import { currencyOptions } from '../lib/currency'
 import { formatBytes } from '../lib/files'
 import {
   COUNT_KEYS,
@@ -27,16 +29,26 @@ import {
   warningText,
 } from '../lib/imports'
 import { formatDate } from '../lib/things'
+import { useSettingsStore } from '../stores/settings'
 
 // Settings → Import from Homebox: upload the collection export, look at the
 // preview, import it; the server runs it in the background and this polls.
 const POLL_MS = 1500
 const WARNINGS_SHOWN = 6
+// Offered on every new preview; the owner can clear it.
+const SUGGESTED_TAGS = ['homebox']
 
 const job = ref<ThingImport | null>(null)
 const lastDone = ref<ThingImport | null>(null)
 const files = ref<File[]>([])
 const policy = ref<ConflictPolicy>('renumber')
+const settings = useSettingsStore()
+// What the export's prices are in (Homebox records none) and the tags every
+// imported Thing gets; both go with the start.
+const currency = ref(settings.defaultCurrency)
+const currencyChoices = computed(() => currencyOptions(currency.value))
+const runTags = ref<string[]>([...SUGGESTED_TAGS])
+const tagOptions = ref<{ label: string; value: string }[]>([])
 const uploading = ref(false)
 const starting = ref(false)
 const discarding = ref(false)
@@ -83,7 +95,26 @@ async function load() {
     else failure.value = requestFailureMessage(error, 'Imports could not be loaded')
   }
 }
-onMounted(load)
+function resetChoices() {
+  currency.value = settings.defaultCurrency
+  runTags.value = [...SUGGESTED_TAGS]
+}
+
+async function loadTags() {
+  try {
+    tagOptions.value = (await api.tags()).map((tag) => ({ label: tag.name, value: tag.name }))
+  } catch {
+    // Tags can still be typed.
+  }
+}
+
+onMounted(() => {
+  void load()
+  void loadTags()
+  void settings.load().then(() => {
+    if (job.value?.status !== 'failed') currency.value = settings.defaultCurrency
+  })
+})
 
 async function upload() {
   const file = files.value[0]
@@ -93,6 +124,7 @@ async function upload() {
   try {
     job.value = await api.uploadHomeboxExport(file)
     policy.value = 'renumber'
+    resetChoices()
     showAllWarnings.value = false
     files.value = []
   } catch (error) {
@@ -107,7 +139,17 @@ async function start() {
   starting.value = true
   failure.value = ''
   try {
-    job.value = await api.startImport(job.value.id, policy.value)
+    // Carrying on keeps the currency and tags the import started with.
+    job.value = await api.startImport(
+      job.value.id,
+      job.value.status === 'failed'
+        ? { conflict_policy: policy.value }
+        : {
+            conflict_policy: policy.value,
+            currency: currency.value,
+            tags: runTags.value.map((tag) => tag.trim()).filter(Boolean),
+          },
+    )
   } catch (error) {
     failure.value = requestFailureMessage(error, 'The import could not be started')
   } finally {
@@ -257,9 +299,39 @@ const metrics = computed(() => {
             </li>
           </ul>
         </InlineNotice>
+        <FormField
+          label="Prices are in"
+          hint="Homebox keeps no currency: purchase and sale prices and maintenance costs get this one."
+          surface
+        >
+          <FormSelect
+            :value="currency"
+            :options="currencyChoices"
+            filterable
+            aria-label="Prices are in"
+            @update:value="(value) => typeof value === 'string' && (currency = value)"
+          />
+        </FormField>
+        <FormField
+          label="Tag imported things"
+          optional
+          hint="Every imported thing gets these tags next to its Homebox tags."
+          surface
+        >
+          <n-select
+            v-model:value="runTags"
+            multiple
+            filterable
+            tag
+            clearable
+            :options="tagOptions"
+            placeholder="Type a tag and press Enter"
+            aria-label="Tag imported things"
+          />
+        </FormField>
         <p class="t-import__note">
-          Prices come in as EUR. Custom fields go into the notes ({{ preview.custom_fields }}).
-          Homebox's own thumbnails are skipped; Thinginator makes its own.
+          Custom fields go into the notes ({{ preview.custom_fields }}). Homebox's own thumbnails
+          are skipped; Thinginator makes its own.
         </p>
       </template>
 

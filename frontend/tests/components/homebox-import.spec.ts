@@ -1,7 +1,8 @@
 // Settings → Import from Homebox: upload, preview with the asset-id choice,
 // start, progress polled until done; editors never see the card.
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ThingImport } from '../../src/api/contracts'
 
 const api = vi.hoisted(() => ({
@@ -10,6 +11,8 @@ const api = vi.hoisted(() => ({
   uploadHomeboxExport: vi.fn(),
   startImport: vi.fn(),
   deleteImport: vi.fn(),
+  tags: vi.fn(),
+  settings: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -44,6 +47,8 @@ function job(overrides: Partial<ThingImport> = {}): ThingImport {
     file_name: 'export.zip',
     size_bytes: 108 * 1024 * 1024,
     conflict_policy: 'renumber',
+    currency: null,
+    tags: [],
     preview: {
       counts: { places: 2, things: 5, photos: 4, documents: 1, tags: 2, maintenance: 1 },
       new_tags: 1,
@@ -67,6 +72,11 @@ function job(overrides: Partial<ThingImport> = {}): ThingImport {
 }
 
 let wrapper: ReturnType<typeof mount> | undefined
+beforeEach(() => {
+  setActivePinia(createPinia())
+  api.tags.mockResolvedValue([{ id: 't1', name: 'Garage' }])
+  api.settings.mockResolvedValue({ default_currency: 'UAH' })
+})
 afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
@@ -132,7 +142,11 @@ describe('the Homebox import card', () => {
     expect(text()).toContain('the imported ones get the next free numbers')
     button('Import').click()
     await flushPromises()
-    expect(api.startImport).toHaveBeenCalledExactlyOnceWith(ID, 'renumber')
+    expect(api.startImport).toHaveBeenCalledExactlyOnceWith(ID, {
+      conflict_policy: 'renumber',
+      currency: 'UAH',
+      tags: ['homebox'],
+    })
     // The first look comes at once, then one every 1.5 s.
     await vi.advanceTimersByTimeAsync(0)
     expect(text()).toContain('3 of 7')
@@ -176,7 +190,10 @@ describe('the Homebox import card', () => {
     await flushPromises()
     button('Import').click()
     await flushPromises()
-    expect(api.startImport).toHaveBeenCalledExactlyOnceWith(ID, 'skip')
+    expect(api.startImport).toHaveBeenCalledExactlyOnceWith(
+      ID,
+      expect.objectContaining({ conflict_policy: 'skip' }),
+    )
   })
 
   it('offers to carry on with an import that stopped', async () => {
@@ -191,7 +208,32 @@ describe('the Homebox import card', () => {
     expect(document.body.textContent).toContain('stopped after 4 of 7')
     button('Carry on').click()
     await flushPromises()
-    expect(api.startImport).toHaveBeenCalledOnce()
+    // The currency and tags it started with stay.
+    expect(api.startImport).toHaveBeenCalledExactlyOnceWith(ID, { conflict_policy: 'renumber' })
+  })
+
+  it('imports in the currency and with the tags the owner picks', async () => {
+    api.imports.mockResolvedValue({ items: [job()] })
+    api.startImport.mockResolvedValue(job({ status: 'queued' }))
+    wrapper = mount(HomeboxImportCard, { attachTo: document.body })
+    await flushPromises()
+    const selects = wrapper.findAllComponents({ name: 'FormSelect' })
+    const currency = selects.find((select) => select.props('ariaLabel') === 'Prices are in')
+    expect(currency?.props('value')).toBe('UAH')
+    currency?.vm.$emit('update:value', 'USD')
+    const tags = wrapper
+      .findAllComponents({ name: 'Select' })
+      .find((select) => select.attributes('aria-label') === 'Tag imported things')
+    expect(tags?.props('value')).toEqual(['homebox'])
+    tags?.vm.$emit('update:value', ['homebox', 'Garage'])
+    await flushPromises()
+    button('Import').click()
+    await flushPromises()
+    expect(api.startImport).toHaveBeenCalledExactlyOnceWith(ID, {
+      conflict_policy: 'renumber',
+      currency: 'USD',
+      tags: ['homebox', 'Garage'],
+    })
   })
 
   it('stays away for members who may not import', async () => {

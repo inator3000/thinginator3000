@@ -17,6 +17,7 @@ import {
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { Thing, ThingClass, ThingRef, ThingStatus } from '../api/contracts'
+import { currencyOptions } from '../lib/currency'
 import { STATUS_LABELS } from '../lib/things'
 import {
   createPayload,
@@ -27,6 +28,7 @@ import {
   type ThingDraft,
   type ThingFormFocus,
 } from '../lib/thingForm'
+import { useSettingsStore } from '../stores/settings'
 
 const props = withDefaults(
   defineProps<{
@@ -44,7 +46,11 @@ const props = withDefaults(
 const show = defineModel<boolean>('show', { required: true })
 const emit = defineEmits<{ saved: [thing: Thing] }>()
 
-const draft = ref<ThingDraft>(emptyDraft())
+const settings = useSettingsStore()
+const draft = ref<ThingDraft>(emptyDraft(settings.defaultCurrency))
+// Set when the user picks a currency: the workspace's default, read late, then leaves it alone.
+const currencyPicked = ref(false)
+const currencyChoices = computed(() => currencyOptions(draft.value.currency))
 const parentId = ref<string | null>(null)
 const saving = ref(false)
 const failure = ref('')
@@ -164,6 +170,12 @@ function onPointerMove(event: PointerEvent) {
   if (event.movementX || event.movementY) pointerMoved.value = true
 }
 
+function pickCurrency(value: string | number | null) {
+  if (typeof value !== 'string') return
+  draft.value.currency = value
+  currencyPicked.value = true
+}
+
 watch(show, (open) => {
   if (!open) {
     flashing.value = null
@@ -172,7 +184,15 @@ watch(show, (open) => {
   pointerMoved.value = false
   failure.value = ''
   touched.value = false
-  draft.value = props.thing ? draftFrom(props.thing) : emptyDraft(props.initial)
+  draft.value = props.thing
+    ? draftFrom(props.thing, settings.defaultCurrency)
+    : emptyDraft(settings.defaultCurrency, props.initial)
+  currencyPicked.value = false
+  void settings.load().then(() => {
+    if (currencyPicked.value || (props.thing && props.thing.currency)) return
+    if (!props.thing && props.initial.currency) return
+    draft.value.currency = settings.defaultCurrency
+  })
   parentId.value = props.thing ? props.thing.parent_id : (props.parent?.id ?? null)
   classIds.value = props.thing ? props.thing.classes.map((applied) => applied.id) : []
   fieldValues.value = {}
@@ -376,7 +396,13 @@ async function save() {
               <n-input v-model:value="draft.price" inputmode="decimal" placeholder="0.00" />
             </FormField>
             <FormField label="Currency" :error="errors.currency" surface>
-              <n-input v-model:value="draft.currency" maxlength="3" placeholder="EUR" />
+              <FormSelect
+                :value="draft.currency"
+                :options="currencyChoices"
+                filterable
+                aria-label="Currency"
+                @update:value="pickCurrency"
+              />
             </FormField>
             <FormField label="Warranty until" optional surface>
               <n-date-picker
