@@ -2,6 +2,7 @@
 // with the asset-id choice, start, progress polled until done; an unfinished
 // import comes back when the drawer opens again; editors are told they cannot import.
 import { flushPromises, mount } from '@vue/test-utils'
+import { NDrawer } from 'naive-ui'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ThingImport } from '../../src/api/contracts'
@@ -333,7 +334,22 @@ describe('the import drawer', () => {
     for (const prop of ['closable', 'maskClosable', 'swipeToClose']) {
       expect(drawer().props(prop)).toBe(false)
     }
+    expect(wrapper!.findComponent(NDrawer).props('closeOnEsc')).toBe(false)
     finish(job())
+    await flushPromises()
+    expect(drawer().props('closable')).toBe(true)
+    expect(wrapper!.findComponent(NDrawer).props('closeOnEsc')).toBe(true)
+
+    // Starting it holds the drawer the same way until the answer comes.
+    let started: (value: ThingImport) => void = () => {}
+    api.startImport.mockImplementation(
+      () => new Promise<ThingImport>((resolve) => (started = resolve)),
+    )
+    button('Import').click()
+    await flushPromises()
+    expect(drawer().props('closable')).toBe(false)
+    expect(wrapper!.findComponent(NDrawer).props('closeOnEsc')).toBe(false)
+    started(job({ status: 'queued' }))
     await flushPromises()
     expect(drawer().props('closable')).toBe(true)
   })
