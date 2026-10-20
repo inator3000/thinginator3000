@@ -107,6 +107,19 @@ watch(
 )
 onBeforeUnmount(() => resize?.disconnect())
 
+// An arrow goes once the row has no more that way. If it had the keyboard
+// focus, the focus moves to the other arrow (or the first photo) instead of
+// falling back to the page.
+const prevNav = ref<HTMLElement | null>(null)
+const nextNav = ref<HTMLElement | null>(null)
+function handOver(spent: HTMLElement | null, other: HTMLElement | null) {
+  if (!spent?.contains(document.activeElement)) return
+  const target = other?.querySelector('button') ?? scroller.value?.querySelector('button')
+  target?.focus()
+}
+watch(atStart, (start) => start && handOver(prevNav.value, nextNav.value), { flush: 'pre' })
+watch(atEnd, (end) => end && handOver(nextNav.value, prevNav.value), { flush: 'pre' })
+
 function pick(input: HTMLInputElement | null) {
   if (!full.value && !uploading.value) input?.click()
 }
@@ -320,10 +333,10 @@ async function download() {
         />
       </div>
       <template v-if="canHover && !isMobile">
-        <div v-if="!atStart" class="t-strip__pill t-strip__nav t-strip__nav--prev">
+        <div v-if="!atStart" ref="prevNav" class="t-strip__pill t-strip__nav t-strip__nav--prev">
           <CardAction label="Previous photos" :icon="ChevronBackOutline" @click="page(-1)" />
         </div>
-        <div v-if="!atEnd" class="t-strip__pill t-strip__nav t-strip__nav--next">
+        <div v-if="!atEnd" ref="nextNav" class="t-strip__pill t-strip__nav t-strip__nav--next">
           <CardAction label="Next photos" :icon="ChevronForwardOutline" @click="page(1)" />
         </div>
       </template>
