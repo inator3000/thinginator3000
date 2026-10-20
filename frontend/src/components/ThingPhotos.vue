@@ -117,7 +117,10 @@ const nextNav = ref<HTMLElement | null>(null)
 function handOver(spent: HTMLElement | null, other: HTMLElement | null) {
   if (!spent?.contains(document.activeElement)) return
   void nextTick(() => {
-    const target = other?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+    // Both arrows are gone if the row stopped overflowing meanwhile.
+    const target = other?.isConnected
+      ? other.querySelector<HTMLButtonElement>('button:not(:disabled)')
+      : null
     ;(target ?? scroller.value?.querySelector('button'))?.focus()
   })
 }
