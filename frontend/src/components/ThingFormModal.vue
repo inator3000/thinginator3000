@@ -9,15 +9,21 @@ import {
   InlineNotice,
   ModalCard,
   ModalFooter,
-  SectionHeader,
   SegmentedPicker,
   SoftButton,
   ToggleField,
 } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
-import type { Thing, ThingClass, ThingRef, ThingStatus } from '../api/contracts'
-import { purchaseShownOnCreate } from '../lib/builtin'
+import type {
+  BuiltinBlock,
+  FieldValueInput,
+  Thing,
+  ThingClass,
+  ThingRef,
+  ThingStatus,
+} from '../api/contracts'
+import { clearedText, clearedValues, purchaseShownOnCreate, withoutBlocks } from '../lib/builtin'
 import { currencyOptions } from '../lib/currency'
 import { STATUS_LABELS } from '../lib/things'
 import {
@@ -30,6 +36,7 @@ import {
   type ThingFormFocus,
 } from '../lib/thingForm'
 import { useSettingsStore } from '../stores/settings'
+import FormBlock from './FormBlock.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -90,21 +97,95 @@ watch(
 const classOptions = computed(() =>
   classes.value.map((cls) => ({ label: cls.name, value: cls.id })),
 )
-// A new Thing's classes show their text and number fields at once.
-const classFields = computed(() =>
-  editing.value
-    ? []
-    : classIds.value.flatMap((id) =>
-        (classes.value.find((cls) => cls.id === id)?.fields ?? [])
-          .filter((field) => field.type !== 'item')
-          .map((field) => ({ ...field, className: cls(id) })),
-      ),
-)
-const removedClasses = computed(() =>
-  (props.thing?.classes ?? []).filter((applied) => !classIds.value.includes(applied.id)),
-)
-function cls(id: string): string {
-  return classes.value.find((item) => item.id === id)?.name ?? ''
+// Details or Purchase & warranty taken off with its ×: Save removes it.
+const removed = ref<Record<BuiltinBlock, boolean>>({ details: false, purchase: false })
+
+type FormField = { id: string; name: string; type: string; unit?: string | null; required: boolean }
+type FormClass = {
+  id: string
+  name: string
+  /** Its text and number fields, filled in the form. */
+  fields: FormField[]
+  /** Its item fields: slots, filled on the Thing's page. */
+  slots: string[]
+  /** The values it holds now; none for a class this form adds. */
+  stored: Record<string, string>
+  /** Things in its slots, which leave them when it goes. */
+  inSlots: number
+  applied: boolean
+}
+// One block per class: those the Thing carries, in their order, then those
+// picked here. A carried class taken off folds until Save; one picked here just goes.
+const formClasses = computed<FormClass[]>(() => {
+  const applied: FormClass[] = (props.thing?.applied_classes ?? []).map((block) => ({
+    id: block.id,
+    name: block.name,
+    fields: block.fields.filter((field) => field.type !== 'item'),
+    slots: block.fields.filter((field) => field.type === 'item').map((field) => field.name),
+    stored: Object.fromEntries(
+      block.fields.filter((field) => field.value !== null).map((field) => [field.id, field.value!]),
+    ),
+    inSlots: block.fields.reduce((sum, field) => sum + (field.slot?.count ?? 0), 0),
+    applied: true,
+  }))
+  const picked = classIds.value
+    .filter((id) => !applied.some((block) => block.id === id))
+    .flatMap((id) => {
+      const found = classes.value.find((item) => item.id === id)
+      return found
+        ? [
+            {
+              id,
+              name: found.name,
+              fields: found.fields.filter((field) => field.type !== 'item'),
+              slots: found.fields
+                .filter((field) => field.type === 'item')
+                .map((field) => field.name),
+              stored: {},
+              inSlots: 0,
+              applied: false,
+            },
+          ]
+        : []
+    })
+  return [...applied, ...picked]
+})
+const kept = (block: FormClass) => classIds.value.includes(block.id)
+
+function classCleared(block: FormClass): string {
+  const values = block.fields.filter((field) => fieldValues.value[field.id]?.trim()).length
+  const parts = [clearedValues(values)]
+  if (block.inSlots)
+    parts.push(
+      `${block.inSlots} ${block.inSlots === 1 ? 'thing leaves' : 'things leave'} its slots`,
+    )
+  return parts.filter(Boolean).join(' · ')
+}
+
+function removeClassBlock(id: string) {
+  classIds.value = classIds.value.filter((item) => item !== id)
+}
+
+function undoClassBlock(id: string) {
+  if (!classIds.value.includes(id)) classIds.value = [...classIds.value, id]
+}
+
+// The class values Save sends: those changed, of the classes the Thing keeps.
+function changedValues(): FieldValueInput[] {
+  return formClasses.value.filter(kept).flatMap((block) =>
+    block.fields
+      .filter(
+        (field) => (fieldValues.value[field.id] ?? '').trim() !== (block.stored[field.id] ?? ''),
+      )
+      .map((field) => ({
+        field_id: field.id,
+        value: fieldValues.value[field.id]?.trim() || null,
+      })),
+  )
+}
+
+function sameIds(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((id) => b.includes(id))
 }
 const statusOptions = (['owned', 'wanted', 'gone'] as ThingStatus[]).map((value) => ({
   value,
@@ -210,8 +291,15 @@ watch(show, (open) => {
     draft.value.currency = settings.defaultCurrency
   })
   parentId.value = props.thing ? props.thing.parent_id : (props.parent?.id ?? null)
-  classIds.value = props.thing ? props.thing.classes.map((applied) => applied.id) : []
-  fieldValues.value = {}
+  classIds.value = props.thing ? props.thing.applied_classes.map((applied) => applied.id) : []
+  fieldValues.value = Object.fromEntries(
+    (props.thing?.applied_classes ?? []).flatMap((block) =>
+      block.fields
+        .filter((field) => field.type !== 'item')
+        .map((field) => [field.id, field.value ?? '']),
+    ),
+  )
+  removed.value = { details: false, purchase: false }
   nextAsset.value = ''
   void loadChoices()
   if (!props.thing) void loadNextAsset()
@@ -235,37 +323,29 @@ async function save() {
   if (Object.keys(draftErrors(draft.value)).length) return
   saving.value = true
   failure.value = ''
-  // On edit a Save is several requests; once one has landed the page must show
-  // the server's Thing even if a later one fails, and a retry diffs against it.
-  let landed: Thing | null = null
+  // One request either way: the server saves the whole form in one
+  // transaction, the blocks taken off included, or nothing of it.
   try {
     let saved: Thing
+    const values = changedValues()
     if (props.thing) {
-      saved = await api.updateThing(props.thing.id, patchPayload(draft.value, props.thing))
-      landed = saved
-      const wanted = [...classIds.value]
-      for (const applied of saved.classes.filter((cls) => !wanted.includes(cls.id))) {
-        saved = await api.removeClass(saved.id, applied.id)
-        landed = saved
-      }
-      for (const id of wanted.filter((id) => !saved.classes.some((cls) => cls.id === id))) {
-        saved = await api.applyClass(saved.id, id)
-        landed = saved
-      }
+      const applied = props.thing.applied_classes.map((block) => block.id)
+      saved = await api.updateThing(props.thing.id, {
+        ...withoutBlocks(patchPayload(draft.value, props.thing), removed.value),
+        ...(sameIds(classIds.value, applied) ? {} : { class_ids: [...classIds.value] }),
+        ...(values.length ? { field_values: values } : {}),
+      })
     } else {
       saved = await api.createThing({
-        ...createPayload(draft.value, parentId.value || null),
+        ...withoutBlocks(createPayload(draft.value, parentId.value || null), removed.value),
         class_ids: classIds.value,
-        field_values: classFields.value
-          .filter((field) => fieldValues.value[field.id]?.trim())
-          .map((field) => ({ field_id: field.id, value: fieldValues.value[field.id]!.trim() })),
+        field_values: values.filter((value) => value.value !== null),
       })
     }
     emit('saved', saved)
     show.value = false
   } catch (error) {
     failure.value = requestFailureMessage(error, 'The thing could not be saved')
-    if (landed) emit('saved', landed)
   } finally {
     saving.value = false
   }
@@ -281,7 +361,7 @@ async function save() {
       @pointermove="onPointerMove"
       @submit.prevent="save"
     >
-      <FormStack :gap="28">
+      <FormStack :gap="16">
         <FormStack>
           <div class="t-form__name">
             <FormField label="Name" :error="errors.name" surface>
@@ -326,30 +406,6 @@ async function save() {
               placeholder="Server, Phone, Display…"
             />
           </FormField>
-          <InlineNotice v-if="removedClasses.length" tone="warning">
-            Removing {{ removedClasses.map((item) => item.name).join(', ') }} drops
-            {{ removedClasses.length === 1 ? 'its' : 'their' }}
-            values; things in
-            {{ removedClasses.length === 1 ? 'its' : 'their' }}
-            slots stay inside.
-          </InlineNotice>
-          <div v-if="classFields.length" class="t-form__grid">
-            <FormField
-              v-for="field in classFields"
-              :key="field.id"
-              :label="field.unit ? `${field.name} (${field.unit})` : field.name"
-              :optional="!field.required"
-              :hint="classIds.length > 1 ? field.className : ''"
-              surface
-            >
-              <n-input
-                v-model:value="fieldValues[field.id]"
-                :inputmode="field.type === 'number' ? 'decimal' : 'text'"
-                :placeholder="field.type === 'number' ? '0' : ''"
-                maxlength="2000"
-              />
-            </FormField>
-          </div>
           <FormField label="Status" group>
             <SegmentedPicker v-model="draft.status" :options="statusOptions" aria-label="Status" />
           </FormField>
@@ -360,8 +416,15 @@ async function save() {
           />
         </FormStack>
 
-        <FormStack v-if="detailsShown" as="section" :gap="12" v-bind="section('details')">
-          <SectionHeader title="Details" size="sm" />
+        <FormBlock
+          v-if="detailsShown"
+          title="Details"
+          :removed="removed.details"
+          :cleared="clearedText(draft, 'details')"
+          v-bind="section('details')"
+          @remove="removed.details = true"
+          @undo="removed.details = false"
+        >
           <div class="t-form__grid">
             <FormField label="Manufacturer" optional surface data-focus="manufacturer">
               <n-input v-model:value="draft.manufacturer" maxlength="200" placeholder="Sony" />
@@ -381,10 +444,50 @@ async function save() {
               />
             </FormField>
           </div>
-        </FormStack>
+        </FormBlock>
 
-        <FormStack v-if="purchaseShown" as="section" :gap="12" v-bind="section('purchase')">
-          <SectionHeader title="Purchase &amp; warranty" size="sm" />
+        <template v-for="block in formClasses" :key="block.id">
+          <FormBlock
+            v-if="kept(block) || block.applied"
+            :title="block.name"
+            :removed="!kept(block)"
+            :cleared="classCleared(block)"
+            @remove="removeClassBlock(block.id)"
+            @undo="undoClassBlock(block.id)"
+          >
+            <FormStack :gap="12">
+              <div v-if="block.fields.length" class="t-form__grid">
+                <FormField
+                  v-for="field in block.fields"
+                  :key="field.id"
+                  :label="field.unit ? `${field.name} (${field.unit})` : field.name"
+                  :optional="!field.required"
+                  surface
+                >
+                  <n-input
+                    v-model:value="fieldValues[field.id]"
+                    :inputmode="field.type === 'number' ? 'decimal' : 'text'"
+                    :placeholder="field.type === 'number' ? '0' : ''"
+                    maxlength="2000"
+                  />
+                </FormField>
+              </div>
+              <p v-if="block.slots.length" class="t-form__slots">
+                Slots {{ block.slots.join(', ') }}: filled on the thing's page.
+              </p>
+            </FormStack>
+          </FormBlock>
+        </template>
+
+        <FormBlock
+          v-if="purchaseShown"
+          title="Purchase & warranty"
+          :removed="removed.purchase"
+          :cleared="clearedText(draft, 'purchase')"
+          v-bind="section('purchase')"
+          @remove="removed.purchase = true"
+          @undo="removed.purchase = false"
+        >
           <div class="t-form__grid">
             <FormField label="Bought on" optional surface data-focus="purchased_at">
               <n-date-picker
@@ -424,29 +527,30 @@ async function save() {
               />
             </FormField>
           </div>
-        </FormStack>
+        </FormBlock>
 
-        <FormStack as="section" :gap="12" v-bind="section('notes')">
-          <SectionHeader title="Notes &amp; tags" size="sm" />
-          <FormField label="Notes" optional surface data-focus="notes">
-            <n-input
-              v-model:value="draft.notes"
-              type="textarea"
-              :autosize="{ minRows: 3, maxRows: 8 }"
-              placeholder="Anything worth remembering"
-            />
-          </FormField>
-          <FormField label="Tags" optional surface data-focus="tags">
-            <n-select
-              v-model:value="draft.tags"
-              multiple
-              filterable
-              tag
-              :options="tagOptions"
-              placeholder="Type a tag and press Enter"
-            />
-          </FormField>
-        </FormStack>
+        <FormBlock title="Notes & tags" fixed :removed="false" v-bind="section('notes')">
+          <FormStack :gap="12">
+            <FormField label="Notes" optional surface data-focus="notes">
+              <n-input
+                v-model:value="draft.notes"
+                type="textarea"
+                :autosize="{ minRows: 3, maxRows: 8 }"
+                placeholder="Anything worth remembering"
+              />
+            </FormField>
+            <FormField label="Tags" optional surface data-focus="tags">
+              <n-select
+                v-model:value="draft.tags"
+                multiple
+                filterable
+                tag
+                :options="tagOptions"
+                placeholder="Type a tag and press Enter"
+              />
+            </FormField>
+          </FormStack>
+        </FormBlock>
         <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
       </FormStack>
     </form>
@@ -497,12 +601,17 @@ async function save() {
   scroll-margin-top: 12px;
   border-radius: 12px;
   outline: 2px solid transparent;
-  outline-offset: 6px;
+  outline-offset: 3px;
   transition: outline-color 0.6s ease;
 }
 .t-form__section--lit {
   outline-color: color-mix(in srgb, var(--color-brand) 45%, transparent);
   transition: none;
+}
+.t-form__slots {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
 }
 .t-form__grid :deep(.n-date-picker),
 .t-form__grid :deep(.n-input-number) {

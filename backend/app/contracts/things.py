@@ -136,6 +136,20 @@ FieldValues = Annotated[
 ]
 
 
+# The columns each built-in class holds; a request that hides a block cannot
+# set them as well.
+BUILTIN_COLUMNS = {
+    "details_shown": ("manufacturer", "model", "serial_number", "quantity"),
+    "purchase_shown": ("purchased_at", "price", "currency", "vendor", "warranty_until"),
+}
+
+
+def _hidden_blocks_left_empty(model: StrictRequestModel, written: set[str]) -> None:
+    for flag, columns in BUILTIN_COLUMNS.items():
+        if getattr(model, flag) is False and written.intersection(columns):
+            raise ValueError(f"{flag} is false: its fields cannot be set in the same request")
+
+
 class _ThingFields(StrictRequestModel):
     notes: OptionalNotes = None
     manufacturer: OptionalText200 = None
@@ -162,11 +176,34 @@ class ThingIn(_ThingFields):
     # Classes applied at once, in order; ``field_values`` may fill their fields.
     class_ids: ClassIds = Field(default_factory=list)
     field_values: FieldValues = Field(default_factory=list)
+    # Left out: both shown, a new place's Purchase & warranty only with a value
+    # in it. ``false`` creates the Thing without the block; its fields stay empty.
+    details_shown: bool | None = None
+    purchase_shown: bool | None = None
+
+    @model_validator(mode="after")
+    def _hidden_blocks_empty(self) -> ThingIn:
+        written = {
+            name
+            for name in self.model_fields_set
+            if getattr(self, name) is not None and not (name == "quantity" and self.quantity == 1)
+        }
+        _hidden_blocks_left_empty(self, written)
+        return self
 
 
 class ThingPatch(_ThingFields):
     """Only the fields sent change; ``null`` clears an optional one. Moving is
-    ``POST /api/things/{id}/move``."""
+    ``POST /api/things/{id}/move``.
+
+    One request saves the whole edit form in one transaction: ``false`` for
+    ``details_shown`` / ``purchase_shown`` removes the block (its values
+    cleared, quantity back to 1), ``true`` shows it; ``class_ids`` is the list
+    of classes the Thing carries afterwards (a class left out is removed with
+    its values, a new one is applied after the others); ``field_values`` then
+    fills fields of the classes it carries. A request that hides a block cannot
+    set its fields.
+    """
 
     name: ThingName | None = None
     is_place: bool | None = None
@@ -175,13 +212,32 @@ class ThingPatch(_ThingFields):
     tags: ThingTags | None = None
     # ``null`` takes the number off the Thing.
     asset_id: AssetId | None = None
+    details_shown: bool | None = None
+    purchase_shown: bool | None = None
+    class_ids: ClassIds | None = None
+    field_values: FieldValues | None = None
 
-    @field_validator("name", "is_place", "status", "quantity", "tags")
+    @field_validator(
+        "name",
+        "is_place",
+        "status",
+        "quantity",
+        "tags",
+        "details_shown",
+        "purchase_shown",
+        "class_ids",
+        "field_values",
+    )
     @classmethod
     def _required_fields_are_not_cleared(cls, value: object) -> object:
         if value is None:
             raise ValueError("cannot be null")
         return value
+
+    @model_validator(mode="after")
+    def _hidden_blocks_empty(self) -> ThingPatch:
+        _hidden_blocks_left_empty(self, set(self.model_fields_set))
+        return self
 
 
 class ThingMoveIn(StrictRequestModel):

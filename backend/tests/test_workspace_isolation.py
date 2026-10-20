@@ -185,6 +185,8 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
     return {
         "POST /api/things": ids(field_id="text_field_id"),
         "PUT /api/things/{thing_id}/fields": ids(thing_id="parent_id", field_id="text_field_id"),
+        # The edit form's Save: the classes the Thing keeps and their values.
+        "PATCH /api/things/{thing_id}": ids(thing_id="parent_id", field_id="text_field_id"),
         "PUT /api/things/{thing_id}/slot": ids(thing_id="thing_id"),
         "DELETE /api/things/{thing_id}/events/{event_id}": ids(
             thing_id="thing_id", event_id="event_id"
@@ -313,7 +315,11 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         "class_ids": [ids["class_id"]],
                         "field_values": [{"field_id": ids["field_id"], "value": "probe"}],
                     },
-                    "PATCH /api/things/{thing_id}": {"notes": "probe"},
+                    "PATCH /api/things/{thing_id}": lambda ids: {
+                        "notes": "probe",
+                        "class_ids": [ids["class_id"]],
+                        "field_values": [{"field_id": ids["field_id"], "value": "probe"}],
+                    },
                     "POST /api/things/{thing_id}/move": lambda ids: {
                         "parent_id": ids["parent_id"],
                         "slot_field_id": ids["slot_field_id"],

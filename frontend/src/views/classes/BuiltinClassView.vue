@@ -65,7 +65,7 @@ onMounted(async () => {
       <PageHeader eyebrow="Class" :title="cls.name" :subtitle="subtitle" />
       <InlineNotice tone="info" class="b-gap">
         Every thing has these fields: they cannot be renamed, retyped or deleted. To hide them on
-        one thing, open its ⋮ on the thing's page and pick Remove from this thing.
+        one thing, edit the thing and press × on {{ cls.name }}.
       </InlineNotice>
       <PageCard>
         <SectionHeader title="Fields" size="sm">

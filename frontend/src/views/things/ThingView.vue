@@ -20,8 +20,6 @@ import {
   InlineNotice,
   InteractiveRow,
   LoadingState,
-  ModalCard,
-  ModalFooter,
   PageCard,
   PageHeader,
   PageShell,
@@ -37,7 +35,6 @@ import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type {
   AppliedClass,
-  BuiltinBlock,
   SlotState,
   Thing,
   ThingEvent,
@@ -61,7 +58,6 @@ import ContentsValueChip from '../../components/ContentsValueChip.vue'
 import ThingRow from '../../components/ThingRow.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
-import { BUILTIN_NAMES, removeBuiltinText } from '../../lib/builtin'
 import { hasContentsValue } from '../../lib/contentsValue'
 import { formatMoney } from '../../lib/currency'
 import {
@@ -102,12 +98,6 @@ const valuesBlock = ref<AppliedClass | null>(null)
 const editingValues = ref(false)
 const limitsBlock = ref<AppliedClass | null>(null)
 const editingLimits = ref(false)
-const removingBlock = ref<AppliedClass | null>(null)
-// Details or Purchase & warranty, removed like a class.
-const removingBuiltin = ref<BuiltinBlock | null>(null)
-const removingClass = ref(false)
-const removeBusy = ref(false)
-const removeError = ref('')
 
 const loader = useScopedLoader({
   scope: () => thingId.value || null,
@@ -209,27 +199,6 @@ const insideHint = computed(() => {
     ? `${looseCount.value} · ${nestedText(t.descendants_count)}`
     : String(looseCount.value)
 })
-const removeName = computed(() =>
-  removingBuiltin.value
-    ? BUILTIN_NAMES[removingBuiltin.value]
-    : (removingBlock.value?.name ?? 'class'),
-)
-const removeText = computed(() => {
-  if (removingBuiltin.value && thing.value) {
-    return removeBuiltinText(thing.value, removingBuiltin.value)
-  }
-  const block = removingBlock.value
-  if (!block) return ''
-  const values = block.fields.filter((field) => field.value !== null).length
-  const inSlots = block.fields.reduce((sum, field) => sum + (field.slot?.count ?? 0), 0)
-  const parts = []
-  if (values) parts.push(`its ${values} ${values === 1 ? 'value goes' : 'values go'}`)
-  if (inSlots)
-    parts.push(
-      `${inSlots} ${inSlots === 1 ? 'thing leaves' : 'things leave'} its slots and ${inSlots === 1 ? 'stays' : 'stay'} inside`,
-    )
-  return parts.length ? `${parts.join('; ')}.` : 'Nothing is recorded in it yet.'
-})
 const showInside = computed(() => !!thing.value && (thing.value.is_place || looseCount.value > 0))
 
 const menu = computed(() => {
@@ -291,48 +260,9 @@ function openLimits(block: AppliedClass) {
   editingLimits.value = true
 }
 
-function openRemove(block: AppliedClass) {
-  removingBlock.value = block
-  removingBuiltin.value = null
-  removeError.value = ''
-  removingClass.value = true
-}
-
-function openRemoveBuiltin(block: BuiltinBlock) {
-  removingBuiltin.value = block
-  removingBlock.value = null
-  removeError.value = ''
-  removingClass.value = true
-}
-
-const builtinMenu = [{ key: 'remove', label: 'Remove from this thing…' }]
-
 function applied(next: Thing) {
   thing.value = next
   void history.reset()
-}
-
-async function removeClass() {
-  if (!thing.value || !(removingBlock.value || removingBuiltin.value)) return
-  removeBusy.value = true
-  removeError.value = ''
-  try {
-    thing.value = removingBuiltin.value
-      ? await api.removeBuiltin(thing.value.id, removingBuiltin.value)
-      : await api.removeClass(thing.value.id, removingBlock.value!.id)
-    removingClass.value = false
-    void inside.reset()
-    void history.reset()
-  } catch (error) {
-    removeError.value = requestFailureMessage(
-      error,
-      removingBuiltin.value
-        ? `${removeName.value} could not be removed`
-        : 'The class could not be removed',
-    )
-  } finally {
-    removeBusy.value = false
-  }
 }
 
 function afterDelete() {
@@ -446,11 +376,6 @@ function afterDelete() {
                   :icon="CreateOutline"
                   @click="edit('manufacturer')"
                 />
-                <ActionMenu
-                  :options="builtinMenu"
-                  aria-label="Details actions"
-                  @select="openRemoveBuiltin('details')"
-                />
               </template>
             </SectionHeader>
             <div class="inator-page-card__body t-specs">
@@ -490,7 +415,6 @@ function afterDelete() {
               @fill="(field) => openFill(block, field)"
               @values="openValues(block)"
               @limits="openLimits(block)"
-              @remove="openRemove(block)"
             />
           </div>
 
@@ -536,11 +460,6 @@ function afterDelete() {
                   label="Edit purchase & warranty"
                   :icon="CreateOutline"
                   @click="edit('purchased_at')"
-                />
-                <ActionMenu
-                  :options="builtinMenu"
-                  aria-label="Purchase & warranty actions"
-                  @select="openRemoveBuiltin('purchase')"
                 />
               </template>
             </SectionHeader>
@@ -639,20 +558,6 @@ function afterDelete() {
         :block="limitsBlock"
         @saved="refresh"
       />
-      <ModalCard
-        v-model:show="removingClass"
-        :title="`Remove ${removeName} from ${thing.name}?`"
-        size="narrow"
-      >
-        <p class="t-remove__text">{{ removeText }}</p>
-        <InlineNotice v-if="removeError" tone="error">{{ removeError }}</InlineNotice>
-        <template #footer>
-          <ModalFooter>
-            <SoftButton @click="removingClass = false">Cancel</SoftButton>
-            <SoftButton tone="danger" :loading="removeBusy" @click="removeClass">Remove</SoftButton>
-          </ModalFooter>
-        </template>
-      </ModalCard>
     </template>
   </PageShell>
 </template>
@@ -683,12 +588,6 @@ function afterDelete() {
 .t-parts {
   display: grid;
   gap: 10px;
-}
-.t-remove__text {
-  margin: 0 0 12px;
-  color: var(--color-text-muted);
-  font-size: 14px;
-  line-height: 1.45;
 }
 .t-inside__plus {
   display: grid;

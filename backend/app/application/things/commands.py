@@ -113,8 +113,21 @@ async def create_thing(
         else:
             asset_id = await asset_ids.next_free(db, workspace_id)
         fields = payload.model_dump(
-            exclude={"tags", "parent_id", "slot_field_id", "class_ids", "field_values", "asset_id"}
+            exclude={
+                "tags",
+                "parent_id",
+                "slot_field_id",
+                "class_ids",
+                "field_values",
+                "asset_id",
+                "details_shown",
+                "purchase_shown",
+            }
         )
+        shown = builtin.shown_on_create(payload.is_place, fields)
+        for flag in shown:
+            if getattr(payload, flag) is not None:
+                shown[flag] = getattr(payload, flag)
         if fields["price"] is not None and fields["currency"] is None:
             fields["currency"] = await default_currency(db, workspace_id)
         thing = Thing(
@@ -122,7 +135,7 @@ async def create_thing(
             parent_id=payload.parent_id,
             slot_field_id=payload.slot_field_id,
             asset_id=asset_id,
-            **builtin.shown_on_create(payload.is_place, fields),
+            **shown,
             **fields,
         )
         db.add(thing)
@@ -172,15 +185,21 @@ async def update_thing(
 ) -> ThingOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        if payload.asset_id is not None:
-            # Asset ids are handed out under this lock (``create_thing``).
-            await tree.lock_tree(db, workspace_id)
-        thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
         patch = payload.model_dump(exclude_unset=True)
-        if patch.get("asset_id") is not None:
-            await asset_ids.check_free(db, workspace_id, patch["asset_id"], thing.id)
         tags = patch.pop("tags", None)
         status = patch.pop("status", None)
+        shown = {
+            flag: patch.pop(flag) for flag in ("details_shown", "purchase_shown") if flag in patch
+        }
+        class_ids = patch.pop("class_ids", None)
+        field_values = patch.pop("field_values", None)
+        if patch.get("asset_id") is not None or class_ids is not None or field_values is not None:
+            # Asset ids are handed out, and the classes' edits and deletes check
+            # the Things that carry them, under this lock.
+            await tree.lock_tree(db, workspace_id)
+        thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+        if patch.get("asset_id") is not None:
+            await asset_ids.check_free(db, workspace_id, patch["asset_id"], thing.id)
         # A priced Thing always has a currency, whichever of the two the patch names.
         if (
             patch.get("price", thing.price) is not None
@@ -234,7 +253,33 @@ async def update_thing(
             workspace_id, thing, {field: patch[field] for field in changes}
         )
         db.add_all(revealed)
-        if changes or notes_changed or tag_change or status_change or revealed:
+        blocks = []
+        for flag, value in shown.items():
+            block = builtin.BLOCK_BY_FLAG[flag]
+            blocks += (builtin.show_block if value else builtin.hide_block)(
+                workspace_id, thing, block
+            )
+        db.add_all(blocks)
+        classes_changed = False
+        if class_ids is not None:
+            classes_changed = await slots.set_classes(db, workspace_id, thing, class_ids)
+        if field_values:
+            classes_now = (await class_state.load(db, workspace_id, [thing.id]))[thing.id]
+            value_changes = await slots.write_values(
+                db, workspace_id, thing.id, classes_now, payload.field_values
+            )
+            if value_changes:
+                db.add(event(workspace_id, thing.id, "fields_changed", {"changes": value_changes}))
+                classes_changed = True
+        if (
+            changes
+            or notes_changed
+            or tag_change
+            or status_change
+            or revealed
+            or blocks
+            or classes_changed
+        ):
             # Set here: a change of tags alone touches no column of the Thing.
             thing.updated_at = utc_now()
         await db.flush()

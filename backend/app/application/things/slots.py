@@ -156,6 +156,27 @@ async def unlink_class(
     await db.flush()
 
 
+async def set_classes(
+    db: AsyncSession, workspace_id: UUID, thing: Thing, class_ids: list[UUID]
+) -> bool:
+    """Make ``class_ids`` the Thing's classes: the ones left out are removed
+    first, the new ones applied after the others in the order given. The
+    classes it keeps keep their order. False if nothing changed."""
+
+    wanted = [await owned_class(db, workspace_id, class_id) for class_id in class_ids]
+    wanted_ids = {cls.id for cls in wanted}
+    applied = (await state.class_ids_of(db, workspace_id, [thing.id]))[thing.id]
+    changed = False
+    for class_id in sorted(applied - wanted_ids):
+        cls = await owned_class(db, workspace_id, class_id)
+        await unlink_class(db, workspace_id, thing.id, cls, None)
+        changed = True
+    for cls in wanted:
+        if cls.id not in applied:
+            changed = await link_class(db, workspace_id, thing, cls) or changed
+    return changed
+
+
 async def apply_class(
     thing_id: UUID,
     class_id: UUID,

@@ -2264,6 +2264,17 @@
             ],
             "title": "Currency"
           },
+          "details_shown": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details Shown"
+          },
           "field_values": {
             "items": {
               "$ref": "#/components/schemas/FieldValueIn"
@@ -2346,6 +2357,17 @@
               }
             ],
             "title": "Price"
+          },
+          "purchase_shown": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Shown"
           },
           "purchased_at": {
             "anyOf": [
@@ -2814,7 +2836,7 @@
       },
       "ThingPatch": {
         "additionalProperties": false,
-        "description": "Only the fields sent change; ``null`` clears an optional one. Moving is\n``POST /api/things/{id}/move``.",
+        "description": "Only the fields sent change; ``null`` clears an optional one. Moving is\n``POST /api/things/{id}/move``.\n\nOne request saves the whole edit form in one transaction: ``false`` for\n``details_shown`` / ``purchase_shown`` removes the block (its values\ncleared, quantity back to 1), ``true`` shows it; ``class_ids`` is the list\nof classes the Thing carries afterwards (a class left out is removed with\nits values, a new one is applied after the others); ``field_values`` then\nfills fields of the classes it carries. A request that hides a block cannot\nset its fields.",
         "properties": {
           "asset_id": {
             "anyOf": [
@@ -2829,6 +2851,22 @@
             ],
             "title": "Asset Id"
           },
+          "class_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 16,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Ids"
+          },
           "currency": {
             "anyOf": [
               {
@@ -2839,6 +2877,32 @@
               }
             ],
             "title": "Currency"
+          },
+          "details_shown": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details Shown"
+          },
+          "field_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldValueIn"
+                },
+                "maxItems": 128,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Values"
           },
           "is_place": {
             "anyOf": [
@@ -2915,6 +2979,17 @@
               }
             ],
             "title": "Price"
+          },
+          "purchase_shown": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Shown"
           },
           "purchased_at": {
             "anyOf": [

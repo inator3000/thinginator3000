@@ -1,0 +1,87 @@
+<script setup lang="ts">
+import { nextTick, useTemplateRef, watch } from 'vue'
+import { CloseOutline } from '@vicons/ionicons5'
+import { PageCard, SectionHeader, SoftButton } from '@inator/ui-kit'
+import CardAction from './CardAction.vue'
+
+// One class of the Thing form, a card like the Thing page's: its title, an ×
+// to take it off the Thing and its fields. Taken off it folds to one line
+// saying what Save will clear, with an Undo; nothing is sent until Save.
+const props = defineProps<{
+  title: string
+  /** Folded: Save removes it. */
+  removed: boolean
+  /** What the folded line says after the title, e.g. "4 values cleared". */
+  cleared?: string
+  /** Every Thing has it: no ×. */
+  fixed?: boolean
+}>()
+const emit = defineEmits<{ remove: []; undo: [] }>()
+
+// The pressed control goes away: focus moves to the one taking its place.
+const strip = useTemplateRef<HTMLElement>('strip')
+const card = useTemplateRef<InstanceType<typeof PageCard>>('card')
+watch(
+  () => props.removed,
+  async (removed, before) => {
+    if (removed === before) return
+    await nextTick()
+    const root = removed ? strip.value : (card.value?.$el as HTMLElement | undefined)
+    root
+      ?.querySelector<HTMLElement>(removed ? 'button' : '.t-block__remove button, button')
+      ?.focus()
+  },
+)
+</script>
+
+<template>
+  <PageCard v-if="removed" compact>
+    <div ref="strip" class="t-block__strip" role="status">
+      <span class="t-block__strip-text">
+        <strong>{{ title }}</strong>
+        will be removed<template v-if="cleared"> · {{ cleared }}</template>
+      </span>
+      <SoftButton size="tiny" variant="quiet" class="t-block__undo" @click="emit('undo')"
+        >Undo</SoftButton
+      >
+    </div>
+  </PageCard>
+  <PageCard v-else ref="card">
+    <SectionHeader :title="title" size="sm">
+      <template v-if="!fixed" #actions>
+        <span class="t-block__remove">
+          <CardAction label="Remove from this thing" :icon="CloseOutline" @click="emit('remove')" />
+        </span>
+      </template>
+    </SectionHeader>
+    <div class="inator-page-card__body">
+      <slot />
+    </div>
+  </PageCard>
+</template>
+
+<style scoped>
+.t-block__strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+}
+.t-block__strip-text {
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+.t-block__strip-text strong {
+  color: var(--color-text-strong);
+  font-weight: 600;
+}
+/* The text wraps on a phone; the button keeps its word. */
+.t-block__undo {
+  flex: none;
+}
+.t-block__remove {
+  display: inline-flex;
+}
+</style>

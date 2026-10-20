@@ -1743,6 +1743,8 @@ export interface components {
             class_ids?: string[];
             /** Currency */
             currency?: string | null;
+            /** Details Shown */
+            details_shown?: boolean | null;
             /** Field Values */
             field_values?: components["schemas"]["FieldValueIn"][];
             /**
@@ -1762,6 +1764,8 @@ export interface components {
             parent_id?: string | null;
             /** Price */
             price?: number | string | null;
+            /** Purchase Shown */
+            purchase_shown?: boolean | null;
             /** Purchased At */
             purchased_at?: string | null;
             /**
@@ -1884,12 +1888,26 @@ export interface components {
          * ThingPatch
          * @description Only the fields sent change; ``null`` clears an optional one. Moving is
          *     ``POST /api/things/{id}/move``.
+         *
+         *     One request saves the whole edit form in one transaction: ``false`` for
+         *     ``details_shown`` / ``purchase_shown`` removes the block (its values
+         *     cleared, quantity back to 1), ``true`` shows it; ``class_ids`` is the list
+         *     of classes the Thing carries afterwards (a class left out is removed with
+         *     its values, a new one is applied after the others); ``field_values`` then
+         *     fills fields of the classes it carries. A request that hides a block cannot
+         *     set its fields.
          */
         ThingPatch: {
             /** Asset Id */
             asset_id?: number | null;
+            /** Class Ids */
+            class_ids?: string[] | null;
             /** Currency */
             currency?: string | null;
+            /** Details Shown */
+            details_shown?: boolean | null;
+            /** Field Values */
+            field_values?: components["schemas"]["FieldValueIn"][] | null;
             /** Is Place */
             is_place?: boolean | null;
             /** Manufacturer */
@@ -1902,6 +1920,8 @@ export interface components {
             notes?: string | null;
             /** Price */
             price?: number | string | null;
+            /** Purchase Shown */
+            purchase_shown?: boolean | null;
             /** Purchased At */
             purchased_at?: string | null;
             /** Quantity */

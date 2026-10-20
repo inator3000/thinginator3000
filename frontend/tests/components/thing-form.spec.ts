@@ -147,9 +147,9 @@ describe('the add form', () => {
       .find((node) => String(node.props('placeholder') ?? '').startsWith('Server'))
     select?.vm.$emit('update:value', ['c-display'])
     await flushPromises()
-    // Only the value fields show: the Stand slot is filled from the Thing's page.
+    // Only the value fields take input: the Stand slot is filled from the Thing's page.
     expect(document.body.textContent).toContain('Size (″)')
-    expect(document.body.textContent).not.toContain('Stand')
+    expect(inputNear('Stand')).toBeUndefined()
     await type(inputNear('Size'), ' 27 ')
     await save()
     expect(api.createThing.mock.calls[0]?.[0]).toMatchObject({
@@ -187,7 +187,7 @@ describe('the edit form', () => {
     slot_field_id: null,
     classes: [display],
     missing_required: [],
-    applied_classes: [],
+    applied_classes: [{ ...display, description: null, fields: [] }],
     details_shown: true,
     purchase_shown: true,
     slot: null,
@@ -195,13 +195,12 @@ describe('the edit form', () => {
     updated_at: '2026-10-19T10:00:00Z',
   }
 
-  it('shows what landed when a later request fails, and a retry sends only the rest', async () => {
-    // Display is swapped for Phone. The first apply fails after the removal landed.
-    api.updateThing.mockResolvedValue({ ...lamp })
-    api.removeClass.mockResolvedValue({ ...lamp, classes: [] })
-    api.applyClass
-      .mockRejectedValueOnce(new Error('Phone is busy'))
-      .mockResolvedValueOnce({ ...lamp, classes: [phone] })
+  it('swaps a class in one request, and a failed Save sends the same again', async () => {
+    // Display is swapped for Phone: the server removes one and applies the other together.
+    api.updateThing.mockRejectedValueOnce(new Error('Phone is busy')).mockResolvedValueOnce({
+      ...lamp,
+      classes: [phone],
+    })
     await openForm(lamp)
     const select = wrapper
       ?.findAllComponents({ name: 'Select' })
@@ -210,18 +209,18 @@ describe('the edit form', () => {
     await flushPromises()
 
     await save('Save')
-    const saved = wrapper?.emitted('saved') ?? []
-    // The page learns that Display is gone even though the Save failed.
-    expect(saved).toHaveLength(1)
-    expect((saved[0]?.[0] as { classes: unknown[] }).classes).toEqual([])
+    // Nothing landed: the page keeps its Thing.
+    expect(wrapper?.emitted('saved')).toBeUndefined()
+    expect(document.body.textContent).toContain('Phone is busy')
 
-    // The page passes the Thing as the server has it now.
-    api.updateThing.mockResolvedValue({ ...lamp, classes: [] })
-    await wrapper?.setProps({ thing: { ...lamp, classes: [] } })
     await save('Save')
-    expect(api.removeClass).toHaveBeenCalledOnce()
-    expect(api.applyClass).toHaveBeenCalledTimes(2)
-    expect(wrapper?.emitted('saved')).toHaveLength(2)
+    expect(api.updateThing).toHaveBeenCalledTimes(2)
+    for (const call of api.updateThing.mock.calls) {
+      expect(call[1]).toEqual({ class_ids: ['c-phone'] })
+    }
+    expect(api.removeClass).not.toHaveBeenCalled()
+    expect(api.applyClass).not.toHaveBeenCalled()
+    expect(wrapper?.emitted('saved')).toHaveLength(1)
   })
 })
 

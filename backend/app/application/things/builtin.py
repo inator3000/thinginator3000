@@ -83,6 +83,7 @@ PURCHASE = Block(
     },
 )
 BLOCKS = {block.key: block for block in (DETAILS, PURCHASE)}
+BLOCK_BY_FLAG = {block.flag: block for block in (DETAILS, PURCHASE)}
 
 
 def recorded_purchase(values: dict) -> bool:
@@ -131,6 +132,53 @@ async def _reloaded(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -> Thi
     return ThingOut.model_validate(await presenters.detail(db, workspace_id, thing))
 
 
+def show_block(workspace_id: UUID, thing: Thing, block: Block) -> list:
+    """Show the block, empty; its history entry, none if it is shown already."""
+
+    if getattr(thing, block.flag):
+        return []
+    setattr(thing, block.flag, True)
+    return [
+        event(
+            workspace_id, thing.id, "builtin_added", {"block": block.key.value, "name": block.name}
+        )
+    ]
+
+
+def hide_block(workspace_id: UUID, thing: Thing, block: Block) -> list:
+    """Clear the block's values (quantity back to 1) and hide it; its history
+    entry, none if it is hidden already."""
+
+    if not getattr(thing, block.flag):
+        return []
+    before = block.values(thing)
+    cleared = block.recorded(before)
+    changes = {column: {"from": before[column], "to": block.empty[column]} for column in cleared}
+    for column, empty in block.empty.items():
+        setattr(thing, column, empty)
+    setattr(thing, block.flag, False)
+    return [
+        event(
+            workspace_id,
+            thing.id,
+            "builtin_removed",
+            {
+                "block": block.key.value,
+                "name": block.name,
+                # The currency goes with the price: one value, as the page shows it.
+                "dropped_values": len([column for column in cleared if column != "currency"]),
+                "changes": changes,
+            },
+        )
+    ]
+
+
+def written_into(block: Block, written: dict) -> bool:
+    """Whether ``written`` (a request's fields) names a column of the block."""
+
+    return any(column in written for column in block.empty)
+
+
 async def add_block(
     thing_id: UUID,
     block_key: BuiltinBlock,
@@ -141,19 +189,11 @@ async def add_block(
     """Show the block, empty; showing one already shown changes nothing."""
 
     workspace_id = workspace.workspace_id
-    block = BLOCKS[block_key]
     async with uow_factory() as uow:
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
-        if not getattr(thing, block.flag):
-            setattr(thing, block.flag, True)
-            db.add(
-                event(
-                    workspace_id,
-                    thing.id,
-                    "builtin_added",
-                    {"block": block.key.value, "name": block.name},
-                )
-            )
+        events = show_block(workspace_id, thing, BLOCKS[block_key])
+        if events:
+            db.add_all(events)
             thing.updated_at = utc_now()
             await db.flush()
         result = await _reloaded(db, workspace_id, thing.id)
@@ -171,33 +211,12 @@ async def remove_block(
     """Clear the block's values (quantity back to 1) and hide it."""
 
     workspace_id = workspace.workspace_id
-    block = BLOCKS[block_key]
     async with uow_factory() as uow:
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
-        if not getattr(thing, block.flag):
+        events = hide_block(workspace_id, thing, BLOCKS[block_key])
+        if not events:
             raise errors.builtin_not_shown()
-        before = block.values(thing)
-        cleared = block.recorded(before)
-        changes = {
-            column: {"from": before[column], "to": block.empty[column]} for column in cleared
-        }
-        for column, empty in block.empty.items():
-            setattr(thing, column, empty)
-        setattr(thing, block.flag, False)
-        db.add(
-            event(
-                workspace_id,
-                thing.id,
-                "builtin_removed",
-                {
-                    "block": block.key.value,
-                    "name": block.name,
-                    # The currency goes with the price: one value, as the page shows it.
-                    "dropped_values": len([column for column in cleared if column != "currency"]),
-                    "changes": changes,
-                },
-            )
-        )
+        db.add_all(events)
         thing.updated_at = utc_now()
         await db.flush()
         result = await _reloaded(db, workspace_id, thing.id)

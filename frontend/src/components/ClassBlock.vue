@@ -16,7 +16,6 @@ const emit = defineEmits<{
   fill: [field: SlotField]
   values: []
   limits: []
-  remove: []
 }>()
 
 // More dashed placeholders than this read as noise: the rest go into one line.
@@ -41,13 +40,11 @@ const hasSlots = computed(() => props.block.fields.some((field) => field.type ==
 const menu = computed(() => [
   { key: 'values', label: 'Edit values', disabled: !values.value.length },
   ...(hasSlots.value ? [{ key: 'limits', label: 'Set slots for this thing' }] : []),
-  { key: 'remove', label: `Remove ${props.block.name}…` },
 ])
 
 function onMenu(key: string | number) {
   if (key === 'values') emit('values')
   else if (key === 'limits') emit('limits')
-  else if (key === 'remove') emit('remove')
 }
 
 function offClass(field: SlotField, id: string): string {

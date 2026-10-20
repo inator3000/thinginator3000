@@ -15,46 +15,50 @@ export const BUILTIN_SUMMARY: Record<BuiltinBlock, string> = {
   purchase: 'Bought on, price, shop, warranty',
 }
 
-type Values = Pick<
-  Thing,
-  | 'manufacturer'
-  | 'model'
-  | 'serial_number'
-  | 'quantity'
-  | 'purchased_at'
-  | 'price'
-  | 'vendor'
-  | 'warranty_until'
-  | 'details_shown'
-  | 'purchase_shown'
->
-
-function builtinShown(thing: Values, block: BuiltinBlock): boolean {
-  return block === 'details' ? thing.details_shown : thing.purchase_shown
-}
+type Shown = Pick<Thing, 'details_shown' | 'purchase_shown'>
 
 /** The built-in classes the Thing hides, to offer back first. */
-export function hiddenBuiltins(thing: Values): BuiltinBlock[] {
-  return BUILTIN_BLOCKS.filter((block) => !builtinShown(thing, block))
+export function hiddenBuiltins(thing: Shown): BuiltinBlock[] {
+  return BUILTIN_BLOCKS.filter((block) =>
+    block === 'details' ? !thing.details_shown : !thing.purchase_shown,
+  )
 }
 
-/** How many values removing the block clears; the price and its currency are one. */
-function recordedValues(thing: Values, block: BuiltinBlock): number {
+/** The columns each one holds; the currency goes with the price. */
+const BLOCK_COLUMNS = {
+  details: ['manufacturer', 'model', 'serial_number', 'quantity'],
+  purchase: ['purchased_at', 'price', 'currency', 'vendor', 'warranty_until'],
+} as const satisfies Record<BuiltinBlock, readonly string[]>
+
+/** `count values cleared`, or nothing for none. */
+export function clearedValues(count: number): string {
+  return count ? `${count} ${count === 1 ? 'value' : 'values'} cleared` : ''
+}
+
+/** What removing the block in the form clears, as the folded block says it: the values in
+ * it now, the price and its currency one; quantity is said on its own. */
+export function clearedText(draft: ThingDraft, block: BuiltinBlock): string {
   const values =
     block === 'details'
-      ? [thing.manufacturer, thing.model, thing.serial_number, thing.quantity !== 1 || null]
-      : [thing.purchased_at, thing.price, thing.vendor, thing.warranty_until]
-  return values.filter((value) => value !== null && value !== '').length
+      ? [draft.manufacturer, draft.model, draft.serial_number]
+      : [draft.purchased_at, draft.price, draft.vendor, draft.warranty_until]
+  const parts = [clearedValues(values.filter((value) => value?.trim()).length)]
+  if (block === 'details' && draft.quantity !== 1) parts.push('quantity → 1')
+  return parts.filter(Boolean).join(' · ')
 }
 
-/** The removal confirm's text, said the way a class's removal says it. */
-export function removeBuiltinText(thing: Values, block: BuiltinBlock): string {
-  const count = recordedValues(thing, block)
-  if (!count) return 'Nothing is recorded in it yet.'
-  const cleared = `${count} ${count === 1 ? 'value' : 'values'} will be cleared`
-  return block === 'details' && thing.quantity !== 1
-    ? `${cleared}; quantity goes back to 1.`
-    : `${cleared}.`
+/** `payload` without the removed blocks' fields, asking the server to remove them. */
+export function withoutBlocks<T extends object>(
+  payload: T,
+  removed: Record<BuiltinBlock, boolean>,
+): T & Partial<Shown> {
+  const out = { ...payload } as Record<string, unknown>
+  for (const block of BUILTIN_BLOCKS) {
+    if (!removed[block]) continue
+    for (const column of BLOCK_COLUMNS[block]) delete out[column]
+    out[`${block}_shown`] = false
+  }
+  return out as T & Partial<Shown>
 }
 
 /** A new Thing's form shows Purchase & warranty; a new place's only with something already in it. */

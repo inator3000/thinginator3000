@@ -1,7 +1,8 @@
-// Details and Purchase & warranty behave like classes: each card's ⋮ removes it
-// from the Thing (its values cleared, after a confirm), the Add class picker
-// offers a hidden one back first, the Classes page lists both read-only, and
-// the Thing form shows only the sections the Thing shows.
+// Details and Purchase & warranty behave like classes: the Edit form removes
+// them (form-remove.spec), the Thing page's cards offer no removal of their
+// own, the Add class picker offers a hidden one back first, the Classes page
+// lists both read-only behind "Show built-in", and the Thing form shows only
+// the sections the Thing shows.
 import { flushPromises, mount } from '@vue/test-utils'
 import { NDialogProvider, NMessageProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
@@ -164,45 +165,42 @@ async function choose(menu: string, label: string) {
   await press(item)
 }
 
-describe('removing a built-in class from a Thing', () => {
-  it('confirms how many values go, clears them and hides the card', async () => {
-    await open(`/things/${CAMERA}`)
-    api.removeBuiltin.mockResolvedValue({
+describe('the Thing page cards', () => {
+  it('offer no removal: it lives in the Edit form', async () => {
+    const display = {
+      id: '019f0000-0000-7000-8000-0000000000e1',
+      name: 'Display',
+      description: null,
+      fields: [
+        {
+          id: '019f0000-0000-7000-8000-0000000000e2',
+          name: 'Size',
+          type: 'number',
+          unit: null,
+          required: false,
+          value: '27',
+          missing: false,
+          slot: null,
+        },
+      ],
+    }
+    await open(`/things/${CAMERA}`, {
       ...camera,
-      purchased_at: null,
-      price: null,
-      currency: null,
-      vendor: null,
-      warranty_until: null,
-      purchase_shown: false,
+      classes: [{ id: display.id, name: 'Display' }],
+      applied_classes: [display],
     })
-    expect(headings()).toContain('Purchase & warranty')
-
-    await choose('Purchase & warranty actions', 'Remove from this thing')
-    expect(document.body.textContent).toContain('Remove Purchase & warranty from Camera?')
-    expect(document.body.textContent).toContain('4 values will be cleared.')
-    await press(byText('Remove'))
-
-    expect(api.removeBuiltin).toHaveBeenCalledWith(CAMERA, 'purchase')
-    expect(headings()).not.toContain('Purchase & warranty')
-    expect(byLabel('Edit purchase & warranty')).toBeNull()
-    expect(headings()).toContain('Details')
-  })
-
-  it('says the quantity goes back to 1', async () => {
-    await open(`/things/${CAMERA}`, { ...camera, quantity: 3 })
-    await choose('Details actions', 'Remove from this thing')
-    expect(document.body.textContent).toContain(
-      '2 values will be cleared; quantity goes back to 1.',
+    expect(headings()).toEqual(expect.arrayContaining(['Details', 'Purchase & warranty']))
+    // The built-in cards keep their pencil and lose the ⋮.
+    expect(byLabel('Details actions')).toBeNull()
+    expect(byLabel('Purchase & warranty actions')).toBeNull()
+    expect(byLabel('Edit details')).not.toBeNull()
+    // A class card's ⋮ keeps its other actions, without Remove.
+    await press(byLabel('Display actions'))
+    const items = [...document.body.querySelectorAll('.n-dropdown-option-body')].map((option) =>
+      option.textContent?.trim(),
     )
-  })
-
-  it('cancelling keeps the card and sends nothing', async () => {
-    await open(`/things/${CAMERA}`)
-    await choose('Details actions', 'Remove from this thing')
-    await press(byText('Cancel'))
-    expect(api.removeBuiltin).not.toHaveBeenCalled()
-    expect(headings()).toContain('Details')
+    expect(items).toContain('Edit values')
+    expect(items.some((item) => item?.startsWith('Remove'))).toBe(false)
   })
 })
 
@@ -230,7 +228,34 @@ describe('the Add class picker', () => {
 })
 
 describe('the Classes page', () => {
+  const rows = () =>
+    [...document.body.querySelectorAll('.inator-interactive-row')].map(
+      (row) => row.textContent ?? '',
+    )
+
+  beforeEach(() => localStorage.clear())
+
+  it('counts the custom classes and keeps the built-in ones behind a switch', async () => {
+    api.classes.mockResolvedValue({ items: [server, { ...server, id: 'c2', name: 'Phone' }] })
+    api.builtinClasses.mockResolvedValue({ items: builtins })
+    await open('/classes')
+    expect(document.body.textContent).toContain('2 custom classes')
+    expect(rows().some((row) => row.includes('Built-in'))).toBe(false)
+
+    await press(document.body.querySelector('[role="switch"]'))
+    expect(rows().map((row) => row.includes('Built-in'))).toEqual([true, true, false, false])
+
+    // The choice is remembered for the next visit.
+    wrapper?.unmount()
+    wrapper = undefined
+    await open('/classes')
+    expect(rows().filter((row) => row.includes('Built-in'))).toHaveLength(2)
+    // Built-ins are no custom classes.
+    expect(document.body.textContent).toContain('2 custom classes')
+  })
+
   it('lists the built-in classes first, marked', async () => {
+    localStorage.setItem('thinginator.classes.builtin', 'shown')
     api.classes.mockResolvedValue({ items: [server] })
     api.builtinClasses.mockResolvedValue({ items: builtins })
     await open('/classes')

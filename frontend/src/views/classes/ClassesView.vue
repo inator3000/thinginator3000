@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { NIcon } from 'naive-ui'
 import { AddOutline, ChevronForwardOutline } from '@vicons/ionicons5'
@@ -13,7 +13,9 @@ import {
   PageHeader,
   PageShell,
   ResponsivePageAction,
+  ToggleField,
   ToneChip,
+  useStoredChoice,
 } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
@@ -24,8 +26,13 @@ import '../../styles/things.css'
 
 const router = useRouter()
 const classes = ref<ThingClass[]>([])
-// Details and Purchase & warranty: listed first, read-only.
+// Details and Purchase & warranty: read-only, listed first when shown.
 const builtins = ref<BuiltinClass[]>([])
+const builtinChoice = useStoredChoice('thinginator.classes.builtin', ['hidden', 'shown'], 'hidden')
+const showBuiltin = computed({
+  get: () => builtinChoice.value === 'shown',
+  set: (shown: boolean) => (builtinChoice.value = shown ? 'shown' : 'hidden'),
+})
 const loading = ref(true)
 const failure = ref('')
 
@@ -57,11 +64,12 @@ onMounted(load)
       title="Classes"
       :subtitle="
         classes.length
-          ? `${classes.length} ${classes.length === 1 ? 'class' : 'classes'} · templates for things`
+          ? `${classes.length} custom ${classes.length === 1 ? 'class' : 'classes'}`
           : ''
       "
     >
       <template #actions>
+        <ToggleField v-model="showBuiltin" label="Show built-in" size="small" class="c-builtin" />
         <ResponsivePageAction label="New class" @click="router.push('/classes/new')">
           <template #icon
             ><n-icon><AddOutline /></n-icon></template
@@ -73,7 +81,7 @@ onMounted(load)
     <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
     <LoadingState v-if="loading && !builtins.length" label="Loading classes…" />
     <template v-else>
-      <PageCard v-if="builtins.length" flush class="c-list">
+      <PageCard v-if="showBuiltin && builtins.length" flush class="c-list">
         <InteractiveRow
           v-for="(cls, index) in builtins"
           :key="cls.key"
