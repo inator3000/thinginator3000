@@ -132,6 +132,7 @@ async function onMenu(document: ThingDocument, key: string | number) {
       :key="document.id"
       :last="index === documents.length - 1"
       class="t-docs__row"
+      actions-on-mobile
       @activate="download(document)"
     >
       <template #leading>
@@ -148,12 +149,13 @@ async function onMenu(document: ThingDocument, key: string | number) {
           {{ formatDate(document.created_at.slice(0, 10)) }}</span
         >
       </span>
-      <template #trailing>
+      <!-- #actions, not #trailing: the kit renders #trailing inside the row's
+           download button, so a menu there would download on every click. -->
+      <template #actions>
         <ActionMenu
           :options="menu(document)"
           :aria-label="`${document.name} actions`"
           @select="(key: string | number) => onMenu(document, key)"
-          @click.stop
         />
       </template>
     </InteractiveRow>
