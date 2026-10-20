@@ -61,10 +61,15 @@ extend-immutable-calls = [
 # same age Renovate waits for the releases it proposes (ci-kit
 # docs/dependency-versions.md). The kits are ours, come from an index
 # without upload times, and are exempt.
-# A security fix younger than that: exempt it with `<package> = false`
-# in exclude-newer-package, re-lock, and drop it once it is 3 days old.
+# A security fix younger than that: exempt it below as
+# `<package> = false  # release-age exemption until YYYY-MM-DD (GHSA-…)`,
+# the day it turns 3 days old, re-lock, and drop the line on that day (the
+# fleet audit fails an undated exemption at once and a dated one after it).
 exclude-newer = "3 days"
-exclude-newer-package = { inator-backend-kit = false, certifi = false }
+
+[tool.uv.exclude-newer-package]
+inator-backend-kit = false
+certifi = false  # release-age exemption until 2026-10-23 (GHSA-6q48-6c7w-9gw2)
 
 [tool.uv.sources]
 inator-backend-kit = { index = "inator" }
