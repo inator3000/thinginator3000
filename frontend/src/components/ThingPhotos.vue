@@ -60,22 +60,14 @@ const none = computed(
   () => !photos.value.length && !loader.error.value && !(loader.loading.value && !uploading.value),
 )
 
-// The photos are one row of squares, the cover first, that scrolls sideways
-// (Misaka 18149): a phone shows one at a time and swipes, a desktop shows
-// about two and a half so the cut one says there are more. With a mouse the
-// arrows at the edges page through it.
+// The photos are one square that scrolls sideways, a photo per view, the
+// cover first (Misaka 18160): swipe on a phone, the arrows at the edges or a
+// trackpad with a mouse; a counter says which one this is.
 const scroller = ref<HTMLElement | null>(null)
 const atStart = ref(true)
 const atEnd = ref(true)
 const current = ref(0)
 const canHover = useMediaQuery('(hover: hover)')
-
-/** One tile and the gap after it: how far the row moves per photo. */
-function tileStep(el: HTMLElement) {
-  const tile = el.firstElementChild as HTMLElement | null
-  if (!tile) return el.clientWidth
-  return tile.offsetWidth + (Number.parseFloat(getComputedStyle(el).columnGap) || 0)
-}
 
 function measure() {
   const el = scroller.value
@@ -83,16 +75,15 @@ function measure() {
   const end = el.scrollWidth - el.clientWidth
   atStart.value = el.scrollLeft <= 1
   atEnd.value = el.scrollLeft >= end - 1
-  current.value = Math.min(photos.value.length - 1, Math.round(el.scrollLeft / tileStep(el)))
+  current.value = Math.min(
+    photos.value.length - 1,
+    Math.round(el.scrollLeft / Math.max(el.clientWidth, 1)),
+  )
 }
 
 function page(direction: 1 | -1) {
   const el = scroller.value
-  if (!el) return
-  // Every whole tile in view moves out, so the cut one becomes the first.
-  const step = tileStep(el)
-  const whole = Math.max(1, Math.floor((el.clientWidth + 1) / step))
-  el.scrollBy({ left: direction * whole * step, behavior: 'smooth' })
+  el?.scrollBy({ left: direction * el.clientWidth, behavior: 'smooth' })
 }
 
 const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => measure())
@@ -339,14 +330,14 @@ async function download() {
           @open="show(photo)"
         />
       </div>
-      <template v-if="canHover && !isMobile && overflows">
+      <template v-if="canHover && overflows">
         <div
           ref="prevNav"
           class="t-strip__pill t-strip__nav t-strip__nav--prev"
           :class="{ 't-strip__nav--spent': atStart }"
         >
           <CardAction
-            label="Previous photos"
+            label="Previous photo"
             :icon="ChevronBackOutline"
             :disabled="atStart"
             @click="page(-1)"
@@ -358,14 +349,14 @@ async function download() {
           :class="{ 't-strip__nav--spent': atEnd }"
         >
           <CardAction
-            label="Next photos"
+            label="Next photo"
             :icon="ChevronForwardOutline"
             :disabled="atEnd"
             @click="page(1)"
           />
         </div>
       </template>
-      <span v-if="isMobile && photos.length > 1" class="t-strip__pill t-strip__count"
+      <span v-if="photos.length > 1" class="t-strip__pill t-strip__count"
         >{{ current + 1 }}
         / {{ photos.length }}</span
       >
@@ -466,22 +457,16 @@ async function download() {
 .t-photos__input {
   display: none;
 }
-/* The row of squares. Desktop: fixed 220 px squares, so at 1280 two and a
-   half show and the cut one says the row goes on. It is only as wide as its
-   photos, so one or two photos keep the buttons on the last of them. */
+/* One square, a photo per view: the card's full width (the right column on
+   a desktop, the page on a phone), never taller than 480 px between the two. */
 .t-strip {
   position: relative;
-  width: fit-content;
-  max-width: 100%;
 }
 .t-strip__scroller {
   display: flex;
-  gap: 10px;
-  padding: 10px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-  scroll-padding-inline: 10px;
+  scroll-snap-type: x mandatory;
   scrollbar-width: none;
 }
 .t-strip__scroller::-webkit-scrollbar {
@@ -489,9 +474,13 @@ async function download() {
 }
 .t-strip__scroller > * {
   flex: none;
-  width: 220px;
+  width: 100%;
+  max-height: 480px;
   aspect-ratio: 1;
+  border: 0;
+  border-radius: 0;
   scroll-snap-align: start;
+  scroll-snap-stop: always;
 }
 /* A small translucent pill over the photos for each control. */
 .t-strip__pill {
@@ -508,8 +497,8 @@ async function download() {
   color: var(--color-text-strong);
 }
 .t-strip__actions {
-  right: 18px;
-  bottom: 18px;
+  right: 10px;
+  bottom: 10px;
 }
 .t-strip__status {
   padding: 0 6px 0 8px;
@@ -528,17 +517,18 @@ async function download() {
   opacity: 1;
 }
 .t-strip__nav--prev {
-  left: 18px;
+  left: 10px;
 }
 .t-strip .t-strip__nav--spent {
   visibility: hidden;
 }
 .t-strip__nav--next {
-  right: 18px;
+  right: 10px;
 }
+/* Level with the middle of the taller actions pill. */
 .t-strip__count {
-  bottom: 12px;
-  left: 12px;
+  bottom: 15px;
+  left: 10px;
   padding: 2px 9px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -644,27 +634,5 @@ async function download() {
 }
 .t-lightbox__spacer {
   flex: 1;
-}
-/* A phone: each photo is the card's full width, square, one per swipe. */
-@media (max-width: 767px) {
-  .t-strip {
-    width: auto;
-  }
-  .t-strip__scroller {
-    gap: 0;
-    padding: 0;
-    scroll-snap-type: x mandatory;
-    scroll-padding-inline: 0;
-  }
-  .t-strip__scroller > * {
-    width: 100%;
-    border: 0;
-    border-radius: 0;
-    scroll-snap-stop: always;
-  }
-  .t-strip__actions {
-    right: 10px;
-    bottom: 10px;
-  }
 }
 </style>

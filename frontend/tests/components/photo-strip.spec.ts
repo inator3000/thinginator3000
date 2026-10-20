@@ -1,5 +1,6 @@
-// The Photos card is one row of every photo, the cover first, with the add
-// button over it and a tap on a photo opening it (Misaka 18149).
+// The Photos card is one square that scrolls through every photo, the cover
+// first, with a counter and the add button over it and a tap on a photo
+// opening it (Misaka 18149, 18160).
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -69,7 +70,7 @@ async function card(count: number) {
 }
 
 describe('the Photos card', () => {
-  it('shows every photo in one row, the cover first, in the API order', async () => {
+  it('scrolls through every photo, the cover first, in the API order', async () => {
     const { photos } = await card(8)
     expect(photos.map((b) => b.getAttribute('aria-label'))).toEqual(
       Array.from({ length: 8 }, (_, i) => `Open EVA-00, photo ${i + 1}`),
@@ -82,7 +83,7 @@ describe('the Photos card', () => {
     expect(document.body.querySelector('.t-photos-card')?.textContent).not.toContain('Photos')
   })
 
-  it('opens the file picker from the add button over the row', async () => {
+  it('opens the file picker from the add button over the photo', async () => {
     const { button } = await card(3)
     const opened: HTMLInputElement[] = []
     vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (
@@ -107,10 +108,28 @@ describe('the Photos card', () => {
     expect(dialog.textContent).toContain('Delete')
   })
 
-  it('keeps one photo a single tile', async () => {
+  it('counts the photos and follows the scroll', async () => {
+    await card(5)
+    const count = () =>
+      document.body
+        .querySelector('.t-photos-card')
+        ?.textContent?.match(/\d+\s*\/\s*\d+/)?.[0]
+        .replace(/\s+/g, ' ')
+    expect(count()).toBe('1 / 5')
+    const scroller = document.body.querySelector<HTMLElement>('.t-strip__scroller')!
+    Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: 340 })
+    Object.defineProperty(scroller, 'scrollWidth', { configurable: true, value: 5 * 340 })
+    scroller.scrollLeft = 2 * 340
+    scroller.dispatchEvent(new Event('scroll'))
+    await flushPromises()
+    expect(count()).toBe('3 / 5')
+  })
+
+  it('shows one photo alone, without a counter', async () => {
     const { photos, button } = await card(1)
     expect(photos).toHaveLength(1)
     expect(button('Add photos')).toBeTruthy()
+    expect(document.body.querySelector('.t-photos-card')?.textContent).not.toMatch(/\d\s*\/\s*\d/)
   })
 
   it('stays one line that adds the first photo when there are none', async () => {

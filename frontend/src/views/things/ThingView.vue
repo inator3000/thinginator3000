@@ -390,10 +390,15 @@ function afterDelete() {
         Required but missing: {{ thing.missing_required.join(', ') }}.
       </InlineNotice>
 
-      <div class="t-cols">
-        <div class="t-stack">
-          <ThingPhotos :thing-id="thing.id" :thing-name="thing.name" @changed="filesChanged" />
+      <div class="t-cols t-cols--photo">
+        <ThingPhotos
+          class="t-cols__photo"
+          :thing-id="thing.id"
+          :thing-name="thing.name"
+          @changed="filesChanged"
+        />
 
+        <div class="t-stack t-cols__main">
           <PageCard>
             <SectionHeader title="Details" size="sm">
               <template #actions>
@@ -479,7 +484,7 @@ function afterDelete() {
           <ThingHistory :thing-id="thingId" :pager="history" />
         </div>
 
-        <div class="t-stack">
+        <div class="t-stack t-cols__side">
           <PageCard>
             <SectionHeader title="Purchase & warranty" size="sm">
               <template #actions>
@@ -604,6 +609,25 @@ function afterDelete() {
 </template>
 
 <style scoped>
+/* The photo opens the page on a phone and tops the side column on a desktop,
+   above Purchase & warranty (Misaka 18160); the main column spans both rows. */
+@media (min-width: 1024px) {
+  .t-cols--photo {
+    grid-template-rows: auto 1fr;
+  }
+  .t-cols__photo {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .t-cols__main {
+    grid-row: 1 / span 2;
+    grid-column: 1;
+  }
+  .t-cols__side {
+    grid-row: 2;
+    grid-column: 2;
+  }
+}
 .t-attention {
   margin-bottom: var(--inator-page-section-gap, 16px);
 }
