@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { NIcon } from 'naive-ui'
 import {
   AddOutline,
@@ -15,7 +15,6 @@ import {
   LoadingState,
   ModalCard,
   PageCard,
-  SectionHeader,
   SoftButton,
   ToneChip,
   useMediaQuery,
@@ -28,7 +27,6 @@ import type { Photo } from '../api/contracts'
 import { isOutsideFileDrag, trackInPageDrags } from '../lib/drag'
 import { formatBytes, PHOTO_ACCEPT, useAuthedImage, useOwnedObjectUrl } from '../lib/files'
 import CardAction from './CardAction.vue'
-import PhotoBackdrop from './PhotoBackdrop.vue'
 import PhotoThumb from './PhotoThumb.vue'
 
 const props = defineProps<{ thingId: string; thingName: string }>()
@@ -56,19 +54,58 @@ const loader = useScopedLoader({
   errorMessage: (error) => requestFailureMessage(error, 'Photos could not be loaded'),
 })
 
-const cover = computed(() => photos.value[0] ?? null)
-const others = computed(() => photos.value.slice(1))
 const full = computed(() => photos.value.length >= limit.value)
-// Beside the cover (under it on a phone, three across), up to two more; the
-// last one shown says how many more there are. Beside the cover they show
-// whole like the cover; a phone's small strip crops them.
-const shown = computed(() => others.value.slice(0, isMobile.value ? 3 : 2))
-const hidden = computed(() => others.value.length - shown.value.length)
 // No photos: the card is one line that adds the first.
 const none = computed(
   () => !photos.value.length && !loader.error.value && !(loader.loading.value && !uploading.value),
 )
-const coverSrc = useAuthedImage(computed(() => cover.value?.thumbnail_url))
+
+// The photos are one row of squares, the cover first, that scrolls sideways
+// (Misaka 18149): a phone shows one at a time and swipes, a desktop shows
+// about two and a half so the cut one says there are more. With a mouse the
+// arrows at the edges page through it.
+const scroller = ref<HTMLElement | null>(null)
+const atStart = ref(true)
+const atEnd = ref(true)
+const current = ref(0)
+const canHover = useMediaQuery('(hover: hover)')
+
+/** One tile and the gap after it: how far the row moves per photo. */
+function tileStep(el: HTMLElement) {
+  const tile = el.firstElementChild as HTMLElement | null
+  if (!tile) return el.clientWidth
+  return tile.offsetWidth + (Number.parseFloat(getComputedStyle(el).columnGap) || 0)
+}
+
+function measure() {
+  const el = scroller.value
+  if (!el) return
+  const end = el.scrollWidth - el.clientWidth
+  atStart.value = el.scrollLeft <= 1
+  atEnd.value = el.scrollLeft >= end - 1
+  current.value = Math.min(photos.value.length - 1, Math.round(el.scrollLeft / tileStep(el)))
+}
+
+function page(direction: 1 | -1) {
+  const el = scroller.value
+  if (!el) return
+  // Every whole tile in view moves out, so the cut one becomes the first.
+  const step = tileStep(el)
+  const whole = Math.max(1, Math.floor((el.clientWidth + 1) / step))
+  el.scrollBy({ left: direction * whole * step, behavior: 'smooth' })
+}
+
+const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => measure())
+watch(scroller, (el, old) => {
+  if (old) resize?.unobserve(old)
+  if (el) resize?.observe(el)
+  measure()
+})
+watch(
+  () => photos.value.length,
+  () => void nextTick(measure),
+)
+onBeforeUnmount(() => resize?.disconnect())
 
 function pick(input: HTMLInputElement | null) {
   if (!full.value && !uploading.value) input?.click()
@@ -123,7 +160,11 @@ async function add(files: File[]) {
     }
   }
   uploading.value = ''
-  if (added) emit('changed')
+  if (!added) return
+  emit('changed')
+  // The new photos join the end of the row: bring them into view.
+  await nextTick()
+  scroller.value?.scrollTo({ left: scroller.value.scrollWidth, behavior: 'smooth' })
 }
 
 // Lightbox
@@ -210,7 +251,7 @@ async function download() {
 
 <template>
   <PageCard
-    :flush="none"
+    flush
     class="t-photos-card"
     :class="{ 't-photos-card--drop': dragging }"
     @dragover="onDragOver"
@@ -261,56 +302,53 @@ async function download() {
       />
     </div>
 
-    <template v-else>
-      <SectionHeader title="Photos" :hint="photos.length ? String(photos.length) : ''" size="sm">
-        <template #actions>
-          <CardAction
-            v-if="isMobile"
-            label="Take a photo"
-            :icon="CameraOutline"
-            :disabled="full || !!uploading"
-            @click="pick(camera)"
-          />
-          <CardAction
-            label="Add photos"
-            :icon="AddOutline"
-            :disabled="full || !!uploading"
-            @click="pick(picker)"
-          />
-        </template>
-      </SectionHeader>
-      <div class="inator-page-card__body">
-        <LoadingState v-if="loader.loading.value && !photos.length" size="compact" />
-        <InlineNotice v-else-if="loader.error.value" tone="error">{{
-          loader.error.value
-        }}</InlineNotice>
-        <div
-          v-else
-          class="t-photos"
-          :class="{ 't-photos--single': !others.length, 't-photos--pair': others.length === 1 }"
-        >
-          <button type="button" class="t-photos__hero" @click="show(cover!)">
-            <template v-if="coverSrc">
-              <PhotoBackdrop :src="coverSrc" />
-              <img :src="coverSrc" :alt="photoLabel(cover!)" draggable="false">
-            </template>
-          </button>
-          <div v-if="shown.length" class="t-photos__strip">
-            <PhotoThumb
-              v-for="(photo, index) in shown"
-              :key="photo.id"
-              :photo="photo"
-              :label="photoLabel(photo)"
-              :more="index === shown.length - 1 && hidden > 0 ? hidden : 0"
-              :whole="others.length === 1 || !isMobile"
-              @open="show(photo)"
-            />
-          </div>
-        </div>
-        <p v-if="uploading" class="t-empty t-photos__uploading">{{ uploading }}</p>
+    <div v-else-if="loader.loading.value && !photos.length" class="t-inset">
+      <LoadingState size="compact" />
+    </div>
+    <div v-else-if="loader.error.value" class="t-inset">
+      <InlineNotice tone="error">{{ loader.error.value }}</InlineNotice>
+    </div>
+
+    <div v-else class="t-strip">
+      <div ref="scroller" class="t-strip__scroller" @scroll.passive="measure">
+        <PhotoThumb
+          v-for="photo in photos"
+          :key="photo.id"
+          :photo="photo"
+          :label="photoLabel(photo)"
+          @open="show(photo)"
+        />
       </div>
-    </template>
-    <div v-if="problems.length" :class="none ? 't-inset' : 't-photos__problems'">
+      <template v-if="canHover && !isMobile">
+        <div v-if="!atStart" class="t-strip__pill t-strip__nav t-strip__nav--prev">
+          <CardAction label="Previous photos" :icon="ChevronBackOutline" @click="page(-1)" />
+        </div>
+        <div v-if="!atEnd" class="t-strip__pill t-strip__nav t-strip__nav--next">
+          <CardAction label="Next photos" :icon="ChevronForwardOutline" @click="page(1)" />
+        </div>
+      </template>
+      <span v-if="isMobile && photos.length > 1" class="t-strip__pill t-strip__count"
+        >{{ current + 1 }}
+        / {{ photos.length }}</span
+      >
+      <div class="t-strip__pill t-strip__actions">
+        <span v-if="uploading" class="t-strip__status">{{ uploading }}</span>
+        <CardAction
+          v-if="isMobile"
+          label="Take a photo"
+          :icon="CameraOutline"
+          :disabled="full || !!uploading"
+          @click="pick(camera)"
+        />
+        <CardAction
+          label="Add photos"
+          :icon="AddOutline"
+          :disabled="full || !!uploading"
+          @click="pick(picker)"
+        />
+      </div>
+    </div>
+    <div v-if="problems.length" class="t-inset" :class="{ 't-photos__problems': !none }">
       <InlineNotice tone="error">
         <span v-for="problem in problems" :key="problem" class="t-photos__problem">{{
           problem
@@ -390,63 +428,79 @@ async function download() {
 .t-photos__input {
   display: none;
 }
-.t-photos {
-  display: grid;
-  grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr);
-  gap: 10px;
-}
-.t-photos__hero {
+/* The row of squares. Desktop: fixed 220 px squares, so at 1280 two and a
+   half show and the cut one says the row goes on. It is only as wide as its
+   photos, so one or two photos keep the buttons on the last of them. */
+.t-strip {
   position: relative;
-  display: block;
-  aspect-ratio: 4 / 3;
-  overflow: hidden;
-  padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-surface-inset);
-  cursor: zoom-in;
+  width: fit-content;
+  max-width: 100%;
 }
-.t-photos__hero img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-/* Beside the cover the tiles share exactly its height: the strip is sized as
-   if empty, so no photo in it (a tall portrait, say) can grow the row. */
-.t-photos__strip {
-  display: grid;
-  grid-auto-rows: minmax(0, 1fr);
+.t-strip__scroller {
+  display: flex;
   gap: 10px;
-  min-height: 0;
-  contain: size;
+  padding: 10px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 10px;
+  scrollbar-width: none;
 }
-.t-photos__strip > * {
-  min-height: 0;
+.t-strip__scroller::-webkit-scrollbar {
+  display: none;
 }
-/* Two photos: side by side, the same size. */
-.t-photos--pair {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.t-strip__scroller > * {
+  flex: none;
+  width: 220px;
+  aspect-ratio: 1;
+  scroll-snap-align: start;
 }
-.t-photos--pair .t-photos__strip {
-  align-self: start;
-  contain: none;
+/* A small translucent pill over the photos for each control. */
+.t-strip__pill {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-surface-0) 78%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--color-text-strong);
 }
-.t-photos--pair .t-photos__strip > * {
-  aspect-ratio: 4 / 3;
+.t-strip__actions {
+  right: 18px;
+  bottom: 18px;
 }
-/* One photo: the photo alone across the card. */
-.t-photos--single {
-  grid-template-columns: minmax(0, 1fr);
+.t-strip__status {
+  padding: 0 6px 0 8px;
+  font-size: 12px;
+  white-space: nowrap;
 }
-.t-photos--single .t-photos__hero {
-  aspect-ratio: 16 / 10;
-  max-height: 360px;
-  width: 100%;
+/* The arrows show while the pointer is on the row. */
+.t-strip__nav {
+  top: 50%;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 0.15s;
 }
-.t-photos__uploading {
-  margin-top: 10px;
+.t-strip:hover .t-strip__nav,
+.t-strip__nav:focus-within {
+  opacity: 1;
+}
+.t-strip__nav--prev {
+  left: 18px;
+}
+.t-strip__nav--next {
+  right: 18px;
+}
+.t-strip__count {
+  bottom: 12px;
+  left: 12px;
+  padding: 2px 9px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 /* No photos: one line, the whole of it adds the first. */
 .t-photos__none {
@@ -501,7 +555,7 @@ async function download() {
   outline-offset: -2px;
 }
 .t-photos__problems {
-  margin-top: 10px;
+  padding-top: 0;
 }
 .t-photos__problem {
   display: block;
@@ -550,23 +604,26 @@ async function download() {
 .t-lightbox__spacer {
   flex: 1;
 }
+/* A phone: each photo is the card's full width, square, one per swipe. */
 @media (max-width: 767px) {
-  .t-photos {
-    grid-template-columns: minmax(0, 1fr);
+  .t-strip {
+    width: auto;
   }
-  .t-photos__strip {
-    grid-auto-rows: auto;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    contain: none;
+  .t-strip__scroller {
+    gap: 0;
+    padding: 0;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 0;
   }
-  .t-photos__strip > * {
-    aspect-ratio: 4 / 3;
+  .t-strip__scroller > * {
+    width: 100%;
+    border: 0;
+    border-radius: 0;
+    scroll-snap-stop: always;
   }
-  .t-photos--pair {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .t-photos--pair .t-photos__strip {
-    grid-template-columns: minmax(0, 1fr);
+  .t-strip__actions {
+    right: 10px;
+    bottom: 10px;
   }
 }
 </style>

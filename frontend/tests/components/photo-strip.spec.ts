@@ -1,0 +1,122 @@
+// The Photos card is one row of every photo, the cover first, with the add
+// button over it and a tap on a photo opening it (Misaka 18149).
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const THING = '019f0000-0000-7000-8000-0000000000c1'
+
+const api = vi.hoisted(() => ({
+  photos: vi.fn(),
+  uploadPhoto: vi.fn(),
+  fileBlob: vi.fn(async () => new Blob(['webp bytes'], { type: 'image/webp' })),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import ThingPhotos from '../../src/components/ThingPhotos.vue'
+import { clearImageCache } from '../../src/lib/files'
+
+let wrapper: ReturnType<typeof mount> | undefined
+let created = 0
+
+beforeEach(() => {
+  vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:photo-${created++}`)
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+})
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  clearImageCache()
+  vi.clearAllMocks()
+  document.body.innerHTML = ''
+})
+
+function photo(index: number) {
+  const id = `019f0000-0000-7000-8000-0000000001${String(index).padStart(2, '0')}`
+  return {
+    id,
+    thing_id: THING,
+    name: `IMG_${index}.jpg`,
+    content_type: 'image/jpeg',
+    size_bytes: 1000,
+    width: 1200,
+    height: 1200,
+    is_cover: index === 0,
+    thumbnail_url: `/api/things/${THING}/photos/${id}/thumbnail`,
+    original_url: `/api/things/${THING}/photos/${id}/original`,
+    created_at: '2026-10-19T10:00:00Z',
+  }
+}
+
+async function card(count: number) {
+  api.photos.mockResolvedValue({
+    items: Array.from({ length: count }, (_, i) => photo(i)),
+    limit: 20,
+  })
+  wrapper = mount(ThingPhotos, {
+    props: { thingId: THING, thingName: 'EVA-00' },
+    attachTo: document.body,
+  })
+  await flushPromises()
+  const buttons = [...document.body.querySelectorAll<HTMLButtonElement>('.t-photos-card button')]
+  return {
+    photos: buttons.filter((b) => b.getAttribute('aria-label')?.startsWith('Open ')),
+    button: (name: string) => buttons.find((b) => b.getAttribute('aria-label') === name),
+  }
+}
+
+describe('the Photos card', () => {
+  it('shows every photo in one row, the cover first, in the API order', async () => {
+    const { photos } = await card(8)
+    expect(photos.map((b) => b.getAttribute('aria-label'))).toEqual(
+      Array.from({ length: 8 }, (_, i) => `Open EVA-00, photo ${i + 1}`),
+    )
+    expect(document.body.textContent).not.toMatch(/\+\d/)
+  })
+
+  it('has no Photos title', async () => {
+    await card(3)
+    expect(document.body.querySelector('.t-photos-card')?.textContent).not.toContain('Photos')
+  })
+
+  it('opens the file picker from the add button over the row', async () => {
+    const { button } = await card(3)
+    const opened: HTMLInputElement[] = []
+    vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (
+      this: HTMLInputElement,
+    ) {
+      opened.push(this)
+    })
+    button('Add photos')!.click()
+    expect(opened).toHaveLength(1)
+    expect(opened[0].type).toBe('file')
+    expect(opened[0].multiple).toBe(true)
+    expect(opened[0].hasAttribute('capture')).toBe(false)
+  })
+
+  it('opens the photo tapped in the lightbox, with its cover and delete actions', async () => {
+    const { photos } = await card(5)
+    photos[3].click()
+    await flushPromises()
+    const dialog = document.body.querySelector('[role="dialog"]') ?? document.body
+    expect(dialog.textContent).toContain('IMG_3.jpg')
+    expect(dialog.textContent).toContain('Make cover')
+    expect(dialog.textContent).toContain('Delete')
+  })
+
+  it('keeps one photo a single tile', async () => {
+    const { photos, button } = await card(1)
+    expect(photos).toHaveLength(1)
+    expect(button('Add photos')).toBeTruthy()
+  })
+
+  it('stays one line that adds the first photo when there are none', async () => {
+    await card(0)
+    const text = document.body.querySelector('.t-photos-card')?.textContent ?? ''
+    expect(text).toContain('No photos yet')
+    expect(text).not.toContain('Photos ')
+  })
+})

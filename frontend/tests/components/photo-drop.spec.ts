@@ -74,7 +74,8 @@ async function photosCard() {
   })
   await flushPromises()
   const card = document.body.querySelector('.t-photos-card')!
-  const hero = document.body.querySelector('.t-photos__hero img')!
+  // The cover: the first photo of the row.
+  const hero = document.body.querySelector('.t-photos-card button img')!
   return { card, hero }
 }
 
@@ -110,7 +111,7 @@ describe('the Photos card', () => {
 
   it('names its photos by the Thing and their place, not by file name', async () => {
     const { card, hero } = await photosCard()
-    expect(hero.getAttribute('alt')).toBe('Server Shelf, photo 1')
+    expect(hero.closest('button')?.getAttribute('aria-label')).toBe('Open Server Shelf, photo 1')
     expect(card.textContent).not.toContain('IMG_0.jpg')
   })
 })
