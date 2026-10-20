@@ -6,6 +6,7 @@ import { AddOutline, ChevronForwardOutline } from '@vicons/ionicons5'
 import {
   ActionButton,
   EmptyState,
+  INATOR_MOBILE_BREAKPOINT,
   InlineNotice,
   InteractiveRow,
   LoadingState,
@@ -13,12 +14,14 @@ import {
   PageHeader,
   PageShell,
   ResponsivePageAction,
+  useMediaQuery,
 } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { PlaceNode, Thing } from '../../api/contracts'
 import ThingAvatar from '../../components/ThingAvatar.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
+import { moneyText } from '../../lib/contentsValue'
 import { nestedText } from '../../lib/things'
 import '../../styles/things.css'
 
@@ -27,6 +30,8 @@ const nodes = ref<PlaceNode[]>([])
 const loading = ref(true)
 const failure = ref('')
 const adding = ref(false)
+// A phone row has no room for the value after the counts: it gets a line.
+const isPhone = useMediaQuery(`(max-width: ${INATOR_MOBILE_BREAKPOINT}px)`)
 
 // The tree comes parents first, so a node's depth is its parent's plus one.
 const rows = computed(() => {
@@ -103,7 +108,22 @@ onMounted(load)
       >
         <template #leading><ThingAvatar :name="node.name" :cover="node.cover" place /></template>
         <span class="t-line" :class="node.level === 0 ? 't-strong' : ''">{{ node.name }}</span>
-        <span class="t-meta"><span class="t-line">{{ countText(node) }}</span></span>
+        <span class="t-meta"
+          ><span class="t-line"
+            >{{ countText(node)
+            }}<template v-if="!isPhone && node.contents_value.total.length">
+              ·
+              <span class="t-num t-place-value">{{
+                moneyText(node.contents_value.total)
+              }}</span></template
+            ></span
+          ></span
+        >
+        <span v-if="isPhone && node.contents_value.total.length" class="t-meta"
+          ><span class="t-line t-num t-place-value">{{
+            moneyText(node.contents_value.total)
+          }}</span></span
+        >
         <template #trailing>
           <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
         </template>
@@ -115,6 +135,10 @@ onMounted(load)
 </template>
 
 <style scoped>
+.t-place-value {
+  font-weight: 500;
+  color: inherit;
+}
 .t-place-row--top {
   border-top: 1px solid var(--color-border);
 }

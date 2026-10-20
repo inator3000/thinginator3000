@@ -1081,6 +1081,26 @@ export interface components {
          * @enum {string}
          */
         ConflictPolicy: "renumber" | "skip";
+        /**
+         * ContentsValueOut
+         * @description What the Things below one Thing cost: owned ones with a price, each
+         *     price once (not times its quantity), per currency, never converted. Each
+         *     list leads with the Thing's currency (or the workspace's).
+         */
+        ContentsValueOut: {
+            /** Inside */
+            inside: components["schemas"]["CurrencyTotalOut"][];
+            /** Own */
+            own: components["schemas"]["CurrencyTotalOut"][];
+            /** Parts */
+            parts: components["schemas"]["CurrencyTotalOut"][];
+            /** Total */
+            total: components["schemas"]["CurrencyTotalOut"][];
+            /** Unpriced */
+            unpriced: number;
+            /** With Self */
+            with_self: components["schemas"]["CurrencyTotalOut"][];
+        };
         /** CurrencyTotalOut */
         CurrencyTotalOut: {
             /** Currency */
@@ -1414,6 +1434,7 @@ export interface components {
         PlaceNodeOut: {
             /** Children Count */
             children_count: number;
+            contents_value: components["schemas"]["ContentsValueOut"];
             cover: components["schemas"]["ThingCoverOut"] | null;
             /** Descendants Count */
             descendants_count: number;
@@ -1704,6 +1725,7 @@ export interface components {
             children_count: number;
             /** Classes */
             classes: components["schemas"]["ClassRefOut"][];
+            contents_value: components["schemas"]["ContentsValueOut"];
             cover: components["schemas"]["ThingCoverOut"] | null;
             /**
              * Created At

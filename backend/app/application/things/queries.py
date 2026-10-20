@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
 from uuid import UUID
 
 from inator_backend_kit import workspace_owned_row_or_error
 from inator_backend_kit.context import OperationContext
 from inator_backend_kit.pagination import CursorCodec, apply_keyset
-from sqlalchemy import Select, case, func, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -15,7 +14,7 @@ from app.application.classes import state as class_state
 from app.application.errors import filter_conflict, thing_not_found
 from app.application.files import presenters as files
 from app.application.settings.commands import default_currency
-from app.application.things import presenters, tree
+from app.application.things import presenters, tree, value
 from app.contracts.asset_ids import parse_asset_id
 from app.contracts.things import ThingSort, ThingStatus
 from db.models import Tag, Thing, ThingClass, ThingClassLink, ThingEvent, ThingTag, name_key
@@ -34,9 +33,6 @@ EVENT_CURSOR = CursorCodec(
 )
 WARRANTY_AHEAD_DAYS = 60
 WARRANTY_BEHIND_DAYS = 30
-
-
-CENT = Decimal("0.01")
 
 
 def _sort_keys(sort: ThingSort):
@@ -314,7 +310,12 @@ async def place_tree(workspace: OperationContext, db: AsyncSession) -> dict:
         return None
 
     places = [row for row in shape if row[4]]
-    covers = await files.covers(db, workspace.workspace_id, [row[0] for row in places])
+    place_ids = [row[0] for row in places]
+    covers = await files.covers(db, workspace.workspace_id, place_ids)
+    default = await default_currency(db, workspace.workspace_id)
+    values = await value.contents_values(
+        db, workspace.workspace_id, place_ids, first_currency=dict.fromkeys(place_ids, default)
+    )
     place_children: dict[UUID | None, list] = {}
     for row in places:
         place_children.setdefault(place_parent(row), []).append(row)
@@ -330,6 +331,7 @@ async def place_tree(workspace: OperationContext, db: AsyncSession) -> dict:
                 "name": row[2],
                 "children_count": len(children.get(row[0], [])),
                 "descendants_count": descendants[row[0]],
+                "contents_value": values[row[0]],
                 "cover": covers.get(row[0]),
             }
         )
@@ -417,22 +419,10 @@ async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
     )
 
     default = await default_currency(db, workspace_id)
-    paid = list(
-        await db.execute(
-            select(Thing.currency, func.sum(Thing.price), func.count())
-            .where(
-                in_workspace,
-                Thing.status == ThingStatus.OWNED.value,
-                Thing.price.is_not(None),
-                Thing.currency.is_not(None),
-            )
-            .group_by(Thing.currency)
-            .order_by(
-                case((Thing.currency == default, 0), else_=1),
-                func.count().desc(),
-                Thing.currency,
-            )
-        )
+    paid = await db.execute(
+        select(Thing.currency, func.sum(Thing.price), func.count())
+        .where(in_workspace, value.owned(), value.priced())
+        .group_by(Thing.currency)
     )
 
     summaries = await presenters.summaries(
@@ -458,8 +448,5 @@ async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
             {"id": class_id, "name": name, "things_count": count}
             for class_id, name, count in class_counts
         ],
-        "paid_by_currency": [
-            {"currency": currency, "total": Decimal(total).quantize(CENT), "things": count}
-            for currency, total, count in paid
-        ],
+        "paid_by_currency": value.currency_lines(paid, default),
     }

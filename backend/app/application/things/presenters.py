@@ -10,7 +10,8 @@ from sqlalchemy.orm import selectinload
 
 from app.application.classes import state
 from app.application.files import presenters as files
-from app.application.things import tree
+from app.application.settings.commands import default_currency
+from app.application.things import tree, value
 from app.contracts.asset_ids import asset_label
 from db.models import ClassField, Thing, ThingClass, ThingEvent
 
@@ -221,12 +222,17 @@ async def detail(db: AsyncSession, workspace_id: UUID, thing: Thing) -> dict:
     (summary,) = await summaries(db, workspace_id, [thing])
     descendants = await tree.descendants_counts(db, workspace_id, [thing.id])
     classes = (await state.load(db, workspace_id, [thing.id]))[thing.id]
+    first = thing.currency or await default_currency(db, workspace_id)
+    contents = await value.contents_values(
+        db, workspace_id, [thing.id], first_currency={thing.id: first}
+    )
     return {
         **summary,
         "notes": thing.notes,
         "serial_number": thing.serial_number,
         "vendor": thing.vendor,
         "descendants_count": descendants[thing.id],
+        "contents_value": contents[thing.id],
         "applied_classes": await _applied_classes(db, workspace_id, thing, classes),
         "slot": await _own_slot(db, workspace_id, thing),
         **await files.file_counts(db, workspace_id, thing.id),

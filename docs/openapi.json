@@ -490,6 +490,61 @@
         "title": "ConflictPolicy",
         "type": "string"
       },
+      "ContentsValueOut": {
+        "additionalProperties": false,
+        "description": "What the Things below one Thing cost: owned ones with a price, each\nprice once (not times its quantity), per currency, never converted. Each\nlist leads with the Thing's currency (or the workspace's).",
+        "properties": {
+          "inside": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyTotalOut"
+            },
+            "title": "Inside",
+            "type": "array"
+          },
+          "own": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyTotalOut"
+            },
+            "title": "Own",
+            "type": "array"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyTotalOut"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "total": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyTotalOut"
+            },
+            "title": "Total",
+            "type": "array"
+          },
+          "unpriced": {
+            "title": "Unpriced",
+            "type": "integer"
+          },
+          "with_self": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyTotalOut"
+            },
+            "title": "With Self",
+            "type": "array"
+          }
+        },
+        "required": [
+          "parts",
+          "inside",
+          "total",
+          "own",
+          "with_self",
+          "unpriced"
+        ],
+        "title": "ContentsValueOut",
+        "type": "object"
+      },
       "CurrencyTotalOut": {
         "additionalProperties": false,
         "properties": {
@@ -1425,6 +1480,9 @@
             "title": "Children Count",
             "type": "integer"
           },
+          "contents_value": {
+            "$ref": "#/components/schemas/ContentsValueOut"
+          },
           "cover": {
             "anyOf": [
               {
@@ -1467,6 +1525,7 @@
           "name",
           "children_count",
           "descendants_count",
+          "contents_value",
           "cover"
         ],
         "title": "PlaceNodeOut",
@@ -2372,6 +2431,9 @@
             "title": "Classes",
             "type": "array"
           },
+          "contents_value": {
+            "$ref": "#/components/schemas/ContentsValueOut"
+          },
           "cover": {
             "anyOf": [
               {
@@ -2610,6 +2672,7 @@
           "serial_number",
           "vendor",
           "descendants_count",
+          "contents_value",
           "applied_classes",
           "slot",
           "photos_count",

@@ -304,11 +304,39 @@ class ThingSlotRefOut(StrictResponseModel):
     off_class: bool
 
 
+class CurrencyTotalOut(StrictResponseModel):
+    currency: str
+    total: Decimal
+    # Things whose price is in the total.
+    things: int
+
+
+class ContentsValueOut(StrictResponseModel):
+    """What the Things below one Thing cost: owned ones with a price, each
+    price once (not times its quantity), per currency, never converted. Each
+    list leads with the Thing's currency (or the workspace's)."""
+
+    # What fills its slots, with everything below those parts.
+    parts: list[CurrencyTotalOut]
+    # Everything else below it.
+    inside: list[CurrencyTotalOut]
+    # ``parts`` and ``inside`` together.
+    total: list[CurrencyTotalOut]
+    # Its own price (empty when it has none or is not owned).
+    own: list[CurrencyTotalOut]
+    # ``own`` and ``total`` together.
+    with_self: list[CurrencyTotalOut]
+    # Owned Things below it without a price (places, which have none by
+    # nature, aside).
+    unpriced: int
+
+
 class ThingOut(ThingSummaryOut):
     notes: str | None
     serial_number: str | None
     vendor: str | None
     descendants_count: int
+    contents_value: ContentsValueOut
     applied_classes: list[AppliedClassOut]
     slot: ThingSlotRefOut | None
     photos_count: int
@@ -391,6 +419,7 @@ class PlaceNodeOut(StrictResponseModel):
     name: str
     children_count: int
     descendants_count: int
+    contents_value: ContentsValueOut
     cover: ThingCoverOut | None
 
 
@@ -410,13 +439,6 @@ class StatusCountsOut(StrictResponseModel):
 class WarrantyOut(StrictResponseModel):
     thing: ThingSummaryOut
     days_left: int
-
-
-class CurrencyTotalOut(StrictResponseModel):
-    currency: str
-    total: Decimal
-    # Things whose price is in the total.
-    things: int
 
 
 class ClassCountOut(StrictResponseModel):

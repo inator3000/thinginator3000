@@ -56,9 +56,11 @@ import ThingDocuments from '../../components/ThingDocuments.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
 import ThingHistory from '../../components/ThingHistory.vue'
 import ThingPhotos from '../../components/ThingPhotos.vue'
+import ContentsValueChip from '../../components/ContentsValueChip.vue'
 import ThingRow from '../../components/ThingRow.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
+import { hasContentsValue } from '../../lib/contentsValue'
 import { formatMoney } from '../../lib/currency'
 import {
   formatDate,
@@ -358,6 +360,12 @@ function afterDelete() {
               <ToneChip v-for="cls in thing.classes" :key="cls.id" tone="brand" compact>{{
                 cls.name
               }}</ToneChip>
+              <!-- Last, so on a phone it wraps alone and the class chips stay up. -->
+              <ContentsValueChip
+                v-if="hasContentsValue(thing.contents_value)"
+                :value="thing.contents_value"
+                :name="thing.name"
+              />
             </div>
             <!-- Quantity lives in Details; the header says only what the Thing is. -->
             <div v-if="makerModelText(thing)" class="t-head__sub t-muted">{{
