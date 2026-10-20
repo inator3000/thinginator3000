@@ -309,6 +309,31 @@ describe('the Thing form', () => {
     expect(labels().some((label) => label?.startsWith('Bought on'))).toBe(true)
   })
 
+  it('opens again for a new place without Purchase & warranty', async () => {
+    const bought = () =>
+      [...document.body.querySelectorAll('.inator-form-field__label')].some((node) =>
+        node.textContent?.trim().startsWith('Bought on'),
+      )
+    const placeSwitch = () =>
+      document.body.querySelector('.inator-toggle-field [role="switch"]') as HTMLElement
+    await form({ initial: { is_place: true } })
+    await press(placeSwitch())
+    const shop = [...document.body.querySelectorAll('.inator-form-field')]
+      .find((field) => field.textContent?.includes('Shop'))
+      ?.querySelector('input') as HTMLInputElement
+    shop.value = 'IKEA'
+    shop.dispatchEvent(new Event('input'))
+    await press(placeSwitch())
+    expect(bought()).toBe(true)
+
+    // Cancelled and opened again: a fresh empty place, without the section.
+    await wrapper?.setProps({ show: false })
+    await flushPromises()
+    await wrapper?.setProps({ show: true })
+    await flushPromises()
+    expect(bought()).toBe(false)
+  })
+
   it('a new place starts without Purchase & warranty, a new thing with it', async () => {
     const place = await form({ initial: { is_place: true } })
     expect(place.some((label) => label?.startsWith('Bought on'))).toBe(false)
