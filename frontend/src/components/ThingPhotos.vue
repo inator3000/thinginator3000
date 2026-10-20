@@ -107,15 +107,19 @@ watch(
 )
 onBeforeUnmount(() => resize?.disconnect())
 
-// An arrow goes once the row has no more that way. If it had the keyboard
-// focus, the focus moves to the other arrow (or the first photo) instead of
+// Both arrows stay while the row overflows; the one with no more that way is
+// hidden. If it had the keyboard focus, the focus moves to the other arrow
+// once that one is shown (one scroll can go from start to end), instead of
 // falling back to the page.
+const overflows = computed(() => !(atStart.value && atEnd.value))
 const prevNav = ref<HTMLElement | null>(null)
 const nextNav = ref<HTMLElement | null>(null)
 function handOver(spent: HTMLElement | null, other: HTMLElement | null) {
   if (!spent?.contains(document.activeElement)) return
-  const target = other?.querySelector('button') ?? scroller.value?.querySelector('button')
-  target?.focus()
+  void nextTick(() => {
+    const target = other?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+    ;(target ?? scroller.value?.querySelector('button'))?.focus()
+  })
 }
 watch(atStart, (start) => start && handOver(prevNav.value, nextNav.value), { flush: 'pre' })
 watch(atEnd, (end) => end && handOver(nextNav.value, prevNav.value), { flush: 'pre' })
@@ -332,12 +336,30 @@ async function download() {
           @open="show(photo)"
         />
       </div>
-      <template v-if="canHover && !isMobile">
-        <div v-if="!atStart" ref="prevNav" class="t-strip__pill t-strip__nav t-strip__nav--prev">
-          <CardAction label="Previous photos" :icon="ChevronBackOutline" @click="page(-1)" />
+      <template v-if="canHover && !isMobile && overflows">
+        <div
+          ref="prevNav"
+          class="t-strip__pill t-strip__nav t-strip__nav--prev"
+          :class="{ 't-strip__nav--spent': atStart }"
+        >
+          <CardAction
+            label="Previous photos"
+            :icon="ChevronBackOutline"
+            :disabled="atStart"
+            @click="page(-1)"
+          />
         </div>
-        <div v-if="!atEnd" ref="nextNav" class="t-strip__pill t-strip__nav t-strip__nav--next">
-          <CardAction label="Next photos" :icon="ChevronForwardOutline" @click="page(1)" />
+        <div
+          ref="nextNav"
+          class="t-strip__pill t-strip__nav t-strip__nav--next"
+          :class="{ 't-strip__nav--spent': atEnd }"
+        >
+          <CardAction
+            label="Next photos"
+            :icon="ChevronForwardOutline"
+            :disabled="atEnd"
+            @click="page(1)"
+          />
         </div>
       </template>
       <span v-if="isMobile && photos.length > 1" class="t-strip__pill t-strip__count"
@@ -504,6 +526,9 @@ async function download() {
 }
 .t-strip__nav--prev {
   left: 18px;
+}
+.t-strip .t-strip__nav--spent {
+  visibility: hidden;
 }
 .t-strip__nav--next {
   right: 18px;
