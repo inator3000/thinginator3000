@@ -139,6 +139,40 @@ describe("a Thing's photo viewer", () => {
     ).toHaveLength(2)
   })
 
+  it('drops a deleted photo and says so on the card when the reload fails', async () => {
+    const viewer = await openPhoto(1)
+    api.photos.mockRejectedValue(new Error('offline'))
+    action(viewer, 'Delete')!.click()
+    await flushPromises()
+    press(confirmation(), 'Delete')
+    await flushPromises()
+    expect(api.deletePhoto).toHaveBeenCalledExactlyOnceWith(THING, photo(1).id)
+    expect(viewerShown()).toBe(false)
+    const card = document.body.querySelector('.t-photos-card')!
+    expect(
+      [...card.querySelectorAll('button[aria-label^="Open "]')].map((b) =>
+        b.getAttribute('aria-label'),
+      ),
+    ).toEqual(['Open EVA-00, photo 1', 'Open EVA-00, photo 2'])
+    expect(card.querySelector('[role="alert"], .inator-inline-notice')?.textContent).toMatch(
+      /could not be reloaded|offline/,
+    )
+  })
+
+  it('keeps the viewer open with the error when the delete fails', async () => {
+    api.deletePhoto.mockRejectedValueOnce(new Error('offline'))
+    const viewer = await openPhoto(1)
+    action(viewer, 'Delete')!.click()
+    await flushPromises()
+    press(confirmation(), 'Delete')
+    await flushPromises()
+    expect(viewerShown()).toBe(true)
+    expect(viewer.textContent).toMatch(/could not be deleted|offline/)
+    expect(
+      document.body.querySelectorAll('.t-photos-card button[aria-label^="Open "]'),
+    ).toHaveLength(3)
+  })
+
   it("downloads the photo's original under its file name", async () => {
     const saved: string[] = []
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (

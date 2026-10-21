@@ -255,14 +255,23 @@ async function remove(photo: Photo) {
   actionError.value = ''
   try {
     await api.deletePhoto(props.thingId, photo.id)
-    openId.value = null
-    photos.value = (await api.photos(props.thingId)).items
-    emit('changed')
   } catch (error) {
     actionError.value = requestFailureMessage(error, 'The photo could not be deleted')
+    busy.value = false
+    return
+  }
+  // Gone: the viewer closes with it and the strip drops it at once; the
+  // reload brings the new cover. A failed reload is said on the card, where
+  // the viewer no longer is.
+  photos.value = photos.value.filter((item) => item.id !== photo.id)
+  try {
+    photos.value = (await api.photos(props.thingId)).items
+  } catch (error) {
+    problems.value = [requestFailureMessage(error, 'The photos could not be reloaded')]
   } finally {
     busy.value = false
   }
+  emit('changed')
 }
 
 async function download(photo: Photo) {
