@@ -177,7 +177,6 @@ onBeforeRouteLeave(() => {
                   :model-value="field.hideable ? !draft.hidden.includes(field.key) : true"
                   :disabled="!field.hideable"
                   size="small"
-                  :class="{ 'b-hidden': draft.hidden.includes(field.key) }"
                   @update:model-value="(shown) => setShown(field.key, shown)"
                 >
                   <template #description>
@@ -243,8 +242,5 @@ onBeforeRouteLeave(() => {
   align-items: center;
   gap: 4px;
   color: var(--color-text-dim);
-}
-.b-hidden :deep(.inator-toggle-field__label) {
-  color: var(--color-text-muted);
 }
 </style>
