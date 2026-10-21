@@ -245,6 +245,7 @@ async function makeCover(photo: Photo) {
   actionError.value = ''
   try {
     photos.value = (await api.setCover(props.thingId, photo.id)).items
+    reloadError.value = ''
     emit('changed')
   } catch (error) {
     actionError.value = requestFailureMessage(error, 'The cover could not be changed')

@@ -181,7 +181,27 @@ describe("a Thing's photo viewer", () => {
     expect(card.textContent).not.toMatch(/could not be reloaded|offline/)
   })
 
-  it('keeps the viewer open with the error when the delete fails', async () => {
+  it('drops the reload notice once a cover change brings the photos', async () => {
+    const viewer = await openPhoto(1)
+    api.photos.mockRejectedValueOnce(new Error('offline'))
+    action(viewer, 'Delete')!.click()
+    await flushPromises()
+    press(confirmation(), 'Delete')
+    await flushPromises()
+    const card = document.body.querySelector('.t-photos-card')!
+    expect(card.textContent).toMatch(/could not be reloaded|offline/)
+
+    api.setCover.mockResolvedValue({ items: [photo(2, true), photo(0, false)] })
+    card.querySelectorAll<HTMLButtonElement>('button[aria-label^="Open "]')[1].click()
+    await flushPromises()
+    const again = document.body.querySelector<HTMLElement>('.inator-photo-viewer')!
+    action(again, 'Set as cover')!.click()
+    await flushPromises()
+    expect(api.setCover).toHaveBeenCalledExactlyOnceWith(THING, photo(2).id)
+    expect(card.textContent).not.toMatch(/could not be reloaded|offline/)
+  })
+
+  it('keeps the viewer open with the error when the delete fails, and Delete can be tried again', async () => {
     api.deletePhoto.mockRejectedValueOnce(new Error('offline'))
     const viewer = await openPhoto(1)
     action(viewer, 'Delete')!.click()
@@ -193,6 +213,14 @@ describe("a Thing's photo viewer", () => {
     expect(
       document.body.querySelectorAll('.t-photos-card button[aria-label^="Open "]'),
     ).toHaveLength(3)
+
+    api.photos.mockResolvedValue({ items: [photo(0), photo(2)], limit: 20 })
+    action(viewer, 'Delete')!.click()
+    await flushPromises()
+    press(confirmation(), 'Delete')
+    await flushPromises()
+    expect(api.deletePhoto).toHaveBeenCalledTimes(2)
+    expect(viewerShown()).toBe(false)
   })
 
   it("downloads the photo's original under its file name", async () => {
