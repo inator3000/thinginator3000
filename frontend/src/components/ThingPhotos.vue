@@ -42,6 +42,8 @@ const photos = ref<Photo[]>([])
 const limit = ref(20)
 const uploading = ref('')
 const problems = ref<string[]>([])
+// Why the photos could not be reloaded after a delete, until a reload works.
+const reloadError = ref('')
 const picker = ref<HTMLInputElement | null>(null)
 const camera = ref<HTMLInputElement | null>(null)
 
@@ -55,6 +57,7 @@ const loader = useScopedLoader({
   reset: () => {
     photos.value = []
     problems.value = []
+    reloadError.value = ''
   },
   errorMessage: (error) => requestFailureMessage(error, 'Photos could not be loaded'),
 })
@@ -266,8 +269,9 @@ async function remove(photo: Photo) {
   photos.value = photos.value.filter((item) => item.id !== photo.id)
   try {
     photos.value = (await api.photos(props.thingId)).items
+    reloadError.value = ''
   } catch (error) {
-    problems.value = [requestFailureMessage(error, 'The photos could not be reloaded')]
+    reloadError.value = requestFailureMessage(error, 'The photos could not be reloaded')
   } finally {
     busy.value = false
   }
@@ -401,11 +405,16 @@ async function download(photo: Photo) {
         />
       </div>
     </div>
-    <div v-if="problems.length" class="t-inset" :class="{ 't-photos__problems': !none }">
+    <div
+      v-if="problems.length || reloadError"
+      class="t-inset"
+      :class="{ 't-photos__problems': !none }"
+    >
       <InlineNotice tone="error">
         <span v-for="problem in problems" :key="problem" class="t-photos__problem">{{
           problem
         }}</span>
+        <span v-if="reloadError" class="t-photos__problem">{{ reloadError }}</span>
       </InlineNotice>
     </div>
     <PhotoViewer

@@ -159,6 +159,28 @@ describe("a Thing's photo viewer", () => {
     )
   })
 
+  it('drops the reload notice once a later reload works', async () => {
+    let viewer = await openPhoto(1)
+    api.photos.mockRejectedValueOnce(new Error('offline'))
+    action(viewer, 'Delete')!.click()
+    await flushPromises()
+    press(confirmation(), 'Delete')
+    await flushPromises()
+    const card = document.body.querySelector('.t-photos-card')!
+    expect(card.textContent).toMatch(/could not be reloaded|offline/)
+
+    api.photos.mockResolvedValue({ items: [photo(0)], limit: 20 })
+    card.querySelectorAll<HTMLButtonElement>('button[aria-label^="Open "]')[1].click()
+    await flushPromises()
+    viewer = document.body.querySelector<HTMLElement>('.inator-photo-viewer')!
+    action(viewer, 'Delete')!.click()
+    await flushPromises()
+    press(confirmation(), 'Delete')
+    await flushPromises()
+    expect(card.querySelectorAll('button[aria-label^="Open "]')).toHaveLength(1)
+    expect(card.textContent).not.toMatch(/could not be reloaded|offline/)
+  })
+
   it('keeps the viewer open with the error when the delete fails', async () => {
     api.deletePhoto.mockRejectedValueOnce(new Error('offline'))
     const viewer = await openPhoto(1)
