@@ -100,7 +100,9 @@
    icon) stay centred on the title as they are on desktop. The selectors are
    the kit's internals: this is a workaround for ui-kit #108
    (https://gitea.misaka.ai/inator3000/ui-kit/issues/108); remove it on the
-   repin that ships the fix. */
+   repin that ships the fix. ui-kit 1.4.0 centres the actions of a header
+   without a hint; one with a hint (Places, Classes, Warranties ending on the
+   dashboard) still drifts 2.5–4px without this rule. */
 @media (max-width: 420px) {
   .inator-section-header:has(> .inator-section-header__actions) .inator-section-header__title {
     line-height: 28px;
