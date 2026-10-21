@@ -63,11 +63,10 @@ watch(
 
 <style scoped>
 /* The kit's card header (a flush card's non-flush SectionHeader), closer to
-   the card's top edge and set apart from the fields: a band darker than the
-   card (the kit's inset surface) over the card's width with the card's own
-   border under it. The folded strip has the band's height and inset: its
-   card ends where a block's band does. The band is the × (29px) and 8px
-   above and below it; a block without one keeps it. */
+   the card's top edge and set apart from the fields: a raised band over the
+   card's width with the card's own border under it. The folded strip has the
+   band's height and inset: its card ends where a block's band does. The band
+   is the × (29px) and 8px above and below it; a block without one keeps it. */
 .t-block__head.inator-section-header,
 .t-block__strip {
   --t-block-band: 45px;
@@ -76,7 +75,7 @@ watch(
 .t-block__head.inator-section-header {
   min-height: calc(var(--t-block-band) + 1px);
   border-bottom-color: var(--color-border);
-  background: var(--color-surface-inset);
+  background: var(--color-surface-2);
 }
 .t-block__body {
   padding: var(--inator-page-card-content-gap, 14px) var(--inator-page-card-padding, 20px)
