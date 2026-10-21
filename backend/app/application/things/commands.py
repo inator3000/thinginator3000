@@ -191,7 +191,13 @@ async def update_thing(
         shown = {
             flag: patch.pop(flag) for flag in ("details_shown", "purchase_shown") if flag in patch
         }
-        class_ids = patch.pop("class_ids", None)
+        remove_class_ids = patch.pop("remove_class_ids", None)
+        add_class_ids = patch.pop("add_class_ids", None)
+        class_ids = (
+            None
+            if remove_class_ids is None and add_class_ids is None
+            else (remove_class_ids or [], add_class_ids or [])
+        )
         field_values = patch.pop("field_values", None)
         if patch.get("asset_id") is not None or class_ids is not None or field_values is not None:
             # Asset ids are handed out, and the classes' edits and deletes check
@@ -262,7 +268,7 @@ async def update_thing(
         db.add_all(blocks)
         classes_changed = False
         if class_ids is not None:
-            classes_changed = await slots.set_classes(db, workspace_id, thing, class_ids)
+            classes_changed = await slots.change_classes(db, workspace_id, thing, *class_ids)
         if field_values:
             classes_now = (await class_state.load(db, workspace_id, [thing.id]))[thing.id]
             value_changes = await slots.write_values(

@@ -2836,22 +2836,9 @@
       },
       "ThingPatch": {
         "additionalProperties": false,
-        "description": "Only the fields sent change; ``null`` clears an optional one. Moving is\n``POST /api/things/{id}/move``.\n\nOne request saves the whole edit form in one transaction: ``false`` for\n``details_shown`` / ``purchase_shown`` removes the block (its values\ncleared, quantity back to 1), ``true`` shows it; ``class_ids`` is the list\nof classes the Thing carries afterwards (a class left out is removed with\nits values, a new one is applied after the others); ``field_values`` then\nfills fields of the classes it carries. A request that hides a block cannot\nset its fields.",
+        "description": "Only the fields sent change; ``null`` clears an optional one. Moving is\n``POST /api/things/{id}/move``.\n\nOne request saves the whole edit form in one transaction: ``false`` for\n``details_shown`` / ``purchase_shown`` removes the block (its values\ncleared, quantity back to 1), ``true`` shows it; ``remove_class_ids`` are\nremoved with their values (one the Thing no longer carries changes\nnothing), then ``add_class_ids`` applied after the others (one it carries\nalready changes nothing); ``field_values`` then fills fields of the classes\nit carries. Only the classes named change: one applied from elsewhere\nmeanwhile stays. A request that hides a block cannot set its fields.",
         "properties": {
-          "asset_id": {
-            "anyOf": [
-              {
-                "maximum": 2147483647.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Asset Id"
-          },
-          "class_ids": {
+          "add_class_ids": {
             "anyOf": [
               {
                 "items": {
@@ -2865,7 +2852,20 @@
                 "type": "null"
               }
             ],
-            "title": "Class Ids"
+            "title": "Add Class Ids"
+          },
+          "asset_id": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
           },
           "currency": {
             "anyOf": [
@@ -3015,6 +3015,22 @@
               }
             ],
             "title": "Quantity"
+          },
+          "remove_class_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 16,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remove Class Ids"
           },
           "serial_number": {
             "anyOf": [

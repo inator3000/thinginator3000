@@ -317,7 +317,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     },
                     "PATCH /api/things/{thing_id}": lambda ids: {
                         "notes": "probe",
-                        "class_ids": [ids["class_id"]],
+                        "add_class_ids": [ids["class_id"]],
                         "field_values": [{"field_id": ids["field_id"], "value": "probe"}],
                     },
                     "POST /api/things/{thing_id}/move": lambda ids: {

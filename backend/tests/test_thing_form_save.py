@@ -60,7 +60,7 @@ async def test_one_patch_saves_edits_removals_and_class_values_together(api_data
             "name": "Camera body",
             "manufacturer": "Sony Corp",
             "purchase_shown": False,
-            "class_ids": [lens["id"]],
+            "remove_class_ids": [display["id"]],
             "field_values": [{"field_id": _field(lens, "Mount"), "value": "E"}],
         },
     )
@@ -114,7 +114,7 @@ async def test_a_failing_part_leaves_the_whole_save_undone(api_database) -> None
     status, body, _ = await alice.call(
         "PATCH",
         f"/api/things/{camera['id']}",
-        {"name": "Renamed", "purchase_shown": False, "class_ids": [foreign["id"]]},
+        {"name": "Renamed", "purchase_shown": False, "add_class_ids": [foreign["id"]]},
     )
 
     assert status == 404 and body["detail"]["code"] == "class.not_found"
@@ -143,23 +143,36 @@ async def test_a_patch_cannot_hide_a_block_and_set_its_fields(api_database) -> N
         "PATCH", f"/api/things/{camera['id']}", {"purchase_shown": True, "price": "10"}
     )
     assert status == 200
-    for field in ("details_shown", "purchase_shown", "class_ids", "field_values"):
+    for field in (
+        "details_shown",
+        "purchase_shown",
+        "remove_class_ids",
+        "add_class_ids",
+        "field_values",
+    ):
         status, _body, _ = await alice.call("PATCH", f"/api/things/{camera['id']}", {field: None})
         assert status == 422, field
 
 
-async def test_hiding_a_hidden_block_or_keeping_the_classes_changes_nothing(
+async def test_hiding_a_hidden_block_or_naming_classes_as_they_are_changes_nothing(
     api_database,
 ) -> None:
     alice = await member(api_database, "alice")
     lens = await _class(alice, "Lens", {"name": "Mount", "type": "text"})
+    display = await _class(alice, "Display", {"name": "Size", "type": "number"})
     garage = await alice.thing("Garage", is_place=True, class_ids=[lens["id"]])
     events_before = len(await _history(alice, garage["id"]))
 
     saved = await alice.ok(
         "PATCH",
         f"/api/things/{garage['id']}",
-        {"purchase_shown": False, "details_shown": True, "class_ids": [lens["id"]]},
+        {
+            "purchase_shown": False,
+            "details_shown": True,
+            # Removed from another tab already; applied already.
+            "remove_class_ids": [display["id"]],
+            "add_class_ids": [lens["id"]],
+        },
     )
 
     assert (saved["details_shown"], saved["purchase_shown"]) == (True, False)
@@ -167,7 +180,33 @@ async def test_hiding_a_hidden_block_or_keeping_the_classes_changes_nothing(
     assert len(await _history(alice, garage["id"])) == events_before
 
 
-async def test_class_ids_apply_new_classes_after_the_kept_ones_and_show_blocks(
+async def test_added_classes_go_after_the_others_and_a_class_applied_elsewhere_stays(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    lens = await _class(alice, "Lens", {"name": "Mount", "type": "text"})
+    display = await _class(alice, "Display", {"name": "Size", "type": "number"})
+    strap = await _class(alice, "Strap", {"name": "Length", "type": "number"})
+    camera = await alice.thing("Camera", class_ids=[lens["id"]])
+    # Another tab applies Display while this form is open; the form takes Lens off.
+    await alice.ok("POST", f"/api/things/{camera['id']}/classes", {"class_id": display["id"]})
+
+    saved = await alice.ok(
+        "PATCH",
+        f"/api/things/{camera['id']}",
+        {"remove_class_ids": [lens["id"]], "add_class_ids": [strap["id"]]},
+    )
+
+    assert [item["name"] for item in saved["applied_classes"]] == ["Display", "Strap"]
+    status, _body, _ = await alice.call(
+        "PATCH",
+        f"/api/things/{camera['id']}",
+        {"remove_class_ids": [strap["id"]], "add_class_ids": [strap["id"]]},
+    )
+    assert status == 422
+
+
+async def test_a_class_applied_in_the_same_request_takes_values_and_blocks_show(
     api_database,
 ) -> None:
     alice = await member(api_database, "alice")
@@ -179,7 +218,7 @@ async def test_class_ids_apply_new_classes_after_the_kept_ones_and_show_blocks(
         "PATCH",
         f"/api/things/{garage['id']}",
         {
-            "class_ids": [display["id"], lens["id"]],
+            "add_class_ids": [display["id"], lens["id"]],
             "purchase_shown": True,
             # A field of a class applied by the same request.
             "field_values": [{"field_id": _field(display, "Size"), "value": "27"}],

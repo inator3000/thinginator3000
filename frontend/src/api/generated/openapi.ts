@@ -1891,17 +1891,18 @@ export interface components {
          *
          *     One request saves the whole edit form in one transaction: ``false`` for
          *     ``details_shown`` / ``purchase_shown`` removes the block (its values
-         *     cleared, quantity back to 1), ``true`` shows it; ``class_ids`` is the list
-         *     of classes the Thing carries afterwards (a class left out is removed with
-         *     its values, a new one is applied after the others); ``field_values`` then
-         *     fills fields of the classes it carries. A request that hides a block cannot
-         *     set its fields.
+         *     cleared, quantity back to 1), ``true`` shows it; ``remove_class_ids`` are
+         *     removed with their values (one the Thing no longer carries changes
+         *     nothing), then ``add_class_ids`` applied after the others (one it carries
+         *     already changes nothing); ``field_values`` then fills fields of the classes
+         *     it carries. Only the classes named change: one applied from elsewhere
+         *     meanwhile stays. A request that hides a block cannot set its fields.
          */
         ThingPatch: {
+            /** Add Class Ids */
+            add_class_ids?: string[] | null;
             /** Asset Id */
             asset_id?: number | null;
-            /** Class Ids */
-            class_ids?: string[] | null;
             /** Currency */
             currency?: string | null;
             /** Details Shown */
@@ -1926,6 +1927,8 @@ export interface components {
             purchased_at?: string | null;
             /** Quantity */
             quantity?: number | null;
+            /** Remove Class Ids */
+            remove_class_ids?: string[] | null;
             /** Serial Number */
             serial_number?: string | null;
             status?: components["schemas"]["ThingStatus"] | null;

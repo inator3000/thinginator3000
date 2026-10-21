@@ -216,7 +216,7 @@ describe('the edit form', () => {
     await save('Save')
     expect(api.updateThing).toHaveBeenCalledTimes(2)
     for (const call of api.updateThing.mock.calls) {
-      expect(call[1]).toEqual({ class_ids: ['c-phone'] })
+      expect(call[1]).toEqual({ remove_class_ids: ['c-display'], add_class_ids: ['c-phone'] })
     }
     expect(api.removeClass).not.toHaveBeenCalled()
     expect(api.applyClass).not.toHaveBeenCalled()

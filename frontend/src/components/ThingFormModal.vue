@@ -79,7 +79,7 @@ const title = computed(() =>
       ? `Add inside ${props.parent.name}`
       : 'Add thing',
 )
-const errors = computed(() => (touched.value ? draftErrors(draft.value) : {}))
+const errors = computed(() => (touched.value ? formErrors() : {}))
 // Only the built-in classes the Thing shows. A new place starts without
 // Purchase & warranty; set as the form opens and as "It is a place" flips,
 // never while a purchase field is being typed in.
@@ -170,6 +170,15 @@ function undoClassBlock(id: string) {
   if (!classIds.value.includes(id)) classIds.value = [...classIds.value, id]
 }
 
+function classChanges(applied: string[]) {
+  const remove = applied.filter((id) => !classIds.value.includes(id))
+  const add = classIds.value.filter((id) => !applied.includes(id))
+  return {
+    ...(remove.length ? { remove_class_ids: remove } : {}),
+    ...(add.length ? { add_class_ids: add } : {}),
+  }
+}
+
 // The class values Save sends: those changed, of the classes the Thing keeps.
 function changedValues(): FieldValueInput[] {
   return formClasses.value.filter(kept).flatMap((block) =>
@@ -184,8 +193,15 @@ function changedValues(): FieldValueInput[] {
   )
 }
 
-function sameIds(a: string[], b: string[]): boolean {
-  return a.length === b.length && a.every((id) => b.includes(id))
+// The problems of what Save sends: a folded block's fields are cleared, not checked.
+function formErrors(): ReturnType<typeof draftErrors> {
+  const found = draftErrors(draft.value)
+  if (removed.value.details) delete found.quantity
+  if (removed.value.purchase) {
+    delete found.price
+    delete found.currency
+  }
+  return found
 }
 const statusOptions = (['owned', 'wanted', 'gone'] as ThingStatus[]).map((value) => ({
   value,
@@ -320,7 +336,7 @@ function section(name: string) {
 
 async function save() {
   touched.value = true
-  if (Object.keys(draftErrors(draft.value)).length) return
+  if (Object.keys(formErrors()).length) return
   saving.value = true
   failure.value = ''
   // One request either way: the server saves the whole form in one
@@ -332,7 +348,8 @@ async function save() {
       const applied = props.thing.applied_classes.map((block) => block.id)
       saved = await api.updateThing(props.thing.id, {
         ...withoutBlocks(patchPayload(draft.value, props.thing), removed.value),
-        ...(sameIds(classIds.value, applied) ? {} : { class_ids: [...classIds.value] }),
+        // Only the classes taken off or added: one applied elsewhere meanwhile stays.
+        ...classChanges(applied),
         ...(values.length ? { field_values: values } : {}),
       })
     } else {

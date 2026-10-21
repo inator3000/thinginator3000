@@ -206,7 +206,7 @@ describe('the × on a block', () => {
     await press('Save')
 
     expect(api.updateThing).toHaveBeenCalledOnce()
-    expect(api.updateThing.mock.calls[0]?.[1]).toEqual({ class_ids: [] })
+    expect(api.updateThing.mock.calls[0]?.[1]).toEqual({ remove_class_ids: ['c-display'] })
     expect(api.removeClass).not.toHaveBeenCalled()
   })
 
@@ -249,6 +249,30 @@ describe('the × on a block', () => {
     expect(wrapper?.emitted('saved')).toBeUndefined()
     expect(blocks()).toContain('Purchase & warranty will be removed · 4 values cleared + Undo')
     expect(document.body.textContent).toContain('Server is busy')
+  })
+})
+
+describe('a folded block', () => {
+  it('is not checked: an invalid price in it does not stop Save', async () => {
+    api.updateThing.mockResolvedValue({ ...camera, purchase_shown: false })
+    await openForm()
+    await type('Price', 'abc')
+    await removeBlock('Purchase & warranty')
+    await press('Save')
+
+    expect(api.updateThing).toHaveBeenCalledOnce()
+    expect(api.updateThing.mock.calls[0]?.[1]).toEqual({ purchase_shown: false })
+  })
+
+  it('is checked again after Undo', async () => {
+    await openForm()
+    await type('Price', 'abc')
+    await removeBlock('Purchase & warranty')
+    await press('Undo')
+    await press('Save')
+
+    expect(api.updateThing).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('A price like 149.99')
   })
 })
 
