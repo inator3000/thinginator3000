@@ -4,9 +4,10 @@ import { CloseOutline } from '@vicons/ionicons5'
 import { PageCard, SectionHeader, SoftButton } from '@inator/ui-kit'
 import CardAction from './CardAction.vue'
 
-// One class of the Thing form, a card like the Thing page's: its title, an ×
-// to take it off the Thing and its fields. Taken off it folds to one line
-// saying what Save will clear, with an Undo; nothing is sent until Save.
+// One class of the Thing form, a card like the Thing page's: its title on a
+// header band with an × to take it off the Thing, then its fields. Taken off
+// it folds to one line as tall as that band, saying what Save will clear,
+// with an Undo; nothing is sent until Save.
 const props = defineProps<{
   title: string
   /** Folded: Save removes it. */
@@ -35,7 +36,7 @@ watch(
 </script>
 
 <template>
-  <PageCard v-if="removed" compact>
+  <PageCard v-if="removed" flush>
     <div ref="strip" class="t-block__strip" role="status">
       <span class="t-block__strip-text">
         <strong>{{ title }}</strong>
@@ -46,27 +47,46 @@ watch(
       >
     </div>
   </PageCard>
-  <PageCard v-else ref="card">
-    <SectionHeader :title="title" size="sm">
+  <PageCard v-else ref="card" flush>
+    <SectionHeader :title="title" size="sm" :flush="false" class="t-block__head">
       <template v-if="!fixed" #actions>
         <span class="t-block__remove">
           <CardAction label="Remove from this thing" :icon="CloseOutline" @click="emit('remove')" />
         </span>
       </template>
     </SectionHeader>
-    <div class="inator-page-card__body">
+    <div class="t-block__body">
       <slot />
     </div>
   </PageCard>
 </template>
 
 <style scoped>
+/* The kit's card header (a flush card's non-flush SectionHeader), closer to
+   the card's top edge and set apart from the fields: a raised band over the
+   card's width with the card's own border under it. The folded strip has the
+   band's height and inset: its card ends where a block's band does. The band
+   is the × (29px) and 8px above and below it; a block without one keeps it. */
+.t-block__head.inator-section-header,
+.t-block__strip {
+  --t-block-band: 45px;
+  padding: 8px var(--inator-page-card-padding, 20px);
+}
+.t-block__head.inator-section-header {
+  min-height: calc(var(--t-block-band) + 1px);
+  border-bottom-color: var(--color-border);
+  background: var(--color-surface-2);
+}
+.t-block__body {
+  padding: var(--inator-page-card-content-gap, 14px) var(--inator-page-card-padding, 20px)
+    var(--inator-page-card-padding, 20px);
+}
 .t-block__strip {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 28px;
+  min-height: var(--t-block-band);
 }
 .t-block__strip-text {
   min-width: 0;
