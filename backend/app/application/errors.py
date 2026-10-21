@@ -76,6 +76,8 @@ INVALID_NUMBER = "thing.invalid_number"
 SLOT_NOT_IN_CLASS = "thing.slot_not_in_class"
 SLOT_FULL = "thing.slot_full"
 SLOT_MAX_BELOW_COUNT = "thing.slot_max_below_count"
+BUILTIN_FIELD_LOCKED = "class.builtin_field_locked"
+BUILTIN_FIELD_NAME_TAKEN = "class.builtin_field_name_taken"
 
 
 def class_not_found() -> NotFoundError:
@@ -117,6 +119,22 @@ def class_not_applied() -> NotFoundError:
 
 def builtin_not_shown() -> NotFoundError:
     return NotFoundError(BUILTIN_NOT_SHOWN, "The thing does not show this built-in class")
+
+
+def builtin_field_locked(field: str) -> InvalidInputError:
+    return InvalidInputError(
+        BUILTIN_FIELD_LOCKED,
+        "This built-in field cannot be hidden: quantity, price and currency drive totals and counts",
+        params={"field": field},
+    )
+
+
+def builtin_field_name_taken(field: str) -> InvalidInputError:
+    return InvalidInputError(
+        BUILTIN_FIELD_NAME_TAKEN,
+        "A built-in field of this class already has this name",
+        params={"field": field},
+    )
 
 
 def field_not_applicable() -> InvalidInputError:

@@ -1,0 +1,353 @@
+// What a workspace changes in Details and Purchase & warranty: custom fields
+// after the built-in ones, on the Thing page and in the Edit form; hidden
+// built-in fields, gone from both (their values stay); and the built-in
+// class page that edits them.
+import { flushPromises, mount } from '@vue/test-utils'
+import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { createPinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+const CAMERA = '019f0000-0000-7000-8000-0000000000c1'
+const firmware = {
+  id: 'f-firmware',
+  name: 'Firmware',
+  type: 'text',
+  unit: null,
+  required: false,
+  value: '2.10',
+  missing: false,
+  slot: null,
+}
+const weight = {
+  id: 'f-weight',
+  name: 'Weight',
+  type: 'number',
+  unit: 'kg',
+  required: false,
+  value: null,
+  missing: false,
+  slot: null,
+}
+const camera = {
+  id: CAMERA,
+  parent_id: null,
+  name: 'Camera',
+  asset_id: null,
+  asset_label: null,
+  is_place: false,
+  status: 'owned',
+  quantity: 1,
+  manufacturer: 'Sony',
+  model: 'A7 III',
+  serial_number: 'SN-42',
+  purchased_at: '2024-03-02',
+  price: '1299.00',
+  currency: 'USD',
+  vendor: 'Rozetka',
+  warranty_until: '2099-03-02',
+  tags: [],
+  notes: null,
+  path: [],
+  children_count: 0,
+  descendants_count: 0,
+  slot_field_id: null,
+  classes: [],
+  missing_required: [],
+  applied_classes: [],
+  details_shown: true,
+  purchase_shown: true,
+  hidden_fields: ['serial_number'],
+  builtin_fields: { details: [firmware], purchase: [weight] },
+  slot: null,
+  cover: null,
+  contents_value: { parts: [], inside: [], total: [], own: [], with_self: [], unpriced: 0 },
+  photos_count: 0,
+  documents_count: 0,
+  created_at: '2026-10-19T10:00:00Z',
+  updated_at: '2026-10-19T10:00:00Z',
+}
+const empty = { items: [], next_cursor: null, has_more: false, total: 0 }
+const stored = (field: typeof firmware, values_count: number) => ({
+  id: field.id,
+  name: field.name,
+  type: field.type,
+  unit: field.unit,
+  required: field.required,
+  min: 0,
+  max: null,
+  accepts_class: null,
+  values_count,
+  slotted_count: 0,
+})
+const details = {
+  key: 'details',
+  name: 'Details',
+  things_count: 12,
+  fields: [
+    { key: 'manufacturer', name: 'Manufacturer', type: 'text', hideable: true, hidden: false },
+    { key: 'model', name: 'Model', type: 'text', hideable: true, hidden: false },
+    { key: 'serial_number', name: 'Serial number', type: 'text', hideable: true, hidden: false },
+    { key: 'quantity', name: 'Quantity', type: 'number', hideable: false, hidden: false },
+  ],
+  custom_fields: [stored(firmware, 3)],
+}
+
+const api = vi.hoisted(() => ({
+  settings: vi.fn(async () => ({ default_currency: 'EUR' })),
+  getThing: vi.fn(),
+  listThings: vi.fn(),
+  thingEvents: vi.fn(),
+  photos: vi.fn(),
+  documents: vi.fn(),
+  tags: vi.fn(async () => []),
+  classes: vi.fn(async () => ({ items: [] as unknown[] })),
+  builtinClasses: vi.fn(),
+  updateBuiltinClass: vi.fn(),
+  updateThing: vi.fn(),
+  nextAssetId: vi.fn(async () => ({ asset_id: 7, asset_label: '000-007' })),
+  placeTree: vi.fn(async () => ({ items: [] })),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import ThingFormModal from '../../src/components/ThingFormModal.vue'
+import BuiltinClassView from '../../src/views/classes/BuiltinClassView.vue'
+import ThingView from '../../src/views/things/ThingView.vue'
+
+let wrapper: ReturnType<typeof mount> | undefined
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  api.builtinClasses.mockResolvedValue({ items: [details] })
+})
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+})
+
+async function open(path: string, thing: Record<string, unknown> = camera) {
+  api.getThing.mockResolvedValue({ ...thing })
+  api.listThings.mockResolvedValue(empty)
+  api.thingEvents.mockResolvedValue(empty)
+  api.photos.mockResolvedValue({ items: [], limit: 20 })
+  api.documents.mockResolvedValue({ items: [], limit: 50 })
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/things/:id', component: ThingView },
+      { path: '/classes/built-in/:block', component: BuiltinClassView },
+      { path: '/:rest(.*)*', component: { template: '<p />' } },
+    ],
+  })
+  await router.push(path)
+  wrapper = mount(
+    {
+      components: { NDialogProvider, NMessageProvider },
+      template:
+        '<n-message-provider><n-dialog-provider><router-view /></n-dialog-provider></n-message-provider>',
+    },
+    {
+      attachTo: document.body,
+      global: { plugins: [router, createPinia()], stubs: { transition: false } },
+    },
+  )
+  await flushPromises()
+}
+
+async function click(element: Element | null | undefined) {
+  if (!(element instanceof HTMLElement)) throw new Error('no such control')
+  element.click()
+  await flushPromises()
+}
+
+const button = (label: string) =>
+  [...document.body.querySelectorAll('button')].find((node) => node.textContent?.trim() === label)
+
+/** A card of the page by its title, as text. */
+function card(title: string): string {
+  const found = [...document.body.querySelectorAll('.inator-page-card')].find(
+    (node) => node.querySelector('.inator-section-header__title')?.textContent?.trim() === title,
+  )
+  return (found?.textContent ?? '').replace(/\s+/g, ' ')
+}
+
+async function type(label: string, value: string) {
+  const field = [...document.body.querySelectorAll('.inator-form-field')].find((node) =>
+    node.textContent?.trim().startsWith(label),
+  )
+  const input = field?.querySelector('input')
+  if (!input) throw new Error(`no ${label} input`)
+  input.value = value
+  input.dispatchEvent(new Event('input'))
+  await flushPromises()
+}
+
+/** The input of the `n`th custom field's name on the built-in class page. */
+const fieldName = (n: number) => {
+  const found = document.body.querySelector(`[aria-label="Field ${n} name"]`)
+  const input = found instanceof HTMLInputElement ? found : found?.querySelector('input')
+  if (!input) throw new Error(`no field ${n}`)
+  return input
+}
+
+async function rename(n: number, value: string) {
+  const input = fieldName(n)
+  input.value = value
+  input.dispatchEvent(new Event('input'))
+  await flushPromises()
+}
+
+const labels = () =>
+  [...document.body.querySelectorAll('.inator-form-field__label')].map(
+    (node) => node.textContent?.trim() ?? '',
+  )
+
+describe('the Thing page', () => {
+  it('shows custom fields in their built-in card and leaves hidden fields out', async () => {
+    await open(`/things/${CAMERA}`)
+    expect(card('Details')).toMatch(/Firmware\s*2\.10/)
+    expect(card('Details')).toMatch(/Manufacturer\s*Sony/)
+    // The hidden serial number is nowhere, though the Thing has one.
+    expect(document.body.textContent).not.toContain('SN-42')
+    expect(document.body.textContent).not.toContain('Serial number')
+    expect(card('Purchase & warranty')).toContain('Weight')
+    expect(card('Purchase & warranty')).toContain('Warranty')
+    expect(document.body.querySelector('.t-warranty')).not.toBeNull()
+  })
+
+  it('drops hidden maker and warranty from the header and the warranty badge', async () => {
+    await open(`/things/${CAMERA}`, {
+      ...camera,
+      hidden_fields: ['manufacturer', 'warranty_until'],
+    })
+    expect(document.body.querySelector('.t-head__sub')?.textContent?.trim()).toBe('A7 III')
+    expect(card('Purchase & warranty')).not.toContain('Warranty')
+    expect(document.body.querySelector('.t-warranty')).toBeNull()
+  })
+})
+
+describe('the Edit form', () => {
+  async function openForm(thing: Record<string, unknown> = camera) {
+    wrapper = mount(ThingFormModal, {
+      props: { show: false, thing },
+      attachTo: document.body,
+      global: { plugins: [createPinia()], stubs: { transition: false } },
+    })
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+  }
+
+  it('fills custom fields after the built-in ones and saves what changed', async () => {
+    api.updateThing.mockResolvedValue({ ...camera })
+    await openForm()
+    expect(labels()).toEqual(
+      expect.arrayContaining([
+        'Manufacturer optional',
+        'Firmware optional',
+        'Weight (kg) optional',
+      ]),
+    )
+    expect(labels().indexOf('Firmware optional')).toBeGreaterThan(labels().indexOf('Quantity'))
+    expect(labels().some((label) => label.startsWith('Serial number'))).toBe(false)
+
+    await type('Weight', '1.5')
+    await click(button('Save'))
+    const body = api.updateThing.mock.calls[0]?.[1] as Record<string, unknown>
+    expect(body.field_values).toEqual([{ field_id: 'f-weight', value: '1.5' }])
+    // The hidden serial number is not sent: it stays as it is.
+    expect(body).not.toHaveProperty('serial_number')
+  })
+
+  it("counts a removed block's custom values and does not send them", async () => {
+    api.updateThing.mockResolvedValue({ ...camera, details_shown: false })
+    await openForm()
+    await type('Firmware', '3.0')
+    const details = [...document.body.querySelectorAll('form .inator-page-card')].find(
+      (node) => node.querySelector('.inator-section-header__title')?.textContent === 'Details',
+    )
+    await click(details?.querySelector('[aria-label="Remove from this thing"]'))
+    // Manufacturer, model, the hidden serial number and the firmware.
+    expect(document.body.textContent).toContain('Details will be removed · 4 values cleared')
+
+    await click(button('Save'))
+    const body = api.updateThing.mock.calls[0]?.[1] as Record<string, unknown>
+    expect(body.details_shown).toBe(false)
+    expect(body).not.toHaveProperty('field_values')
+  })
+
+  it("gives a new Thing the workspace's custom fields and hides what it hides", async () => {
+    api.builtinClasses.mockResolvedValue({
+      items: [
+        {
+          ...details,
+          fields: details.fields.map((field) => ({ ...field, hidden: field.key === 'model' })),
+        },
+      ],
+    })
+    await openForm(null)
+    expect(labels()).toContain('Firmware optional')
+    expect(labels().some((label) => label.startsWith('Model'))).toBe(false)
+  })
+})
+
+describe('the built-in class page', () => {
+  const switchOf = (name: string) =>
+    [...document.body.querySelectorAll('.inator-toggle-field')]
+      .find((node) => node.querySelector('.inator-toggle-field__label')?.textContent === name)
+      ?.querySelector<HTMLElement>('[role="switch"]')
+
+  it('hides a field and adds one in one save', async () => {
+    api.updateBuiltinClass.mockImplementation(async () => details)
+    await open('/classes/built-in/details')
+    expect(button('Save changes')?.hasAttribute('disabled')).toBe(true)
+    // Quantity counts: it cannot be switched off.
+    expect(switchOf('Quantity')?.className).toContain('disabled')
+    expect(document.body.textContent).toContain('Always shown: counts use it')
+    await click(switchOf('Quantity'))
+
+    await click(switchOf('Serial number'))
+    expect(document.body.textContent).toContain('Hidden · values kept')
+    await click(document.body.querySelector('.c-add .inator-interactive-row__main'))
+    await rename(2, 'Colour')
+    await click(button('Save changes'))
+
+    expect(api.updateBuiltinClass).toHaveBeenCalledWith('details', {
+      hidden_fields: ['serial_number'],
+      fields: [
+        { id: 'f-firmware', name: 'Firmware', type: 'text', unit: null, required: false },
+        { name: 'Colour', type: 'text', unit: null, required: false },
+      ],
+    })
+  })
+
+  it('asks before deleting a custom field with values, and refuses a built-in name', async () => {
+    api.updateBuiltinClass.mockImplementation(async () => ({ ...details, custom_fields: [] }))
+    await open('/classes/built-in/details')
+    await rename(1, 'model')
+    await click(button('Save changes'))
+    expect(document.body.textContent).toContain('A built-in field has this name')
+    expect(api.updateBuiltinClass).not.toHaveBeenCalled()
+
+    await rename(1, 'Firmware')
+    await click(document.body.querySelector('[aria-label="Field actions"]'))
+    await click(
+      [...document.body.querySelectorAll('.n-dropdown-option-body')].find(
+        (option) => option.textContent?.trim() === 'Delete field',
+      ),
+    )
+    await click(button('Save changes'))
+    expect(document.body.textContent).toContain('Remove fields in use?')
+    expect(document.body.textContent).toContain('3 values go')
+    expect(api.updateBuiltinClass).not.toHaveBeenCalled()
+    await click(button('Save and remove'))
+    expect(api.updateBuiltinClass).toHaveBeenCalledWith('details', {
+      hidden_fields: [],
+      fields: [],
+    })
+  })
+})

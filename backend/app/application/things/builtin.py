@@ -5,6 +5,13 @@ Thing shows either block or not (``details_shown``, ``purchase_shown``).
 Removing one clears its columns and hides it; adding it back shows it empty.
 A request that writes a value into a hidden block shows it again: the value
 would otherwise sit where nobody sees it.
+
+A workspace may change both classes (``update_builtin``): hide fields its
+pages leave out (the values stay), and add custom fields after the columns.
+Those live on the workspace's own ``thing_classes`` row of the block (made
+when it is first changed, ``builtin_key`` set): its fields are class fields,
+their values ``thing_field_values``, and they apply to a Thing while it shows
+the block. Removing the block clears them with the columns.
 """
 
 from __future__ import annotations
@@ -13,17 +20,21 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from inator_backend_kit.context import OperationContext
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application import errors
-from app.application.things import presenters
+from app.application.classes import commands as class_commands
+from app.application.classes import queries as class_queries
+from app.application.classes import state as class_state
+from app.application.things import presenters, tree
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing
-from app.contracts.things import BuiltinBlock, BuiltinClassesOut, ThingOut
+from app.contracts.classes import BuiltinClassIn
+from app.contracts.things import BuiltinBlock, BuiltinClassesOut, BuiltinClassOut, ThingOut
 from app.ports.persistence import UnitOfWorkFactory
-from db.models import Thing, utc_now
+from db.models import Thing, ThingClass, ThingFieldValue, utc_now
 
 
 @dataclass(frozen=True)
@@ -31,6 +42,9 @@ class Field:
     column: str
     name: str
     type: str
+    # Quantity and price (with its currency) drive totals and counts: a
+    # workspace cannot hide them.
+    hideable: bool = True
 
 
 @dataclass(frozen=True)
@@ -59,7 +73,7 @@ DETAILS = Block(
         Field("manufacturer", "Manufacturer", "text"),
         Field("model", "Model", "text"),
         Field("serial_number", "Serial number", "text"),
-        Field("quantity", "Quantity", "number"),
+        Field("quantity", "Quantity", "number", hideable=False),
     ),
     empty={"manufacturer": None, "model": None, "serial_number": None, "quantity": 1},
 )
@@ -69,7 +83,7 @@ PURCHASE = Block(
     flag="purchase_shown",
     fields=(
         Field("purchased_at", "Bought on", "date"),
-        Field("price", "Price", "money"),
+        Field("price", "Price", "money", hideable=False),
         Field("vendor", "Shop", "text"),
         Field("warranty_until", "Warranty until", "date"),
     ),
@@ -145,32 +159,55 @@ def show_block(workspace_id: UUID, thing: Thing, block: Block) -> list:
     ]
 
 
-def hide_block(workspace_id: UUID, thing: Thing, block: Block) -> list:
-    """Clear the block's values (quantity back to 1) and hide it; its history
-    entry, none if it is hidden already."""
+async def _clear_custom_values(
+    db: AsyncSession, workspace_id: UUID, thing: Thing, block: Block
+) -> list[str]:
+    """Drop the Thing's values of the block's custom fields; their names."""
+
+    row = (await class_state.builtin_rows(db, workspace_id)).get(block.key.value)
+    if row is None or not row.fields:
+        return []
+    names = {item.id: item.name for item in row.fields}
+    dropped = list(
+        (
+            await db.execute(
+                delete(ThingFieldValue)
+                .where(
+                    ThingFieldValue.workspace_id == workspace_id,
+                    ThingFieldValue.thing_id == thing.id,
+                    ThingFieldValue.field_id.in_(list(names)),
+                )
+                .returning(ThingFieldValue.field_id),
+                execution_options={"synchronize_session": False},
+            )
+        ).scalars()
+    )
+    return [names[field_id] for field_id in names if field_id in dropped]
+
+
+async def hide_block(db: AsyncSession, workspace_id: UUID, thing: Thing, block: Block) -> list:
+    """Clear the block's values (quantity back to 1, its custom fields too) and
+    hide it; its history entry, none if it is hidden already."""
 
     if not getattr(thing, block.flag):
         return []
     before = block.values(thing)
     cleared = block.recorded(before)
     changes = {column: {"from": before[column], "to": block.empty[column]} for column in cleared}
+    custom = await _clear_custom_values(db, workspace_id, thing, block)
     for column, empty in block.empty.items():
         setattr(thing, column, empty)
     setattr(thing, block.flag, False)
-    return [
-        event(
-            workspace_id,
-            thing.id,
-            "builtin_removed",
-            {
-                "block": block.key.value,
-                "name": block.name,
-                # The currency goes with the price: one value, as the page shows it.
-                "dropped_values": len([column for column in cleared if column != "currency"]),
-                "changes": changes,
-            },
-        )
-    ]
+    payload = {
+        "block": block.key.value,
+        "name": block.name,
+        # The currency goes with the price: one value, as the page shows it.
+        "dropped_values": len([column for column in cleared if column != "currency"]) + len(custom),
+        "changes": changes,
+    }
+    if custom:
+        payload["dropped_fields"] = custom
+    return [event(workspace_id, thing.id, "builtin_removed", payload)]
 
 
 def written_into(block: Block, written: dict) -> bool:
@@ -213,7 +250,7 @@ async def remove_block(
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
-        events = hide_block(workspace_id, thing, BLOCKS[block_key])
+        events = await hide_block(db, workspace_id, thing, BLOCKS[block_key])
         if not events:
             raise errors.builtin_not_shown()
         db.add_all(events)
@@ -224,10 +261,7 @@ async def remove_block(
         return result
 
 
-async def builtin_classes(workspace: OperationContext, db: AsyncSession) -> BuiltinClassesOut:
-    """The built-in classes and how many of the workspace's Things show each."""
-
-    workspace_id = workspace.workspace_id
+async def _present(db: AsyncSession, workspace_id: UUID) -> list[dict]:
     counts = (
         await db.execute(
             select(
@@ -237,19 +271,111 @@ async def builtin_classes(workspace: OperationContext, db: AsyncSession) -> Buil
         )
     ).one()
     shown = dict(zip((DETAILS.key, PURCHASE.key), counts, strict=True))
-    return BuiltinClassesOut.model_validate(
-        {
-            "items": [
-                {
-                    "key": block.key,
-                    "name": block.name,
-                    "fields": [
-                        {"key": item.column, "name": item.name, "type": item.type}
-                        for item in block.fields
-                    ],
-                    "things_count": shown[block.key],
-                }
-                for block in BLOCKS.values()
-            ]
-        }
+    rows = await class_state.builtin_rows(db, workspace_id)
+    custom = {
+        key: out["fields"]
+        for key, out in zip(
+            rows, await class_queries.present(db, workspace_id, list(rows.values())), strict=True
+        )
+    }
+    items = []
+    for block in BLOCKS.values():
+        row = rows.get(block.key.value)
+        hidden = set(row.hidden_columns) if row is not None else set()
+        items.append(
+            {
+                "key": block.key,
+                "name": block.name,
+                "fields": [
+                    {
+                        "key": item.column,
+                        "name": item.name,
+                        "type": item.type,
+                        "hideable": item.hideable,
+                        "hidden": item.column in hidden,
+                    }
+                    for item in block.fields
+                ],
+                "custom_fields": custom.get(block.key.value, []),
+                "things_count": shown[block.key],
+            }
+        )
+    return items
+
+
+async def builtin_classes(workspace: OperationContext, db: AsyncSession) -> BuiltinClassesOut:
+    """The built-in classes as the workspace has them, and how many of its Things show each."""
+
+    return BuiltinClassesOut.model_validate({"items": await _present(db, workspace.workspace_id)})
+
+
+def _check_hidden(block: Block, hidden: list[str]) -> list[str]:
+    """``hidden`` in the block's order; a field that cannot hide is refused."""
+
+    by_column = {item.column: item for item in block.fields}
+    for column in hidden:
+        item = by_column.get(column)
+        if item is None:
+            if column in block.empty:
+                # The currency, which goes with the price.
+                raise errors.builtin_field_locked(column)
+            raise errors.class_field_unknown()
+        if not item.hideable:
+            raise errors.builtin_field_locked(column)
+    return [item.column for item in block.fields if item.column in hidden]
+
+
+async def _own_row(db: AsyncSession, workspace_id: UUID, block: Block) -> ThingClass:
+    """The workspace's row of the block, made now if it has none. The caller
+    holds the tree lock: two first changes cannot both make one."""
+
+    row = (await class_state.builtin_rows(db, workspace_id)).get(block.key.value)
+    if row is not None:
+        return row
+    db.add(
+        ThingClass(
+            workspace_id=workspace_id,
+            name=block.name,
+            builtin_key=block.key.value,
+            hidden_columns=[],
+        )
     )
+    await db.flush()
+    return (await class_state.builtin_rows(db, workspace_id))[block.key.value]
+
+
+async def update_builtin(
+    block_key: BuiltinBlock,
+    payload: BuiltinClassIn,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> BuiltinClassOut:
+    """Hide the fields ``payload`` names and make its fields the block's custom
+    fields, like a class edit (deleting one drops its values)."""
+
+    workspace_id = workspace.workspace_id
+    block = BLOCKS[block_key]
+    hidden = _check_hidden(block, payload.hidden_fields)
+    # The Thing's own fields keep their names: a custom one cannot take one.
+    taken = {item.name.casefold() for item in block.fields} | {"currency"}
+    for spec in payload.fields:
+        if spec.name.casefold() in taken:
+            raise errors.builtin_field_name_taken(spec.name)
+    async with uow_factory() as uow:
+        # Values are counted, and dropped with a deleted field, under this lock.
+        await tree.lock_tree(db, workspace_id)
+        row = await _own_row(db, workspace_id, block)
+        await class_commands.replace_fields(
+            db, workspace_id, row, [spec.as_class_field() for spec in payload.fields]
+        )
+        row.hidden_columns = hidden
+        row.updated_at = utc_now()
+        await db.flush()
+        db.expire(row)
+        items = await _present(db, workspace_id)
+        result = BuiltinClassOut.model_validate(
+            next(item for item in items if item["key"] == block.key)
+        )
+        await uow.commit()
+        return result

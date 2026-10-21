@@ -78,6 +78,8 @@ const camera = {
   missing_required: [],
   applied_classes: [display],
   details_shown: true,
+  hidden_fields: [],
+  builtin_fields: { details: [], purchase: [] },
   purchase_shown: true,
   slot: null,
   created_at: '2026-10-19T10:00:00Z',

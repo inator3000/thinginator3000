@@ -58,6 +58,8 @@ import ContentsValueChip from '../../components/ContentsValueChip.vue'
 import ThingRow from '../../components/ThingRow.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
+import { isHidden } from '../../lib/builtin'
+import { valueText } from '../../lib/classes'
 import { hasContentsValue } from '../../lib/contentsValue'
 import { formatMoney } from '../../lib/currency'
 import {
@@ -165,26 +167,74 @@ async function filesChanged() {
   }
 }
 
-const specs = computed(() => {
+type Spec = { label: string; value: string | null; focus: ThingFormFocus; required?: boolean }
+
+// What the workspace shows of a built-in field: hidden ones leave the page, their values stay.
+const shows = (column: string) => !!thing.value && !isHidden(thing.value, column)
+const customSpecs = (fields: ThingField[]): Spec[] =>
+  fields.map((field) => ({
+    label: field.name,
+    value: field.value === null ? null : valueText(field),
+    focus: `field:${field.id}`,
+    required: field.required,
+  }))
+const specs = computed<Spec[]>(() => {
   const t = thing.value
   if (!t) return []
-  return [
-    { label: 'Manufacturer', value: t.manufacturer, focus: 'manufacturer' as const },
-    { label: 'Model', value: t.model, focus: 'model' as const },
-    { label: 'Serial number', value: t.serial_number, focus: 'serial_number' as const },
-    {
-      label: 'Quantity',
-      value: t.quantity > 1 ? `×${t.quantity}` : '1',
-      focus: 'quantity' as const,
-    },
+  const columns: Spec[] = [
+    { label: 'Manufacturer', value: t.manufacturer, focus: 'manufacturer' },
+    { label: 'Model', value: t.model, focus: 'model' },
+    { label: 'Serial number', value: t.serial_number, focus: 'serial_number' },
+    { label: 'Quantity', value: t.quantity > 1 ? `×${t.quantity}` : '1', focus: 'quantity' },
   ]
+  return [...columns.filter((spec) => shows(spec.focus)), ...customSpecs(t.builtin_fields.details)]
 })
 const filledSpecs = computed(() => specs.value.filter((spec) => spec.value))
+// Empty fields offered for a tap: every required one, at least two in all.
+const emptySpecs = computed(() => {
+  const empty = specs.value.filter((spec) => !spec.value)
+  const required = empty.filter((spec) => spec.required)
+  return [...required, ...empty.filter((spec) => !spec.required)].slice(
+    0,
+    Math.max(2, required.length),
+  )
+})
+const purchaseCustom = computed(() => customSpecs(thing.value?.builtin_fields.purchase ?? []))
 const hasPurchase = computed(() => {
   const t = thing.value
-  return !!t && !!(t.purchased_at || t.price || t.vendor || t.warranty_until)
+  if (!t) return false
+  const columns = [
+    ['purchased_at', t.purchased_at],
+    ['price', t.price],
+    ['vendor', t.vendor],
+    ['warranty_until', t.warranty_until],
+  ] as const
+  return (
+    columns.some(([column, value]) => value && shows(column)) ||
+    purchaseCustom.value.some((spec) => spec.value)
+  )
 })
-const warranty = computed(() => warrantyState(thing.value?.warranty_until))
+// The empty card's offer, naming what the workspace shows.
+const purchaseOffer = computed(() => {
+  const names = (
+    [
+      ['purchased_at', 'purchase date'],
+      ['price', 'price'],
+      ['warranty_until', 'warranty'],
+    ] as const
+  )
+    .filter(([column]) => shows(column))
+    .map(([, name]) => name)
+  const last = names.pop()
+  return `Add ${names.length ? `${names.join(', ')} or ${last}` : last}`
+})
+const purchaseFocus = computed<ThingFormFocus>(() =>
+  shows('purchased_at') ? 'purchased_at' : 'price',
+)
+const detailsFocus = computed<ThingFormFocus>(() => specs.value[0]?.focus ?? 'quantity')
+const warranty = computed(() =>
+  shows('warranty_until') ? warrantyState(thing.value?.warranty_until) : null,
+)
 const slottedCount = computed(() =>
   (thing.value?.applied_classes ?? [])
     .flatMap((block) => block.fields)
@@ -374,18 +424,18 @@ function afterDelete() {
                 <CardAction
                   label="Edit details"
                   :icon="CreateOutline"
-                  @click="edit('manufacturer')"
+                  @click="edit(detailsFocus)"
                 />
               </template>
             </SectionHeader>
             <div class="inator-page-card__body t-specs">
-              <div v-for="spec in filledSpecs" :key="spec.label" class="t-spec">
+              <div v-for="spec in filledSpecs" :key="spec.focus" class="t-spec">
                 <span class="t-spec__label">{{ spec.label }}</span>
                 <span class="t-spec__value">{{ spec.value }}</span>
               </div>
               <button
-                v-for="spec in specs.filter((item) => !item.value).slice(0, 2)"
-                :key="spec.label"
+                v-for="spec in emptySpecs"
+                :key="spec.focus"
                 type="button"
                 class="t-spec t-spec--empty"
                 @click="edit(spec.focus)"
@@ -459,33 +509,44 @@ function afterDelete() {
                 <CardAction
                   label="Edit purchase & warranty"
                   :icon="CreateOutline"
-                  @click="edit('purchased_at')"
+                  @click="edit(purchaseFocus)"
                 />
               </template>
             </SectionHeader>
             <div class="inator-page-card__body">
               <dl v-if="hasPurchase" class="t-kv">
-                <dt>Bought</dt>
-                <dd :class="{ 't-dim': !thing.purchased_at }">{{
-                  formatDate(thing.purchased_at) || 'not recorded'
-                }}</dd>
+                <template v-if="shows('purchased_at')">
+                  <dt>Bought</dt>
+                  <dd :class="{ 't-dim': !thing.purchased_at }">{{
+                    formatDate(thing.purchased_at) || 'not recorded'
+                  }}</dd>
+                </template>
                 <dt>Price</dt>
                 <dd :class="thing.price ? 't-num' : 't-dim'">
                   {{ formatMoney(thing.price, thing.currency) || 'not recorded' }}
                 </dd>
-                <template v-if="thing.vendor">
+                <template v-if="thing.vendor && shows('vendor')">
                   <dt>Shop</dt>
                   <dd>{{ thing.vendor }}</dd>
                 </template>
-                <dt>Warranty</dt>
-                <dd v-if="thing.warranty_until"
-                  ><span class="t-muted">until</span> {{ formatDate(thing.warranty_until) }}</dd
-                >
-                <dd v-else class="t-dim">not recorded</dd>
+                <template v-if="shows('warranty_until')">
+                  <dt>Warranty</dt>
+                  <dd v-if="thing.warranty_until"
+                    ><span class="t-muted">until</span> {{ formatDate(thing.warranty_until) }}</dd
+                  >
+                  <dd v-else class="t-dim">not recorded</dd>
+                </template>
+                <template v-for="spec in purchaseCustom" :key="spec.focus">
+                  <dt>{{ spec.label }}</dt>
+                  <dd v-if="spec.value">{{ spec.value }}</dd>
+                  <dd v-else :class="spec.required ? 't-brand' : 't-dim'">
+                    {{ spec.required ? 'required' : 'not recorded' }}
+                  </dd>
+                </template>
               </dl>
-              <button v-else type="button" class="t-empty-action" @click="edit('purchased_at')">
+              <button v-else type="button" class="t-empty-action" @click="edit(purchaseFocus)">
                 <n-icon :size="15" class="t-brand"><AddOutline /></n-icon>
-                <span>Add purchase date, price or warranty</span>
+                <span>{{ purchaseOffer }}</span>
               </button>
               <div v-if="warranty" class="t-warranty" :class="`t-warranty--${warranty.tone}`">
                 <n-icon :size="15">

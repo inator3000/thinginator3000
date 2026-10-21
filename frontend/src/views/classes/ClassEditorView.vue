@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
-import { NIcon, NInput, NInputNumber } from 'naive-ui'
-import { AddOutline, ChevronForwardOutline } from '@vicons/ionicons5'
+import { NIcon, NInput } from 'naive-ui'
+import { ChevronForwardOutline } from '@vicons/ionicons5'
 import {
   ActionButton,
   ActionMenu,
   EmptyState,
   FormField,
-  FormSelect,
   FormStack,
   InlineNotice,
   InteractiveRow,
@@ -20,13 +19,14 @@ import {
   PageShell,
   SectionHeader,
   SoftButton,
-  ToggleField,
   ToneChip,
   useConfirmAction,
 } from '@inator/ui-kit'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
-import type { FieldType, ThingClass, ThingSummary } from '../../api/contracts'
+import type { ThingClass, ThingSummary } from '../../api/contracts'
+import ClassFieldsCard from '../../components/ClassFieldsCard.vue'
+import RemoveFieldsModal from '../../components/RemoveFieldsModal.vue'
 import ThingAvatar from '../../components/ThingAvatar.vue'
 import {
   CLASS_TEMPLATES,
@@ -35,10 +35,6 @@ import {
   classPayload,
   draftFromClass,
   draftFromTemplate,
-  emptyField,
-  FIELD_TYPE_LABELS,
-  type FieldDraft,
-  slotPreview,
 } from '../../lib/classes'
 import '../../styles/things.css'
 
@@ -67,10 +63,6 @@ const deleteBusy = ref(false)
 const deleteFailure = ref('')
 const template = ref('')
 
-const typeOptions = (['text', 'number', 'item'] as FieldType[]).map((value) => ({
-  value,
-  label: FIELD_TYPE_LABELS[value],
-}))
 const acceptsOptions = computed(() => [
   { label: 'Any thing', value: '' },
   ...allClasses.value
@@ -80,14 +72,9 @@ const acceptsOptions = computed(() => [
     ? [{ label: `${original.value.name} (this class)`, value: classId.value }]
     : []),
 ])
-const acceptsName = (id: string | null) =>
-  acceptsOptions.value.find((option) => option.value === (id ?? ''))?.label ?? 'Any thing'
 
 const errors = computed(() => (touched.value ? classDraftErrors(draft.value) : {}))
 const dirty = computed(() => JSON.stringify(classPayload(draft.value)) !== saved.value)
-const usage = computed(
-  () => new Map((original.value?.fields ?? []).map((field) => [field.id, field])),
-)
 const removedInUse = computed(() => {
   const kept = new Set(draft.value.fields.map((field) => field.id))
   return (original.value?.fields ?? []).filter(
@@ -154,54 +141,6 @@ function useTemplate(name: string) {
   draft.value = found
     ? draftFromTemplate(found, allClasses.value)
     : { name: '', description: '', fields: [] }
-}
-
-function addField() {
-  draft.value.fields.push(emptyField())
-}
-
-function setType(field: FieldDraft, type: FieldType) {
-  field.type = type
-  if (type !== 'item') {
-    field.min = 0
-    field.max = null
-    field.accepts = null
-  } else {
-    field.required = false
-    field.unit = ''
-  }
-}
-
-function fieldMenu(index: number) {
-  return [
-    { key: 'up', label: 'Move up', disabled: index === 0 },
-    { key: 'down', label: 'Move down', disabled: index === draft.value.fields.length - 1 },
-    { key: 'delete', label: 'Delete field' },
-  ]
-}
-
-function onFieldMenu(index: number, key: string | number) {
-  const fields = draft.value.fields
-  if (key === 'delete') fields.splice(index, 1)
-  else if (key === 'up' && index > 0) fields.splice(index - 1, 0, ...fields.splice(index, 1))
-  else if (key === 'down' && index < fields.length - 1)
-    fields.splice(index + 1, 0, ...fields.splice(index, 1))
-}
-
-function usageText(field: FieldDraft): string {
-  const known = field.id ? usage.value.get(field.id) : undefined
-  if (!known) return ''
-  if (known.slotted_count)
-    return `${known.slotted_count} ${known.slotted_count === 1 ? 'thing' : 'things'} in it`
-  if (known.values_count)
-    return `${known.values_count} ${known.values_count === 1 ? 'value' : 'values'}`
-  return ''
-}
-
-// The server refuses a new type for a field in use; the select says so first.
-function typeLocked(field: FieldDraft): boolean {
-  const known = field.id ? usage.value.get(field.id) : undefined
-  return !!known && !!(known.values_count || known.slotted_count)
 }
 
 function requestSave() {
@@ -337,129 +276,13 @@ onBeforeRouteLeave(() => {
             </FormStack>
           </PageCard>
 
-          <PageCard flush>
-            <SectionHeader
-              title="Fields"
-              :hint="String(draft.fields.length)"
-              :flush="false"
-              size="sm"
-            />
-            <p v-if="!draft.fields.length" class="t-empty t-inset">
-              No fields yet. Text and number fields hold a value; an item slot holds other things (a
-              Server's RAM).
-            </p>
-            <div
-              v-for="(field, index) in draft.fields"
-              :key="field.key"
-              class="c-field"
-              :class="{ 'c-field--error': errors[field.key] }"
-            >
-              <div class="c-field__top">
-                <FormField label="Field name" :error="errors[field.key]" surface>
-                  <n-input
-                    v-model:value="field.name"
-                    maxlength="80"
-                    placeholder="Capacity, Hostname, RAM…"
-                    :status="errors[field.key] ? 'error' : undefined"
-                    :aria-label="`Field ${index + 1} name`"
-                  />
-                </FormField>
-                <FormField label="Type" surface class="c-field__type">
-                  <FormSelect
-                    :value="field.type"
-                    :options="typeOptions"
-                    :disabled="typeLocked(field)"
-                    :aria-label="`Field ${index + 1} type`"
-                    @update:value="(value) => setType(field, value as FieldType)"
-                  />
-                </FormField>
-                <div class="c-field__menu">
-                  <ActionMenu
-                    :options="fieldMenu(index)"
-                    aria-label="Field actions"
-                    @select="(key) => onFieldMenu(index, key)"
-                  />
-                </div>
-              </div>
-
-              <div v-if="field.type === 'item'" class="c-field__slot">
-                <FormField label="Required" group surface>
-                  <n-input-number
-                    :value="field.min"
-                    :min="0"
-                    placeholder="0"
-                    :max="100"
-                    :precision="0"
-                    button-placement="both"
-                    aria-label="Required count"
-                    @update:value="(value) => (field.min = value ?? 0)"
-                  />
-                </FormField>
-                <FormField label="Max" group surface>
-                  <n-input-number
-                    v-model:value="field.max"
-                    :min="Math.max(1, field.min)"
-                    :max="1000"
-                    :precision="0"
-                    clearable
-                    placeholder="No limit"
-                    button-placement="both"
-                    aria-label="Maximum count"
-                  />
-                </FormField>
-                <FormField label="Accepts" surface class="c-field__accepts">
-                  <FormSelect
-                    :value="field.accepts ?? ''"
-                    :options="acceptsOptions"
-                    filterable
-                    aria-label="Accepted class"
-                    @update:value="(value) => (field.accepts = value ? String(value) : null)"
-                  />
-                </FormField>
-              </div>
-              <div v-else class="c-field__value">
-                <FormField v-if="field.type === 'number'" label="Unit" optional surface>
-                  <n-input
-                    v-model:value="field.unit"
-                    maxlength="16"
-                    placeholder="GB, Hz, W"
-                    aria-label="Unit"
-                  />
-                </FormField>
-                <ToggleField
-                  v-model="field.required"
-                  size="small"
-                  label="Required"
-                  description="Empty shows as needing attention"
-                  class="c-field__required"
-                />
-              </div>
-
-              <p class="c-field__preview">
-                <span class="t-dim">A thing sees:</span>
-                <span class="t-strong">{{ field.name.trim() || 'this field' }}</span>
-                <span class="t-muted">
-                  ·
-                  {{
-                    field.type === 'item'
-                      ? `item · ${acceptsName(field.accepts)} · ${slotPreview(field.min, field.max)}`
-                      : `${field.type}${field.unit.trim() && field.type === 'number' ? ` · ${field.unit.trim()}` : ''}${field.required ? ' · required' : ''}`
-                  }}
-                </span>
-                <span v-if="usageText(field)" class="c-field__usage t-mono">{{
-                  usageText(field)
-                }}</span>
-              </p>
-            </div>
-            <InteractiveRow last class="c-add" @activate="addField">
-              <template #leading>
-                <span class="c-add__plus"
-                  ><n-icon :size="16"><AddOutline /></n-icon></span
-                >
-              </template>
-              <span class="t-line t-brand">Add field</span>
-            </InteractiveRow>
-          </PageCard>
+          <ClassFieldsCard
+            v-model:fields="draft.fields"
+            :errors="errors"
+            :stored="original?.fields"
+            :accepts-options="acceptsOptions"
+            empty="No fields yet. Text and number fields hold a value; an item slot holds other things (a Server's RAM)."
+          />
         </div>
 
         <div class="t-stack">
@@ -502,30 +325,12 @@ onBeforeRouteLeave(() => {
         </div>
       </div>
 
-      <ModalCard v-model:show="confirmingSave" title="Remove fields in use?" size="narrow">
-        <FormStack>
-          <p class="c-text">Saving deletes these fields:</p>
-          <ul class="c-list">
-            <li v-for="field in removedInUse" :key="field.id">
-              <strong>{{ field.name }}</strong>
-              <span class="t-muted">
-                —
-                {{
-                  field.type === 'item'
-                    ? `${field.slotted_count} ${field.slotted_count === 1 ? 'thing leaves' : 'things leave'} the slot and stay inside`
-                    : `${field.values_count} ${field.values_count === 1 ? 'value goes' : 'values go'}`
-                }}
-              </span>
-            </li>
-          </ul>
-        </FormStack>
-        <template #footer>
-          <ModalFooter>
-            <SoftButton @click="confirmingSave = false">Cancel</SoftButton>
-            <SoftButton tone="danger" :loading="saving" @click="save">Save and remove</SoftButton>
-          </ModalFooter>
-        </template>
-      </ModalCard>
+      <RemoveFieldsModal
+        v-model:show="confirmingSave"
+        :fields="removedInUse"
+        :saving="saving"
+        @confirm="save"
+      />
 
       <ModalCard
         v-if="original"
@@ -578,108 +383,10 @@ onBeforeRouteLeave(() => {
   border-color: var(--color-brand);
   color: var(--color-brand);
 }
-.c-field {
-  display: grid;
-  gap: 10px;
-  padding: 14px var(--inator-page-card-padding, 20px);
-  border-top: 1px solid var(--color-border);
-}
-.c-field--error {
-  background: color-mix(in srgb, var(--color-brand) 5%, transparent);
-}
-.c-field__top {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 170px auto;
-  align-items: start;
-  gap: 8px;
-}
-/* The menu sits level with the inputs, below the fields' labels. */
-.c-field__menu {
-  display: flex;
-  align-items: center;
-  height: 34px;
-  margin-top: 25px;
-}
-.c-field__slot {
-  display: grid;
-  grid-template-columns: 150px 150px minmax(0, 1fr);
-  align-items: start;
-  gap: 10px 12px;
-}
-/* ui-kit 1.0.0: a group FormField's legend ignores the flex gap; give it the
-   6 px the label variant has, so these captions sit like "Field name". */
-.c-field__slot :deep(legend.inator-form-field__label) {
-  padding-bottom: 6px;
-}
-.c-field__slot :deep(.n-input-number) {
-  width: 100%;
-}
-.c-field__value {
-  display: grid;
-  grid-template-columns: 170px minmax(0, 1fr);
-  align-items: end;
-  gap: 10px 12px;
-}
-.c-field__value > :only-child {
-  grid-column: 1 / -1;
-}
-.c-field__preview {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 6px;
-  margin: 0;
-  padding: 6px 10px;
-  border: 1px dashed var(--color-border);
-  border-radius: 8px;
-  font-size: 12.5px;
-}
-.c-field__usage {
-  margin-left: auto;
-  color: var(--color-text-dim);
-  font-size: 11.5px;
-}
-.c-add {
-  border-top: 1px solid var(--color-border);
-}
-.c-add__plus {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 1px dashed var(--color-brand);
-  border-radius: 9px;
-  color: var(--color-brand);
-}
 .c-text {
   margin: 0;
   color: var(--color-text-muted);
   font-size: 14px;
   line-height: 1.45;
-}
-.c-list {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding-left: 18px;
-  font-size: 14px;
-}
-@media (max-width: 600px) {
-  .c-field__top {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .c-field__type {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-  .c-field__slot {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .c-field__accepts {
-    grid-column: 1 / -1;
-  }
-  .c-field__value {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 </style>

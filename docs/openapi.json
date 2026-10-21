@@ -146,10 +146,43 @@
         "title": "BuiltinBlock",
         "type": "string"
       },
+      "BuiltinClassIn": {
+        "additionalProperties": false,
+        "description": "A built-in class as the workspace has it; ``PUT`` replaces both lists.\n\n``hidden_fields``: its own fields (``serial_number``…) the workspace's\npages leave out; their values stay, and come back with the field.\nQuantity and price (with its currency) cannot be hidden. ``fields``: the\ncustom fields Things showing the block fill, like a class's (``text`` and\n``number`` only: a built-in class has no slots).",
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/BuiltinFieldIn"
+            },
+            "maxItems": 64,
+            "title": "Fields",
+            "type": "array"
+          },
+          "hidden_fields": {
+            "items": {
+              "maxLength": 32,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 16,
+            "title": "Hidden Fields",
+            "type": "array"
+          }
+        },
+        "title": "BuiltinClassIn",
+        "type": "object"
+      },
       "BuiltinClassOut": {
         "additionalProperties": false,
-        "description": "Its fields cannot be renamed, retyped or deleted; nor can the class.",
+        "description": "Its own fields cannot be renamed, retyped or deleted, nor can the class;\nthe workspace may hide some, and add custom fields after them.",
         "properties": {
+          "custom_fields": {
+            "items": {
+              "$ref": "#/components/schemas/ClassFieldOut"
+            },
+            "title": "Custom Fields",
+            "type": "array"
+          },
           "fields": {
             "items": {
               "$ref": "#/components/schemas/BuiltinFieldOut"
@@ -173,6 +206,7 @@
           "key",
           "name",
           "fields",
+          "custom_fields",
           "things_count"
         ],
         "title": "BuiltinClassOut",
@@ -195,9 +229,67 @@
         "title": "BuiltinClassesOut",
         "type": "object"
       },
+      "BuiltinFieldIn": {
+        "additionalProperties": false,
+        "description": "A custom field of a built-in class: ``ClassFieldIn`` without slots.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "required": {
+            "default": false,
+            "title": "Required",
+            "type": "boolean"
+          },
+          "type": {
+            "$ref": "#/components/schemas/BuiltinFieldType"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "BuiltinFieldIn",
+        "type": "object"
+      },
       "BuiltinFieldOut": {
         "additionalProperties": false,
         "properties": {
+          "hidden": {
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "hideable": {
+            "title": "Hideable",
+            "type": "boolean"
+          },
           "key": {
             "title": "Key",
             "type": "string"
@@ -214,9 +306,45 @@
         "required": [
           "key",
           "name",
-          "type"
+          "type",
+          "hideable",
+          "hidden"
         ],
         "title": "BuiltinFieldOut",
+        "type": "object"
+      },
+      "BuiltinFieldType": {
+        "enum": [
+          "text",
+          "number"
+        ],
+        "title": "BuiltinFieldType",
+        "type": "string"
+      },
+      "BuiltinValuesOut": {
+        "additionalProperties": false,
+        "description": "A Thing's values of the custom fields of each built-in class, whether it\nshows the block or not (a hidden block's are empty).",
+        "properties": {
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/ThingFieldOut"
+            },
+            "title": "Details",
+            "type": "array"
+          },
+          "purchase": {
+            "items": {
+              "$ref": "#/components/schemas/ThingFieldOut"
+            },
+            "title": "Purchase",
+            "type": "array"
+          }
+        },
+        "required": [
+          "details",
+          "purchase"
+        ],
+        "title": "BuiltinValuesOut",
         "type": "object"
       },
       "ChildrenPolicy": {
@@ -2524,6 +2652,9 @@
             ],
             "title": "Asset Label"
           },
+          "builtin_fields": {
+            "$ref": "#/components/schemas/BuiltinValuesOut"
+          },
           "children_count": {
             "title": "Children Count",
             "type": "integer"
@@ -2575,6 +2706,13 @@
           "documents_count": {
             "title": "Documents Count",
             "type": "integer"
+          },
+          "hidden_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Hidden Fields",
+            "type": "array"
           },
           "id": {
             "format": "uuid",
@@ -2777,6 +2915,7 @@
           "slot_field_id",
           "classes",
           "missing_required",
+          "hidden_fields",
           "cover",
           "created_at",
           "updated_at",
@@ -2788,6 +2927,7 @@
           "descendants_count",
           "contents_value",
           "applied_classes",
+          "builtin_fields",
           "slot",
           "photos_count",
           "documents_count"
@@ -3275,6 +3415,13 @@
             ],
             "title": "Currency"
           },
+          "hidden_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Hidden Fields",
+            "type": "array"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -3425,6 +3572,7 @@
           "slot_field_id",
           "classes",
           "missing_required",
+          "hidden_fields",
           "cover",
           "created_at",
           "updated_at"
@@ -6904,7 +7052,7 @@
     },
     "/api/classes/builtin": {
       "get": {
-        "description": "Details and Purchase & warranty: every Thing has their fields, each Thing\nshows them or not. Neither they nor their fields can be changed.",
+        "description": "Details and Purchase & warranty: every Thing has their fields, each Thing\nshows them or not. Their own fields cannot be renamed, retyped or deleted;\nthe workspace may hide some and add custom fields.",
         "operationId": "builtin_classes_api_classes_builtin_get",
         "parameters": [
           {
@@ -7250,6 +7398,546 @@
           }
         ],
         "summary": "Builtin Classes",
+        "tags": [
+          "classes"
+        ]
+      }
+    },
+    "/api/classes/builtin/{block}": {
+      "put": {
+        "description": "Which of the block's own fields the workspace's pages leave out (their\nvalues stay), and its custom fields (deleting one drops its values).",
+        "operationId": "update_builtin_class_api_classes_builtin__block__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "block",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/BuiltinBlock"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuiltinClassIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuiltinClassOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "workspace_id_invalid",
+                            "workspace_required"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "code": {
+                              "enum": [
+                                "api_token_workspace_missing"
+                              ],
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "params": {
+                              "additionalProperties": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "workspace_mismatch",
+                            "workspace_read_only",
+                            "workspace_role_invalid",
+                            "workspace_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "workspace_not_found"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The workspace does not exist or the user is not a member of it"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "request_body_timeout"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The request body was not received in time"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "class.field_type_in_use"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Application error: class.field_type_in_use"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "request_body_too_large"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The request body is larger than 1048576 bytes"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "database_busy"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The database is busy; retry after the Retry-After delay",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Builtin Class",
         "tags": [
           "classes"
         ]

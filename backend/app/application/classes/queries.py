@@ -82,7 +82,7 @@ async def list_classes(workspace: OperationContext, db: AsyncSession) -> dict:
             await db.execute(
                 select(ThingClass)
                 .options(selectinload(ThingClass.fields))
-                .where(ThingClass.workspace_id == workspace_id)
+                .where(ThingClass.workspace_id == workspace_id, ThingClass.builtin_key.is_(None))
                 .order_by(ThingClass.name_key, ThingClass.id)
             )
         ).scalars()

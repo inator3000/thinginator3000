@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const api = vi.hoisted(() => ({
   settings: vi.fn(async () => ({ default_currency: 'EUR' })),
   tags: vi.fn(async () => []),
+  builtinClasses: vi.fn(async () => ({ items: [] as unknown[] })),
   placeTree: vi.fn(async () => ({ items: [] })),
   classes: vi.fn(async () => ({
     items: [
@@ -189,6 +190,8 @@ describe('the edit form', () => {
     missing_required: [],
     applied_classes: [{ ...display, description: null, fields: [] }],
     details_shown: true,
+    hidden_fields: [],
+    builtin_fields: { details: [], purchase: [] },
     purchase_shown: true,
     slot: null,
     created_at: '2026-10-19T10:00:00Z',

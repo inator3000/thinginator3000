@@ -10,8 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.application import errors
 from app.application.classes import commands, queries
 from app.application.things import builtin
-from app.contracts.classes import ClassDeletedOut, ClassIn, ClassListOut, ClassOut
-from app.contracts.things import BuiltinClassesOut
+from app.contracts.classes import BuiltinClassIn, ClassDeletedOut, ClassIn, ClassListOut, ClassOut
+from app.contracts.things import BuiltinBlock, BuiltinClassesOut, BuiltinClassOut
 from app.transport.dependencies import get_db, get_thing_context, mutation_uow_factory
 from app.transport.http_errors import APPLICATION_ERROR_CATALOG
 
@@ -28,9 +28,38 @@ async def builtin_classes(
     db: AsyncSession = Depends(get_db),
 ):
     """Details and Purchase & warranty: every Thing has their fields, each Thing
-    shows them or not. Neither they nor their fields can be changed."""
+    shows them or not. Their own fields cannot be renamed, retyped or deleted;
+    the workspace may hide some and add custom fields."""
 
     return await builtin.builtin_classes(workspace=workspace, db=db)
+
+
+@router.put(
+    "/classes/builtin/{block}",
+    response_model=BuiltinClassOut,
+    responses=_errors(
+        errors.BUILTIN_FIELD_LOCKED,
+        errors.BUILTIN_FIELD_NAME_TAKEN,
+        errors.CLASS_FIELD_UNKNOWN,
+        errors.CLASS_FIELD_TYPE_IN_USE,
+    ),
+)
+async def update_builtin_class(
+    block: BuiltinBlock,
+    payload: BuiltinClassIn,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Which of the block's own fields the workspace's pages leave out (their
+    values stay), and its custom fields (deleting one drops its values)."""
+
+    return await builtin.update_builtin(
+        block_key=block,
+        payload=payload,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
 
 
 @router.get("/classes", response_model=ClassListOut)

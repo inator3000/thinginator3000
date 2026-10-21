@@ -19,7 +19,7 @@ from inator_backend_kit import (
 from pydantic import AfterValidator, BeforeValidator, Field, field_validator, model_validator
 
 from app.contracts.asset_ids import MAX_ASSET_ID, parse_asset_id
-from app.contracts.classes import ClassRefOut, FieldType
+from app.contracts.classes import ClassFieldOut, ClassRefOut, FieldType
 from app.contracts.files import ThingCoverOut
 
 
@@ -314,6 +314,9 @@ class ThingSummaryOut(StrictResponseModel):
     # Names of required fields left empty and slots holding fewer Things than
     # their minimum; empty = nothing missing.
     missing_required: list[str]
+    # The workspace's built-in fields (``serial_number``, ``warranty_until``…)
+    # its pages leave out; their values are kept and still match a search.
+    hidden_fields: list[str]
     cover: ThingCoverOut | None
     created_at: datetime
     updated_at: datetime
@@ -366,16 +369,31 @@ class BuiltinFieldOut(StrictResponseModel):
     name: str
     # ``text``, ``number``, ``date`` or ``money`` (a price with its currency).
     type: str
+    # Quantity and price drive totals and counts: they always show.
+    hideable: bool
+    # Left out of the workspace's pages; the values stay.
+    hidden: bool
 
 
 class BuiltinClassOut(StrictResponseModel):
-    """Its fields cannot be renamed, retyped or deleted; nor can the class."""
+    """Its own fields cannot be renamed, retyped or deleted, nor can the class;
+    the workspace may hide some, and add custom fields after them."""
 
     key: BuiltinBlock
     name: str
     fields: list[BuiltinFieldOut]
+    # Fields the workspace added, like a class's (text and number only).
+    custom_fields: list[ClassFieldOut]
     # Things that show it.
     things_count: int
+
+
+class BuiltinValuesOut(StrictResponseModel):
+    """A Thing's values of the custom fields of each built-in class, whether it
+    shows the block or not (a hidden block's are empty)."""
+
+    details: list[ThingFieldOut]
+    purchase: list[ThingFieldOut]
 
 
 class BuiltinClassesOut(StrictResponseModel):
@@ -433,6 +451,7 @@ class ThingOut(ThingSummaryOut):
     descendants_count: int
     contents_value: ContentsValueOut
     applied_classes: list[AppliedClassOut]
+    builtin_fields: BuiltinValuesOut
     slot: ThingSlotRefOut | None
     photos_count: int
     documents_count: int

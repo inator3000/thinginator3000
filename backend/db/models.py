@@ -323,6 +323,7 @@ class ThingEvent(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMix
 
 
 FIELD_TYPES = ("text", "number", "item")
+BUILTIN_KEYS = ("details", "purchase")
 
 
 class ThingClass(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
@@ -333,12 +334,40 @@ class ThingClass(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMix
     __tablename__ = "thing_classes"
     __table_args__ = (
         UniqueConstraint("id", "workspace_id", name="uq_thing_classes_id_workspace"),
-        UniqueConstraint("workspace_id", "name_key", name="uq_thing_classes_workspace_name_key"),
+        # Names are unique among custom classes: one may be called Details.
+        Index(
+            "uq_thing_classes_workspace_name_key",
+            "workspace_id",
+            "name_key",
+            unique=True,
+            postgresql_where=text("builtin_key IS NULL"),
+            sqlite_where=text("builtin_key IS NULL"),
+        ),
+        CheckConstraint(
+            f"builtin_key IS NULL OR builtin_key IN {BUILTIN_KEYS!r}",
+            name="ck_thing_classes_builtin_key",
+        ),
+        Index(
+            "uq_thing_classes_workspace_builtin_key",
+            "workspace_id",
+            "builtin_key",
+            unique=True,
+            postgresql_where=text("builtin_key IS NOT NULL"),
+            sqlite_where=text("builtin_key IS NOT NULL"),
+        ),
     )
 
     name: Mapped[str] = mapped_column(String(120))
     name_key: Mapped[str] = mapped_column(String(360))
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Set on a workspace's row of a built-in class (``app.application.things.builtin``):
+    # its fields are the custom fields Things showing the block fill. Never a
+    # custom class: never listed, applied or accepted by a slot.
+    builtin_key: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # A built-in row's columns the workspace hides; their values stay.
+    hidden_columns: Mapped[list] = mapped_column(
+        json_type(), default=list, server_default=text("'[]'")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, server_default=func.now()
     )

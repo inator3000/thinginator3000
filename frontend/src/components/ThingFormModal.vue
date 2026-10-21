@@ -36,6 +36,7 @@ import {
   type ThingFormFocus,
 } from '../lib/thingForm'
 import { useSettingsStore } from '../stores/settings'
+import ClassFieldInput from './ClassFieldInput.vue'
 import FormBlock from './FormBlock.vue'
 
 const props = withDefaults(
@@ -101,6 +102,16 @@ const classOptions = computed(() =>
 const removed = ref<Record<BuiltinBlock, boolean>>({ details: false, purchase: false })
 
 type FormField = { id: string; name: string; type: string; unit?: string | null; required: boolean }
+// The workspace's custom fields of each built-in class, after its own fields;
+// the values they hold now; the built-in fields its pages leave out.
+const builtinFields = ref<Record<BuiltinBlock, FormField[]>>({ details: [], purchase: [] })
+const builtinStored = ref<Record<string, string>>({})
+const hiddenColumns = ref<string[]>([])
+const shows = (column: string) => !hiddenColumns.value.includes(column)
+const blockShown = (block: BuiltinBlock) =>
+  (block === 'details' ? detailsShown.value : purchaseShown.value) && !removed.value[block]
+const customFilled = (block: BuiltinBlock) =>
+  builtinFields.value[block].filter((field) => fieldValues.value[field.id]?.trim()).length
 type FormClass = {
   id: string
   name: string
@@ -179,18 +190,22 @@ function classChanges(applied: string[]) {
   }
 }
 
-// The class values Save sends: those changed, of the classes the Thing keeps.
+// The class values Save sends: those changed, of the classes the Thing keeps
+// and of the built-in classes it shows.
 function changedValues(): FieldValueInput[] {
-  return formClasses.value.filter(kept).flatMap((block) =>
-    block.fields
-      .filter(
-        (field) => (fieldValues.value[field.id] ?? '').trim() !== (block.stored[field.id] ?? ''),
-      )
+  const changed = (fields: FormField[], stored: Record<string, string>) =>
+    fields
+      .filter((field) => (fieldValues.value[field.id] ?? '').trim() !== (stored[field.id] ?? ''))
       .map((field) => ({
         field_id: field.id,
         value: fieldValues.value[field.id]?.trim() || null,
-      })),
-  )
+      }))
+  return [
+    ...(['details', 'purchase'] as const)
+      .filter(blockShown)
+      .flatMap((block) => changed(builtinFields.value[block], builtinStored.value)),
+    ...formClasses.value.filter(kept).flatMap((block) => changed(block.fields, block.stored)),
+  ]
 }
 
 // The problems of what Save sends: a folded block's fields are cleared, not checked.
@@ -218,13 +233,22 @@ async function loadNextAsset() {
 
 async function loadChoices() {
   try {
-    const [tags, tree, classList] = await Promise.all([
+    const [tags, tree, classList, builtins] = await Promise.all([
       api.tags(),
       editing.value || props.parent ? null : api.placeTree(),
       api.classes(),
+      // An edited Thing brings its own; a new one takes the workspace's, or
+      // without them the form offers the built-in fields alone.
+      editing.value ? null : api.builtinClasses().catch(() => null),
     ])
     tagOptions.value = tags.map((tag) => ({ label: tag.name, value: tag.name }))
     classes.value = classList.items
+    if (builtins) {
+      for (const cls of builtins.items) builtinFields.value[cls.key] = cls.custom_fields
+      hiddenColumns.value = builtins.items.flatMap((cls) =>
+        cls.fields.filter((field) => field.hidden).map((field) => field.key),
+      )
+    }
     if (tree) {
       const names = new Map(tree.items.map((node) => [node.id, node]))
       const label = (id: string) => {
@@ -308,13 +332,27 @@ watch(show, (open) => {
   })
   parentId.value = props.thing ? props.thing.parent_id : (props.parent?.id ?? null)
   classIds.value = props.thing ? props.thing.applied_classes.map((applied) => applied.id) : []
-  fieldValues.value = Object.fromEntries(
-    (props.thing?.applied_classes ?? []).flatMap((block) =>
+  builtinFields.value = {
+    details: props.thing?.builtin_fields.details ?? [],
+    purchase: props.thing?.builtin_fields.purchase ?? [],
+  }
+  builtinStored.value = Object.fromEntries(
+    [
+      ...(props.thing?.builtin_fields.details ?? []),
+      ...(props.thing?.builtin_fields.purchase ?? []),
+    ]
+      .filter((field) => field.value !== null)
+      .map((field) => [field.id, field.value as string]),
+  )
+  hiddenColumns.value = props.thing ? [...props.thing.hidden_fields] : []
+  fieldValues.value = Object.fromEntries([
+    ...Object.entries(builtinStored.value),
+    ...(props.thing?.applied_classes ?? []).flatMap((block) =>
       block.fields
         .filter((field) => field.type !== 'item')
         .map((field) => [field.id, field.value ?? '']),
     ),
-  )
+  ])
   removed.value = { details: false, purchase: false }
   nextAsset.value = ''
   void loadChoices()
@@ -437,19 +475,31 @@ async function save() {
           v-if="detailsShown"
           title="Details"
           :removed="removed.details"
-          :cleared="clearedText(draft, 'details')"
+          :cleared="clearedText(draft, 'details', customFilled('details'))"
           v-bind="section('details')"
           @remove="removed.details = true"
           @undo="removed.details = false"
         >
           <div class="t-form__grid">
-            <FormField label="Manufacturer" optional surface data-focus="manufacturer">
+            <FormField
+              v-if="shows('manufacturer')"
+              label="Manufacturer"
+              optional
+              surface
+              data-focus="manufacturer"
+            >
               <n-input v-model:value="draft.manufacturer" maxlength="200" placeholder="Sony" />
             </FormField>
-            <FormField label="Model" optional surface data-focus="model">
+            <FormField v-if="shows('model')" label="Model" optional surface data-focus="model">
               <n-input v-model:value="draft.model" maxlength="200" placeholder="ILCE-7M3" />
             </FormField>
-            <FormField label="Serial number" optional surface data-focus="serial_number">
+            <FormField
+              v-if="shows('serial_number')"
+              label="Serial number"
+              optional
+              surface
+              data-focus="serial_number"
+            >
               <n-input v-model:value="draft.serial_number" maxlength="200" placeholder="S/N" />
             </FormField>
             <FormField label="Quantity" :error="errors.quantity" surface data-focus="quantity">
@@ -460,6 +510,12 @@ async function save() {
                 placeholder=""
               />
             </FormField>
+            <ClassFieldInput
+              v-for="field in builtinFields.details"
+              :key="field.id"
+              v-model="fieldValues[field.id]"
+              :field="field"
+            />
           </div>
         </FormBlock>
 
@@ -474,20 +530,12 @@ async function save() {
           >
             <FormStack :gap="12">
               <div v-if="block.fields.length" class="t-form__grid">
-                <FormField
+                <ClassFieldInput
                   v-for="field in block.fields"
                   :key="field.id"
-                  :label="field.unit ? `${field.name} (${field.unit})` : field.name"
-                  :optional="!field.required"
-                  surface
-                >
-                  <n-input
-                    v-model:value="fieldValues[field.id]"
-                    :inputmode="field.type === 'number' ? 'decimal' : 'text'"
-                    :placeholder="field.type === 'number' ? '0' : ''"
-                    maxlength="2000"
-                  />
-                </FormField>
+                  v-model="fieldValues[field.id]"
+                  :field="field"
+                />
               </div>
               <p v-if="block.slots.length" class="t-form__slots">
                 Slots {{ block.slots.join(', ') }}: filled on the thing's page.
@@ -500,13 +548,19 @@ async function save() {
           v-if="purchaseShown"
           title="Purchase & warranty"
           :removed="removed.purchase"
-          :cleared="clearedText(draft, 'purchase')"
+          :cleared="clearedText(draft, 'purchase', customFilled('purchase'))"
           v-bind="section('purchase')"
           @remove="removed.purchase = true"
           @undo="removed.purchase = false"
         >
           <div class="t-form__grid">
-            <FormField label="Bought on" optional surface data-focus="purchased_at">
+            <FormField
+              v-if="shows('purchased_at')"
+              label="Bought on"
+              optional
+              surface
+              data-focus="purchased_at"
+            >
               <n-date-picker
                 v-model:formatted-value="draft.purchased_at"
                 type="date"
@@ -515,14 +569,14 @@ async function save() {
                 placeholder="Pick a date"
               />
             </FormField>
-            <FormField label="Shop" optional surface>
+            <FormField v-if="shows('vendor')" label="Shop" optional surface>
               <n-input
                 v-model:value="draft.vendor"
                 maxlength="200"
                 placeholder="Where you bought it"
               />
             </FormField>
-            <FormField label="Price" optional :error="errors.price" surface>
+            <FormField label="Price" optional :error="errors.price" surface data-focus="price">
               <n-input v-model:value="draft.price" inputmode="decimal" placeholder="0.00" />
             </FormField>
             <FormField label="Currency" :error="errors.currency" surface>
@@ -534,7 +588,7 @@ async function save() {
                 @update:value="pickCurrency"
               />
             </FormField>
-            <FormField label="Warranty until" optional surface>
+            <FormField v-if="shows('warranty_until')" label="Warranty until" optional surface>
               <n-date-picker
                 v-model:formatted-value="draft.warranty_until"
                 type="date"
@@ -543,6 +597,12 @@ async function save() {
                 placeholder="Pick a date"
               />
             </FormField>
+            <ClassFieldInput
+              v-for="field in builtinFields.purchase"
+              :key="field.id"
+              v-model="fieldValues[field.id]"
+              :field="field"
+            />
           </div>
         </FormBlock>
 

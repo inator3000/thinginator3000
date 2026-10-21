@@ -39,7 +39,10 @@ CANDIDATES_PER_GROUP = 50
 
 
 async def owned_class(db: AsyncSession, workspace_id: UUID, class_id: UUID) -> ThingClass:
-    return await workspace_owned_row_or_error(
+    """A custom class of the workspace; a built-in class's row answers like
+    one that never existed (it is never applied, edited here or deleted)."""
+
+    cls = await workspace_owned_row_or_error(
         db,
         ThingClass,
         class_id,
@@ -48,6 +51,9 @@ async def owned_class(db: AsyncSession, workspace_id: UUID, class_id: UUID) -> T
         detail="Class not found",
         options=(selectinload(ThingClass.fields),),
     )
+    if cls.builtin_key is not None:
+        raise errors.class_not_found()
+    return cls
 
 
 async def _reloaded(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -> ThingOut:

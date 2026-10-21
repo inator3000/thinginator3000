@@ -14,7 +14,7 @@ import {
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { BuiltinBlock, Thing, ThingClass } from '../api/contracts'
-import { BUILTIN_NAMES, BUILTIN_SUMMARY, hiddenBuiltins } from '../lib/builtin'
+import { BUILTIN_NAMES, builtinSummary, hiddenBuiltins } from '../lib/builtin'
 import { classSummary } from '../lib/classes'
 import ThingAvatar from './ThingAvatar.vue'
 
@@ -106,7 +106,7 @@ async function apply(cls: ThingClass) {
             <span class="t-line t-strong">{{ BUILTIN_NAMES[block] }}</span>
             <ToneChip compact>Built-in</ToneChip>
           </span>
-          <span class="t-meta"><span class="t-line">{{ BUILTIN_SUMMARY[block] }}</span></span>
+          <span class="t-meta"><span class="t-line">{{ builtinSummary(thing, block) }}</span></span>
         </InteractiveRow>
         <InteractiveRow
           v-for="cls in offered"

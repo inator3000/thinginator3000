@@ -38,6 +38,8 @@ const monitor: Thing = {
   missing_required: [],
   applied_classes: [],
   details_shown: true,
+  hidden_fields: [],
+  builtin_fields: { details: [], purchase: [] },
   purchase_shown: true,
   slot: null,
   created_at: '2026-02-03T10:00:00Z',

@@ -393,16 +393,22 @@ async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
         .order_by(Thing.created_at.desc(), Thing.id.desc()),
         6,
     )
-    warranties = await things(
-        select(Thing)
-        .where(
-            in_workspace,
-            Thing.status == ThingStatus.OWNED.value,
-            Thing.warranty_until >= today - timedelta(days=WARRANTY_BEHIND_DAYS),
-            Thing.warranty_until <= today + timedelta(days=WARRANTY_AHEAD_DAYS),
+    # A workspace that hides "Warranty until" sees no warranty anywhere.
+    warranty_hidden = "warranty_until" in await class_state.hidden_columns(db, workspace_id)
+    warranties = (
+        []
+        if warranty_hidden
+        else await things(
+            select(Thing)
+            .where(
+                in_workspace,
+                Thing.status == ThingStatus.OWNED.value,
+                Thing.warranty_until >= today - timedelta(days=WARRANTY_BEHIND_DAYS),
+                Thing.warranty_until <= today + timedelta(days=WARRANTY_AHEAD_DAYS),
+            )
+            .order_by(Thing.warranty_until, Thing.id),
+            8,
         )
-        .order_by(Thing.warranty_until, Thing.id),
-        8,
     )
     attention_filter = (
         in_workspace,
@@ -423,7 +429,7 @@ async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
                 (ThingClassLink.class_id == ThingClass.id)
                 & (ThingClassLink.workspace_id == ThingClass.workspace_id),
             )
-            .where(ThingClass.workspace_id == workspace_id)
+            .where(ThingClass.workspace_id == workspace_id, ThingClass.builtin_key.is_(None))
             .group_by(ThingClass.id, ThingClass.name, ThingClass.name_key)
             .order_by(func.count(ThingClassLink.thing_id).desc(), ThingClass.name_key)
         )

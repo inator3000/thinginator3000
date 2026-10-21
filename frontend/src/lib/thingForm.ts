@@ -20,11 +20,21 @@ export type ThingDraft = {
   notes: string
 }
 
-/** The field a card's pencil opens the Thing form at: its section comes into view, the field gets focus. */
-export type ThingFormFocus = keyof Pick<
-  ThingDraft,
-  'manufacturer' | 'model' | 'serial_number' | 'quantity' | 'purchased_at' | 'tags' | 'notes'
->
+/** The field a card's pencil opens the Thing form at: its section comes into view, the field
+ * gets focus. `field:<id>` is a custom field of a built-in class. */
+export type ThingFormFocus =
+  | keyof Pick<
+      ThingDraft,
+      | 'manufacturer'
+      | 'model'
+      | 'serial_number'
+      | 'quantity'
+      | 'purchased_at'
+      | 'price'
+      | 'tags'
+      | 'notes'
+    >
+  | `field:${string}`
 
 /** A new Thing's draft, priced in the workspace's default currency unless `overrides` names one. */
 export function emptyDraft(

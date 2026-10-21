@@ -4,6 +4,7 @@ import type {
   AuthTokens,
   BuiltinBlock,
   BuiltinClass,
+  BuiltinClassInput,
   ChildrenPolicy,
   ClassDeleted,
   ClassInput,
@@ -121,6 +122,8 @@ export const api = {
   classes: (init: ApiRequestOptions = {}) => request<{ items: ThingClass[] }>('/classes', init),
   builtinClasses: (init: ApiRequestOptions = {}) =>
     request<{ items: BuiltinClass[] }>('/classes/builtin', init),
+  updateBuiltinClass: (block: BuiltinBlock, data: BuiltinClassInput) =>
+    request<BuiltinClass>(`/classes/builtin/${block}`, { method: 'PUT', json: data }),
   getClass: (id: string, init: ApiRequestOptions = {}) =>
     request<ThingClass>(`/classes/${id}`, init),
   createClass: (data: ClassInput) =>

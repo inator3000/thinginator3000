@@ -52,22 +52,23 @@ export function emptyField(type: FieldType = 'text'): FieldDraft {
   }
 }
 
+/** Saved fields as the editor holds them. */
+export function fieldDrafts(fields: ThingClass['fields']): FieldDraft[] {
+  return fields.map((field) => ({
+    key: nextKey(),
+    id: field.id,
+    name: field.name,
+    type: field.type,
+    unit: field.unit ?? '',
+    required: field.required,
+    min: field.min,
+    max: field.max,
+    accepts: field.accepts_class?.id ?? null,
+  }))
+}
+
 export function draftFromClass(cls: ThingClass): ClassDraft {
-  return {
-    name: cls.name,
-    description: cls.description ?? '',
-    fields: cls.fields.map((field) => ({
-      key: nextKey(),
-      id: field.id,
-      name: field.name,
-      type: field.type,
-      unit: field.unit ?? '',
-      required: field.required,
-      min: field.min,
-      max: field.max,
-      accepts: field.accepts_class?.id ?? null,
-    })),
-  }
+  return { name: cls.name, description: cls.description ?? '', fields: fieldDrafts(cls.fields) }
 }
 
 /** The settings a field keeps for its type: an item has no unit, a text no slot limits. */
@@ -96,17 +97,28 @@ export function classPayload(draft: ClassDraft): ClassInput {
   }
 }
 
-/** What stops the draft from saving, by field key (`name` for the class's own name). */
-export function classDraftErrors(draft: ClassDraft): Record<string, string> {
+/** What stops the fields from saving, by field key; `taken` names they cannot have. */
+export function fieldErrors(
+  fields: readonly FieldDraft[],
+  taken: readonly string[] = [],
+): Record<string, string> {
   const errors: Record<string, string> = {}
-  if (!draft.name.trim()) errors.name = 'Give the class a name'
+  const builtIn = new Set(taken.map((name) => name.toLocaleLowerCase()))
   const seen = new Set<string>()
-  for (const field of draft.fields) {
+  for (const field of fields) {
     const name = field.name.trim().toLocaleLowerCase()
     if (!name) errors[field.key] = 'Name the field'
+    else if (builtIn.has(name)) errors[field.key] = 'A built-in field has this name'
     else if (seen.has(name)) errors[field.key] = 'Another field has this name'
     seen.add(name)
   }
+  return errors
+}
+
+/** What stops the draft from saving, by field key (`name` for the class's own name). */
+export function classDraftErrors(draft: ClassDraft): Record<string, string> {
+  const errors = fieldErrors(draft.fields)
+  if (!draft.name.trim()) errors.name = 'Give the class a name'
   return errors
 }
 

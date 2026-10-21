@@ -1,8 +1,8 @@
 // Details and Purchase & warranty behave like classes: the Edit form removes
 // them (form-remove.spec), the Thing page's cards offer no removal of their
 // own, the Add class picker offers a hidden one back first, the Classes page
-// lists both read-only behind "Show built-in", and the Thing form shows only
-// the sections the Thing shows.
+// lists both behind "Show built-in", and the Thing form shows only the
+// sections the Thing shows (builtin-fields.spec: what a workspace changes in them).
 import { flushPromises, mount } from '@vue/test-utils'
 import { NDialogProvider, NMessageProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
@@ -37,6 +37,8 @@ const camera = {
   missing_required: [],
   applied_classes: [],
   details_shown: true,
+  hidden_fields: [],
+  builtin_fields: { details: [], purchase: [] },
   purchase_shown: true,
   slot: null,
   cover: null,
@@ -62,18 +64,20 @@ const builtins = [
     name: 'Details',
     things_count: 12,
     fields: [
-      { key: 'manufacturer', name: 'Manufacturer', type: 'text' },
-      { key: 'quantity', name: 'Quantity', type: 'number' },
+      { key: 'manufacturer', name: 'Manufacturer', type: 'text', hideable: true, hidden: false },
+      { key: 'quantity', name: 'Quantity', type: 'number', hideable: false, hidden: false },
     ],
+    custom_fields: [],
   },
   {
     key: 'purchase',
     name: 'Purchase & warranty',
     things_count: 9,
     fields: [
-      { key: 'purchased_at', name: 'Bought on', type: 'date' },
-      { key: 'price', name: 'Price', type: 'money' },
+      { key: 'purchased_at', name: 'Bought on', type: 'date', hideable: true, hidden: false },
+      { key: 'price', name: 'Price', type: 'money', hideable: false, hidden: false },
     ],
+    custom_fields: [],
   },
 ]
 
@@ -269,16 +273,16 @@ describe('the Classes page', () => {
     expect(rows[2]).toContain('Server')
   })
 
-  it("shows a built-in class's fields with nothing to change", async () => {
+  it("shows a built-in class's fields with nothing to rename or delete", async () => {
     api.builtinClasses.mockResolvedValue({ items: builtins })
     await open('/classes/built-in/purchase')
     const text = document.body.textContent ?? ''
     expect(text).toContain('Purchase & warranty')
     expect(text).toContain('Bought on')
     expect(text).toContain('Price and currency')
-    expect(document.body.querySelectorAll('input, textarea, select')).toHaveLength(0)
+    // Only the switches to hide them: no name or type to change, no class to delete.
+    expect(document.body.querySelectorAll('input:not([role="switch"]), textarea')).toHaveLength(0)
     expect(byLabel('Class actions')).toBeNull()
-    expect(byText('Save changes')).toBeUndefined()
   })
 })
 

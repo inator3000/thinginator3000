@@ -26,7 +26,7 @@ import '../../styles/things.css'
 
 const router = useRouter()
 const classes = ref<ThingClass[]>([])
-// Details and Purchase & warranty: read-only, listed first when shown.
+// Details and Purchase & warranty, listed first when shown.
 const builtins = ref<BuiltinClass[]>([])
 const builtinChoice = useStoredChoice('thinginator.classes.builtin', ['hidden', 'shown'], 'hidden')
 const showBuiltin = computed({
@@ -95,7 +95,9 @@ onMounted(load)
           </span>
           <span class="t-meta"
             ><span class="t-line">{{
-              cls.fields.map((field) => field.name).join(', ')
+              [...cls.fields.filter((field) => !field.hidden), ...cls.custom_fields]
+                .map((field) => field.name)
+                .join(', ')
             }}</span></span
           >
           <template #trailing>

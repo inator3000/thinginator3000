@@ -152,10 +152,32 @@ export interface paths {
         /**
          * Builtin Classes
          * @description Details and Purchase & warranty: every Thing has their fields, each Thing
-         *     shows them or not. Neither they nor their fields can be changed.
+         *     shows them or not. Their own fields cannot be renamed, retyped or deleted;
+         *     the workspace may hide some and add custom fields.
          */
         get: operations["builtin_classes_api_classes_builtin_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/classes/builtin/{block}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Builtin Class
+         * @description Which of the block's own fields the workspace's pages leave out (their
+         *     values stay), and its custom fields (deleting one drops its values).
+         */
+        put: operations["update_builtin_class_api_classes_builtin__block__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -999,10 +1021,29 @@ export interface components {
          */
         BuiltinBlock: "details" | "purchase";
         /**
+         * BuiltinClassIn
+         * @description A built-in class as the workspace has it; ``PUT`` replaces both lists.
+         *
+         *     ``hidden_fields``: its own fields (``serial_number``…) the workspace's
+         *     pages leave out; their values stay, and come back with the field.
+         *     Quantity and price (with its currency) cannot be hidden. ``fields``: the
+         *     custom fields Things showing the block fill, like a class's (``text`` and
+         *     ``number`` only: a built-in class has no slots).
+         */
+        BuiltinClassIn: {
+            /** Fields */
+            fields?: components["schemas"]["BuiltinFieldIn"][];
+            /** Hidden Fields */
+            hidden_fields?: string[];
+        };
+        /**
          * BuiltinClassOut
-         * @description Its fields cannot be renamed, retyped or deleted; nor can the class.
+         * @description Its own fields cannot be renamed, retyped or deleted, nor can the class;
+         *     the workspace may hide some, and add custom fields after them.
          */
         BuiltinClassOut: {
+            /** Custom Fields */
+            custom_fields: components["schemas"]["ClassFieldOut"][];
             /** Fields */
             fields: components["schemas"]["BuiltinFieldOut"][];
             key: components["schemas"]["BuiltinBlock"];
@@ -1016,14 +1057,52 @@ export interface components {
             /** Items */
             items: components["schemas"]["BuiltinClassOut"][];
         };
+        /**
+         * BuiltinFieldIn
+         * @description A custom field of a built-in class: ``ClassFieldIn`` without slots.
+         */
+        BuiltinFieldIn: {
+            /** Id */
+            id?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Required
+             * @default false
+             */
+            required?: boolean;
+            type: components["schemas"]["BuiltinFieldType"];
+            /** Unit */
+            unit?: string | null;
+        };
         /** BuiltinFieldOut */
         BuiltinFieldOut: {
+            /** Hidden */
+            hidden: boolean;
+            /** Hideable */
+            hideable: boolean;
             /** Key */
             key: string;
             /** Name */
             name: string;
             /** Type */
             type: string;
+        };
+        /**
+         * BuiltinFieldType
+         * @enum {string}
+         */
+        BuiltinFieldType: "text" | "number";
+        /**
+         * BuiltinValuesOut
+         * @description A Thing's values of the custom fields of each built-in class, whether it
+         *     shows the block or not (a hidden block's are empty).
+         */
+        BuiltinValuesOut: {
+            /** Details */
+            details: components["schemas"]["ThingFieldOut"][];
+            /** Purchase */
+            purchase: components["schemas"]["ThingFieldOut"][];
         };
         /**
          * ChildrenPolicy
@@ -1805,6 +1884,7 @@ export interface components {
             asset_id: number | null;
             /** Asset Label */
             asset_label: string | null;
+            builtin_fields: components["schemas"]["BuiltinValuesOut"];
             /** Children Count */
             children_count: number;
             /** Classes */
@@ -1824,6 +1904,8 @@ export interface components {
             details_shown: boolean;
             /** Documents Count */
             documents_count: number;
+            /** Hidden Fields */
+            hidden_fields: string[];
             /**
              * Id
              * Format: uuid
@@ -2010,6 +2092,8 @@ export interface components {
             created_at: string;
             /** Currency */
             currency: string | null;
+            /** Hidden Fields */
+            hidden_fields: string[];
             /**
              * Id
              * Format: uuid
@@ -3458,6 +3542,189 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    update_builtin_class_api_classes_builtin__block__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                block: components["schemas"]["BuiltinBlock"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuiltinClassIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuiltinClassOut"];
+                };
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_read_only" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The workspace does not exist or the user is not a member of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body was not received in time */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: class.field_type_in_use */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "class.field_type_in_use";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body is larger than 1048576 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_too_large";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import and_, exists, func, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
@@ -34,11 +34,18 @@ def number_text(value: Decimal) -> str:
     return text
 
 
+# The flag of ``Thing`` that shows each built-in class.
+BUILTIN_FLAGS = {"details": "details_shown", "purchase": "purchase_shown"}
+
+
 @dataclass
 class ThingClasses:
     """The classes applied to one Thing and how it fills them."""
 
     classes: list[ThingClass] = field(default_factory=list)
+    # The workspace's rows of the built-in classes the Thing shows: their
+    # custom fields apply like a class's, with no link to the Thing.
+    builtin: list[ThingClass] = field(default_factory=list)
     values: dict[UUID, ThingFieldValue] = field(default_factory=dict)
     overrides: dict[UUID, ThingSlotOverride] = field(default_factory=dict)
     # Things in each of its slots.
@@ -63,11 +70,14 @@ class ThingClasses:
             return self.slot_counts.get(item.id, 0) < self.limits(item)[0]
         return item.required and self.value_text(item) is None
 
+    def applied(self) -> list[ThingClass]:
+        return [*self.builtin, *self.classes]
+
     def missing_required(self) -> list[str]:
-        return [item.name for cls in self.classes for item in cls.fields if self.is_missing(item)]
+        return [item.name for cls in self.applied() for item in cls.fields if self.is_missing(item)]
 
     def field(self, field_id: UUID) -> tuple[ThingClass, ClassField] | None:
-        for cls in self.classes:
+        for cls in self.applied():
             for item in cls.fields:
                 if item.id == field_id:
                     return cls, item
@@ -92,11 +102,19 @@ async def load(
             )
         ).all()
     )
-    if not links:
-        return result
     classes = await classes_by_id(db, workspace_id, {class_id for _thing, class_id in links})
     for thing_id, class_id in links:
         result[thing_id].classes.append(classes[class_id])
+    rows = [row for row in (await builtin_rows(db, workspace_id)).values() if row.fields]
+    if rows:
+        for thing_id, *shown in await db.execute(
+            select(
+                Thing.id, *(getattr(Thing, BUILTIN_FLAGS[row.builtin_key]) for row in rows)
+            ).where(Thing.workspace_id == workspace_id, Thing.id.in_(ids))
+        ):
+            result[thing_id].builtin = [row for row, on in zip(rows, shown, strict=True) if on]
+    if not links and not any(classes.builtin for classes in result.values()):
+        return result
     for value in (
         await db.execute(
             select(ThingFieldValue).where(
@@ -124,6 +142,37 @@ async def load(
     ):
         result[parent_id].slot_counts[field_id] = count
     return result
+
+
+async def builtin_rows(db: AsyncSession, workspace_id: UUID) -> dict[str, ThingClass]:
+    """The workspace's rows of the built-in classes (with their fields), by
+    key; a class it never changed has none."""
+
+    rows = (
+        await db.execute(
+            select(ThingClass)
+            .options(selectinload(ThingClass.fields))
+            .where(ThingClass.workspace_id == workspace_id, ThingClass.builtin_key.is_not(None))
+            .execution_options(populate_existing=True)
+        )
+    ).scalars()
+    found = {row.builtin_key: row for row in rows}
+    return {key: found[key] for key in BUILTIN_FLAGS if key in found}
+
+
+async def hidden_columns(db: AsyncSession, workspace_id: UUID) -> list[str]:
+    """The built-in fields (``Thing`` columns) the workspace's pages leave out."""
+
+    hidden = dict(
+        (
+            await db.execute(
+                select(ThingClass.builtin_key, ThingClass.hidden_columns).where(
+                    ThingClass.workspace_id == workspace_id, ThingClass.builtin_key.is_not(None)
+                )
+            )
+        ).all()
+    )
+    return [column for key in BUILTIN_FLAGS for column in hidden.get(key) or []]
 
 
 async def classes_by_id(
@@ -219,4 +268,37 @@ def needs_attention_clause(workspace_id: UUID):
             func.coalesce(override.min_count, item.min_count) > in_slot,
         )
     )
-    return empty_required | short_slot
+    builtin = aliased(ThingClass)
+    builtin_item = aliased(ClassField)
+    builtin_value = aliased(ThingFieldValue)
+    empty_builtin = exists(
+        select(1)
+        .select_from(builtin)
+        .join(
+            builtin_item,
+            and_(
+                builtin_item.class_id == builtin.id,
+                builtin_item.workspace_id == builtin.workspace_id,
+            ),
+        )
+        .where(
+            builtin.workspace_id == workspace_id,
+            or_(
+                *(
+                    and_(builtin.builtin_key == key, getattr(Thing, flag).is_(True))
+                    for key, flag in BUILTIN_FLAGS.items()
+                )
+            ),
+            builtin_item.required.is_(True),
+            ~exists(
+                select(1)
+                .where(
+                    builtin_value.workspace_id == workspace_id,
+                    builtin_value.thing_id == Thing.id,
+                    builtin_value.field_id == builtin_item.id,
+                )
+                .correlate(Thing, builtin_item)
+            ),
+        )
+    )
+    return empty_required | short_slot | empty_builtin

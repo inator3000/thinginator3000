@@ -262,9 +262,10 @@ async def update_thing(
         blocks = []
         for flag, value in shown.items():
             block = builtin.BLOCK_BY_FLAG[flag]
-            blocks += (builtin.show_block if value else builtin.hide_block)(
-                workspace_id, thing, block
-            )
+            if value:
+                blocks += builtin.show_block(workspace_id, thing, block)
+            else:
+                blocks += await builtin.hide_block(db, workspace_id, thing, block)
         db.add_all(blocks)
         classes_changed = False
         if class_ids is not None:

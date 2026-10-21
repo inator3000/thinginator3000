@@ -34,6 +34,8 @@ const lamp = {
   missing_required: [],
   applied_classes: [],
   details_shown: true,
+  hidden_fields: [],
+  builtin_fields: { details: [], purchase: [] },
   purchase_shown: true,
   slot: null,
   cover: null,

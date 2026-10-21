@@ -76,20 +76,25 @@ export function pathText(path: readonly ThingRef[]): string {
   return path.map((step) => step.name).join(' › ')
 }
 
-/** What a Thing is: maker and model. The Thing page header shows only this. */
-export function makerModelText(thing: {
+type MakerModel = {
   manufacturer?: string | null
   model?: string | null
-}): string {
-  return [thing.manufacturer, thing.model].filter((part): part is string => !!part).join(' · ')
+  /** The workspace's built-in fields its pages leave out. */
+  hidden_fields?: readonly string[]
+}
+
+/** What a Thing is: maker and model, those the workspace shows. The Thing page header shows only this. */
+export function makerModelText(thing: MakerModel): string {
+  const hidden = thing.hidden_fields ?? []
+  return (['manufacturer', 'model'] as const)
+    .filter((column) => !hidden.includes(column))
+    .map((column) => thing[column])
+    .filter((part): part is string => !!part)
+    .join(' · ')
 }
 
 /** The one line under a Thing's name in lists: what it is, or how many. */
-export function thingSubtitle(thing: {
-  manufacturer?: string | null
-  model?: string | null
-  quantity: number
-}): string {
+export function thingSubtitle(thing: MakerModel & { quantity: number }): string {
   const what = makerModelText(thing)
   if (thing.quantity <= 1) return what
   return what ? `${what} · ×${thing.quantity}` : `×${thing.quantity}`

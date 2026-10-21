@@ -39,6 +39,7 @@ def _summary(
     children_count: int,
     classes: state.ThingClasses,
     cover: dict | None,
+    hidden: list[str],
 ) -> dict:
     return {
         "id": thing.id,
@@ -61,6 +62,7 @@ def _summary(
         "slot_field_id": thing.slot_field_id,
         "classes": [class_ref(cls) for cls in classes.classes],
         "missing_required": classes.missing_required(),
+        "hidden_fields": hidden,
         "cover": cover,
         "created_at": thing.created_at,
         "updated_at": thing.updated_at,
@@ -75,9 +77,15 @@ async def summaries(db: AsyncSession, workspace_id: UUID, things: list[Thing]) -
     counts = await tree.children_counts(db, workspace_id, ids)
     classes = await state.load(db, workspace_id, ids)
     covers = await files.covers(db, workspace_id, ids)
+    hidden = await state.hidden_columns(db, workspace_id)
     return [
         _summary(
-            thing, thing_paths[thing.id], counts[thing.id], classes[thing.id], covers.get(thing.id)
+            thing,
+            thing_paths[thing.id],
+            counts[thing.id],
+            classes[thing.id],
+            covers.get(thing.id),
+            hidden,
         )
         for thing in things
     ]
@@ -186,6 +194,33 @@ async def _applied_classes(
     ]
 
 
+async def _builtin_fields(
+    db: AsyncSession, workspace_id: UUID, thing: Thing, classes: state.ThingClasses
+) -> dict:
+    """The custom fields of each built-in class with the Thing's values; a
+    block it hides has none, and nothing in it is missing."""
+
+    rows = await state.builtin_rows(db, workspace_id)
+    out = {}
+    for key, flag in state.BUILTIN_FLAGS.items():
+        shown = getattr(thing, flag)
+        row = rows.get(key)
+        out[key] = [
+            {
+                "id": item.id,
+                "name": item.name,
+                "type": item.field_type,
+                "unit": item.unit,
+                "required": item.required,
+                "value": classes.value_text(item) if shown else None,
+                "missing": shown and classes.is_missing(item),
+                "slot": None,
+            }
+            for item in (row.fields if row is not None else [])
+        ]
+    return out
+
+
 async def _own_slot(db: AsyncSession, workspace_id: UUID, thing: Thing) -> dict | None:
     if thing.slot_field_id is None:
         return None
@@ -236,6 +271,7 @@ async def detail(db: AsyncSession, workspace_id: UUID, thing: Thing) -> dict:
         "descendants_count": descendants[thing.id],
         "contents_value": contents[thing.id],
         "applied_classes": await _applied_classes(db, workspace_id, thing, classes),
+        "builtin_fields": await _builtin_fields(db, workspace_id, thing, classes),
         "slot": await _own_slot(db, workspace_id, thing),
         **await files.file_counts(db, workspace_id, thing.id),
     }

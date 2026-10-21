@@ -38,7 +38,9 @@ async def _name_free(
     taken = (
         await db.execute(
             select(ThingClass.id).where(
-                ThingClass.workspace_id == workspace_id, ThingClass.name_key == name_key(name)
+                ThingClass.workspace_id == workspace_id,
+                ThingClass.builtin_key.is_(None),
+                ThingClass.name_key == name_key(name),
             )
         )
     ).scalar_one_or_none()
@@ -56,7 +58,9 @@ async def _accepted_classes_exist(
         (
             await db.execute(
                 select(ThingClass.id).where(
-                    ThingClass.workspace_id == workspace_id, ThingClass.id.in_(wanted)
+                    ThingClass.workspace_id == workspace_id,
+                    ThingClass.builtin_key.is_(None),
+                    ThingClass.id.in_(wanted),
                 )
             )
         ).scalars()
@@ -137,45 +141,9 @@ async def update_class(
         # Slots may empty: the same lock as every other slot change.
         await tree.lock_tree(db, workspace_id)
         cls = await slots.owned_class(db, workspace_id, class_id)
-        existing = {item.id: item for item in cls.fields}
-        kept = {spec.id for spec in payload.fields if spec.id is not None}
-        if not kept <= existing.keys():
-            raise errors.class_field_unknown()
         await _name_free(db, workspace_id, payload.name, cls.id)
         await _accepted_classes_exist(db, workspace_id, payload.fields, cls.id)
-
-        usage = await slots.field_usage(db, workspace_id, list(existing))
-        fullest = await slots.fullest_slots(db, workspace_id, list(existing))
-        for spec in payload.fields:
-            if spec.id is None:
-                continue
-            item = existing[spec.id]
-            values_count, slotted_count = usage[item.id]
-            if spec.type.value != item.field_type and (values_count or slotted_count):
-                raise errors.class_field_type_in_use(item.name, values_count, slotted_count)
-            # Like a fill past the max, a max below what a Thing holds is refused.
-            most = fullest.get(item.id, 0)
-            if spec.type.value == "item" and spec.max is not None and most > spec.max:
-                raise errors.slot_max_below_count(item.name, spec.max, most)
-
-        removed = [item for field_id, item in existing.items() if field_id not in kept]
-        if removed:
-            await _remove_fields(db, workspace_id, cls, removed)
-
-        for position, spec in enumerate(payload.fields):
-            if spec.id is None:
-                item = ClassField(workspace_id=workspace_id, class_id=cls.id)
-                db.add(item)
-            else:
-                item = existing[spec.id]
-                if item.field_type == "item" and spec.type.value != "item":
-                    await db.execute(
-                        delete(ThingSlotOverride).where(
-                            ThingSlotOverride.workspace_id == workspace_id,
-                            ThingSlotOverride.field_id == item.id,
-                        )
-                    )
-            _write_field(item, spec, position)
+        await replace_fields(db, workspace_id, cls, payload.fields)
         cls.name = payload.name
         cls.description = payload.description
         cls.updated_at = utc_now()
@@ -183,6 +151,50 @@ async def update_class(
         result = await _result(db, workspace_id, cls.id)
         await uow.commit()
         return result
+
+
+async def replace_fields(
+    db: AsyncSession, workspace_id: UUID, cls: ThingClass, fields: list[ClassFieldIn]
+) -> None:
+    """Make ``fields`` the class's fields, in order (see ``ClassFieldIn.id``).
+    The caller holds the tree lock: it counts the values and slots in use."""
+
+    existing = {item.id: item for item in cls.fields}
+    kept = {spec.id for spec in fields if spec.id is not None}
+    if not kept <= existing.keys():
+        raise errors.class_field_unknown()
+    usage = await slots.field_usage(db, workspace_id, list(existing))
+    fullest = await slots.fullest_slots(db, workspace_id, list(existing))
+    for spec in fields:
+        if spec.id is None:
+            continue
+        item = existing[spec.id]
+        values_count, slotted_count = usage[item.id]
+        if spec.type.value != item.field_type and (values_count or slotted_count):
+            raise errors.class_field_type_in_use(item.name, values_count, slotted_count)
+        # Like a fill past the max, a max below what a Thing holds is refused.
+        most = fullest.get(item.id, 0)
+        if spec.type.value == "item" and spec.max is not None and most > spec.max:
+            raise errors.slot_max_below_count(item.name, spec.max, most)
+
+    removed = [item for field_id, item in existing.items() if field_id not in kept]
+    if removed:
+        await _remove_fields(db, workspace_id, cls, removed)
+
+    for position, spec in enumerate(fields):
+        if spec.id is None:
+            item = ClassField(workspace_id=workspace_id, class_id=cls.id)
+            db.add(item)
+        else:
+            item = existing[spec.id]
+            if item.field_type == "item" and spec.type.value != "item":
+                await db.execute(
+                    delete(ThingSlotOverride).where(
+                        ThingSlotOverride.workspace_id == workspace_id,
+                        ThingSlotOverride.field_id == item.id,
+                    )
+                )
+        _write_field(item, spec, position)
 
 
 async def _remove_fields(

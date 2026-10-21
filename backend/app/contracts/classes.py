@@ -78,6 +78,16 @@ class ClassFieldIn(StrictRequestModel):
 ClassFields = Annotated[list[ClassFieldIn], bounded_collection(max_length=64)]
 
 
+def _distinct_fields(fields: list[ClassFieldIn]) -> list[ClassFieldIn]:
+    names = [field.name.casefold() for field in fields]
+    if len(set(names)) != len(names):
+        raise ValueError("field names must differ (whatever their case)")
+    ids = [field.id for field in fields if field.id is not None]
+    if len(set(ids)) != len(ids):
+        raise ValueError("a field id may appear once")
+    return fields
+
+
 class ClassIn(StrictRequestModel):
     """A whole class; ``PUT`` replaces it (fields in order, see ``ClassFieldIn.id``)."""
 
@@ -87,13 +97,63 @@ class ClassIn(StrictRequestModel):
 
     @field_validator("fields")
     @classmethod
-    def _distinct_fields(cls, fields: list[ClassFieldIn]) -> list[ClassFieldIn]:
-        names = [field.name.casefold() for field in fields]
-        if len(set(names)) != len(names):
-            raise ValueError("field names must differ (whatever their case)")
-        ids = [field.id for field in fields if field.id is not None]
-        if len(set(ids)) != len(ids):
-            raise ValueError("a field id may appear once")
+    def _distinct(cls, fields: list[ClassFieldIn]) -> list[ClassFieldIn]:
+        return _distinct_fields(fields)
+
+
+BuiltinColumn = Annotated[str, bounded_string(min_length=1, max_length=32)]
+
+
+class BuiltinFieldType(StrEnum):
+    TEXT = "text"
+    NUMBER = "number"
+
+
+class BuiltinFieldIn(StrictRequestModel):
+    """A custom field of a built-in class: ``ClassFieldIn`` without slots."""
+
+    id: UUID | None = None
+    name: FieldName
+    type: BuiltinFieldType
+    unit: OptionalUnit = None
+    required: bool = False
+
+    @model_validator(mode="after")
+    def _unit_of_numbers(self) -> BuiltinFieldIn:
+        if self.type is BuiltinFieldType.TEXT and self.unit is not None:
+            raise ValueError("only number fields have a unit")
+        return self
+
+    def as_class_field(self) -> ClassFieldIn:
+        return ClassFieldIn(
+            id=self.id,
+            name=self.name,
+            type=FieldType(self.type.value),
+            unit=self.unit,
+            required=self.required,
+        )
+
+
+class BuiltinClassIn(StrictRequestModel):
+    """A built-in class as the workspace has it; ``PUT`` replaces both lists.
+
+    ``hidden_fields``: its own fields (``serial_number``…) the workspace's
+    pages leave out; their values stay, and come back with the field.
+    Quantity and price (with its currency) cannot be hidden. ``fields``: the
+    custom fields Things showing the block fill, like a class's (``text`` and
+    ``number`` only: a built-in class has no slots)."""
+
+    hidden_fields: Annotated[list[BuiltinColumn], bounded_collection(max_length=16)] = Field(
+        default_factory=list
+    )
+    fields: Annotated[list[BuiltinFieldIn], bounded_collection(max_length=64)] = Field(
+        default_factory=list
+    )
+
+    @field_validator("fields")
+    @classmethod
+    def _distinct(cls, fields: list[BuiltinFieldIn]) -> list[BuiltinFieldIn]:
+        _distinct_fields([field.as_class_field() for field in fields])
         return fields
 
 
