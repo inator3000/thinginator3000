@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { nextTick, useTemplateRef, watch } from 'vue'
 import { CloseOutline } from '@vicons/ionicons5'
-import { PageCard, SectionHeader, SoftButton } from '@inator/ui-kit'
-import CardAction from './CardAction.vue'
+import { PageCard, SectionHeader, SoftButton, CardAction } from '@inator/ui-kit'
 
 // One class of the Thing form, a card like the Thing page's: its title on a
 // header band with an × to take it off the Thing, then its fields. Taken off

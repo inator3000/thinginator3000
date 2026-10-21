@@ -3,7 +3,8 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ThingSummary } from '../api/contracts'
 import { insideText, pathText, thingSubtitle } from '../lib/things'
-import { useAuthedImage } from '../lib/files'
+import { useAuthedImage } from '@inator/ui-kit'
+import { images } from '../lib/files'
 import ThingAvatar from './ThingAvatar.vue'
 
 const props = withDefaults(
@@ -22,7 +23,7 @@ const badgeText = computed(
     props.badge ||
     (wanted.value ? 'Wanted' : gone.value ? 'Gone' : insideText(props.thing.children_count)),
 )
-const cover = useAuthedImage(computed(() => props.thing.cover?.thumbnail_url))
+const cover = useAuthedImage(images, () => props.thing.cover?.thumbnail_url)
 const metaText = computed(() => {
   const where = pathText(props.thing.path)
   const sub = thingSubtitle(props.thing)

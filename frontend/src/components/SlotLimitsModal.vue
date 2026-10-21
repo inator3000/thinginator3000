@@ -159,11 +159,6 @@ async function save() {
 .s-row__class {
   font-size: 12.5px;
 }
-/* ui-kit 1.0.0: a group FormField's legend ignores the flex gap; give it the
-   6 px the label variant has, so these captions sit like "Field name". */
-.s-row :deep(legend.inator-form-field__label) {
-  padding-bottom: 6px;
-}
 .s-row :deep(.n-input-number) {
   width: 100%;
 }

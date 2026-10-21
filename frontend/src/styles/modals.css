@@ -1,42 +1,6 @@
-/* App-local until ui-kit #112: the kit pins the footer on the desktop card
-   and exposes its body inset. Drop this file on that release. */
-
-/* The body's side padding, as ModalCard 1.0 sets it (card, sheet, and both
-   at 640 px and below), for lists that run edge to edge. */
-.inator-modal-card {
-  --t-modal-pad: 22px;
-}
-.inator-modal-card.inator-modal-card--sheet {
-  --t-modal-pad: 18px;
-}
-@media (max-width: 640px) {
-  .inator-modal-card.inator-modal-card {
-    --t-modal-pad: 16px;
-  }
-}
+/* Edge-to-edge rows inside a ModalCard body, on the kit's body inset. */
 .t-modal-bleed {
-  margin-inline: calc(-1 * var(--t-modal-pad, 16px));
-}
-
-/* A phone's sheet pins the footer under the body; the centred card (ui-kit
-   1.0) leaves it at the end of the body, where a long form's Save scrolls
-   away. Pinned here the way the sheet pins it. `.t-modal-footer` is a
-   footer target an application fills by Teleport. */
-.inator-modal-card:not(.inator-modal-card--sheet)
-  .n-card-content
-  > :is(.inator-modal-footer, .t-modal-footer):last-child {
-  position: sticky;
-  bottom: -20px;
-  z-index: 2;
-  margin: 22px -22px -20px;
-  padding: 16px 22px 20px;
-  border-top: 1px solid var(--color-divider);
-  background: var(--color-surface-1);
-}
-.inator-modal-card:not(.inator-modal-card--sheet) .t-modal-footer > .inator-modal-footer {
-  margin: 0;
-  padding: 0;
-  border-top: 0;
+  margin-inline: calc(-1 * var(--inator-modal-body-inset));
 }
 
 /* A picker whose list filters as you type keeps one height instead of
@@ -51,10 +15,4 @@
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-}
-/* A short list leaves the footer on the card's bottom edge, not under the list. */
-.inator-modal-card.t-modal--tall:not(.inator-modal-card--sheet)
-  .n-card-content
-  > .inator-modal-footer:last-child {
-  margin-top: auto;
 }

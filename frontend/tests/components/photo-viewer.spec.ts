@@ -1,0 +1,159 @@
+// A Thing's photos open in the kit's full-screen viewer (Misaka 18703,
+// «Да, давай» 18720). What stays the app's: Set as cover and Delete call the
+// photos API for the photo on screen, Delete only once the centred
+// confirmation says so, and Download saves that photo's original.
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const THING = '019f0000-0000-7000-8000-0000000000c1'
+
+const api = vi.hoisted(() => ({
+  photos: vi.fn(),
+  uploadPhoto: vi.fn(),
+  setCover: vi.fn(),
+  deletePhoto: vi.fn(async () => ({ ok: true })),
+}))
+const transport = vi.hoisted(() => ({
+  request: vi.fn(async () => new Blob(['webp bytes'], { type: 'image/webp' })),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, transport, api: { ...real.api, ...api } }
+})
+
+import ThingPhotos from '../../src/components/ThingPhotos.vue'
+import { clearImageCache } from '../../src/lib/files'
+
+let wrapper: ReturnType<typeof mount> | undefined
+let created = 0
+
+beforeEach(() => {
+  vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:photo-${created++}`)
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+  vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue(undefined)
+})
+
+afterEach(async () => {
+  wrapper?.unmount()
+  wrapper = undefined
+  await flushPromises()
+  clearImageCache()
+  vi.clearAllMocks()
+  document.body.innerHTML = ''
+})
+
+function photo(index: number, cover = index === 0) {
+  const id = `019f0000-0000-7000-8000-0000000001${String(index).padStart(2, '0')}`
+  return {
+    id,
+    thing_id: THING,
+    name: `IMG_${index}.jpg`,
+    content_type: 'image/jpeg',
+    size_bytes: 1000,
+    width: 1200,
+    height: 900,
+    is_cover: cover,
+    thumbnail_url: `/api/things/${THING}/photos/${id}/thumbnail`,
+    original_url: `/api/things/${THING}/photos/${id}/original`,
+    created_at: '2026-10-19T10:00:00Z',
+  }
+}
+const three = () => [photo(0), photo(1), photo(2)]
+
+async function openPhoto(index: number) {
+  api.photos.mockResolvedValue({ items: three(), limit: 20 })
+  wrapper = mount(ThingPhotos, {
+    props: { thingId: THING, thingName: 'EVA-00' },
+    attachTo: document.body,
+  })
+  await flushPromises()
+  document.body
+    .querySelectorAll<HTMLButtonElement>('.t-photos-card button[aria-label^="Open "]')
+    [index].click()
+  await flushPromises()
+  return document.body.querySelector<HTMLElement>('[role="dialog"]')!
+}
+
+// test-utils stubs the transitions: a closed viewer stays in the DOM, hidden.
+function viewerShown() {
+  const viewer = document.body.querySelector<HTMLElement>('.inator-photo-viewer')
+  return !!viewer && viewer.style.display !== 'none'
+}
+const action = (viewer: HTMLElement, label: string) =>
+  viewer.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)
+// The newest one: a cancelled confirmation may still be leaving.
+const confirmation = () =>
+  [...document.body.querySelectorAll<HTMLElement>('.inator-confirm-dialog')].at(-1) ?? null
+function press(box: HTMLElement | null, label: string) {
+  const target = [...(box?.querySelectorAll('button') ?? [])].find(
+    (node) => node.textContent?.trim() === label,
+  )
+  expect(target, label).toBeTruthy()
+  target!.click()
+}
+
+describe("a Thing's photo viewer", () => {
+  it('shows the photo tapped full screen with its file name, size and weight', async () => {
+    const viewer = await openPhoto(1)
+    expect(viewer.getAttribute('aria-modal')).toBe('true')
+    expect(viewer.textContent).toContain('IMG_1.jpg')
+    expect(viewer.textContent).toContain('1200×900 · 1000 B')
+    expect(viewer.textContent).toMatch(/2\s*\/\s*3/)
+  })
+
+  it('makes the photo on screen the cover and stays on it', async () => {
+    api.setCover.mockResolvedValue({ items: [photo(1, true), photo(0, false), photo(2)] })
+    const viewer = await openPhoto(1)
+    action(viewer, 'Set as cover')!.click()
+    await flushPromises()
+    expect(api.setCover).toHaveBeenCalledExactlyOnceWith(THING, photo(1).id)
+    expect(viewer.textContent).toContain('IMG_1.jpg')
+    expect(viewer.textContent).toContain('Cover')
+    expect(action(viewer, 'Set as cover')).toBeNull()
+  })
+
+  it('offers no Set as cover on the cover', async () => {
+    const viewer = await openPhoto(0)
+    expect(action(viewer, 'Set as cover')).toBeNull()
+    expect(action(viewer, 'Delete')).toBeTruthy()
+  })
+
+  it('deletes only once the centred confirmation is accepted, then closes', async () => {
+    const viewer = await openPhoto(2)
+    action(viewer, 'Delete')!.click()
+    await flushPromises()
+    expect(confirmation()?.textContent).toContain('Delete this photo?')
+    press(confirmation(), 'Cancel')
+    await flushPromises()
+    expect(api.deletePhoto).not.toHaveBeenCalled()
+
+    api.photos.mockResolvedValue({ items: [photo(0), photo(1)], limit: 20 })
+    action(viewer, 'Delete')!.click()
+    await flushPromises()
+    press(confirmation(), 'Delete')
+    await flushPromises()
+    expect(api.deletePhoto).toHaveBeenCalledExactlyOnceWith(THING, photo(2).id)
+    expect(viewerShown()).toBe(false)
+    expect(
+      document.body.querySelectorAll('.t-photos-card button[aria-label^="Open "]'),
+    ).toHaveLength(2)
+  })
+
+  it("downloads the photo's original under its file name", async () => {
+    const saved: string[] = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download)
+    })
+    const viewer = await openPhoto(1)
+    transport.request.mockClear()
+    action(viewer, 'Download')!.click()
+    await flushPromises()
+    expect(transport.request).toHaveBeenCalledWith(
+      `/things/${THING}/photos/${photo(1).id}/original`,
+      expect.objectContaining({ responseType: 'blob' }),
+    )
+    expect(saved).toEqual(['IMG_1.jpg'])
+  })
+})

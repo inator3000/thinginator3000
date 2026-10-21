@@ -6,27 +6,32 @@ import {
   CameraOutline,
   ChevronBackOutline,
   ChevronForwardOutline,
+  DownloadOutline,
   ImagesOutline,
   StarOutline,
+  TrashOutline,
 } from '@vicons/ionicons5'
 import {
+  CardAction,
   INATOR_MOBILE_BREAKPOINT,
   InlineNotice,
   LoadingState,
-  ModalCard,
   PageCard,
-  SoftButton,
+  PHOTO_ACCEPT,
+  PhotoViewer,
   ToneChip,
   useMediaQuery,
   useScopedLoader,
+  type PhotoViewerAction,
+  type PhotoViewerItem,
 } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
 import type { Photo } from '../api/contracts'
 import { isOutsideFileDrag, trackInPageDrags } from '../lib/drag'
-import { formatBytes, PHOTO_ACCEPT, useAuthedImage, useOwnedObjectUrl } from '../lib/files'
-import CardAction from './CardAction.vue'
+import { images } from '../lib/files'
+import { photoLabel, photoViewerItems } from '../lib/photos'
 import PhotoThumb from './PhotoThumb.vue'
 
 const props = defineProps<{ thingId: string; thingName: string }>()
@@ -178,48 +183,65 @@ async function add(files: File[]) {
   scroller.value?.scrollTo({ left: scroller.value.scrollWidth, behavior: 'smooth' })
 }
 
-// Lightbox
-const openIndex = ref<number | null>(null)
-const open = computed(() => (openIndex.value === null ? null : photos.value[openIndex.value]))
-const showLightbox = computed({
-  get: () => open.value !== null,
-  set: (value) => {
-    if (!value) openIndex.value = null
+// The kit's full-screen viewer, by photo id: it stays on its photo while the
+// order changes (a new cover goes first) and closes when the photo goes.
+const openId = ref<string | null>(null)
+const openIndex = computed({
+  get: () => {
+    const place = photos.value.findIndex((photo) => photo.id === openId.value)
+    return place < 0 ? null : place
+  },
+  set: (place: number | null) => {
+    openId.value = place === null ? null : (photos.value[place]?.id ?? null)
   },
 })
-const openThumb = useAuthedImage(computed(() => open.value?.thumbnail_url))
-// Up to 25 MB each: never in the thumbnail cache, released when the lightbox moves on.
-const openOriginal = useOwnedObjectUrl(computed(() => open.value?.original_url))
+const open = computed(() => (openIndex.value === null ? null : photos.value[openIndex.value]))
 const busy = ref(false)
-const confirmDelete = ref(false)
 const actionError = ref('')
-watch(openIndex, () => {
-  confirmDelete.value = false
+watch(openId, () => {
   actionError.value = ''
 })
 
-// The name says nothing a reader needs (files are named by the camera); the
-// alt text says whose photo it is and which.
-function photoLabel(photo: Photo) {
-  return `${props.thingName}, photo ${photos.value.indexOf(photo) + 1}`
-}
+const viewerItems = computed(() => photoViewerItems(photos.value, props.thingName))
+const viewerActions = computed<PhotoViewerAction[]>(() => [
+  {
+    key: 'cover',
+    label: 'Set as cover',
+    icon: StarOutline,
+    hidden: !open.value || open.value.is_cover,
+  },
+  { key: 'download', label: 'Download', icon: DownloadOutline },
+  {
+    key: 'delete',
+    label: 'Delete',
+    icon: TrashOutline,
+    tone: 'danger',
+    confirm: {
+      title: 'Delete this photo?',
+      text: `It is removed from ${props.thingName} for good.`,
+      confirmLabel: 'Delete',
+    },
+  },
+])
 
 function show(photo: Photo) {
-  openIndex.value = photos.value.findIndex((item) => item.id === photo.id)
-}
-function step(delta: number) {
-  if (openIndex.value === null || !photos.value.length) return
-  openIndex.value = (openIndex.value + delta + photos.value.length) % photos.value.length
+  openId.value = photo.id
 }
 
-async function makeCover() {
-  const photo = open.value
+function onAction(key: string, item: PhotoViewerItem) {
+  const photo = photos.value.find((candidate) => candidate.id === item.id)
   if (!photo) return
+  if (key === 'download') void download(photo)
+  else if (busy.value) return
+  else if (key === 'cover') void makeCover(photo)
+  else if (key === 'delete') void remove(photo)
+}
+
+async function makeCover(photo: Photo) {
   busy.value = true
   actionError.value = ''
   try {
     photos.value = (await api.setCover(props.thingId, photo.id)).items
-    openIndex.value = 0
     emit('changed')
   } catch (error) {
     actionError.value = requestFailureMessage(error, 'The cover could not be changed')
@@ -228,19 +250,13 @@ async function makeCover() {
   }
 }
 
-async function remove() {
-  const photo = open.value
-  if (!photo) return
-  if (!confirmDelete.value) {
-    confirmDelete.value = true
-    return
-  }
+async function remove(photo: Photo) {
   busy.value = true
   actionError.value = ''
   try {
     await api.deletePhoto(props.thingId, photo.id)
+    openId.value = null
     photos.value = (await api.photos(props.thingId)).items
-    openIndex.value = null
     emit('changed')
   } catch (error) {
     actionError.value = requestFailureMessage(error, 'The photo could not be deleted')
@@ -249,11 +265,10 @@ async function remove() {
   }
 }
 
-async function download() {
-  const photo = open.value
-  if (!photo) return
+async function download(photo: Photo) {
+  actionError.value = ''
   try {
-    downloadBlob(await api.fileBlob(photo.original_url), photo.name)
+    downloadBlob(await images.blob(photo.original_url), photo.name)
   } catch (error) {
     actionError.value = requestFailureMessage(error, 'The photo could not be downloaded')
   }
@@ -323,10 +338,10 @@ async function download() {
     <div v-else class="t-strip">
       <div ref="scroller" class="t-strip__scroller" @scroll.passive="measure">
         <PhotoThumb
-          v-for="photo in photos"
+          v-for="(photo, index) in photos"
           :key="photo.id"
           :photo="photo"
-          :label="photoLabel(photo)"
+          :label="photoLabel(thingName, index + 1)"
           @open="show(photo)"
         />
       </div>
@@ -384,72 +399,30 @@ async function download() {
         }}</span>
       </InlineNotice>
     </div>
-    <ModalCard
-      v-model:show="showLightbox"
-      :title="open?.name ?? ''"
-      :subtitle="
-        open
-          ? [
-              open.width && open.height ? `${open.width}×${open.height}` : '',
-              formatBytes(open.size_bytes),
-            ]
-              .filter(Boolean)
-              .join(' · ')
-          : ''
-      "
-      size="wide"
+    <PhotoViewer
+      v-model:index="openIndex"
+      :items="viewerItems"
+      :images="images"
+      :actions="viewerActions"
       :busy="busy"
-      :mobile-sheet="false"
+      :action-error="actionError"
+      originals="open"
+      :label="`Photos of ${thingName}`"
+      @action="onAction"
     >
-      <div v-if="open" class="t-lightbox">
-        <img
-          v-if="openOriginal || openThumb"
-          :src="openOriginal || openThumb"
-          :alt="photoLabel(open)"
-          class="t-lightbox__image"
-          draggable="false"
+      <template #info="{ item }">
+        <ToneChip
+          v-if="photos.find((photo) => photo.id === item.id)?.is_cover"
+          tone="brand"
+          compact
         >
-        <template v-if="photos.length > 1">
-          <button
-            type="button"
-            class="t-lightbox__nav t-lightbox__nav--prev"
-            aria-label="Previous photo"
-            @click="step(-1)"
+          <template #leading
+            ><n-icon :size="12"><StarOutline /></n-icon></template
           >
-            <n-icon :size="20"><ChevronBackOutline /></n-icon>
-          </button>
-          <button
-            type="button"
-            class="t-lightbox__nav t-lightbox__nav--next"
-            aria-label="Next photo"
-            @click="step(1)"
-          >
-            <n-icon :size="20"><ChevronForwardOutline /></n-icon>
-          </button>
-        </template>
-      </div>
-      <InlineNotice v-if="actionError" tone="error">{{ actionError }}</InlineNotice>
-      <template #footer>
-        <div class="t-lightbox__actions">
-          <ToneChip v-if="open?.is_cover" tone="brand" compact>
-            <template #leading
-              ><n-icon :size="12"><StarOutline /></n-icon></template
-            >
-            Cover
-          </ToneChip>
-          <SoftButton v-else size="small" :disabled="busy" @click="makeCover"
-            >Make cover</SoftButton
-          >
-          <SoftButton size="small" variant="quiet" :disabled="busy" @click="download"
-            >Download</SoftButton
-          >
-          <span class="t-lightbox__spacer" />
-          <SoftButton size="small" tone="danger" :loading="busy" @click="remove">{{
-            confirmDelete ? 'Delete this photo' : 'Delete'
-          }}</SoftButton>
-        </div>
+          Cover
+        </ToneChip>
       </template>
-    </ModalCard>
+    </PhotoViewer>
   </PageCard>
 </template>
 
@@ -590,49 +563,5 @@ async function download() {
 }
 .t-photos__problem {
   display: block;
-}
-.t-lightbox {
-  position: relative;
-  display: grid;
-  place-items: center;
-  min-height: 240px;
-  border-radius: 10px;
-  background: var(--color-surface-inset);
-}
-.t-lightbox__image {
-  max-width: 100%;
-  max-height: min(70vh, 720px);
-  border-radius: 10px;
-  object-fit: contain;
-}
-.t-lightbox__nav {
-  position: absolute;
-  top: 50%;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--color-border);
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--color-surface-0) 72%, transparent);
-  color: var(--color-text-strong);
-  cursor: pointer;
-  transform: translateY(-50%);
-}
-.t-lightbox__nav--prev {
-  left: 10px;
-}
-.t-lightbox__nav--next {
-  right: 10px;
-}
-.t-lightbox__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-}
-.t-lightbox__spacer {
-  flex: 1;
 }
 </style>

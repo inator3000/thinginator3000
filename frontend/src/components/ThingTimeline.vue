@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
 import { NIcon } from 'naive-ui'
-import { ActionMenu, SoftButton, useMediaQuery } from '@inator/ui-kit'
+import { ActionMenu, SoftButton, useMediaQuery, CardAction } from '@inator/ui-kit'
 import {
   AddOutline,
   BuildOutline,
@@ -15,7 +15,6 @@ import {
   TrashOutline,
 } from '@vicons/ionicons5'
 import type { EventKind } from '../lib/things'
-import CardAction from './CardAction.vue'
 
 defineProps<{
   events: { id: string; kind: EventKind; title: string; meta: string; when: string }[]

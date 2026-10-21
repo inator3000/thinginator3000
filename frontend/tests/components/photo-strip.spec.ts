@@ -9,11 +9,13 @@ const THING = '019f0000-0000-7000-8000-0000000000c1'
 const api = vi.hoisted(() => ({
   photos: vi.fn(),
   uploadPhoto: vi.fn(),
-  fileBlob: vi.fn(async () => new Blob(['webp bytes'], { type: 'image/webp' })),
+}))
+const transport = vi.hoisted(() => ({
+  request: vi.fn(async () => new Blob(['webp bytes'], { type: 'image/webp' })),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
-  return { ...real, api: { ...real.api, ...api } }
+  return { ...real, transport, api: { ...real.api, ...api } }
 })
 
 import ThingPhotos from '../../src/components/ThingPhotos.vue'
@@ -98,14 +100,15 @@ describe('the Photos card', () => {
     expect(opened[0].hasAttribute('capture')).toBe(false)
   })
 
-  it('opens the photo tapped in the lightbox, with its cover and delete actions', async () => {
+  it('opens the photo tapped in the viewer, with its cover and delete actions', async () => {
+    vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue(undefined)
     const { photos } = await card(5)
     photos[3].click()
     await flushPromises()
-    const dialog = document.body.querySelector('[role="dialog"]') ?? document.body
+    const dialog = document.body.querySelector('[role="dialog"]')!
     expect(dialog.textContent).toContain('IMG_3.jpg')
-    expect(dialog.textContent).toContain('Make cover')
-    expect(dialog.textContent).toContain('Delete')
+    expect(dialog.querySelector('[aria-label="Set as cover"]')).toBeTruthy()
+    expect(dialog.querySelector('[aria-label="Delete"]')).toBeTruthy()
   })
 
   it('counts the photos and follows the scroll', async () => {

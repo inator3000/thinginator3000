@@ -30,6 +30,7 @@ import {
   useCursorPager,
   useMediaQuery,
   useScopedLoader,
+  CardAction,
 } from '@inator/ui-kit'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
@@ -43,7 +44,6 @@ import type {
   ThingSummary,
 } from '../../api/contracts'
 import AddClassModal from '../../components/AddClassModal.vue'
-import CardAction from '../../components/CardAction.vue'
 import ClassBlock from '../../components/ClassBlock.vue'
 import ClassValuesModal from '../../components/ClassValuesModal.vue'
 import DeleteThingModal from '../../components/DeleteThingModal.vue'

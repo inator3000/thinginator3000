@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { PhotoBackdrop, useAuthedImage } from '@inator/ui-kit'
 import type { Photo } from '../api/contracts'
-import { useAuthedImage } from '../lib/files'
-import PhotoBackdrop from './PhotoBackdrop.vue'
+import { images } from '../lib/files'
 
 // One photo of a Thing's row, loaded with the API's credentials: all of it,
 // over a blurred copy of itself where its shape leaves the tile room.
 const props = defineProps<{ photo: Photo; label: string }>()
 defineEmits<{ open: [] }>()
-const src = useAuthedImage(computed(() => props.photo.thumbnail_url))
+const src = useAuthedImage(images, () => props.photo.thumbnail_url)
 </script>
 
 <template>

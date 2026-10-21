@@ -11,6 +11,7 @@ import {
   SectionHeader,
   ToneChip,
   useScopedLoader,
+  CardAction,
 } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
@@ -18,7 +19,6 @@ import { api } from '../api/client'
 import type { ThingDocument } from '../api/contracts'
 import { documentIcon, formatBytes } from '../lib/files'
 import { DOCUMENT_KIND_LABELS, formatDate } from '../lib/things'
-import CardAction from './CardAction.vue'
 import DocumentModal from './DocumentModal.vue'
 
 const props = defineProps<{ thingId: string }>()

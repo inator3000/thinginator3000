@@ -9,11 +9,13 @@ const THING = '019f0000-0000-7000-8000-0000000000c1'
 const api = vi.hoisted(() => ({
   photos: vi.fn(),
   uploadPhoto: vi.fn(),
-  fileBlob: vi.fn(async () => new Blob(['webp bytes'], { type: 'image/webp' })),
+}))
+const transport = vi.hoisted(() => ({
+  request: vi.fn(async () => new Blob(['webp bytes'], { type: 'image/webp' })),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
-  return { ...real, api: { ...real.api, ...api } }
+  return { ...real, transport, api: { ...real.api, ...api } }
 })
 
 import DocumentModal from '../../src/components/DocumentModal.vue'

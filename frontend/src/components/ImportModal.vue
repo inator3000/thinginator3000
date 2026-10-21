@@ -84,6 +84,6 @@ watch(
       @busy="(value) => (busy = value)"
       @imported="emit('imported')"
     />
-    <template v-if="source" #footer><div :id="footerId" class="t-modal-footer" /></template>
+    <template v-if="source" #footer><div :id="footerId" /></template>
   </ModalCard>
 </template>

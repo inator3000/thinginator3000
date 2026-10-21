@@ -23,11 +23,11 @@ import {
   SearchInput,
   SectionHeader,
   ToneChip,
+  CardAction,
 } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Dashboard, PlaceSummary, Thing } from '../../api/contracts'
-import CardAction from '../../components/CardAction.vue'
 import ThingAvatar from '../../components/ThingAvatar.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
 import ThingTile from '../../components/ThingTile.vue'

@@ -186,11 +186,6 @@ function setType(type: FieldType) {
   align-items: start;
   gap: 10px 12px;
 }
-/* ui-kit 1.0.0: a group FormField's legend ignores the flex gap; give it the
-   6 px the label variant has, so these captions sit like "Field name". */
-.c-field__slot :deep(legend.inator-form-field__label) {
-  padding-bottom: 6px;
-}
 .c-field__slot :deep(.n-input-number) {
   width: 100%;
 }
