@@ -69,7 +69,6 @@ exclude-newer = "3 days"
 
 [tool.uv.exclude-newer-package]
 inator-backend-kit = false
-certifi = false  # release-age exemption until 2026-10-23 (GHSA-6q48-6c7w-9gw2)
 
 [tool.uv.sources]
 inator-backend-kit = { index = "inator" }
