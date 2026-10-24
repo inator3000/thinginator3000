@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Builds and checks on uv 0.13.4 (GHSA-hq85-5cpj-mr62: older uv trusts the
+  compromised emSign roots) and Node 22.23.4 (2026-10-21 security release), on
+  the shared runtime r8. Frontend tests run on happy-dom 21.0.4 (GHSA-834v-8h66-3h79).
 - First scaffold: sign-in, invites, users, workspaces, API tokens and settings.
 - Things API: Things nested without limit (places are Things too), moves that refuse cycles, deletes that move or delete what a Thing holds, per-Thing history, tags, places and a dashboard summary.
 - Things UI: dashboard, Things list (search, filters, rows or cards), Thing page (details, what is inside, where it lives, purchase and warranty, notes and tags, history), Places, and drawers to add, edit, move and delete.
