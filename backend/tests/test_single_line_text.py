@@ -1,9 +1,9 @@
 """One-line texts and the upload body limit (thinginator #46).
 
-Names, tags, the short details of a Thing, everything of a class, a text
-field's value and a document's name are one line: Enter, Tab or a control
-character answers 422 naming the field, a NUL in any text too. Notes keep
-their lines. An upload over the route's body limit answers backend-kit's 413,
+Names, tags, the short details of a Thing, the names and units of a class, a
+text field's value and a document's name are one line: Enter, Tab or a
+control character answers 422 naming the field, a NUL in any text too. Notes
+and a class's description keep their lines (thinginator #57). An upload over the route's body limit answers backend-kit's 413,
 not "missing file". A Homebox import makes such values one line, and
 migration 0010 does it once for the values saved before. Every test runs on a
 SQLite file and, with ``INATOR_TEST_POSTGRES_URL``, on its own PostgreSQL
@@ -67,7 +67,6 @@ async def test_one_line_fields_of_a_class_refuse_breaks(api_database, value: str
     alice = await member(api_database, "alice")
     for payload, loc in (
         ({"name": value}, ("name",)),
-        ({"description": value}, ("description",)),
         ({"fields": [{"name": value, "type": "text"}]}, ("fields", 0, "name")),
         ({"fields": [{"name": "RAM", "type": "number", "unit": value}]}, ("fields", 0, "unit")),
     ):
@@ -99,6 +98,32 @@ async def test_notes_keep_their_lines_and_tabs(api_database) -> None:
     assert (await alice.ok("GET", f"/api/things/{thing['id']}"))["notes"] == notes
     # A space inside a one-line value is fine.
     assert (await alice.thing("Desk lamp 2", manufacturer="IKEA  Tertial"))["name"] == "Desk lamp 2"
+
+
+async def test_a_class_description_keeps_its_lines(api_database) -> None:
+    alice = await member(api_database, "alice")
+    description = "Rack or tower machines\n\tin the server room\r\nnot the desk ones"
+    server = await _class(alice, description=description)
+    assert (await alice.ok("GET", f"/api/classes/{server['id']}"))["description"] == description
+    edited = description + "\n\nPSU: redundant"
+    fields = [{"id": f["id"], "name": f["name"], "type": f["type"]} for f in server["fields"]]
+    payload = {"name": "Server", "description": edited, "fields": fields}
+    await alice.ok("PUT", f"/api/classes/{server['id']}", payload)
+    assert (await alice.ok("GET", f"/api/classes/{server['id']}"))["description"] == edited
+
+
+@pytest.mark.parametrize("value", ["a\x00b", "a\ud800b"], ids=["nul", "surrogate"])
+async def test_a_class_description_refuses_an_unstorable_text(api_database, value: str) -> None:
+    alice = await member(api_database, "alice")
+    status, body, _ = await alice.call(
+        "POST", "/api/classes", {"name": "Server", "description": value}
+    )
+    _refused(status, body, "body", "description")
+    server = await _class(alice)
+    status, body, _ = await alice.call(
+        "PUT", f"/api/classes/{server['id']}", {"name": "Server", "description": value}
+    )
+    _refused(status, body, "body", "description")
 
 
 async def test_a_document_name_is_one_line(api_database, file_store) -> None:  # noqa: F811

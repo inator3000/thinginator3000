@@ -28,8 +28,9 @@ def _blank_to_none(value: object) -> object:
     return normalize_optional_string(value) if isinstance(value, str) else value
 
 
-# Every text of a class is one line (the editor shows each in a one-line
-# input): Enter, Tab or a control character answers 422 naming the field.
+# The names and units of a class are one line (the editor shows each in a
+# one-line input): Enter, Tab or a control character answers 422 naming the
+# field. The description keeps its lines, like a Thing's notes.
 ClassName = Annotated[
     str, bounded_string(min_length=1, max_length=120, strip_whitespace=True, single_line=True)
 ]
@@ -41,7 +42,7 @@ OptionalUnit = Annotated[
     BeforeValidator(_blank_to_none),
 ]
 OptionalDescription = Annotated[
-    Annotated[str, bounded_string(max_length=2000, single_line=True)] | None,
+    Annotated[str, bounded_string(max_length=2000)] | None,
     BeforeValidator(_blank_to_none),
 ]
 SlotMin = Annotated[int, Field(ge=0, le=100)]

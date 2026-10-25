@@ -269,6 +269,8 @@ onBeforeRouteLeave(() => {
               <FormField label="Description" optional surface>
                 <n-input
                   v-model:value="draft.description"
+                  type="textarea"
+                  :autosize="{ minRows: 2, maxRows: 8 }"
                   maxlength="2000"
                   placeholder="What things of this class are"
                 />
