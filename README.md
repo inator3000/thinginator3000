@@ -3,8 +3,23 @@
 A household inventory: the things you own, where they are, and what they
 belong to. The application is a FastAPI backend with a Vue 3 SPA.
 
-This is the scaffold: sign-in, invites, users, workspaces, API tokens and
-settings. Things, places, lists and classes follow.
+- **Things inside things, without limit.** Rooms, shelves and boxes are
+  Things marked as places, so where a thing is reads as its path from the top
+  (Garage › Rack › eva-02). A move that would make a loop is refused; deleting
+  a Thing that holds others asks whether they move up or go with it.
+- **Classes and slots.** A class (Server, Phone, Camera) gives its Things
+  fields and slots, such as a server's RAM or PSU, with how many it needs and
+  holds; the dashboard lists what is missing. The built-in Details and
+  Purchase & warranty blocks can be hidden or given fields of their own.
+- **Photos and documents** for every Thing (manuals, receipts, warranty
+  cards), kept on disk next to the app (see "Storage").
+- **Purchase and warranty:** price and currency (each workspace has a
+  default), warranties ending soon, and what everything inside a place cost.
+- **Search** by name, maker, model, serial number or label number, in any
+  case and any alphabet.
+- **History** of what happened to each Thing, **Wanted** and **Gone**
+  (sold, given, thrown) next to what you own, and **import from Homebox**.
+- **Workspaces** shared by invite, and API tokens for scripts.
 
 ## Self-hosted
 
