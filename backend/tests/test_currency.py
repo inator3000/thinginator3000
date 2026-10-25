@@ -249,5 +249,15 @@ async def test_migration_gives_a_priced_thing_a_currency_and_the_database_keeps_
                             "currency": currency,
                         },
                     )
+        with pytest.raises(Exception, match="ck_thing_imports_currency"):
+            async with engine.begin() as connection:
+                await connection.execute(
+                    text(
+                        "INSERT INTO thing_imports"
+                        " (id, workspace_id, file_name, size_bytes, preview, result, currency)"
+                        " VALUES (:id, :workspace, 'export.zip', 1, '{}', '{}', 'eur')"
+                    ),
+                    {"id": uuid4(), "workspace": workspace_id},
+                )
     finally:
         await engine.dispose()
