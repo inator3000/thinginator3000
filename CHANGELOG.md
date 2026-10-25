@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sign-in says «Your things are waiting.», like the other inator apps.
 - Builds and checks on uv 0.13.4 (GHSA-hq85-5cpj-mr62: older uv trusts the
   compromised emSign roots) and Node 22.23.4 (2026-10-21 security release), on
   the shared runtime r8. Frontend tests run on happy-dom 21.0.4 (GHSA-834v-8h66-3h79).
