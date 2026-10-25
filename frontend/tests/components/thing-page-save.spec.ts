@@ -68,6 +68,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
+import ClassValuesModal from '../../src/components/ClassValuesModal.vue'
 import ThingFormModal from '../../src/components/ThingFormModal.vue'
 import ThingView from '../../src/views/things/ThingView.vue'
 
@@ -169,6 +170,25 @@ describe('saving on the Thing page', () => {
     await flushPromises()
 
     expect(wrapper!.find('h1').text()).toContain('Garage')
+  })
+})
+
+describe('a class change while the reload after a save is on its way', () => {
+  it('keeps what the class dialog saved', async () => {
+    await open(DRILL)
+    let reload: (value: unknown) => void = () => {}
+    api.getThing.mockImplementationOnce(() => new Promise((resolve) => (reload = resolve)))
+    editForm().vm.$emit('saved', { ...drill, name: 'Drill 18V' })
+    await flushPromises()
+    const withValues = { ...drill, name: 'Drill 18V', notes: 'Torque 60 Nm' }
+    api.getThing.mockResolvedValue(withValues)
+    wrapper!.findComponent(ClassValuesModal).vm.$emit('saved', withValues)
+    await flushPromises()
+
+    reload({ ...drill, name: 'Drill 18V' })
+    await flushPromises()
+
+    expect(text()).toContain('Torque 60 Nm')
   })
 })
 

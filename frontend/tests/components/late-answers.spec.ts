@@ -254,3 +254,46 @@ describe('the class editor with unsaved changes', () => {
     expect(router.currentRoute.value.params.id).toBe(CPU)
   })
 })
+
+describe('the class editor after "Leave"', () => {
+  it('never shows the discarded edits, neither while the next class loads nor on Back', async () => {
+    const second = deferred<ReturnType<typeof cls>>()
+    api.classes.mockResolvedValue({ items: [] })
+    api.listThings.mockResolvedValue(empty)
+    api.getClass.mockImplementation((id: string) =>
+      id === CPU ? Promise.resolve(cls(CPU, 'Processor')) : second.promise,
+    )
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/classes/:id', component: ClassEditorView },
+        { path: '/:rest(.*)*', component: { template: '<p />' } },
+      ],
+    })
+    await router.push(`/classes/${CPU}`)
+    mountWithRouter(router)
+    await flushPromises()
+    const name = wrapper!.findAll('input').find((input) => input.element.value === 'Processor')
+    await name!.setValue('Processor (renamed)')
+
+    void router.push(`/classes/${PSU}`)
+    await flushPromises()
+    const leave = [...document.body.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Leave',
+    )
+    leave!.click()
+    await flushPromises()
+    expect(router.currentRoute.value.params.id).toBe(PSU)
+    const values = () => [...document.body.querySelectorAll('input')].map((input) => input.value)
+    expect(values()).not.toContain('Processor (renamed)')
+
+    router.back()
+    await flushPromises()
+    await new Promise((done) => setTimeout(done, 20))
+    await flushPromises()
+    // Back did not stop to ask about the edits already discarded.
+    expect(router.currentRoute.value.params.id).toBe(CPU)
+    expect(values()).toContain('Processor')
+    expect(values()).not.toContain('Processor (renamed)')
+  })
+})

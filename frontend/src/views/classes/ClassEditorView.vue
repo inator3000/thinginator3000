@@ -143,17 +143,24 @@ async function loadMembers(id: string) {
   }
 }
 
+// The class a save just created: /classes/new moves to its address, and the
+// editor already holds what the save returned.
+let created: string | null = null
+
 watch(
   classId,
   (id) => {
-    // A class just created moves /classes/new to its own address, or Back
-    // returns to the class still shown: the editor already holds it. A load
-    // for the address left behind must not land after this.
-    if (id && original.value?.id === id) {
-      loadGeneration += 1
-      loading.value = false
+    if (id && id === created) {
+      created = null
       return
     }
+    // Another class: the one left behind goes at once (its edits were
+    // discarded at "Leave"), so it can never be shown or saved under the new
+    // address while that one loads.
+    original.value = null
+    draft.value = { name: '', description: '', fields: [] }
+    members.value = []
+    remember()
     void load()
   },
   { immediate: true },
@@ -186,8 +193,10 @@ async function save() {
     original.value = result
     draft.value = draftFromClass(result)
     remember()
-    if (!classId.value) await router.replace(`/classes/${result.id}`)
-    else void loadMembers(result.id)
+    if (!classId.value) {
+      created = result.id
+      await router.replace(`/classes/${result.id}`)
+    } else void loadMembers(result.id)
   } catch (error) {
     failure.value = requestFailureMessage(error, 'The class could not be saved')
     confirmingSave.value = false
