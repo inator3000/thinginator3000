@@ -208,7 +208,11 @@ async def _until_a_backend_waits_for_a_lock(database) -> None:
     has reached the point the race is about (the tree lock with the fix, the
     class row's foreign key without it), never earlier or later."""
 
-    async with database.engine.connect() as watcher:
+    # Autocommit: every poll is its own transaction, so it reads
+    # pg_stat_activity afresh (a transaction keeps its first snapshot of it
+    # and would never see a backend that connects later).
+    async with database.engine.connect() as connection:
+        watcher = await connection.execution_options(isolation_level="AUTOCOMMIT")
         for _ in range(200):
             waiting = (
                 await watcher.execute(
