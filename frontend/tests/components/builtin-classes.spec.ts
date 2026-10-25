@@ -213,6 +213,8 @@ describe('the Add class picker', () => {
     api.classes.mockResolvedValue({ items: [server] })
     await open(`/things/${CAMERA}`, { ...camera, purchase_shown: false })
     api.showBuiltin.mockResolvedValue({ ...camera })
+    // The server shows it from now on: the page reloads after the change.
+    api.getThing.mockResolvedValue({ ...camera })
     expect(headings()).not.toContain('Purchase & warranty')
 
     await choose('Thing actions', 'Add class')
