@@ -90,7 +90,7 @@ const AMOUNT = /^(\d+)(?:\.(\d{1,2}))?$/
 /**
  * What `quantity` pieces at `price` (what one cost) come to, exact to the
  * cent: `lineTotal('4199.00', 3)` is `'12597.00'`. Empty for a price it
- * cannot read.
+ * cannot read. Shown through `formatMoney`, which rounds past 2^53 cents.
  */
 export function lineTotal(price: string, quantity: number): string {
   const match = AMOUNT.exec(price.trim())

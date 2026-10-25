@@ -150,8 +150,8 @@ describe('money', () => {
     expect(lineTotal('4199.00', 3)).toBe('12597.00')
     expect(lineTotal('0.1', 3)).toBe('0.30')
     expect(lineTotal('19.99', 1)).toBe('19.99')
-    // Past what a float holds exactly: the largest price times the largest quantity.
-    expect(lineTotal('9999999999999.99', 1_000_000)).toBe('9999999999999990000.00')
+    // Past what a float holds exactly: the API's largest price times its largest quantity.
+    expect(lineTotal('999999999999.99', 1_000_000)).toBe('999999999999990000.00')
     expect(lineTotal('not a price', 2)).toBe('')
   })
 
