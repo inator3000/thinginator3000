@@ -3,7 +3,7 @@
 // Save sends the removal with the other edits in one request.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({
   settings: vi.fn(async () => ({ default_currency: 'EUR' })),
@@ -231,7 +231,14 @@ describe('the × on a block', () => {
   it('Cancel forgets it: the form opens again with the block and nothing is sent', async () => {
     await openForm()
     await removeBlock('Purchase & warranty')
+    // A removal is a change: Cancel asks first (here the browser's confirm,
+    // without the app's dialog provider) and Discard closes.
+    const confirm = vi.fn(() => true)
+    vi.stubGlobal('confirm', confirm)
+    onTestFinished(() => vi.unstubAllGlobals())
     await press('Cancel')
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(confirm.mock.calls[0][0]).toMatch(/^Discard changes\?/)
     expect(wrapper?.emitted('update:show')?.at(-1)).toEqual([false])
     // The page closes the modal and opens it again.
     await wrapper?.setProps({ show: false })

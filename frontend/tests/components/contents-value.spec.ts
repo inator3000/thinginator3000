@@ -118,7 +118,9 @@ const server = {
   unpriced: 2,
 }
 const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim()
-const chip = (header: Element) => header.querySelector('.t-value-chip')
+// The priced chip is a button (the tip's trigger) around the chip; the unpriced one is the chip.
+const chip = (header: Element) =>
+  header.querySelector('.t-value-chip-trigger') ?? header.querySelector('.t-value-chip')
 
 function tipLines() {
   const tip = document.body.querySelector('.t-value-tip')

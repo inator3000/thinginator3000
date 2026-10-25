@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { NIcon, NInput, useMessage } from 'naive-ui'
 import { ChevronForwardOutline } from '@vicons/ionicons5'
 import {
@@ -20,7 +20,7 @@ import {
   SectionHeader,
   SoftButton,
   ToneChip,
-  useConfirmAction,
+  useDiscardGuard,
 } from '@inator/ui-kit'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
@@ -35,12 +35,12 @@ import {
   classPayload,
   draftFromClass,
   draftFromTemplate,
+  LEAVE_PROMPT,
 } from '../../lib/classes'
 import '../../styles/things.css'
 
 const route = useRoute()
 const router = useRouter()
-const confirmAction = useConfirmAction()
 
 const classId = computed(() => {
   const id = String(route.params.id ?? '')
@@ -286,19 +286,13 @@ async function removeClass() {
   }
 }
 
-function confirmLeave() {
-  if (!dirty.value || saving.value || deleting.value) return true
-  return confirmAction({
-    title: 'Leave without saving?',
-    content: 'The changes to this class are not saved yet.',
-    confirmLabel: 'Leave',
-    tone: 'danger',
-  })
-}
-
-onBeforeRouteLeave(confirmLeave)
-// /classes/A → /classes/B reuses this page: the same question.
-onBeforeRouteUpdate((to, from) => (to.params.id === from.params.id ? true : confirmLeave()))
+// Leaving the page, another class's editor, a reload or closing the tab ask
+// first while there are changes (a save or a delete navigates on its own).
+useDiscardGuard({
+  dirty: () => dirty.value && !saving.value && !deleting.value,
+  prompt: LEAVE_PROMPT,
+  route: true,
+})
 </script>
 
 <template>

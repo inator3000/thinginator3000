@@ -17,7 +17,6 @@ import {
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { ConflictPolicy, ThingImport } from '../api/contracts'
-import { isOutsideFileDrag, trackInPageDrags } from '../lib/drag'
 import { currencyOptions } from '../lib/currency'
 import { sizeText } from '../lib/files'
 import {
@@ -72,11 +71,6 @@ const policyOptions: { label: string; value: ConflictPolicy }[] = [
   { label: 'New numbers', value: 'renumber' },
   { label: 'Skip them', value: 'skip' },
 ]
-
-trackInPageDrags()
-function outsideOnly(event: DragEvent) {
-  if (!isOutsideFileDrag(event)) event.stopPropagation()
-}
 
 // While the worker has it: one request at a time, none in a hidden tab, and
 // none once the card is gone (the kit's poller).
@@ -268,18 +262,12 @@ const metrics = computed(() => {
   <div v-else class="t-import" :aria-busy="uploading || starting || state === 'running'">
     <!-- Upload -->
     <template v-if="state === 'idle'">
-      <div
-        @dragenter.capture="outsideOnly"
-        @dragover.capture="outsideOnly"
-        @drop.capture="outsideOnly"
-      >
-        <FileDropzone
-          v-model="files"
-          accept=".zip,application/zip"
-          title="Choose the export ZIP or drop it here"
-          hint="In Homebox: Tools → Export · up to 1 GB"
-        />
-      </div>
+      <FileDropzone
+        v-model="files"
+        accept=".zip,application/zip"
+        title="Choose the export ZIP or drop it here"
+        hint="In Homebox: Tools → Export · up to 1 GB"
+      />
       <p v-if="uploading && files[0]" class="t-import__note">
         Uploading {{ sizeText(files[0].size) }}… keep this open.
       </p>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { NIcon } from 'naive-ui'
 import { LockClosedOutline } from '@vicons/ionicons5'
 import {
@@ -16,10 +16,11 @@ import {
   SoftButton,
   ToggleField,
   ToneChip,
-  useConfirmAction,
+  useDiscardGuard,
 } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
+import { LEAVE_PROMPT } from '../../lib/classes'
 import type { BuiltinClass } from '../../api/contracts'
 import ClassFieldsCard from '../../components/ClassFieldsCard.vue'
 import RemoveFieldsModal from '../../components/RemoveFieldsModal.vue'
@@ -33,7 +34,6 @@ import '../../styles/things.css'
 
 const route = useRoute()
 const router = useRouter()
-const confirmAction = useConfirmAction()
 const items = ref<BuiltinClass[]>([])
 const loading = ref(true)
 const failure = ref('')
@@ -126,14 +126,11 @@ onMounted(async () => {
   }
 })
 
-onBeforeRouteLeave(() => {
-  if (!dirty.value || saving.value) return true
-  return confirmAction({
-    title: 'Leave without saving?',
-    content: 'The changes to this class are not saved yet.',
-    confirmLabel: 'Leave',
-    tone: 'danger',
-  })
+// Leaving the page, a reload or closing the tab ask first while there are changes.
+useDiscardGuard({
+  dirty: () => dirty.value && !saving.value,
+  prompt: LEAVE_PROMPT,
+  route: true,
 })
 </script>
 

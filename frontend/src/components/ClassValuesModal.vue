@@ -30,6 +30,11 @@ watch(show, (open) => {
   values.value = Object.fromEntries(fields.value.map((field) => [field.id, field.value ?? '']))
 })
 
+// A value typed and not saved: closing asks first (the kit's ModalCard `dirty`).
+const dirty = computed(() =>
+  fields.value.some((field) => (values.value[field.id] ?? '').trim() !== (field.value ?? '')),
+)
+
 async function save() {
   // Only what changed: an untouched field is not sent, so it cannot overwrite.
   const changed = fields.value
@@ -57,6 +62,8 @@ async function save() {
     v-model:show="show"
     :title="block ? `${block.name} of ${thing.name}` : ''"
     size="compact"
+    :busy="busy"
+    :dirty="dirty"
   >
     <form class="v-form" @submit.prevent="save">
       <FormStack>
@@ -78,9 +85,9 @@ async function save() {
         <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
       </FormStack>
     </form>
-    <template #footer>
+    <template #footer="{ requestClose }">
       <ModalFooter>
-        <SoftButton @click="show = false">Cancel</SoftButton>
+        <SoftButton :disabled="busy" @click="requestClose">Cancel</SoftButton>
         <ActionButton :loading="busy" @click="save">Save</ActionButton>
       </ModalFooter>
     </template>

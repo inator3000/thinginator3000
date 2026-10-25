@@ -48,6 +48,15 @@ function same(a: Limits, b: Limits): boolean {
   return a.min === b.min && a.max === b.max
 }
 
+// A limit changed and not saved: closing asks first (the kit's ModalCard `dirty`).
+const dirty = computed(() =>
+  slots.value.some(
+    (field) =>
+      limits.value[field.id] &&
+      !same(limits.value[field.id], { min: field.slot.min, max: field.slot.max }),
+  ),
+)
+
 function reset(field: ThingField & { slot: SlotState }) {
   limits.value[field.id] = classLimits(field)
 }
@@ -76,7 +85,13 @@ async function save() {
 </script>
 
 <template>
-  <ModalCard v-model:show="show" :title="`Slots of ${thing.name}`" size="compact">
+  <ModalCard
+    v-model:show="show"
+    :title="`Slots of ${thing.name}`"
+    size="compact"
+    :busy="busy"
+    :dirty="dirty"
+  >
     <FormStack>
       <p class="s-text">
         Only for {{ thing.name }}: when its {{ block?.name ?? 'class' }} differs from the others
@@ -127,9 +142,9 @@ async function save() {
       </div>
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
     </FormStack>
-    <template #footer>
+    <template #footer="{ requestClose }">
       <ModalFooter>
-        <SoftButton @click="show = false">Cancel</SoftButton>
+        <SoftButton :disabled="busy" @click="requestClose">Cancel</SoftButton>
         <ActionButton :loading="busy" @click="save">Save</ActionButton>
       </ModalFooter>
     </template>

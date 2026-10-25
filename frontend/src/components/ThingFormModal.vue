@@ -328,7 +328,10 @@ watch(show, (open) => {
   void settings.load().then(() => {
     if (currencyPicked.value || (props.thing && props.thing.currency)) return
     if (!props.thing && props.initial.currency) return
+    const untouched = !dirty.value
     draft.value.currency = settings.defaultCurrency
+    // The workspace's currency arriving late is not a change of the user's.
+    if (untouched) opened.value = snapshot()
   })
   parentId.value = props.thing ? props.thing.parent_id : (props.parent?.id ?? null)
   classIds.value = props.thing ? props.thing.applied_classes.map((applied) => applied.id) : []
@@ -354,6 +357,7 @@ watch(show, (open) => {
     ),
   ])
   removed.value = { details: false, purchase: false }
+  opened.value = snapshot()
   nextAsset.value = ''
   void loadChoices()
   if (!props.thing) void loadNextAsset()
@@ -363,6 +367,20 @@ watch(show, (open) => {
 watch(form, (element) => {
   if (element && show.value) setTimeout(focusField, 0)
 })
+
+// What the user can change, as the form opened: Escape, the mask, a swipe or
+// Cancel ask before throwing a change away (the kit's ModalCard `dirty`).
+function snapshot() {
+  return JSON.stringify([
+    draft.value,
+    parentId.value,
+    classIds.value,
+    fieldValues.value,
+    removed.value,
+  ])
+}
+const opened = ref('')
+const dirty = computed(() => show.value && opened.value !== '' && snapshot() !== opened.value)
 
 // A titled section a pencil can open the form at, lit while it is the one asked for.
 function section(name: string) {
@@ -408,7 +426,14 @@ async function save() {
 </script>
 
 <template>
-  <ModalCard v-model:show="show" :title="title" size="compact" @after-enter="focusField">
+  <ModalCard
+    v-model:show="show"
+    :title="title"
+    size="compact"
+    :busy="saving"
+    :dirty="dirty"
+    @after-enter="focusField"
+  >
     <form
       ref="form"
       class="t-form"
@@ -631,9 +656,9 @@ async function save() {
         <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
       </FormStack>
     </form>
-    <template #footer>
+    <template #footer="{ requestClose }">
       <ModalFooter>
-        <SoftButton @click="show = false">Cancel</SoftButton>
+        <SoftButton :disabled="saving" @click="requestClose">Cancel</SoftButton>
         <ActionButton :loading="saving" @click="save">{{
           editing ? 'Save' : 'Add thing'
         }}</ActionButton>

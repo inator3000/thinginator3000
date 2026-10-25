@@ -14,7 +14,6 @@ import {
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { DocumentKind, ThingDocument } from '../api/contracts'
-import { isOutsideFileDrag, trackInPageDrags } from '../lib/drag'
 import { DOCUMENT_ACCEPT } from '../lib/files'
 import { DOCUMENT_KIND_LABELS } from '../lib/things'
 
@@ -39,13 +38,6 @@ const busy = ref(false)
 const failure = ref('')
 const editing = computed(() => !!props.document)
 
-// The kit's drop zone takes any drag with files in it; one of the page's own
-// photos dragged in is not a document to add.
-trackInPageDrags()
-function outsideOnly(event: DragEvent) {
-  if (!isOutsideFileDrag(event)) event.stopPropagation()
-}
-
 watch(show, (open) => {
   if (!open) return
   files.value = []
@@ -57,6 +49,14 @@ watch(files, (picked) => {
   // The file's own name, until the user types another one.
   if (picked[0] && !name.value) name.value = picked[0].name
 })
+
+// A file picked or a name or kind changed and not saved: closing asks first
+// (the kit's ModalCard `dirty`).
+const dirty = computed(() =>
+  props.document
+    ? name.value.trim() !== props.document.name || kind.value !== (props.document.kind ?? 'none')
+    : files.value.length > 0 || !!name.value.trim() || kind.value !== 'none',
+)
 
 const canSave = computed(() => (editing.value ? !!name.value.trim() : files.value.length === 1))
 
@@ -88,21 +88,21 @@ async function save() {
 </script>
 
 <template>
-  <ModalCard v-model:show="show" :title="editing ? 'Edit document' : 'Add document'" size="narrow">
+  <ModalCard
+    v-model:show="show"
+    :title="editing ? 'Edit document' : 'Add document'"
+    size="narrow"
+    :busy="busy"
+    :dirty="dirty"
+  >
     <FormStack>
-      <div
+      <FileDropzone
         v-if="!editing"
-        @dragenter.capture="outsideOnly"
-        @dragover.capture="outsideOnly"
-        @drop.capture="outsideOnly"
-      >
-        <FileDropzone
-          v-model="files"
-          :accept="DOCUMENT_ACCEPT"
-          title="Choose a file or drop it here"
-          hint="PDF, photo or text · up to 25 MB"
-        />
-      </div>
+        v-model="files"
+        :accept="DOCUMENT_ACCEPT"
+        title="Choose a file or drop it here"
+        hint="PDF, photo or text · up to 25 MB"
+      />
       <FormField label="Name" :optional="!editing" surface>
         <n-input v-model:value="name" maxlength="200" placeholder="Owner's manual" />
       </FormField>
@@ -111,9 +111,9 @@ async function save() {
       </FormField>
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
     </FormStack>
-    <template #footer>
+    <template #footer="{ requestClose }">
       <ModalFooter>
-        <SoftButton @click="show = false">Cancel</SoftButton>
+        <SoftButton :disabled="busy" @click="requestClose">Cancel</SoftButton>
         <SoftButton :loading="busy" :disabled="!canSave" @click="save">{{
           editing ? 'Save' : 'Add'
         }}</SoftButton>

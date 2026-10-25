@@ -15,11 +15,13 @@ import {
   CardAction,
   INATOR_MOBILE_BREAKPOINT,
   InlineNotice,
+  isOutsideFileDrag,
   LoadingState,
   PageCard,
   PHOTO_ACCEPT,
   PhotoViewer,
   ToneChip,
+  trackInPageDrags,
   useMediaQuery,
   useScopedLoader,
   type PhotoViewerAction,
@@ -29,7 +31,6 @@ import { requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
 import type { Photo } from '../api/contracts'
-import { isOutsideFileDrag, trackInPageDrags } from '../lib/drag'
 import { images } from '../lib/files'
 import { photoLabel, photoViewerItems } from '../lib/photos'
 import PhotoThumb from './PhotoThumb.vue'

@@ -7,6 +7,14 @@ import type {
   ThingField,
 } from '../api/contracts'
 
+/** What a class page asks before its unsaved changes are left behind. */
+export const LEAVE_PROMPT = {
+  title: 'Leave without saving?',
+  content: 'The changes to this class are not saved yet.',
+  confirmLabel: 'Leave',
+  cancelLabel: 'Keep editing',
+}
+
 export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   text: 'Text',
   number: 'Number',

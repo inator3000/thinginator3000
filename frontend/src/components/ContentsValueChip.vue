@@ -1,62 +1,23 @@
 <script setup lang="ts">
-// What a Thing's contents cost, as a header chip; the breakdown opens on
-// hover or keyboard focus, and on a tap where there is no hover.
-import { computed, ref } from 'vue'
-import { NIcon, NTooltip } from 'naive-ui'
+// What a Thing's contents cost, as a header chip; the breakdown is the kit's
+// InfoTip: hover or keyboard focus opens it, and a tap where there is no hover.
+import { computed } from 'vue'
+import { NIcon } from 'naive-ui'
 import { CubeOutline } from '@vicons/ionicons5'
-import { ToneChip, useMediaQuery } from '@inator/ui-kit'
+import { InfoTip, ToneChip } from '@inator/ui-kit'
 import type { ContentsValue } from '../api/contracts'
 import { moneyText, unpricedText } from '../lib/contentsValue'
 
 const props = defineProps<{ value: ContentsValue; name: string }>()
 
-const hoverable = useMediaQuery('(hover: hover)')
-const open = ref(false)
-const chip = ref<{ $el?: Element } | null>(null)
 const priced = computed(() => props.value.total.length > 0)
 const note = computed(() => unpricedText(props.value.unpriced))
-
-function onFocus(event: FocusEvent) {
-  if ((event.target as HTMLElement).matches(':focus-visible')) open.value = true
-}
-
-// A tap toggles; so do Enter and Space (a click with no pointer behind it),
-// which on a hover device is the way back after Escape closed it.
-function onClick(event: MouseEvent) {
-  if (!hoverable.value || event.detail === 0) open.value = !open.value
-}
-
-// The breakdown is teleported, so a tap on the chip itself counts as
-// "outside" too: leave that one to onClick.
-function onClickOutside(event: MouseEvent) {
-  if (chip.value?.$el?.contains(event.target as Node)) return
-  open.value = false
-}
 </script>
 
 <template>
-  <n-tooltip
-    v-if="priced"
-    trigger="manual"
-    :show="open"
-    placement="bottom-start"
-    @clickoutside="onClickOutside"
-  >
+  <InfoTip v-if="priced" class="t-value-chip-trigger">
     <template #trigger>
-      <ToneChip
-        ref="chip"
-        as="button"
-        type="button"
-        compact
-        class="t-value-chip"
-        :aria-expanded="open"
-        @mouseenter="hoverable && (open = true)"
-        @mouseleave="hoverable && (open = false)"
-        @focus="onFocus"
-        @blur="open = false"
-        @click="onClick"
-        @keydown.esc="open = false"
-      >
+      <ToneChip compact class="t-value-chip">
         <template #leading
           ><n-icon :size="12"><CubeOutline /></n-icon></template
         >
@@ -79,7 +40,7 @@ function onClickOutside(event: MouseEvent) {
       </template>
     </dl>
     <p v-if="note" class="t-value-tip__note">{{ note }}</p>
-  </n-tooltip>
+  </InfoTip>
   <ToneChip v-else compact class="t-value-chip t-value-chip--unpriced">
     <template #leading
       ><n-icon :size="12"><CubeOutline /></n-icon></template
@@ -93,9 +54,6 @@ function onClickOutside(event: MouseEvent) {
 .t-value-chip {
   font: inherit;
   font-size: 12px;
-}
-button.t-value-chip {
-  cursor: pointer;
 }
 .t-value-chip__money {
   font-weight: 600;
