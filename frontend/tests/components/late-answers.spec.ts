@@ -550,6 +550,10 @@ describe('the class editor saving', () => {
     expect(document.body.textContent).toContain('Gateway said no')
     await router.push(`/classes/${PSU}`)
     await flushPromises()
+    // The dialog of the class left behind is closed on the next one, and
+    // does not open again for it.
+    expect(document.body.textContent).not.toContain('Delete Processor?')
+    expect(document.body.textContent).not.toContain('Delete Power supply?')
 
     wrapper!.findComponent({ name: 'ActionMenu' }).vm.$emit('select', 'delete')
     await flushPromises()
@@ -576,6 +580,10 @@ describe('the class editor saving', () => {
     await flushPromises()
     await router.push(`/classes/${PSU}`)
     await flushPromises()
+    // B's own delete is not busy with A's.
+    wrapper!.findComponent({ name: 'ActionMenu' }).vm.$emit('select', 'delete')
+    await flushPromises()
+    expect(buttonNamed('Delete')!.getAttribute('aria-busy')).toBeNull()
 
     removed.resolve({ ok: true })
     await flushPromises()
@@ -609,5 +617,69 @@ describe('the class editor saving', () => {
     await flushPromises()
 
     expect(buttonNamed('Save and remove')).toBeUndefined()
+  })
+
+  it('keeps edits made after coming back and says the earlier save landed', async () => {
+    const saved = deferred<ReturnType<typeof cls>>()
+    api.classes.mockResolvedValue({ items: [] })
+    api.listThings.mockResolvedValue(empty)
+    api.getClass.mockImplementation(async (id: string) =>
+      id === CPU ? cls(CPU, 'Processor') : cls(PSU, 'Power supply'),
+    )
+    api.updateClass.mockReturnValue(saved.promise)
+    const router = classRouter()
+    await router.push(`/classes/${CPU}`)
+    mountWithRouter(router)
+    await flushPromises()
+    const name = () =>
+      wrapper!.findAll('input').find((input) => input.element.value.startsWith('Processor'))
+    await name()!.setValue('Processor (renamed)')
+    buttonNamed('Save changes')!.click()
+    await flushPromises()
+    await router.push(`/classes/${PSU}`)
+    await flushPromises()
+    await router.push(`/classes/${CPU}`)
+    await flushPromises()
+    await name()!.setValue('Processor X')
+
+    saved.resolve(cls(CPU, 'Processor (renamed)'))
+    await flushPromises()
+
+    expect(name()!.element.value).toBe('Processor X')
+    expect(document.body.textContent).toContain(
+      'Your earlier changes to Processor (renamed) were saved meanwhile.',
+    )
+  })
+
+  it("leaves the next class's save busy when the last class's save answers", async () => {
+    const first = deferred<ReturnType<typeof cls>>()
+    const second = deferred<ReturnType<typeof cls>>()
+    api.classes.mockResolvedValue({ items: [] })
+    api.listThings.mockResolvedValue(empty)
+    api.getClass.mockImplementation(async (id: string) =>
+      id === CPU ? cls(CPU, 'Processor') : cls(PSU, 'Power supply'),
+    )
+    api.updateClass.mockImplementation((id: string) =>
+      id === CPU ? first.promise : second.promise,
+    )
+    const router = classRouter()
+    await router.push(`/classes/${CPU}`)
+    mountWithRouter(router)
+    await flushPromises()
+    const cpu = wrapper!.findAll('input').find((input) => input.element.value === 'Processor')
+    await cpu!.setValue('Processor (renamed)')
+    buttonNamed('Save changes')!.click()
+    await flushPromises()
+    await router.push(`/classes/${PSU}`)
+    await flushPromises()
+    const psu = wrapper!.findAll('input').find((input) => input.element.value === 'Power supply')
+    await psu!.setValue('Power supply 750W')
+    buttonNamed('Save changes')!.click()
+    await flushPromises()
+
+    first.resolve(cls(CPU, 'Processor (renamed)'))
+    await flushPromises()
+
+    expect(buttonNamed('Save changes')!.getAttribute('aria-busy')).toBe('true')
   })
 })

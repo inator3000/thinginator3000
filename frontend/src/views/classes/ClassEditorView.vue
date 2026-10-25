@@ -221,9 +221,17 @@ async function save() {
     const payload = classPayload(draft.value)
     const result = target ? await api.updateClass(target, payload) : await api.createClass(payload)
     if (movedOn()) {
-      // Back on the class it saved, with nothing edited since: show what the
+      // Back on the class it saved. Nothing edited since: show what the
       // server now holds, or the next save would put the old values back.
-      if (!unmounted && target && classId.value === target && !dirty.value) void load()
+      // Edited since: keep the edits, and say that this form now replaces a
+      // save the user may have forgotten.
+      if (!unmounted && target && classId.value === target) {
+        if (!dirty.value) void load()
+        else
+          message.warning(
+            `Your earlier changes to ${name} were saved meanwhile. Saving this form replaces them.`,
+          )
+      }
       return
     }
     confirmingSave.value = false
