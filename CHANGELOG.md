@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Photo and document storage, photo decoding, the start-up handoff of `thing-files` and its release-gate probe are backend-kit's (1.2.0, shared with Familyinator and Cookinator); nothing changes in what is accepted or stored. backend-kit 1.0.0 → 1.2.0 also brings 1.1.0's text checks: a NUL in a text field built on the kit's bounded string, a thing's or class's own text (name, notes, tags, field values, class and field names, a document's name) as well as the kit's profile fields, token name, invite note, sign-in username and invite code, answers 422 (it was stored on SQLite and a 500 on PostgreSQL); a line break or control character in the kit's one-line profile fields, token name and invite note answers 422.
 - Sign-in and create-account show faint boxes, tags, location pins and keys behind the card (everything you own and where it is), the app's own art in ui-kit 1.14.0's backdrop frame. ui-kit 1.10.0 → 1.14.0 also brings: the main menu is links (Tab, Enter, Ctrl/Cmd or middle click opens a new tab), an unreachable server reads «Couldn’t reach the service. Check the connection and try again.», and Back/Forward return a page to where it was scrolled while a new page starts at the top.
 - Sign-in says «Your things are waiting.», like the other inator apps.
 - Builds and checks on uv 0.13.4 (GHSA-hq85-5cpj-mr62: older uv trusts the
