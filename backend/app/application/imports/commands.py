@@ -18,6 +18,7 @@ from uuid import UUID
 import anyio
 from inator_backend_kit import close_clean_read_transaction
 from inator_backend_kit.context import OperationContext
+from inator_backend_kit.file_storage import CommitCheck
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,6 +30,7 @@ from app.application.errors import (
     import_run_settings_fixed,
     import_too_large,
 )
+from app.application.files.cleanup import remove_unless_committed
 from app.application.files.media import clean_name
 from app.application.imports import homebox
 from app.application.imports.preview import EMPTY_RESULT, import_out, is_active, measure
@@ -162,6 +164,17 @@ async def create_import(
 
     workspace_id = workspace.workspace_id
     discarded: list[UUID] = []
+
+    async def row_exists(fresh: AsyncSession) -> bool:
+        found = await fresh.scalar(
+            select(ThingImport.id).where(
+                ThingImport.workspace_id == workspace_id, ThingImport.id == import_id
+            )
+        )
+        return found is not None
+
+    # A fresh session: the request's may be the one whose commit broke.
+    check = CommitCheck(lambda: AsyncSession(db.bind), row_exists)
     try:
         # The parsed export lives until its preview is stored: one at a time.
         async with _export_slot_or_busy():
@@ -191,11 +204,12 @@ async def create_import(
                 db.add(job)
                 await db.flush()
                 result = ImportOut.model_validate(import_out(job))
+                await check.capture(db)
                 await uow.commit()
             del export
     except BaseException:
-        with anyio.CancelScope(shield=True):
-            await anyio.to_thread.run_sync(archives.remove, workspace_id, import_id)
+        # A ready import whose commit applied keeps its archive.
+        await remove_unless_committed(check, lambda: archives.remove(workspace_id, import_id))
         raise
     for old_id in discarded:
         await anyio.to_thread.run_sync(archives.remove, workspace_id, old_id)

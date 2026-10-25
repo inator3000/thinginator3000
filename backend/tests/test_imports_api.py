@@ -1385,13 +1385,13 @@ async def test_a_thing_that_fails_to_commit_leaves_no_files_and_is_redone(
     original = runner._Run._commit_thing
     failed: list[str] = []
 
-    async def fail_once(self, db, entity_, stored):
+    async def fail_once(self, db, entity_, stored, check):
         if entity_.name == "Thing 1" and not failed:
             failed.append(entity_.name)
             # Its photo is in the store by now.
             assert len(_stored_originals(storage)) == 2
             raise RuntimeError("the database went away")
-        return await original(self, db, entity_, stored)
+        return await original(self, db, entity_, stored, check)
 
     monkeypatch.setattr(runner._Run, "_commit_thing", fail_once)
     assert await run_queued_import(api_database)
@@ -1407,6 +1407,102 @@ async def test_a_thing_that_fails_to_commit_leaves_no_files_and_is_redone(
     done = await alice.ok("GET", f"/api/imports/{preview['id']}")
     assert done["status"] == "done" and done["result"]["photos"] == 2
     assert len(_stored_originals(storage)) == 2
+
+
+async def test_a_thing_whose_commit_applied_but_failed_to_answer_keeps_its_files(
+    api_database_url, api_database, storage, monkeypatch
+) -> None:
+    """The Thing's transaction committed and the answer was lost: its photo
+    row names the stored file, so the file stays, the photo downloads, and
+    the next attempt carries on after it instead of importing it again."""
+
+    from inator_backend_kit.file_storage import CommitCheck
+
+    from app.application.imports import runner
+
+    alice = await member(api_database, "alice")
+    lamp = entity("Lamp", asset_id=7)
+    photo = attachment(lamp, title="lamp.png")
+    data = homebox_zip([lamp], attachments=[photo], files={photo["id"]: image_bytes()})
+    status, preview = await _upload(alice, data)
+    assert status == 201
+    await alice.ok("POST", f"/api/imports/{preview['id']}/start", {})
+
+    original = runner._Run._commit_thing
+    judged_by = []
+    real_check = CommitCheck.__call__
+
+    async def spying_check(self):
+        answer = await real_check(self)
+        judged_by.append((self.transaction_id is not None, answer))
+        return answer
+
+    async def commit_then_lose_the_answer(self, db, entity_, stored, check):
+        await original(self, db, entity_, stored, check)
+        raise RuntimeError("the answer to COMMIT was lost")
+
+    monkeypatch.setattr(CommitCheck, "__call__", spying_check)
+    monkeypatch.setattr(runner._Run, "_commit_thing", commit_then_lose_the_answer)
+    assert await run_queued_import(api_database)
+    monkeypatch.undo()
+    # PostgreSQL judges by the captured transaction; SQLite by the photo's row.
+    assert judged_by == [(api_database_url.startswith("postgresql"), True)]
+    assert len(_stored_originals(storage)) == 1
+
+    async with api_database.session_factory() as db:
+        await db.execute(update(ThingImport).values(available_at=utc_now()))
+        await db.commit()
+    assert await run_queued_import(api_database)
+    done = await alice.ok("GET", f"/api/imports/{preview['id']}")
+    assert (done["status"], done["done"]) == ("done", 1)
+    [thing] = (await alice.ok("GET", "/api/things", q="Lamp"))["items"]
+    [stored_photo] = (await alice.ok("GET", f"/api/things/{thing['id']}/photos"))["items"]
+    status, _, body = await alice.download(stored_photo["original_url"])
+    assert (status, body) == (200, image_bytes())
+
+
+async def test_an_upload_whose_commit_applied_but_failed_to_answer_keeps_its_archive(
+    api_database, storage, monkeypatch
+) -> None:
+    """The ready import's row committed and the answer was lost: its archive
+    stays, so the import can still start and finish."""
+
+    from app.transport.http import import_uploads
+
+    alice = await member(api_database, "alice")
+    data = homebox_zip([entity("Shelf", place=True)])
+    real_factory = import_uploads.mutation_uow_factory
+
+    class LostAnswer(Exception):
+        pass
+
+    def lossy_factory(db):
+        factory = real_factory(db)
+
+        def make():
+            uow = factory()
+            real_commit = uow.commit
+
+            async def commit():
+                await real_commit()
+                raise LostAnswer
+
+            uow.commit = commit
+            return uow
+
+        return make
+
+    monkeypatch.setattr(import_uploads, "mutation_uow_factory", lossy_factory)
+    with pytest.raises(LostAnswer):
+        await _upload(alice, data)
+    monkeypatch.undo()
+
+    [ready] = (await alice.ok("GET", "/api/imports"))["items"]
+    assert ready["status"] == "ready"
+    await alice.ok("POST", f"/api/imports/{ready['id']}/start", {})
+    assert await run_queued_import(api_database)
+    done = await alice.ok("GET", f"/api/imports/{ready['id']}")
+    assert (done["status"], done["result"]["places"]) == ("done", 1)
 
 
 async def test_an_asset_id_taken_while_files_are_read_skips_the_thing_and_its_files(

@@ -12,7 +12,9 @@ export, a later upload included, adds nothing.
 
 A Thing's files are read and checked before its transaction opens and
 written to the store before it commits; they are removed again if it does
-not. The lease is extended before each file, in a short transaction of its
+not, and only then: a commit whose answer was lost is judged by its
+transaction's status (backend-kit ``CommitCheck``), so a committed Thing
+never loses its files. The lease is extended before each file, in a short transaction of its
 own, so a Thing whose files take longer than the lease is not taken over.
 An attachment that cannot be read or decoded is skipped with a warning,
 never the whole import for one bad file, and so is one that would take
@@ -32,11 +34,13 @@ from uuid import UUID
 import anyio
 from inator_backend_kit import bind_audit_context, uuid7
 from inator_backend_kit.errors import ApplicationError, InsufficientStorageError
+from inator_backend_kit.file_storage import CommitCheck
 from inator_backend_kit.leases import Lease, LeaseQueue, exponential_backoff
 from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.files import media
+from app.application.files.cleanup import remove_unless_committed
 from app.application.files.presenters import DOCUMENT, PHOTO
 from app.application.imports import homebox
 from app.application.imports.preview import EMPTY_RESULT
@@ -351,15 +355,33 @@ class _Run:
             # No transaction stays open while the files are read and decoded.
             await db.rollback()
             stored = await self._store_files(entity)
+            check = self._commit_check(stored)
             try:
-                await self._commit_thing(db, entity, stored)
+                await self._commit_thing(db, entity, stored, check)
             except BaseException:
-                with anyio.CancelScope(shield=True):
-                    for item in stored:
-                        await anyio.to_thread.run_sync(
-                            self.store.remove, self.job.workspace_id, item.id
-                        )
+                if stored:
+                    await remove_unless_committed(check, lambda: self._remove(stored))
                 raise
+
+    def _commit_check(self, stored: list[_Stored]) -> CommitCheck:
+        """Whether a Thing's failed commit applied: by its transaction, or
+        (no id captured, SQLite) by any of its files' rows."""
+
+        workspace_id, ids = self.job.workspace_id, [item.id for item in stored]
+
+        async def rows_exist(fresh: AsyncSession) -> bool:
+            found = await fresh.scalar(
+                select(ThingFile.id)
+                .where(ThingFile.workspace_id == workspace_id, ThingFile.id.in_(ids))
+                .limit(1)
+            )
+            return found is not None
+
+        return CommitCheck(self.session_factory, rows_exist)
+
+    def _remove(self, stored: list[_Stored]) -> None:
+        for item in stored:
+            self.store.remove(self.job.workspace_id, item.id)
 
     async def _skip_conflict(self, db: AsyncSession, entity: homebox.Entity) -> None:
         self.result["skipped_conflicts"] += 1
@@ -472,7 +494,7 @@ class _Run:
         await anyio.to_thread.run_sync(self.store.write, self.job.workspace_id, item.id, contents)
 
     async def _commit_thing(
-        self, db: AsyncSession, entity: homebox.Entity, stored: list[_Stored]
+        self, db: AsyncSession, entity: homebox.Entity, stored: list[_Stored], check: CommitCheck
     ) -> None:
         workspace_id = self.job.workspace_id
         await tree.lock_tree(db, workspace_id)
@@ -598,6 +620,7 @@ class _Run:
         self.result["maintenance"] += len(entity.maintenance)
         self.result["stored_bytes"] += sum(item.stored_bytes for item in stored)
         await self._progress(db)
+        await check.capture(db)
         await db.commit()
 
 
