@@ -23,7 +23,7 @@ upgrade, and back up the database.
   it. The app refuses to migrate or start on a database created with the `C`
   or `POSIX` locale and says so. An install already on such a database:
   dump it, create the database again with a UTF-8 locale
-  (`CREATE DATABASE … TEMPLATE template0 LOCALE 'en_US.utf8'`), restore the
+  (`CREATE DATABASE … TEMPLATE template0 ENCODING 'UTF8' LOCALE 'en_US.utf8'`), restore the
   dump, then update.
 - Docker with Compose v2, and a reverse proxy in front of the app for HTTPS
   (see "Self-hosted network boundary").
