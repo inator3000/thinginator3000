@@ -167,9 +167,9 @@ def release_gate(environ: Mapping[str, str]) -> PostgresReleaseGate:
         connection_factory=psycopg2.connect,
         environ=environ,
     )
-    # The same precondition as the entrypoint's: a rehearsal database that
+    # The kit's default, as in the entrypoint: a rehearsal database that
     # folds ASCII letters only is refused, not migrated.
-    return PostgresReleaseGate(harness, require_unicode_case_folding=True)
+    return PostgresReleaseGate(harness)
 
 
 def main(environ: Mapping[str, str] | None = None) -> None:
