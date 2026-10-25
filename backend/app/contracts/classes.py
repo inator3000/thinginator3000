@@ -28,13 +28,21 @@ def _blank_to_none(value: object) -> object:
     return normalize_optional_string(value) if isinstance(value, str) else value
 
 
-ClassName = Annotated[str, bounded_string(min_length=1, max_length=120, strip_whitespace=True)]
-FieldName = Annotated[str, bounded_string(min_length=1, max_length=80, strip_whitespace=True)]
+# Every text of a class is one line (the editor shows each in a one-line
+# input): Enter, Tab or a control character answers 422 naming the field.
+ClassName = Annotated[
+    str, bounded_string(min_length=1, max_length=120, strip_whitespace=True, single_line=True)
+]
+FieldName = Annotated[
+    str, bounded_string(min_length=1, max_length=80, strip_whitespace=True, single_line=True)
+]
 OptionalUnit = Annotated[
-    Annotated[str, bounded_string(max_length=16)] | None, BeforeValidator(_blank_to_none)
+    Annotated[str, bounded_string(max_length=16, single_line=True)] | None,
+    BeforeValidator(_blank_to_none),
 ]
 OptionalDescription = Annotated[
-    Annotated[str, bounded_string(max_length=2000)] | None, BeforeValidator(_blank_to_none)
+    Annotated[str, bounded_string(max_length=2000, single_line=True)] | None,
+    BeforeValidator(_blank_to_none),
 ]
 SlotMin = Annotated[int, Field(ge=0, le=100)]
 SlotMax = Annotated[int, Field(ge=1, le=1000)]
@@ -101,7 +109,7 @@ class ClassIn(StrictRequestModel):
         return _distinct_fields(fields)
 
 
-BuiltinColumn = Annotated[str, bounded_string(min_length=1, max_length=32)]
+BuiltinColumn = Annotated[str, bounded_string(min_length=1, max_length=32, single_line=True)]
 
 
 class BuiltinFieldType(StrEnum):

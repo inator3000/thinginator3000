@@ -74,7 +74,9 @@ class DocumentListOut(StrictResponseModel):
     limit: int
 
 
-DocumentName = Annotated[str, bounded_string(min_length=1, max_length=200, strip_whitespace=True)]
+DocumentName = Annotated[
+    str, bounded_string(min_length=1, max_length=200, strip_whitespace=True, single_line=True)
+]
 
 
 class DocumentPatch(StrictRequestModel):

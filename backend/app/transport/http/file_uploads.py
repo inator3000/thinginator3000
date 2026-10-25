@@ -17,14 +17,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.exceptions import RequestValidationError
-from inator_backend_kit import request_body_limit
+from inator_backend_kit import read_multipart_form, request_body_limit
 from inator_backend_kit.context import OperationContext
 from inator_backend_kit.disk_space import INSUFFICIENT_STORAGE
 from inator_backend_kit.http_error_responses import application_error_responses
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
-from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import config
 from app.application import errors
@@ -83,11 +82,11 @@ async def _read_upload(
 ) -> tuple[commands.Upload, dict[str, str]]:
     """The multipart field ``file`` (one file) and the text fields beside it."""
 
-    try:
-        form = await request.form(max_files=1, max_fields=8, max_part_size=64 * 1024)
-    except StarletteHTTPException as error:
-        # A malformed multipart body: Starlette answers it with a bare 400.
-        raise errors.file_missing() from error
+    # A body over the route's limit answers the kit's 413; a malformed one
+    # (Starlette's bare 400) is a missing file.
+    form = await read_multipart_form(
+        request, malformed=errors.file_missing, max_files=1, max_fields=8, max_part_size=64 * 1024
+    )
     try:
         file = form.get("file")
         if not isinstance(file, UploadFile):

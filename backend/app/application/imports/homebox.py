@@ -14,7 +14,8 @@ column for the ``children`` edge), so nesting is kept. Homebox's zero dates
 notes: the description, warranty details, lifetime warranty, insured, the
 sale and every custom field as ``Name: value``. Archived or sold means gone.
 What does not fit a Thing's own bounds (``contracts.things``) is clamped to
-them with a warning, so every imported Thing can be saved back as it is.
+them with a warning, so every imported Thing can be saved back as it is: a
+name, a tag or a detail written on several lines is made one line.
 
 The JSON files are parsed whole, and parsing costs far more memory than the
 bytes it reads (measured: up to ~25 bytes of Python objects per byte for
@@ -33,6 +34,7 @@ import asyncio
 import json
 import math
 import re
+import unicodedata
 import weakref
 import zipfile
 from collections import defaultdict
@@ -301,8 +303,31 @@ def _id(value: Any) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def _short(value: Any, limit: int, cut: list[str]) -> str | None:
+# A run of whitespace holding a line break or a tab.
+_BREAK_RUN = re.compile(r"\s*[\t\n\v\f\r\x85\u2028\u2029]\s*")
+
+
+def _one_line(text: str) -> str:
+    """``text`` as one line, what a one-line field accepts (``single_line``):
+    line breaks and tabs become a space, other control characters go."""
+
+    joined = _BREAK_RUN.sub(" ", text)
+    return "".join(char for char in joined if unicodedata.category(char) != "Cc")
+
+
+def _line(value: Any, joined: list[str]) -> str:
+    """A text of the export for a one-line field; ``joined`` collects the
+    ones that were not one line."""
+
     text = _text(value)
+    single = _one_line(text).strip()
+    if single != text:
+        joined.append(text)
+    return single
+
+
+def _short(value: Any, limit: int, cut: list[str], joined: list[str] | None = None) -> str | None:
+    text = _text(value) if joined is None else _line(value, joined)
     if not text:
         return None
     if len(text) > limit:
@@ -472,8 +497,10 @@ def read_export(archive: HomeboxArchive, currency: str | None = None) -> Homebox
     raw_entities = _rows(archive.read_json("entities.json"))
     archive.check_things(len(raw_entities))
     types = {_id(row.get("id")): row for row in _rows(archive.read_json("entity_types.json"))}
+    joined: list[str] = []
     tags = {
-        _id(row.get("id")): _text(row.get("name")) for row in _rows(archive.read_json("tags.json"))
+        _id(row.get("id")): _line(row.get("name"), joined)
+        for row in _rows(archive.read_json("tags.json"))
     }
     types.pop(None, None)
     tags.pop(None, None)
@@ -576,16 +603,16 @@ def read_export(archive: HomeboxArchive, currency: str | None = None) -> Homebox
             ref=ref,
             parent_ref=parent,
             is_place=bool(entity_type and _flag(entity_type.get("is_location"))),
-            name=_short(raw.get("name"), NAME_MAX_LENGTH, cut) or "Unnamed",
+            name=_short(raw.get("name"), NAME_MAX_LENGTH, cut, joined) or "Unnamed",
             notes=_short(_notes(raw, fields_of.get(ref, []), currency), NOTES_MAX_LENGTH, cut),
             status="gone" if archived or _sale(raw, None) else "owned",
             quantity=_quantity(raw.get("quantity", 1), odd_quantities),
-            manufacturer=_short(raw.get("manufacturer"), TEXT_MAX_LENGTH, cut),
-            model=_short(raw.get("model_number"), TEXT_MAX_LENGTH, cut),
-            serial_number=_short(raw.get("serial_number"), TEXT_MAX_LENGTH, cut),
+            manufacturer=_short(raw.get("manufacturer"), TEXT_MAX_LENGTH, cut, joined),
+            model=_short(raw.get("model_number"), TEXT_MAX_LENGTH, cut, joined),
+            serial_number=_short(raw.get("serial_number"), TEXT_MAX_LENGTH, cut, joined),
             purchased_at=_date(raw.get("purchase_date")),
             price=_money(raw.get("purchase_price")),
-            vendor=_short(raw.get("purchase_from"), TEXT_MAX_LENGTH, cut),
+            vendor=_short(raw.get("purchase_from"), TEXT_MAX_LENGTH, cut, joined),
             warranty_until=_date(raw.get("warranty_expires")),
             asset_id=asset_id,
             created_at=_instant(raw.get("created_at")),
@@ -683,6 +710,14 @@ def read_export(archive: HomeboxArchive, currency: str | None = None) -> Homebox
                 "Texts longer than a thing allows (names and details 200 characters, "
                 "notes 20,000) were shortened",
                 len(cut),
+            ),
+        ),
+        (
+            len(joined),
+            Notice(
+                "text_joined",
+                "Names, tags and details written on several lines or with tabs were made one line",
+                len(joined),
             ),
         ),
         (

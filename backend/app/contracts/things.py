@@ -78,10 +78,15 @@ TAG_MAX_LENGTH = 64
 TAGS_MAX = 32
 QUANTITY_MAX = 1_000_000
 
+# Names, labels and the short texts beside them are one line: Enter, Tab or a
+# control character answers 422 naming the field. Notes keep their lines.
 ThingName = Annotated[
-    str, bounded_string(min_length=1, max_length=NAME_MAX_LENGTH, strip_whitespace=True)
+    str,
+    bounded_string(
+        min_length=1, max_length=NAME_MAX_LENGTH, strip_whitespace=True, single_line=True
+    ),
 ]
-Text200 = Annotated[str, bounded_string(max_length=TEXT_MAX_LENGTH)]
+Text200 = Annotated[str, bounded_string(max_length=TEXT_MAX_LENGTH, single_line=True)]
 OptionalText200 = Annotated[Text200 | None, BeforeValidator(_blank_to_none)]
 Notes = Annotated[str, bounded_string(max_length=NOTES_MAX_LENGTH)]
 OptionalNotes = Annotated[Notes | None, BeforeValidator(_blank_to_none)]
@@ -101,7 +106,10 @@ def _asset_id_text(value: object) -> object:
 
 AssetId = Annotated[int, Field(ge=1, le=MAX_ASSET_ID), BeforeValidator(_asset_id_text)]
 TagName = Annotated[
-    str, bounded_string(min_length=1, max_length=TAG_MAX_LENGTH, strip_whitespace=True)
+    str,
+    bounded_string(
+        min_length=1, max_length=TAG_MAX_LENGTH, strip_whitespace=True, single_line=True
+    ),
 ]
 ThingTags = Annotated[
     list[TagName], bounded_collection(max_length=TAGS_MAX), AfterValidator(_distinct_tags)
@@ -113,7 +121,7 @@ def _distinct_ids(ids: list[UUID]) -> list[UUID]:
 
 
 ClassIds = Annotated[list[UUID], bounded_collection(max_length=16), AfterValidator(_distinct_ids)]
-FieldValue = Annotated[str, bounded_string(max_length=2000)]
+FieldValue = Annotated[str, bounded_string(max_length=2000, single_line=True)]
 
 
 class FieldValueIn(StrictRequestModel):
