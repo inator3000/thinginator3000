@@ -144,10 +144,12 @@ async function loadMembers(id: string) {
 }
 
 const message = useMessage()
-// The page was left: answers still on their way have nowhere to go.
-let left = false
+// Which class the editor is on: another class or leaving the page starts a
+// new one, and a save or delete still on its way belongs to the old one (its
+// answer goes nowhere, its busy state does not follow).
+let editorGeneration = 0
 onBeforeUnmount(() => {
-  left = true
+  editorGeneration += 1
 })
 
 // The class a save just created: /classes/new moves to its address, and the
@@ -166,7 +168,12 @@ watch(
     }
     // Another class: the one left behind goes at once (its edits were
     // discarded at "Leave"), so it can never be shown or saved under the new
-    // address while that one loads.
+    // address while that one loads, and neither can its save or delete.
+    editorGeneration += 1
+    saving.value = false
+    confirmingSave.value = false
+    deleting.value = false
+    deleteBusy.value = false
     original.value = null
     draft.value = { name: '', description: '', fields: [] }
     members.value = []
@@ -196,7 +203,8 @@ async function save() {
   // moved on (another class, or another page) must not land anywhere.
   const target = classId.value
   const name = draft.value.name.trim()
-  const movedOn = () => left || classId.value !== target
+  const mine = editorGeneration
+  const movedOn = () => mine !== editorGeneration
   saving.value = true
   failure.value = ''
   try {
@@ -222,23 +230,31 @@ async function save() {
     failure.value = requestFailureMessage(error, 'The class could not be saved')
     confirmingSave.value = false
   } finally {
-    saving.value = false
+    if (!movedOn()) saving.value = false
   }
 }
 
 async function removeClass() {
   if (!original.value) return
+  const { id, name, things_count } = original.value
+  const mine = editorGeneration
+  const movedOn = () => mine !== editorGeneration
   deleteBusy.value = true
   deleteFailure.value = ''
   try {
-    await api.deleteClass(original.value.id, original.value.things_count > 0)
+    await api.deleteClass(id, things_count > 0)
+    if (movedOn()) return
     remember()
     deleting.value = false
     await router.replace('/classes')
   } catch (error) {
+    if (movedOn()) {
+      message.warning(`${name} could not be deleted.`)
+      return
+    }
     deleteFailure.value = requestFailureMessage(error, 'The class could not be deleted')
   } finally {
-    deleteBusy.value = false
+    if (!movedOn()) deleteBusy.value = false
   }
 }
 

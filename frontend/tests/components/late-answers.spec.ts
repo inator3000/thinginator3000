@@ -425,4 +425,53 @@ describe('the class editor saving', () => {
     )
     expect(document.body.textContent).not.toContain('The class could not be saved')
   })
+
+  it('says a create failed after the user left the editor', async () => {
+    const created = deferred<ReturnType<typeof cls>>()
+    api.classes.mockResolvedValue({ items: [] })
+    api.listThings.mockResolvedValue(empty)
+    api.createClass.mockReturnValue(created.promise)
+    const router = classRouter()
+    await router.push('/classes/new')
+    mountWithRouter(router)
+    await flushPromises()
+    await wrapper!.findAll('input')[0].setValue('Drill')
+    buttonNamed('Create class')!.click()
+    await flushPromises()
+    await router.push('/things')
+    await flushPromises()
+
+    created.reject(new Error('503 Service Unavailable'))
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('Drill could not be created.')
+  })
+
+  it('asks before leaving the next class even while the last one still saves', async () => {
+    const saved = deferred<ReturnType<typeof cls>>()
+    api.classes.mockResolvedValue({ items: [] })
+    api.listThings.mockResolvedValue(empty)
+    api.getClass.mockImplementation(async (id: string) =>
+      id === CPU ? cls(CPU, 'Processor') : cls(PSU, 'Power supply'),
+    )
+    api.updateClass.mockReturnValue(saved.promise)
+    const router = classRouter()
+    await router.push(`/classes/${CPU}`)
+    mountWithRouter(router)
+    await flushPromises()
+    const first = wrapper!.findAll('input').find((input) => input.element.value === 'Processor')
+    await first!.setValue('Processor (renamed)')
+    buttonNamed('Save changes')!.click()
+    await flushPromises()
+    await router.push(`/classes/${PSU}`)
+    await flushPromises()
+    const second = wrapper!.findAll('input').find((input) => input.element.value === 'Power supply')
+    await second!.setValue('Power supply 750W')
+
+    void router.push('/things')
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('Leave without saving?')
+    expect(router.currentRoute.value.params.id).toBe(PSU)
+  })
 })
