@@ -218,11 +218,13 @@ ONE_LINE_COLUMNS = {
 
 
 def _dirty(column: str) -> str:
-    return f"{column[:3]}\n{column[3:6]}\t\x07x"
+    # Each kind of break the one-line rule refuses, between letters: LF,
+    # U+2028, NEL, Tab, then BEL (dropped). 16 characters, a unit's length.
+    return f"{column[:3]}:a\nb\u2028c\x85d\te\x07x"
 
 
 def _single(column: str) -> str:
-    return f"{column[:3]} {column[3:6]} x"
+    return f"{column[:3]}:a b c d ex"
 
 
 # Names seeded to clash with another once one line.
