@@ -452,7 +452,7 @@ async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
 
     default = await default_currency(db, workspace_id)
     paid = await db.execute(
-        select(Thing.currency, func.sum(Thing.price), func.count())
+        select(Thing.currency, func.sum(value.cost()), func.count())
         .where(in_workspace, value.owned(), value.priced())
         .group_by(Thing.currency)
     )

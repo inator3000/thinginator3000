@@ -1,9 +1,11 @@
 """What Things cost: one rule for the dashboard's "What it cost" and for the
 value of what a Thing holds.
 
-A Thing counts when it is owned and has a price with a currency. Its price
-counts once, whatever its quantity, and currencies are never converted: every
-total is per currency.
+A Thing counts when it is owned and has a price with a currency. The price is
+what one of it cost, so it counts times the Thing's quantity (three batteries
+at ₴420 add ₴1,260, as Homebox counts them), and currencies are never
+converted: every total is per currency. ``things`` in a line counts Things,
+not pieces.
 """
 
 from __future__ import annotations
@@ -32,6 +34,12 @@ def owned():
 
 def priced():
     return Thing.price.is_not(None) & Thing.currency.is_not(None)
+
+
+def cost():
+    """What a priced Thing adds to a total: its price times its quantity."""
+
+    return Thing.price * Thing.quantity
 
 
 def currency_lines(
@@ -101,7 +109,7 @@ async def contents_values(
 
     ``parts`` adds up what fills the root's slots (with everything below
     them), ``inside`` everything else below it, ``total`` both; ``own`` is the
-    root's own price and ``with_self`` that plus ``total``. ``unpriced``
+    root's own cost (its price times its quantity) and ``with_self`` that plus ``total``. ``unpriced``
     counts owned Things below the root that have no price, places and Things
     without Purchase & warranty aside.
     Each list leads with the root's ``first_currency``.
@@ -113,7 +121,7 @@ async def contents_values(
     walk = _walk(workspace_id, ids)
     currency = case((priced(), Thing.currency), else_=None)
     rows = await db.execute(
-        select(walk.c.root_id, walk.c.kind, currency, func.sum(Thing.price), func.count())
+        select(walk.c.root_id, walk.c.kind, currency, func.sum(cost()), func.count())
         .join(Thing, Thing.id == walk.c.id)
         # A room or a shelf has no price by nature, nor has a Thing whose
         # Purchase & warranty was removed: neither is "without price".

@@ -423,14 +423,15 @@ class ThingSlotRefOut(StrictResponseModel):
 class CurrencyTotalOut(StrictResponseModel):
     currency: str
     total: Decimal
-    # Things whose price is in the total.
+    # Things whose price is in the total (Things, not pieces: a Thing of
+    # quantity 3 is one).
     things: int
 
 
 class ContentsValueOut(StrictResponseModel):
     """What the Things below one Thing cost: owned ones with a price, each
-    price once (not times its quantity), per currency, never converted. Each
-    list leads with the Thing's currency (or the workspace's)."""
+    price times its quantity, per currency, never converted. Each list leads
+    with the Thing's currency (or the workspace's)."""
 
     # What fills its slots, with everything below those parts.
     parts: list[CurrencyTotalOut]
@@ -438,7 +439,8 @@ class ContentsValueOut(StrictResponseModel):
     inside: list[CurrencyTotalOut]
     # ``parts`` and ``inside`` together.
     total: list[CurrencyTotalOut]
-    # Its own price (empty when it has none or is not owned).
+    # Its own price times its quantity (empty when it has none or is not
+    # owned).
     own: list[CurrencyTotalOut]
     # ``own`` and ``total`` together.
     with_self: list[CurrencyTotalOut]
@@ -586,7 +588,8 @@ class DashboardOut(StrictResponseModel):
     needs_attention: list[ThingSummaryOut]
     # Every class with how many Things carry it, most used first.
     classes: list[ClassCountOut]
-    # What the owned Things cost (their recorded purchase prices), one total
-    # per currency, the workspace's default first, then the most used: prices
-    # in different currencies are never added together.
+    # What the owned Things cost (each recorded purchase price times the
+    # Thing's quantity), one total per currency, the workspace's default
+    # first, then the most used: prices in different currencies are never
+    # added together.
     paid_by_currency: list[CurrencyTotalOut]
