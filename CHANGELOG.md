@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Where a thing lives, in the Things list (rows and cards), "Recently added", Move and a slot's Fill picker: on a narrow screen the outer places give way first and the nearest one stays whole («Кварт… › Коробка 3», not «Квартира › Кабінет…»); the whole path shows on hover.
+- Bigger tap targets on a Thing's page: "+ tag", "Add notes", "Add purchase date, price or warranty", a slot's "+ Add" are 32 px tall; the breadcrumb and "Not recorded: …" names take taps 32 px tall without spacing their lines out.
+- File sizes use the UI kit's formatter: 1,048,575 bytes read "1.0 MB" (was "1024 KB"), sizes keep one decimal ("12.3 MB"), bytes are grouped ("1,000 B").
 - The database holds the money rules the app keeps (migration 0011, PostgreSQL): a price is not negative, a priced thing has a currency, a currency is three characters with no lowercase, as the app writes them (things and imports). A priced thing written without a currency some other way gets the workspace's default currency on upgrade; until now it was left out of every total.
 - Saving on a Thing's page (edit, move, fill a slot, slot limits, add inside) no longer blanks the page and jumps back to the top: the saved Thing shows at once and the rest reloads in place, photos and documents stay as they are; a reload that fails right after a good save keeps the Thing on screen instead of "Something went wrong".
 - Late answers no longer put the wrong thing on screen: a status change finishing after you opened another Thing, a slot's Fill dialog reopened for another slot (its "New thing" took the first slot's class), a search typed just before opening a Thing (the Thing's address carried `?q=`), a class answering after you opened another one. The class editor also asks before another class replaces unsaved changes, and no longer asks when you leave a class that is still loading.

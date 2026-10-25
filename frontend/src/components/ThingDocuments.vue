@@ -17,7 +17,7 @@ import { requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
 import type { ThingDocument } from '../api/contracts'
-import { documentIcon, formatBytes } from '../lib/files'
+import { documentIcon, sizeText } from '../lib/files'
 import { DOCUMENT_KIND_LABELS, formatDate } from '../lib/things'
 import DocumentModal from './DocumentModal.vue'
 
@@ -144,7 +144,7 @@ async function onMenu(document: ThingDocument, key: string | number) {
       <span class="t-meta">
         <ToneChip v-if="document.kind" compact>{{ DOCUMENT_KIND_LABELS[document.kind] }}</ToneChip>
         <span class="t-line"
-          >{{ formatBytes(document.size_bytes) }}
+          >{{ sizeText(document.size_bytes) }}
           ·
           {{ formatDate(document.created_at.slice(0, 10)) }}</span
         >

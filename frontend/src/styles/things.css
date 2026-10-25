@@ -63,6 +63,7 @@
   align-items: center;
   gap: 8px;
   width: 100%;
+  min-height: 32px;
   margin: 0;
   padding: 2px 0;
   border: 0;

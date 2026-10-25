@@ -1,6 +1,6 @@
 import type { PhotoViewerItem } from '@inator/ui-kit'
 import type { Photo } from '../api/contracts'
-import { formatBytes } from './files'
+import { sizeText } from './files'
 
 // The name says nothing a reader needs (files are named by the camera); the
 // alt text says whose photo it is and which.
@@ -22,7 +22,7 @@ export function photoViewerItems(photos: readonly Photo[], thingName: string): P
     meta: [
       [
         photo.width && photo.height ? `${photo.width}×${photo.height}` : '',
-        formatBytes(photo.size_bytes),
+        sizeText(photo.size_bytes),
       ]
         .filter(Boolean)
         .join(' · '),

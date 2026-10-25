@@ -2,10 +2,11 @@
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ThingSummary } from '../api/contracts'
-import { insideText, pathText, thingSubtitle } from '../lib/things'
+import { insideText, thingSubtitle } from '../lib/things'
 import { useAuthedImage } from '@inator/ui-kit'
 import { images } from '../lib/files'
 import ThingAvatar from './ThingAvatar.vue'
+import ThingPath from './ThingPath.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -24,11 +25,12 @@ const badgeText = computed(
     (wanted.value ? 'Wanted' : gone.value ? 'Gone' : insideText(props.thing.children_count)),
 )
 const cover = useAuthedImage(images, () => props.thing.cover?.thumbnail_url)
-const metaText = computed(() => {
-  const where = pathText(props.thing.path)
-  const sub = thingSubtitle(props.thing)
-  return props.meta === 'path' ? where || sub || 'Top level' : sub || where || 'Top level'
-})
+const sub = computed(() => thingSubtitle(props.thing))
+// The path when asked for, or when there is nothing else to say.
+const showsPath = computed(
+  () => props.thing.path.length > 0 && (props.meta === 'path' || !sub.value),
+)
+const metaText = computed(() => sub.value || 'Top level')
 </script>
 
 <template>
@@ -65,7 +67,8 @@ const metaText = computed(() => {
     </span>
     <span class="t-tile__body">
       <span class="t-tile__name">{{ thing.name }}</span>
-      <span class="t-tile__meta">{{ metaText }}</span>
+      <ThingPath v-if="showsPath" :path="thing.path" class="t-tile__meta" />
+      <span v-else class="t-tile__meta">{{ metaText }}</span>
     </span>
   </RouterLink>
 </template>

@@ -210,9 +210,13 @@ function onQuiet(field: ThingField) {
   font-size: 12px;
 }
 .c-slot__add {
-  margin-left: auto;
-  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  margin: -6px -8px -6px auto;
+  padding: 0 8px;
   border: 0;
+  border-radius: 6px;
   background: none;
   color: var(--color-brand);
   font: inherit;
@@ -273,6 +277,7 @@ function onQuiet(field: ThingField) {
   line-height: 1.6;
 }
 .c-block__quiet-name {
+  position: relative;
   margin-left: 4px;
   padding: 0;
   border: 0;
@@ -282,6 +287,12 @@ function onQuiet(field: ThingField) {
   cursor: pointer;
   text-decoration: underline dotted;
   text-underline-offset: 3px;
+}
+/* Names in a sentence: the tap area grows to 32 px without spacing the line out. */
+.c-block__quiet-name::after {
+  content: '';
+  position: absolute;
+  inset: -6px -3px;
 }
 .c-block__quiet-name:hover {
   color: var(--color-brand);

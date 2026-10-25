@@ -5,8 +5,9 @@ import { NIcon } from 'naive-ui'
 import { ChevronForwardOutline } from '@vicons/ionicons5'
 import { InteractiveRow, ToneChip } from '@inator/ui-kit'
 import type { ThingSummary } from '../api/contracts'
-import { insideText, pathText, STATUS_LABELS, thingSubtitle } from '../lib/things'
+import { insideText, STATUS_LABELS, thingSubtitle } from '../lib/things'
 import ThingAvatar from './ThingAvatar.vue'
+import ThingPath from './ThingPath.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -21,11 +22,12 @@ const props = withDefaults(
 )
 const router = useRouter()
 const away = computed(() => props.thing.status !== 'owned')
-const metaText = computed(() => {
-  const where = pathText(props.thing.path)
-  const sub = thingSubtitle(props.thing)
-  return props.meta === 'path' ? where || sub : sub || where
-})
+const sub = computed(() => thingSubtitle(props.thing))
+// The path when asked for, or when there is nothing else to say.
+const showsPath = computed(
+  () => props.thing.path.length > 0 && (props.meta === 'path' || !sub.value),
+)
+const metaText = computed(() => (showsPath.value ? '' : sub.value))
 </script>
 
 <template>
@@ -40,7 +42,7 @@ const metaText = computed(() => {
       />
     </template>
     <span class="t-line" :class="away ? 't-muted' : 't-strong'">{{ thing.name }}</span>
-    <span v-if="away || metaText || flag || thing.asset_label" class="t-meta">
+    <span v-if="away || showsPath || metaText || flag || thing.asset_label" class="t-meta">
       <ToneChip v-if="away" :tone="thing.status === 'wanted' ? 'warning' : 'neutral'" compact>
         {{ STATUS_LABELS[thing.status].toLowerCase() }}
       </ToneChip>
@@ -48,7 +50,8 @@ const metaText = computed(() => {
       <span v-if="thing.asset_label" class="t-mono t-dim t-row__asset">{{
         thing.asset_label
       }}</span>
-      <span v-if="metaText" class="t-line">{{ metaText }}</span>
+      <ThingPath v-if="showsPath" :path="thing.path" />
+      <span v-else-if="metaText" class="t-line">{{ metaText }}</span>
     </span>
     <template #trailing>
       <span class="t-trail">

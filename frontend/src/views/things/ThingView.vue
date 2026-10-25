@@ -728,9 +728,17 @@ function afterDelete() {
   min-width: 0;
 }
 .t-head__crumb {
+  position: relative;
   color: inherit;
   text-decoration: none;
   overflow-wrap: anywhere;
+}
+/* A crumb is text in a wrapping line; its tap area reaches 32 px tall without
+   spacing the line out. */
+.t-head__crumb::after {
+  content: '';
+  position: absolute;
+  inset: -7px -2px;
 }
 .t-head__crumb:hover {
   color: var(--color-brand);
@@ -801,8 +809,12 @@ function afterDelete() {
   gap: 6px;
 }
 .t-tags__add {
-  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 8px 0 4px;
   border: 0;
+  border-radius: 6px;
   background: none;
   color: var(--color-brand);
   font: inherit;

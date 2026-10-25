@@ -97,7 +97,7 @@ describe("a Thing's photo viewer", () => {
     const viewer = await openPhoto(1)
     expect(viewer.getAttribute('aria-modal')).toBe('true')
     expect(viewer.textContent).toContain('IMG_1.jpg')
-    expect(viewer.textContent).toContain('1200×900 · 1000 B')
+    expect(viewer.textContent).toContain('1200×900 · 1,000 B')
     expect(viewer.textContent).toMatch(/2\s*\/\s*3/)
   })
 

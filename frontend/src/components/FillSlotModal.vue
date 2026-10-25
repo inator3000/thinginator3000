@@ -29,6 +29,7 @@ import type {
 import { pluralName } from '../lib/classes'
 import { pathText } from '../lib/things'
 import ThingAvatar from './ThingAvatar.vue'
+import ThingPath from './ThingPath.vue'
 
 const props = defineProps<{
   thing: Thing
@@ -134,11 +135,6 @@ function movesOut(candidate: SlotCandidate): boolean {
   return candidate.will_move && (!!candidate.thing.slot_field_id || !holder?.is_place)
 }
 
-function candidateMeta(candidate: SlotCandidate): string {
-  const where = pathText(candidate.thing.path)
-  return where ? `in ${where}` : 'Top level'
-}
-
 async function install() {
   if (!props.field) return
   failure.value = ''
@@ -220,7 +216,12 @@ async function install() {
                 <template #leading><ThingAvatar :name="candidate.thing.name" /></template>
                 <span class="t-line t-strong">{{ candidate.thing.name }}</span>
                 <span class="t-meta">
-                  <span class="t-line">{{ candidateMeta(candidate) }}</span>
+                  <ThingPath
+                    v-if="candidate.thing.path.length"
+                    :path="candidate.thing.path"
+                    prefix="in"
+                  />
+                  <span v-else class="t-line">Top level</span>
                   <ToneChip v-if="movesOut(candidate)" tone="warning" compact>will move</ToneChip>
                 </span>
                 <template #trailing>
@@ -254,7 +255,12 @@ async function install() {
                 <template #leading><ThingAvatar :name="candidate.thing.name" /></template>
                 <span class="t-line t-strong">{{ candidate.thing.name }}</span>
                 <span class="t-meta">
-                  <span class="t-line">{{ candidateMeta(candidate) }}</span>
+                  <ThingPath
+                    v-if="candidate.thing.path.length"
+                    :path="candidate.thing.path"
+                    prefix="in"
+                  />
+                  <span v-else class="t-line">Top level</span>
                   <ToneChip v-if="movesOut(candidate)" tone="warning" compact>will move</ToneChip>
                 </span>
                 <template #trailing>

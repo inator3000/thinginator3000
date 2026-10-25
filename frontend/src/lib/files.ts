@@ -1,4 +1,4 @@
-import { createAuthedImages, PHOTO_ACCEPT } from '@inator/ui-kit'
+import { createAuthedImages, formatBytes, PHOTO_ACCEPT } from '@inator/ui-kit'
 import { transport } from '../api/client'
 
 // Photos answer only with the API's credentials, which an <img src> cannot
@@ -12,16 +12,10 @@ export function clearImageCache() {
   images.clear()
 }
 
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  const units = ['KB', 'MB', 'GB']
-  let value = bytes / 1024
-  let unit = 0
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024
-    unit += 1
-  }
-  return `${value >= 10 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`
+/** A file's size: the kit's formatter (1023.96 KB is "1.0 MB"), with the
+ * app's English digits like its dates and prices. */
+export function sizeText(bytes: number): string {
+  return formatBytes(bytes, { locale: 'en-GB' })
 }
 
 export type DocumentIcon = 'pdf' | 'image' | 'text'

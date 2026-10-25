@@ -19,7 +19,7 @@ import { api } from '../api/client'
 import type { ConflictPolicy, ThingImport } from '../api/contracts'
 import { isOutsideFileDrag, trackInPageDrags } from '../lib/drag'
 import { currencyOptions } from '../lib/currency'
-import { formatBytes } from '../lib/files'
+import { sizeText } from '../lib/files'
 import {
   COUNT_KEYS,
   countsText,
@@ -281,7 +281,7 @@ const metrics = computed(() => {
         />
       </div>
       <p v-if="uploading && files[0]" class="t-import__note">
-        Uploading {{ formatBytes(files[0].size) }}… keep this open.
+        Uploading {{ sizeText(files[0].size) }}… keep this open.
       </p>
       <p v-else-if="lastDone" class="t-import__note">
         Last import {{ formatDate(lastDone.finished_at || lastDone.created_at) }}:
@@ -293,7 +293,7 @@ const metrics = computed(() => {
     <template v-else-if="state === 'ready' && job && preview">
       <p class="t-import__file">
         <span class="t-import__file-name">{{ job.file_name }}</span>
-        <span class="t-mono">{{ formatBytes(job.size_bytes) }}</span>
+        <span class="t-mono">{{ sizeText(job.size_bytes) }}</span>
       </p>
       <MetricGrid :columns="3" :mobile-columns="2">
         <MetricCard

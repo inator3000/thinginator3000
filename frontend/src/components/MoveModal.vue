@@ -13,8 +13,8 @@ import {
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { Thing, ThingSummary } from '../api/contracts'
-import { pathText } from '../lib/things'
 import ThingAvatar from './ThingAvatar.vue'
+import ThingPath from './ThingPath.vue'
 
 const props = defineProps<{ thing: Thing }>()
 const show = defineModel<boolean>('show', { required: true })
@@ -118,9 +118,10 @@ async function moveTo(parentId: string | null) {
             <ThingAvatar :name="item.name" :place="item.is_place" />
           </template>
           <span class="t-line t-strong">{{ item.name }}</span>
-          <span class="t-meta"
-            ><span class="t-line">{{ pathText(item.path) || 'Top level' }}</span></span
-          >
+          <span class="t-meta">
+            <ThingPath v-if="item.path.length" :path="item.path" />
+            <span v-else class="t-line">Top level</span>
+          </span>
           <template v-if="item.id === thing.parent_id" #trailing>
             <ToneChip compact>here now</ToneChip>
           </template>
