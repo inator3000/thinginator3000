@@ -220,6 +220,16 @@ describe('the Thing page', () => {
     expect(document.body.querySelector('.t-warranty')).not.toBeNull()
   })
 
+  it('follows a price with its line total when there is more than one', async () => {
+    await open(`/things/${CAMERA}`, { ...camera, quantity: 3 })
+    expect(card('Purchase & warranty')).toMatch(/Price\s*\$1,299 × 3 = \$3,897\s*Shop/)
+  })
+
+  it("shows a single piece's price alone", async () => {
+    await open(`/things/${CAMERA}`)
+    expect(card('Purchase & warranty')).toMatch(/Price\s*\$1,299\s*Shop/)
+  })
+
   it('drops hidden maker and warranty from the header and the warranty badge', async () => {
     await open(`/things/${CAMERA}`, {
       ...camera,

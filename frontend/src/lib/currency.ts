@@ -84,3 +84,18 @@ export function formatMoney(
     return `${amount} ${currency ?? ''}`.trim()
   }
 }
+
+const AMOUNT = /^(\d+)(?:\.(\d{1,2}))?$/
+
+/**
+ * What `quantity` pieces at `price` (what one cost) come to, exact to the
+ * cent: `lineTotal('4199.00', 3)` is `'12597.00'`. Empty for a price it
+ * cannot read.
+ */
+export function lineTotal(price: string, quantity: number): string {
+  const match = AMOUNT.exec(price.trim())
+  if (!match || !Number.isSafeInteger(quantity) || quantity < 0) return ''
+  const cents =
+    (BigInt(match[1]) * 100n + BigInt((match[2] ?? '').padEnd(2, '0'))) * BigInt(quantity)
+  return `${cents / 100n}.${(cents % 100n).toString().padStart(2, '0')}`
+}

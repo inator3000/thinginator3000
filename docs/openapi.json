@@ -702,7 +702,7 @@
       },
       "ContentsValueOut": {
         "additionalProperties": false,
-        "description": "What the Things below one Thing cost: owned ones with a price, each\nprice once (not times its quantity), per currency, never converted. Each\nlist leads with the Thing's currency (or the workspace's).",
+        "description": "What the Things below one Thing cost: owned ones with a price, each\nprice times its quantity, per currency, never converted. Each list leads\nwith the Thing's currency (or the workspace's).",
         "properties": {
           "inside": {
             "items": {

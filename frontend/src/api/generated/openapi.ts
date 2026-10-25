@@ -1243,8 +1243,8 @@ export interface components {
         /**
          * ContentsValueOut
          * @description What the Things below one Thing cost: owned ones with a price, each
-         *     price once (not times its quantity), per currency, never converted. Each
-         *     list leads with the Thing's currency (or the workspace's).
+         *     price times its quantity, per currency, never converted. Each list leads
+         *     with the Thing's currency (or the workspace's).
          */
         ContentsValueOut: {
             /** Inside */

@@ -61,7 +61,7 @@ import ViewToggle from '../../components/ViewToggle.vue'
 import { isHidden } from '../../lib/builtin'
 import { valueText } from '../../lib/classes'
 import { hasContentsValue } from '../../lib/contentsValue'
-import { formatMoney } from '../../lib/currency'
+import { formatMoney, lineTotal } from '../../lib/currency'
 import {
   formatDate,
   makerModelText,
@@ -200,6 +200,18 @@ const emptySpecs = computed(() => {
   )
 })
 const purchaseCustom = computed(() => customSpecs(thing.value?.builtin_fields.purchase ?? []))
+// A price is what one piece cost: with more than one, the line total follows
+// it ("₴4,199 × 3 = ₴12,597"), as every total counts it.
+const lineTotalText = computed(() => {
+  const t = thing.value
+  if (!t?.price || t.quantity <= 1) return null
+  const total = lineTotal(t.price, t.quantity)
+  if (!total) return null
+  return {
+    times: `× ${new Intl.NumberFormat('en-GB').format(t.quantity)} =`,
+    total: formatMoney(total, t.currency),
+  }
+})
 const hasPurchase = computed(() => {
   const t = thing.value
   if (!t) return false
@@ -524,6 +536,10 @@ function afterDelete() {
                 <dt>Price</dt>
                 <dd :class="thing.price ? 't-num' : 't-dim'">
                   {{ formatMoney(thing.price, thing.currency) || 'not recorded' }}
+                  <template v-if="lineTotalText">
+                    <span class="t-muted">{{ lineTotalText.times }}</span>
+                    {{ lineTotalText.total }}
+                  </template>
                 </dd>
                 <template v-if="thing.vendor && shows('vendor')">
                   <dt>Shop</dt>

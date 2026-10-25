@@ -10,7 +10,7 @@ import {
   emptyDraft,
   patchPayload,
 } from '../../src/lib/thingForm'
-import { currencyOptions, formatMoney } from '../../src/lib/currency'
+import { currencyOptions, formatMoney, lineTotal } from '../../src/lib/currency'
 import { describeEvent, thingSubtitle, warrantyState } from '../../src/lib/things'
 
 const monitor: Thing = {
@@ -144,6 +144,15 @@ describe('money', () => {
     expect(formatMoney('1849.00', 'EUR')).toBe('€1,849')
     expect(formatMoney('399.90', 'EUR')).toBe('€399.90')
     expect(formatMoney(null, 'EUR')).toBe('')
+  })
+
+  it('multiplies a price by its quantity to the cent', () => {
+    expect(lineTotal('4199.00', 3)).toBe('12597.00')
+    expect(lineTotal('0.1', 3)).toBe('0.30')
+    expect(lineTotal('19.99', 1)).toBe('19.99')
+    // Past what a float holds exactly: the largest price times the largest quantity.
+    expect(lineTotal('9999999999999.99', 1_000_000)).toBe('9999999999999990000.00')
+    expect(lineTotal('not a price', 2)).toBe('')
   })
 
   it('shows each currency with its own symbol', () => {
