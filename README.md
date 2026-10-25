@@ -176,7 +176,10 @@ exits 1 when something is listed. Add `--delete` to remove the unreferenced
 files and leftovers; files younger than an hour (`--grace-hours`) are never
 touched, because an upload writes its bytes before its row. A row whose file
 is missing is only reported: restore that file from the backup of
-`thing-files` (same path) rather than deleting the photo or document.
+`thing-files` (same path) rather than deleting the photo or document. A
+missing import archive (`.imports/<workspace>/<import>.zip`) is not worth
+restoring: discard that import on the import page (or
+`DELETE /api/imports/<id>`); what it already imported stays.
 Unrecognised entries are never deleted. The check is not scheduled anywhere;
 it is an operator's tool.
 
