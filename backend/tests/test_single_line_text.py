@@ -3,11 +3,11 @@
 Names, tags, the short details of a Thing, the names and units of a class, a
 text field's value and a document's name are one line: Enter, Tab or a
 control character answers 422 naming the field, a NUL in any text too. Notes
-and a class's description keep their lines (thinginator #57). An upload over the route's body limit answers backend-kit's 413,
-not "missing file". A Homebox import makes such values one line, and
-migration 0010 does it once for the values saved before. Every test runs on a
-SQLite file and, with ``INATOR_TEST_POSTGRES_URL``, on its own PostgreSQL
-database.
+and a class's description keep their lines (thinginator #57). An upload over
+the route's body limit answers backend-kit's 413, not "missing file". A
+Homebox import makes such values one line, and migration 0010 does it once
+for the values saved before. Every test runs on a SQLite file and, with
+``INATOR_TEST_POSTGRES_URL``, on its own PostgreSQL database.
 """
 
 from __future__ import annotations
