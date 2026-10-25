@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   classes: vi.fn(),
   createClass: vi.fn(),
   updateClass: vi.fn(),
+  deleteClass: vi.fn(),
   slotCandidates: vi.fn(),
   listThings: vi.fn(),
   placeTree: vi.fn(),
@@ -473,5 +474,140 @@ describe('the class editor saving', () => {
 
     expect(document.body.textContent).toContain('Leave without saving?')
     expect(router.currentRoute.value.params.id).toBe(PSU)
+  })
+
+  it('shows a save that answers after going to another class and back', async () => {
+    const saved = deferred<ReturnType<typeof cls>>()
+    let server = cls(CPU, 'Processor')
+    api.classes.mockResolvedValue({ items: [] })
+    api.listThings.mockResolvedValue(empty)
+    api.getClass.mockImplementation(async (id: string) =>
+      id === CPU ? server : cls(PSU, 'Power supply'),
+    )
+    api.updateClass.mockReturnValue(saved.promise)
+    const router = classRouter()
+    await router.push(`/classes/${CPU}`)
+    mountWithRouter(router)
+    await flushPromises()
+    const name = wrapper!.findAll('input').find((input) => input.element.value === 'Processor')
+    await name!.setValue('Processor (renamed)')
+    buttonNamed('Save changes')!.click()
+    await flushPromises()
+    await router.push(`/classes/${PSU}`)
+    await flushPromises()
+    await router.push(`/classes/${CPU}`)
+    await flushPromises()
+
+    server = cls(CPU, 'Processor (renamed)')
+    saved.resolve(server)
+    await flushPromises()
+
+    const values = [...document.body.querySelectorAll('input')].map((input) => input.value)
+    expect(values).toContain('Processor (renamed)')
+  })
+
+  it('keeps a delete answered after another class opened out of that class', async () => {
+    const removed = deferred<{ ok: boolean }>()
+    api.classes.mockResolvedValue({ items: [] })
+    api.listThings.mockResolvedValue(empty)
+    api.getClass.mockImplementation(async (id: string) =>
+      id === CPU ? cls(CPU, 'Processor') : cls(PSU, 'Power supply'),
+    )
+    api.deleteClass.mockReturnValue(removed.promise)
+    const router = classRouter()
+    await router.push(`/classes/${CPU}`)
+    mountWithRouter(router)
+    await flushPromises()
+    wrapper!.findComponent({ name: 'ActionMenu' }).vm.$emit('select', 'delete')
+    await flushPromises()
+    buttonNamed('Delete')!.click()
+    await flushPromises()
+    await router.push(`/classes/${PSU}`)
+    await flushPromises()
+
+    removed.reject(new Error('503 Service Unavailable'))
+    await flushPromises()
+
+    expect(router.currentRoute.value.params.id).toBe(PSU)
+    expect(document.body.textContent).toContain('Processor could not be deleted.')
+  })
+
+  it("does not show the last class's failed delete in the next class's delete dialog", async () => {
+    api.classes.mockResolvedValue({ items: [] })
+    api.listThings.mockResolvedValue(empty)
+    api.getClass.mockImplementation(async (id: string) =>
+      id === CPU ? cls(CPU, 'Processor') : cls(PSU, 'Power supply'),
+    )
+    api.deleteClass.mockRejectedValue(new Error('Gateway said no'))
+    const router = classRouter()
+    await router.push(`/classes/${CPU}`)
+    mountWithRouter(router)
+    await flushPromises()
+    wrapper!.findComponent({ name: 'ActionMenu' }).vm.$emit('select', 'delete')
+    await flushPromises()
+    buttonNamed('Delete')!.click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('Gateway said no')
+    await router.push(`/classes/${PSU}`)
+    await flushPromises()
+
+    wrapper!.findComponent({ name: 'ActionMenu' }).vm.$emit('select', 'delete')
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('Delete Power supply?')
+    expect(document.body.textContent).not.toContain('Gateway said no')
+  })
+
+  it('stays on the next class when a delete left behind succeeds', async () => {
+    const removed = deferred<{ ok: boolean }>()
+    api.classes.mockResolvedValue({ items: [] })
+    api.listThings.mockResolvedValue(empty)
+    api.getClass.mockImplementation(async (id: string) =>
+      id === CPU ? cls(CPU, 'Processor') : cls(PSU, 'Power supply'),
+    )
+    api.deleteClass.mockReturnValue(removed.promise)
+    const router = classRouter()
+    await router.push(`/classes/${CPU}`)
+    mountWithRouter(router)
+    await flushPromises()
+    wrapper!.findComponent({ name: 'ActionMenu' }).vm.$emit('select', 'delete')
+    await flushPromises()
+    buttonNamed('Delete')!.click()
+    await flushPromises()
+    await router.push(`/classes/${PSU}`)
+    await flushPromises()
+
+    removed.resolve({ ok: true })
+    await flushPromises()
+
+    expect(router.currentRoute.value.params.id).toBe(PSU)
+  })
+
+  it('does not carry the "Remove fields in use?" question to the next class', async () => {
+    const saved = deferred<ReturnType<typeof cls>>()
+    const used = cls(CPU, 'Processor', [{ name: 'Cores', type: 'number' }])
+    used.fields[0].values_count = 3
+    api.classes.mockResolvedValue({ items: [] })
+    api.listThings.mockResolvedValue(empty)
+    api.getClass.mockImplementation(async (id: string) =>
+      id === CPU ? used : cls(PSU, 'Power supply'),
+    )
+    api.updateClass.mockReturnValue(saved.promise)
+    const router = classRouter()
+    await router.push(`/classes/${CPU}`)
+    mountWithRouter(router)
+    await flushPromises()
+    wrapper!.findComponent({ name: 'ClassFieldRow' }).vm.$emit('menu', 'delete')
+    await flushPromises()
+    buttonNamed('Save changes')!.click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('Remove fields in use?')
+    buttonNamed('Save and remove')!.click()
+    await flushPromises()
+
+    await router.push(`/classes/${PSU}`)
+    await flushPromises()
+
+    expect(buttonNamed('Save and remove')).toBeUndefined()
   })
 })

@@ -148,8 +148,10 @@ const message = useMessage()
 // new one, and a save or delete still on its way belongs to the old one (its
 // answer goes nowhere, its busy state does not follow).
 let editorGeneration = 0
+let unmounted = false
 onBeforeUnmount(() => {
   editorGeneration += 1
+  unmounted = true
 })
 
 // The class a save just created: /classes/new moves to its address, and the
@@ -161,9 +163,16 @@ watch(
   (id) => {
     if (id && id === created) {
       created = null
-      // The /classes/new load may still be on its way: it must not land here.
+      // The /classes/new load may still be on its way: it must not land
+      // here. Its class list (what a slot may accept) is fetched again.
       loadGeneration += 1
       loading.value = false
+      void api.classes().then(
+        (list) => {
+          if (classId.value === id) allClasses.value = list.items
+        },
+        () => {},
+      )
       return
     }
     // Another class: the one left behind goes at once (its edits were
@@ -174,6 +183,7 @@ watch(
     confirmingSave.value = false
     deleting.value = false
     deleteBusy.value = false
+    deleteFailure.value = ''
     original.value = null
     draft.value = { name: '', description: '', fields: [] }
     members.value = []
@@ -210,7 +220,12 @@ async function save() {
   try {
     const payload = classPayload(draft.value)
     const result = target ? await api.updateClass(target, payload) : await api.createClass(payload)
-    if (movedOn()) return
+    if (movedOn()) {
+      // Back on the class it saved, with nothing edited since: show what the
+      // server now holds, or the next save would put the old values back.
+      if (!unmounted && target && classId.value === target && !dirty.value) void load()
+      return
+    }
     confirmingSave.value = false
     original.value = result
     draft.value = draftFromClass(result)
