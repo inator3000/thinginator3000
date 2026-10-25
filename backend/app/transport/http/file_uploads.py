@@ -8,11 +8,15 @@ stays open while a slow client sends it. So each endpoint admits, reads, then
 runs the command: three calls on purpose, kept in this module apart from the
 one-call endpoints of ``files``. The kit caps the body at the ASGI boundary
 (``request_body_limit``) a little above the per-file limit, for the multipart
-framing.
+framing. The multipart body is spooled (to disk past 1 MiB) before an upload
+slot is taken, so a slow client holds none; the file is read into memory and
+processed under the slot (``commands.upload_slot``).
 """
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
@@ -23,7 +27,7 @@ from inator_backend_kit.disk_space import INSUFFICIENT_STORAGE
 from inator_backend_kit.http_error_responses import application_error_responses
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.datastructures import UploadFile
+from starlette.datastructures import FormData, UploadFile
 
 from app import config
 from app.application import errors
@@ -53,6 +57,7 @@ _UPLOAD_ERRORS = application_error_responses(
     errors.FILE_MISSING,
     errors.FILE_TOO_LARGE,
     errors.FILE_UNSUPPORTED,
+    errors.FILE_UPLOADS_BUSY,
     INSUFFICIENT_STORAGE,
 )
 
@@ -77,10 +82,9 @@ def _multipart_body(extra_properties: dict | None = None) -> dict:
     }
 
 
-async def _read_upload(
-    request: Request, limits: FileLimits
-) -> tuple[commands.Upload, dict[str, str]]:
-    """The multipart field ``file`` (one file) and the text fields beside it."""
+@asynccontextmanager
+async def _upload_form(request: Request) -> AsyncIterator[FormData]:
+    """The parsed multipart body, its spooled file closed afterwards."""
 
     # A body over the route's limit answers the kit's 413; a malformed one
     # (Starlette's bare 400) is a missing file.
@@ -88,18 +92,26 @@ async def _read_upload(
         request, malformed=errors.file_missing, max_files=1, max_fields=8, max_part_size=64 * 1024
     )
     try:
-        file = form.get("file")
-        if not isinstance(file, UploadFile):
-            raise errors.file_missing()
-        data = await file.read(limits.max_bytes + 1)
-        if len(data) > limits.max_bytes:
-            raise errors.file_too_large(limits.max_bytes)
-        if not data:
-            raise errors.unsupported_file()
-        fields = {key: value for key, value in form.items() if isinstance(value, str)}
-        return commands.Upload(file_name=file.filename, data=data), fields
+        yield form
     finally:
         await form.close()
+
+
+async def _read_upload(
+    form: FormData, limits: FileLimits
+) -> tuple[commands.Upload, dict[str, str]]:
+    """The multipart field ``file`` (one file) and the text fields beside it."""
+
+    file = form.get("file")
+    if not isinstance(file, UploadFile):
+        raise errors.file_missing()
+    data = await file.read(limits.max_bytes + 1)
+    if len(data) > limits.max_bytes:
+        raise errors.file_too_large(limits.max_bytes)
+    if not data:
+        raise errors.unsupported_file()
+    fields = {key: value for key, value in form.items() if isinstance(value, str)}
+    return commands.Upload(file_name=file.filename, data=data), fields
 
 
 @router.post(
@@ -121,10 +133,11 @@ async def upload_photo(
     """Add a JPEG, PNG, WebP or AVIF photo; the Thing's first photo is its cover."""
 
     await commands.admit_upload(thing_id, PHOTO, workspace, db, store, limits)
-    upload, _fields = await _read_upload(request, limits)
-    return await commands.add_photo(
-        thing_id, upload, workspace, db, mutation_uow_factory(db), store, limits
-    )
+    async with _upload_form(request) as form, commands.upload_slot():
+        upload, _fields = await _read_upload(form, limits)
+        return await commands.add_photo(
+            thing_id, upload, workspace, db, mutation_uow_factory(db), store, limits
+        )
 
 
 @router.post(
@@ -151,21 +164,22 @@ async def upload_document(
     """Add a PDF, an image or a text file; ``name`` defaults to the file's name."""
 
     await commands.admit_upload(thing_id, DOCUMENT, workspace, db, store, limits)
-    upload, fields = await _read_upload(request, limits)
-    try:
-        meta = DocumentPatch.model_validate(
-            {key: fields[key] for key in ("name", "kind") if fields.get(key)}
+    async with _upload_form(request) as form, commands.upload_slot():
+        upload, fields = await _read_upload(form, limits)
+        try:
+            meta = DocumentPatch.model_validate(
+                {key: fields[key] for key in ("name", "kind") if fields.get(key)}
+            )
+        except ValidationError as error:
+            raise RequestValidationError(error.errors(include_url=False)) from error
+        return await commands.add_document(
+            thing_id,
+            upload,
+            meta.name,
+            meta.kind,
+            workspace,
+            db,
+            mutation_uow_factory(db),
+            store,
+            limits,
         )
-    except ValidationError as error:
-        raise RequestValidationError(error.errors(include_url=False)) from error
-    return await commands.add_document(
-        thing_id,
-        upload,
-        meta.name,
-        meta.kind,
-        workspace,
-        db,
-        mutation_uow_factory(db),
-        store,
-        limits,
-    )

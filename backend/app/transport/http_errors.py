@@ -15,6 +15,16 @@ def _unprocessable() -> ApplicationErrorHttpSpec:
     return application_error_http_spec(ErrorKind.INVALID_INPUT, status_code=422)
 
 
+def _retry_after(error) -> dict[str, str]:
+    return {"Retry-After": str(error.params["retry_after_seconds"])}
+
+
+def _busy() -> ApplicationErrorHttpSpec:
+    # Waiting for a slot the process has one (or a few) of gave up: 503 with
+    # the seconds to wait before trying again.
+    return application_error_http_spec(ErrorKind.UNAVAILABLE, headers_renderer=_retry_after)
+
+
 # The application's own failure codes and the HTTP answer of each.
 APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.THING_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
@@ -44,6 +54,7 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.FILE_TOO_LARGE: application_error_http_spec(ErrorKind.INVALID_INPUT, status_code=413),
     errors.FILE_UNSUPPORTED: application_error_http_spec(ErrorKind.INVALID_INPUT, status_code=422),
     errors.FILE_LIMIT: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.FILE_UPLOADS_BUSY: _busy(),
     errors.PHOTO_ORDER_MISMATCH: application_error_http_spec(
         ErrorKind.INVALID_INPUT, status_code=422
     ),

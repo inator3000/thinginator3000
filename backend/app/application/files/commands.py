@@ -5,11 +5,16 @@ The order of an upload keeps the database and the disk consistent:
 1. ``admit_upload`` answers what it can before the body is read (the Thing,
    the per-Thing limit, the disk reserve) and closes the read transaction, so
    no transaction stays open while a slow client sends its file;
-2. the bytes are checked and the files written (atomically) before the row;
-3. the row and its event commit under the workspace's tree lock, the same
+2. the file is read into memory and processed under one of the process's
+   ``UPLOAD_SLOTS`` (``upload_slot``): at most that many bodies of up to
+   ``THING_FILE_MAX_BYTES`` are held at once, next to the one decode the kit
+   budgets for. An upload that waits ``UPLOAD_SLOT_WAIT_SECONDS`` for a slot
+   is refused with 503 and ``Retry-After``;
+3. the bytes are checked and the files written (atomically) before the row;
+4. the row and its event commit under the workspace's tree lock, the same
    lock a Thing delete holds, so a file cannot be added to a Thing that is
    being deleted with its subtree. If that transaction fails, the files
-   written in step 2 are removed again: no orphan stays on disk.
+   written in step 3 are removed again: no orphan stays on disk.
 
 Removals run the other way round: the row goes first, the files once that has
 committed (a failed unlink leaves an unreferenced file, never a dangling row).
@@ -17,6 +22,10 @@ committed (a failed unlink leaves an unreferenced file, never a dangling row).
 
 from __future__ import annotations
 
+import asyncio
+import weakref
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -25,7 +34,12 @@ from inator_backend_kit import close_clean_read_transaction, uuid7
 from inator_backend_kit.context import OperationContext
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application.errors import file_limit, file_not_found, photo_order_mismatch
+from app.application.errors import (
+    file_limit,
+    file_not_found,
+    file_uploads_busy,
+    photo_order_mismatch,
+)
 from app.application.files import media
 from app.application.files.cleanup import remove_stored
 from app.application.files.presenters import (
@@ -52,6 +66,35 @@ from app.contracts.files import (
 from app.ports.files import FileLimits, FileStore, Variant
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import ThingFile
+
+# Upload bodies read into memory and processed at once in the process (each
+# up to 25 MiB), how long one waits for a slot, and the wait it is told.
+UPLOAD_SLOTS = 4
+UPLOAD_SLOT_WAIT_SECONDS = 20
+UPLOAD_RETRY_AFTER_SECONDS = 10
+_UPLOAD_SLOTS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, anyio.CapacityLimiter] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+@asynccontextmanager
+async def upload_slot() -> AsyncIterator[None]:
+    """Hold one of the process's ``UPLOAD_SLOTS`` while a body is read and
+    processed; 503 ``file.uploads_busy`` when none frees up in time."""
+
+    loop = asyncio.get_running_loop()
+    slots = _UPLOAD_SLOTS.get(loop)
+    if slots is None:
+        slots = _UPLOAD_SLOTS[loop] = anyio.CapacityLimiter(UPLOAD_SLOTS)
+    try:
+        with anyio.fail_after(UPLOAD_SLOT_WAIT_SECONDS):
+            await slots.acquire()
+    except TimeoutError:
+        raise file_uploads_busy(UPLOAD_RETRY_AFTER_SECONDS) from None
+    try:
+        yield
+    finally:
+        slots.release()
 
 
 @dataclass(frozen=True)
@@ -113,7 +156,7 @@ async def add_photo(
     limits: FileLimits,
 ) -> PhotoOut:
     workspace_id = workspace.workspace_id
-    processed = await anyio.to_thread.run_sync(media.photo, upload.data)
+    processed = await media.decode_photo(upload.data)
     file_id = uuid7()
 
     async def commit() -> PhotoOut:

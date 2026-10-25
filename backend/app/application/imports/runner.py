@@ -373,7 +373,7 @@ class _Run:
                 if data is None:
                     continue
                 try:
-                    processed = await anyio.to_thread.run_sync(media.photo, data)
+                    processed = await media.decode_photo(data)
                 except ApplicationError:
                     self._skipped(entity, attachment, "not a JPEG, PNG, WebP or AVIF photo")
                     continue

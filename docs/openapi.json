@@ -19994,7 +19994,8 @@
                       "properties": {
                         "code": {
                           "enum": [
-                            "database_busy"
+                            "database_busy",
+                            "file.uploads_busy"
                           ],
                           "type": "string"
                         },
@@ -20038,7 +20039,7 @@
                 }
               }
             },
-            "description": "The database is busy; retry after the Retry-After delay",
+            "description": "Application error: file.uploads_busy; The database is busy; retry after the Retry-After delay (database_busy)",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before retrying",
@@ -24036,7 +24037,8 @@
                       "properties": {
                         "code": {
                           "enum": [
-                            "database_busy"
+                            "database_busy",
+                            "file.uploads_busy"
                           ],
                           "type": "string"
                         },
@@ -24080,7 +24082,7 @@
                 }
               }
             },
-            "description": "The database is busy; retry after the Retry-After delay",
+            "description": "Application error: file.uploads_busy; The database is busy; retry after the Retry-After delay (database_busy)",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before retrying",

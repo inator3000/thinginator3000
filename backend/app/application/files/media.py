@@ -8,12 +8,21 @@ executables) is refused, so nothing the server hands back can run in a
 browser. The decoding itself (one at a time, a per-format pixel budget
 against the container's 1 GiB, thumbnail-scale decoding, the refused JPEG
 frames) is the kit's.
+
+The kit's one-at-a-time slot is a thread lock: a photo queued behind it
+would hold one of the worker threads every ``anyio.to_thread`` call shares
+(downloads, file writes, the import). ``decode_photo`` waits for the decode
+slot of the process on the event loop instead and only then takes a thread,
+so the kit's lock is never contended.
 """
 
 from __future__ import annotations
 
+import asyncio
+import weakref
 from dataclasses import dataclass
 
+import anyio
 from inator_backend_kit import photos
 from inator_backend_kit.photos import PDF_TYPE, TEXT_TYPE, sha256
 
@@ -26,6 +35,9 @@ DECODER = photos.PhotoDecoder(refuse=unsupported_file, thumbnail_edge=THUMBNAIL_
 # at every decode).
 MAX_DECODED_PIXELS = DECODER.max_decoded_pixels
 THUMBNAIL_TYPE = photos.VARIANT_TYPE
+_DECODE_SLOTS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, anyio.CapacityLimiter] = (
+    weakref.WeakKeyDictionary()
+)
 
 
 @dataclass(frozen=True)
@@ -42,6 +54,21 @@ def photo(data: bytes) -> Photo:
 
     made = DECODER.decode(data)
     return Photo(made.content_type, made.width, made.height, made.thumbnail)
+
+
+def _decode_slot() -> anyio.CapacityLimiter:
+    loop = asyncio.get_running_loop()
+    slot = _DECODE_SLOTS.get(loop)
+    if slot is None:
+        slot = _DECODE_SLOTS[loop] = anyio.CapacityLimiter(1)
+    return slot
+
+
+async def decode_photo(data: bytes) -> Photo:
+    """``photo`` on a worker thread, one at a time in the process; waiting
+    for the slot holds no thread."""
+
+    return await anyio.to_thread.run_sync(photo, data, limiter=_decode_slot())
 
 
 def document_type(data: bytes) -> str:
@@ -75,6 +102,7 @@ __all__ = [
     "THUMBNAIL_TYPE",
     "Photo",
     "clean_name",
+    "decode_photo",
     "document_type",
     "download_name",
     "photo",

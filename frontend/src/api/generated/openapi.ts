@@ -7909,7 +7909,7 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description The database is busy; retry after the Retry-After delay */
+            /** @description Application error: file.uploads_busy; The database is busy; retry after the Retry-After delay (database_busy) */
             503: {
                 headers: {
                     /** @description Seconds to wait before retrying */
@@ -7920,7 +7920,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "database_busy";
+                            code: "database_busy" | "file.uploads_busy";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -9261,7 +9261,7 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description The database is busy; retry after the Retry-After delay */
+            /** @description Application error: file.uploads_busy; The database is busy; retry after the Retry-After delay (database_busy) */
             503: {
                 headers: {
                     /** @description Seconds to wait before retrying */
@@ -9272,7 +9272,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "database_busy";
+                            code: "database_busy" | "file.uploads_busy";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

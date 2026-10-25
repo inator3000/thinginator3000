@@ -129,7 +129,11 @@ metadata (EXIF orientation applied, GPS dropped) serves lists and cards.
 One photo is decoded at a time and only at thumbnail scale where the format
 allows it (baseline JPEG); a PNG or progressive JPEG over 40 MP or a
 WebP/AVIF over 16 MP is refused (422), so one decode stays under ~400 MiB of
-the container's 1 GiB.
+the container's 1 GiB. A photo waiting for its turn holds no worker thread, so
+downloads and other file work go on meanwhile. At most four uploads (photos
+or documents) are read into memory and processed at once in the process; one
+that waits 20 seconds for its turn answers 503 `file.uploads_busy` with
+`Retry-After: 10`.
 Documents: PDF, one of those images, or plain UTF-8 text, at most
 `THING_DOCUMENTS_MAX` (50) per Thing. Types are judged by the bytes, never by
 the name or the client's `Content-Type`. One file is at most

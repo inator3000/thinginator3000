@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Upload pressure: photos waiting to be decoded no longer hold one of the server's worker threads each (a burst of photo uploads could stall downloads and the import); at most four upload bodies are held in memory and processed at once, and an upload that waits 20 s for its turn answers 503 `file.uploads_busy` with `Retry-After: 10` instead of growing memory.
 - Dashboard: "Things" and the Wanted/Gone counts no longer count places (40 items in 30 boxes read "Things 40", "Places 30", not "Things 70"); "+N this week" counts things the same way. A workspace with places but nothing else in it shows its places instead of the "No things yet" welcome.
 - Deleting a place with more than 32,767 Things below it works (it answered with an error).
 - Moving a Thing to the parent it is already in without naming a slot takes it out of its slot, as the move API documents; a class whose slot asks for a class deleted at the same moment is refused with "class not found" instead of a server error.

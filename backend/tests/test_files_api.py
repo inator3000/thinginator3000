@@ -516,3 +516,142 @@ async def test_a_jpeg_with_a_preview_frame_is_a_jpeg(api_database, file_store) -
     status, document = await alice.upload(f"/api/things/{thing['id']}/documents", data, "a.jpg")
     assert status == 201, document
     assert document["content_type"] == "image/jpeg"
+
+
+class _SlowDecoder:
+    """The app's photo decoder, each decode held until ``release`` is set;
+    counts how many run at once."""
+
+    def __init__(self, real) -> None:
+        import threading
+
+        self._real = real
+        self._lock = threading.Lock()
+        self.release = threading.Event()
+        self.running = 0
+        self.started = 0
+        self.most_at_once = 0
+
+    def __getattr__(self, name: str):
+        return getattr(self._real, name)
+
+    def decode(self, data, *args, **kwargs):
+        with self._lock:
+            self.running += 1
+            self.started += 1
+            self.most_at_once = max(self.most_at_once, self.running)
+        try:
+            self.release.wait(10)
+            return self._real.decode(data, *args, **kwargs)
+        finally:
+            with self._lock:
+                self.running -= 1
+
+
+async def _until(condition, seconds: float = 5) -> None:
+    import anyio
+
+    with anyio.fail_after(seconds):
+        while not condition():
+            await anyio.sleep(0.01)
+
+
+async def test_photos_waiting_to_be_decoded_hold_no_worker_thread(
+    api_database, file_store, monkeypatch
+) -> None:
+    import anyio
+
+    alice = await member(api_database, "alice")
+    lamp = await alice.thing("Lamp")
+    status, first = await alice.upload(
+        f"/api/things/{lamp['id']}/photos", image_bytes(), "first.png"
+    )
+    assert status == 201
+    # Three worker threads for every ``to_thread`` call (40 in production).
+    monkeypatch.setattr(anyio.to_thread.current_default_thread_limiter(), "total_tokens", 3)
+    slow = _SlowDecoder(media.DECODER)
+    monkeypatch.setattr(media, "DECODER", slow)
+
+    statuses: list[int] = []
+
+    async def add(n: int) -> None:
+        status, _photo = await alice.upload(
+            f"/api/things/{lamp['id']}/photos", image_bytes(), f"{n}.png"
+        )
+        statuses.append(status)
+
+    try:
+        async with anyio.create_task_group() as tasks:
+            for n in range(3):
+                tasks.start_soon(add, n)
+            await _until(lambda: slow.started == 1)
+            await anyio.sleep(0.2)  # the other two queue for the decode
+            # A download still gets a thread while three photos are in line.
+            with anyio.fail_after(5):
+                status, _headers, body = await alice.download(first["original_url"])
+            assert status == 200 and body
+            slow.release.set()
+    finally:
+        slow.release.set()
+    assert statuses == [201, 201, 201]
+    assert slow.most_at_once == 1
+
+
+async def test_uploads_beyond_the_process_slots_are_refused_with_retry_after(
+    api_database, file_store, monkeypatch
+) -> None:
+    import json
+    import weakref
+
+    import anyio
+
+    from app.application.files import commands
+    from tests.app_http import app_request_raw
+    from tests.files_support import multipart
+
+    alice = await member(api_database, "alice")
+    lamp = await alice.thing("Lamp")
+    monkeypatch.setattr(commands, "UPLOAD_SLOTS", 2)
+    monkeypatch.setattr(commands, "UPLOAD_SLOT_WAIT_SECONDS", 0.2)
+    monkeypatch.setattr(commands, "_UPLOAD_SLOTS", weakref.WeakKeyDictionary())
+    slow = _SlowDecoder(media.DECODER)
+    monkeypatch.setattr(media, "DECODER", slow)
+
+    statuses: list[int] = []
+
+    async def add(n: int) -> None:
+        status, _photo = await alice.upload(
+            f"/api/things/{lamp['id']}/photos", image_bytes(), f"{n}.png"
+        )
+        statuses.append(status)
+
+    async def document() -> tuple[int, dict[str, str], dict]:
+        body, content_type = multipart(PDF, "manual.pdf")
+        status, headers, response = await app_request_raw(
+            "POST",
+            f"/api/things/{lamp['id']}/documents",
+            body=body,
+            content_type=content_type,
+            headers={"authorization": f"Bearer {alice.token}"},
+            client_host=alice.host,
+        )
+        return status, {k.lower(): v for k, v in headers}, json.loads(response)
+
+    try:
+        async with anyio.create_task_group() as tasks:
+            for n in range(2):
+                tasks.start_soon(add, n)
+            await _until(lambda: slow.started == 1)
+            await anyio.sleep(0.1)
+            # Two bodies are held (one decoding, one in line): a third, even a
+            # document that needs no decode, waits and is told to come back.
+            status, headers, body = await document()
+            assert status == 503, body
+            assert body["detail"]["code"] == "file.uploads_busy"
+            assert headers["retry-after"] == "10"
+            slow.release.set()
+    finally:
+        slow.release.set()
+    assert statuses == [201, 201]
+    status, _headers, body = await document()
+    assert status == 201, body

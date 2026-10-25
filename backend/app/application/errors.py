@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from inator_backend_kit.errors import ConflictError, InvalidInputError, NotFoundError
+from inator_backend_kit.errors import (
+    ConflictError,
+    InvalidInputError,
+    NotFoundError,
+    UnavailableError,
+)
 
 THING_NOT_FOUND = "thing.not_found"
 PARENT_NOT_FOUND = "thing.parent_not_found"
@@ -173,6 +178,7 @@ FILE_MISSING = "file.missing"
 FILE_TOO_LARGE = "file.too_large"
 FILE_UNSUPPORTED = "file.unsupported_type"
 FILE_LIMIT = "file.limit_reached"
+FILE_UPLOADS_BUSY = "file.uploads_busy"
 PHOTO_ORDER_MISMATCH = "file.photo_order_mismatch"
 
 
@@ -182,6 +188,15 @@ def file_not_found() -> NotFoundError:
 
 def file_missing() -> InvalidInputError:
     return InvalidInputError(FILE_MISSING, "Send the file as the multipart field 'file'")
+
+
+def file_uploads_busy(retry_after_seconds: int) -> UnavailableError:
+    # Every upload slot of the process stayed taken; the body was not read.
+    return UnavailableError(
+        FILE_UPLOADS_BUSY,
+        "The server is busy with other uploads; try again in a few seconds",
+        params={"retry_after_seconds": retry_after_seconds},
+    )
 
 
 def file_too_large(max_bytes: int) -> InvalidInputError:
