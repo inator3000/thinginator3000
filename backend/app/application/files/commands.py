@@ -14,7 +14,12 @@ The order of an upload keeps the database and the disk consistent:
 4. the row and its event commit under the workspace's tree lock, the same
    lock a Thing delete holds, so a file cannot be added to a Thing that is
    being deleted with its subtree. If that transaction fails, the files
-   written in step 3 are removed again: no orphan stays on disk.
+   written in step 3 are removed again, but only when the transaction is
+   known not to have committed (backend-kit's ``CommitCheck``: PostgreSQL's
+   status of that transaction): a commit the server applied, or is still
+   applying, while its answer was lost keeps its files, so a row never loses
+   its file. Files kept in doubt are left to the operator's
+   ``scripts.files_reconcile``.
 
 Removals run the other way round: the row goes first, the files once that has
 committed (a failed unlink leaves an unreferenced file, never a dangling row).
@@ -32,6 +37,8 @@ from uuid import UUID
 import anyio
 from inator_backend_kit import close_clean_read_transaction, uuid7
 from inator_backend_kit.context import OperationContext
+from inator_backend_kit.file_storage import CommitCheck, write_then_commit
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.errors import (
@@ -128,22 +135,30 @@ async def admit_upload(
 
 async def _store_then_commit(
     *,
+    db: AsyncSession,
     store: FileStore,
     workspace_id: UUID,
     file_id: UUID,
     contents: dict[Variant, bytes],
     commit,
 ):
-    """Write the files, then run ``commit``; remove the files if it fails."""
+    """Write the files, then run ``commit(check)``, which calls
+    ``check.capture(db)`` just before its COMMIT; if it fails, remove the
+    files only when that transaction is known not to have committed."""
 
-    store.check_free_space()
-    await anyio.to_thread.run_sync(store.write, workspace_id, file_id, contents)
-    try:
-        return await commit()
-    except BaseException:
-        with anyio.CancelScope(shield=True):
-            await anyio.to_thread.run_sync(store.remove, workspace_id, file_id)
-        raise
+    async def row_exists(fresh: AsyncSession) -> bool:
+        found = await fresh.scalar(
+            select(ThingFile.id).where(
+                ThingFile.workspace_id == workspace_id, ThingFile.id == file_id
+            )
+        )
+        return found is not None
+
+    # A fresh session: the request's may be the one whose commit broke.
+    check = CommitCheck(lambda: AsyncSession(db.bind), row_exists)
+    return await write_then_commit(
+        store, workspace_id, file_id, contents, lambda: commit(check), committed=check
+    )
 
 
 async def add_photo(
@@ -159,7 +174,7 @@ async def add_photo(
     processed = await media.decode_photo(upload.data)
     file_id = uuid7()
 
-    async def commit() -> PhotoOut:
+    async def commit(check: CommitCheck) -> PhotoOut:
         async with uow_factory() as uow:
             await tree.lock_tree(db, workspace_id)
             thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
@@ -190,10 +205,12 @@ async def add_photo(
             )
             await db.flush()
             result = PhotoOut.model_validate(photo_out(photo, is_cover=not photos))
+            await check.capture(db)
             await uow.commit()
             return result
 
     return await _store_then_commit(
+        db=db,
         store=store,
         workspace_id=workspace_id,
         file_id=file_id,
@@ -217,7 +234,7 @@ async def add_document(
     content_type = await anyio.to_thread.run_sync(media.document_type, upload.data)
     file_id = uuid7()
 
-    async def commit() -> DocumentOut:
+    async def commit(check: CommitCheck) -> DocumentOut:
         async with uow_factory() as uow:
             await tree.lock_tree(db, workspace_id)
             thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
@@ -245,10 +262,12 @@ async def add_document(
             )
             await db.flush()
             result = DocumentOut.model_validate(document_out(document))
+            await check.capture(db)
             await uow.commit()
             return result
 
     return await _store_then_commit(
+        db=db,
         store=store,
         workspace_id=workspace_id,
         file_id=file_id,

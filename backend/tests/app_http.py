@@ -8,6 +8,8 @@ from collections.abc import Sequence
 from http.cookies import SimpleCookie
 from urllib.parse import urlsplit
 
+import anyio
+
 from app.main import app
 
 # The kit binds its Origin check to this variable at import; talk to the app
@@ -78,6 +80,10 @@ async def app_request_raw(
     async def receive() -> dict:
         nonlocal sent
         if sent == len(pieces):
+            if not then_disconnect:
+                # A client that is still there: a streamed response listens
+                # for the disconnect and must not hear one before it is done.
+                await anyio.sleep_forever()
             return {"type": "http.disconnect"}
         sent += 1
         more = sent < len(pieces) or then_disconnect

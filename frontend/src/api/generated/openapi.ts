@@ -9746,6 +9746,13 @@ export interface operations {
                     "image/webp": string;
                 };
             };
+            /** @description Not modified: ``If-None-Match`` names the ``ETag`` */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
             400: {
                 headers: {
@@ -9871,6 +9878,13 @@ export interface operations {
                 content: {
                     "image/webp": string;
                 };
+            };
+            /** @description Not modified: ``If-None-Match`` names the ``ETag`` */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
             400: {

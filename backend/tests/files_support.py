@@ -141,8 +141,13 @@ async def upload(
     return status, (json.loads(response) if response else {})
 
 
-async def download(token: str, host: str, path: str) -> tuple[int, dict[str, str], bytes]:
+async def download(
+    token: str, host: str, path: str, headers: dict[str, str] | None = None
+) -> tuple[int, dict[str, str], bytes]:
     status, headers, body = await app_request_raw(
-        "GET", path, headers={"authorization": f"Bearer {token}"}, client_host=host
+        "GET",
+        path,
+        headers={"authorization": f"Bearer {token}", **(headers or {})},
+        client_host=host,
     )
     return status, {name.lower(): value for name, value in headers}, body

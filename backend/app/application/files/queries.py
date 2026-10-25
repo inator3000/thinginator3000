@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 import anyio
+from inator_backend_kit import close_clean_read_transaction
 from inator_backend_kit.context import OperationContext
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,15 +14,19 @@ from app.application.files import media
 from app.application.files.presenters import DOCUMENT, PHOTO, document_out, photo_list
 from app.application.files.reads import owned_file, photos_of
 from app.application.things.queries import get_owned_thing
-from app.ports.files import FileLimits, FileStore, Variant
+from app.ports.files import FileLimits, FileStore, StoredObject, Variant
 from db.models import ThingFile
 
 
 @dataclass(frozen=True)
 class StoredFile:
-    data: bytes
+    """An opened stored variant to stream (the response closes it), what to
+    call it, and the digest of the bytes its file id stands for."""
+
+    stored: StoredObject
     content_type: str
     file_name: str
+    sha256: str
 
 
 async def list_photos(
@@ -61,15 +66,24 @@ async def read_file(
     db: AsyncSession,
     store: FileStore,
 ) -> StoredFile:
-    """A stored file of a Thing in this workspace; another workspace's is a 404."""
+    """A stored file of a Thing in this workspace, opened for streaming;
+    another workspace's is a 404."""
 
     workspace_id = workspace.workspace_id
     file = await owned_file(db, workspace_id, thing_id, file_id, role)
-    data = await anyio.to_thread.run_sync(store.read, workspace_id, file.id, variant)
-    if data is None:
+    stored = await anyio.to_thread.run_sync(store.open, workspace_id, file.id, variant)
+    if stored is None:
         raise file_not_found()
     if variant is Variant.THUMBNAIL:
         stem = file.name.rsplit(".", 1)[0] if "." in file.name else file.name
-        return StoredFile(data, media.THUMBNAIL_TYPE, f"{stem}-thumbnail.webp")
-    name = file.name if role == PHOTO else media.download_name(file.name, file.content_type)
-    return StoredFile(data, file.content_type, name)
+        found = StoredFile(stored, media.THUMBNAIL_TYPE, f"{stem}-thumbnail.webp", file.sha256)
+    else:
+        name = file.name if role == PHOTO else media.download_name(file.name, file.content_type)
+        found = StoredFile(stored, file.content_type, name, file.sha256)
+    # The bytes stream after this returns: no transaction waits on a slow client.
+    try:
+        await close_clean_read_transaction(db)
+    except BaseException:
+        stored.close()
+        raise
+    return found

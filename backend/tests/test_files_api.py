@@ -407,6 +407,79 @@ async def test_a_failed_commit_leaves_no_file_behind(api_database, file_store, m
     assert await _events(alice, lamp["id"]) == ["created"]
 
 
+async def test_a_commit_that_applied_but_failed_to_answer_keeps_its_files(
+    api_database, file_store, monkeypatch
+) -> None:
+    """The database applied the commit and the answer was lost (a dropped
+    connection, a cancellation): the row names the file, so the bytes stay
+    and the photo still downloads."""
+
+    from app.transport.http import file_uploads as files_routes
+
+    alice = await member(api_database, "alice")
+    lamp = await alice.thing("Lamp")
+    real_factory = files_routes.mutation_uow_factory
+
+    class LostAnswer(Exception):
+        pass
+
+    def lossy_factory(db):
+        factory = real_factory(db)
+
+        def make():
+            uow = factory()
+            real_commit = uow.commit
+
+            async def commit():
+                await real_commit()
+                raise LostAnswer
+
+            uow.commit = commit
+            return uow
+
+        return make
+
+    monkeypatch.setattr(files_routes, "mutation_uow_factory", lossy_factory)
+    with pytest.raises(LostAnswer):
+        await alice.upload(f"/api/things/{lamp['id']}/photos", image_bytes(), "lamp.png")
+    monkeypatch.undo()
+
+    [photo] = (await alice.ok("GET", f"/api/things/{lamp['id']}/photos"))["items"]
+    assert len(_stored(file_store, photo["id"])) == 2
+    status, _, body = await alice.download(photo["original_url"])
+    assert status == 200
+    assert body == image_bytes()
+
+
+async def test_photos_are_cached_for_good_and_documents_never(api_database, file_store) -> None:
+    """A photo's bytes never change under its id: the browser keeps it and a
+    revalidation is a 304. A document is never kept on the device."""
+
+    alice = await member(api_database, "alice")
+    lamp = await alice.thing("Lamp")
+    status, photo = await alice.upload(f"/api/things/{lamp['id']}/photos", image_bytes(), "a.png")
+    assert status == 201
+    status, document = await alice.upload(f"/api/things/{lamp['id']}/documents", PDF, "m.pdf")
+    assert status == 201
+
+    tags = set()
+    for url in (photo["original_url"], photo["thumbnail_url"]):
+        status, headers, body = await alice.download(url)
+        assert status == 200 and body
+        assert headers["cache-control"] == "private, max-age=31536000, immutable"
+        assert headers["content-length"] == str(len(body))
+        tags.add(headers["etag"])
+        status, again, body = await alice.download(url, {"if-none-match": headers["etag"]})
+        assert (status, body) == (304, b"")
+        assert again["etag"] == headers["etag"]
+    assert len(tags) == 2  # the original and the thumbnail are different bytes
+
+    status, headers, body = await alice.download(document["download_url"])
+    assert (status, body) == (200, PDF)
+    assert headers["cache-control"] == "private, no-store"
+    assert "etag" not in headers
+
+
 async def test_photos_are_decoded_within_a_pixel_budget(
     api_database, file_store, monkeypatch
 ) -> None:

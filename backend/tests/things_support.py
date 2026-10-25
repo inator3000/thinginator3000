@@ -43,8 +43,10 @@ class Member:
     async def upload(self, path: str, data: bytes, file_name: str = "file.bin", **fields: str):
         return await upload(self.token, self.host, path, data, file_name, **fields)
 
-    async def download(self, path: str) -> tuple[int, dict[str, str], bytes]:
-        return await download(self.token, self.host, path)
+    async def download(
+        self, path: str, headers: dict[str, str] | None = None
+    ) -> tuple[int, dict[str, str], bytes]:
+        return await download(self.token, self.host, path, headers)
 
 
 async def member(database: AsyncSessionBundle, label: str) -> Member:

@@ -140,7 +140,12 @@ the name or the client's `Content-Type`. One file is at most
 `THING_FILE_MAX_BYTES` (25 MiB); larger answers 413. Downloads need the API's
 credentials, stay inside the caller's workspace and are served with
 `X-Content-Type-Options: nosniff` and a sandboxing CSP; documents as
-attachments.
+attachments. They are streamed from disk in 64 KiB chunks, never read into
+memory whole. A photo and its thumbnail never change under their id, so the
+browser keeps them (`Cache-Control: private, max-age=31536000, immutable`,
+an `ETag` from the upload's SHA-256, 304 on revalidation); a document is
+never kept (`private, no-store`), so a deleted one, or one of a workspace
+the reader has left, is gone from a shared device at once.
 
 The file store keeps backend-kit's free-space reserve, `DISK_RESERVE_BYTES`
 (plain bytes, 512 MiB by default): below it every upload answers 507
@@ -149,7 +154,31 @@ The file store keeps backend-kit's free-space reserve, `DISK_RESERVE_BYTES`
 space is enough to recover. Deleting a photo, a document or a Thing (its
 subtree too, with `children=delete_subtree`) removes the files once the
 database change has committed; an upload whose database write fails removes
-the file it had written.
+the file it had written, unless the row turns out to have committed after
+all (a lost answer from the database), so a row never loses its file.
+
+### Checking the files against the database
+
+The database and `thing-files` are backed up by different means at different
+moments, and a crash between a file write and its commit (or a removal that
+failed after one) leaves bytes no row names. After restoring either, or when
+the disk fills for no visible reason, run the check by hand:
+
+```bash
+docker compose exec -u 10001:10001 app /app/backend/.venv/bin/python -m scripts.files_reconcile
+```
+
+It compares `thing-files` with the photos and documents in the database, and
+`thing-files/.imports` with the imports that are not done, and lists files no
+row names, rows whose file is missing, stale `.tmp`/`.part` and multipart
+spool leftovers, and anything it does not recognise. It changes nothing and
+exits 1 when something is listed. Add `--delete` to remove the unreferenced
+files and leftovers; files younger than an hour (`--grace-hours`) are never
+touched, because an upload writes its bytes before its row. A row whose file
+is missing is only reported: restore that file from the backup of
+`thing-files` (same path) rather than deleting the photo or document.
+Unrecognised entries are never deleted. The check is not scheduled anywhere;
+it is an operator's tool.
 
 ## Import from Homebox
 

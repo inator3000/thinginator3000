@@ -25477,6 +25477,9 @@
             },
             "description": "The stored bytes"
           },
+          "304": {
+            "description": "Not modified: ``If-None-Match`` names the ``ETag``"
+          },
           "400": {
             "content": {
               "application/json": {
@@ -25850,6 +25853,9 @@
               }
             },
             "description": "The stored bytes"
+          },
+          "304": {
+            "description": "Not modified: ``If-None-Match`` names the ``ETag``"
           },
           "400": {
             "content": {
