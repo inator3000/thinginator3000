@@ -156,6 +156,19 @@ describe('unsaved changes in the Thing form', () => {
     expect(api.updateThing).not.toHaveBeenCalled()
   })
 
+  it('a field that was empty, typed into and emptied again is no change', async () => {
+    const colour = { id: 'f-colour', name: 'Colour', type: 'text', unit: null, required: false }
+    await openForm({
+      ...lamp,
+      builtin_fields: { details: [{ ...colour, value: null }], purchase: [] },
+    })
+    await type('Colour', 'Brass')
+    await type('Colour', '')
+    await pressEscape()
+    expect(question()).toBeNull()
+    expect(show.value).toBe(false)
+  })
+
   it('a new Thing: the workspace currency arriving after the form opened is not a change', async () => {
     let answer: (value: { default_currency: string }) => void = () => {}
     api.settings.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))

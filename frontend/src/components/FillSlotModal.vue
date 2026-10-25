@@ -91,6 +91,14 @@ async function search() {
   }
 }
 
+// A new Thing typed in and not added: closing asks first (the kit's
+// ModalCard `dirty`). Picking an existing one loses nothing.
+const dirty = computed(
+  () =>
+    mode.value === 'new' &&
+    (!!name.value.trim() || Object.values(values.value).some((value) => value.trim())),
+)
+
 watch(show, async (open) => {
   if (!open || !props.field) return
   mode.value = 'pick'
@@ -175,6 +183,8 @@ async function install() {
     :title="field ? `Fill ${field.name}` : 'Fill'"
     size="compact"
     class="t-modal--tall"
+    :busy="busy"
+    :dirty="dirty"
   >
     <div v-if="field" class="f-sheet">
       <p class="f-sheet__sub t-muted">
@@ -310,9 +320,9 @@ async function install() {
 
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
     </div>
-    <template #footer>
+    <template #footer="{ requestClose }">
       <ModalFooter>
-        <SoftButton @click="show = false">Cancel</SoftButton>
+        <SoftButton :disabled="busy" @click="requestClose">Cancel</SoftButton>
         <ActionButton :loading="busy" @click="install">{{
           mode === 'pick' ? `Install into ${thing.name}` : `Add to ${field?.name ?? 'slot'}`
         }}</ActionButton>

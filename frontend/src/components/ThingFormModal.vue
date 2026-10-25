@@ -375,7 +375,12 @@ function snapshot() {
     draft.value,
     parentId.value,
     classIds.value,
-    fieldValues.value,
+    // As Save sees them: a field typed into and emptied again is no change.
+    Object.fromEntries(
+      Object.entries(fieldValues.value)
+        .map(([id, value]) => [id, value.trim()])
+        .filter(([, value]) => value),
+    ),
     removed.value,
   ])
 }
