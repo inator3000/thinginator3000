@@ -86,11 +86,6 @@ async def ancestor_ids(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -> 
     return set((await db.execute(select(walk.c.id))).scalars())
 
 
-async def descendant_ids(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -> list[UUID]:
-    walk = descendants_cte(workspace_id, [thing_id])
-    return list((await db.execute(select(walk.c.id))).scalars())
-
-
 async def descendants_counts(
     db: AsyncSession, workspace_id: UUID, root_ids: Iterable[UUID]
 ) -> dict[UUID, int]:

@@ -194,10 +194,31 @@ async def test_a_class_asking_for_a_class_deleted_meanwhile_is_refused_not_a_500
                     },
                 )
             )
-            await asyncio.sleep(0.5)
+            await _until_a_backend_waits_for_a_lock(database)
             await transaction.commit()
         status, body, _ = await create
         assert status == 404, body
         assert body["detail"]["code"] == "class.accepts_class_not_found"
         names = [c["name"] for c in (await alice.ok("GET", "/api/classes"))["items"]]
         assert "Server" not in names and "Memory" not in names
+
+
+async def _until_a_backend_waits_for_a_lock(database) -> None:
+    """Until another connection waits for a lock this one holds: the create
+    has reached the point the race is about (the tree lock with the fix, the
+    class row's foreign key without it), never earlier or later."""
+
+    async with database.engine.connect() as watcher:
+        for _ in range(200):
+            waiting = (
+                await watcher.execute(
+                    text(
+                        "SELECT count(*) FROM pg_stat_activity"
+                        " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                    )
+                )
+            ).scalar_one()
+            if waiting:
+                return
+            await asyncio.sleep(0.05)
+    raise AssertionError("the create never waited for the delete's locks")
