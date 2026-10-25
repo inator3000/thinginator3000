@@ -34,7 +34,6 @@ import asyncio
 import json
 import math
 import re
-import unicodedata
 import weakref
 import zipfile
 from collections import defaultdict
@@ -51,6 +50,7 @@ from app.application.errors import (
     import_export_too_complex,
     import_invalid_archive,
 )
+from app.application.text import one_line
 from app.contracts.asset_ids import MAX_ASSET_ID
 from app.contracts.things import (
     NAME_MAX_LENGTH,
@@ -303,24 +303,12 @@ def _id(value: Any) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-# A run of whitespace holding a line break or a tab.
-_BREAK_RUN = re.compile(r"\s*[\t\n\v\f\r\x85\u2028\u2029]\s*")
-
-
-def _one_line(text: str) -> str:
-    """``text`` as one line, what a one-line field accepts (``single_line``):
-    line breaks and tabs become a space, other control characters go."""
-
-    joined = _BREAK_RUN.sub(" ", text)
-    return "".join(char for char in joined if unicodedata.category(char) != "Cc")
-
-
 def _line(value: Any, joined: list[str]) -> str:
     """A text of the export for a one-line field; ``joined`` collects the
     ones that were not one line."""
 
     text = _text(value)
-    single = _one_line(text).strip()
+    single = one_line(text).strip()
     if single != text:
         joined.append(text)
     return single

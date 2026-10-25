@@ -18,6 +18,7 @@ from inator_backend_kit import photos
 from inator_backend_kit.photos import PDF_TYPE, TEXT_TYPE, sha256
 
 from app.application.errors import unsupported_file
+from app.application.text import one_line
 
 THUMBNAIL_EDGE = 480
 DECODER = photos.PhotoDecoder(refuse=unsupported_file, thumbnail_edge=THUMBNAIL_EDGE)
@@ -58,9 +59,10 @@ def document_type(data: bytes) -> str:
 
 def clean_name(raw: str | None, fallback: str) -> str:
     """The uploaded file's name as display metadata: its last path segment,
-    no control characters or separators, at most 200 characters."""
+    made one line (a document's name is one line: ``contracts.files``), at
+    most 200 characters."""
 
-    return photos.clean_name(raw, fallback)
+    return photos.clean_name(raw, fallback, tidy=one_line)
 
 
 download_name = photos.download_name

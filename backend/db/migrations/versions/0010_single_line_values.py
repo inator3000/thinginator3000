@@ -13,7 +13,8 @@ one, so its form would answer 422 on a field that looks clean. Every such
 column is run once through ``_one_line``, as the Homebox import makes them one
 line today (line breaks and tabs → one space, other control characters go,
 then trimmed; a copy, so that this revision does what it did whatever the
-import becomes). An optional value left blank becomes NULL; a required one
+import becomes). An optional value left blank becomes NULL (a text field's
+value row goes: no row is how a Thing holds an empty value); a required one
 (a name) becomes "Unnamed". A tag or a custom class whose new name matches
 another of its workspace whatever the case, or a field matching another of
 its class, gets " (2)", " (3)"…, as these names must differ: nothing merges. A value that is
@@ -56,6 +57,8 @@ class _Table(NamedTuple):
     max_length: int = 0
     distinct_where: str = "1 = 1"
     name_key: bool = False
+    # A row that is only this value: no row is an empty value.
+    delete_blank: bool = False
 
 
 TABLES = (
@@ -76,13 +79,13 @@ TABLES = (
         name_key=True,
     ),
     _Table("class_fields", ("id",), ("name", "unit"), "class_id", 80),
-    _Table("thing_field_values", ("thing_id", "field_id"), ("text_value",)),
+    _Table("thing_field_values", ("thing_id", "field_id"), ("text_value",), delete_blank=True),
     _Table("thing_files", ("id",), ("name",)),
 )
 
 
 # The Homebox import's ``_one_line`` as of this revision.
-_BREAK_RUN = re.compile(r"\s*[\t\n\v\f\r\x85  ]\s*")
+_BREAK_RUN = re.compile(r"\s*[\t\n\v\f\r\x85\u2028\u2029]\s*")
 
 
 def _one_line(text: str) -> str:
@@ -146,13 +149,16 @@ def _upgrade_table(bind, table: _Table, name_key) -> None:
     for values, update, _counts in updates:
         if not update:
             continue
+        where = " AND ".join(f"{column} = :key_{column}" for column in table.key)
+        keys = {f"key_{column}": values[column] for column in table.key}
+        if table.delete_blank and all(value is None for value in update.values()):
+            bind.execute(sa.text(f"DELETE FROM {table.name} WHERE {where}"), keys)
+            continue
         if table.name_key and "name" in update:
             update["name_key"] = name_key(update["name"])
         assignments = ", ".join(f"{column} = :{column}" for column in update)
-        where = " AND ".join(f"{column} = :key_{column}" for column in table.key)
         bind.execute(
-            sa.text(f"UPDATE {table.name} SET {assignments} WHERE {where}"),
-            {**update, **{f"key_{column}": values[column] for column in table.key}},
+            sa.text(f"UPDATE {table.name} SET {assignments} WHERE {where}"), {**update, **keys}
         )
     for column, count in changed.items():
         if count:
