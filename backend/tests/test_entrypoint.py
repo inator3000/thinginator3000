@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import secrets
 from types import SimpleNamespace
 
+import pytest
 import sqlalchemy as sa
-from inator_backend_kit.testing import sqlite_test_sync_engine
+from inator_backend_kit.testing import drop_test_database, sqlite_test_sync_engine
 
 from scripts import entrypoint
 
@@ -144,3 +146,35 @@ def test_managed_startup_skips_migration(monkeypatch) -> None:
     assert operation.value == "start-application"
     assert runtime.calls == []
     assert calls == ["serve:0.0.0.0:8000"]
+
+
+def test_postgresql_database_folding_ascii_only_is_refused_before_migrating(postgres_url) -> None:
+    # Search folds manufacturer/model/serial case in the database: a C-ctype
+    # database would quietly miss "Кабель" for "кабель". The entrypoint
+    # names the problem instead and leaves the database untouched.
+    server = sa.make_url(postgres_url).set(drivername="postgresql+psycopg2")
+    name = f"thing_c_ctype_{secrets.token_hex(4)}"
+    admin = sa.create_engine(server, isolation_level="AUTOCOMMIT", poolclass=sa.pool.NullPool)
+    try:
+        with admin.connect() as connection:
+            connection.exec_driver_sql(
+                f"CREATE DATABASE \"{name}\" TEMPLATE template0 ENCODING 'UTF8' "
+                "LC_COLLATE 'C' LC_CTYPE 'C'"
+            )
+    finally:
+        admin.dispose()
+    database = server.set(database=name)
+    try:
+        runtime = entrypoint.create_migration_runtime(
+            database.render_as_string(hide_password=False), environ={}
+        )
+        with pytest.raises(RuntimeError, match="(?i)case"):
+            runtime.upgrade()
+        engine = sa.create_engine(database, poolclass=sa.pool.NullPool)
+        try:
+            with engine.connect() as connection:
+                assert sa.inspect(connection).get_table_names() == []
+        finally:
+            engine.dispose()
+    finally:
+        drop_test_database(database, server)

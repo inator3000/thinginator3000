@@ -21,7 +21,7 @@ from app.application import errors
 from app.application.classes import state
 from app.application.things import presenters, tree
 from app.application.things.history import event
-from app.application.things.queries import get_owned_thing, like_pattern
+from app.application.things.queries import get_owned_thing, text_matches
 from app.contracts.things import FieldValueIn, SlotOverrideIn, ThingOut
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import (
@@ -498,15 +498,7 @@ async def candidates(
         ),
     )
     if q and q.strip():
-        pattern = like_pattern(q.strip())
-        base = base.where(
-            or_(
-                *(
-                    column.ilike(pattern, escape="\\")
-                    for column in (Thing.name, Thing.manufacturer, Thing.model)
-                )
-            )
-        )
+        base = base.where(or_(*text_matches(q, Thing.manufacturer, Thing.model)))
     of_class = select(ThingClassLink.thing_id).where(
         ThingClassLink.workspace_id == workspace_id,
         ThingClassLink.class_id == item.accepts_class_id,

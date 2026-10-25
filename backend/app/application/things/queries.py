@@ -6,7 +6,7 @@ from uuid import UUID
 from inator_backend_kit import workspace_owned_row_or_error
 from inator_backend_kit.context import OperationContext
 from inator_backend_kit.pagination import CursorCodec, apply_keyset
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -48,6 +48,20 @@ def like_pattern(text: str) -> str:
     return f"%{escaped}%"
 
 
+def text_matches(q: str, *columns: ColumnElement[str | None]) -> list[ColumnElement[bool]]:
+    """Conditions for a search box: the name by its stored case-folded key
+    (``name_key``, folded in Python, so "кабель" finds "Кабель" whatever the
+    database's character type), the other ``columns`` with ILIKE."""
+
+    text = q.strip()
+    matches: list[ColumnElement[bool]] = [
+        Thing.name_key.like(like_pattern(name_key(text)), escape="\\")
+    ]
+    pattern = like_pattern(text)
+    matches.extend(column.ilike(pattern, escape="\\") for column in columns)
+    return matches
+
+
 async def get_owned_thing(
     db: AsyncSession, workspace_id: UUID, thing_id: UUID, *, for_update: bool = False
 ) -> Thing:
@@ -85,11 +99,7 @@ async def list_things(
     workspace_id = workspace.workspace_id
     statement: Select = select(Thing).where(Thing.workspace_id == workspace_id)
     if q:
-        pattern = like_pattern(q.strip())
-        matches = [
-            column.ilike(pattern, escape="\\")
-            for column in (Thing.name, Thing.manufacturer, Thing.model, Thing.serial_number)
-        ]
+        matches = text_matches(q, Thing.manufacturer, Thing.model, Thing.serial_number)
         # ``000-001``, ``000001`` and ``1`` also find asset 1.
         asset_id = parse_asset_id(q)
         if asset_id is not None:

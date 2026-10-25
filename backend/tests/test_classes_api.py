@@ -481,6 +481,7 @@ async def test_candidates_list_the_accepted_class_first_and_flag_moves(api_datab
         "Other DIMM", parent_id=eva3["id"], slot_field_id=ram, class_ids=[c["memory"]["id"]]
     )
     await alice.thing("Cable")
+    await alice.thing("Запасна планка", class_ids=[c["memory"]["id"]])
 
     found = await alice.ok("GET", f"/api/things/{eva['id']}/slots/{ram}/candidates")
     assert found["accepts_class"]["name"] == "Memory module"
@@ -488,12 +489,16 @@ async def test_candidates_list_the_accepted_class_first_and_flag_moves(api_datab
         ("Loose DIMM", False),
         ("Other DIMM", True),
         ("Spare DIMM", False),
+        ("Запасна планка", False),
     ]
     # Not itself, not the rack it is in, not what already fills the slot.
     assert [x["thing"]["name"] for x in found["others"]] == ["Cable", "eva-03"]
     searched = await alice.ok("GET", f"/api/things/{eva['id']}/slots/{ram}/candidates", q="spare")
     assert [x["thing"]["name"] for x in searched["accepted"]] == ["Spare DIMM"]
     assert searched["others"] == []
+    # A Cyrillic name in another case, on every database.
+    searched = await alice.ok("GET", f"/api/things/{eva['id']}/slots/{ram}/candidates", q="ПЛАНКА")
+    assert [x["thing"]["name"] for x in searched["accepted"]] == ["Запасна планка"]
 
 
 async def test_number_fields_take_numbers_only(api_database) -> None:

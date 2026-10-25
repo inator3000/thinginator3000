@@ -66,6 +66,11 @@ def create_migration_runtime(
         ),
         head_schema_validator=_assert_head_schema,
         preflight_validator=_validate_preflight,
+        # Search matches manufacturer, model and serial with ILIKE, which
+        # folds case the way the database's character type does: a C-ctype
+        # database folds ASCII only and "кабель" would miss "Кабель" with no
+        # error. Upgrade and preflight refuse such a database instead.
+        require_unicode_case_folding=True,
     )
 
 

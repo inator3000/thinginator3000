@@ -17,7 +17,10 @@ upgrade, and back up the database.
 - **PostgreSQL is yours.** No Compose file here runs a database: create an
   empty database owned by its own role on PostgreSQL 16 or newer, and point
   `DATABASE_URL` at it. Releases are tested against PostgreSQL 18, the version
-  production runs.
+  production runs. The database must fold case beyond ASCII (a UTF-8 locale
+  such as `en_US.utf8`, the `postgres` image's default): search matches
+  "кабель" to "Кабель" through it. The app refuses to migrate or start on a
+  database created with the `C` or `POSIX` locale and says so.
 - Docker with Compose v2, and a reverse proxy in front of the app for HTTPS
   (see "Self-hosted network boundary").
 

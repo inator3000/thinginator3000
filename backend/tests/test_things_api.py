@@ -219,6 +219,26 @@ async def test_delete_can_take_the_whole_subtree(api_database) -> None:
     assert await alice.ok("GET", "/api/things/tags") == []
 
 
+async def test_search_finds_cyrillic_names_in_any_case(api_database, api_database_url) -> None:
+    alice = await member(api_database, "alice")
+    await alice.thing("Кабель USB-C", manufacturer="Ugreen")
+    await alice.thing("Ноутбук ThinkPad", manufacturer="Леново")
+    await alice.thing("Cable box")
+
+    async def names(q: str) -> list[str]:
+        return [item["name"] for item in (await alice.ok("GET", "/api/things", q=q))["items"]]
+
+    assert await names("кабель") == ["Кабель USB-C"]
+    assert await names("КАБЕЛЬ") == ["Кабель USB-C"]
+    assert await names("  ноут ") == ["Ноутбук ThinkPad"]
+    assert await names("cable") == ["Cable box"]
+    if api_database_url.startswith("postgresql"):
+        # Manufacturer, model and serial fold case by the database's
+        # character type, which the entrypoint requires to be Unicode-aware
+        # (SQLite's own ILIKE folds ASCII only; the app runs on PostgreSQL).
+        assert await names("лЕНОВО") == ["Ноутбук ThinkPad"]
+
+
 async def test_list_filters_and_pages_through_every_match_once(api_database) -> None:
     alice = await member(api_database, "alice")
     things = await _tree(alice)
