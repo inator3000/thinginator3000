@@ -1187,6 +1187,52 @@ async def test_too_many_entries_are_refused_before_the_archive_is_indexed(
     assert peak < 3 * MiB, peak
 
 
+def _rezipped(data: bytes, *, prepend: bytes = b"") -> bytes:
+    """The same entries in an archive with a ZIP64 end record (what a writer
+    puts there past 65,535 entries), after ``prepend`` (a self-extractor
+    stub, say)."""
+
+    out = io.BytesIO()
+    limit = zipfile.ZIP_FILECOUNT_LIMIT
+    zipfile.ZIP_FILECOUNT_LIMIT = 1
+    try:
+        with (
+            zipfile.ZipFile(io.BytesIO(data)) as source,
+            zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target,
+        ):
+            for info in source.infolist():
+                target.writestr(info.filename, source.read(info))
+    finally:
+        zipfile.ZIP_FILECOUNT_LIMIT = limit
+    archive = out.getvalue()
+    assert archive[-22 - 20 : -22].startswith(b"PK\x06\x07")  # the ZIP64 locator
+    return prepend + archive
+
+
+@pytest.mark.parametrize("prepend", [b"", b"MZ" * 400], ids=["zip64", "zip64-prepended"])
+async def test_a_zip64_export_has_its_entries_counted_exactly(tmp_path: Path, prepend) -> None:
+    from inator_backend_kit.errors import ApplicationError
+
+    from app.application.imports import homebox
+
+    path = tmp_path / "export.zip"
+    path.write_bytes(_rezipped(homebox_zip([entity("Lamp")]), prepend=prepend))
+    with zipfile.ZipFile(path) as archive:
+        count = len(archive.infolist())
+    limits = {
+        "max_bytes": 64 * MiB,
+        "max_uncompressed_bytes": 256 * MiB,
+        "max_json_bytes": 16 * MiB,
+        "max_json_containers": 100_000,
+        "max_things": 20_000,
+    }
+    with homebox.HomeboxArchive(path, ImportLimits(max_entries=count, **limits)) as archive:
+        assert "manifest.json" in archive.json_entries
+    with pytest.raises(ApplicationError) as refused:
+        homebox.HomeboxArchive(path, ImportLimits(max_entries=count - 1, **limits))
+    assert refused.value.code == "import.archive_too_large"
+
+
 async def test_an_upload_waits_for_the_export_slot_only_so_long(
     api_database, storage, monkeypatch
 ) -> None:
@@ -1206,15 +1252,19 @@ async def test_an_upload_waits_for_the_export_slot_only_so_long(
     async with anyio.create_task_group() as tasks:
         tasks.start_soon(hold_slot)
         await taken.wait()
-        status, headers, body = await app_request_raw(
-            "POST",
-            "/api/imports/homebox",
-            body=data,
-            content_type="application/zip",
-            headers={"authorization": f"Bearer {alice.token}"},
-            client_host=alice.host,
-        )
-        done.set()
+        try:
+            # Without the time box the upload would wait for good.
+            with anyio.fail_after(10):
+                status, headers, body = await app_request_raw(
+                    "POST",
+                    "/api/imports/homebox",
+                    body=data,
+                    content_type="application/zip",
+                    headers={"authorization": f"Bearer {alice.token}"},
+                    client_host=alice.host,
+                )
+        finally:
+            done.set()
     assert status == 503
     assert json.loads(body)["detail"]["code"] == "import.busy"
     assert dict(headers)["retry-after"] == "60"

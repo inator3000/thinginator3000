@@ -137,6 +137,9 @@ def _count_entries(handle, limits: ImportLimits) -> None:
     ):
         raise too_large
     # Where zipfile starts reading it: the end record's place less its size.
+    # ``_ECD_LOCATION`` is the ZIP64 record's place on Python 3.14 (3.13 kept
+    # the classic record's and subtracted later); the ZIP64 tests, with and
+    # without data before the archive, fail on an interpreter that differs.
     start = end[zipfile._ECD_LOCATION] - size
     if start < 0:
         raise zipfile.BadZipFile("bad offset for the central directory")
