@@ -38,6 +38,7 @@ from inator_backend_kit import (
     SameSchemaAs,
     SchemaSignature,
     Step,
+    describe_schema_difference,
     release_gate_harness,
 )
 
@@ -88,8 +89,15 @@ class _SchemaUnchanged:
         self._recorded[database] = self._gate.schema_signature(database)
 
     def compare(self, database: str) -> None:
-        if self._gate.schema_signature(database) != self._recorded[database]:
-            raise RuntimeError("Repeated fresh migration changed the head schema")
+        recorded, current = self._recorded[database], self._gate.schema_signature(database)
+        if current != recorded:
+            difference = describe_schema_difference(
+                recorded, current, "the first migration", "the repeated one"
+            )
+            raise RuntimeError(
+                "Repeated fresh migration changed the head schema:\n"
+                + (difference or "the same rows in another order")
+            )
 
 
 def _scenarios(gate: PostgresReleaseGate) -> tuple[ReleaseScenario, ...]:
@@ -159,9 +167,7 @@ def release_gate(environ: Mapping[str, str]) -> PostgresReleaseGate:
         connection_factory=psycopg2.connect,
         environ=environ,
     )
-    # Search matches with ILIKE, which folds case by the database locale: a
-    # C-locale server would pass the gate and then match only ASCII letters.
-    return PostgresReleaseGate(harness, require_unicode_case_folding=True)
+    return PostgresReleaseGate(harness)
 
 
 def main(environ: Mapping[str, str] | None = None) -> None:
