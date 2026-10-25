@@ -146,9 +146,14 @@ async function loadMembers(id: string) {
 watch(
   classId,
   (id) => {
-    // A class just created moves /classes/new to its own address: the
-    // editor already holds what the save returned.
-    if (id && original.value?.id === id) return
+    // A class just created moves /classes/new to its own address, or Back
+    // returns to the class still shown: the editor already holds it. A load
+    // for the address left behind must not land after this.
+    if (id && original.value?.id === id) {
+      loadGeneration += 1
+      loading.value = false
+      return
+    }
     void load()
   },
   { immediate: true },

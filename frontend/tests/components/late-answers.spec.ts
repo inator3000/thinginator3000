@@ -192,6 +192,41 @@ describe('the class editor', () => {
   })
 })
 
+describe('the class editor going back', () => {
+  it('keeps the class it returns to when the one it left answers late', async () => {
+    const second = deferred<ReturnType<typeof cls>>()
+    api.classes.mockResolvedValue({ items: [] })
+    api.listThings.mockResolvedValue(empty)
+    api.getClass.mockImplementation((id: string) =>
+      id === CPU ? Promise.resolve(cls(CPU, 'Processor')) : second.promise,
+    )
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/classes/:id', component: ClassEditorView },
+        { path: '/:rest(.*)*', component: { template: '<p />' } },
+      ],
+    })
+    await router.push(`/classes/${CPU}`)
+    mountWithRouter(router)
+    await flushPromises()
+    await router.push(`/classes/${PSU}`)
+    await flushPromises()
+    router.back()
+    await flushPromises()
+    await new Promise((done) => setTimeout(done, 20))
+    await flushPromises()
+    expect(router.currentRoute.value.params.id).toBe(CPU)
+
+    second.resolve(cls(PSU, 'Power supply'))
+    await flushPromises()
+
+    const names = [...document.body.querySelectorAll('input')].map((input) => input.value)
+    expect(names).toContain('Processor')
+    expect(names).not.toContain('Power supply')
+  })
+})
+
 describe('the class editor with unsaved changes', () => {
   it('asks before another class replaces them', async () => {
     api.classes.mockResolvedValue({ items: [] })

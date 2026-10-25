@@ -139,6 +139,25 @@ describe('saving on the Thing page', () => {
 
     expect(text()).toContain('Drill 18V')
     expect(text()).not.toContain('Something went wrong')
+    expect(text()).toContain('Saved, but the page could not be refreshed')
+  })
+
+  it('keeps a status set while the reload after a save is on its way', async () => {
+    await open(DRILL)
+    let reload: (value: unknown) => void = () => {}
+    api.getThing.mockImplementationOnce(() => new Promise((resolve) => (reload = resolve)))
+    editForm().vm.$emit('saved', { ...drill, name: 'Drill 18V' })
+    await flushPromises()
+    api.updateThing.mockResolvedValue({ ...drill, name: 'Drill 18V', status: 'gone' })
+    api.getThing.mockResolvedValue({ ...drill, name: 'Drill 18V', status: 'gone' })
+    wrapper!.findComponent({ name: 'ActionMenu' }).vm.$emit('select', 'status:gone')
+    await flushPromises()
+
+    reload({ ...drill, name: 'Drill 18V' })
+    await flushPromises()
+
+    expect(text()).toContain('Gone')
+    expect(text()).not.toContain('Owned')
   })
 
   it('does not show a Thing added inside as the page', async () => {

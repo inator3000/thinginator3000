@@ -92,6 +92,8 @@ const deleting = ref(false)
 const addingInside = ref(false)
 const addingClass = ref(false)
 const statusError = ref('')
+// A save went through but the page could not reload what changed around it.
+const refreshFailure = ref('')
 // The class block a modal works on.
 const fillField = ref<(ThingField & { slot: SlotState }) | null>(null)
 const fillClass = ref('')
@@ -110,10 +112,12 @@ const loader = useScopedLoader({
   apply: (loaded) => {
     thing.value = loaded
     missing.value = false
+    refreshFailure.value = ''
   },
   reset: () => {
     thing.value = null
     missing.value = false
+    refreshFailure.value = ''
   },
   errorMessage: (error) => {
     missing.value = isNotFoundFailure(error)
@@ -156,23 +160,19 @@ watch(
 async function refresh(next?: Thing) {
   const id = thingId.value
   if (next?.id === id) thing.value = next
-  await loader.load()
+  const reloaded = await loader.load()
   if (thingId.value !== id) return
+  if (!reloaded)
+    refreshFailure.value =
+      'Saved, but the page could not be refreshed. Reload it to see the change.'
   void inside.reset()
   void history.reset()
 }
 
-// A photo or document changed: the cover, the counts and the history follow,
-// without blanking the page the way a full reload does.
-async function filesChanged() {
-  const id = thingId.value
+// A photo or document changed: the cover, the counts and the history follow.
+function filesChanged() {
   void history.reset()
-  try {
-    const fresh = await api.getThing(id)
-    if (thingId.value === id) thing.value = fresh
-  } catch {
-    // The page keeps the Thing it shows; the next visit reloads it.
-  }
+  void loader.load()
 }
 
 type Spec = { label: string; value: string | null; focus: ThingFormFocus; required?: boolean }
@@ -298,6 +298,9 @@ async function setStatus(status: ThingStatus) {
     // The page may show another Thing by now.
     if (thingId.value !== id) return
     thing.value = updated
+    // A reload sent before this change (after a save) must not put the old
+    // status back: a new one supersedes it.
+    void loader.load()
     void history.reset()
   } catch (error) {
     statusError.value = requestFailureMessage(error, 'The status could not be changed')
@@ -337,6 +340,8 @@ function openLimits(block: AppliedClass) {
 function applied(next: Thing) {
   if (next.id !== thingId.value) return
   thing.value = next
+  // As in setStatus: supersede a reload sent before this change.
+  void loader.load()
   void history.reset()
 }
 
@@ -430,6 +435,7 @@ function afterDelete() {
       </PageHeader>
 
       <InlineNotice v-if="statusError" tone="error">{{ statusError }}</InlineNotice>
+      <InlineNotice v-if="refreshFailure" tone="warning">{{ refreshFailure }}</InlineNotice>
       <InlineNotice v-if="thing.missing_required.length" tone="warning" class="t-attention">
         Required but missing: {{ thing.missing_required.join(', ') }}.
       </InlineNotice>
