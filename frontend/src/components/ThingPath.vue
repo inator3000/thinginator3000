@@ -20,20 +20,28 @@ const full = computed(() => pathText(props.path))
 
 <template>
   <span class="t-path" :title="`${lead}${full}`.replace('\u00a0', ' ')">
-    <template v-if="outer">
-      <span class="t-path__outer">{{ lead }}{{ outer }}</span>
-      <span class="t-path__nearest t-path__nearest--after">{{ `\u00a0›\u00a0${nearest}` }}</span>
-    </template>
-    <span v-else class="t-path__nearest">{{ lead }}{{ nearest }}</span>
+    <span v-if="lead" class="t-path__lead">{{ lead }}</span>
+    <span class="t-path__places">
+      <template v-if="outer">
+        <span class="t-path__outer">{{ outer }}</span>
+        <span class="t-path__nearest t-path__nearest--after">{{ `\u00a0›\u00a0${nearest}` }}</span>
+      </template>
+      <span v-else class="t-path__nearest">{{ nearest }}</span>
+    </span>
   </span>
 </template>
 
 <style scoped>
-.t-path {
+.t-path,
+.t-path__places {
   display: flex;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
+}
+/* Words before the path ("in") stay whole. */
+.t-path__lead {
+  flex: none;
 }
 /* The outer places shrink first, down to 1.6em ("К…"). The nearest one does
    not shrink beside them (a flex share of a fraction of a pixel would already
