@@ -408,13 +408,27 @@ async def test_a_failed_commit_leaves_no_file_behind(api_database, file_store, m
 
 
 async def test_a_commit_that_applied_but_failed_to_answer_keeps_its_files(
-    api_database, file_store, monkeypatch
+    api_database_url, api_database, file_store, monkeypatch
 ) -> None:
     """The database applied the commit and the answer was lost (a dropped
     connection, a cancellation): the row names the file, so the bytes stay
-    and the photo still downloads."""
+    and the photo still downloads. On PostgreSQL the answer comes from the
+    transaction's status, which also covers a COMMIT still being applied
+    (a row check would not see that row yet)."""
+
+    from inator_backend_kit.file_storage import CommitCheck
 
     from app.transport.http import file_uploads as files_routes
+
+    judged_by = []
+    real_check = CommitCheck.__call__
+
+    async def spying_check(self):
+        answer = await real_check(self)
+        judged_by.append((self.transaction_id is not None, answer))
+        return answer
+
+    monkeypatch.setattr(CommitCheck, "__call__", spying_check)
 
     alice = await member(api_database, "alice")
     lamp = await alice.thing("Lamp")
@@ -440,15 +454,21 @@ async def test_a_commit_that_applied_but_failed_to_answer_keeps_its_files(
         return make
 
     monkeypatch.setattr(files_routes, "mutation_uow_factory", lossy_factory)
-    with pytest.raises(LostAnswer):
-        await alice.upload(f"/api/things/{lamp['id']}/photos", image_bytes(), "lamp.png")
+    for route, data, name in (("photos", image_bytes(), "lamp.png"), ("documents", PDF, "m.pdf")):
+        with pytest.raises(LostAnswer):
+            await alice.upload(f"/api/things/{lamp['id']}/{route}", data, name)
     monkeypatch.undo()
+    on_postgres = api_database_url.startswith("postgresql")
+    # PostgreSQL: by the captured transaction; SQLite has no status, the row decides.
+    assert judged_by == [(on_postgres, True)] * 2
 
     [photo] = (await alice.ok("GET", f"/api/things/{lamp['id']}/photos"))["items"]
     assert len(_stored(file_store, photo["id"])) == 2
     status, _, body = await alice.download(photo["original_url"])
-    assert status == 200
-    assert body == image_bytes()
+    assert (status, body) == (200, image_bytes())
+    [document] = (await alice.ok("GET", f"/api/things/{lamp['id']}/documents"))["items"]
+    status, _, body = await alice.download(document["download_url"])
+    assert (status, body) == (200, PDF)
 
 
 async def test_photos_are_cached_for_good_and_documents_never(api_database, file_store) -> None:

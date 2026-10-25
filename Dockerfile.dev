@@ -93,6 +93,7 @@ COPY --link=true backend/db/ db/
 COPY --link=true \
     backend/scripts/__init__.py \
     backend/scripts/entrypoint.py \
+    backend/scripts/files_reconcile.py \
     backend/scripts/runtime_launcher.py \
     scripts/
 COPY --link=true backend/alembic.ini ./
