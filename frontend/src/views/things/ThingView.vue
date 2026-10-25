@@ -102,8 +102,10 @@ const limitsBlock = ref<AppliedClass | null>(null)
 const editingLimits = ref(false)
 
 const loader = useScopedLoader({
+  // Reset only when the route moves to another Thing: a reload after a save
+  // keeps the page (and its scroll position, photos and documents) in place,
+  // and a reload that fails keeps the Thing on screen.
   scope: () => thingId.value || null,
-  resetOn: 'load',
   load: (id: string, { signal }) => api.getThing(id, { signal }),
   apply: (loaded) => {
     thing.value = loaded
@@ -148,8 +150,14 @@ watch(
   { immediate: true },
 )
 
-async function refresh() {
+// A modal saved. A Thing it returns is this page's (not a new Thing added
+// inside): shown at once, then the page reloads quietly for the counts,
+// slots and history around it.
+async function refresh(next?: Thing) {
+  const id = thingId.value
+  if (next?.id === id) thing.value = next
   await loader.load()
+  if (thingId.value !== id) return
   void inside.reset()
   void history.reset()
 }
@@ -283,9 +291,13 @@ const menu = computed(() => {
 
 async function setStatus(status: ThingStatus) {
   if (!thing.value) return
+  const id = thing.value.id
   statusError.value = ''
   try {
-    thing.value = await api.updateThing(thing.value.id, { status })
+    const updated = await api.updateThing(id, { status })
+    // The page may show another Thing by now.
+    if (thingId.value !== id) return
+    thing.value = updated
     void history.reset()
   } catch (error) {
     statusError.value = requestFailureMessage(error, 'The status could not be changed')
@@ -323,6 +335,7 @@ function openLimits(block: AppliedClass) {
 }
 
 function applied(next: Thing) {
+  if (next.id !== thingId.value) return
   thing.value = next
   void history.reset()
 }

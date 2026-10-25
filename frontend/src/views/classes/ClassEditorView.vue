@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { NIcon, NInput } from 'naive-ui'
 import { ChevronForwardOutline } from '@vicons/ionicons5'
 import {
@@ -48,7 +48,9 @@ const classId = computed(() => {
 })
 const original = ref<ThingClass | null>(null)
 const draft = ref<ClassDraft>({ name: '', description: '', fields: [] })
-const saved = ref('')
+// What the editor last loaded or saved; until the first load, the empty draft
+// (leaving a class that is still loading asks nothing).
+const saved = ref(JSON.stringify(classPayload(draft.value)))
 const allClasses = ref<ThingClass[]>([])
 const members = ref<ThingSummary[]>([])
 const membersTotal = ref(0)
@@ -98,7 +100,12 @@ function remember() {
   saved.value = JSON.stringify(classPayload(draft.value))
 }
 
+// Only the newest load writes: /classes/A → /classes/B while A is still
+// loading must not leave A in the editor under B's address.
+let loadGeneration = 0
+
 async function load() {
+  const mine = ++loadGeneration
   loading.value = true
   failure.value = ''
   missing.value = false
@@ -108,6 +115,7 @@ async function load() {
       api.classes(),
       classId.value ? api.getClass(classId.value) : null,
     ])
+    if (mine !== loadGeneration) return
     allClasses.value = list.items
     original.value = cls
     draft.value = cls ? draftFromClass(cls) : { name: '', description: '', fields: [] }
@@ -116,24 +124,35 @@ async function load() {
     if (cls) void loadMembers(cls.id)
     else members.value = []
   } catch (error) {
+    if (mine !== loadGeneration) return
     missing.value = isNotFoundFailure(error)
     failure.value = requestFailureMessage(error, 'This class could not be loaded')
   } finally {
-    loading.value = false
+    if (mine === loadGeneration) loading.value = false
   }
 }
 
 async function loadMembers(id: string) {
   try {
     const page = await api.listThings({ class_id: id, limit: 12 })
+    if (original.value?.id !== id) return
     members.value = page.items
     membersTotal.value = page.total
   } catch {
-    members.value = []
+    if (original.value?.id === id) members.value = []
   }
 }
 
-watch(classId, load, { immediate: true })
+watch(
+  classId,
+  (id) => {
+    // A class just created moves /classes/new to its own address: the
+    // editor already holds what the save returned.
+    if (id && original.value?.id === id) return
+    void load()
+  },
+  { immediate: true },
+)
 
 function useTemplate(name: string) {
   template.value = name
@@ -188,7 +207,7 @@ async function removeClass() {
   }
 }
 
-onBeforeRouteLeave(() => {
+function confirmLeave() {
   if (!dirty.value || saving.value || deleting.value) return true
   return confirmAction({
     title: 'Leave without saving?',
@@ -196,7 +215,11 @@ onBeforeRouteLeave(() => {
     confirmLabel: 'Leave',
     tone: 'danger',
   })
-})
+}
+
+onBeforeRouteLeave(confirmLeave)
+// /classes/A → /classes/B reuses this page: the same question.
+onBeforeRouteUpdate((to, from) => (to.params.id === from.params.id ? true : confirmLeave()))
 </script>
 
 <template>

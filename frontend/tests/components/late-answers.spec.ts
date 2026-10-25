@@ -1,0 +1,221 @@
+// Late answers after the user moved on (audit C4, C5, C8): a slot's Fill
+// dialog takes the class of the slot it is open for; a search typed just
+// before leaving the Things list does not follow to the next page; the class
+// editor shows the class in the address, not one that answered late.
+import { flushPromises, mount } from '@vue/test-utils'
+import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { createPinia } from 'pinia'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h, nextTick, ref } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+const api = vi.hoisted(() => ({
+  getClass: vi.fn(),
+  classes: vi.fn(),
+  slotCandidates: vi.fn(),
+  listThings: vi.fn(),
+  placeTree: vi.fn(),
+  tags: vi.fn(),
+  imports: vi.fn(),
+  settings: vi.fn(),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import FillSlotModal from '../../src/components/FillSlotModal.vue'
+import ClassEditorView from '../../src/views/classes/ClassEditorView.vue'
+import ThingsView from '../../src/views/things/ThingsView.vue'
+
+const CPU = '019f0000-0000-7000-8000-0000000000c1'
+const PSU = '019f0000-0000-7000-8000-0000000000c2'
+
+function cls(id: string, name: string, fields: { name: string; type: string }[] = []) {
+  return {
+    id,
+    name,
+    description: null,
+    fields: fields.map((field, index) => ({
+      id: `${id.slice(0, -2)}f${index}`,
+      unit: null,
+      required: false,
+      min: 0,
+      max: null,
+      accepts_class: null,
+      values_count: 0,
+      slotted_count: 0,
+      ...field,
+    })),
+    things_count: 0,
+    created_at: '2026-10-19T10:00:00Z',
+    updated_at: '2026-10-19T10:00:00Z',
+  }
+}
+
+function slotField(id: string, name: string, accepts: { id: string; name: string } | null) {
+  return {
+    id,
+    name,
+    type: 'item',
+    unit: null,
+    required: false,
+    value: null,
+    slot: { min: 0, max: 1, count: 0, accepts_class: accepts, things: [] },
+  }
+}
+
+const empty = { items: [], next_cursor: null, has_more: false, total: 0 }
+let wrapper: ReturnType<typeof mount> | undefined
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.clearAllMocks()
+  wrapper?.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+})
+
+function deferred<T>() {
+  let resolve: (value: T) => void = () => {}
+  const promise = new Promise<T>((done) => (resolve = done))
+  return { promise, resolve }
+}
+
+function mountWithRouter(router: ReturnType<typeof createRouter>) {
+  wrapper = mount(
+    {
+      components: { NDialogProvider, NMessageProvider },
+      template:
+        '<n-message-provider><n-dialog-provider><router-view /></n-dialog-provider></n-message-provider>',
+    },
+    { attachTo: document.body, global: { plugins: [router, createPinia()] } },
+  )
+}
+
+describe('the Fill dialog', () => {
+  it('takes the class of the slot it is open for, not of the one opened before', async () => {
+    const cpuClass = deferred<ReturnType<typeof cls>>()
+    api.getClass.mockReturnValue(cpuClass.promise)
+    api.slotCandidates.mockResolvedValue({ accepts_class: null, accepted: [], others: [] })
+    const show = ref(false)
+    const field = ref(
+      slotField('019f0000-0000-7000-8000-0000000000e1', 'CPU', { id: CPU, name: 'Processor' }),
+    )
+    const host = defineComponent({
+      setup: () => () =>
+        h(NMessageProvider, () =>
+          h(FillSlotModal, {
+            show: show.value,
+            'onUpdate:show': (value: boolean) => (show.value = value),
+            thing: { id: 'eva', name: 'eva-02' },
+            field: field.value,
+            className: 'Server',
+          }),
+        ),
+    })
+    wrapper = mount(host, { attachTo: document.body })
+    show.value = true
+    await flushPromises()
+    show.value = false
+    await nextTick()
+    field.value = slotField('019f0000-0000-7000-8000-0000000000e2', 'PSU', null)
+    show.value = true
+    await flushPromises()
+
+    cpuClass.resolve(cls(CPU, 'Processor', [{ name: 'Cores', type: 'number' }]))
+    await flushPromises()
+    const picker = wrapper.findComponent({ name: 'SegmentedPicker' })
+    picker.vm.$emit('update:modelValue', 'new')
+    await flushPromises()
+
+    expect(document.body.textContent).not.toContain('Cores')
+  })
+})
+
+describe('the Things search', () => {
+  it('typed just before opening a Thing stays on the list', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    api.listThings.mockResolvedValue(empty)
+    api.placeTree.mockResolvedValue({ items: [] })
+    api.tags.mockResolvedValue([])
+    api.imports.mockResolvedValue({ items: [] })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/things', component: ThingsView },
+        { path: '/:rest(.*)*', component: { template: '<p>thing page</p>' } },
+      ],
+    })
+    await router.push('/things')
+    mountWithRouter(router)
+    await flushPromises()
+
+    const search = wrapper!.find('input[type="search"], input')
+    await search.setValue('drill')
+    await router.push('/things/019f0000-0000-7000-8000-0000000000a2')
+    await flushPromises()
+    vi.advanceTimersByTime(1000)
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/things/019f0000-0000-7000-8000-0000000000a2')
+  })
+})
+
+describe('the class editor', () => {
+  it('shows the class in the address when the previous one answers late', async () => {
+    const first = deferred<ReturnType<typeof cls>>()
+    api.classes.mockResolvedValue({ items: [] })
+    api.listThings.mockResolvedValue(empty)
+    api.getClass.mockImplementation((id: string) =>
+      id === CPU ? first.promise : Promise.resolve(cls(PSU, 'Power supply')),
+    )
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/classes/:id', component: ClassEditorView },
+        { path: '/:rest(.*)*', component: { template: '<p />' } },
+      ],
+    })
+    await router.push(`/classes/${CPU}`)
+    mountWithRouter(router)
+    await flushPromises()
+    await router.push(`/classes/${PSU}`)
+    await flushPromises()
+
+    first.resolve(cls(CPU, 'Processor'))
+    await flushPromises()
+
+    const names = [...document.body.querySelectorAll('input')].map((input) => input.value)
+    expect(names).toContain('Power supply')
+    expect(names).not.toContain('Processor')
+  })
+})
+
+describe('the class editor with unsaved changes', () => {
+  it('asks before another class replaces them', async () => {
+    api.classes.mockResolvedValue({ items: [] })
+    api.listThings.mockResolvedValue(empty)
+    api.getClass.mockImplementation(async (id: string) =>
+      id === CPU ? cls(CPU, 'Processor') : cls(PSU, 'Power supply'),
+    )
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/classes/:id', component: ClassEditorView },
+        { path: '/:rest(.*)*', component: { template: '<p />' } },
+      ],
+    })
+    await router.push(`/classes/${CPU}`)
+    mountWithRouter(router)
+    await flushPromises()
+    const name = wrapper!.findAll('input').find((input) => input.element.value === 'Processor')
+    await name!.setValue('Processor (renamed)')
+
+    void router.push(`/classes/${PSU}`)
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('Leave without saving?')
+    expect(router.currentRoute.value.params.id).toBe(CPU)
+  })
+})

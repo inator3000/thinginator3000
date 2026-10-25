@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NIcon, NSelect } from 'naive-ui'
 import { AddOutline, EllipsisVerticalOutline } from '@vicons/ionicons5'
@@ -136,6 +136,8 @@ watch(query, () => {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(reload, 250)
 })
+// Typed and tapped a row at once: the search must not land on the next page.
+onBeforeUnmount(() => clearTimeout(searchTimer))
 watch([status, place, tag], reload)
 
 // What an import brought shows at once, with its places and tags in the filters.
@@ -146,6 +148,7 @@ function imported() {
 
 function reload() {
   void router.replace({
+    path: '/things',
     query: {
       ...route.query,
       q: query.value.trim() || undefined,

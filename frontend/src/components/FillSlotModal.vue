@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { NIcon, NInput } from 'naive-ui'
 import { CheckmarkCircle, EllipseOutline } from '@vicons/ionicons5'
 import {
@@ -102,10 +102,13 @@ watch(show, async (open) => {
   touched.value = false
   accepted.value = null
   void search()
+  const fieldId = props.field.id
   const acceptsId = props.field.slot.accepts_class?.id
   if (acceptsId) {
     try {
-      accepted.value = await api.getClass(acceptsId)
+      const cls = await api.getClass(acceptsId)
+      // Closed and opened for another slot meanwhile: that slot's class, not this one.
+      if (show.value && props.field?.id === fieldId) accepted.value = cls
     } catch {
       // The new Thing still gets its name; its fields can be filled later.
     }
@@ -117,6 +120,7 @@ watch(query, () => {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(search, 250)
 })
+onBeforeUnmount(() => clearTimeout(searchTimer))
 
 function pick(candidate: SlotCandidate, isAccepted: boolean) {
   picked.value = candidate

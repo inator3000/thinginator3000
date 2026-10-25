@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { NIcon } from 'naive-ui'
 import { ArrowUpOutline } from '@vicons/ionicons5'
 import {
@@ -67,6 +67,7 @@ watch(query, () => {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(search, 250)
 })
+onBeforeUnmount(() => clearTimeout(searchTimer))
 
 async function moveTo(parentId: string | null) {
   if (parentId === props.thing.parent_id) return
