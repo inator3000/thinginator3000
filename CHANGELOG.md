@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Homebox import hardening: an attachment the export lists more than once is stored once (with the first thing that lists it; preview warning `attachment_duplicate`), and an import stores at most what its archive may unpack to (`THING_IMPORT_MAX_UNCOMPRESSED_BYTES`, thumbnails included; a file beyond it is skipped with a warning; the result reports `stored_bytes`). An archive with too many entries is refused from its central directory before it is indexed (no memory spike in the upload request). An upload waits at most 30 s for another export's preview or run to be read, then answers 503 `import.busy` with `Retry-After: 60`. The import's lease is extended before each file, so a Thing with many large files is not taken over by another worker.
 - Upload pressure: photos waiting to be decoded no longer hold one of the server's worker threads each (a burst of photo uploads could stall downloads and the import); at most four upload bodies are held in memory and processed at once, and an upload that waits 20 s for its turn answers 503 `file.uploads_busy` with `Retry-After: 10` instead of growing memory.
 - Dashboard: "Things" and the Wanted/Gone counts no longer count places (40 items in 30 boxes read "Things 40", "Places 30", not "Things 70"); "+N this week" counts things the same way. A workspace with places but nothing else in it shows its places instead of the "No things yet" welcome.
 - Deleting a place with more than 32,767 Things below it works (it answered with an error).

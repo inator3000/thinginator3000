@@ -24,6 +24,7 @@ EMPTY_RESULT = {
     "renumbered": 0,
     "skipped_conflicts": 0,
     "files_skipped": 0,
+    "stored_bytes": 0,
     "warnings": [],
 }
 

@@ -1329,6 +1329,10 @@
             "title": "Skipped Conflicts",
             "type": "integer"
           },
+          "stored_bytes": {
+            "title": "Stored Bytes",
+            "type": "integer"
+          },
           "tags_created": {
             "title": "Tags Created",
             "type": "integer"
@@ -1356,6 +1360,7 @@
           "renumbered",
           "skipped_conflicts",
           "files_skipped",
+          "stored_bytes",
           "warnings"
         ],
         "title": "ImportResultOut",
@@ -10490,7 +10495,8 @@
                       "properties": {
                         "code": {
                           "enum": [
-                            "database_busy"
+                            "database_busy",
+                            "import.busy"
                           ],
                           "type": "string"
                         },
@@ -10534,7 +10540,7 @@
                 }
               }
             },
-            "description": "The database is busy; retry after the Retry-After delay",
+            "description": "Application error: import.busy; The database is busy; retry after the Retry-After delay (database_busy)",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before retrying",

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Sequence
 from http.cookies import SimpleCookie
 from urllib.parse import urlsplit
 
@@ -50,27 +51,37 @@ async def app_request_raw(
     path: str,
     *,
     body: bytes | None = None,
+    chunks: Sequence[bytes] | None = None,
+    then_disconnect: bool = False,
     content_type: str | None = None,
     headers: dict[str, str] | None = None,
     client_host: str = "test",
 ) -> tuple[int, list[tuple[str, str]], bytes]:
-    """One request with a raw body; the status, the response headers and bytes."""
-    body = body or b""
-    request_headers = {"host": _PUBLIC_URL.netloc, "origin": PUBLIC_ORIGIN, **(headers or {})}
+    """One request with a raw body; the status, the response headers and bytes.
+
+    ``chunks`` sends the body in pieces with no ``Content-Length`` (chunked,
+    unless ``headers`` declares one); ``then_disconnect`` has the client go
+    away after the last piece instead of ending the body.
+    """
+    pieces = [body or b""] if chunks is None else list(chunks)
+    request_headers = {"host": _PUBLIC_URL.netloc, "origin": PUBLIC_ORIGIN}
     if content_type is not None:
         request_headers["content-type"] = content_type
-        request_headers["content-length"] = str(len(body))
+        if chunks is None:
+            request_headers["content-length"] = str(len(pieces[0]))
+    request_headers.update(headers or {})
 
     path, _, query = path.partition("?")
     messages: list[dict] = []
-    request_sent = False
+    sent = 0
 
     async def receive() -> dict:
-        nonlocal request_sent
-        if request_sent:
+        nonlocal sent
+        if sent == len(pieces):
             return {"type": "http.disconnect"}
-        request_sent = True
-        return {"type": "http.request", "body": body, "more_body": False}
+        sent += 1
+        more = sent < len(pieces) or then_disconnect
+        return {"type": "http.request", "body": pieces[sent - 1], "more_body": more}
 
     async def send(message: dict) -> None:
         messages.append(message)

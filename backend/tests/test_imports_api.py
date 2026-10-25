@@ -10,11 +10,13 @@ would run it on its own.
 from __future__ import annotations
 
 import io
+import json
 import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from uuid import UUID
 
+import anyio
 import pytest
 from inator_backend_kit import DiskSpaceGuard
 from sqlalchemy import update
@@ -24,7 +26,7 @@ from app.infrastructure.import_archives import DiskImportArchives, get_import_ar
 from app.ports.imports import ImportLimits
 from app.transport.dependencies import get_import_limits
 from db.models import ThingImport, WorkspaceMembership, utc_now
-from tests.app_http import app_request
+from tests.app_http import app_request, app_request_raw
 from tests.files_support import PDF, image_bytes
 from tests.homebox_support import (
     TYPES,
@@ -1057,3 +1059,329 @@ async def test_run_tags_that_leave_a_things_own_tags_out_say_so(api_database, st
     assert [
         t["name"] if isinstance(t, dict) else t for t in (await _by_name(alice, "Plain"))["tags"]
     ] == ["homebox"]
+
+
+def _noise_png(side: int) -> bytes:
+    """A photo that does not compress: its thumbnail is as large as it gets."""
+
+    import os
+
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.frombytes("RGB", (side, side), os.urandom(side * side * 3)).save(out, "PNG")
+    return out.getvalue()
+
+
+def _stored_originals(storage: dict) -> list[Path]:
+    return list(storage["store"].root.rglob("*.orig"))
+
+
+async def test_a_file_listed_many_times_is_stored_once(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    camera = entity("Camera")
+    lens = entity("Lens")
+    photo = attachment(camera, title="camera.png")
+    # The same attachment again, for the camera and for another Thing: one
+    # entry of the ZIP, listed 40 times.
+    again = [dict(photo) for _ in range(20)] + [
+        {**photo, "entity_attachments": lens["id"]} for _ in range(19)
+    ]
+    data = homebox_zip(
+        [camera, lens], attachments=[photo, *again], files={photo["id"]: image_bytes()}
+    )
+    status, preview = await _upload(alice, data)
+    assert status == 201, preview
+    assert preview["preview"]["counts"]["photos"] == 1
+    warnings = {w["code"]: w["count"] for w in preview["preview"]["warnings"]}
+    assert warnings["attachment_duplicate"] == 39
+
+    done = await _import_started(api_database, alice, preview["id"])
+    assert done["result"]["photos"] == 1
+    assert len(_stored_originals(storage)) == 1
+    for name, count in (("Camera", 1), ("Lens", 0)):
+        thing = await _by_name(alice, name)
+        photos = await alice.ok("GET", f"/api/things/{thing['id']}/photos")
+        assert len(photos["items"]) == count, name
+
+
+async def test_an_import_stores_at_most_what_its_archive_may_unpack_to(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    camera = entity("Camera")
+    first = attachment(camera, title="first.png")
+    second = attachment(camera, title="second.png")
+    data = homebox_zip(
+        [camera],
+        attachments=[first, second],
+        files={first["id"]: _noise_png(300), second["id"]: _noise_png(300)},
+    )
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        unpacked = sum(info.file_size for info in archive.infolist())
+    # The archive passes as it is; the two originals fit, but not with their
+    # thumbnails (which the archive does not hold).
+    storage["limits"]["max_uncompressed_bytes"] = unpacked
+    done = await _import(api_database, alice, data)
+
+    assert done["status"] == "done"
+    assert done["result"]["photos"] == 1
+    assert done["result"]["files_skipped"] == 1
+    assert any(
+        "second.png" in w["message"] and "one import may store" in w["message"]
+        for w in done["result"]["warnings"]
+    )
+    on_disk = sum(
+        path.stat().st_size for path in storage["store"].root.rglob("*") if path.is_file()
+    )
+    assert done["result"]["stored_bytes"] == on_disk <= unpacked
+
+
+def _many_entries_zip(path: Path, count: int, *, claim: int | None = None) -> None:
+    """A ZIP of ``count`` empty entries; ``claim`` rewrites the entry count
+    its end record declares."""
+
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as archive:
+        for n in range(count):
+            archive.writestr(f"e{n}", b"")
+    if claim is not None:
+        raw = bytearray(path.read_bytes())
+        # The end record is the last 22 bytes (no comment): entries on this
+        # disk and in total at offsets 8 and 10.
+        raw[-14:-10] = claim.to_bytes(2, "little") * 2
+        path.write_bytes(bytes(raw))
+
+
+@pytest.mark.parametrize("claim", [None, 3], ids=["honest", "understated"])
+async def test_too_many_entries_are_refused_before_the_archive_is_indexed(
+    tmp_path: Path, claim
+) -> None:
+    import tracemalloc
+
+    from inator_backend_kit.errors import ApplicationError
+
+    from app.application.imports import homebox
+
+    path = tmp_path / "many.zip"
+    # 15,000 records of ~52 bytes: a directory below the 1 KiB-per-entry cap,
+    # so the records themselves are counted.
+    _many_entries_zip(path, 15_000, claim=claim)
+    limits = ImportLimits(
+        max_bytes=64 * MiB,
+        max_entries=1000,
+        max_uncompressed_bytes=256 * MiB,
+        max_json_bytes=16 * MiB,
+        max_json_containers=100_000,
+        max_things=20_000,
+    )
+    tracemalloc.start()
+    try:
+        with pytest.raises(ApplicationError) as refused:
+            homebox.HomeboxArchive(path, limits)
+        _size, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert refused.value.code == "import.archive_too_large"
+    # Indexing 15,000 entries costs ~10 MiB of ZipInfo objects; the count
+    # reads the ~0.8 MiB directory once.
+    assert peak < 3 * MiB, peak
+
+
+async def test_an_upload_waits_for_the_export_slot_only_so_long(
+    api_database, storage, monkeypatch
+) -> None:
+    from app.application.imports import commands, homebox
+
+    alice = await member(api_database, "alice")
+    monkeypatch.setattr(commands, "EXPORT_SLOT_WAIT_SECONDS", 0.2)
+    data = homebox_zip([entity("Lamp")])
+    taken, done = anyio.Event(), anyio.Event()
+
+    async def hold_slot() -> None:
+        # Another export is being read (another workspace's upload or run).
+        async with homebox.export_slot():
+            taken.set()
+            await done.wait()
+
+    async with anyio.create_task_group() as tasks:
+        tasks.start_soon(hold_slot)
+        await taken.wait()
+        status, headers, body = await app_request_raw(
+            "POST",
+            "/api/imports/homebox",
+            body=data,
+            content_type="application/zip",
+            headers={"authorization": f"Bearer {alice.token}"},
+            client_host=alice.host,
+        )
+        done.set()
+    assert status == 503
+    assert json.loads(body)["detail"]["code"] == "import.busy"
+    assert dict(headers)["retry-after"] == "60"
+    assert _archive_files(storage) == []
+    assert (await alice.ok("GET", "/api/imports"))["items"] == []
+
+    status, _preview = await _upload(alice, data)
+    assert status == 201
+
+
+async def test_a_things_files_keep_the_lease_while_they_are_read(
+    api_database, storage, monkeypatch
+) -> None:
+    """Each file of a Thing may take minutes to read and decode: here every
+    read stands for 200 s of a 300 s lease, and another worker tries to take
+    the import over after each one."""
+
+    from datetime import timedelta
+
+    from app.application.imports import runner
+
+    alice = await member(api_database, "alice")
+    camera = entity("Camera")
+    photos = [attachment(camera, title=f"{n}.png") for n in range(3)]
+    data = homebox_zip(
+        [camera], attachments=photos, files={item["id"]: image_bytes() for item in photos}
+    )
+    status, preview = await _upload(alice, data)
+    assert status == 201
+    await alice.ok("POST", f"/api/imports/{preview['id']}/start", {})
+
+    taken_over: list[object] = []
+
+    async def read_then_compete(self, attachment, what, entity_):
+        data = await original(self, attachment, what, entity_)
+        async with api_database.session_factory() as db:
+            job = await db.get(ThingImport, UUID(preview["id"]))
+            job.lease_expires_at -= timedelta(seconds=200)
+            await db.commit()
+        async with api_database.session_factory() as db:
+            stolen = await runner.QUEUE.claim(db, limit=1)
+            taken_over.extend(stolen)
+            await db.rollback()
+        return data
+
+    original = runner._Run._read
+    monkeypatch.setattr(runner._Run, "_read", read_then_compete)
+    assert await run_queued_import(api_database)
+
+    assert taken_over == []
+    done = await alice.ok("GET", f"/api/imports/{preview['id']}")
+    assert done["status"] == "done"
+    assert done["result"]["photos"] == 3
+
+
+async def _post_export(alice: Member, **request) -> tuple[int, dict]:
+    status, _headers, body = await app_request_raw(
+        "POST",
+        "/api/imports/homebox",
+        content_type="application/zip",
+        client_host=alice.host,
+        **request,
+    )
+    return status, (json.loads(body) if body else {})
+
+
+async def test_a_streamed_upload_over_the_limit_is_cut_off_and_leaves_nothing(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    storage["limits"]["max_bytes"] = 1 * MiB
+    auth = {"authorization": f"Bearer {alice.token}"}
+    chunks = [b"\0" * (256 * 1024)] * 8  # 2 MiB
+
+    # No Content-Length (chunked): the limit is counted while it streams.
+    status, body = await _post_export(alice, chunks=chunks, headers=auth)
+    assert status == 413 and body["detail"]["code"] == "import.too_large"
+    assert _archive_files(storage) == []
+
+    # A Content-Length that understates the body.
+    status, body = await _post_export(
+        alice, chunks=chunks, headers={**auth, "content-length": "1000"}
+    )
+    assert status == 413 and body["detail"]["code"] == "import.too_large"
+    assert _archive_files(storage) == []
+    assert (await alice.ok("GET", "/api/imports"))["items"] == []
+
+
+async def test_a_client_that_goes_away_mid_upload_leaves_nothing(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    auth = {"authorization": f"Bearer {alice.token}"}
+    # Over the 1 MiB the archive writer buffers, so part of it reached the disk.
+    chunks = [b"PK" + b"\0" * (512 * 1024)] * 3
+
+    try:
+        await _post_export(alice, chunks=chunks, then_disconnect=True, headers=auth)
+    except Exception:
+        pass
+    assert _archive_files(storage) == []
+    assert (await alice.ok("GET", "/api/imports"))["items"] == []
+
+
+async def test_a_thing_that_fails_to_commit_leaves_no_files_and_is_redone(
+    api_database, storage, monkeypatch
+) -> None:
+    from app.application.imports import runner
+
+    alice = await member(api_database, "alice")
+    things = [entity(f"Thing {n}", asset_id=n + 1) for n in range(2)]
+    photos = [attachment(thing, title=f"{thing['name']}.png") for thing in things]
+    data = homebox_zip(
+        things, attachments=photos, files={item["id"]: image_bytes() for item in photos}
+    )
+    status, preview = await _upload(alice, data)
+    assert status == 201
+    await alice.ok("POST", f"/api/imports/{preview['id']}/start", {})
+
+    original = runner._Run._commit_thing
+    failed: list[str] = []
+
+    async def fail_once(self, db, entity_, stored):
+        if entity_.name == "Thing 1" and not failed:
+            failed.append(entity_.name)
+            # Its photo is in the store by now.
+            assert len(_stored_originals(storage)) == 2
+            raise RuntimeError("the database went away")
+        return await original(self, db, entity_, stored)
+
+    monkeypatch.setattr(runner._Run, "_commit_thing", fail_once)
+    assert await run_queued_import(api_database)
+    stopped = await alice.ok("GET", f"/api/imports/{preview['id']}")
+    assert (stopped["status"], stopped["done"]) == ("queued", 1)
+    # Thing 1's photo went with its failed transaction.
+    assert len(_stored_originals(storage)) == 1
+
+    async with api_database.session_factory() as db:
+        await db.execute(update(ThingImport).values(available_at=utc_now()))
+        await db.commit()
+    assert await run_queued_import(api_database)
+    done = await alice.ok("GET", f"/api/imports/{preview['id']}")
+    assert done["status"] == "done" and done["result"]["photos"] == 2
+    assert len(_stored_originals(storage)) == 2
+
+
+async def test_an_asset_id_taken_while_files_are_read_skips_the_thing_and_its_files(
+    api_database, storage, monkeypatch
+) -> None:
+    from app.application.imports import runner
+
+    alice = await member(api_database, "alice")
+    lamp = entity("Lamp", asset_id=7)
+    photo = attachment(lamp, title="lamp.png")
+    data = homebox_zip([lamp], attachments=[photo], files={photo["id"]: image_bytes()})
+
+    original = runner._Run._store_files
+
+    async def store_then_someone_takes_7(self, entity_):
+        stored = await original(self, entity_)
+        assert len(_stored_originals(storage)) == 1
+        await alice.thing("My lamp", asset_id=7)
+        return stored
+
+    monkeypatch.setattr(runner._Run, "_store_files", store_then_someone_takes_7)
+    done = await _import(api_database, alice, data, policy="skip")
+
+    assert done["status"] == "done"
+    assert done["result"]["skipped_conflicts"] == 1
+    assert done["result"]["things"] == 0 and done["result"]["photos"] == 0
+    assert [thing["name"] for thing in await _all_things(alice)] == ["My lamp"]
+    assert _stored_originals(storage) == []

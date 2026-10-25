@@ -12,8 +12,12 @@ export, a later upload included, adds nothing.
 
 A Thing's files are read and checked before its transaction opens and
 written to the store before it commits; they are removed again if it does
-not. An attachment that cannot be read or decoded is skipped with a
-warning, never the whole import for one bad file.
+not. The lease is extended before each file, in a short transaction of its
+own, so a Thing whose files take longer than the lease is not taken over.
+An attachment that cannot be read or decoded is skipped with a warning,
+never the whole import for one bad file, and so is one that would take
+what the import has stored (originals and thumbnails, over all its
+attempts) past what the archive may unpack to.
 """
 
 from __future__ import annotations
@@ -100,6 +104,8 @@ class _Stored:
     width: int | None = None
     height: int | None = None
     kind: str | None = None
+    # Bytes written to the store: the original and its thumbnail.
+    stored_bytes: int = 0
 
 
 def _bind(db: AsyncSession, job: _Job) -> None:
@@ -228,6 +234,7 @@ async def _run(
             done=job.done,
             total=len(export.entities),
             lease=lease,
+            store_budget=import_limits.max_uncompressed_bytes,
         )
         # The first ``done`` Things committed in an earlier attempt: the order
         # is the archive's, the same on every read.
@@ -251,6 +258,8 @@ class _Run:
     done: int
     total: int
     lease: Lease
+    # The most bytes the import may write to the store.
+    store_budget: int
 
     def _warn(self, code: str, message: str) -> None:
         warnings = self.result.setdefault("warnings", [])
@@ -269,6 +278,16 @@ class _Run:
         extended = await QUEUE.extend(db, self.lease)
         if extended is None:
             raise LeaseLost
+        self.lease = extended
+
+    async def _keep_lease(self) -> None:
+        """Extend the lease in a transaction of its own, before a file is read."""
+
+        async with self.session_factory() as db:
+            extended = await QUEUE.extend(db, self.lease)
+            if extended is None:
+                raise LeaseLost
+            await db.commit()
         self.lease = extended
 
     async def _imported_id(self, db: AsyncSession, ref: str) -> UUID | None:
@@ -348,6 +367,7 @@ class _Run:
         await db.commit()
 
     async def _read(self, attachment: homebox.Attachment, what: str, entity: homebox.Entity):
+        await self._keep_lease()
         try:
             return await anyio.to_thread.run_sync(
                 self.archive.read_attachment, attachment.ref, self.file_limits.max_bytes
@@ -387,9 +407,10 @@ class _Run:
                     width=processed.width,
                     height=processed.height,
                 )
-                await self._write(
-                    item, {Variant.ORIGINAL: data, Variant.THUMBNAIL: processed.thumbnail}
-                )
+                contents = {Variant.ORIGINAL: data, Variant.THUMBNAIL: processed.thumbnail}
+                if not self._within_budget(entity, attachment, stored, contents):
+                    continue
+                await self._write(item, contents)
                 stored.append(item)
             documents = entity.documents[: self.file_limits.documents_max]
             for attachment in entity.documents[self.file_limits.documents_max :]:
@@ -412,7 +433,10 @@ class _Run:
                     sha256=media.sha256(data),
                     kind=attachment.kind,
                 )
-                await self._write(item, {Variant.ORIGINAL: data})
+                contents = {Variant.ORIGINAL: data}
+                if not self._within_budget(entity, attachment, stored, contents):
+                    continue
+                await self._write(item, contents)
                 stored.append(item)
         except BaseException:
             with anyio.CancelScope(shield=True):
@@ -423,7 +447,27 @@ class _Run:
             raise
         return stored
 
+    def _within_budget(
+        self,
+        entity: homebox.Entity,
+        attachment: homebox.Attachment,
+        stored: list[_Stored],
+        contents: dict[Variant, bytes],
+    ) -> bool:
+        size = sum(len(value) for value in contents.values())
+        pending = sum(item.stored_bytes for item in stored)
+        if self.result["stored_bytes"] + pending + size <= self.store_budget:
+            return True
+        self._skipped(
+            entity,
+            attachment,
+            "over what one import may store "
+            f"({self.store_budget // (1024 * 1024)} MiB, the archive's unpacked limit)",
+        )
+        return False
+
     async def _write(self, item: _Stored, contents: dict[Variant, bytes]) -> None:
+        item.stored_bytes = sum(len(value) for value in contents.values())
         self.store.check_free_space()
         await anyio.to_thread.run_sync(self.store.write, self.job.workspace_id, item.id, contents)
 
@@ -552,6 +596,7 @@ class _Run:
         self.result["photos"] += photos
         self.result["documents"] += documents
         self.result["maintenance"] += len(entity.maintenance)
+        self.result["stored_bytes"] += sum(item.stored_bytes for item in stored)
         await self._progress(db)
         await db.commit()
 

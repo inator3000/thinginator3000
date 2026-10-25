@@ -5,7 +5,11 @@ read, each into memory with a bounded read, and nothing is ever written
 under a name taken from it. JSON files sit at the top level; an attachment's
 bytes at ``attachments/<attachment id>``. Anything else (another folder, a
 ``../`` name, a duplicate) is ignored or refused, and the archive as a whole
-may hold at most so many entries and unpack to at most so many bytes.
+may hold at most so many entries and unpack to at most so many bytes. The
+entries are counted in the central directory itself before ``zipfile``
+builds an object for each, so an archive of a million empty entries is
+refused at the cost of reading its directory, not of indexing it. An
+attachment listed twice is imported once, for the first Thing that lists it.
 
 The mapping (Homebox 0.27): an entity is a Thing; an entity of a location
 type is a place; ``entity_children`` holds the entity's *parent* id (ent's
@@ -34,6 +38,7 @@ import asyncio
 import json
 import math
 import re
+import struct
 import weakref
 import zipfile
 from collections import defaultdict
@@ -94,6 +99,12 @@ THUMBNAIL = "thumbnail"
 PRICE_LIMIT = Decimal(10**12)  # Numeric(14, 2)
 # Custom types named one by one in the preview; the rest in one line.
 CUSTOM_TYPES_LISTED = 10
+# The central directory read to count the entries: at most this much per
+# allowed entry (a Homebox entry's record is ~150 bytes: a 48-character name,
+# a ZIP64 or timestamp extra field).
+CENTRAL_DIRECTORY_BYTES_PER_ENTRY = 1024
+_CENTRAL_RECORD = struct.Struct("<4s24xHHH12x")  # 46 bytes: the lengths that follow it
+_CENTRAL_SIGNATURE = b"PK\x01\x02"
 
 
 class AttachmentUnreadable(Exception):
@@ -101,13 +112,59 @@ class AttachmentUnreadable(Exception):
     compression) or is larger than allowed: skipped with a warning."""
 
 
+def _count_entries(handle, limits: ImportLimits) -> None:
+    """Refuse an archive with more than ``max_entries`` entries before
+    ``zipfile`` indexes it (~600 bytes of objects per entry, built for all of
+    them first).
+
+    The central directory is found the way ``zipfile`` finds it (its own
+    end-record reader; ZIP64 and data prepended to the archive included) and
+    walked record by record over the same bytes ``zipfile`` then parses, so
+    the count cannot be understated: the end record's own entry count is not
+    what ``zipfile`` reads. A directory larger than
+    ``CENTRAL_DIRECTORY_BYTES_PER_ENTRY`` per allowed entry is refused
+    without reading it.
+    """
+
+    end = zipfile._EndRecData(handle)  # zipfile's own end-record reader
+    if not end:
+        raise zipfile.BadZipFile("no end of central directory record")
+    size = end[zipfile._ECD_SIZE]
+    too_large = import_archive_too_large(limits.max_entries, limits.max_uncompressed_bytes)
+    if (
+        end[zipfile._ECD_ENTRIES_TOTAL] > limits.max_entries
+        or size > limits.max_entries * CENTRAL_DIRECTORY_BYTES_PER_ENTRY
+    ):
+        raise too_large
+    # Where zipfile starts reading it: the end record's place less its size.
+    start = end[zipfile._ECD_LOCATION] - size
+    if start < 0:
+        raise zipfile.BadZipFile("bad offset for the central directory")
+    handle.seek(start)
+    directory = handle.read(size)
+    at = count = 0
+    while at < size:
+        header = directory[at : at + _CENTRAL_RECORD.size]
+        if len(header) != _CENTRAL_RECORD.size:
+            raise zipfile.BadZipFile("truncated central directory")
+        signature, name, extra, comment = _CENTRAL_RECORD.unpack(header)
+        if signature != _CENTRAL_SIGNATURE:
+            raise zipfile.BadZipFile("bad central directory record")
+        count += 1
+        if count > limits.max_entries:
+            raise too_large
+        at += _CENTRAL_RECORD.size + name + extra + comment
+
+
 class HomeboxArchive:
     """An opened export: its entry index, bounded reads of the known entries."""
 
     def __init__(self, path: Path, limits: ImportLimits) -> None:
         try:
+            with path.open("rb") as handle:
+                _count_entries(handle, limits)
             self._zip = zipfile.ZipFile(path)
-        except (zipfile.BadZipFile, OSError, ValueError) as error:
+        except (zipfile.BadZipFile, OSError, ValueError, struct.error) as error:
             raise import_invalid_archive("not_a_zip") from error
         try:
             self._index(limits)
@@ -531,6 +588,10 @@ def read_export(archive: HomeboxArchive, currency: str | None = None) -> Homebox
     documents_of: dict[str, list[Attachment]] = defaultdict(list)
     skipped_thumbnails = 0
     missing_files = 0
+    # An attachment is one entry of the ZIP: listed again (for the same Thing
+    # or another), it would be read, decoded and stored once per listing.
+    listed: set[str] = set()
+    listed_again = 0
     for row in _rows(archive.read_json("attachments.json")):
         kind = _attachment_kind(row.get("type"))
         if kind is None:
@@ -543,6 +604,10 @@ def read_export(archive: HomeboxArchive, currency: str | None = None) -> Homebox
         if not archive.has_attachment(attachment_id):
             missing_files += 1
             continue
+        if attachment_id in listed:
+            listed_again += 1
+            continue
+        listed.add(attachment_id)
         attachment = Attachment(
             ref=attachment_id,
             title=_text(row.get("title")),
@@ -730,6 +795,15 @@ def read_export(archive: HomeboxArchive, currency: str | None = None) -> Homebox
                 "attachment_missing",
                 "Attachments listed in the export but missing from the ZIP: skipped",
                 missing_files,
+            ),
+        ),
+        (
+            listed_again,
+            Notice(
+                "attachment_duplicate",
+                "Attachments listed more than once: imported once, with the first thing "
+                "that lists them",
+                listed_again,
             ),
         ),
         (

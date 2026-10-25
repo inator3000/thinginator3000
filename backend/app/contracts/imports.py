@@ -76,6 +76,8 @@ class ImportResultOut(StrictResponseModel):
     renumbered: int
     skipped_conflicts: int
     files_skipped: int
+    # Photos (with their thumbnails) and documents written to the file store.
+    stored_bytes: int
     warnings: list[ImportWarningOut]
 
 

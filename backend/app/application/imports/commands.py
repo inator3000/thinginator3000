@@ -12,6 +12,7 @@ archive is removed again.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from uuid import UUID
 
 import anyio
@@ -21,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.errors import (
+    import_busy,
     import_in_progress,
     import_not_found,
     import_not_startable,
@@ -37,6 +39,10 @@ from app.ports.persistence import UnitOfWorkFactory
 from db.models import DEFAULT_CURRENCY, ThingImport, utc_now
 
 LIST_LIMIT = 10
+# How long an upload waits for the process's export slot (another export
+# being read for its preview or its run) before it is refused with 503.
+EXPORT_SLOT_WAIT_SECONDS = 30
+EXPORT_SLOT_RETRY_AFTER_SECONDS = 60
 
 
 async def _workspace_imports(db: AsyncSession, workspace_id: UUID, *, for_update: bool = False):
@@ -119,6 +125,20 @@ async def receive_archive(
     return size
 
 
+@asynccontextmanager
+async def _export_slot_or_busy() -> AsyncIterator[None]:
+    slot = homebox.export_slot()
+    try:
+        with anyio.fail_after(EXPORT_SLOT_WAIT_SECONDS):
+            await slot.acquire()
+    except TimeoutError:
+        raise import_busy(EXPORT_SLOT_RETRY_AFTER_SECONDS) from None
+    try:
+        yield
+    finally:
+        slot.release()
+
+
 def _read_preview_source(path, limits: ImportLimits) -> homebox.HomeboxExport:
     archive, export = homebox.open_export(path, limits)
     archive.close()
@@ -136,13 +156,15 @@ async def create_import(
     limits: ImportLimits,
 ) -> ImportOut:
     """Read the received archive for its preview and record it as ``ready``;
-    earlier uploads that were never finished are discarded."""
+    earlier uploads that were never finished are discarded. When the export
+    slot stays taken for ``EXPORT_SLOT_WAIT_SECONDS``, the upload is refused
+    (503) and its archive removed."""
 
     workspace_id = workspace.workspace_id
     discarded: list[UUID] = []
     try:
         # The parsed export lives until its preview is stored: one at a time.
-        async with homebox.export_slot():
+        async with _export_slot_or_busy():
             export = await anyio.to_thread.run_sync(
                 _read_preview_source, archives.path(workspace_id, import_id), limits
             )

@@ -232,6 +232,7 @@ IMPORT_TOO_LARGE = "import.too_large"
 IMPORT_INVALID_ARCHIVE = "import.invalid_archive"
 IMPORT_ARCHIVE_TOO_LARGE = "import.archive_too_large"
 IMPORT_EXPORT_TOO_COMPLEX = "import.export_too_complex"
+IMPORT_BUSY = "import.busy"
 
 
 def import_not_found() -> NotFoundError:
@@ -295,4 +296,13 @@ def import_export_too_complex(
             "max_json_containers": max_json_containers,
             "max_things": max_things,
         },
+    )
+
+
+def import_busy(retry_after_seconds: int) -> UnavailableError:
+    # Another export (any workspace's) is being read; the upload is discarded.
+    return UnavailableError(
+        IMPORT_BUSY,
+        "Another export is being read right now; upload this one again in a minute",
+        params={"retry_after_seconds": retry_after_seconds},
     )

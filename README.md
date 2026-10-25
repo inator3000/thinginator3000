@@ -165,6 +165,9 @@ The archive is never extracted: only the export's own entries are read, each
 with a bounded read, other names (`../`, other folders) are ignored, and an
 archive with more than `THING_IMPORT_MAX_ENTRIES` (20,000) entries or more
 than `THING_IMPORT_MAX_UNCOMPRESSED_BYTES` (4 GiB) unpacked is refused (413).
+The entries are counted in the ZIP's central directory before the archive is
+indexed, so one of a million empty entries costs a read of its directory, not
+the memory of indexing it.
 The export's JSON files are parsed whole, which costs up to ~25 times their
 size in memory, so together they may hold at most
 `THING_IMPORT_MAX_JSON_BYTES` (16 MiB, some 10,000 Homebox items) and
@@ -172,26 +175,34 @@ size in memory, so together they may hold at most
 before parsing, and at most `THING_IMPORT_MAX_THINGS` (20,000) items and
 locations (413 `import.export_too_complex`). One export is read at a time
 (the upload through its preview, the worker while it parses); a parse peaks
-under ~200 MiB and what a run keeps of it is some tens of MiB.
+under ~200 MiB and what a run keeps of it is some tens of MiB. An upload that
+waits more than 30 seconds for its turn is refused with 503 `import.busy` and
+`Retry-After: 60` (its archive is removed; upload it again).
 
 The upload answers a preview (places, things, photos, documents, tags,
 maintenance entries, asset ids already taken, Things an earlier run already
 imported, warnings); nothing is imported until the owner starts it. The app's
-background worker then imports one Thing per transaction, with its tags,
-photos (through the upload pipeline's checks and thumbnails), documents,
-history and the import's progress; a crash or a deploy mid-run leaves whole
-Things only, and the next attempt carries on after the last one. Each Thing
-records its Homebox id, so importing the same export again adds nothing. A
-file that is not what it claims is skipped with a warning. A Thing whose asset
-id is taken gets the next free number above the export's own (default) or is
-skipped (its contents go to the nearest imported place above). Mapping:
-locations are places, the parent link is kept, archived or sold Things are
-`gone`, prices are EUR, and what Thinginator has no field for (description,
-warranty details, lifetime warranty, insured, the sale, custom fields) goes
-into the notes; maintenance entries become history entries on their date.
-Values beyond a Thing's own bounds (quantity up to 1,000,000, 200-character
-names and details, 20,000-character notes, 32 tags) are clamped to them with a
-warning, so every imported Thing can be edited and saved as it is.
+background worker then imports one Thing per transaction (the lease on the
+import is extended before each of its files, so a slow Thing is not taken
+over), with its tags, photos (through the upload pipeline's checks and
+thumbnails), documents, history and the import's progress; a crash or a deploy
+mid-run leaves whole Things only, and the next attempt carries on after the
+last one. Each Thing records its Homebox id, so importing the same export
+again adds nothing. A file that is not what it claims is skipped with a
+warning. An attachment listed more than once is imported once, with the first
+Thing that lists it, and an import stores at most
+`THING_IMPORT_MAX_UNCOMPRESSED_BYTES` (originals and thumbnails,
+`result.stored_bytes`): a file beyond that is skipped with a warning. A Thing
+whose asset id is taken gets the next free number above the export's own
+(default) or is skipped (its contents go to the nearest imported place above).
+Mapping: locations are places, the parent link is kept, archived or sold
+Things are `gone`, prices are EUR, and what Thinginator has no field for
+(description, warranty details, lifetime warranty, insured, the sale, custom
+fields) goes into the notes; maintenance entries become history entries on
+their date. Values beyond a Thing's own bounds (quantity up to 1,000,000,
+200-character names and details, 20,000-character notes, 32 tags) are clamped
+to them with a warning, so every imported Thing can be edited and saved as it
+is.
 
 A reverse proxy in front must accept the upload's size: Nginx Proxy Manager's
 default `client_max_body_size` is 2000m, enough for the 1 GiB limit.
