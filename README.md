@@ -18,9 +18,13 @@ upgrade, and back up the database.
   empty database owned by its own role on PostgreSQL 16 or newer, and point
   `DATABASE_URL` at it. Releases are tested against PostgreSQL 18, the version
   production runs. The database must fold case beyond ASCII (a UTF-8 locale
-  such as `en_US.utf8`, the `postgres` image's default): search matches
-  "кабель" to "Кабель" through it. The app refuses to migrate or start on a
-  database created with the `C` or `POSIX` locale and says so.
+  such as `en_US.utf8`, the `postgres` image's default): search matches a
+  manufacturer, model or serial number such as "леново" to "Леново" through
+  it. The app refuses to migrate or start on a database created with the `C`
+  or `POSIX` locale and says so. An install already on such a database:
+  dump it, create the database again with a UTF-8 locale
+  (`CREATE DATABASE … TEMPLATE template0 LOCALE 'en_US.utf8'`), restore the
+  dump, then update.
 - Docker with Compose v2, and a reverse proxy in front of the app for HTTPS
   (see "Self-hosted network boundary").
 
