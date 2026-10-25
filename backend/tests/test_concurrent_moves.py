@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
-from sqlalchemy import make_url
+from sqlalchemy import make_url, text
 
 from tests.databases import database_bundle
 from tests.things_support import member
@@ -156,3 +156,48 @@ async def test_deleting_a_class_while_it_is_applied_never_fails(postgres_databas
             statuses = sorted(status for status, _body, _cookies in answers)
             assert statuses in ([200, 200], [200, 404]), answers
             assert (await alice.ok("GET", f"/api/things/{lamp['id']}"))["classes"] == []
+
+
+async def test_a_class_asking_for_a_class_deleted_meanwhile_is_refused_not_a_500(
+    postgres_database: str,
+) -> None:
+    # The delete holds the tree lock (as ``DELETE /api/classes`` does) and
+    # has removed "Memory" but not committed yet when the create asks for it.
+    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+        alice = await member(database, "alice")
+        memory = await alice.ok("POST", "/api/classes", {"name": "Memory"})
+        async with database.engine.connect() as connection:
+            transaction = await connection.begin()
+            workspace_id = (
+                await connection.execute(
+                    text("SELECT workspace_id FROM thing_classes WHERE id = :id"),
+                    {"id": memory["id"]},
+                )
+            ).scalar_one()
+            await connection.execute(
+                text("SELECT id FROM workspaces WHERE id = :id FOR NO KEY UPDATE"),
+                {"id": workspace_id},
+            )
+            await connection.execute(
+                text("DELETE FROM thing_classes WHERE id = :id"), {"id": memory["id"]}
+            )
+            create = asyncio.create_task(
+                alice.call(
+                    "POST",
+                    "/api/classes",
+                    {
+                        "name": "Server",
+                        "fields": [
+                            {"name": "RAM", "type": "item", "accepts_class_id": memory["id"]}
+                        ],
+                    },
+                )
+            )
+            await asyncio.sleep(0.5)
+            await transaction.commit()
+        status, body, _ = await create
+        assert status == 404, body
+        assert body["detail"]["code"] == "class.accepts_class_not_found"
+        names = [c["name"] for c in (await alice.ok("GET", "/api/classes"))["items"]]
+        assert "Server" not in names and "Memory" not in names

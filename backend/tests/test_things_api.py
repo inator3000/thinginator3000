@@ -349,11 +349,13 @@ async def test_dashboard_counts_and_flags(api_database) -> None:
     await alice.thing("Steam Deck OLED", status="wanted")
 
     board = await alice.ok("GET", "/api/dashboard")
-    assert board["things"] == 12
-    assert board["status_counts"] == {"owned": 10, "wanted": 1, "gone": 1}
+    # Places are counted once, as places: "Things" and its status counts
+    # are the 9 that are not.
+    assert board["things"] == 9
+    assert board["status_counts"] == {"owned": 7, "wanted": 1, "gone": 1}
     assert board["places"] == 3
     assert board["top_level_places"] == 2
-    assert board["added_last_7_days"] == 12
+    assert board["added_last_7_days"] == 9
     assert len(board["recently_added"]) == 6
     assert board["recently_added"][0]["name"] == "Steam Deck OLED"
     assert all(not item["is_place"] for item in board["recently_added"])

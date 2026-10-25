@@ -467,6 +467,64 @@ async def test_moving_out_of_the_parent_leaves_the_slot(api_database) -> None:
     assert "slot_filled" not in eva3_kinds
 
 
+async def test_a_move_within_the_same_parent_fills_switches_and_empties_slots(
+    api_database,
+) -> None:
+    # The Fill picker sends a move to the holder a candidate already sits in.
+    alice = await member(api_database, "alice")
+    c = await _classes(alice)
+    ram, gpu = c["f"]["RAM"]["id"], c["f"]["GPU"]["id"]
+    server = await alice.thing("eva-02", class_ids=[c["server"]["id"]])
+    dimm = await alice.thing("Kingston", parent_id=server["id"], class_ids=[c["memory"]["id"]])
+
+    async def move(**body):
+        return await alice.call(
+            "POST", f"/api/things/{dimm['id']}/move", {"parent_id": server["id"], **body}
+        )
+
+    def slot_change(events: list[dict]) -> tuple:
+        payload = events[0]["payload"]
+        return (
+            events[0]["event_type"],
+            payload["from"] and payload["from"]["name"],
+            payload["to"] and payload["to"]["name"],
+        )
+
+    def holder_entries(events: list[dict], count: int) -> list[tuple[str, str]]:
+        return sorted((e["event_type"], e["payload"]["field"]["name"]) for e in events[:count])
+
+    status, filled, _ = await move(slot_field_id=ram)
+    assert status == 200 and filled["slot_field_id"] == ram
+    assert filled["parent_id"] == server["id"]
+    assert slot_change(await _events(alice, dimm["id"])) == ("slot_changed", None, "RAM")
+    assert holder_entries(await _events(alice, server["id"]), 1) == [("slot_filled", "RAM")]
+
+    status, switched, _ = await move(slot_field_id=gpu)
+    assert status == 200 and switched["slot_field_id"] == gpu
+    assert slot_change(await _events(alice, dimm["id"])) == ("slot_changed", "RAM", "GPU")
+    assert holder_entries(await _events(alice, server["id"]), 2) == [
+        ("slot_cleared", "RAM"),
+        ("slot_filled", "GPU"),
+    ]
+
+    for n in (1, 2):
+        await alice.thing(f"DIMM {n}", parent_id=server["id"], slot_field_id=ram)
+    status, body, _ = await move(slot_field_id=ram)
+    assert status == 409 and body["detail"]["code"] == "thing.slot_full"
+    assert (await alice.ok("GET", f"/api/things/{dimm['id']}"))["slot_field_id"] == gpu
+
+    # No slot named: it leaves the one it is in and stays inside, as the
+    # move contract says.
+    status, emptied, _ = await move()
+    assert status == 200 and emptied["slot_field_id"] is None
+    assert emptied["parent_id"] == server["id"]
+    assert slot_change(await _events(alice, dimm["id"])) == ("slot_changed", "GPU", None)
+    assert holder_entries(await _events(alice, server["id"]), 1) == [("slot_cleared", "GPU")]
+    status, _same, _ = await move()
+    assert status == 200
+    assert (await _events(alice, dimm["id"]))[0]["payload"]["from"]["name"] == "GPU"
+
+
 async def test_candidates_list_the_accepted_class_first_and_flag_moves(api_database) -> None:
     alice = await member(api_database, "alice")
     c = await _classes(alice)

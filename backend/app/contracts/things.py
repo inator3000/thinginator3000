@@ -570,6 +570,8 @@ class ClassCountOut(StrictResponseModel):
 
 
 class DashboardOut(StrictResponseModel):
+    # Things that are not places; ``status_counts`` and ``added_last_7_days``
+    # count the same set, ``places`` the rest.
     things: int
     status_counts: StatusCountsOut
     places: int

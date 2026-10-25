@@ -34,6 +34,7 @@ pythonpath = ["."]
 # runs -n 0. Every PostgreSQL test has its own database (the kit's
 # postgres_database), every SQLite one its own file or :memory:.
 addopts = ["-n", "4"]
+markers = ["postgresql: runs on PostgreSQL only (the release gate's leg selects it)"]
 
 [tool.ruff]
 target-version = "py314"

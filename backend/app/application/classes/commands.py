@@ -113,6 +113,11 @@ async def create_class(
         if any(spec.id is not None for spec in payload.fields):
             raise errors.class_field_unknown()
         await _name_free(db, workspace_id, payload.name)
+        if any(spec.accepts_class_id is not None for spec in payload.fields):
+            # A class deleted meanwhile clears the slots that ask for it under
+            # this lock; without it, one deleted after the check below fails
+            # the field's foreign key with a 500 instead of a 422.
+            await tree.lock_tree(db, workspace_id)
         await _accepted_classes_exist(db, workspace_id, payload.fields, None)
         cls = ThingClass(
             workspace_id=workspace_id, name=payload.name, description=payload.description

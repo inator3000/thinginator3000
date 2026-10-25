@@ -27,6 +27,16 @@ refuse_non_scratch_database(os.environ["DATABASE_URL"])
 store_sqlite_timestamps_like_postgresql()
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(items) -> None:
+    # The release gate's PostgreSQL leg selects ``-k postgresql``. A test
+    # that takes a PostgreSQL database without that word in its name or
+    # parameters would skip in the plain run and never be selected there.
+    for item in items:
+        if {"postgres_database", "postgres_url"} & set(getattr(item, "fixturenames", ())):
+            item.add_marker("postgresql")
+
+
 @pytest_asyncio.fixture(autouse=True)
 async def _app_pool_per_test() -> AsyncIterator[None]:
     # Every test runs on its own event loop. A pooled connection opened on an

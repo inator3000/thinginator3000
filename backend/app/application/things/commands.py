@@ -4,7 +4,7 @@ from uuid import UUID
 
 from inator_backend_kit import workspace_owned_row_or_error
 from inator_backend_kit.context import OperationContext
-from sqlalchemy import delete, insert, select
+from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -354,8 +354,9 @@ async def move_thing(
                 )
             thing.updated_at = utc_now()
             await db.flush()
-        elif payload.slot_field_id is not None and payload.slot_field_id != thing.slot_field_id:
-            # Same parent: only the slot changes.
+        elif payload.slot_field_id != thing.slot_field_id:
+            # Same parent: only the slot changes; no slot named takes it out
+            # of the one it is in, as for any other move.
             old_slot = await slots.current_slot(db, workspace_id, thing)
             thing.slot_field_id = payload.slot_field_id
             db.add_all(slots.slot_events(workspace_id, thing, thing.parent_id, old_slot, new_slot))
@@ -411,11 +412,15 @@ async def delete_thing(
                 db.add(event(workspace_id, child.id, "moved", moved))
             moved_children = len(child_rows)
             await db.flush()
-        doomed = [thing.id]
+        # The subtree stays a query, never a list of ids: two Homebox imports
+        # into one place pass asyncpg's 32,767 parameters per statement.
+        doomed = select(Thing.id).where(Thing.workspace_id == workspace_id, Thing.id == thing.id)
         if child_rows and children is ChildrenPolicy.DELETE_SUBTREE:
-            descendants = await tree.descendant_ids(db, workspace_id, thing.id)
-            deleted_descendants = len(descendants)
-            doomed.extend(descendants)
+            walk = tree.descendants_cte(workspace_id, [thing.id])
+            deleted_descendants = (
+                await db.execute(select(func.count()).select_from(walk))
+            ).scalar_one()
+            doomed = doomed.union_all(select(walk.c.id))
         # Under the tree lock, which every file upload takes to commit: no
         # file can join the subtree between this read and the delete.
         doomed_files = await file_ids_of(db, workspace_id, doomed)
@@ -455,8 +460,9 @@ async def delete_thing(
             delete(Thing).where(Thing.workspace_id == workspace_id, Thing.id.in_(doomed)),
             execution_options={"synchronize_session": False},
         )
-        for row in (thing, *child_rows):
-            if row.id in doomed:
+        db.expunge(thing)
+        if deleted_descendants:
+            for row in child_rows:
                 db.expunge(row)
         result = ThingDeletedOut(
             ok=True, deleted_descendants=deleted_descendants, moved_children=moved_children

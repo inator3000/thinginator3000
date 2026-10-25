@@ -2,30 +2,26 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from uuid import UUID
 
 import anyio
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ports.files import FileStore
 from db.models import ThingFile
 
 
-async def file_ids_of(
-    db: AsyncSession, workspace_id: UUID, thing_ids: Iterable[UUID]
-) -> list[UUID]:
-    """Every file of these Things, read before they are deleted."""
+async def file_ids_of(db: AsyncSession, workspace_id: UUID, thing_ids: Select) -> list[UUID]:
+    """Every file of the Things ``thing_ids`` selects, read before they are
+    deleted. A query, not a list: a subtree can pass the driver's parameter
+    limit."""
 
-    ids = list(thing_ids)
-    if not ids:
-        return []
     return list(
         (
             await db.execute(
                 select(ThingFile.id).where(
-                    ThingFile.workspace_id == workspace_id, ThingFile.thing_id.in_(ids)
+                    ThingFile.workspace_id == workspace_id, ThingFile.thing_id.in_(thing_ids)
                 )
             )
         )

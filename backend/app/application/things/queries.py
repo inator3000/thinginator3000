@@ -364,13 +364,18 @@ async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
     workspace_id = workspace.workspace_id
     in_workspace = Thing.workspace_id == workspace_id
     today = datetime.now(UTC).date()
+    # "Things" and its status counts are what a place holds, not the places:
+    # 40 items in 30 boxes are 40 things beside 30 places, not 70.
+    not_place = Thing.is_place.is_(False)
 
     status_counts = dict.fromkeys((status.value for status in ThingStatus), 0)
     status_counts.update(
         {
             status: count
             for status, count in await db.execute(
-                select(Thing.status, func.count()).where(in_workspace).group_by(Thing.status)
+                select(Thing.status, func.count())
+                .where(in_workspace, not_place)
+                .group_by(Thing.status)
             )
         }
     )
@@ -385,7 +390,7 @@ async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
     added_last_7_days = (
         await db.execute(
             select(func.count()).where(
-                in_workspace, Thing.created_at >= datetime.now(UTC) - timedelta(days=7)
+                in_workspace, not_place, Thing.created_at >= datetime.now(UTC) - timedelta(days=7)
             )
         )
     ).scalar_one()
@@ -399,7 +404,7 @@ async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
 
     recent = await things(
         select(Thing)
-        .where(in_workspace, Thing.is_place.is_(False))
+        .where(in_workspace, not_place)
         .order_by(Thing.created_at.desc(), Thing.id.desc()),
         6,
     )
