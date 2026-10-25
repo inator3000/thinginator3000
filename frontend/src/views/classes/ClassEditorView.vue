@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { NIcon, NInput } from 'naive-ui'
+import { NIcon, NInput, useMessage } from 'naive-ui'
 import { ChevronForwardOutline } from '@vicons/ionicons5'
 import {
   ActionButton,
@@ -143,6 +143,13 @@ async function loadMembers(id: string) {
   }
 }
 
+const message = useMessage()
+// The page was left: answers still on their way have nowhere to go.
+let left = false
+onBeforeUnmount(() => {
+  left = true
+})
+
 // The class a save just created: /classes/new moves to its address, and the
 // editor already holds what the save returned.
 let created: string | null = null
@@ -186,14 +193,16 @@ function requestSave() {
 
 async function save() {
   // The address the save was made at: an answer arriving after the editor
-  // moved on to another class must not land in that class's editor.
+  // moved on (another class, or another page) must not land anywhere.
   const target = classId.value
+  const name = draft.value.name.trim()
+  const movedOn = () => left || classId.value !== target
   saving.value = true
   failure.value = ''
   try {
     const payload = classPayload(draft.value)
     const result = target ? await api.updateClass(target, payload) : await api.createClass(payload)
-    if (classId.value !== target) return
+    if (movedOn()) return
     confirmingSave.value = false
     original.value = result
     draft.value = draftFromClass(result)
@@ -203,7 +212,13 @@ async function save() {
       await router.replace(`/classes/${result.id}`)
     } else void loadMembers(result.id)
   } catch (error) {
-    if (classId.value !== target) return
+    if (movedOn()) {
+      // The editor is gone, and with it the edits: say so where the user is.
+      message.warning(
+        target ? `The changes to ${name} could not be saved.` : `${name} could not be created.`,
+      )
+      return
+    }
     failure.value = requestFailureMessage(error, 'The class could not be saved')
     confirmingSave.value = false
   } finally {

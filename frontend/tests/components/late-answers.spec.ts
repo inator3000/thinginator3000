@@ -80,8 +80,12 @@ afterEach(() => {
 
 function deferred<T>() {
   let resolve: (value: T) => void = () => {}
-  const promise = new Promise<T>((done) => (resolve = done))
-  return { promise, resolve }
+  let reject: (error: unknown) => void = () => {}
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done
+    reject = fail
+  })
+  return { promise, resolve, reject }
 }
 
 function buttonNamed(name: string) {
@@ -371,5 +375,54 @@ describe('the class editor saving', () => {
     const values = [...document.body.querySelectorAll('input')].map((input) => input.value)
     expect(values).toContain('Power supply')
     expect(values).not.toContain('Processor (renamed)')
+  })
+
+  it('stays on the page the user went to when a create answers after it', async () => {
+    const created = deferred<ReturnType<typeof cls>>()
+    api.classes.mockResolvedValue({ items: [] })
+    api.listThings.mockResolvedValue(empty)
+    api.createClass.mockReturnValue(created.promise)
+    const router = classRouter()
+    await router.push('/classes/new')
+    mountWithRouter(router)
+    await flushPromises()
+    await wrapper!.findAll('input')[0].setValue('Drill')
+    buttonNamed('Create class')!.click()
+    await flushPromises()
+    await router.push('/things')
+    await flushPromises()
+
+    created.resolve(cls(NEW, 'Drill'))
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/things')
+  })
+
+  it('says where the user is that a save left behind failed', async () => {
+    const saved = deferred<ReturnType<typeof cls>>()
+    api.classes.mockResolvedValue({ items: [] })
+    api.listThings.mockResolvedValue(empty)
+    api.getClass.mockImplementation(async (id: string) =>
+      id === CPU ? cls(CPU, 'Processor') : cls(PSU, 'Power supply'),
+    )
+    api.updateClass.mockReturnValue(saved.promise)
+    const router = classRouter()
+    await router.push(`/classes/${CPU}`)
+    mountWithRouter(router)
+    await flushPromises()
+    const name = wrapper!.findAll('input').find((input) => input.element.value === 'Processor')
+    await name!.setValue('Processor (renamed)')
+    buttonNamed('Save changes')!.click()
+    await flushPromises()
+    await router.push(`/classes/${PSU}`)
+    await flushPromises()
+
+    saved.reject(new Error('503 Service Unavailable'))
+    await flushPromises()
+
+    expect(document.body.textContent).toContain(
+      'The changes to Processor (renamed) could not be saved.',
+    )
+    expect(document.body.textContent).not.toContain('The class could not be saved')
   })
 })
