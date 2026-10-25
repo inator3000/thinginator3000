@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sign-in and create-account show faint boxes, tags, location pins and keys behind the card (everything you own and where it is), the app's own art in ui-kit 1.14.0's backdrop frame. ui-kit 1.10.0 → 1.14.0 also brings: the main menu is links (Tab, Enter, Ctrl/Cmd or middle click opens a new tab), an unreachable server reads «Couldn’t reach the service. Check the connection and try again.», and Back/Forward return a page to where it was scrolled while a new page starts at the top.
 - Sign-in says «Your things are waiting.», like the other inator apps.
 - Builds and checks on uv 0.13.4 (GHSA-hq85-5cpj-mr62: older uv trusts the
   compromised emSign roots) and Node 22.23.4 (2026-10-21 security release), on

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { SignInPage } from '@inator/ui-kit'
+import ThingBackdrop from '../../components/auth/ThingBackdrop.vue'
 import { hasCredentials } from '../../api/client'
 import { useAuthStore } from '../../stores/auth'
 
@@ -15,5 +16,7 @@ const auth = useAuthStore()
     :session-error="auth.sessionError"
     :has-credentials="hasCredentials"
     register-path="/register"
-  />
+  >
+    <template #background><ThingBackdrop /></template>
+  </SignInPage>
 </template>
