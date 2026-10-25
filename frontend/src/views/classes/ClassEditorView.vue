@@ -152,6 +152,9 @@ watch(
   (id) => {
     if (id && id === created) {
       created = null
+      // The /classes/new load may still be on its way: it must not land here.
+      loadGeneration += 1
+      loading.value = false
       return
     }
     // Another class: the one left behind goes at once (its edits were
@@ -182,22 +185,25 @@ function requestSave() {
 }
 
 async function save() {
+  // The address the save was made at: an answer arriving after the editor
+  // moved on to another class must not land in that class's editor.
+  const target = classId.value
   saving.value = true
   failure.value = ''
   try {
     const payload = classPayload(draft.value)
-    const result = classId.value
-      ? await api.updateClass(classId.value, payload)
-      : await api.createClass(payload)
+    const result = target ? await api.updateClass(target, payload) : await api.createClass(payload)
+    if (classId.value !== target) return
     confirmingSave.value = false
     original.value = result
     draft.value = draftFromClass(result)
     remember()
-    if (!classId.value) {
+    if (!target) {
       created = result.id
       await router.replace(`/classes/${result.id}`)
     } else void loadMembers(result.id)
   } catch (error) {
+    if (classId.value !== target) return
     failure.value = requestFailureMessage(error, 'The class could not be saved')
     confirmingSave.value = false
   } finally {

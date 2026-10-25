@@ -12,6 +12,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 const api = vi.hoisted(() => ({
   getClass: vi.fn(),
   classes: vi.fn(),
+  createClass: vi.fn(),
+  updateClass: vi.fn(),
   slotCandidates: vi.fn(),
   listThings: vi.fn(),
   placeTree: vi.fn(),
@@ -80,6 +82,12 @@ function deferred<T>() {
   let resolve: (value: T) => void = () => {}
   const promise = new Promise<T>((done) => (resolve = done))
   return { promise, resolve }
+}
+
+function buttonNamed(name: string) {
+  return [...document.body.querySelectorAll('button')].find(
+    (button) => button.textContent?.trim() === name,
+  )
 }
 
 function mountWithRouter(router: ReturnType<typeof createRouter>) {
@@ -286,6 +294,9 @@ describe('the class editor after "Leave"', () => {
     expect(router.currentRoute.value.params.id).toBe(PSU)
     const values = () => [...document.body.querySelectorAll('input')].map((input) => input.value)
     expect(values()).not.toContain('Processor (renamed)')
+    // While B loads there is nothing to edit or save.
+    expect(document.body.textContent).toContain('Loading…')
+    expect(buttonNamed('Save changes')).toBeUndefined()
 
     router.back()
     await flushPromises()
@@ -295,5 +306,70 @@ describe('the class editor after "Leave"', () => {
     expect(router.currentRoute.value.params.id).toBe(CPU)
     expect(values()).toContain('Processor')
     expect(values()).not.toContain('Processor (renamed)')
+  })
+})
+
+describe('the class editor saving', () => {
+  const NEW = '019f0000-0000-7000-8000-0000000000c9'
+
+  function classRouter() {
+    return createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/classes/new', component: ClassEditorView },
+        { path: '/classes/:id', component: ClassEditorView },
+        { path: '/:rest(.*)*', component: { template: '<p />' } },
+      ],
+    })
+  }
+
+  it('keeps a class created before the page finished loading', async () => {
+    const list = deferred<{ items: unknown[] }>()
+    api.classes.mockReturnValue(list.promise)
+    api.listThings.mockResolvedValue(empty)
+    api.createClass.mockResolvedValue(cls(NEW, 'Drill'))
+    const router = classRouter()
+    await router.push('/classes/new')
+    mountWithRouter(router)
+    await flushPromises()
+    await wrapper!.findAll('input')[0].setValue('Drill')
+    buttonNamed('Create class')!.click()
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(`/classes/${NEW}`)
+
+    list.resolve({ items: [] })
+    await flushPromises()
+
+    expect(document.body.textContent).not.toContain('Something went wrong')
+    expect([...document.body.querySelectorAll('input')].map((input) => input.value)).toContain(
+      'Drill',
+    )
+  })
+
+  it('does not put a save answer into the class opened meanwhile', async () => {
+    const saved = deferred<ReturnType<typeof cls>>()
+    api.classes.mockResolvedValue({ items: [] })
+    api.listThings.mockResolvedValue(empty)
+    api.getClass.mockImplementation(async (id: string) =>
+      id === CPU ? cls(CPU, 'Processor') : cls(PSU, 'Power supply'),
+    )
+    api.updateClass.mockReturnValue(saved.promise)
+    const router = classRouter()
+    await router.push(`/classes/${CPU}`)
+    mountWithRouter(router)
+    await flushPromises()
+    const name = wrapper!.findAll('input').find((input) => input.element.value === 'Processor')
+    await name!.setValue('Processor (renamed)')
+    buttonNamed('Save changes')!.click()
+    await flushPromises()
+    await router.push(`/classes/${PSU}`)
+    await flushPromises()
+
+    saved.resolve(cls(CPU, 'Processor (renamed)'))
+    await flushPromises()
+
+    const values = [...document.body.querySelectorAll('input')].map((input) => input.value)
+    expect(values).toContain('Power supply')
+    expect(values).not.toContain('Processor (renamed)')
   })
 })
