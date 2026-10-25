@@ -57,6 +57,9 @@ const membersTotal = ref(0)
 const loading = ref(false)
 const missing = ref(false)
 const failure = ref('')
+// A save that landed after the user came back and edited again: the form's
+// base is older than what the server holds, so saving it replaces that save.
+const staleSave = ref('')
 const saving = ref(false)
 const touched = ref(false)
 const confirmingSave = ref(false)
@@ -106,6 +109,7 @@ let loadGeneration = 0
 
 async function load() {
   const mine = ++loadGeneration
+  staleSave.value = ''
   loading.value = true
   failure.value = ''
   missing.value = false
@@ -184,6 +188,7 @@ watch(
     deleting.value = false
     deleteBusy.value = false
     deleteFailure.value = ''
+    staleSave.value = ''
     original.value = null
     draft.value = { name: '', description: '', fields: [] }
     members.value = []
@@ -223,18 +228,18 @@ async function save() {
     if (movedOn()) {
       // Back on the class it saved. Nothing edited since: show what the
       // server now holds, or the next save would put the old values back.
-      // Edited since: keep the edits, and say that this form now replaces a
-      // save the user may have forgotten.
+      // Edited since: keep the edits and say, until the next load or save,
+      // that this form now replaces a save the user may have forgotten —
+      // unless the form was loaded with that save already in it.
       if (!unmounted && target && classId.value === target) {
         if (!dirty.value) void load()
-        else
-          message.warning(
-            `Your earlier changes to ${name} were saved meanwhile. Saving this form replaces them.`,
-          )
+        else if (JSON.stringify(classPayload(draftFromClass(result))) !== saved.value)
+          staleSave.value = `Your earlier changes to ${name} were saved meanwhile. Saving this form replaces them.`
       }
       return
     }
     confirmingSave.value = false
+    staleSave.value = ''
     original.value = result
     draft.value = draftFromClass(result)
     remember()
@@ -326,6 +331,12 @@ onBeforeRouteUpdate((to, from) => (to.params.id === from.params.id ? true : conf
       </PageHeader>
 
       <InlineNotice v-if="failure" tone="error" class="c-gap">{{ failure }}</InlineNotice>
+      <InlineNotice v-if="staleSave" tone="warning" class="c-gap">
+        {{ staleSave }}
+        <template #action>
+          <SoftButton @click="load">Show saved version</SoftButton>
+        </template>
+      </InlineNotice>
 
       <div class="t-cols">
         <div class="t-stack">

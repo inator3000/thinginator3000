@@ -646,9 +646,54 @@ describe('the class editor saving', () => {
     await flushPromises()
 
     expect(name()!.element.value).toBe('Processor X')
-    expect(document.body.textContent).toContain(
+    // A notice on the page, not a toast: it stays while the user types.
+    const notice = () =>
+      wrapper!
+        .findAllComponents({ name: 'InlineNotice' })
+        .find((item) => item.text().includes('were saved meanwhile'))
+    expect(notice()!.text()).toContain(
       'Your earlier changes to Processor (renamed) were saved meanwhile.',
     )
+
+    // "Show saved version" drops the edits for what the server holds.
+    api.getClass.mockResolvedValue(cls(CPU, 'Processor (renamed)'))
+    buttonNamed('Show saved version')!.click()
+    await flushPromises()
+    expect(name()!.element.value).toBe('Processor (renamed)')
+    expect(notice()).toBeUndefined()
+  })
+
+  it('says nothing when the form came back with the earlier save already in it', async () => {
+    const saved = deferred<ReturnType<typeof cls>>()
+    let cpu = cls(CPU, 'Processor')
+    api.classes.mockResolvedValue({ items: [] })
+    api.listThings.mockResolvedValue(empty)
+    api.getClass.mockImplementation(async (id: string) =>
+      id === CPU ? cpu : cls(PSU, 'Power supply'),
+    )
+    api.updateClass.mockReturnValue(saved.promise)
+    const router = classRouter()
+    await router.push(`/classes/${CPU}`)
+    mountWithRouter(router)
+    await flushPromises()
+    const name = () =>
+      wrapper!.findAll('input').find((input) => input.element.value.startsWith('Processor'))
+    await name()!.setValue('Processor (renamed)')
+    buttonNamed('Save changes')!.click()
+    await flushPromises()
+    await router.push(`/classes/${PSU}`)
+    await flushPromises()
+    // The save has landed on the server; its answer has not reached us yet.
+    cpu = cls(CPU, 'Processor (renamed)')
+    await router.push(`/classes/${CPU}`)
+    await flushPromises()
+    await name()!.setValue('Processor X')
+
+    saved.resolve(cls(CPU, 'Processor (renamed)'))
+    await flushPromises()
+
+    expect(name()!.element.value).toBe('Processor X')
+    expect(document.body.textContent).not.toContain('were saved meanwhile')
   })
 
   it("leaves the next class's save busy when the last class's save answers", async () => {
