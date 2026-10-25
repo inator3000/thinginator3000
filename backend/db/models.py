@@ -186,6 +186,15 @@ class Thing(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, B
         # Homebox's asset id: the number on a printed label, one per Thing of a
         # workspace; a Thing may have none.
         CheckConstraint("asset_id IS NULL OR asset_id >= 1", name="ck_things_asset_id"),
+        # Money rules the API keeps, held by the database too (0011): a write
+        # path that forgets them fails instead of dropping a price from every
+        # total (value totals skip a price with no currency).
+        CheckConstraint("price IS NULL OR price >= 0", name="ck_things_price"),
+        CheckConstraint(
+            "currency IS NULL OR (length(currency) = 3 AND upper(currency) = currency)",
+            name="ck_things_currency",
+        ),
+        CheckConstraint("price IS NULL OR currency IS NOT NULL", name="ck_things_priced_currency"),
         Index(
             "uq_things_workspace_asset_id",
             "workspace_id",
@@ -581,6 +590,10 @@ class ThingImport(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMi
             name="ck_thing_imports_conflict_policy",
         ),
         CheckConstraint("size_bytes >= 0", name="ck_thing_imports_size"),
+        CheckConstraint(
+            "currency IS NULL OR (length(currency) = 3 AND upper(currency) = currency)",
+            name="ck_thing_imports_currency",
+        ),
         Index("ix_thing_imports_workspace_created", "workspace_id", "created_at", "id"),
         Index("ix_thing_imports_available", "available_at"),
     )

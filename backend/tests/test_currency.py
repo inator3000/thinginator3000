@@ -194,3 +194,60 @@ async def test_migration_keeps_existing_workspaces_on_euro(postgres_database: st
                 )
     finally:
         await engine.dispose()
+
+
+async def test_migration_gives_a_priced_thing_a_currency_and_the_database_keeps_the_money_rules(
+    postgres_database: str,
+) -> None:
+    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
+    database_url = url.render_as_string(hide_password=False)
+    _alembic(database_url, "0010_single_line_values")
+    workspace_id = uuid4()
+    thing_id = uuid4()
+    engine = create_async_engine(database_url)
+    insert_thing = text(
+        "INSERT INTO things (id, workspace_id, name, name_key, is_place, status, quantity,"
+        " details_shown, purchase_shown, price, currency, created_at, updated_at)"
+        " VALUES (:id, :workspace, 'Drill', 'drill', false, 'owned', 1, true, true,"
+        " :price, :currency, now(), now())"
+    )
+    try:
+        async with engine.begin() as connection:
+            await connection.execute(
+                text(
+                    "INSERT INTO workspaces (id, name, kind, default_currency)"
+                    " VALUES (:id, 'Home', 'shared', 'UAH')"
+                ),
+                {"id": workspace_id},
+            )
+            # Written around the API: a price with no currency.
+            await connection.execute(
+                insert_thing,
+                {"id": thing_id, "workspace": workspace_id, "price": "120.00", "currency": None},
+            )
+        _alembic(database_url, "head")
+        async with engine.begin() as connection:
+            currency = (
+                await connection.execute(
+                    text("SELECT currency FROM things WHERE id = :id"), {"id": thing_id}
+                )
+            ).scalar_one()
+            assert currency == "UAH"
+        for price, currency, rule in (
+            ("-1.00", "EUR", "ck_things_price"),
+            ("5.00", "eur", "ck_things_currency"),
+            ("5.00", None, "ck_things_priced_currency"),
+        ):
+            with pytest.raises(Exception, match=rule):
+                async with engine.begin() as connection:
+                    await connection.execute(
+                        insert_thing,
+                        {
+                            "id": uuid4(),
+                            "workspace": workspace_id,
+                            "price": price,
+                            "currency": currency,
+                        },
+                    )
+    finally:
+        await engine.dispose()

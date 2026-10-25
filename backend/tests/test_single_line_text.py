@@ -339,7 +339,7 @@ async def test_migration_makes_stored_one_line_values_one_line_on_postgresql(
     api_database_url = url.render_as_string(hide_password=False)
     _alembic(api_database_url, "0009_builtin_fields")
     ids = await _seed_before(api_database_url)
-    _alembic(api_database_url, "head")
+    _alembic(api_database_url, "0010_single_line_values")
     engine = create_async_engine(api_database_url)
     try:
         async with engine.connect() as db:
@@ -395,7 +395,7 @@ async def test_migration_makes_stored_one_line_values_one_line_on_postgresql(
         await engine.dispose()
     # A second run (down to 0009, a no-op, then 0010 again) changes nothing.
     _alembic(api_database_url, "0009_builtin_fields", "downgrade")
-    _alembic(api_database_url, "head")
+    _alembic(api_database_url, "0010_single_line_values")
     engine = create_async_engine(api_database_url)
     try:
         async with engine.connect() as db:
