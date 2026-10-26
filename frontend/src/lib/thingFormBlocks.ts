@@ -1,0 +1,154 @@
+// The Thing form's blocks beyond the draft: the classes it shows, what Save
+// sends of their values and of the built-in classes' custom fields, and what
+// taking a block off clears. Pure, so each rule is tested on plain values.
+import type {
+  AppliedClass,
+  BuiltinBlock,
+  FieldValueInput,
+  Thing,
+  ThingClass,
+} from '../api/contracts'
+import { clearedValues } from './builtin'
+import { draftErrors, type ThingDraft } from './thingForm'
+
+/** A text or number field the form fills: a class's or a built-in class's custom one. */
+export type BlockField = {
+  id: string
+  name: string
+  type: string
+  unit?: string | null
+  required: boolean
+}
+
+export type FormClass = {
+  id: string
+  name: string
+  /** Its text and number fields, filled in the form. */
+  fields: BlockField[]
+  /** Its item fields: slots, filled on the Thing's page. */
+  slots: string[]
+  /** The values it holds now; none for a class this form adds. */
+  stored: Record<string, string>
+  /** Things in its slots, which leave them when it goes. */
+  inSlots: number
+  applied: boolean
+}
+
+/** One block per class: those the Thing carries, in their order, then those
+ * picked in the form (`picked`, looked up in `catalog`). */
+export function formClasses(
+  applied: readonly AppliedClass[],
+  picked: readonly string[],
+  catalog: readonly ThingClass[],
+): FormClass[] {
+  const carried: FormClass[] = applied.map((block) => ({
+    id: block.id,
+    name: block.name,
+    fields: block.fields.filter((field) => field.type !== 'item'),
+    slots: block.fields.filter((field) => field.type === 'item').map((field) => field.name),
+    stored: Object.fromEntries(
+      block.fields.filter((field) => field.value !== null).map((field) => [field.id, field.value!]),
+    ),
+    inSlots: block.fields.reduce((sum, field) => sum + (field.slot?.count ?? 0), 0),
+    applied: true,
+  }))
+  const added = picked
+    .filter((id) => !carried.some((block) => block.id === id))
+    .flatMap((id) => {
+      const found = catalog.find((item) => item.id === id)
+      return found
+        ? [
+            {
+              id,
+              name: found.name,
+              fields: found.fields.filter((field) => field.type !== 'item'),
+              slots: found.fields
+                .filter((field) => field.type === 'item')
+                .map((field) => field.name),
+              stored: {},
+              inSlots: 0,
+              applied: false,
+            },
+          ]
+        : []
+    })
+  return [...carried, ...added]
+}
+
+/** What taking a class block off clears, as its folded block says it. */
+export function classCleared(block: FormClass, values: Record<string, string>): string {
+  const filled = block.fields.filter((field) => values[field.id]?.trim()).length
+  const parts = [clearedValues(filled)]
+  if (block.inSlots)
+    parts.push(
+      `${block.inSlots} ${block.inSlots === 1 ? 'thing leaves' : 'things leave'} its slots`,
+    )
+  return parts.filter(Boolean).join(' · ')
+}
+
+/** Only the classes taken off or added: one applied elsewhere meanwhile stays. */
+export function classChanges(applied: readonly string[], kept: readonly string[]) {
+  const remove = applied.filter((id) => !kept.includes(id))
+  const add = kept.filter((id) => !applied.includes(id))
+  return {
+    ...(remove.length ? { remove_class_ids: remove } : {}),
+    ...(add.length ? { add_class_ids: add } : {}),
+  }
+}
+
+/** The values Save sends of these field groups: those changed from what each
+ * group holds now, an emptied one as null. */
+export function changedValues(
+  values: Record<string, string>,
+  groups: readonly { fields: readonly BlockField[]; stored: Record<string, string> }[],
+): FieldValueInput[] {
+  return groups.flatMap(({ fields, stored }) =>
+    fields
+      .filter((field) => (values[field.id] ?? '').trim() !== (stored[field.id] ?? ''))
+      .map((field) => ({ field_id: field.id, value: values[field.id]?.trim() || null })),
+  )
+}
+
+/** The problems of what Save sends: a folded block's fields are cleared, not checked. */
+export function formErrors(
+  draft: ThingDraft,
+  removed: Record<BuiltinBlock, boolean>,
+): ReturnType<typeof draftErrors> {
+  const found = draftErrors(draft)
+  if (removed.details) delete found.quantity
+  if (removed.purchase) {
+    delete found.price
+    delete found.currency
+  }
+  return found
+}
+
+/** The values a Thing's built-in classes' custom fields hold now. */
+export function storedBuiltinValues(thing: Thing | null): Record<string, string> {
+  return Object.fromEntries(
+    [...(thing?.builtin_fields.details ?? []), ...(thing?.builtin_fields.purchase ?? [])]
+      .filter((field) => field.value !== null)
+      .map((field) => [field.id, field.value as string]),
+  )
+}
+
+/** The form's field values as it opens: the built-in custom fields', then every class field's. */
+export function openingValues(thing: Thing | null): Record<string, string> {
+  return Object.fromEntries([
+    ...Object.entries(storedBuiltinValues(thing)),
+    ...(thing?.applied_classes ?? []).flatMap((block) =>
+      block.fields
+        .filter((field) => field.type !== 'item')
+        .map((field) => [field.id, field.value ?? '']),
+    ),
+  ])
+}
+
+/** Field values as Save sees them: a field typed into and emptied again is no change. */
+export function savedValues(values: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(values)
+      .map(([id, value]) => [id, value.trim()])
+      .filter(([, value]) => value),
+  )
+}

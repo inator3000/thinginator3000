@@ -15,26 +15,30 @@ import {
 } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
-import type {
-  BuiltinBlock,
-  FieldValueInput,
-  Thing,
-  ThingClass,
-  ThingRef,
-  ThingStatus,
-} from '../api/contracts'
-import { clearedText, clearedValues, purchaseShownOnCreate, withoutBlocks } from '../lib/builtin'
+import type { BuiltinBlock, Thing, ThingClass, ThingRef, ThingStatus } from '../api/contracts'
+import { clearedText, purchaseShownOnCreate, withoutBlocks } from '../lib/builtin'
 import { currencyOptions } from '../lib/currency'
 import { placePathOptions, STATUS_LABELS } from '../lib/things'
 import {
   createPayload,
-  draftErrors,
   draftFrom,
   emptyDraft,
   patchPayload,
   type ThingDraft,
   type ThingFormFocus,
 } from '../lib/thingForm'
+import {
+  changedValues,
+  classChanges,
+  classCleared as classClearedText,
+  formClasses as formClassesOf,
+  formErrors,
+  openingValues,
+  savedValues,
+  storedBuiltinValues,
+  type FormClass,
+  type BlockField,
+} from '../lib/thingFormBlocks'
 import { useSettingsStore } from '../stores/settings'
 import ClassFieldInput from './ClassFieldInput.vue'
 import FormBlock from './FormBlock.vue'
@@ -80,7 +84,7 @@ const title = computed(() =>
       ? `Add inside ${props.parent.name}`
       : 'Add thing',
 )
-const errors = computed(() => (touched.value ? formErrors() : {}))
+const errors = computed(() => (touched.value ? formErrors(draft.value, removed.value) : {}))
 // Only the built-in classes the Thing shows. A new place starts without
 // Purchase & warranty; set as the form opens and as "It is a place" flips,
 // never while a purchase field is being typed in.
@@ -101,10 +105,9 @@ const classOptions = computed(() =>
 // Details or Purchase & warranty taken off with its ×: Save removes it.
 const removed = ref<Record<BuiltinBlock, boolean>>({ details: false, purchase: false })
 
-type FormField = { id: string; name: string; type: string; unit?: string | null; required: boolean }
 // The workspace's custom fields of each built-in class, after its own fields;
 // the values they hold now; the built-in fields its pages leave out.
-const builtinFields = ref<Record<BuiltinBlock, FormField[]>>({ details: [], purchase: [] })
+const builtinFields = ref<Record<BuiltinBlock, BlockField[]>>({ details: [], purchase: [] })
 const builtinStored = ref<Record<string, string>>({})
 const hiddenColumns = ref<string[]>([])
 const shows = (column: string) => !hiddenColumns.value.includes(column)
@@ -112,66 +115,14 @@ const blockShown = (block: BuiltinBlock) =>
   (block === 'details' ? detailsShown.value : purchaseShown.value) && !removed.value[block]
 const customFilled = (block: BuiltinBlock) =>
   builtinFields.value[block].filter((field) => fieldValues.value[field.id]?.trim()).length
-type FormClass = {
-  id: string
-  name: string
-  /** Its text and number fields, filled in the form. */
-  fields: FormField[]
-  /** Its item fields: slots, filled on the Thing's page. */
-  slots: string[]
-  /** The values it holds now; none for a class this form adds. */
-  stored: Record<string, string>
-  /** Things in its slots, which leave them when it goes. */
-  inSlots: number
-  applied: boolean
-}
 // One block per class: those the Thing carries, in their order, then those
 // picked here. A carried class taken off folds until Save; one picked here just goes.
-const formClasses = computed<FormClass[]>(() => {
-  const applied: FormClass[] = (props.thing?.applied_classes ?? []).map((block) => ({
-    id: block.id,
-    name: block.name,
-    fields: block.fields.filter((field) => field.type !== 'item'),
-    slots: block.fields.filter((field) => field.type === 'item').map((field) => field.name),
-    stored: Object.fromEntries(
-      block.fields.filter((field) => field.value !== null).map((field) => [field.id, field.value!]),
-    ),
-    inSlots: block.fields.reduce((sum, field) => sum + (field.slot?.count ?? 0), 0),
-    applied: true,
-  }))
-  const picked = classIds.value
-    .filter((id) => !applied.some((block) => block.id === id))
-    .flatMap((id) => {
-      const found = classes.value.find((item) => item.id === id)
-      return found
-        ? [
-            {
-              id,
-              name: found.name,
-              fields: found.fields.filter((field) => field.type !== 'item'),
-              slots: found.fields
-                .filter((field) => field.type === 'item')
-                .map((field) => field.name),
-              stored: {},
-              inSlots: 0,
-              applied: false,
-            },
-          ]
-        : []
-    })
-  return [...applied, ...picked]
-})
+const formClasses = computed<FormClass[]>(() =>
+  formClassesOf(props.thing?.applied_classes ?? [], classIds.value, classes.value),
+)
 const kept = (block: FormClass) => classIds.value.includes(block.id)
 
-function classCleared(block: FormClass): string {
-  const values = block.fields.filter((field) => fieldValues.value[field.id]?.trim()).length
-  const parts = [clearedValues(values)]
-  if (block.inSlots)
-    parts.push(
-      `${block.inSlots} ${block.inSlots === 1 ? 'thing leaves' : 'things leave'} its slots`,
-    )
-  return parts.filter(Boolean).join(' · ')
-}
+const classCleared = (block: FormClass) => classClearedText(block, fieldValues.value)
 
 function removeClassBlock(id: string) {
   classIds.value = classIds.value.filter((item) => item !== id)
@@ -181,43 +132,6 @@ function undoClassBlock(id: string) {
   if (!classIds.value.includes(id)) classIds.value = [...classIds.value, id]
 }
 
-function classChanges(applied: string[]) {
-  const remove = applied.filter((id) => !classIds.value.includes(id))
-  const add = classIds.value.filter((id) => !applied.includes(id))
-  return {
-    ...(remove.length ? { remove_class_ids: remove } : {}),
-    ...(add.length ? { add_class_ids: add } : {}),
-  }
-}
-
-// The class values Save sends: those changed, of the classes the Thing keeps
-// and of the built-in classes it shows.
-function changedValues(): FieldValueInput[] {
-  const changed = (fields: FormField[], stored: Record<string, string>) =>
-    fields
-      .filter((field) => (fieldValues.value[field.id] ?? '').trim() !== (stored[field.id] ?? ''))
-      .map((field) => ({
-        field_id: field.id,
-        value: fieldValues.value[field.id]?.trim() || null,
-      }))
-  return [
-    ...(['details', 'purchase'] as const)
-      .filter(blockShown)
-      .flatMap((block) => changed(builtinFields.value[block], builtinStored.value)),
-    ...formClasses.value.filter(kept).flatMap((block) => changed(block.fields, block.stored)),
-  ]
-}
-
-// The problems of what Save sends: a folded block's fields are cleared, not checked.
-function formErrors(): ReturnType<typeof draftErrors> {
-  const found = draftErrors(draft.value)
-  if (removed.value.details) delete found.quantity
-  if (removed.value.purchase) {
-    delete found.price
-    delete found.currency
-  }
-  return found
-}
 const statusOptions = (['owned', 'wanted', 'gone'] as ThingStatus[]).map((value) => ({
   value,
   label: STATUS_LABELS[value],
@@ -323,23 +237,9 @@ watch(show, (open) => {
     details: props.thing?.builtin_fields.details ?? [],
     purchase: props.thing?.builtin_fields.purchase ?? [],
   }
-  builtinStored.value = Object.fromEntries(
-    [
-      ...(props.thing?.builtin_fields.details ?? []),
-      ...(props.thing?.builtin_fields.purchase ?? []),
-    ]
-      .filter((field) => field.value !== null)
-      .map((field) => [field.id, field.value as string]),
-  )
+  builtinStored.value = storedBuiltinValues(props.thing)
   hiddenColumns.value = props.thing ? [...props.thing.hidden_fields] : []
-  fieldValues.value = Object.fromEntries([
-    ...Object.entries(builtinStored.value),
-    ...(props.thing?.applied_classes ?? []).flatMap((block) =>
-      block.fields
-        .filter((field) => field.type !== 'item')
-        .map((field) => [field.id, field.value ?? '']),
-    ),
-  ])
+  fieldValues.value = openingValues(props.thing)
   removed.value = { details: false, purchase: false }
   opened.value = snapshot()
   nextAsset.value = ''
@@ -360,11 +260,7 @@ function snapshot() {
     parentId.value,
     classIds.value,
     // As Save sees them: a field typed into and emptied again is no change.
-    Object.fromEntries(
-      Object.entries(fieldValues.value)
-        .map(([id, value]) => [id, value.trim()])
-        .filter(([, value]) => value),
-    ),
+    savedValues(fieldValues.value),
     removed.value,
   ])
 }
@@ -381,20 +277,27 @@ function section(name: string) {
 
 async function save() {
   touched.value = true
-  if (Object.keys(formErrors()).length) return
+  if (Object.keys(formErrors(draft.value, removed.value)).length) return
   saving.value = true
   failure.value = ''
   // One request either way: the server saves the whole form in one
   // transaction, the blocks taken off included, or nothing of it.
   try {
     let saved: Thing
-    const values = changedValues()
+    // The class values Save sends: those changed, of the classes the Thing
+    // keeps and of the built-in classes it shows.
+    const values = changedValues(fieldValues.value, [
+      ...(['details', 'purchase'] as const)
+        .filter(blockShown)
+        .map((block) => ({ fields: builtinFields.value[block], stored: builtinStored.value })),
+      ...formClasses.value.filter(kept),
+    ])
     if (props.thing) {
       const applied = props.thing.applied_classes.map((block) => block.id)
       saved = await api.updateThing(props.thing.id, {
         ...withoutBlocks(patchPayload(draft.value, props.thing), removed.value),
         // Only the classes taken off or added: one applied elsewhere meanwhile stays.
-        ...classChanges(applied),
+        ...classChanges(applied, classIds.value),
         ...(values.length ? { field_values: values } : {}),
       })
     } else {
