@@ -1,48 +1,28 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { NIcon } from 'naive-ui'
 import {
   AddOutline,
-  ChevronForwardOutline,
   CreateOutline,
-  EnterOutline,
-  LocationOutline,
   PricetagOutline,
   ShieldCheckmarkOutline,
   WarningOutline,
 } from '@vicons/ionicons5'
 import {
-  ActionMenu,
   AutoLoadMore,
+  CardAction,
   EmptyState,
-  INATOR_MOBILE_BREAKPOINT,
   InlineNotice,
   InteractiveRow,
   LoadingState,
   PageCard,
-  PageHeader,
   PageShell,
   SectionHeader,
   SoftButton,
   ToneChip,
-  CopyButton,
-  useCursorPager,
-  useMediaQuery,
-  useScopedLoader,
-  CardAction,
 } from '@inator/ui-kit'
-import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
-import { api } from '../../api/client'
-import type {
-  AppliedClass,
-  SlotState,
-  Thing,
-  ThingEvent,
-  ThingField,
-  ThingStatus,
-  ThingSummary,
-} from '../../api/contracts'
+import type { AppliedClass, SlotState, ThingField, ThingStatus } from '../../api/contracts'
 import AddClassModal from '../../components/AddClassModal.vue'
 import ClassBlock from '../../components/ClassBlock.vue'
 import ClassValuesModal from '../../components/ClassValuesModal.vue'
@@ -52,15 +32,14 @@ import MoveModal from '../../components/MoveModal.vue'
 import SlotLimitsModal from '../../components/SlotLimitsModal.vue'
 import ThingDocuments from '../../components/ThingDocuments.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
+import ThingHeader from '../../components/ThingHeader.vue'
 import ThingHistory from '../../components/ThingHistory.vue'
 import ThingPhotos from '../../components/ThingPhotos.vue'
-import ContentsValueChip from '../../components/ContentsValueChip.vue'
 import ThingRow from '../../components/ThingRow.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
-import { hasContentsValue } from '../../lib/contentsValue'
 import { formatMoney } from '../../lib/currency'
-import { formatDate, makerModelText, STATUS_LABELS, STATUS_TONES } from '../../lib/things'
+import { formatDate } from '../../lib/things'
 import {
   columnShown,
   detailSpecs,
@@ -74,22 +53,32 @@ import {
   purchaseRecorded,
   purchaseSpecs,
   showsInside,
-  thingMenu,
   thingWarranty,
 } from '../../lib/thingSpecs'
 import type { ThingFormFocus } from '../../lib/thingForm'
+import { useThingPage } from '../../lib/thingPage'
 import { useThingView } from '../../lib/view'
 import '../../styles/things.css'
 
 const route = useRoute()
 const router = useRouter()
 const view = useThingView()
-const isPhone = useMediaQuery(`(max-width: ${INATOR_MOBILE_BREAKPOINT}px)`)
-const actionsSlot = computed(() => (isPhone.value ? 'mobile-actions' : 'actions'))
 
 const thingId = computed(() => String(route.params.id ?? ''))
-const thing = ref<Thing | null>(null)
-const missing = ref(false)
+const {
+  thing,
+  missing,
+  statusError,
+  refreshFailure,
+  loader,
+  inside,
+  history,
+  refresh,
+  filesChanged,
+  setStatus,
+  applied,
+} = useThingPage(thingId)
+const children = inside.items
 
 const editing = ref(false)
 // Where a card's pencil opened the form; the page header's Edit opens it at the top.
@@ -98,9 +87,6 @@ const moving = ref(false)
 const deleting = ref(false)
 const addingInside = ref(false)
 const addingClass = ref(false)
-const statusError = ref('')
-// A save went through but the page could not reload what changed around it.
-const refreshFailure = ref('')
 // The class block a modal works on.
 const fillField = ref<(ThingField & { slot: SlotState }) | null>(null)
 const fillClass = ref('')
@@ -109,78 +95,6 @@ const valuesBlock = ref<AppliedClass | null>(null)
 const editingValues = ref(false)
 const limitsBlock = ref<AppliedClass | null>(null)
 const editingLimits = ref(false)
-
-const loader = useScopedLoader({
-  // Reset only when the route moves to another Thing: a reload after a save
-  // keeps the page (and its scroll position, photos and documents) in place,
-  // and a reload that fails keeps the Thing on screen.
-  scope: () => thingId.value || null,
-  load: (id: string, { signal }) => api.getThing(id, { signal }),
-  apply: (loaded) => {
-    thing.value = loaded
-    missing.value = false
-    refreshFailure.value = ''
-  },
-  reset: () => {
-    thing.value = null
-    missing.value = false
-    refreshFailure.value = ''
-  },
-  errorMessage: (error) => {
-    missing.value = isNotFoundFailure(error)
-    return requestFailureMessage(error, 'This thing could not be loaded')
-  },
-})
-
-const inside = useCursorPager<ThingSummary>({
-  fetchPage: (cursor, { signal }) =>
-    // Things in a slot show in their class's block; "Inside" is the rest.
-    api.listThings(
-      { parent_id: thingId.value, slotted: false, limit: 50, cursor: cursor ?? undefined },
-      { signal },
-    ),
-  errorMessage: (error) => requestFailureMessage(error, 'What is inside could not be loaded'),
-})
-const children = inside.items
-
-const history = useCursorPager<ThingEvent>({
-  fetchPage: (cursor, { signal }) =>
-    api.thingEvents(thingId.value, { cursor, limit: 20 }, { signal }),
-  errorMessage: (error) => requestFailureMessage(error, 'History could not be loaded'),
-})
-watch(
-  thingId,
-  (id) => {
-    // The route reuses this page from one Thing to the next: drop the last
-    // Thing's children and history at once, not when the new pages arrive.
-    for (const pager of [inside, history]) {
-      pager.clear()
-      if (id) void pager.reset()
-    }
-  },
-  { immediate: true },
-)
-
-// A modal saved. A Thing it returns is this page's (not a new Thing added
-// inside): shown at once, then the page reloads quietly for the counts,
-// slots and history around it.
-async function refresh(next?: Thing) {
-  const id = thingId.value
-  if (next?.id === id) thing.value = next
-  const reloaded = await loader.load()
-  if (thingId.value !== id) return
-  if (!reloaded)
-    refreshFailure.value =
-      'Saved, but the page could not be refreshed. Reload it to see the change.'
-  void inside.reset()
-  void history.reset()
-}
-
-// A photo or document changed: the cover, the counts and the history follow.
-function filesChanged() {
-  void history.reset()
-  void loader.load()
-}
 
 // What the cards show: the rules live in lib/thingSpecs, here only follow the Thing.
 const shows = (column: string) => !!thing.value && columnShown(thing.value, column)
@@ -197,25 +111,6 @@ const warranty = computed(() => (thing.value ? thingWarranty(thing.value) : null
 const slottedCount = computed(() => (thing.value ? installedCount(thing.value) : 0))
 const insideHint = computed(() => (thing.value ? insideCountText(thing.value) : ''))
 const showInside = computed(() => !!thing.value && showsInside(thing.value))
-const menu = computed(() => (thing.value ? thingMenu(thing.value) : []))
-
-async function setStatus(status: ThingStatus) {
-  if (!thing.value) return
-  const id = thing.value.id
-  statusError.value = ''
-  try {
-    const updated = await api.updateThing(id, { status })
-    // The page may show another Thing by now.
-    if (thingId.value !== id) return
-    thing.value = updated
-    // A reload sent before this change (after a save) must not put the old
-    // status back: a new one supersedes it.
-    void loader.load()
-    void history.reset()
-  } catch (error) {
-    statusError.value = requestFailureMessage(error, 'The status could not be changed')
-  }
-}
 
 function edit(focus: ThingFormFocus | null = null) {
   editFocus.value = focus
@@ -247,14 +142,6 @@ function openLimits(block: AppliedClass) {
   editingLimits.value = true
 }
 
-function applied(next: Thing) {
-  if (next.id !== thingId.value) return
-  thing.value = next
-  // As in setStatus: supersede a reload sent before this change.
-  void loader.load()
-  void history.reset()
-}
-
 function afterDelete() {
   const parent = thing.value?.path.at(-1)
   void router.replace(parent ? `/things/${parent.id}` : '/things')
@@ -276,73 +163,7 @@ function afterDelete() {
     </PageCard>
 
     <template v-else>
-      <!-- No thumbnail here: the Photos card right below shows the photo. -->
-      <PageHeader :title="thing.name" class="t-head">
-        <template #meta>
-          <div class="t-head__meta">
-            <!-- The path is where it lives; a top-level Thing has none to show. -->
-            <nav v-if="thing.path.length" class="t-head__path" aria-label="Where it lives">
-              <n-icon :size="14" class="t-head__pin"><LocationOutline /></n-icon>
-              <!-- Each chevron stays with the crumb before it, so a wrapped line never starts with one. -->
-              <span v-for="(step, index) in thing.path" :key="step.id" class="t-head__step">
-                <RouterLink :to="`/things/${step.id}`" class="t-head__crumb">{{
-                  step.name
-                }}</RouterLink>
-                <n-icon v-if="index < thing.path.length - 1" :size="12" class="t-dim">
-                  <ChevronForwardOutline />
-                </n-icon>
-              </span>
-            </nav>
-            <div class="t-head__chips">
-              <CopyButton
-                v-if="thing.asset_label"
-                :value="thing.asset_label"
-                label="Asset ID"
-                mono
-                size="tiny"
-                class="t-head__asset"
-              />
-              <ToneChip :tone="STATUS_TONES[thing.status]" dot compact>{{
-                STATUS_LABELS[thing.status]
-              }}</ToneChip>
-              <ToneChip v-if="thing.is_place" tone="brand" compact>Place</ToneChip>
-              <ToneChip v-for="cls in thing.classes" :key="cls.id" tone="brand" compact>{{
-                cls.name
-              }}</ToneChip>
-              <!-- Last, so on a phone it wraps alone and the class chips stay up. -->
-              <ContentsValueChip
-                v-if="hasContentsValue(thing.contents_value)"
-                :value="thing.contents_value"
-                :name="thing.name"
-              />
-            </div>
-            <!-- Quantity lives in Details; the header says only what the Thing is. -->
-            <div v-if="makerModelText(thing)" class="t-head__sub t-muted">{{
-              makerModelText(thing)
-            }}</div>
-            <p v-if="thing.slot" class="t-head__slot">
-              <span class="t-muted">Fills</span>
-              <strong>{{ thing.slot.field_name }}</strong>
-              <span class="t-muted">of its {{ thing.slot.class_name }}</span>
-              <ToneChip
-                v-if="thing.slot.off_class && thing.slot.accepts_class"
-                tone="warning"
-                compact
-              >
-                not a {{ thing.slot.accepts_class.name }}
-              </ToneChip>
-            </p>
-          </div>
-        </template>
-        <!-- On a phone the kit puts these on the title's row; rendered once, in one slot. -->
-        <template #[actionsSlot]>
-          <div class="t-head__actions">
-            <CardAction page label="Move to…" :icon="EnterOutline" @click="moving = true" />
-            <CardAction page label="Edit" :icon="CreateOutline" @click="edit()" />
-            <ActionMenu :options="menu" aria-label="Thing actions" @select="onMenu" />
-          </div>
-        </template>
-      </PageHeader>
+      <ThingHeader :thing="thing" @move="moving = true" @edit="edit()" @menu="onMenu" />
 
       <InlineNotice v-if="statusError" tone="error">{{ statusError }}</InlineNotice>
       <InlineNotice v-if="refreshFailure" tone="warning">{{ refreshFailure }}</InlineNotice>
@@ -603,84 +424,6 @@ function afterDelete() {
   border: 1px dashed var(--color-brand);
   border-radius: 9px;
   color: var(--color-brand);
-}
-/* The actions stay on the title's row: PageHeader centres them on its whole copy
-   block, which here runs four lines (kit gap, ui-kit #113). */
-@media (min-width: 768px) {
-  .t-head.ak-page-header {
-    align-items: flex-start;
-  }
-}
-.t-head__meta {
-  display: grid;
-  flex-basis: 100%;
-  gap: 6px;
-  min-width: 0;
-}
-/* One quiet line under the title: normal-case muted text, wraps between crumbs. */
-.t-head__path {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 5px;
-  min-width: 0;
-  color: var(--color-text-muted);
-  font-size: var(--inator-font-body);
-  line-height: 1.35;
-}
-.t-head__pin {
-  margin-right: 1px;
-}
-.t-head__step {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-}
-.t-head__crumb {
-  position: relative;
-  color: inherit;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-/* A crumb is text in a wrapping line; its tap area reaches 32 px tall without
-   spacing the line out. */
-.t-head__crumb::after {
-  content: '';
-  position: absolute;
-  inset: -7px -2px;
-}
-.t-head__crumb:hover {
-  color: var(--color-brand);
-}
-.t-head__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-/* The label's number as a chip; a tap copies it. */
-.t-head__asset {
-  height: 22px;
-  padding: 0 8px;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  font-size: 12px;
-}
-.t-head__sub {
-  font-size: var(--inator-font-body);
-}
-.t-head__slot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-  margin: 0;
-  font-size: var(--inator-font-body);
-}
-.t-head__actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 .t-warranty {
   display: inline-flex;

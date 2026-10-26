@@ -1,0 +1,127 @@
+// The Thing page's data: the Thing, what is inside it and its history, and
+// how a save, a status change or a file change brings them up to date.
+import { ref, watch, type Ref } from 'vue'
+import { useCursorPager, useScopedLoader } from '@inator/ui-kit'
+import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
+import { api } from '../api/client'
+import type { Thing, ThingEvent, ThingStatus, ThingSummary } from '../api/contracts'
+
+export function useThingPage(thingId: Readonly<Ref<string>>) {
+  const thing = ref<Thing | null>(null)
+  const missing = ref(false)
+  const statusError = ref('')
+  // A save went through but the page could not reload what changed around it.
+  const refreshFailure = ref('')
+
+  const loader = useScopedLoader({
+    // Reset only when the route moves to another Thing: a reload after a save
+    // keeps the page (and its scroll position, photos and documents) in place,
+    // and a reload that fails keeps the Thing on screen.
+    scope: () => thingId.value || null,
+    load: (id: string, { signal }) => api.getThing(id, { signal }),
+    apply: (loaded) => {
+      thing.value = loaded
+      missing.value = false
+      refreshFailure.value = ''
+    },
+    reset: () => {
+      thing.value = null
+      missing.value = false
+      refreshFailure.value = ''
+    },
+    errorMessage: (error) => {
+      missing.value = isNotFoundFailure(error)
+      return requestFailureMessage(error, 'This thing could not be loaded')
+    },
+  })
+
+  const inside = useCursorPager<ThingSummary>({
+    fetchPage: (cursor, { signal }) =>
+      // Things in a slot show in their class's block; "Inside" is the rest.
+      api.listThings(
+        { parent_id: thingId.value, slotted: false, limit: 50, cursor: cursor ?? undefined },
+        { signal },
+      ),
+    errorMessage: (error) => requestFailureMessage(error, 'What is inside could not be loaded'),
+  })
+
+  const history = useCursorPager<ThingEvent>({
+    fetchPage: (cursor, { signal }) =>
+      api.thingEvents(thingId.value, { cursor, limit: 20 }, { signal }),
+    errorMessage: (error) => requestFailureMessage(error, 'History could not be loaded'),
+  })
+  watch(
+    thingId,
+    (id) => {
+      // The route reuses this page from one Thing to the next: drop the last
+      // Thing's children and history at once, not when the new pages arrive.
+      for (const pager of [inside, history]) {
+        pager.clear()
+        if (id) void pager.reset()
+      }
+    },
+    { immediate: true },
+  )
+
+  // A modal saved. A Thing it returns is this page's (not a new Thing added
+  // inside): shown at once, then the page reloads quietly for the counts,
+  // slots and history around it.
+  async function refresh(next?: Thing) {
+    const id = thingId.value
+    if (next?.id === id) thing.value = next
+    const reloaded = await loader.load()
+    if (thingId.value !== id) return
+    if (!reloaded)
+      refreshFailure.value =
+        'Saved, but the page could not be refreshed. Reload it to see the change.'
+    void inside.reset()
+    void history.reset()
+  }
+
+  // A photo or document changed: the cover, the counts and the history follow.
+  function filesChanged() {
+    void history.reset()
+    void loader.load()
+  }
+
+  async function setStatus(status: ThingStatus) {
+    if (!thing.value) return
+    const id = thing.value.id
+    statusError.value = ''
+    try {
+      const updated = await api.updateThing(id, { status })
+      // The page may show another Thing by now.
+      if (thingId.value !== id) return
+      thing.value = updated
+      // A reload sent before this change (after a save) must not put the old
+      // status back: a new one supersedes it.
+      void loader.load()
+      void history.reset()
+    } catch (error) {
+      statusError.value = requestFailureMessage(error, 'The status could not be changed')
+    }
+  }
+
+  // A class modal saved this Thing.
+  function applied(next: Thing) {
+    if (next.id !== thingId.value) return
+    thing.value = next
+    // As in setStatus: supersede a reload sent before this change.
+    void loader.load()
+    void history.reset()
+  }
+
+  return {
+    thing,
+    missing,
+    statusError,
+    refreshFailure,
+    loader,
+    inside,
+    history,
+    refresh,
+    filesChanged,
+    setStatus,
+    applied,
+  }
+}
