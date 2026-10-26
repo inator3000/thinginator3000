@@ -5,8 +5,9 @@ API. Internal refactors, CI and test work are left out.
 
 ## Unreleased
 
-The notes for the first release, which is not tagged yet. Until it is, every
-build calls itself `0.1.0+<commits>.g<sha>`.
+The notes for the first release, which is not tagged yet. Until it is, the
+managed deployment reports `0.1.0+<commits>.g<sha>` (`/api/version`); a source
+build reports `0.0.0+local` unless `APP_VERSION` is set.
 
 ### What Thinginator3000 is
 
@@ -76,7 +77,8 @@ build calls itself `0.1.0+<commits>.g<sha>`.
   nothing; prices are read in a currency you pick and every imported Thing
   can get a tag. A file the export lists twice is stored once. Owners only.
 - **Accounts and workspaces:** invite-only registration (the first start
-  prints a bootstrap invite), shared workspaces, password change, and API
+  creates a bootstrap invite; `python -m inator_backend_kit.bootstrap_invite`
+  prints it, README «Setup»), shared workspaces, password change, and API
   tokens for scripts.
 
 ### Running it yourself
@@ -114,7 +116,7 @@ build calls itself `0.1.0+<commits>.g<sha>`.
   currency that is not three upper-case characters).
 - **Text rules:** names and other one-line fields refuse line breaks, tabs and
   control characters (422 naming the field); notes and a class's description
-  keep their lines; a NUL anywhere answers 422.
+  keep their lines; a NUL in any text field of a request body answers 422.
 
 ### API
 
@@ -132,8 +134,11 @@ in `X-API-Token` and reach one workspace.
   (with `/candidates`), `/things/{id}/builtin/{details|purchase}`.
 - Files: `/things/{id}/photos` (order, cover, thumbnail, original) and
   `/things/{id}/documents`.
+- Accounts: `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/me`,
+  `/auth/password`, `/auth/logout`, `/auth/revoke-all`.
 - `/places`, `/places/tree`, `/dashboard`, `/settings`, `/imports`,
-  `/tokens`, `/invites`, `/workspaces`, `/version`, `/ready`.
+  `/tokens`, `/invites`, `/workspaces`, `/health`, `/version` (and `/ready`,
+  the readiness probe, outside the schema).
 
 ### Security
 

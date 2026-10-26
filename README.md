@@ -243,7 +243,8 @@ Thing that lists it, and an import stores at most
 whose asset id is taken gets the next free number above the export's own
 (default) or is skipped (its contents go to the nearest imported place above).
 Mapping: locations are places, the parent link is kept, archived or sold
-Things are `gone`, prices are EUR, and what Thinginator has no field for
+Things are `gone`, prices are in the currency picked at the start (the
+workspace's default when none is picked), and what Thinginator has no field for
 (description, warranty details, lifetime warranty, insured, the sale, custom
 fields) goes into the notes; maintenance entries become history entries on
 their date. Values beyond a Thing's own bounds (quantity up to 1,000,000,
