@@ -535,46 +535,143 @@ def _rows(value: Any) -> list[dict]:
     return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
 
 
+def _table(archive: HomeboxArchive, name: str) -> list[dict]:
+    """The rows of one JSON file of the export; whatever is not an object is skipped."""
+
+    return _rows(archive.read_json(name))
+
+
+@dataclass
+class _Fitted:
+    """Values changed to fit a Thing's bounds, one entry per change: each list
+    is one warning, its length the count."""
+
+    joined: list[str] = field(default_factory=list)
+    cut: list[str] = field(default_factory=list)
+    odd_quantities: list[Any] = field(default_factory=list)
+    capped: list[str] = field(default_factory=list)
+    dropped_prices: list[str] = field(default_factory=list)
+
+
+@dataclass
+class _AttachmentPlan:
+    """The attachments to import, by the id of the entity that lists them."""
+
+    photos_of: defaultdict[str, list[Attachment]] = field(default_factory=lambda: defaultdict(list))
+    documents_of: defaultdict[str, list[Attachment]] = field(
+        default_factory=lambda: defaultdict(list)
+    )
+    skipped_thumbnails: int = 0
+    missing_files: int = 0
+    listed_again: int = 0
+
+
+@dataclass
+class _Details:
+    """What the export's side tables hold for each entity, by its id."""
+
+    tags_of: dict[str | None, list[str]]
+    fields_of: dict[str | None, list[str]]
+    custom_fields: int
+    maintenance_of: dict[str | None, list[Maintenance]]
+    attachments: _AttachmentPlan
+
+
+@dataclass
+class _EntityCounts:
+    """What the entities bring that a Thing has no place for."""
+
+    # Every type the export defines beyond Homebox's two, used or not.
+    custom_types: dict[str, int]
+    unknown_types: int = 0
+    location_overrides: int = 0
+    missing_asset_ids: int = 0
+
+
 def read_export(archive: HomeboxArchive, currency: str | None = None) -> HomeboxExport:
     """Every entity of the archive as a Thing to create, parents first, and
     what could not be carried over as warnings."""
 
+    manifest = _read_manifest(archive)
+    raw_entities = _table(archive, "entities.json")
+    archive.check_things(len(raw_entities))
+    types = _read_types(archive)
+    fitted = _Fitted()
+    details = _read_details(archive, fitted)
+    entities, counts = _map_entities(raw_entities, types, details, currency, fitted)
+    ordered, orphans, cyclic = _parents_first(entities)
+    duplicates = _duplicate_asset_ids(ordered)
+    warnings = [
+        *_custom_type_notices(counts.custom_types),
+        *_notices(archive, fitted, details.attachments, counts, orphans, cyclic, duplicates),
+        *_ignored_tables(archive),
+    ]
+    return HomeboxExport(
+        entities=ordered,
+        warnings=warnings,
+        exported_at=_short(manifest.get("exportedAt"), 64, []),
+        skipped_thumbnails=details.attachments.skipped_thumbnails,
+        custom_fields=details.custom_fields,
+    )
+
+
+def _read_manifest(archive: HomeboxArchive) -> dict:
     manifest = archive.read_json("manifest.json")
     if not isinstance(manifest, dict) or manifest.get("schemaVersion") != SCHEMA_VERSION:
         raise import_invalid_archive("unsupported_schema_version")
-    raw_entities = _rows(archive.read_json("entities.json"))
-    archive.check_things(len(raw_entities))
-    types = {_id(row.get("id")): row for row in _rows(archive.read_json("entity_types.json"))}
-    joined: list[str] = []
-    tags = {
-        _id(row.get("id")): _line(row.get("name"), joined)
-        for row in _rows(archive.read_json("tags.json"))
-    }
+    return manifest
+
+
+def _read_types(archive: HomeboxArchive) -> dict[str | None, dict]:
+    types = {_id(row.get("id")): row for row in _table(archive, "entity_types.json")}
     types.pop(None, None)
-    tags.pop(None, None)
+    return types
 
-    warnings: list[Notice] = []
-    cut: list[str] = []
-    odd_quantities: list[Any] = []
-    capped: list[str] = []
-    dropped_prices: list[str] = []
 
-    tags_of: dict[str, list[str]] = defaultdict(list)
-    for row in _rows(archive.read_json("tag_entities.json")):
-        name = tags.get(_id(row.get("tag_id")))
+def _read_details(archive: HomeboxArchive, fitted: _Fitted) -> _Details:
+    tags_of = _read_tags(archive, fitted)
+    fields_of, custom_fields = _read_fields(archive)
+    return _Details(
+        tags_of=tags_of,
+        fields_of=fields_of,
+        custom_fields=custom_fields,
+        maintenance_of=_read_maintenance(archive),
+        attachments=_read_attachments(archive),
+    )
+
+
+def _read_tags(archive: HomeboxArchive, fitted: _Fitted) -> dict[str | None, list[str]]:
+    """Each entity's tag names: ``tags.json`` joined through ``tag_entities.json``."""
+
+    names = {
+        _id(row.get("id")): _line(row.get("name"), fitted.joined)
+        for row in _table(archive, "tags.json")
+    }
+    names.pop(None, None)
+    tags_of: dict[str | None, list[str]] = defaultdict(list)
+    for row in _table(archive, "tag_entities.json"):
+        name = names.get(_id(row.get("tag_id")))
         if name:
             tags_of[_id(row.get("entity_id"))].append(name[:TAG_MAX_LENGTH].strip())
+    return tags_of
 
-    fields_of: dict[str, list[str]] = defaultdict(list)
-    custom_fields = 0
-    for row in _rows(archive.read_json("entity_fields.json")):
+
+def _read_fields(archive: HomeboxArchive) -> tuple[dict[str | None, list[str]], int]:
+    """Each entity's custom fields as ``Name: value`` lines, and how many there are."""
+
+    fields_of: dict[str | None, list[str]] = defaultdict(list)
+    count = 0
+    for row in _table(archive, "entity_fields.json"):
         line = _field_line(row)
         if line:
             fields_of[_id(row.get("entity_fields"))].append(line)
-            custom_fields += 1
+            count += 1
+    return fields_of, count
 
-    maintenance_of: dict[str, list[Maintenance]] = defaultdict(list)
-    for row in _rows(archive.read_json("maintenance_entries.json")):
+
+def _read_maintenance(archive: HomeboxArchive) -> dict[str | None, list[Maintenance]]:
+    maintenance_of: dict[str | None, list[Maintenance]] = defaultdict(list)
+    for row in _table(archive, "maintenance_entries.json"):
         done_on = _date(row.get("date"))
         scheduled_on = _date(row.get("scheduled_date"))
         maintenance_of[_id(row.get("entity_id"))].append(
@@ -586,29 +683,28 @@ def read_export(archive: HomeboxArchive, currency: str | None = None) -> Homebox
                 cost=_money(row.get("cost")),
             )
         )
+    return maintenance_of
 
-    photos_of: dict[str, list[Attachment]] = defaultdict(list)
-    documents_of: dict[str, list[Attachment]] = defaultdict(list)
-    skipped_thumbnails = 0
-    missing_files = 0
+
+def _read_attachments(archive: HomeboxArchive) -> _AttachmentPlan:
+    plan = _AttachmentPlan()
     # An attachment is one entry of the ZIP: listed again (for the same Thing
     # or another), it would be read, decoded and stored once per listing.
     listed: set[str] = set()
-    listed_again = 0
-    for row in _rows(archive.read_json("attachments.json")):
+    for row in _table(archive, "attachments.json"):
         kind = _attachment_kind(row.get("type"))
         if kind is None:
-            skipped_thumbnails += 1
+            plan.skipped_thumbnails += 1
             continue
         attachment_id = _id(row.get("id"))
         owner = _id(row.get("entity_attachments"))
         if attachment_id is None or owner is None:
             continue
         if not archive.has_attachment(attachment_id):
-            missing_files += 1
+            plan.missing_files += 1
             continue
         if attachment_id in listed:
-            listed_again += 1
+            plan.listed_again += 1
             continue
         listed.add(attachment_id)
         attachment = Attachment(
@@ -618,76 +714,104 @@ def read_export(archive: HomeboxArchive, currency: str | None = None) -> Homebox
             primary=_flag(row.get("primary")),
             created_at=_text(row.get("created_at")),
         )
-        (photos_of if kind == PHOTO else documents_of)[owner].append(attachment)
+        (plan.photos_of if kind == PHOTO else plan.documents_of)[owner].append(attachment)
+    return plan
 
-    # Every type the export defines beyond Homebox's two, used or not.
-    used_custom_types: dict[str, int] = {
-        _text(row.get("name")) or "unnamed": 0
-        for row in types.values()
-        if not _text(row.get("name")).startswith("global.")
-    }
-    unknown_types = 0
-    location_overrides = 0
-    missing_asset_ids = 0
+
+def _map_entities(
+    raw_entities: list[dict],
+    types: dict[str | None, dict],
+    details: _Details,
+    currency: str | None,
+    fitted: _Fitted,
+) -> tuple[dict[str, Entity], _EntityCounts]:
+    """The export's entities by id, in its order; one without a UUID id, or
+    with the id of an earlier one, is left out."""
+
+    counts = _EntityCounts(
+        custom_types={
+            _text(row.get("name")) or "unnamed": 0
+            for row in types.values()
+            if not _text(row.get("name")).startswith("global.")
+        }
+    )
     entities: dict[str, Entity] = {}
     for raw in raw_entities:
         ref = _id(raw.get("id"))
         if ref is None or not _UUID.fullmatch(ref) or ref in entities:
             continue
-        entity_type = types.get(_id(raw.get("entity_type_entities")))
-        if entity_type is None:
-            unknown_types += 1
-        elif not _text(entity_type.get("name")).startswith("global."):
-            custom = _text(entity_type.get("name")) or "unnamed"
-            used_custom_types[custom] = used_custom_types.get(custom, 0) + 1
-        if raw.get("entity_location_entities"):
-            location_overrides += 1
-        asset_id = raw.get("asset_id")
-        if (
-            isinstance(asset_id, bool)
-            or not isinstance(asset_id, int)
-            or not 1 <= asset_id <= MAX_ASSET_ID
-        ):
-            asset_id = None
-            missing_asset_ids += 1
-        photos = sorted(
-            photos_of.get(ref, []), key=lambda item: (not item.primary, item.created_at)
-        )
-        parent = _id(raw.get("entity_children"))
-        archived = _flag(raw.get("archived"))
-        entities[ref] = Entity(
-            ref=ref,
-            parent_ref=parent,
-            is_place=bool(entity_type and _flag(entity_type.get("is_location"))),
-            name=_short(raw.get("name"), NAME_MAX_LENGTH, cut, joined) or "Unnamed",
-            notes=_short(_notes(raw, fields_of.get(ref, []), currency), NOTES_MAX_LENGTH, cut),
-            status="gone" if archived or _sale(raw, None) else "owned",
-            quantity=_quantity(raw.get("quantity", 1), odd_quantities),
-            manufacturer=_short(raw.get("manufacturer"), TEXT_MAX_LENGTH, cut, joined),
-            model=_short(raw.get("model_number"), TEXT_MAX_LENGTH, cut, joined),
-            serial_number=_short(raw.get("serial_number"), TEXT_MAX_LENGTH, cut, joined),
-            purchased_at=_date(raw.get("purchase_date")),
-            price=_money(raw.get("purchase_price")),
-            vendor=_short(raw.get("purchase_from"), TEXT_MAX_LENGTH, cut, joined),
-            warranty_until=_date(raw.get("warranty_expires")),
-            asset_id=asset_id,
-            created_at=_instant(raw.get("created_at")),
-            tags=_tags(tags_of.get(ref, []), capped),
-            photos=photos,
-            documents=sorted(documents_of.get(ref, []), key=lambda item: item.created_at),
-            maintenance=sorted(maintenance_of.get(ref, []), key=lambda item: item.on or date.min),
-        )
-        if entities[ref].price is not None and entities[ref].price >= PRICE_LIMIT:
-            entities[ref].price = None
-            dropped_prices.append(ref)
+        entities[ref] = _map_entity(ref, raw, types, details, currency, fitted, counts)
+    return entities, counts
 
-    ordered, orphans, cyclic = _parents_first(entities)
 
-    duplicates = _duplicate_asset_ids(ordered)
-    custom_types = sorted(used_custom_types.items())
-    for name, count in custom_types[:CUSTOM_TYPES_LISTED]:
+def _map_entity(
+    ref: str,
+    raw: dict,
+    types: dict[str | None, dict],
+    details: _Details,
+    currency: str | None,
+    fitted: _Fitted,
+    counts: _EntityCounts,
+) -> Entity:
+    entity_type = types.get(_id(raw.get("entity_type_entities")))
+    if entity_type is None:
+        counts.unknown_types += 1
+    elif not _text(entity_type.get("name")).startswith("global."):
+        custom = _text(entity_type.get("name")) or "unnamed"
+        counts.custom_types[custom] = counts.custom_types.get(custom, 0) + 1
+    if raw.get("entity_location_entities"):
+        counts.location_overrides += 1
+    asset_id = raw.get("asset_id")
+    if (
+        isinstance(asset_id, bool)
+        or not isinstance(asset_id, int)
+        or not 1 <= asset_id <= MAX_ASSET_ID
+    ):
+        asset_id = None
+        counts.missing_asset_ids += 1
+    cut, joined = fitted.cut, fitted.joined
+    attachments = details.attachments
+    entity = Entity(
+        ref=ref,
+        parent_ref=_id(raw.get("entity_children")),
+        is_place=bool(entity_type and _flag(entity_type.get("is_location"))),
+        name=_short(raw.get("name"), NAME_MAX_LENGTH, cut, joined) or "Unnamed",
+        notes=_short(_notes(raw, details.fields_of.get(ref, []), currency), NOTES_MAX_LENGTH, cut),
+        status="gone" if _flag(raw.get("archived")) or _sale(raw, None) else "owned",
+        quantity=_quantity(raw.get("quantity", 1), fitted.odd_quantities),
+        manufacturer=_short(raw.get("manufacturer"), TEXT_MAX_LENGTH, cut, joined),
+        model=_short(raw.get("model_number"), TEXT_MAX_LENGTH, cut, joined),
+        serial_number=_short(raw.get("serial_number"), TEXT_MAX_LENGTH, cut, joined),
+        purchased_at=_date(raw.get("purchase_date")),
+        price=_money(raw.get("purchase_price")),
+        vendor=_short(raw.get("purchase_from"), TEXT_MAX_LENGTH, cut, joined),
+        warranty_until=_date(raw.get("warranty_expires")),
+        asset_id=asset_id,
+        created_at=_instant(raw.get("created_at")),
+        tags=_tags(details.tags_of.get(ref, []), fitted.capped),
+        photos=sorted(
+            attachments.photos_of.get(ref, []), key=lambda item: (not item.primary, item.created_at)
+        ),
+        documents=sorted(attachments.documents_of.get(ref, []), key=lambda item: item.created_at),
+        maintenance=sorted(
+            details.maintenance_of.get(ref, []), key=lambda item: item.on or date.min
+        ),
+    )
+    if entity.price is not None and entity.price >= PRICE_LIMIT:
+        entity.price = None
+        fitted.dropped_prices.append(ref)
+    return entity
+
+
+def _custom_type_notices(custom_types: dict[str, int]) -> list[Notice]:
+    """One warning per custom type, the first ``CUSTOM_TYPES_LISTED`` by name;
+    the rest in one."""
+
+    notices = []
+    ordered = sorted(custom_types.items())
+    for name, count in ordered[:CUSTOM_TYPES_LISTED]:
         name = name[:TEXT_MAX_LENGTH]
-        warnings.append(
+        notices.append(
             Notice(
                 "custom_type",
                 f"Homebox type “{name}” is not carried over: its things are imported "
@@ -697,8 +821,8 @@ def read_export(archive: HomeboxArchive, currency: str | None = None) -> Homebox
                 count,
             )
         )
-    if rest := custom_types[CUSTOM_TYPES_LISTED:]:
-        warnings.append(
+    if rest := ordered[CUSTOM_TYPES_LISTED:]:
+        notices.append(
             Notice(
                 "custom_type",
                 f"{len(rest)} more Homebox types are not carried over: their things are "
@@ -706,135 +830,110 @@ def read_export(archive: HomeboxArchive, currency: str | None = None) -> Homebox
                 sum(count for _name, count in rest),
             )
         )
-    for condition, warning in (
+    return notices
+
+
+def _notices(
+    archive: HomeboxArchive,
+    fitted: _Fitted,
+    attachments: _AttachmentPlan,
+    counts: _EntityCounts,
+    orphans: int,
+    cyclic: int,
+    duplicates: int,
+) -> list[Notice]:
+    """One warning per kind of change the import makes, with how often; none
+    for a kind that did not occur."""
+
+    candidates = (
+        ("unknown_type", "Things of an unknown Homebox type become items", counts.unknown_types),
         (
-            unknown_types,
-            Notice("unknown_type", "Things of an unknown Homebox type become items", unknown_types),
+            "asset_id_missing",
+            "Things without an asset id in Homebox get the next free number",
+            counts.missing_asset_ids,
         ),
         (
-            missing_asset_ids,
-            Notice(
-                "asset_id_missing",
-                "Things without an asset id in Homebox get the next free number",
-                missing_asset_ids,
-            ),
-        ),
-        (
+            "asset_id_duplicate",
+            "Asset ids used twice in the export: the later things get new numbers",
             duplicates,
-            Notice(
-                "asset_id_duplicate",
-                "Asset ids used twice in the export: the later things get new numbers",
-                duplicates,
-            ),
         ),
         (
-            location_overrides,
-            Notice(
-                "location_override",
-                "Things with their own location inside another item: kept inside that item",
-                location_overrides,
-            ),
+            "location_override",
+            "Things with their own location inside another item: kept inside that item",
+            counts.location_overrides,
         ),
         (
+            "parent_missing",
+            "Things whose parent is not in the export: imported at the top level",
             orphans,
-            Notice(
-                "parent_missing",
-                "Things whose parent is not in the export: imported at the top level",
-                orphans,
-            ),
         ),
         (
+            "parent_cycle",
+            "Things whose parents form a loop: imported at the top level",
             cyclic,
-            Notice(
-                "parent_cycle",
-                "Things whose parents form a loop: imported at the top level",
-                cyclic,
-            ),
         ),
         (
-            len(odd_quantities),
-            Notice(
-                "quantity_rounded",
-                "Quantities that are not a whole number of at least 1 were rounded",
-                len(odd_quantities),
-            ),
+            "quantity_rounded",
+            "Quantities that are not a whole number of at least 1 were rounded",
+            len(fitted.odd_quantities),
         ),
         (
-            len(cut),
-            Notice(
-                "text_shortened",
+            "text_shortened",
+            (
                 "Texts longer than a thing allows (names and details 200 characters, "
-                "notes 20,000) were shortened",
-                len(cut),
+                "notes 20,000) were shortened"
             ),
+            len(fitted.cut),
         ),
         (
-            len(joined),
-            Notice(
-                "text_joined",
-                "Names, tags and details written on several lines or with tabs were made one line",
-                len(joined),
-            ),
+            "text_joined",
+            "Names, tags and details written on several lines or with tabs were made one line",
+            len(fitted.joined),
         ),
         (
-            len(capped),
-            Notice(
-                "tags_capped",
-                f"Things with more than {TAGS_MAX} tags keep the first {TAGS_MAX}",
-                len(capped),
-            ),
+            "tags_capped",
+            f"Things with more than {TAGS_MAX} tags keep the first {TAGS_MAX}",
+            len(fitted.capped),
         ),
         (
-            len(dropped_prices),
-            Notice(
-                "price_dropped",
-                "Prices too large to keep were left out",
-                len(dropped_prices),
-            ),
+            "price_dropped",
+            "Prices too large to keep were left out",
+            len(fitted.dropped_prices),
         ),
         (
-            missing_files,
-            Notice(
-                "attachment_missing",
-                "Attachments listed in the export but missing from the ZIP: skipped",
-                missing_files,
-            ),
+            "attachment_missing",
+            "Attachments listed in the export but missing from the ZIP: skipped",
+            attachments.missing_files,
         ),
         (
-            listed_again,
-            Notice(
-                "attachment_duplicate",
+            "attachment_duplicate",
+            (
                 "Attachments listed more than once: imported once, with the first thing "
-                "that lists them",
-                listed_again,
+                "that lists them"
             ),
+            attachments.listed_again,
         ),
         (
+            "entry_ignored",
+            "Files in the ZIP outside the export's layout: ignored",
             archive.ignored_entries,
-            Notice(
-                "entry_ignored",
-                "Files in the ZIP outside the export's layout: ignored",
-                archive.ignored_entries,
-            ),
         ),
-    ):
-        if condition:
-            warnings.append(warning)
+    )
+    return [Notice(code, message, count) for code, message, count in candidates if count]
+
+
+def _ignored_tables(archive: HomeboxArchive) -> list[Notice]:
+    """Homebox's templates and notifiers, read only to say they are left out."""
+
+    notices = []
     for name, label in (
         ("entity_templates.json", "templates"),
         ("notifiers.json", "notifiers"),
     ):
-        count = len(_rows(archive.read_json(name)))
+        count = len(_table(archive, name))
         if count:
-            warnings.append(Notice(f"{label}_ignored", f"Homebox {label} are not imported", count))
-
-    return HomeboxExport(
-        entities=ordered,
-        warnings=warnings,
-        exported_at=_short(manifest.get("exportedAt"), 64, []),
-        skipped_thumbnails=skipped_thumbnails,
-        custom_fields=custom_fields,
-    )
+            notices.append(Notice(f"{label}_ignored", f"Homebox {label} are not imported", count))
+    return notices
 
 
 def _parents_first(entities: dict[str, Entity]) -> tuple[list[Entity], int, int]:
