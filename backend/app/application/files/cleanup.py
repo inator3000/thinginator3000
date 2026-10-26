@@ -56,16 +56,19 @@ async def remove_unless_committed(check: CommitCheck, remove: Callable[[], None]
     """After a failed commit, run ``remove`` (off the event loop) only when
     ``check`` says its transaction did not commit. A commit can fail after
     the database applied it, or while it is applying it; then the rows name
-    these bytes, so they stay. An unknown answer, a failing check or one
-    slower than the kit's ``COMMIT_CHECK_SECONDS`` keeps them too:
-    ``scripts.files_reconcile`` lists what turns out to be unreferenced.
-    Runs even if the caller is cancelled."""
+    these bytes, so they stay. While the answer is not known yet (``None``:
+    the COMMIT is still being applied) ``check`` is asked again every
+    ``COMMIT_CHECK_INTERVAL_SECONDS``, as the kit's ``write_then_commit``
+    does. Still unknown after the kit's ``COMMIT_CHECK_SECONDS``, or a
+    failing check, keeps them too: ``scripts.files_reconcile`` lists what
+    turns out to be unreferenced. Runs even if the caller is cancelled."""
 
     with anyio.CancelScope(shield=True):
         answer: bool | None = None
         with anyio.move_on_after(file_storage.COMMIT_CHECK_SECONDS):
             try:
-                answer = await check()
+                while (answer := await check()) is None:
+                    await anyio.sleep(file_storage.COMMIT_CHECK_INTERVAL_SECONDS)
             except Exception:
                 LOGGER.warning("Could not tell whether a failed commit applied", exc_info=True)
         if answer is False:

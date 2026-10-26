@@ -1462,12 +1462,22 @@ async def test_a_thing_whose_commit_applied_but_failed_to_answer_keeps_its_files
 
 
 async def test_an_upload_whose_commit_applied_but_failed_to_answer_keeps_its_archive(
-    api_database, storage, monkeypatch
+    api_database_url, api_database, storage, monkeypatch
 ) -> None:
     """The ready import's row committed and the answer was lost: its archive
     stays, so the import can still start and finish."""
 
+    from inator_backend_kit.file_storage import CommitCheck
+
     from app.transport.http import import_uploads
+
+    judged_by = []
+    real_check = CommitCheck.__call__
+
+    async def spying_check(self):
+        answer = await real_check(self)
+        judged_by.append((self.transaction_id is not None, answer))
+        return answer
 
     alice = await member(api_database, "alice")
     data = homebox_zip([entity("Shelf", place=True)])
@@ -1492,10 +1502,13 @@ async def test_an_upload_whose_commit_applied_but_failed_to_answer_keeps_its_arc
 
         return make
 
+    monkeypatch.setattr(CommitCheck, "__call__", spying_check)
     monkeypatch.setattr(import_uploads, "mutation_uow_factory", lossy_factory)
     with pytest.raises(LostAnswer):
         await _upload(alice, data)
     monkeypatch.undo()
+    # PostgreSQL judges by the captured transaction; SQLite by the import's row.
+    assert judged_by == [(api_database_url.startswith("postgresql"), True)]
 
     [ready] = (await alice.ok("GET", "/api/imports"))["items"]
     assert ready["status"] == "ready"
