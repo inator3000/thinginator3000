@@ -1,3 +1,5 @@
+"""Routes of Things themselves: list, create, read, edit, move and delete, and their history."""
+
 from __future__ import annotations
 
 from uuid import UUID
@@ -9,36 +11,18 @@ from inator_backend_kit.http_error_responses import application_error_responses
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
-from app.application.things import (
-    asset_ids,
-    builtin,
-    class_links,
-    commands,
-    field_values,
-    queries,
-    slot_queries,
-    slots,
-)
+from app.application.things import asset_ids, commands, queries
 from app.contracts.things import (
-    BuiltinBlock,
     ChildrenPolicy,
-    DashboardOut,
     NextAssetIdOut,
-    PlacesOut,
-    PlaceTreeOut,
-    SlotCandidatesOut,
-    SlotOverrideIn,
     TagOut,
-    ThingClassIn,
     ThingDeletedOut,
     ThingEventPageOut,
-    ThingFieldValuesIn,
     ThingIn,
     ThingMoveIn,
     ThingOut,
     ThingPageOut,
     ThingPatch,
-    ThingSlotIn,
     ThingSort,
     ThingStatus,
 )
@@ -288,231 +272,4 @@ async def delete_thing_event(
         workspace=workspace,
         db=db,
         uow_factory=mutation_uow_factory(db),
-    )
-
-
-@router.get("/places", response_model=PlacesOut)
-async def top_level_places(
-    workspace: OperationContext = Depends(get_thing_context),
-    db: AsyncSession = Depends(get_db),
-):
-    return await queries.top_level_places(workspace=workspace, db=db)
-
-
-@router.get("/places/tree", response_model=PlaceTreeOut)
-async def place_tree(
-    workspace: OperationContext = Depends(get_thing_context),
-    db: AsyncSession = Depends(get_db),
-):
-    return await queries.place_tree(workspace=workspace, db=db)
-
-
-@router.get("/dashboard", response_model=DashboardOut)
-async def dashboard(
-    workspace: OperationContext = Depends(get_thing_context),
-    db: AsyncSession = Depends(get_db),
-):
-    return await queries.dashboard(workspace=workspace, db=db)
-
-
-@router.post(
-    "/things/{thing_id}/classes",
-    response_model=ThingOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.CLASS_NOT_FOUND),
-)
-async def apply_class(
-    thing_id: UUID,
-    payload: ThingClassIn,
-    workspace: OperationContext = Depends(get_thing_context),
-    db: AsyncSession = Depends(get_db),
-):
-    """Apply a class after the Thing's others; applying one it carries changes nothing."""
-
-    return await class_links.apply_class(
-        thing_id=thing_id,
-        class_id=payload.class_id,
-        workspace=workspace,
-        db=db,
-        uow_factory=mutation_uow_factory(db),
-    )
-
-
-@router.delete(
-    "/things/{thing_id}/classes/{class_id}",
-    response_model=ThingOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.CLASS_NOT_FOUND, errors.CLASS_NOT_APPLIED),
-)
-async def remove_class(
-    thing_id: UUID,
-    class_id: UUID,
-    workspace: OperationContext = Depends(get_thing_context),
-    db: AsyncSession = Depends(get_db),
-):
-    """Its values of the class's fields go; Things in its slots stay inside, slot cleared."""
-
-    return await class_links.remove_class(
-        thing_id=thing_id,
-        class_id=class_id,
-        workspace=workspace,
-        db=db,
-        uow_factory=mutation_uow_factory(db),
-    )
-
-
-@router.post(
-    "/things/{thing_id}/builtin/{block}",
-    response_model=ThingOut,
-    responses=_errors(errors.THING_NOT_FOUND),
-)
-async def add_builtin_class(
-    thing_id: UUID,
-    block: BuiltinBlock,
-    workspace: OperationContext = Depends(get_thing_context),
-    db: AsyncSession = Depends(get_db),
-):
-    """Show a built-in class again, empty; one already shown changes nothing."""
-
-    return await builtin.add_block(
-        thing_id=thing_id,
-        block_key=block,
-        workspace=workspace,
-        db=db,
-        uow_factory=mutation_uow_factory(db),
-    )
-
-
-@router.delete(
-    "/things/{thing_id}/builtin/{block}",
-    response_model=ThingOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.BUILTIN_NOT_SHOWN),
-)
-async def remove_builtin_class(
-    thing_id: UUID,
-    block: BuiltinBlock,
-    workspace: OperationContext = Depends(get_thing_context),
-    db: AsyncSession = Depends(get_db),
-):
-    """Clear the built-in class's values (quantity back to 1) and hide it.
-
-    A later create or patch that writes a value into a hidden one shows it again.
-    """
-
-    return await builtin.remove_block(
-        thing_id=thing_id,
-        block_key=block,
-        workspace=workspace,
-        db=db,
-        uow_factory=mutation_uow_factory(db),
-    )
-
-
-@router.put(
-    "/things/{thing_id}/fields",
-    response_model=ThingOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.FIELD_NOT_APPLICABLE, errors.INVALID_NUMBER),
-)
-async def set_field_values(
-    thing_id: UUID,
-    payload: ThingFieldValuesIn,
-    workspace: OperationContext = Depends(get_thing_context),
-    db: AsyncSession = Depends(get_db),
-):
-    return await field_values.set_values(
-        thing_id=thing_id,
-        values=payload.values,
-        workspace=workspace,
-        db=db,
-        uow_factory=mutation_uow_factory(db),
-    )
-
-
-@router.put(
-    "/things/{thing_id}/slot",
-    response_model=ThingOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.SLOT_NOT_IN_CLASS, errors.SLOT_FULL),
-)
-async def set_slot(
-    thing_id: UUID,
-    payload: ThingSlotIn,
-    workspace: OperationContext = Depends(get_thing_context),
-    db: AsyncSession = Depends(get_db),
-):
-    """Put the Thing in one of its parent's slots, or (``null``) just inside it."""
-
-    return await slots.set_slot(
-        thing_id=thing_id,
-        slot_field_id=payload.slot_field_id,
-        workspace=workspace,
-        db=db,
-        uow_factory=mutation_uow_factory(db),
-    )
-
-
-@router.put(
-    "/things/{thing_id}/slots/{field_id}",
-    response_model=ThingOut,
-    responses=_errors(
-        errors.THING_NOT_FOUND, errors.SLOT_NOT_IN_CLASS, errors.SLOT_MAX_BELOW_COUNT
-    ),
-)
-async def set_slot_override(
-    thing_id: UUID,
-    field_id: UUID,
-    payload: SlotOverrideIn,
-    workspace: OperationContext = Depends(get_thing_context),
-    db: AsyncSession = Depends(get_db),
-):
-    """This Thing's own min/max for one of its slots (the class's stay as they are)."""
-
-    return await slots.set_override(
-        thing_id=thing_id,
-        field_id=field_id,
-        payload=payload,
-        workspace=workspace,
-        db=db,
-        uow_factory=mutation_uow_factory(db),
-    )
-
-
-@router.delete(
-    "/things/{thing_id}/slots/{field_id}",
-    response_model=ThingOut,
-    responses=_errors(
-        errors.THING_NOT_FOUND, errors.SLOT_NOT_IN_CLASS, errors.SLOT_MAX_BELOW_COUNT
-    ),
-)
-async def clear_slot_override(
-    thing_id: UUID,
-    field_id: UUID,
-    workspace: OperationContext = Depends(get_thing_context),
-    db: AsyncSession = Depends(get_db),
-):
-    """Back to the class's min/max."""
-
-    return await slots.set_override(
-        thing_id=thing_id,
-        field_id=field_id,
-        payload=None,
-        workspace=workspace,
-        db=db,
-        uow_factory=mutation_uow_factory(db),
-    )
-
-
-@router.get(
-    "/things/{thing_id}/slots/{field_id}/candidates",
-    response_model=SlotCandidatesOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.SLOT_NOT_IN_CLASS),
-)
-async def slot_candidates(
-    thing_id: UUID,
-    field_id: UUID,
-    q: str | None = Query(default=None, max_length=200),
-    workspace: OperationContext = Depends(get_thing_context),
-    db: AsyncSession = Depends(get_db),
-):
-    """Things that could fill the slot, the accepted class first (50 of each group)."""
-
-    return await slot_queries.candidates(
-        thing_id=thing_id, field_id=field_id, q=q, workspace=workspace, db=db
     )
