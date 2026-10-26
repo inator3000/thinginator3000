@@ -1,0 +1,263 @@
+// The Thing form's state: the draft and everything around it (place, classes,
+// field values, blocks taken off), what it offers in its pickers, whether it
+// holds a change, and the one request Save sends.
+import { computed, ref, watch, type Ref } from 'vue'
+import { requestFailureMessage } from '@inator/ui-kit/api'
+import { api } from '../api/client'
+import type { BuiltinBlock, Thing, ThingClass, ThingRef } from '../api/contracts'
+import { purchaseShownOnCreate, withoutBlocks } from './builtin'
+import { currencyOptions } from './currency'
+import { createPayload, draftFrom, emptyDraft, patchPayload, type ThingDraft } from './thingForm'
+import {
+  changedValues,
+  classChanges,
+  classCleared as classClearedText,
+  formClasses as formClassesOf,
+  formErrors,
+  openingValues,
+  savedValues,
+  storedBuiltinValues,
+  type FormClass,
+  type BlockField,
+} from './thingFormBlocks'
+import { placePathOptions } from './things'
+import { useSettingsStore } from '../stores/settings'
+
+export type ThingFormSource = {
+  /** The Thing being edited; none to add one. */
+  thing: Thing | null
+  /** Where a new Thing goes ("Add inside"); none lets the form pick a place. */
+  parent: ThingRef | null
+  /** Start values for a new Thing. */
+  initial: Partial<ThingDraft>
+}
+
+export function useThingFormState(
+  source: ThingFormSource,
+  show: Ref<boolean>,
+  onSaved: (thing: Thing) => void,
+) {
+  const settings = useSettingsStore()
+  const draft = ref<ThingDraft>(emptyDraft(settings.defaultCurrency))
+  // Set when the user picks a currency: the workspace's default, read late, then leaves it alone.
+  const currencyPicked = ref(false)
+  const currencyChoices = computed(() => currencyOptions(draft.value.currency))
+  const parentId = ref<string | null>(null)
+  const saving = ref(false)
+  const failure = ref('')
+  const touched = ref(false)
+  const tagOptions = ref<{ label: string; value: string }[]>([])
+  const placeOptions = ref<{ label: string; value: string }[]>([])
+  const classes = ref<ThingClass[]>([])
+  const classIds = ref<string[]>([])
+  const fieldValues = ref<Record<string, string>>({})
+  // The label a new Thing gets when the field is left empty.
+  const nextAsset = ref('')
+
+  const editing = computed(() => !!source.thing)
+  const errors = computed(() => (touched.value ? formErrors(draft.value, removed.value) : {}))
+  // Only the built-in classes the Thing shows. A new place starts without
+  // Purchase & warranty; set as the form opens and as "It is a place" flips,
+  // never while a purchase field is being typed in.
+  const detailsShown = computed(() => source.thing?.details_shown ?? true)
+  const newPurchaseShown = ref(true)
+  const purchaseShown = computed(() =>
+    source.thing ? source.thing.purchase_shown : newPurchaseShown.value,
+  )
+  watch(
+    () => draft.value.is_place,
+    () => {
+      newPurchaseShown.value = purchaseShownOnCreate(draft.value)
+    },
+  )
+  const classOptions = computed(() =>
+    classes.value.map((cls) => ({ label: cls.name, value: cls.id })),
+  )
+  // Details or Purchase & warranty taken off with its ×: Save removes it.
+  const removed = ref<Record<BuiltinBlock, boolean>>({ details: false, purchase: false })
+
+  // The workspace's custom fields of each built-in class, after its own fields;
+  // the values they hold now; the built-in fields its pages leave out.
+  const builtinFields = ref<Record<BuiltinBlock, BlockField[]>>({ details: [], purchase: [] })
+  const builtinStored = ref<Record<string, string>>({})
+  const hiddenColumns = ref<string[]>([])
+  const shows = (column: string) => !hiddenColumns.value.includes(column)
+  const blockShown = (block: BuiltinBlock) =>
+    (block === 'details' ? detailsShown.value : purchaseShown.value) && !removed.value[block]
+  const customFilled = (block: BuiltinBlock) =>
+    builtinFields.value[block].filter((field) => fieldValues.value[field.id]?.trim()).length
+  // One block per class: those the Thing carries, in their order, then those
+  // picked here. A carried class taken off folds until Save; one picked here just goes.
+  const formClasses = computed<FormClass[]>(() =>
+    formClassesOf(source.thing?.applied_classes ?? [], classIds.value, classes.value),
+  )
+  const kept = (block: FormClass) => classIds.value.includes(block.id)
+  const classCleared = (block: FormClass) => classClearedText(block, fieldValues.value)
+
+  function removeClassBlock(id: string) {
+    classIds.value = classIds.value.filter((item) => item !== id)
+  }
+
+  function undoClassBlock(id: string) {
+    if (!classIds.value.includes(id)) classIds.value = [...classIds.value, id]
+  }
+
+  function pickCurrency(value: string | number | null) {
+    if (typeof value !== 'string') return
+    draft.value.currency = value
+    currencyPicked.value = true
+  }
+
+  async function loadNextAsset() {
+    try {
+      nextAsset.value = (await api.nextAssetId()).asset_label ?? ''
+    } catch {
+      // Only the placeholder goes; the server still hands out the number.
+    }
+  }
+
+  async function loadChoices() {
+    try {
+      const [tags, tree, classList, builtins] = await Promise.all([
+        api.tags(),
+        editing.value || source.parent ? null : api.placeTree(),
+        api.classes(),
+        // An edited Thing brings its own; a new one takes the workspace's, or
+        // without them the form offers the built-in fields alone.
+        editing.value ? null : api.builtinClasses().catch(() => null),
+      ])
+      tagOptions.value = tags.map((tag) => ({ label: tag.name, value: tag.name }))
+      classes.value = classList.items
+      if (builtins) {
+        for (const cls of builtins.items) builtinFields.value[cls.key] = cls.custom_fields
+        hiddenColumns.value = builtins.items.flatMap((cls) =>
+          cls.fields.filter((field) => field.hidden).map((field) => field.key),
+        )
+      }
+      if (tree)
+        placeOptions.value = [
+          { label: 'Not in a place', value: '' },
+          ...placePathOptions(tree.items),
+        ]
+    } catch {
+      // The pickers stay empty; typing a tag still works.
+    }
+  }
+
+  // What the user can change, as the form opened: Escape, the mask, a swipe or
+  // Cancel ask before throwing a change away (the kit's ModalCard `dirty`).
+  function snapshot() {
+    return JSON.stringify([
+      draft.value,
+      parentId.value,
+      classIds.value,
+      savedValues(fieldValues.value),
+      removed.value,
+    ])
+  }
+  const opened = ref('')
+  const dirty = computed(() => show.value && opened.value !== '' && snapshot() !== opened.value)
+
+  watch(show, (open) => {
+    if (!open) return
+    const thing = source.thing
+    failure.value = ''
+    touched.value = false
+    draft.value = thing
+      ? draftFrom(thing, settings.defaultCurrency)
+      : emptyDraft(settings.defaultCurrency, source.initial)
+    newPurchaseShown.value = purchaseShownOnCreate(draft.value)
+    currencyPicked.value = false
+    void settings.load().then(() => {
+      if (currencyPicked.value || (source.thing && source.thing.currency)) return
+      if (!source.thing && source.initial.currency) return
+      const untouched = !dirty.value
+      draft.value.currency = settings.defaultCurrency
+      // The workspace's currency arriving late is not a change of the user's.
+      if (untouched) opened.value = snapshot()
+    })
+    parentId.value = thing ? thing.parent_id : (source.parent?.id ?? null)
+    classIds.value = thing ? thing.applied_classes.map((applied) => applied.id) : []
+    builtinFields.value = {
+      details: thing?.builtin_fields.details ?? [],
+      purchase: thing?.builtin_fields.purchase ?? [],
+    }
+    builtinStored.value = storedBuiltinValues(thing)
+    hiddenColumns.value = thing ? [...thing.hidden_fields] : []
+    fieldValues.value = openingValues(thing)
+    removed.value = { details: false, purchase: false }
+    opened.value = snapshot()
+    nextAsset.value = ''
+    void loadChoices()
+    if (!thing) void loadNextAsset()
+  })
+
+  async function save() {
+    touched.value = true
+    if (Object.keys(formErrors(draft.value, removed.value)).length) return
+    saving.value = true
+    failure.value = ''
+    // One request either way: the server saves the whole form in one
+    // transaction, the blocks taken off included, or nothing of it.
+    try {
+      let saved: Thing
+      // The class values Save sends: those changed, of the classes the Thing
+      // keeps and of the built-in classes it shows.
+      const values = changedValues(fieldValues.value, [
+        ...(['details', 'purchase'] as const)
+          .filter(blockShown)
+          .map((block) => ({ fields: builtinFields.value[block], stored: builtinStored.value })),
+        ...formClasses.value.filter(kept),
+      ])
+      if (source.thing) {
+        const applied = source.thing.applied_classes.map((block) => block.id)
+        saved = await api.updateThing(source.thing.id, {
+          ...withoutBlocks(patchPayload(draft.value, source.thing), removed.value),
+          ...classChanges(applied, classIds.value),
+          ...(values.length ? { field_values: values } : {}),
+        })
+      } else {
+        saved = await api.createThing({
+          ...withoutBlocks(createPayload(draft.value, parentId.value || null), removed.value),
+          class_ids: classIds.value,
+          field_values: values.filter((value) => value.value !== null),
+        })
+      }
+      onSaved(saved)
+    } catch (error) {
+      failure.value = requestFailureMessage(error, 'The thing could not be saved')
+    } finally {
+      saving.value = false
+    }
+  }
+
+  return {
+    draft,
+    currencyChoices,
+    parentId,
+    saving,
+    failure,
+    tagOptions,
+    placeOptions,
+    classIds,
+    fieldValues,
+    nextAsset,
+    editing,
+    errors,
+    detailsShown,
+    purchaseShown,
+    classOptions,
+    removed,
+    builtinFields,
+    shows,
+    customFilled,
+    formClasses,
+    kept,
+    classCleared,
+    removeClassBlock,
+    undoClassBlock,
+    pickCurrency,
+    dirty,
+    save,
+  }
+}

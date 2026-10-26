@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { NDatePicker, NInput, NInputNumber, NSelect } from 'naive-ui'
 import {
   ActionButton,
@@ -13,33 +13,12 @@ import {
   SoftButton,
   ToggleField,
 } from '@inator/ui-kit'
-import { requestFailureMessage } from '@inator/ui-kit/api'
-import { api } from '../api/client'
-import type { BuiltinBlock, Thing, ThingClass, ThingRef, ThingStatus } from '../api/contracts'
-import { clearedText, purchaseShownOnCreate, withoutBlocks } from '../lib/builtin'
-import { currencyOptions } from '../lib/currency'
-import { placePathOptions, STATUS_LABELS } from '../lib/things'
-import {
-  createPayload,
-  draftFrom,
-  emptyDraft,
-  patchPayload,
-  type ThingDraft,
-  type ThingFormFocus,
-} from '../lib/thingForm'
-import {
-  changedValues,
-  classChanges,
-  classCleared as classClearedText,
-  formClasses as formClassesOf,
-  formErrors,
-  openingValues,
-  savedValues,
-  storedBuiltinValues,
-  type FormClass,
-  type BlockField,
-} from '../lib/thingFormBlocks'
-import { useSettingsStore } from '../stores/settings'
+import type { Thing, ThingRef, ThingStatus } from '../api/contracts'
+import { clearedText } from '../lib/builtin'
+import { useFormFocus } from '../lib/formFocus'
+import { STATUS_LABELS } from '../lib/things'
+import type { ThingDraft, ThingFormFocus } from '../lib/thingForm'
+import { useThingFormState } from '../lib/thingFormState'
 import ClassFieldInput from './ClassFieldInput.vue'
 import FormBlock from './FormBlock.vue'
 
@@ -59,24 +38,39 @@ const props = withDefaults(
 const show = defineModel<boolean>('show', { required: true })
 const emit = defineEmits<{ saved: [thing: Thing] }>()
 
-const settings = useSettingsStore()
-const draft = ref<ThingDraft>(emptyDraft(settings.defaultCurrency))
-// Set when the user picks a currency: the workspace's default, read late, then leaves it alone.
-const currencyPicked = ref(false)
-const currencyChoices = computed(() => currencyOptions(draft.value.currency))
-const parentId = ref<string | null>(null)
-const saving = ref(false)
-const failure = ref('')
-const touched = ref(false)
-const tagOptions = ref<{ label: string; value: string }[]>([])
-const placeOptions = ref<{ label: string; value: string }[]>([])
-const classes = ref<ThingClass[]>([])
-const classIds = ref<string[]>([])
-const fieldValues = ref<Record<string, string>>({})
-// The label a new Thing gets when the field is left empty.
-const nextAsset = ref('')
+const {
+  draft,
+  currencyChoices,
+  parentId,
+  saving,
+  failure,
+  tagOptions,
+  placeOptions,
+  classIds,
+  fieldValues,
+  nextAsset,
+  editing,
+  errors,
+  detailsShown,
+  purchaseShown,
+  classOptions,
+  removed,
+  builtinFields,
+  shows,
+  customFilled,
+  formClasses,
+  kept,
+  classCleared,
+  removeClassBlock,
+  undoClassBlock,
+  pickCurrency,
+  dirty,
+  save,
+} = useThingFormState(props, show, (saved) => {
+  emit('saved', saved)
+  show.value = false
+})
 
-const editing = computed(() => !!props.thing)
 const title = computed(() =>
   editing.value
     ? `Edit ${props.thing?.name}`
@@ -84,235 +78,23 @@ const title = computed(() =>
       ? `Add inside ${props.parent.name}`
       : 'Add thing',
 )
-const errors = computed(() => (touched.value ? formErrors(draft.value, removed.value) : {}))
-// Only the built-in classes the Thing shows. A new place starts without
-// Purchase & warranty; set as the form opens and as "It is a place" flips,
-// never while a purchase field is being typed in.
-const detailsShown = computed(() => props.thing?.details_shown ?? true)
-const newPurchaseShown = ref(true)
-const purchaseShown = computed(() =>
-  props.thing ? props.thing.purchase_shown : newPurchaseShown.value,
-)
-watch(
-  () => draft.value.is_place,
-  () => {
-    newPurchaseShown.value = purchaseShownOnCreate(draft.value)
-  },
-)
-const classOptions = computed(() =>
-  classes.value.map((cls) => ({ label: cls.name, value: cls.id })),
-)
-// Details or Purchase & warranty taken off with its ×: Save removes it.
-const removed = ref<Record<BuiltinBlock, boolean>>({ details: false, purchase: false })
-
-// The workspace's custom fields of each built-in class, after its own fields;
-// the values they hold now; the built-in fields its pages leave out.
-const builtinFields = ref<Record<BuiltinBlock, BlockField[]>>({ details: [], purchase: [] })
-const builtinStored = ref<Record<string, string>>({})
-const hiddenColumns = ref<string[]>([])
-const shows = (column: string) => !hiddenColumns.value.includes(column)
-const blockShown = (block: BuiltinBlock) =>
-  (block === 'details' ? detailsShown.value : purchaseShown.value) && !removed.value[block]
-const customFilled = (block: BuiltinBlock) =>
-  builtinFields.value[block].filter((field) => fieldValues.value[field.id]?.trim()).length
-// One block per class: those the Thing carries, in their order, then those
-// picked here. A carried class taken off folds until Save; one picked here just goes.
-const formClasses = computed<FormClass[]>(() =>
-  formClassesOf(props.thing?.applied_classes ?? [], classIds.value, classes.value),
-)
-const kept = (block: FormClass) => classIds.value.includes(block.id)
-
-const classCleared = (block: FormClass) => classClearedText(block, fieldValues.value)
-
-function removeClassBlock(id: string) {
-  classIds.value = classIds.value.filter((item) => item !== id)
-}
-
-function undoClassBlock(id: string) {
-  if (!classIds.value.includes(id)) classIds.value = [...classIds.value, id]
-}
-
 const statusOptions = (['owned', 'wanted', 'gone'] as ThingStatus[]).map((value) => ({
   value,
   label: STATUS_LABELS[value],
 }))
 
-async function loadNextAsset() {
-  try {
-    nextAsset.value = (await api.nextAssetId()).asset_label ?? ''
-  } catch {
-    // Only the placeholder goes; the server still hands out the number.
-  }
-}
-
-async function loadChoices() {
-  try {
-    const [tags, tree, classList, builtins] = await Promise.all([
-      api.tags(),
-      editing.value || props.parent ? null : api.placeTree(),
-      api.classes(),
-      // An edited Thing brings its own; a new one takes the workspace's, or
-      // without them the form offers the built-in fields alone.
-      editing.value ? null : api.builtinClasses().catch(() => null),
-    ])
-    tagOptions.value = tags.map((tag) => ({ label: tag.name, value: tag.name }))
-    classes.value = classList.items
-    if (builtins) {
-      for (const cls of builtins.items) builtinFields.value[cls.key] = cls.custom_fields
-      hiddenColumns.value = builtins.items.flatMap((cls) =>
-        cls.fields.filter((field) => field.hidden).map((field) => field.key),
-      )
-    }
-    if (tree)
-      placeOptions.value = [{ label: 'Not in a place', value: '' }, ...placePathOptions(tree.items)]
-  } catch {
-    // The pickers stay empty; typing a tag still works.
-  }
-}
-
 const form = useTemplateRef<HTMLFormElement>('form')
-const flashing = ref<string | null>(null)
-let flashTimer: ReturnType<typeof setTimeout> | undefined
-
-// Brings the asked-for field's section into view, heading first, and focuses
-// the field, the section lit for a moment. Runs once the form is in and again when the modal has opened,
-// after naive's own first-control focus.
-function focusField() {
-  const target = props.focus
-  const field = target ? form.value?.querySelector<HTMLElement>(`[data-focus="${target}"]`) : null
-  if (!target || !field) return
-  // A date picker's box takes focus as Tab gives it: ringed, its calendar shut.
-  field
-    .querySelector<HTMLElement>('.n-input[tabindex="0"], input, textarea')
-    ?.focus({ preventScroll: true })
-  const area = field.closest<HTMLElement>('[data-section]')
-  ;(area ?? field).scrollIntoView({ block: 'start' })
-  field.scrollIntoView({ block: 'nearest' })
-  if (flashing.value === null) {
-    flashing.value = area?.dataset.section ?? null
-    clearTimeout(flashTimer)
-    flashTimer = setTimeout(() => (flashing.value = null), 1600)
-  }
-}
-
-// The modal opens under a resting pointer: whatever field lands there would
-// show naive's hover border, the same colour as focus, next to the field the
-// form focused. Hover shows once the pointer really moves. Temporary, for this
-// form only, until the kit owns it for every modal (ui-kit #109).
-const pointerMoved = ref(false)
-function onPointerMove(event: PointerEvent) {
-  if (event.movementX || event.movementY) pointerMoved.value = true
-}
-
-function pickCurrency(value: string | number | null) {
-  if (typeof value !== 'string') return
-  draft.value.currency = value
-  currencyPicked.value = true
-}
-
-watch(show, (open) => {
-  if (!open) {
-    flashing.value = null
-    return
-  }
-  pointerMoved.value = false
-  failure.value = ''
-  touched.value = false
-  draft.value = props.thing
-    ? draftFrom(props.thing, settings.defaultCurrency)
-    : emptyDraft(settings.defaultCurrency, props.initial)
-  newPurchaseShown.value = purchaseShownOnCreate(draft.value)
-  currencyPicked.value = false
-  void settings.load().then(() => {
-    if (currencyPicked.value || (props.thing && props.thing.currency)) return
-    if (!props.thing && props.initial.currency) return
-    const untouched = !dirty.value
-    draft.value.currency = settings.defaultCurrency
-    // The workspace's currency arriving late is not a change of the user's.
-    if (untouched) opened.value = snapshot()
-  })
-  parentId.value = props.thing ? props.thing.parent_id : (props.parent?.id ?? null)
-  classIds.value = props.thing ? props.thing.applied_classes.map((applied) => applied.id) : []
-  builtinFields.value = {
-    details: props.thing?.builtin_fields.details ?? [],
-    purchase: props.thing?.builtin_fields.purchase ?? [],
-  }
-  builtinStored.value = storedBuiltinValues(props.thing)
-  hiddenColumns.value = props.thing ? [...props.thing.hidden_fields] : []
-  fieldValues.value = openingValues(props.thing)
-  removed.value = { details: false, purchase: false }
-  opened.value = snapshot()
-  nextAsset.value = ''
-  void loadChoices()
-  if (!props.thing) void loadNextAsset()
-})
-// The modal builds the form a tick after it opens, and naive's focus trap
-// takes focus as it mounts: the field takes it back right after that.
-watch(form, (element) => {
-  if (element && show.value) setTimeout(focusField, 0)
-})
-
-// What the user can change, as the form opened: Escape, the mask, a swipe or
-// Cancel ask before throwing a change away (the kit's ModalCard `dirty`).
-function snapshot() {
-  return JSON.stringify([
-    draft.value,
-    parentId.value,
-    classIds.value,
-    // As Save sees them: a field typed into and emptied again is no change.
-    savedValues(fieldValues.value),
-    removed.value,
-  ])
-}
-const opened = ref('')
-const dirty = computed(() => show.value && opened.value !== '' && snapshot() !== opened.value)
+const { flashing, focusField, pointerMoved, onPointerMove } = useFormFocus(
+  form,
+  () => props.focus,
+  show,
+)
 
 // A titled section a pencil can open the form at, lit while it is the one asked for.
 function section(name: string) {
   return {
     'data-section': name,
     class: ['t-form__section', { 't-form__section--lit': flashing.value === name }],
-  }
-}
-
-async function save() {
-  touched.value = true
-  if (Object.keys(formErrors(draft.value, removed.value)).length) return
-  saving.value = true
-  failure.value = ''
-  // One request either way: the server saves the whole form in one
-  // transaction, the blocks taken off included, or nothing of it.
-  try {
-    let saved: Thing
-    // The class values Save sends: those changed, of the classes the Thing
-    // keeps and of the built-in classes it shows.
-    const values = changedValues(fieldValues.value, [
-      ...(['details', 'purchase'] as const)
-        .filter(blockShown)
-        .map((block) => ({ fields: builtinFields.value[block], stored: builtinStored.value })),
-      ...formClasses.value.filter(kept),
-    ])
-    if (props.thing) {
-      const applied = props.thing.applied_classes.map((block) => block.id)
-      saved = await api.updateThing(props.thing.id, {
-        ...withoutBlocks(patchPayload(draft.value, props.thing), removed.value),
-        // Only the classes taken off or added: one applied elsewhere meanwhile stays.
-        ...classChanges(applied, classIds.value),
-        ...(values.length ? { field_values: values } : {}),
-      })
-    } else {
-      saved = await api.createThing({
-        ...withoutBlocks(createPayload(draft.value, parentId.value || null), removed.value),
-        class_ids: classIds.value,
-        field_values: values.filter((value) => value.value !== null),
-      })
-    }
-    emit('saved', saved)
-    show.value = false
-  } catch (error) {
-    failure.value = requestFailureMessage(error, 'The thing could not be saved')
-  } finally {
-    saving.value = false
   }
 }
 </script>
