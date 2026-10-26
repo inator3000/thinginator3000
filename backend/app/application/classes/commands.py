@@ -18,7 +18,7 @@ from sqlalchemy.orm import selectinload
 
 from app.application import errors
 from app.application.classes import queries
-from app.application.things import class_links, presenters, slots, tree
+from app.application.things import class_links, presenters, slot_queries, slots, tree
 from app.application.things.history import event
 from app.contracts.classes import ClassDeletedOut, ClassFieldIn, ClassIn, ClassOut
 from app.ports.persistence import UnitOfWorkFactory
@@ -168,8 +168,8 @@ async def replace_fields(
     kept = {spec.id for spec in fields if spec.id is not None}
     if not kept <= existing.keys():
         raise errors.class_field_unknown()
-    usage = await slots.field_usage(db, workspace_id, list(existing))
-    fullest = await slots.fullest_slots(db, workspace_id, list(existing))
+    usage = await slot_queries.field_usage(db, workspace_id, list(existing))
+    fullest = await slot_queries.fullest_slots(db, workspace_id, list(existing))
     for spec in fields:
         if spec.id is None:
             continue
@@ -211,7 +211,7 @@ async def _remove_fields(
         db, workspace_id, [(cls, item) for item in removed], "field_removed"
     )
     dropped: dict[UUID, list[str]] = {}
-    for thing_id, field_id in await slots.things_with_values(db, workspace_id, field_ids):
+    for thing_id, field_id in await slot_queries.things_with_values(db, workspace_id, field_ids):
         dropped.setdefault(thing_id, []).append(by_id[field_id].name)
     for thing_id, names in dropped.items():
         db.add(

@@ -22,15 +22,14 @@ from uuid import UUID
 from inator_backend_kit.context import OperationContext
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.application import errors
 from app.application.classes import commands as class_commands
 from app.application.classes import queries as class_queries
 from app.application.classes import state as class_state
-from app.application.things import presenters, tree
+from app.application.things import tree
 from app.application.things.history import event
-from app.application.things.queries import get_owned_thing
+from app.application.things.queries import get_owned_thing, reloaded_thing
 from app.contracts.classes import BuiltinClassIn
 from app.contracts.things import BuiltinBlock, BuiltinClassesOut, BuiltinClassOut, ThingOut
 from app.ports.persistence import UnitOfWorkFactory
@@ -134,18 +133,6 @@ def reveal_written(workspace_id: UUID, thing: Thing, written: dict) -> list:
     return events
 
 
-async def _reloaded(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -> ThingOut:
-    thing = (
-        await db.execute(
-            select(Thing)
-            .options(selectinload(Thing.tags))
-            .where(Thing.id == thing_id, Thing.workspace_id == workspace_id)
-            .execution_options(populate_existing=True)
-        )
-    ).scalar_one()
-    return ThingOut.model_validate(await presenters.detail(db, workspace_id, thing))
-
-
 def show_block(workspace_id: UUID, thing: Thing, block: Block) -> list:
     """Show the block, empty; its history entry, none if it is shown already."""
 
@@ -233,7 +220,7 @@ async def add_block(
             db.add_all(events)
             thing.updated_at = utc_now()
             await db.flush()
-        result = await _reloaded(db, workspace_id, thing.id)
+        result = await reloaded_thing(db, workspace_id, thing.id)
         await uow.commit()
         return result
 
@@ -256,7 +243,7 @@ async def remove_block(
         db.add_all(events)
         thing.updated_at = utc_now()
         await db.flush()
-        result = await _reloaded(db, workspace_id, thing.id)
+        result = await reloaded_thing(db, workspace_id, thing.id)
         await uow.commit()
         return result
 

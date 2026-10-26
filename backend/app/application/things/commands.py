@@ -6,7 +6,6 @@ from inator_backend_kit import workspace_owned_row_or_error
 from inator_backend_kit.context import OperationContext
 from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.application.classes import state as class_state
 from app.application.errors import event_not_found, has_children, move_cycle, parent_not_found
@@ -22,7 +21,7 @@ from app.application.things import (
 )
 from app.application.things.field_values import write_values
 from app.application.things.history import event
-from app.application.things.queries import get_owned_thing
+from app.application.things.queries import get_owned_thing, reloaded_thing
 from app.application.things.tags import tag_ids_for
 from app.contracts.things import (
     ChildrenPolicy,
@@ -78,18 +77,6 @@ async def _set_tags(db: AsyncSession, workspace_id: UUID, thing_id: UUID, names:
                 for tag_id in tag_ids
             ],
         )
-
-
-async def _reloaded(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -> dict:
-    thing = (
-        await db.execute(
-            select(Thing)
-            .options(selectinload(Thing.tags))
-            .where(Thing.id == thing_id, Thing.workspace_id == workspace_id)
-            .execution_options(populate_existing=True)
-        )
-    ).scalar_one()
-    return await presenters.detail(db, workspace_id, thing)
 
 
 async def create_thing(
@@ -180,7 +167,7 @@ async def create_thing(
                 db.add(event(workspace_id, thing.id, "fields_changed", {"changes": changes}))
         await db.flush()
         # Validated before the commit: a projection that fails rolls the change back.
-        result = ThingOut.model_validate(await _reloaded(db, workspace_id, thing.id))
+        result = await reloaded_thing(db, workspace_id, thing.id)
         await uow.commit()
         return result
 
@@ -300,7 +287,7 @@ async def update_thing(
             thing.updated_at = utc_now()
         await db.flush()
         # Validated before the commit: a projection that fails rolls the change back.
-        result = ThingOut.model_validate(await _reloaded(db, workspace_id, thing.id))
+        result = await reloaded_thing(db, workspace_id, thing.id)
         await uow.commit()
         return result
 
@@ -372,7 +359,7 @@ async def move_thing(
             thing.updated_at = utc_now()
             await db.flush()
         # Validated before the commit: a projection that fails rolls the change back.
-        result = ThingOut.model_validate(await _reloaded(db, workspace_id, thing.id))
+        result = await reloaded_thing(db, workspace_id, thing.id)
         await uow.commit()
         return result
 

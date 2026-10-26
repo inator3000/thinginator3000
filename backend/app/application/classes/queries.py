@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application.classes import state
-from app.application.things import class_links, slots
+from app.application.things import class_links, slot_queries
 from db.models import ThingClass, ThingClassLink
 
 
@@ -36,7 +36,7 @@ async def things_counts(
 
 async def present(db: AsyncSession, workspace_id: UUID, classes: list[ThingClass]) -> list[dict]:
     field_ids = [item.id for cls in classes for item in cls.fields]
-    usage = await slots.field_usage(db, workspace_id, field_ids)
+    usage = await slot_queries.field_usage(db, workspace_id, field_ids)
     counts = await things_counts(db, workspace_id, [cls.id for cls in classes])
     accepts_ids = {item.accepts_class_id for cls in classes for item in cls.fields}
     accepts_ids.discard(None)

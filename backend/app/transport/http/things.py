@@ -16,6 +16,7 @@ from app.application.things import (
     commands,
     field_values,
     queries,
+    slot_queries,
     slots,
 )
 from app.contracts.things import (
@@ -512,6 +513,6 @@ async def slot_candidates(
 ):
     """Things that could fill the slot, the accepted class first (50 of each group)."""
 
-    return await slots.candidates(
+    return await slot_queries.candidates(
         thing_id=thing_id, field_id=field_id, q=q, workspace=workspace, db=db
     )
