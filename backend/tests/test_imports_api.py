@@ -19,13 +19,13 @@ from uuid import UUID
 import anyio
 import pytest
 from inator_backend_kit import DiskSpaceGuard
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from app.infrastructure.file_store import DiskFileStore, get_file_store
 from app.infrastructure.import_archives import DiskImportArchives, get_import_archives
 from app.ports.imports import ImportLimits
 from app.transport.dependencies import get_import_limits
-from db.models import ThingImport, WorkspaceMembership, utc_now
+from db.models import ThingFile, ThingImport, WorkspaceMembership, utc_now
 from tests.app_http import app_request, app_request_raw
 from tests.files_support import PDF, image_bytes
 from tests.homebox_support import (
@@ -197,6 +197,7 @@ async def test_an_export_becomes_places_and_things_with_their_details(
     assert (done["done"], done["total"]) == (5, 5)
     assert done["result"]["places"] == 2 and done["result"]["things"] == 3
     assert done["result"]["tags_created"] == 1
+    assert done["result"]["maintenance"] == 1
 
     garage_out = await _by_name(alice, "Garage")
     shelf_out = await _by_name(alice, "Shelf")
@@ -237,6 +238,11 @@ async def test_an_export_becomes_places_and_things_with_their_details(
     history = await alice.ok("GET", f"/api/things/{drill_out['id']}/events")
     by_type = {event["event_type"]: event for event in history["items"]}
     assert by_type["created"]["payload"]["source"] == "homebox"
+    assert by_type["created"]["payload"]["parent"] == {
+        "id": shelf_out["id"],
+        "name": "Shelf",
+        "is_place": True,
+    }
     maintenance = by_type["maintenance"]
     assert maintenance["payload"]["name"] == "New brushes"
     assert maintenance["payload"]["description"] == "Both sides"
@@ -296,6 +302,14 @@ async def test_photos_become_photos_and_the_rest_documents_of_their_kind(
     ]
     assert photos[0]["content_type"] == "image/webp"
     assert (photos[0]["width"], photos[0]["height"]) == (80, 60)
+    # The order is stored, so a photo added or moved later keeps it.
+    async with api_database.session_factory() as db:
+        stored = await db.execute(
+            select(ThingFile.name, ThingFile.position)
+            .where(ThingFile.thing_id == UUID(camera_out["id"]), ThingFile.role == "photo")
+            .order_by(ThingFile.position)
+        )
+        assert list(stored) == [("front.webp", 0), ("back.png", 1)]
     status, _headers, original = await alice.download(photos[0]["original_url"])
     assert status == 200 and original == files[cover["id"]]
     documents = (await alice.ok("GET", f"/api/things/{camera_out['id']}/documents"))["items"]
