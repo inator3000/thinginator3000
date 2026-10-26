@@ -1,0 +1,204 @@
+// What the Thing page's cards make of a Thing, without mounting the page: the
+// fields a workspace hides leave the cards, empty ones are offered for a tap
+// (every required one), the purchase card says what it can record, and the
+// "Inside" count leaves out the Things installed in slots.
+import { describe, expect, it } from 'vitest'
+import type { AppliedClass, Thing, ThingField } from '../../src/api/contracts'
+import {
+  detailSpecs,
+  firstFocus,
+  insideCountText,
+  lineTotalParts,
+  offeredSpecs,
+  purchaseFocusFor,
+  purchaseOfferText,
+  purchaseRecorded,
+  showsInside,
+  thingMenu,
+  thingWarranty,
+} from '../../src/lib/thingSpecs'
+import { placePathOptions } from '../../src/lib/things'
+
+function thing(overrides: Partial<Thing> = {}): Thing {
+  return {
+    id: '019f0000-0000-7000-8000-0000000000a1',
+    parent_id: null,
+    name: 'Drill',
+    asset_id: null,
+    asset_label: null,
+    is_place: false,
+    status: 'owned',
+    quantity: 1,
+    manufacturer: null,
+    model: null,
+    serial_number: null,
+    purchased_at: null,
+    price: null,
+    currency: null,
+    vendor: null,
+    warranty_until: null,
+    tags: [],
+    notes: null,
+    path: [],
+    children_count: 0,
+    descendants_count: 0,
+    slot_field_id: null,
+    classes: [],
+    missing_required: [],
+    applied_classes: [],
+    details_shown: true,
+    hidden_fields: [],
+    builtin_fields: { details: [], purchase: [] },
+    purchase_shown: true,
+    slot: null,
+    cover: null,
+    created_at: '2026-10-19T10:00:00Z',
+    updated_at: '2026-10-19T10:00:00Z',
+    ...overrides,
+  } as Thing
+}
+
+function field(name: string, value: string | null, required = false): ThingField {
+  return {
+    id: `019f0000-0000-7000-8000-${name.padStart(12, '0').slice(-12)}`,
+    name,
+    type: 'text',
+    unit: null,
+    required,
+    value,
+  } as ThingField
+}
+
+describe('the Details card', () => {
+  it('shows the filled fields and leaves out the ones the workspace hides', () => {
+    const specs = detailSpecs(
+      thing({
+        manufacturer: 'Makita',
+        model: 'DHP482',
+        quantity: 3,
+        hidden_fields: ['serial_number', 'model'],
+        builtin_fields: { details: [field('Voltage', '18 V')], purchase: [] },
+      }),
+    )
+    expect(specs.map((spec) => [spec.label, spec.value])).toEqual([
+      ['Manufacturer', 'Makita'],
+      ['Quantity', '×3'],
+      ['Voltage', '18 V'],
+    ])
+  })
+
+  it('offers every empty required field for a tap, at least two in all', () => {
+    const specs = detailSpecs(
+      thing({
+        builtin_fields: {
+          details: [field('Colour', null), field('Size', null, true), field('Fit', null, true)],
+          purchase: [],
+        },
+      }),
+    )
+    expect(offeredSpecs(specs).map((spec) => spec.label)).toEqual(['Size', 'Fit'])
+    // Nothing required: the first two empty ones.
+    expect(offeredSpecs(detailSpecs(thing())).map((spec) => spec.label)).toEqual([
+      'Manufacturer',
+      'Model',
+    ])
+  })
+
+  it("opens the form at the card's first field, quantity when it shows nothing else", () => {
+    expect(firstFocus(detailSpecs(thing({ hidden_fields: ['manufacturer'] })))).toBe('model')
+    expect(firstFocus([])).toBe('quantity')
+  })
+})
+
+describe('the Purchase & warranty card', () => {
+  it('counts only what the workspace shows as recorded', () => {
+    expect(purchaseRecorded(thing({ vendor: 'Epicentr' }))).toBe(true)
+    expect(purchaseRecorded(thing({ vendor: 'Epicentr', hidden_fields: ['vendor'] }))).toBe(false)
+    expect(
+      purchaseRecorded(
+        thing({ builtin_fields: { details: [], purchase: [field('Receipt', 'R-17')] } }),
+      ),
+    ).toBe(true)
+  })
+
+  it('names in its offer only the fields the workspace shows', () => {
+    expect(purchaseOfferText(thing())).toBe('Add purchase date, price or warranty')
+    expect(purchaseOfferText(thing({ hidden_fields: ['warranty_until'] }))).toBe(
+      'Add purchase date or price',
+    )
+    expect(purchaseOfferText(thing({ hidden_fields: ['purchased_at', 'warranty_until'] }))).toBe(
+      'Add price',
+    )
+  })
+
+  it('opens the form at the purchase date, or at the price when dates are hidden', () => {
+    expect(purchaseFocusFor(thing())).toBe('purchased_at')
+    expect(purchaseFocusFor(thing({ hidden_fields: ['purchased_at'] }))).toBe('price')
+  })
+
+  it('follows a price for more than one piece with the line total', () => {
+    expect(lineTotalParts(thing({ price: '4199', currency: 'UAH', quantity: 3 }))).toEqual({
+      times: '× 3 =',
+      total: expect.stringContaining('12,597'),
+    })
+    expect(lineTotalParts(thing({ price: '4199', currency: 'UAH', quantity: 1 }))).toBeNull()
+  })
+
+  it('has no warranty line once the workspace hides warranties', () => {
+    const today = new Date(2026, 9, 26)
+    expect(thingWarranty(thing({ warranty_until: '2026-11-05' }), today)?.text).toBe('10 days left')
+    expect(
+      thingWarranty(
+        thing({ warranty_until: '2026-11-05', hidden_fields: ['warranty_until'] }),
+        today,
+      ),
+    ).toBeNull()
+  })
+})
+
+describe('the Inside card', () => {
+  const server = (installed: number) =>
+    ({
+      id: 'cls',
+      name: 'Server',
+      fields: [{ ...field('RAM', null), type: 'item', slot: { count: installed } }],
+    }) as unknown as AppliedClass
+
+  it('counts the Things inside that are not installed in a slot', () => {
+    expect(
+      insideCountText(
+        thing({ children_count: 5, descendants_count: 5, applied_classes: [server(2)] }),
+      ),
+    ).toBe('3')
+    expect(insideCountText(thing({ children_count: 2, descendants_count: 7 }))).toBe(
+      '2 · 7 incl. nested',
+    )
+    expect(insideCountText(thing({ children_count: 2, applied_classes: [server(2)] }))).toBe('')
+  })
+
+  it('shows on a place, and elsewhere only with loose Things inside', () => {
+    expect(showsInside(thing({ is_place: true }))).toBe(true)
+    expect(showsInside(thing({ children_count: 2, applied_classes: [server(2)] }))).toBe(false)
+    expect(showsInside(thing({ children_count: 1 }))).toBe(true)
+  })
+})
+
+describe('the page menu', () => {
+  it('offers every status but the current one', () => {
+    const keys = thingMenu(thing({ status: 'wanted' })).map((item) => item.key)
+    expect(keys).toEqual(['move', 'inside', 'class', 'status:owned', 'status:gone', 'delete'])
+  })
+})
+
+describe('the place pickers', () => {
+  it('label each place with its path, in the tree order', () => {
+    const garage = { id: 'g', name: 'Garage', parent_id: null }
+    const rack = { id: 'r', name: 'Rack', parent_id: 'g' }
+    const shelf = { id: 's', name: 'Top shelf', parent_id: 'r' }
+    expect(placePathOptions([garage, rack, shelf])).toEqual([
+      { label: 'Garage', value: 'g' },
+      { label: 'Garage › Rack', value: 'r' },
+      { label: 'Garage › Rack › Top shelf', value: 's' },
+    ])
+  })
+})

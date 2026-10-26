@@ -29,6 +29,7 @@ import ThingFormModal from '../../components/ThingFormModal.vue'
 import ThingRow from '../../components/ThingRow.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
+import { placePathOptions } from '../../lib/things'
 import { useThingView } from '../../lib/view'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
@@ -106,22 +107,7 @@ const { items, loading, loadError, total } = pager
 async function loadChoices() {
   try {
     const [tree, tags] = await Promise.all([api.placeTree(), api.tags()])
-    const byId = new Map(tree.items.map((node) => [node.id, node]))
-    const label = (id: string) => {
-      const parts: string[] = []
-      for (
-        let node = byId.get(id);
-        node;
-        node = node.parent_id ? byId.get(node.parent_id) : undefined
-      ) {
-        parts.unshift(node.name)
-      }
-      return parts.join(' › ')
-    }
-    placeOptions.value = [
-      { value: '', label: 'Everywhere' },
-      ...tree.items.map((node) => ({ value: node.id, label: label(node.id) })),
-    ]
+    placeOptions.value = [{ value: '', label: 'Everywhere' }, ...placePathOptions(tree.items)]
     tagOptions.value = [
       { value: '', label: 'Any tag' },
       ...tags.map((item) => ({ value: item.name, label: item.name })),

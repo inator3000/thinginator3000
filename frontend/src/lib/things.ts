@@ -1,5 +1,5 @@
 import { parseLocalDate } from '@inator/ui-kit'
-import type { ThingEvent, ThingRef, ThingStatus } from '../api/contracts'
+import type { PlaceNode, ThingEvent, ThingRef, ThingStatus } from '../api/contracts'
 import { assetLabel } from './assetIds'
 import { formatMoney } from './currency'
 
@@ -74,6 +74,27 @@ export function warrantyState(
 
 export function pathText(path: readonly ThingRef[]): string {
   return path.map((step) => step.name).join(' › ')
+}
+
+type PlaceTreeNode = Pick<PlaceNode, 'id' | 'name' | 'parent_id'>
+
+/** A place picker's options, in the tree's order, each labelled with its path (`Garage › Rack`). */
+export function placePathOptions(
+  nodes: readonly PlaceTreeNode[],
+): { label: string; value: string }[] {
+  const byId = new Map(nodes.map((node) => [node.id, node]))
+  const label = (id: string) => {
+    const parts: string[] = []
+    for (
+      let node = byId.get(id);
+      node;
+      node = node.parent_id ? byId.get(node.parent_id) : undefined
+    ) {
+      parts.unshift(node.name)
+    }
+    return parts.join(' › ')
+  }
+  return nodes.map((node) => ({ label: label(node.id), value: node.id }))
 }
 
 type MakerModel = {

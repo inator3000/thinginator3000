@@ -58,18 +58,25 @@ import ContentsValueChip from '../../components/ContentsValueChip.vue'
 import ThingRow from '../../components/ThingRow.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
-import { isHidden } from '../../lib/builtin'
-import { valueText } from '../../lib/classes'
 import { hasContentsValue } from '../../lib/contentsValue'
-import { formatMoney, lineTotal } from '../../lib/currency'
+import { formatMoney } from '../../lib/currency'
+import { formatDate, makerModelText, STATUS_LABELS, STATUS_TONES } from '../../lib/things'
 import {
-  formatDate,
-  makerModelText,
-  nestedText,
-  STATUS_LABELS,
-  STATUS_TONES,
-  warrantyState,
-} from '../../lib/things'
+  columnShown,
+  detailSpecs,
+  firstFocus,
+  insideCountText,
+  installedCount,
+  lineTotalParts,
+  offeredSpecs,
+  purchaseFocusFor,
+  purchaseOfferText,
+  purchaseRecorded,
+  purchaseSpecs,
+  showsInside,
+  thingMenu,
+  thingWarranty,
+} from '../../lib/thingSpecs'
 import type { ThingFormFocus } from '../../lib/thingForm'
 import { useThingView } from '../../lib/view'
 import '../../styles/things.css'
@@ -175,119 +182,22 @@ function filesChanged() {
   void loader.load()
 }
 
-type Spec = { label: string; value: string | null; focus: ThingFormFocus; required?: boolean }
-
-// What the workspace shows of a built-in field: hidden ones leave the page, their values stay.
-const shows = (column: string) => !!thing.value && !isHidden(thing.value, column)
-const customSpecs = (fields: ThingField[]): Spec[] =>
-  fields.map((field) => ({
-    label: field.name,
-    value: field.value === null ? null : valueText(field),
-    focus: `field:${field.id}`,
-    required: field.required,
-  }))
-const specs = computed<Spec[]>(() => {
-  const t = thing.value
-  if (!t) return []
-  const columns: Spec[] = [
-    { label: 'Manufacturer', value: t.manufacturer, focus: 'manufacturer' },
-    { label: 'Model', value: t.model, focus: 'model' },
-    { label: 'Serial number', value: t.serial_number, focus: 'serial_number' },
-    { label: 'Quantity', value: t.quantity > 1 ? `×${t.quantity}` : '1', focus: 'quantity' },
-  ]
-  return [...columns.filter((spec) => shows(spec.focus)), ...customSpecs(t.builtin_fields.details)]
-})
+// What the cards show: the rules live in lib/thingSpecs, here only follow the Thing.
+const shows = (column: string) => !!thing.value && columnShown(thing.value, column)
+const specs = computed(() => (thing.value ? detailSpecs(thing.value) : []))
 const filledSpecs = computed(() => specs.value.filter((spec) => spec.value))
-// Empty fields offered for a tap: every required one, at least two in all.
-const emptySpecs = computed(() => {
-  const empty = specs.value.filter((spec) => !spec.value)
-  const required = empty.filter((spec) => spec.required)
-  return [...required, ...empty.filter((spec) => !spec.required)].slice(
-    0,
-    Math.max(2, required.length),
-  )
-})
-const purchaseCustom = computed(() => customSpecs(thing.value?.builtin_fields.purchase ?? []))
-// A price is what one piece cost: with more than one, the line total follows
-// it ("₴4,199 × 3 = ₴12,597"), as every total counts it.
-const lineTotalText = computed(() => {
-  const t = thing.value
-  if (!t?.price || t.quantity <= 1) return null
-  const total = lineTotal(t.price, t.quantity)
-  if (!total) return null
-  return {
-    times: `× ${new Intl.NumberFormat('en-GB').format(t.quantity)} =`,
-    total: formatMoney(total, t.currency),
-  }
-})
-const hasPurchase = computed(() => {
-  const t = thing.value
-  if (!t) return false
-  const columns = [
-    ['purchased_at', t.purchased_at],
-    ['price', t.price],
-    ['vendor', t.vendor],
-    ['warranty_until', t.warranty_until],
-  ] as const
-  return (
-    columns.some(([column, value]) => value && shows(column)) ||
-    purchaseCustom.value.some((spec) => spec.value)
-  )
-})
-// The empty card's offer, naming what the workspace shows.
-const purchaseOffer = computed(() => {
-  const names = (
-    [
-      ['purchased_at', 'purchase date'],
-      ['price', 'price'],
-      ['warranty_until', 'warranty'],
-    ] as const
-  )
-    .filter(([column]) => shows(column))
-    .map(([, name]) => name)
-  const last = names.pop()
-  return `Add ${names.length ? `${names.join(', ')} or ${last}` : last}`
-})
-const purchaseFocus = computed<ThingFormFocus>(() =>
-  shows('purchased_at') ? 'purchased_at' : 'price',
-)
-const detailsFocus = computed<ThingFormFocus>(() => specs.value[0]?.focus ?? 'quantity')
-const warranty = computed(() =>
-  shows('warranty_until') ? warrantyState(thing.value?.warranty_until) : null,
-)
-const slottedCount = computed(() =>
-  (thing.value?.applied_classes ?? [])
-    .flatMap((block) => block.fields)
-    .reduce((sum, field) => sum + (field.slot?.count ?? 0), 0),
-)
-const looseCount = computed(() => (thing.value?.children_count ?? 0) - slottedCount.value)
-const insideHint = computed(() => {
-  const t = thing.value
-  if (!t || !looseCount.value) return ''
-  // With slots, the nested count would count the parts too.
-  return t.descendants_count > looseCount.value && !slottedCount.value
-    ? `${looseCount.value} · ${nestedText(t.descendants_count)}`
-    : String(looseCount.value)
-})
-const showInside = computed(() => !!thing.value && (thing.value.is_place || looseCount.value > 0))
-
-const menu = computed(() => {
-  const t = thing.value
-  if (!t) return []
-  const status = (['owned', 'wanted', 'gone'] as ThingStatus[])
-    .filter((value) => value !== t.status)
-    .map((value) => ({
-      key: `status:${value}`,
-      label: `Mark as ${STATUS_LABELS[value].toLowerCase()}`,
-    }))
-  return [
-    { key: 'move', label: 'Move to…' },
-    { key: 'inside', label: 'Add inside' },
-    { key: 'class', label: 'Add class' },
-    ...status,
-    { key: 'delete', label: 'Delete' },
-  ]
-})
+const emptySpecs = computed(() => offeredSpecs(specs.value))
+const purchaseCustom = computed(() => (thing.value ? purchaseSpecs(thing.value) : []))
+const lineTotalText = computed(() => (thing.value ? lineTotalParts(thing.value) : null))
+const hasPurchase = computed(() => !!thing.value && purchaseRecorded(thing.value))
+const purchaseOffer = computed(() => (thing.value ? purchaseOfferText(thing.value) : ''))
+const purchaseFocus = computed(() => (thing.value ? purchaseFocusFor(thing.value) : 'price'))
+const detailsFocus = computed(() => firstFocus(specs.value))
+const warranty = computed(() => (thing.value ? thingWarranty(thing.value) : null))
+const slottedCount = computed(() => (thing.value ? installedCount(thing.value) : 0))
+const insideHint = computed(() => (thing.value ? insideCountText(thing.value) : ''))
+const showInside = computed(() => !!thing.value && showsInside(thing.value))
+const menu = computed(() => (thing.value ? thingMenu(thing.value) : []))
 
 async function setStatus(status: ThingStatus) {
   if (!thing.value) return

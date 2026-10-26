@@ -25,7 +25,7 @@ import type {
 } from '../api/contracts'
 import { clearedText, clearedValues, purchaseShownOnCreate, withoutBlocks } from '../lib/builtin'
 import { currencyOptions } from '../lib/currency'
-import { STATUS_LABELS } from '../lib/things'
+import { placePathOptions, STATUS_LABELS } from '../lib/things'
 import {
   createPayload,
   draftErrors,
@@ -249,24 +249,8 @@ async function loadChoices() {
         cls.fields.filter((field) => field.hidden).map((field) => field.key),
       )
     }
-    if (tree) {
-      const names = new Map(tree.items.map((node) => [node.id, node]))
-      const label = (id: string) => {
-        const parts: string[] = []
-        for (
-          let node = names.get(id);
-          node;
-          node = node.parent_id ? names.get(node.parent_id) : undefined
-        ) {
-          parts.unshift(node.name)
-        }
-        return parts.join(' › ')
-      }
-      placeOptions.value = [
-        { label: 'Not in a place', value: '' },
-        ...tree.items.map((node) => ({ label: label(node.id), value: node.id })),
-      ]
-    }
+    if (tree)
+      placeOptions.value = [{ label: 'Not in a place', value: '' }, ...placePathOptions(tree.items)]
   } catch {
     // The pickers stay empty; typing a tag still works.
   }
