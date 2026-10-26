@@ -77,10 +77,10 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
 }
 
 
-__all__ = ["APPLICATION_ERROR_CATALOG"]
-
-
 def error_responses(*codes: str) -> dict:
     """The OpenAPI ``responses`` of a route that can fail with ``codes``."""
 
     return application_error_responses(APPLICATION_ERROR_CATALOG, *codes)
+
+
+__all__ = ["APPLICATION_ERROR_CATALOG", "error_responses"]
