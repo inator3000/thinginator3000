@@ -21,28 +21,24 @@ never the whole import for one bad file, and so is one that would take
 what the import has stored (originals and thumbnails, over all its
 attempts) past what the archive may unpack to.
 
-The lease and the progress are ``run_state``'s, the files ``file_staging``'s;
-the run here walks the export and commits each Thing.
+The lease and the progress are ``run_state``'s, the files ``file_staging``'s
+and the Thing's rows ``thing_commit``'s; the run here walks the export and
+decides, per Thing, whether it is imported, skipped or renumbered.
 """
 
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import UTC, datetime, time
-from typing import Any
-from uuid import UUID
 
 import anyio
 from inator_backend_kit.errors import ApplicationError, InsufficientStorageError
 from inator_backend_kit.file_storage import CommitCheck
 from inator_backend_kit.leases import Lease
-from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.files.cleanup import remove_unless_committed
-from app.application.files.presenters import PHOTO
-from app.application.imports import homebox
+from app.application.imports import homebox, thing_commit
 from app.application.imports.file_staging import FileStaging, StagedFile
 from app.application.imports.preview import EMPTY_RESULT
 from app.application.imports.run_state import (
@@ -53,23 +49,10 @@ from app.application.imports.run_state import (
     RunProgress,
     SessionFactory,
 )
-from app.application.things import builtin, presenters, tree
-from app.application.things.history import event
-from app.application.things.tags import tag_ids_for
-from app.contracts.asset_ids import MAX_ASSET_ID
-from app.contracts.things import TAGS_MAX
+from app.application.things import tree
 from app.ports.files import FileLimits, FileStore
 from app.ports.imports import ImportArchives, ImportLimits
-from db.models import (
-    DEFAULT_CURRENCY,
-    Tag,
-    Thing,
-    ThingFile,
-    ThingImport,
-    ThingTag,
-    name_key,
-    utc_now,
-)
+from db.models import DEFAULT_CURRENCY, ThingImport, utc_now
 
 LOGGER = logging.getLogger(__name__)
 
@@ -225,53 +208,11 @@ class _Run:
     progress: RunProgress
     files: FileStaging
 
-    async def _imported_id(self, db: AsyncSession, ref: str) -> UUID | None:
-        return (
-            await db.execute(
-                select(Thing.id).where(
-                    Thing.workspace_id == self.job.workspace_id, Thing.import_ref == ref
-                )
-            )
-        ).scalar_one_or_none()
-
-    async def _asset_taken(self, db: AsyncSession, asset_id: int) -> bool:
-        holder = await db.execute(
-            select(Thing.id).where(
-                Thing.workspace_id == self.job.workspace_id, Thing.asset_id == asset_id
-            )
-        )
-        return holder.first() is not None
-
-    async def _parent_id(self, db: AsyncSession, entity: homebox.Entity) -> UUID | None:
-        """The imported Thing of the entity's parent; when that one was not
-        imported (skipped, or deleted meanwhile), the nearest one above it."""
-
-        parent_ref = entity.parent_ref
-        seen: set[str] = set()
-        while parent_ref is not None and parent_ref not in seen:
-            seen.add(parent_ref)
-            parent = self.entities.get(parent_ref)
-            if parent is None:
-                return None
-            found = await self._imported_id(db, parent.import_ref)
-            if found is not None:
-                return found
-            parent_ref = parent.parent_ref
-        return None
-
-    async def _new_asset_id(self, db: AsyncSession) -> int | None:
-        highest = (
-            await db.execute(
-                select(func.max(Thing.asset_id)).where(Thing.workspace_id == self.job.workspace_id)
-            )
-        ).scalar_one()
-        following = max(highest or 0, self.reserved_above) + 1
-        return following if following <= MAX_ASSET_ID else None
-
     async def import_one(self, entity: homebox.Entity) -> None:
         async with self.session_factory() as db:
             self.job.bind(db)
-            if await self._imported_id(db, entity.import_ref) is not None:
+            workspace_id = self.job.workspace_id
+            if await thing_commit.imported_id(db, workspace_id, entity.import_ref) is not None:
                 self.progress.result["already_imported"] += 1
                 await self.progress.handled(db)
                 await db.commit()
@@ -279,7 +220,7 @@ class _Run:
             if (
                 self.job.conflict_policy == "skip"
                 and entity.asset_id is not None
-                and await self._asset_taken(db, entity.asset_id)
+                and await thing_commit.asset_taken(db, workspace_id, entity.asset_id)
             ):
                 await self._skip_conflict(db, entity)
                 return
@@ -319,7 +260,7 @@ class _Run:
         workspace_id = self.job.workspace_id
         await tree.lock_tree(db, workspace_id)
         asset_id = entity.asset_id
-        if asset_id is not None and await self._asset_taken(db, asset_id):
+        if asset_id is not None and await thing_commit.asset_taken(db, workspace_id, asset_id):
             if self.job.conflict_policy == "skip":
                 # Taken while its files were read.
                 await self.files.discard(stored)
@@ -327,156 +268,13 @@ class _Run:
                 await self._skip_conflict(db, entity)
                 return
             self.progress.result["renumbered"] += 1
-            asset_id = await self._new_asset_id(db)
+            asset_id = await thing_commit.next_asset_id(db, workspace_id, self.reserved_above)
         elif asset_id is None:
-            asset_id = await self._new_asset_id(db)
-        parent_id = await self._parent_id(db, entity)
-        created_at = entity.created_at or utc_now()
-        thing = Thing(
-            workspace_id=workspace_id,
-            parent_id=parent_id,
-            asset_id=asset_id,
-            import_ref=entity.import_ref,
-            name=entity.name,
-            notes=entity.notes,
-            is_place=entity.is_place,
-            status=entity.status,
-            quantity=entity.quantity,
-            manufacturer=entity.manufacturer,
-            model=entity.model,
-            serial_number=entity.serial_number,
-            purchased_at=entity.purchased_at,
-            price=entity.price,
-            currency=self.job.currency if entity.price is not None else None,
-            vendor=entity.vendor,
-            warranty_until=entity.warranty_until,
-            created_at=created_at,
+            asset_id = await thing_commit.next_asset_id(db, workspace_id, self.reserved_above)
+        parent_id = await thing_commit.imported_parent_id(db, workspace_id, self.entities, entity)
+        await thing_commit.add_thing(
+            db, self.job, entity, asset_id, parent_id, stored, self.progress
         )
-        # The defaults of a Thing made here: a place shows Purchase & warranty
-        # only with something recorded in it.
-        for flag, shown in builtin.shown_on_create(
-            entity.is_place, builtin.PURCHASE.values(thing)
-        ).items():
-            setattr(thing, flag, shown)
-        db.add(thing)
-        await db.flush()
-
-        tags, left_out = _merged_tags(self.job.tags, entity.tags)
-        if left_out:
-            self.progress.warn(
-                "tags_left_out",
-                f"{entity.name}: {left_out} of its own tags left out"
-                f" — a thing holds at most {TAGS_MAX} with the import's tags",
-            )
-        if tags:
-            known = set(
-                (
-                    await db.execute(
-                        select(Tag.name_key).where(
-                            Tag.workspace_id == workspace_id,
-                            Tag.name_key.in_([name_key(tag) for tag in tags]),
-                        )
-                    )
-                ).scalars()
-            )
-            self.progress.result["tags_created"] += sum(
-                1 for tag in tags if name_key(tag) not in known
-            )
-            tag_ids = await tag_ids_for(db, workspace_id, tags)
-            await db.execute(
-                insert(ThingTag),
-                [
-                    {"workspace_id": workspace_id, "thing_id": thing.id, "tag_id": tag_id}
-                    for tag_id in dict.fromkeys(tag_ids)
-                ],
-            )
-
-        photo_position = 0
-        for item in stored:
-            db.add(
-                ThingFile(
-                    id=item.id,
-                    workspace_id=workspace_id,
-                    thing_id=thing.id,
-                    role=item.role,
-                    name=item.name,
-                    content_type=item.content_type,
-                    size_bytes=item.size_bytes,
-                    sha256=item.sha256,
-                    width=item.width,
-                    height=item.height,
-                    kind=item.kind,
-                    position=photo_position if item.role == PHOTO else 0,
-                )
-            )
-            if item.role == PHOTO:
-                photo_position += 1
-        photos = sum(1 for item in stored if item.role == PHOTO)
-        documents = len(stored) - photos
-
-        parent = await db.get(Thing, parent_id) if parent_id is not None else None
-        created = event(
-            workspace_id,
-            thing.id,
-            "created",
-            {
-                "name": thing.name,
-                "asset_id": thing.asset_id,
-                "status": thing.status,
-                "parent": presenters.ref(parent),
-                "tags": tags,
-                "source": homebox.SOURCE,
-                "photos": photos,
-                "documents": documents,
-            },
-        )
-        created.created_at = created_at
-        db.add(created)
-        for entry in entity.maintenance:
-            db.add(_maintenance_event(workspace_id, thing.id, entry, created_at, self.job.currency))
-
-        result = self.progress.result
-        result["places" if entity.is_place else "things"] += 1
-        result["photos"] += photos
-        result["documents"] += documents
-        result["maintenance"] += len(entity.maintenance)
-        result["stored_bytes"] += sum(item.stored_bytes for item in stored)
         await self.progress.handled(db)
         await check.capture(db)
         await db.commit()
-
-
-def _merged_tags(run_tags: list[str], own: list[str]) -> tuple[list[str], int]:
-    """The run's tags, then the Thing's own: one per name whatever its case
-    (the first spelling), at most a Thing's ``TAGS_MAX``; and how many of its
-    own did not fit."""
-
-    merged: dict[str, str] = {}
-    for tag in [*run_tags, *own]:
-        merged.setdefault(name_key(tag), tag)
-    kept = list(merged.values())[:TAGS_MAX]
-    kept_keys = {name_key(tag) for tag in kept}
-    left_out = len({name_key(tag) for tag in own} - kept_keys)
-    return kept, left_out
-
-
-def _maintenance_event(
-    workspace_id: UUID,
-    thing_id: UUID,
-    entry: homebox.Maintenance,
-    fallback: datetime,
-    currency: str,
-):
-    payload: dict[str, Any] = {
-        "name": entry.name,
-        "description": entry.description or None,
-        "cost": entry.cost,
-        "currency": currency if entry.cost is not None else None,
-        "date": entry.on,
-        "scheduled": entry.scheduled,
-        "source": homebox.SOURCE,
-    }
-    row = event(workspace_id, thing_id, "maintenance", payload)
-    # On its own day in the history (noon UTC, the same day everywhere near it).
-    row.created_at = datetime.combine(entry.on, time(12), UTC) if entry.on else fallback
-    return row
