@@ -442,7 +442,8 @@ def _field_line(row: dict) -> str | None:
     kind = row.get("type")
     if kind == "number":
         value = row.get("number_value")
-        text = _number_text(value) if isinstance(value, (int, float)) else ""
+        number = isinstance(value, (int, float)) and not isinstance(value, bool)
+        text = _number_text(value) if number else ""
     elif kind == "boolean":
         text = "Yes" if _flag(row.get("boolean_value")) else "No"
     elif kind == "time":

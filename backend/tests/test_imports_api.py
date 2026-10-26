@@ -745,7 +745,9 @@ async def test_values_beyond_a_things_bounds_are_clamped_and_saved_back_as_they_
         tags=tags,
         tag_entities=[{"entity_id": tagged["id"], "tag_id": tag["id"]} for tag in tags],
         fields=[
-            {"entity_fields": after["id"], "name": "Atoms", "type": "number", "number_value": 1e30}
+            {"entity_fields": after["id"], "name": "Atoms", "type": "number", "number_value": 1e30},
+            # A number field holding a JSON boolean has no number.
+            {"entity_fields": after["id"], "name": "Volts", "type": "number", "number_value": True},
         ],
     )
     status, preview = await _upload(alice, data)
@@ -762,7 +764,8 @@ async def test_values_beyond_a_things_bounds_are_clamped_and_saved_back_as_they_
     assert screws["quantity"] == 1_000_000
     assert len(diary["notes"]) == 20_000
     assert len(tagged_out["tags"]) == 32
-    assert "Atoms: 1e+30" in (await _by_name(alice, "After"))["notes"]
+    after_notes = (await _by_name(alice, "After"))["notes"]
+    assert "Atoms: 1e+30" in after_notes and "Volts" not in after_notes
     # The owner can save each one back unchanged.
     tag_names = [tag["name"] if isinstance(tag, dict) else tag for tag in tagged_out["tags"]]
     for thing, patch in (
