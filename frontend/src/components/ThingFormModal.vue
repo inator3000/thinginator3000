@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue'
-import { NDatePicker, NInput, NInputNumber, NSelect } from 'naive-ui'
+import { NInput, NSelect } from 'naive-ui'
 import {
   ActionButton,
   FormField,
@@ -14,13 +14,14 @@ import {
   ToggleField,
 } from '@inator/ui-kit'
 import type { Thing, ThingRef, ThingStatus } from '../api/contracts'
-import { clearedText } from '../lib/builtin'
 import { useFormFocus } from '../lib/formFocus'
 import { STATUS_LABELS } from '../lib/things'
 import type { ThingDraft, ThingFormFocus } from '../lib/thingForm'
 import { useThingFormState } from '../lib/thingFormState'
-import ClassFieldInput from './ClassFieldInput.vue'
-import FormBlock from './FormBlock.vue'
+import ThingFormClassBlock from './ThingFormClassBlock.vue'
+import ThingFormDetails from './ThingFormDetails.vue'
+import ThingFormNotes from './ThingFormNotes.vue'
+import ThingFormPurchase from './ThingFormPurchase.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -57,7 +58,6 @@ const {
   removed,
   builtinFields,
   shows,
-  customFilled,
   formClasses,
   kept,
   classCleared,
@@ -89,14 +89,6 @@ const { flashing, focusField, pointerMoved, onPointerMove } = useFormFocus(
   () => props.focus,
   show,
 )
-
-// A titled section a pencil can open the form at, lit while it is the one asked for.
-function section(name: string) {
-  return {
-    'data-section': name,
-    class: ['t-form__section', { 't-form__section--lit': flashing.value === name }],
-  }
-}
 </script>
 
 <template>
@@ -170,163 +162,47 @@ function section(name: string) {
           />
         </FormStack>
 
-        <FormBlock
+        <ThingFormDetails
           v-if="detailsShown"
-          title="Details"
+          :draft="draft"
+          :values="fieldValues"
+          :fields="builtinFields.details"
+          :shows="shows"
+          :quantity-error="errors.quantity"
           :removed="removed.details"
-          :cleared="clearedText(draft, 'details', customFilled('details'))"
-          v-bind="section('details')"
+          :lit="flashing === 'details'"
           @remove="removed.details = true"
           @undo="removed.details = false"
-        >
-          <div class="t-form__grid">
-            <FormField
-              v-if="shows('manufacturer')"
-              label="Manufacturer"
-              optional
-              surface
-              data-focus="manufacturer"
-            >
-              <n-input v-model:value="draft.manufacturer" maxlength="200" placeholder="Sony" />
-            </FormField>
-            <FormField v-if="shows('model')" label="Model" optional surface data-focus="model">
-              <n-input v-model:value="draft.model" maxlength="200" placeholder="ILCE-7M3" />
-            </FormField>
-            <FormField
-              v-if="shows('serial_number')"
-              label="Serial number"
-              optional
-              surface
-              data-focus="serial_number"
-            >
-              <n-input v-model:value="draft.serial_number" maxlength="200" placeholder="S/N" />
-            </FormField>
-            <FormField label="Quantity" :error="errors.quantity" surface data-focus="quantity">
-              <n-input-number
-                v-model:value="draft.quantity"
-                :min="1"
-                :precision="0"
-                placeholder=""
-              />
-            </FormField>
-            <ClassFieldInput
-              v-for="field in builtinFields.details"
-              :key="field.id"
-              v-model="fieldValues[field.id]"
-              :field="field"
-            />
-          </div>
-        </FormBlock>
+        />
 
         <template v-for="block in formClasses" :key="block.id">
-          <FormBlock
+          <ThingFormClassBlock
             v-if="kept(block) || block.applied"
-            :title="block.name"
-            :removed="!kept(block)"
+            :block="block"
+            :values="fieldValues"
+            :kept="kept(block)"
             :cleared="classCleared(block)"
             @remove="removeClassBlock(block.id)"
             @undo="undoClassBlock(block.id)"
-          >
-            <FormStack :gap="12">
-              <div v-if="block.fields.length" class="t-form__grid">
-                <ClassFieldInput
-                  v-for="field in block.fields"
-                  :key="field.id"
-                  v-model="fieldValues[field.id]"
-                  :field="field"
-                />
-              </div>
-              <p v-if="block.slots.length" class="t-form__slots">
-                Slots {{ block.slots.join(', ') }}: filled on the thing's page.
-              </p>
-            </FormStack>
-          </FormBlock>
+          />
         </template>
 
-        <FormBlock
+        <ThingFormPurchase
           v-if="purchaseShown"
-          title="Purchase & warranty"
+          :draft="draft"
+          :values="fieldValues"
+          :fields="builtinFields.purchase"
+          :shows="shows"
+          :errors="errors"
+          :currency-choices="currencyChoices"
           :removed="removed.purchase"
-          :cleared="clearedText(draft, 'purchase', customFilled('purchase'))"
-          v-bind="section('purchase')"
+          :lit="flashing === 'purchase'"
           @remove="removed.purchase = true"
           @undo="removed.purchase = false"
-        >
-          <div class="t-form__grid">
-            <FormField
-              v-if="shows('purchased_at')"
-              label="Bought on"
-              optional
-              surface
-              data-focus="purchased_at"
-            >
-              <n-date-picker
-                v-model:formatted-value="draft.purchased_at"
-                type="date"
-                value-format="yyyy-MM-dd"
-                clearable
-                placeholder="Pick a date"
-              />
-            </FormField>
-            <FormField v-if="shows('vendor')" label="Shop" optional surface>
-              <n-input
-                v-model:value="draft.vendor"
-                maxlength="200"
-                placeholder="Where you bought it"
-              />
-            </FormField>
-            <FormField label="Price" optional :error="errors.price" surface data-focus="price">
-              <n-input v-model:value="draft.price" inputmode="decimal" placeholder="0.00" />
-            </FormField>
-            <FormField label="Currency" :error="errors.currency" surface>
-              <FormSelect
-                :value="draft.currency"
-                :options="currencyChoices"
-                filterable
-                aria-label="Currency"
-                @update:value="pickCurrency"
-              />
-            </FormField>
-            <FormField v-if="shows('warranty_until')" label="Warranty until" optional surface>
-              <n-date-picker
-                v-model:formatted-value="draft.warranty_until"
-                type="date"
-                value-format="yyyy-MM-dd"
-                clearable
-                placeholder="Pick a date"
-              />
-            </FormField>
-            <ClassFieldInput
-              v-for="field in builtinFields.purchase"
-              :key="field.id"
-              v-model="fieldValues[field.id]"
-              :field="field"
-            />
-          </div>
-        </FormBlock>
+          @currency="pickCurrency"
+        />
 
-        <FormBlock title="Notes & tags" fixed :removed="false" v-bind="section('notes')">
-          <FormStack :gap="12">
-            <FormField label="Notes" optional surface data-focus="notes">
-              <n-input
-                v-model:value="draft.notes"
-                type="textarea"
-                :autosize="{ minRows: 3, maxRows: 8 }"
-                placeholder="Anything worth remembering"
-              />
-            </FormField>
-            <FormField label="Tags" optional surface data-focus="tags">
-              <n-select
-                v-model:value="draft.tags"
-                multiple
-                filterable
-                tag
-                :options="tagOptions"
-                placeholder="Type a tag and press Enter"
-              />
-            </FormField>
-          </FormStack>
-        </FormBlock>
+        <ThingFormNotes :draft="draft" :tag-options="tagOptions" :lit="flashing === 'notes'" />
         <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
       </FormStack>
     </form>
@@ -350,11 +226,6 @@ function section(name: string) {
 .t-form__asset :deep(input) {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
 }
-.t-form__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
 /* Until the pointer moves, a field under it keeps its resting border (an
    error or warning keeps its own). Temporary: ui-kit #109. */
 .t-form--resting
@@ -371,31 +242,8 @@ function section(name: string) {
   ) {
   border: var(--n-border);
 }
-/* The section a card's pencil opened the form at, outlined for a moment; it
-   scrolls in with room for the outline above its heading. */
-.t-form__section {
-  scroll-margin-top: 12px;
-  border-radius: 12px;
-  outline: 2px solid transparent;
-  outline-offset: 3px;
-  transition: outline-color 0.6s ease;
-}
-.t-form__section--lit {
-  outline-color: color-mix(in srgb, var(--color-brand) 45%, transparent);
-  transition: none;
-}
-.t-form__slots {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: 13px;
-}
-.t-form__grid :deep(.n-date-picker),
-.t-form__grid :deep(.n-input-number) {
-  width: 100%;
-}
 @media (max-width: 480px) {
-  .t-form__name,
-  .t-form__grid {
+  .t-form__name {
     grid-template-columns: minmax(0, 1fr);
   }
 }

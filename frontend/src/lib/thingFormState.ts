@@ -84,8 +84,6 @@ export function useThingFormState(
   const shows = (column: string) => !hiddenColumns.value.includes(column)
   const blockShown = (block: BuiltinBlock) =>
     (block === 'details' ? detailsShown.value : purchaseShown.value) && !removed.value[block]
-  const customFilled = (block: BuiltinBlock) =>
-    builtinFields.value[block].filter((field) => fieldValues.value[field.id]?.trim()).length
   // One block per class: those the Thing carries, in their order, then those
   // picked here. A carried class taken off folds until Save; one picked here just goes.
   const formClasses = computed<FormClass[]>(() =>
@@ -252,7 +250,6 @@ export function useThingFormState(
     removed,
     builtinFields,
     shows,
-    customFilled,
     formClasses,
     kept,
     classCleared,

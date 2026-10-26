@@ -75,10 +75,14 @@ export function formClasses(
   return [...carried, ...added]
 }
 
+/** How many of these fields hold a value. */
+export function filledCount(fields: readonly BlockField[], values: Record<string, string>): number {
+  return fields.filter((field) => values[field.id]?.trim()).length
+}
+
 /** What taking a class block off clears, as its folded block says it. */
 export function classCleared(block: FormClass, values: Record<string, string>): string {
-  const filled = block.fields.filter((field) => values[field.id]?.trim()).length
-  const parts = [clearedValues(filled)]
+  const parts = [clearedValues(filledCount(block.fields, values))]
   if (block.inSlots)
     parts.push(
       `${block.inSlots} ${block.inSlots === 1 ? 'thing leaves' : 'things leave'} its slots`,
