@@ -185,8 +185,22 @@ describe('the Inside card', () => {
 
 describe('the page menu', () => {
   it('offers every status but the current one', () => {
-    const keys = thingMenu(thing({ status: 'wanted' })).map((item) => item.key)
-    expect(keys).toEqual(['move', 'inside', 'class', 'status:owned', 'status:gone', 'delete'])
+    for (const status of ['owned', 'wanted', 'gone'] as const) {
+      const offered = thingMenu(thing({ status }))
+        .map((item) => item.key)
+        .filter((key) => key.startsWith('status:'))
+      expect(offered).toEqual(
+        ['owned', 'wanted', 'gone'].filter((other) => other !== status).map((s) => `status:${s}`),
+      )
+    }
+    expect(thingMenu(thing()).map((item) => item.key)).toEqual([
+      'move',
+      'inside',
+      'class',
+      'status:wanted',
+      'status:gone',
+      'delete',
+    ])
   })
 })
 
