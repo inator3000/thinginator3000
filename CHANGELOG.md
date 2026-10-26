@@ -1,48 +1,145 @@
 # Changelog
 
+Changes that matter to people who run their own Thinginator3000 or call its
+API. Internal refactors, CI and test work are left out.
+
 ## Unreleased
 
-- A Homebox import whose commit applied but whose answer was lost keeps what it stored: a Thing's photos and documents, and the uploaded archive of a ready import, are removed after a failed commit only when PostgreSQL says it did not commit. Before, a lost answer left the imported Thing's photos missing or a ready import that could not start.
-- Unsaved changes are no longer lost by accident (UI kit 1.14.0 → 1.16.0): with something changed, the Thing form, a class's values, slot limits, the document dialog and the fill-slot sheet's «New thing» ask «Discard changes?» (Keep editing / Discard) on Escape, a click outside, the ×, a swipe of the phone sheet or Cancel, and reloading or closing the tab asks the browser first; Save closes as before, and an untouched form closes at once. The class editor and the built-in class page ask «Leave without saving?» also when another class's editor opens in the same page, and on a reload or a closed tab; its buttons read Keep editing / Leave (was Cancel / Leave). Dialogs cannot be dismissed while their save is out. The contents value chip's breakdown is the kit's tap-or-hover tip (it stays open while the pointer moves onto it), and the app's own guard against photos dragged inside the page is the kit's file drop zone's now; neither looks different.
-- Where a thing lives, in the Things list (rows and cards), "Recently added", Move and a slot's Fill picker: on a narrow screen the outer places give way first and the nearest one stays whole («Кварт… › Коробка 3», not «Квартира › Кабінет…»); the whole path shows on hover.
-- Bigger tap targets on a Thing's page: "+ tag", "Add notes", "Add purchase date, price or warranty", a slot's "+ Add" are 32 px tall; the breadcrumb and "Not recorded: …" names take taps 32 px tall without spacing their lines out.
-- File sizes use the UI kit's formatter: 1,048,575 bytes read "1.0 MB" (was "1024 KB"), sizes keep one decimal ("12.3 MB"), bytes are grouped ("1,000 B").
-- The database holds the money rules the app keeps (migration 0011, PostgreSQL): a price is not negative, a priced thing has a currency, a currency is three characters with no lowercase, as the app writes them (things and imports). A priced thing written without a currency some other way gets the workspace's default currency on upgrade; until now it was left out of every total.
-- Saving on a Thing's page (edit, move, fill a slot, slot limits, add inside) no longer blanks the page and jumps back to the top: the saved Thing shows at once and the rest reloads in place, photos and documents stay as they are; a reload that fails right after a good save keeps the Thing on screen instead of "Something went wrong".
-- Late answers no longer put the wrong thing on screen: a status change finishing after you opened another Thing, a slot's Fill dialog reopened for another slot (its "New thing" took the first slot's class), a search typed just before opening a Thing (the Thing's address carried `?q=`), a class answering after you opened another one. The class editor also asks before another class replaces unsaved changes, and no longer asks when you leave a class that is still loading.
-- Homebox import hardening: an attachment the export lists more than once is stored once (with the first thing that lists it; preview warning `attachment_duplicate`), and an import stores at most what its archive may unpack to (`THING_IMPORT_MAX_UNCOMPRESSED_BYTES`, thumbnails included; a file beyond it is skipped with a warning; the result reports `stored_bytes`). An archive with too many entries is refused from its central directory before it is indexed (no memory spike in the upload request). An upload waits at most 30 s for another export's preview or run to be read, then answers 503 `import.busy` with `Retry-After: 60`. The import's lease is extended before each file, so a Thing with many large files is not taken over by another worker.
-- Upload pressure: photos waiting to be decoded no longer hold one of the server's worker threads each (a burst of photo uploads could stall downloads and the import); at most four upload bodies are held in memory and processed at once, and an upload that waits 20 s for its turn answers 503 `file.uploads_busy` with `Retry-After: 10` instead of growing memory.
-- Dashboard: "Things" and the Wanted/Gone counts no longer count places (40 items in 30 boxes read "Things 40", "Places 30", not "Things 70"); "+N this week" counts things the same way. A workspace with places but nothing else in it shows its places instead of the "No things yet" welcome.
-- Deleting a place with more than 32,767 Things below it works (it answered with an error).
-- Moving a Thing to the parent it is already in without naming a slot takes it out of its slot, as the move API documents; a class whose slot asks for a class deleted at the same moment is refused with "class not found" instead of a server error.
-- A class's description is multi-line again: the class editor shows it in a growing text area and the API keeps its line breaks and tabs, like a Thing's notes (NUL and lone surrogates still answer 422); its name, field names and units stay one line. Descriptions saved before stay one line: migration `0010_single_line_values` already joined their lines.
-- The app refuses to migrate or start on a PostgreSQL database that folds ASCII letters only (created with the `C`/`POSIX` locale) and names the problem: search there missed «Кабель» for «кабель» without an error. README says how to move such an install. Names are now matched by their Unicode case-folded form on every database («strasse» also finds «Straße»).
-- One-line texts: a Thing's name, manufacturer, model, serial number and vendor, tags, a class's name, field names and units, a text field's value and a document's name refuse Enter, Tab and control characters with a 422 naming the field (backend-kit `single_line`); notes keep their lines. A Homebox import makes such values one line (counted in its warnings), and migration 0010 does it once for values saved before (a tag, class or field name that would then match another gets " (2)"). A photo or document over the upload limit answers 413 `request_body_too_large` instead of 422 "missing file".
-- Photo and document downloads stream from disk instead of being read into memory whole (a few parallel 25 MiB downloads could push the 1 GiB container over). Photos and thumbnails are kept by the browser for good with an ETag (they never change under their id); documents are no longer cached at all (they were for an hour, so a deleted one stayed on a shared device). An upload whose database commit fails keeps its file when the row committed after all. New operator check `python -m scripts.files_reconcile` (README «Checking the files against the database»): lists files no row names, rows whose file is missing and stale leftovers; `--delete` removes only old orphans. Uses backend-kit 1.4.0's file pieces (in 1.5.0).
-- Photo and document storage, photo decoding, the start-up handoff of `thing-files` and its release-gate probe are backend-kit's (1.2.0, shared with Familyinator and Cookinator); nothing changes in what is accepted or stored. backend-kit 1.0.0 → 1.2.0 also brings 1.1.0's text checks: a NUL in a text field built on the kit's bounded string, a thing's or class's own text (name, notes, tags, field values, class and field names, a document's name) as well as the kit's profile fields, token name, invite note, sign-in username and invite code, answers 422 (it was stored on SQLite and a 500 on PostgreSQL); a line break or control character in the kit's one-line profile fields, token name and invite note answers 422.
-- Sign-in and create-account show faint boxes, tags, location pins and keys behind the card (everything you own and where it is), the app's own art in ui-kit 1.14.0's backdrop frame. ui-kit 1.10.0 → 1.14.0 also brings: the main menu is links (Tab, Enter, Ctrl/Cmd or middle click opens a new tab), an unreachable server reads «Couldn’t reach the service. Check the connection and try again.», and Back/Forward return a page to where it was scrolled while a new page starts at the top.
-- Sign-in says «Your things are waiting.», like the other inator apps.
-- Builds and checks on uv 0.13.4 (GHSA-hq85-5cpj-mr62: older uv trusts the
-  compromised emSign roots) and Node 22.23.4 (2026-10-21 security release), on
-  the shared runtime r8. Frontend tests run on happy-dom 21.0.4 (GHSA-834v-8h66-3h79).
-- First scaffold: sign-in, invites, users, workspaces, API tokens and settings.
-- Things API: Things nested without limit (places are Things too), moves that refuse cycles, deletes that move or delete what a Thing holds, per-Thing history, tags, places and a dashboard summary.
-- Things UI: dashboard, Things list (search, filters, rows or cards), Thing page (details, what is inside, where it lives, purchase and warranty, notes and tags, history), Places, and drawers to add, edit, move and delete.
-- Classes API: workspace classes (templates) with ordered text, number and item fields; a Thing carries several classes and fills their values; item fields are slots its children fill, with a required minimum, an optional maximum (the server refuses one more), an accepted class (a soft rule, flagged) and per-Thing min/max overrides; slot candidates; needs-attention and class counts on the dashboard.
-- Classes UI: Classes page and class editor (fields, types, units, required, slot minimum/maximum, accepted class, starter templates), class blocks on a Thing's page (values, slots with placeholders only for what is required, "Not recorded" line, per-thing slot limits, remove), a fill drawer (accepted class first, "will move", new thing with the class applied), classes in the add/edit form, and class counts on the dashboard. Fix: "It is a place" in the add form now saves.
-- Theme: the page background, cards, borders and dividers use the UI kit's standard tokens, as every other app does (the design mock's darker page and lighter cards are gone); card padding and section spacing follow the kit too.
-- Photos and documents: up to 20 photos per Thing (the first is its cover, shown in lists, cards, places and the dashboard; 480 px thumbnails without metadata; lightbox, change cover, delete) and documents (PDF, image or text; name, kind, download). Files live in the bind-mounted `thing-files/` directory next to the compose file; uploads refuse wrong types (422), files over 25 MB (413) and a disk below the reserve (507).
-- History: an entry can be deleted from a Thing's History card (bin on hover with a mouse, ⋮ menu on a phone, after a confirm). The Thing itself does not change and the delete leaves no entry of its own; `DELETE /api/things/{thing_id}/events/{event_id}` answers 204, or 404 `thing.event_not_found` for an entry of another Thing.
-- Import from Homebox: Things → ⋮ → Import… → Homebox export (.zip) takes Homebox's collection export ZIP (up to 1 GiB, streamed to disk), previews what it would add (places, things, photos, documents, tags, maintenance, taken asset ids, warnings), then imports it in the background with progress; taken asset ids get new numbers by default (or are skipped), a bad file is skipped with a warning, a stopped run carries on, and importing the same export again adds nothing. Owners only. Imported Things show "Imported from Homebox" and their maintenance entries in the history.
-- Currency: Settings → Currency sets the workspace's default currency (EUR for workspaces already there; `GET`/`PUT /api/settings`, owners change it). New Things, imports and maintenance costs use it when no currency is given; nothing is ever converted. The Thing form picks a currency from a list (common ones first: UAH, EUR, USD, PLN, GBP, CHF, CZK, then every ISO 4217 code). Prices show with their symbol (₴12,000, €399.99, $320). The dashboard's "What it cost" totals owned Things' prices one currency at a time, never adding currencies together. The Homebox import asks what the export's prices are in (purchase and sale prices, maintenance costs) and can tag every imported Thing ("homebox" offered), next to its own tags.
-- Import moved from Settings to Things → ⋮ → Import…: a drawer first asks what is imported (Homebox export for now), then runs that import; it stays open while an upload is out, and opening it again shows an unfinished import. The dashboard's Add thing / Add place / Add wanted tiles are replaced by one Add thing action, placed as on Things (the form has Status and "It is a place").
-- Editing opens in a centred dialog instead of a side drawer: add and edit a Thing, Move, Fill a slot, a class's values, slot limits, Add class, documents, Import… and the delete/remove confirmations. On a desktop the dialog is a card in the middle of the screen (forms 560 px, confirmations 480 px, Import 680 px) with Cancel/Save pinned at its bottom; on a phone it is the same bottom sheet as before (swipe down or tap outside to close). A card's pencil still opens the form at its section, and Import still cannot be closed while an upload or a start is out.
-- Security: Pillow 13.0.0 (fixes for 9 advisories against 12.3.0; uploads decode and make thumbnails as before, thumbnails of photos with transparency differ by a shade) and certifi 2026.10.19 (drops the emSign intermediates with compromised keys, GHSA-6q48-6c7w-9gw2).
-- Contents value: a Thing's page shows what the Things inside it cost in a header chip (`₴17,480 + $89 inside`); hover, keyboard focus or a tap opens the breakdown: Parts & slots (what fills its slots, with everything below those parts), Inside (the rest), With <name> (its own price too, when it has one) and how many have no price. Places rows add the same total (`8 inside · 101 incl. nested · ₴46,738 + $338`; on a phone on a line of its own). The rule is the dashboard's "What it cost": owned Things with a price, each price times its quantity (a price is what one piece cost, as in Homebox), per currency, never converted; a Thing page with a quantity above 1 shows the line total after its price (`₴4,199 × 3 = ₴12,597`); a place without a price does not count as "without price". Computed by the server in one query (`contents_value` on `GET /api/things/{thing_id}` and `GET /api/places/tree`). A Thing that holds nothing shows nothing.
-- Built-in classes: Details (manufacturer, model, serial number, quantity) and Purchase & warranty (bought on, price, shop, warranty) behave like classes. Each card on a Thing's page has a ⋮ → Remove from this thing…; after a confirm ("4 values will be cleared.", "…; quantity goes back to 1.") its values are cleared and the card is hidden on that Thing, with a history entry; a cleared price leaves the contents value. Add class lists the hidden ones first, marked Built-in; adding one shows it empty. The Thing form shows only the sections the Thing shows. The Classes page lists both first, marked Built-in, and opens them read-only (their fields cannot be renamed, retyped or deleted, nor can they). Things already there show both; places already there show Purchase & warranty only when something is recorded in it; new places start without it, as do places from a Homebox import. API: `details_shown`/`purchase_shown` on a Thing, `POST`/`DELETE /api/things/{thing_id}/builtin/{details|purchase}`, `GET /api/classes/builtin`; a create or patch that writes a value into a hidden one shows it again. A Thing without Purchase & warranty no longer counts as "without price".
-- Removing a class moves into the Edit form: every block of the form — Details, each class the Thing carries, Purchase & warranty, Notes & tags — is a card of its own, and each removable one has an × at the right of its title ("Remove from this thing"). The × folds the block into one line ("Purchase & warranty will be removed · 4 values cleared", "… · quantity → 1", "Display will be removed · 1 value cleared · 1 thing leaves its slots") with Undo; nothing is sent until Save, Cancel forgets it. Save sends the whole form, removals included, in one request (a folded block's fields are not checked: they are cleared) that the server applies in one transaction: a failure leaves the Thing as it was. A class's text and number fields can now be filled in the Edit form too; its slots are still filled on the Thing's page. The Thing page's Details and Purchase & warranty cards lose their ⋮ (the pencil stays), and a class card's ⋮ loses "Remove …" (Edit values and Set slots stay); the remove confirmation is gone. The Classes page counts only custom classes ("2 custom classes") and keeps Details and Purchase & warranty behind a "Show built-in" switch, off by default and remembered. API: `PATCH /api/things/{thing_id}` takes `details_shown`/`purchase_shown` (`false` clears and hides the block, `true` shows it), `remove_class_ids` and `add_class_ids` (only the classes named change: one applied from elsewhere meanwhile stays; same class in both = 422) and `field_values`; `POST /api/things` takes `details_shown`/`purchase_shown`; a request that hides a block and sets its fields answers 422.
-- Built-in classes can be changed per workspace: their page (Classes → Show built-in → Details or Purchase & warranty) is editable. Each built-in field has a switch: a hidden one leaves every Thing's page, cards, the Edit form and the header line (hidden "Warranty until" also takes the warranty badge and the dashboard's warranties away); its values stay, search still finds them, and showing it again brings them back. Quantity and Price (with its currency) cannot be hidden: counts and totals use them (422 `class.builtin_field_locked`). Custom fields can be added after the built-in ones, like a class's (text or number, unit, required; no slots); they show in the built-in card on a Thing's page and in its Edit form block, and removing the block from a Thing (× in Edit) clears them too ("5 values cleared"). Renaming, reordering and deleting them works as in the class editor (deleting one in use asks first; its values go). Built-in classes still never show up as custom classes (Classes count, Add class as a class, slot "Accepts", dashboard). API: `PUT /api/classes/builtin/{details|purchase}` (`hidden_fields`, `fields`), `GET /api/classes/builtin` gives `hideable`/`hidden` per field and `custom_fields`, a Thing gives `hidden_fields` and `builtin_fields` (its values of the custom fields); `field_values` fill them while the Thing shows the block.
-- One photo viewer for every app: tapping a photo opens UI kit 1.6.0's full-screen `PhotoViewer` instead of a dialog. Its frame no longer stretches or shrinks between portrait and landscape photos, paging never blinks, zoom (buttons, wheel, pinch, double-tap) sits in the top bar so the photo's bottom-right corner (a film's date stamp) stays clear, and the file name and size are in an info panel (open by default on a desktop, under the photo on a phone). Set as cover (was "Make cover"), Download and Delete are icons with tooltips; **Delete asks in a centred dialog** ("Delete this photo?") instead of a second tap. The Photos card itself is unchanged. UI kit 1.0.0 → 1.6.0: the app's copies of `CardAction` and the photo backdrop and its own image cache are gone (the kit's are used), as are its workarounds for group field captions and the dialog footer (ui-kit #112); Edit dialogs look as before.
-- CI pins ci-kit 45617a9 for Vitest 4.1.12 (GHSA-qxg6-89mg-rqv8 and GHSA-xp26-3454-mjgp in `@vitest/mocker` < 4.1.12); a test-only dependency, the app itself does not change.
-- UI kit 1.6.0 → 1.10.0: the photo viewer opens a photo you page to at 100 % (a quick double-click on its arrows used to page twice and zoom the photo it landed on to 250 %); its glass is lighter (arrows and filmstrip 55 %, top bar and info 75 %, AA over a white photo), the counter and zoom percent are brighter, and on a phone the top row and the info are glass over a blurred copy of the photo (they were opaque); on a desktop the mouse wheel scrolls a long filmstrip and glass arrows at its sides scroll it by about its width. Cyrillic text (thing and place names) is drawn in Inter like Latin, instead of the system font: a little wider, and 500 looks like 500. Every row with an avatar (things, places, classes, Move, Add class, Fill slot, the class editor's things) and the Import modal's icons sit on the row's centre, about 3 px lower than before.
-- backend-kit 1.3.0 → 1.5.0: the refusal of a PostgreSQL database whose `lower()` folds ASCII letters only (`C`/`POSIX` locale) is now the kit's default, and its message also says how to recreate the database.
+The notes for the first release, which is not tagged yet. Until it is, every
+build calls itself `0.1.0+<commits>.g<sha>`.
+
+### What Thinginator3000 is
+
+- **Things inside things, without limit.** Rooms, shelves and boxes are
+  Things marked "It is a place". A Thing has a status (owned, wanted, gone:
+  sold, given or thrown away), a quantity, a maker, model and serial number,
+  tags, notes and a label number (`000-001`, from Homebox or given in
+  order). A move that would make a loop is refused; deleting a Thing that
+  holds others moves them up to its parent or deletes the whole subtree,
+  whatever its size.
+- **Finding things.** Search matches a name, maker, model, serial number or
+  label number in any case and any alphabet («кабель» finds «Кабель USB-C»,
+  «strasse» finds «Straße»). The Things list filters by status, place and tag
+  and shows rows or cards. Where a Thing lives is its path from the top; on a
+  narrow screen the outer places give way first and the nearest one stays
+  readable («Кварт… › Коробка 3»), the whole path on hover.
+- **A Thing's page:** details, what is inside, where it lives (Move), purchase
+  and warranty ("expires in N days"), notes and tags, photos, documents and
+  history. Saving any of it keeps the page where it is, and an answer that
+  arrives after you moved on to another Thing or class stays out of it.
+- **Editing** happens in a dialog: a centred card on a desktop, a bottom sheet
+  on a phone. A form with changes asks «Discard changes?» before Escape, a
+  click outside, the ×, a swipe or Cancel throws them away, and the browser
+  asks before a reload or a closed tab. The class editor asks «Leave without
+  saving?» before another page or another class replaces its changes.
+- **Places:** the tree of places with how many Things each holds, directly
+  and at any depth, and what they cost.
+- **Dashboard:** how many Things (places are counted as places, not as
+  Things), places, wanted and gone; recently added; places; warranties ending
+  in the next 60 days or ended in the last 30; Things that need attention
+  (a required field empty, a slot short of its minimum); classes; what it all
+  cost, one total per currency.
+- **Classes and slots.** A class (Server, Phone, Camera; starter templates
+  included) gives its Things text, number and item fields, and a description
+  of several lines. Item fields are slots the Things inside fill (a server's
+  RAM or PSU), with a required minimum, an optional maximum the server
+  enforces, an accepted class (a soft rule: anything else is flagged) and
+  limits per Thing. A Thing carries several classes; adding, filling and
+  removing them is part of its Edit form, saved in one go. Slots are filled
+  from the Thing's page (accepted Things first; "will move" when one is taken
+  out of somewhere else).
+- **Built-in classes.** Details (manufacturer, model, serial number,
+  quantity) and Purchase & warranty (bought on, price, shop, warranty) work
+  like classes: a Thing can drop either, and a workspace can hide their
+  fields (quantity and price stay) or add fields of its own.
+- **Photos and documents.** Up to 20 photos per Thing, the first is its cover
+  in lists, cards, places and the dashboard; a full-screen viewer with zoom,
+  paging and the file's details. Documents (PDF, image or text, up to 50 per
+  Thing) with a name and a kind (manual, receipt, warranty card…). Photos
+  and thumbnails are cached by the browser for good (they never change under
+  their address); documents are never cached, so a deleted one does not stay
+  on a shared device.
+- **Money.** Each workspace has a default currency (Settings → Currency; EUR
+  until changed); a price keeps its currency and nothing is ever converted. A
+  price is what one piece cost, as in Homebox: totals (the dashboard's "What
+  it cost", what is inside a Thing or a place) add each owned Thing's price
+  times its quantity, one currency at a time, and a Thing of several pieces
+  shows its line total (`₴4,199 × 3 = ₴12,597`).
+- **History** of what happened to each Thing: created, changed (which
+  fields), moved, status, classes and slots, files, imports. Any member who
+  can edit can delete an entry.
+- **Import from Homebox.** Things → ⋮ → Import… takes Homebox's collection
+  export ZIP, shows what it would add (places, things, photos, documents,
+  tags, maintenance entries, label numbers already taken, warnings), then
+  imports in the background with progress. Label numbers already taken get
+  new ones (or the Things are skipped); importing the same export again adds
+  nothing; prices are read in a currency you pick and every imported Thing
+  can get a tag. A file the export lists twice is stored once. Owners only.
+- **Accounts and workspaces:** invite-only registration (the first start
+  prints a bootstrap invite), shared workspaces, password change, and API
+  tokens for scripts.
+
+### Running it yourself
+
+- **PostgreSQL 16 or newer**, an empty database owned by its own role, with a
+  UTF-8 locale (`en_US.utf8`, the `postgres` image's default). The app
+  refuses to migrate or start on a database created with the `C` or `POSIX`
+  locale and says why (search there would miss «Кабель» for «кабель»);
+  README says how to move such a database.
+- **Files** live in `thing-files/` next to the compose file (bind-mounted;
+  back it up with the database). Photos and documents are judged by their
+  bytes; a file over 25 MiB answers 413, an upload when the disk is below its
+  free-space reserve answers 507 before anything is written. Downloads are
+  streamed from disk. `python -m scripts.files_reconcile` checks the files
+  against the database (README «Checking the files against the database»):
+  files no row names, rows whose file is missing, stale leftovers; `--delete`
+  removes only old orphans. A file whose database commit lost its answer is
+  kept for that check rather than removed.
+- **Homebox exports** may be up to 1 GiB (streamed to disk, same reserve).
+  An import stores at most what its archive may unpack to
+  (`THING_IMPORT_MAX_UNCOMPRESSED_BYTES`, thumbnails included; a file beyond
+  it is skipped with a warning), and an archive with too many entries is
+  refused before it is read.
+- **Under load** the server answers 503 with `Retry-After` instead of
+  growing memory: at most four upload bodies are processed at once (an upload
+  that waits 20 s for its turn answers `file.uploads_busy`), and an import
+  upload waits at most 30 s for another export's preview or run
+  (`import.busy`).
+- **Migrations** run at start (`AUTO_MIGRATE=1`, the default) or as a separate
+  step; see README "Managed releases". Two of them touch existing rows: one
+  makes stored one-line values (names, tags, class and field names, units) one
+  line, numbering a name that would then repeat (" (2)"), and one gives a
+  priced Thing with no currency its workspace's default before the database
+  starts to refuse such rows (a negative price, a price without a currency, a
+  currency that is not three upper-case characters).
+- **Text rules:** names and other one-line fields refuse line breaks, tabs and
+  control characters (422 naming the field); notes and a class's description
+  keep their lines; a NUL anywhere answers 422.
+
+### API
+
+All routes are under `/api`, documented in `docs/openapi.json`; API tokens go
+in `X-API-Token` and reach one workspace.
+
+- Things: `GET`/`POST /things` (search `q`, `parent_id`, `within`, `status`,
+  `tag`, `class_id`, cursor pages), `GET`/`PATCH`/`DELETE /things/{id}`
+  (`children=move_to_parent|delete_subtree` on delete), `POST
+  /things/{id}/move`, `GET /things/{id}/events`, `GET /things/tags`, label
+  numbers (`GET /things/by-asset/{asset}`, `GET /things/asset-ids/next`).
+  A Thing and a place carry `contents_value`, what the Things inside cost.
+- Classes and slots: `/classes`, `/classes/builtin`, `/things/{id}/classes`,
+  `/things/{id}/fields`, `/things/{id}/slot`, `/things/{id}/slots/{field_id}`
+  (with `/candidates`), `/things/{id}/builtin/{details|purchase}`.
+- Files: `/things/{id}/photos` (order, cover, thumbnail, original) and
+  `/things/{id}/documents`.
+- `/places`, `/places/tree`, `/dashboard`, `/settings`, `/imports`,
+  `/tokens`, `/invites`, `/workspaces`, `/version`, `/ready`.
+
+### Security
+
+- Pillow 13.0.0 (fixes for 9 advisories against 12.3.0) and certifi
+  2026.10.19 (drops the emSign intermediates with compromised keys,
+  GHSA-6q48-6c7w-9gw2); images are built with uv 0.13.4
+  (GHSA-hq85-5cpj-mr62) and Node 22.23.4 (2026-10-21 security release).
+- Photos are decoded with backend-kit's guards (size and pixel limits);
+  thumbnails carry no metadata. File downloads need the API's credentials.
