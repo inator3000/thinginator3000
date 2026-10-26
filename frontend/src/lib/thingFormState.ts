@@ -151,6 +151,7 @@ export function useThingFormState(
       draft.value,
       parentId.value,
       classIds.value,
+      // As Save sees them: a field typed into and emptied again is no change.
       savedValues(fieldValues.value),
       removed.value,
     ])
@@ -213,6 +214,7 @@ export function useThingFormState(
         const applied = source.thing.applied_classes.map((block) => block.id)
         saved = await api.updateThing(source.thing.id, {
           ...withoutBlocks(patchPayload(draft.value, source.thing), removed.value),
+          // Only the classes taken off or added: one applied elsewhere meanwhile stays.
           ...classChanges(applied, classIds.value),
           ...(values.length ? { field_values: values } : {}),
         })
