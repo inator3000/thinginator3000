@@ -10,7 +10,6 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from inator_backend_kit.context import OperationContext
-from inator_backend_kit.http_error_responses import application_error_responses
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
@@ -19,13 +18,9 @@ from app.contracts.imports import ImportDeletedOut, ImportListOut, ImportOut, Im
 from app.infrastructure.import_archives import get_import_archives
 from app.ports.imports import ImportArchives
 from app.transport.dependencies import get_db, get_import_context, mutation_uow_factory
-from app.transport.http_errors import APPLICATION_ERROR_CATALOG
+from app.transport.http_errors import error_responses
 
 router = APIRouter(tags=["imports"])
-
-
-def _errors(*codes: str) -> dict:
-    return application_error_responses(APPLICATION_ERROR_CATALOG, *codes)
 
 
 @router.get("/imports", response_model=ImportListOut)
@@ -41,7 +36,7 @@ async def list_imports(
 @router.get(
     "/imports/{import_id}",
     response_model=ImportOut,
-    responses=_errors(errors.IMPORT_NOT_FOUND),
+    responses=error_responses(errors.IMPORT_NOT_FOUND),
 )
 async def get_import(
     import_id: UUID,
@@ -56,7 +51,7 @@ async def get_import(
 @router.post(
     "/imports/{import_id}/start",
     response_model=ImportOut,
-    responses=_errors(
+    responses=error_responses(
         errors.IMPORT_NOT_FOUND,
         errors.IMPORT_IN_PROGRESS,
         errors.IMPORT_NOT_STARTABLE,
@@ -81,7 +76,7 @@ async def start_import(
 @router.delete(
     "/imports/{import_id}",
     response_model=ImportDeletedOut,
-    responses=_errors(errors.IMPORT_NOT_FOUND, errors.IMPORT_IN_PROGRESS),
+    responses=error_responses(errors.IMPORT_NOT_FOUND, errors.IMPORT_IN_PROGRESS),
 )
 async def delete_import(
     import_id: UUID,

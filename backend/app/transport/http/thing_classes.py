@@ -6,26 +6,21 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from inator_backend_kit.context import OperationContext
-from inator_backend_kit.http_error_responses import application_error_responses
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
 from app.application.things import builtin, class_links, field_values
 from app.contracts.things import BuiltinBlock, ThingClassIn, ThingFieldValuesIn, ThingOut
 from app.transport.dependencies import get_db, get_thing_context, mutation_uow_factory
-from app.transport.http_errors import APPLICATION_ERROR_CATALOG
+from app.transport.http_errors import error_responses
 
 router = APIRouter(tags=["things"])
-
-
-def _errors(*codes: str) -> dict:
-    return application_error_responses(APPLICATION_ERROR_CATALOG, *codes)
 
 
 @router.post(
     "/things/{thing_id}/classes",
     response_model=ThingOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.CLASS_NOT_FOUND),
+    responses=error_responses(errors.THING_NOT_FOUND, errors.CLASS_NOT_FOUND),
 )
 async def apply_class(
     thing_id: UUID,
@@ -47,7 +42,9 @@ async def apply_class(
 @router.delete(
     "/things/{thing_id}/classes/{class_id}",
     response_model=ThingOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.CLASS_NOT_FOUND, errors.CLASS_NOT_APPLIED),
+    responses=error_responses(
+        errors.THING_NOT_FOUND, errors.CLASS_NOT_FOUND, errors.CLASS_NOT_APPLIED
+    ),
 )
 async def remove_class(
     thing_id: UUID,
@@ -69,7 +66,7 @@ async def remove_class(
 @router.post(
     "/things/{thing_id}/builtin/{block}",
     response_model=ThingOut,
-    responses=_errors(errors.THING_NOT_FOUND),
+    responses=error_responses(errors.THING_NOT_FOUND),
 )
 async def add_builtin_class(
     thing_id: UUID,
@@ -91,7 +88,7 @@ async def add_builtin_class(
 @router.delete(
     "/things/{thing_id}/builtin/{block}",
     response_model=ThingOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.BUILTIN_NOT_SHOWN),
+    responses=error_responses(errors.THING_NOT_FOUND, errors.BUILTIN_NOT_SHOWN),
 )
 async def remove_builtin_class(
     thing_id: UUID,
@@ -116,7 +113,9 @@ async def remove_builtin_class(
 @router.put(
     "/things/{thing_id}/fields",
     response_model=ThingOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.FIELD_NOT_APPLICABLE, errors.INVALID_NUMBER),
+    responses=error_responses(
+        errors.THING_NOT_FOUND, errors.FIELD_NOT_APPLICABLE, errors.INVALID_NUMBER
+    ),
 )
 async def set_field_values(
     thing_id: UUID,

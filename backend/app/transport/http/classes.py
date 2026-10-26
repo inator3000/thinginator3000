@@ -4,7 +4,6 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 from inator_backend_kit.context import OperationContext
-from inator_backend_kit.http_error_responses import application_error_responses
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
@@ -13,13 +12,9 @@ from app.application.things import builtin
 from app.contracts.classes import BuiltinClassIn, ClassDeletedOut, ClassIn, ClassListOut, ClassOut
 from app.contracts.things import BuiltinBlock, BuiltinClassesOut, BuiltinClassOut
 from app.transport.dependencies import get_db, get_thing_context, mutation_uow_factory
-from app.transport.http_errors import APPLICATION_ERROR_CATALOG
+from app.transport.http_errors import error_responses
 
 router = APIRouter(tags=["classes"])
-
-
-def _errors(*codes: str) -> dict:
-    return application_error_responses(APPLICATION_ERROR_CATALOG, *codes)
 
 
 @router.get("/classes/builtin", response_model=BuiltinClassesOut)
@@ -37,7 +32,7 @@ async def builtin_classes(
 @router.put(
     "/classes/builtin/{block}",
     response_model=BuiltinClassOut,
-    responses=_errors(
+    responses=error_responses(
         errors.BUILTIN_FIELD_LOCKED,
         errors.BUILTIN_FIELD_NAME_TAKEN,
         errors.CLASS_FIELD_UNKNOWN,
@@ -74,7 +69,7 @@ async def list_classes(
     "/classes",
     response_model=ClassOut,
     status_code=201,
-    responses=_errors(
+    responses=error_responses(
         errors.CLASS_NAME_TAKEN, errors.ACCEPTS_CLASS_NOT_FOUND, errors.CLASS_FIELD_UNKNOWN
     ),
 )
@@ -89,7 +84,9 @@ async def create_class(
 
 
 @router.get(
-    "/classes/{class_id}", response_model=ClassOut, responses=_errors(errors.CLASS_NOT_FOUND)
+    "/classes/{class_id}",
+    response_model=ClassOut,
+    responses=error_responses(errors.CLASS_NOT_FOUND),
 )
 async def get_class(
     class_id: UUID,
@@ -102,7 +99,7 @@ async def get_class(
 @router.put(
     "/classes/{class_id}",
     response_model=ClassOut,
-    responses=_errors(
+    responses=error_responses(
         errors.CLASS_NOT_FOUND,
         errors.CLASS_NAME_TAKEN,
         errors.ACCEPTS_CLASS_NOT_FOUND,
@@ -129,7 +126,7 @@ async def update_class(
 @router.delete(
     "/classes/{class_id}",
     response_model=ClassDeletedOut,
-    responses=_errors(errors.CLASS_NOT_FOUND, errors.CLASS_IN_USE),
+    responses=error_responses(errors.CLASS_NOT_FOUND, errors.CLASS_IN_USE),
 )
 async def delete_class(
     class_id: UUID,

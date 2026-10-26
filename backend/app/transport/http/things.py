@@ -7,7 +7,6 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Path, Query
 from inator_backend_kit.context import OperationContext
 from inator_backend_kit.dependency_error_responses import cursor_error_responses
-from inator_backend_kit.http_error_responses import application_error_responses
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
@@ -29,19 +28,15 @@ from app.contracts.things import (
 from app.infrastructure.file_store import get_file_store
 from app.ports.files import FileStore
 from app.transport.dependencies import get_db, get_thing_context, mutation_uow_factory
-from app.transport.http_errors import APPLICATION_ERROR_CATALOG
+from app.transport.http_errors import error_responses
 
 router = APIRouter(tags=["things"])
-
-
-def _errors(*codes: str) -> dict:
-    return application_error_responses(APPLICATION_ERROR_CATALOG, *codes)
 
 
 @router.get(
     "/things",
     response_model=ThingPageOut,
-    responses=cursor_error_responses(_errors(errors.FILTER_CONFLICT)),
+    responses=cursor_error_responses(error_responses(errors.FILTER_CONFLICT)),
 )
 async def list_things(
     q: str | None = Query(
@@ -95,7 +90,7 @@ async def list_things(
     "/things",
     response_model=ThingOut,
     status_code=201,
-    responses=_errors(
+    responses=error_responses(
         errors.PARENT_NOT_FOUND,
         errors.ASSET_ID_TAKEN,
         errors.CLASS_NOT_FOUND,
@@ -136,7 +131,7 @@ async def next_asset_id(
 @router.get(
     "/things/by-asset/{asset}",
     response_model=ThingOut,
-    responses=_errors(errors.THING_NOT_FOUND),
+    responses=error_responses(errors.THING_NOT_FOUND),
 )
 async def get_thing_by_asset(
     asset: str = Path(max_length=32, description="000-001, 000001 or 1, as Homebox reads it"),
@@ -149,7 +144,7 @@ async def get_thing_by_asset(
 
 
 @router.get(
-    "/things/{thing_id}", response_model=ThingOut, responses=_errors(errors.THING_NOT_FOUND)
+    "/things/{thing_id}", response_model=ThingOut, responses=error_responses(errors.THING_NOT_FOUND)
 )
 async def get_thing(
     thing_id: UUID,
@@ -162,7 +157,7 @@ async def get_thing(
 @router.patch(
     "/things/{thing_id}",
     response_model=ThingOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.ASSET_ID_TAKEN),
+    responses=error_responses(errors.THING_NOT_FOUND, errors.ASSET_ID_TAKEN),
 )
 async def update_thing(
     thing_id: UUID,
@@ -182,7 +177,7 @@ async def update_thing(
 @router.post(
     "/things/{thing_id}/move",
     response_model=ThingOut,
-    responses=_errors(
+    responses=error_responses(
         errors.THING_NOT_FOUND,
         errors.PARENT_NOT_FOUND,
         errors.MOVE_CYCLE,
@@ -208,7 +203,7 @@ async def move_thing(
 @router.delete(
     "/things/{thing_id}",
     response_model=ThingDeletedOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.HAS_CHILDREN),
+    responses=error_responses(errors.THING_NOT_FOUND, errors.HAS_CHILDREN),
 )
 async def delete_thing(
     thing_id: UUID,
@@ -238,7 +233,7 @@ async def delete_thing(
 @router.get(
     "/things/{thing_id}/events",
     response_model=ThingEventPageOut,
-    responses=cursor_error_responses(_errors(errors.THING_NOT_FOUND)),
+    responses=cursor_error_responses(error_responses(errors.THING_NOT_FOUND)),
 )
 async def list_thing_events(
     thing_id: UUID,
@@ -255,7 +250,7 @@ async def list_thing_events(
 @router.delete(
     "/things/{thing_id}/events/{event_id}",
     status_code=204,
-    responses=_errors(errors.THING_NOT_FOUND, errors.EVENT_NOT_FOUND),
+    responses=error_responses(errors.THING_NOT_FOUND, errors.EVENT_NOT_FOUND),
 )
 async def delete_thing_event(
     thing_id: UUID,

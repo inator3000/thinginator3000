@@ -20,7 +20,6 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request, Response
 from inator_backend_kit.context import OperationContext
 from inator_backend_kit.file_responses import FileCache, file_etag, stored_file_response
-from inator_backend_kit.http_error_responses import application_error_responses
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
@@ -42,13 +41,9 @@ from app.transport.dependencies import (
     get_thing_context,
     mutation_uow_factory,
 )
-from app.transport.http_errors import APPLICATION_ERROR_CATALOG
+from app.transport.http_errors import error_responses
 
 router = APIRouter(tags=["files"])
-
-
-def _errors(*codes: str) -> dict:
-    return application_error_responses(APPLICATION_ERROR_CATALOG, *codes)
 
 
 def _binary_response(*media_types: str, conditional: bool = False) -> dict:
@@ -82,7 +77,7 @@ def _photo_response(request: Request, stored: queries.StoredFile, variant: Varia
 @router.get(
     "/things/{thing_id}/photos",
     response_model=PhotoListOut,
-    responses=_errors(errors.THING_NOT_FOUND),
+    responses=error_responses(errors.THING_NOT_FOUND),
 )
 async def list_photos(
     thing_id: UUID,
@@ -96,7 +91,7 @@ async def list_photos(
 @router.put(
     "/things/{thing_id}/photos/order",
     response_model=PhotoListOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.PHOTO_ORDER_MISMATCH),
+    responses=error_responses(errors.THING_NOT_FOUND, errors.PHOTO_ORDER_MISMATCH),
 )
 async def reorder_photos(
     thing_id: UUID,
@@ -115,7 +110,7 @@ async def reorder_photos(
 @router.post(
     "/things/{thing_id}/photos/{photo_id}/cover",
     response_model=PhotoListOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.FILE_NOT_FOUND),
+    responses=error_responses(errors.THING_NOT_FOUND, errors.FILE_NOT_FOUND),
 )
 async def set_cover(
     thing_id: UUID,
@@ -134,7 +129,7 @@ async def set_cover(
 @router.delete(
     "/things/{thing_id}/photos/{photo_id}",
     response_model=FileDeletedOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.FILE_NOT_FOUND),
+    responses=error_responses(errors.THING_NOT_FOUND, errors.FILE_NOT_FOUND),
 )
 async def delete_photo(
     thing_id: UUID,
@@ -155,7 +150,7 @@ async def delete_photo(
     response_class=Response,
     responses={
         **_binary_response("image/webp", conditional=True),
-        **_errors(errors.FILE_NOT_FOUND),
+        **error_responses(errors.FILE_NOT_FOUND),
     },
 )
 async def photo_thumbnail(
@@ -177,7 +172,7 @@ async def photo_thumbnail(
     response_class=Response,
     responses={
         **_binary_response("image/jpeg", "image/png", "image/webp", "image/avif", conditional=True),
-        **_errors(errors.FILE_NOT_FOUND),
+        **error_responses(errors.FILE_NOT_FOUND),
     },
 )
 async def photo_original(
@@ -199,7 +194,7 @@ async def photo_original(
 @router.get(
     "/things/{thing_id}/documents",
     response_model=DocumentListOut,
-    responses=_errors(errors.THING_NOT_FOUND),
+    responses=error_responses(errors.THING_NOT_FOUND),
 )
 async def list_documents(
     thing_id: UUID,
@@ -215,7 +210,7 @@ async def list_documents(
 @router.patch(
     "/things/{thing_id}/documents/{document_id}",
     response_model=DocumentOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.FILE_NOT_FOUND),
+    responses=error_responses(errors.THING_NOT_FOUND, errors.FILE_NOT_FOUND),
 )
 async def update_document(
     thing_id: UUID,
@@ -232,7 +227,7 @@ async def update_document(
 @router.delete(
     "/things/{thing_id}/documents/{document_id}",
     response_model=FileDeletedOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.FILE_NOT_FOUND),
+    responses=error_responses(errors.THING_NOT_FOUND, errors.FILE_NOT_FOUND),
 )
 async def delete_document(
     thing_id: UUID,
@@ -253,7 +248,7 @@ async def delete_document(
         **_binary_response(
             "application/pdf", "image/jpeg", "image/png", "image/webp", "image/avif", "text/plain"
         ),
-        **_errors(errors.FILE_NOT_FOUND),
+        **error_responses(errors.FILE_NOT_FOUND),
     },
 )
 async def download_document(

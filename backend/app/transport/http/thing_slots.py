@@ -6,26 +6,21 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 from inator_backend_kit.context import OperationContext
-from inator_backend_kit.http_error_responses import application_error_responses
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
 from app.application.things import slot_queries, slots
 from app.contracts.things import SlotCandidatesOut, SlotOverrideIn, ThingOut, ThingSlotIn
 from app.transport.dependencies import get_db, get_thing_context, mutation_uow_factory
-from app.transport.http_errors import APPLICATION_ERROR_CATALOG
+from app.transport.http_errors import error_responses
 
 router = APIRouter(tags=["things"])
-
-
-def _errors(*codes: str) -> dict:
-    return application_error_responses(APPLICATION_ERROR_CATALOG, *codes)
 
 
 @router.put(
     "/things/{thing_id}/slot",
     response_model=ThingOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.SLOT_NOT_IN_CLASS, errors.SLOT_FULL),
+    responses=error_responses(errors.THING_NOT_FOUND, errors.SLOT_NOT_IN_CLASS, errors.SLOT_FULL),
 )
 async def set_slot(
     thing_id: UUID,
@@ -47,7 +42,7 @@ async def set_slot(
 @router.put(
     "/things/{thing_id}/slots/{field_id}",
     response_model=ThingOut,
-    responses=_errors(
+    responses=error_responses(
         errors.THING_NOT_FOUND, errors.SLOT_NOT_IN_CLASS, errors.SLOT_MAX_BELOW_COUNT
     ),
 )
@@ -73,7 +68,7 @@ async def set_slot_override(
 @router.delete(
     "/things/{thing_id}/slots/{field_id}",
     response_model=ThingOut,
-    responses=_errors(
+    responses=error_responses(
         errors.THING_NOT_FOUND, errors.SLOT_NOT_IN_CLASS, errors.SLOT_MAX_BELOW_COUNT
     ),
 )
@@ -98,7 +93,7 @@ async def clear_slot_override(
 @router.get(
     "/things/{thing_id}/slots/{field_id}/candidates",
     response_model=SlotCandidatesOut,
-    responses=_errors(errors.THING_NOT_FOUND, errors.SLOT_NOT_IN_CLASS),
+    responses=error_responses(errors.THING_NOT_FOUND, errors.SLOT_NOT_IN_CLASS),
 )
 async def slot_candidates(
     thing_id: UUID,

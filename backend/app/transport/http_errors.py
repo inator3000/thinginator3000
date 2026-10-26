@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from inator_backend_kit.disk_space import INSUFFICIENT_STORAGE
 from inator_backend_kit.errors import ErrorKind
+from inator_backend_kit.http_error_responses import application_error_responses
 from inator_backend_kit.http_errors import ApplicationErrorHttpSpec, application_error_http_spec
 
 from app.application import errors
@@ -77,3 +78,9 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
 
 
 __all__ = ["APPLICATION_ERROR_CATALOG"]
+
+
+def error_responses(*codes: str) -> dict:
+    """The OpenAPI ``responses`` of a route that can fail with ``codes``."""
+
+    return application_error_responses(APPLICATION_ERROR_CATALOG, *codes)
