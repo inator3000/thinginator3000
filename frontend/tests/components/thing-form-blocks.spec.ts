@@ -44,12 +44,18 @@ describe('the class blocks', () => {
       ['lens', false],
     ])
     expect(blocks[0]).toMatchObject({
+      name: 'Server',
       fields: [{ id: 'host' }],
       slots: ['RAM', 'CPU'],
       stored: { host: 'eva-02' },
       inSlots: 2,
     })
-    expect(blocks[1]).toMatchObject({ fields: [{ id: 'mount' }], slots: ['CAP'], stored: {} })
+    expect(blocks[1]).toMatchObject({
+      name: 'Lens',
+      fields: [{ id: 'mount' }],
+      slots: ['CAP'],
+      stored: {},
+    })
   })
 
   it('says what taking a class off clears: its filled values and the Things in its slots', () => {
