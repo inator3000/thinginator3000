@@ -663,6 +663,40 @@ describe('the class editor saving', () => {
     expect(notice()).toBeUndefined()
   })
 
+  it('takes the notice away once the form is saved over the earlier save', async () => {
+    const saved = deferred<ReturnType<typeof cls>>()
+    api.classes.mockResolvedValue({ items: [] })
+    api.listThings.mockResolvedValue(empty)
+    api.getClass.mockImplementation(async (id: string) =>
+      id === CPU ? cls(CPU, 'Processor') : cls(PSU, 'Power supply'),
+    )
+    api.updateClass.mockReturnValueOnce(saved.promise)
+    const router = classRouter()
+    await router.push(`/classes/${CPU}`)
+    mountWithRouter(router)
+    await flushPromises()
+    const name = () =>
+      wrapper!.findAll('input').find((input) => input.element.value.startsWith('Processor'))
+    await name()!.setValue('Processor (renamed)')
+    buttonNamed('Save changes')!.click()
+    await flushPromises()
+    await router.push(`/classes/${PSU}`)
+    await flushPromises()
+    await router.push(`/classes/${CPU}`)
+    await flushPromises()
+    await name()!.setValue('Processor X')
+    saved.resolve(cls(CPU, 'Processor (renamed)'))
+    await flushPromises()
+    expect(document.body.textContent).toContain('were saved meanwhile')
+
+    api.updateClass.mockResolvedValueOnce(cls(CPU, 'Processor X'))
+    buttonNamed('Save changes')!.click()
+    await flushPromises()
+
+    expect(name()!.element.value).toBe('Processor X')
+    expect(document.body.textContent).not.toContain('were saved meanwhile')
+  })
+
   it('says nothing when the form came back with the earlier save already in it', async () => {
     const saved = deferred<ReturnType<typeof cls>>()
     let cpu = cls(CPU, 'Processor')
