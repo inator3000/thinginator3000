@@ -334,7 +334,7 @@ onBeforeRouteUpdate((to, from) => (to.params.id === from.params.id ? true : conf
       <InlineNotice v-if="staleSave" tone="warning" class="c-gap">
         {{ staleSave }}
         <template #action>
-          <SoftButton @click="load">Show saved version</SoftButton>
+          <SoftButton size="tiny" @click="load">Show saved version</SoftButton>
         </template>
       </InlineNotice>
 
