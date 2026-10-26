@@ -104,14 +104,16 @@ describe('an answer for the Thing the page has left', () => {
 })
 
 describe('a photo or document change', () => {
-  it('reloads the history', async () => {
+  it('reloads the Thing (its cover and counts) and its history', async () => {
     api.listThings.mockResolvedValue(empty)
     api.thingEvents.mockResolvedValue(empty)
     api.getThing.mockResolvedValue(thing(DRILL, 'Drill'))
     const { page } = await open(DRILL)
-    const before = api.thingEvents.mock.calls.length
+    const events = api.thingEvents.mock.calls.length
+    const loads = api.getThing.mock.calls.length
     page.filesChanged()
     await flushPromises()
-    expect(api.thingEvents.mock.calls.length).toBe(before + 1)
+    expect(api.thingEvents.mock.calls.length).toBe(events + 1)
+    expect(api.getThing.mock.calls.length).toBe(loads + 1)
   })
 })
