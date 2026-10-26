@@ -1,26 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NIcon } from 'naive-ui'
+import { AddOutline } from '@vicons/ionicons5'
 import {
-  AddOutline,
-  CreateOutline,
-  PricetagOutline,
-  ShieldCheckmarkOutline,
-  WarningOutline,
-} from '@vicons/ionicons5'
-import {
-  AutoLoadMore,
   CardAction,
   EmptyState,
   InlineNotice,
-  InteractiveRow,
   LoadingState,
   PageCard,
   PageShell,
   SectionHeader,
   SoftButton,
-  ToneChip,
 } from '@inator/ui-kit'
 import type { AppliedClass, SlotState, ThingField, ThingStatus } from '../../api/contracts'
 import AddClassModal from '../../components/AddClassModal.vue'
@@ -30,33 +20,19 @@ import DeleteThingModal from '../../components/DeleteThingModal.vue'
 import FillSlotModal from '../../components/FillSlotModal.vue'
 import MoveModal from '../../components/MoveModal.vue'
 import SlotLimitsModal from '../../components/SlotLimitsModal.vue'
+import ThingDetailsCard from '../../components/ThingDetailsCard.vue'
 import ThingDocuments from '../../components/ThingDocuments.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
 import ThingHeader from '../../components/ThingHeader.vue'
 import ThingHistory from '../../components/ThingHistory.vue'
+import ThingInsideCard from '../../components/ThingInsideCard.vue'
+import ThingNotesCard from '../../components/ThingNotesCard.vue'
 import ThingPhotos from '../../components/ThingPhotos.vue'
-import ThingRow from '../../components/ThingRow.vue'
-import ThingTile from '../../components/ThingTile.vue'
+import ThingPurchaseCard from '../../components/ThingPurchaseCard.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
-import { formatMoney } from '../../lib/currency'
-import { formatDate } from '../../lib/things'
-import {
-  columnShown,
-  detailSpecs,
-  firstFocus,
-  insideCountText,
-  installedCount,
-  lineTotalParts,
-  offeredSpecs,
-  purchaseFocusFor,
-  purchaseOfferText,
-  purchaseRecorded,
-  purchaseSpecs,
-  showsInside,
-  thingWarranty,
-} from '../../lib/thingSpecs'
 import type { ThingFormFocus } from '../../lib/thingForm'
 import { useThingPage } from '../../lib/thingPage'
+import { installedCount, showsInside } from '../../lib/thingSpecs'
 import { useThingView } from '../../lib/view'
 import '../../styles/things.css'
 
@@ -78,7 +54,6 @@ const {
   setStatus,
   applied,
 } = useThingPage(thingId)
-const children = inside.items
 
 const editing = ref(false)
 // Where a card's pencil opened the form; the page header's Edit opens it at the top.
@@ -96,21 +71,7 @@ const editingValues = ref(false)
 const limitsBlock = ref<AppliedClass | null>(null)
 const editingLimits = ref(false)
 
-// What the cards show: the rules live in lib/thingSpecs, here only follow the Thing.
-const shows = (column: string) => !!thing.value && columnShown(thing.value, column)
-const specs = computed(() => (thing.value ? detailSpecs(thing.value) : []))
-const filledSpecs = computed(() => specs.value.filter((spec) => spec.value))
-const emptySpecs = computed(() => offeredSpecs(specs.value))
-const purchaseCustom = computed(() => (thing.value ? purchaseSpecs(thing.value) : []))
-const lineTotalText = computed(() => (thing.value ? lineTotalParts(thing.value) : null))
-const hasPurchase = computed(() => !!thing.value && purchaseRecorded(thing.value))
-const purchaseOffer = computed(() => (thing.value ? purchaseOfferText(thing.value) : ''))
-const purchaseFocus = computed(() => (thing.value ? purchaseFocusFor(thing.value) : 'price'))
-const detailsFocus = computed(() => firstFocus(specs.value))
-const warranty = computed(() => (thing.value ? thingWarranty(thing.value) : null))
 const slottedCount = computed(() => (thing.value ? installedCount(thing.value) : 0))
-const insideHint = computed(() => (thing.value ? insideCountText(thing.value) : ''))
-const showInside = computed(() => !!thing.value && showsInside(thing.value))
 
 function edit(focus: ThingFormFocus | null = null) {
   editFocus.value = focus
@@ -180,33 +141,7 @@ function afterDelete() {
         />
 
         <div class="t-stack t-cols__main">
-          <PageCard v-if="thing.details_shown">
-            <SectionHeader title="Details" size="sm">
-              <template #actions>
-                <CardAction
-                  label="Edit details"
-                  :icon="CreateOutline"
-                  @click="edit(detailsFocus)"
-                />
-              </template>
-            </SectionHeader>
-            <div class="inator-page-card__body t-specs">
-              <div v-for="spec in filledSpecs" :key="spec.focus" class="t-spec">
-                <span class="t-spec__label">{{ spec.label }}</span>
-                <span class="t-spec__value">{{ spec.value }}</span>
-              </div>
-              <button
-                v-for="spec in emptySpecs"
-                :key="spec.focus"
-                type="button"
-                class="t-spec t-spec--empty"
-                @click="edit(spec.focus)"
-              >
-                <span class="t-spec__label">{{ spec.label }}</span>
-                <span class="t-spec__value t-spec__value--empty">tap to set</span>
-              </button>
-            </div>
-          </PageCard>
+          <ThingDetailsCard v-if="thing.details_shown" :thing="thing" @edit="edit" />
 
           <div v-if="thing.applied_classes.length" class="t-parts">
             <SectionHeader
@@ -230,129 +165,20 @@ function afterDelete() {
             />
           </div>
 
-          <PageCard v-if="showInside" flush>
-            <SectionHeader title="Inside" :hint="insideHint" :flush="false" size="sm">
-              <template v-if="children.length" #actions>
-                <ViewToggle v-model="view" />
-              </template>
-            </SectionHeader>
-            <template v-if="children.length && view === 'rows'">
-              <ThingRow v-for="child in children" :key="child.id" :thing="child" />
-            </template>
-            <div v-else-if="children.length" class="t-inset">
-              <div class="t-tiles">
-                <ThingTile v-for="child in children" :key="child.id" :thing="child" />
-              </div>
-            </div>
-            <div v-if="inside.loadError.value" class="t-inset">
-              <InlineNotice tone="error">{{ inside.loadError.value }}</InlineNotice>
-            </div>
-            <AutoLoadMore :pager="inside" />
-            <InteractiveRow last class="t-inside__add" @activate="addingInside = true">
-              <template #leading>
-                <span class="t-inside__plus"
-                  ><n-icon :size="16"><AddOutline /></n-icon></span
-                >
-              </template>
-              <span class="t-line t-brand">Add inside</span>
-              <span v-if="!children.length && inside.loaded.value" class="t-meta">
-                <span class="t-line">Nothing inside yet</span>
-              </span>
-            </InteractiveRow>
-          </PageCard>
+          <ThingInsideCard
+            v-if="showsInside(thing)"
+            v-model:view="view"
+            :thing="thing"
+            :pager="inside"
+            @add="addingInside = true"
+          />
 
           <ThingHistory :thing-id="thingId" :pager="history" />
         </div>
 
         <div class="t-stack t-cols__side">
-          <PageCard v-if="thing.purchase_shown">
-            <SectionHeader title="Purchase & warranty" size="sm">
-              <template #actions>
-                <CardAction
-                  label="Edit purchase & warranty"
-                  :icon="CreateOutline"
-                  @click="edit(purchaseFocus)"
-                />
-              </template>
-            </SectionHeader>
-            <div class="inator-page-card__body">
-              <dl v-if="hasPurchase" class="t-kv">
-                <template v-if="shows('purchased_at')">
-                  <dt>Bought</dt>
-                  <dd :class="{ 't-dim': !thing.purchased_at }">{{
-                    formatDate(thing.purchased_at) || 'not recorded'
-                  }}</dd>
-                </template>
-                <dt>Price</dt>
-                <dd :class="thing.price ? 't-num' : 't-dim'">
-                  {{ formatMoney(thing.price, thing.currency) || 'not recorded' }}
-                  <template v-if="lineTotalText">
-                    <span class="t-muted">{{ lineTotalText.times }}</span>
-                    {{ lineTotalText.total }}
-                  </template>
-                </dd>
-                <template v-if="thing.vendor && shows('vendor')">
-                  <dt>Shop</dt>
-                  <dd>{{ thing.vendor }}</dd>
-                </template>
-                <template v-if="shows('warranty_until')">
-                  <dt>Warranty</dt>
-                  <dd v-if="thing.warranty_until"
-                    ><span class="t-muted">until</span> {{ formatDate(thing.warranty_until) }}</dd
-                  >
-                  <dd v-else class="t-dim">not recorded</dd>
-                </template>
-                <template v-for="spec in purchaseCustom" :key="spec.focus">
-                  <dt>{{ spec.label }}</dt>
-                  <dd v-if="spec.value">{{ spec.value }}</dd>
-                  <dd v-else :class="spec.required ? 't-brand' : 't-dim'">
-                    {{ spec.required ? 'required' : 'not recorded' }}
-                  </dd>
-                </template>
-              </dl>
-              <button v-else type="button" class="t-empty-action" @click="edit(purchaseFocus)">
-                <n-icon :size="15" class="t-brand"><AddOutline /></n-icon>
-                <span>{{ purchaseOffer }}</span>
-              </button>
-              <div v-if="warranty" class="t-warranty" :class="`t-warranty--${warranty.tone}`">
-                <n-icon :size="15">
-                  <component
-                    :is="warranty.tone === 'success' ? ShieldCheckmarkOutline : WarningOutline"
-                  />
-                </n-icon>
-                <span>{{ warranty.text }}</span>
-              </div>
-            </div>
-          </PageCard>
-
-          <PageCard>
-            <SectionHeader title="Notes & tags" size="sm">
-              <template #actions>
-                <CardAction
-                  label="Edit notes & tags"
-                  :icon="CreateOutline"
-                  @click="edit('notes')"
-                />
-              </template>
-            </SectionHeader>
-            <div class="inator-page-card__body">
-              <p v-if="thing.notes" class="t-notes">{{ thing.notes }}</p>
-              <button v-else type="button" class="t-empty-action t-notes" @click="edit('notes')">
-                <n-icon :size="15" class="t-brand"><AddOutline /></n-icon>
-                <span>Add notes</span>
-              </button>
-              <div class="t-tags">
-                <ToneChip v-for="tag in thing.tags" :key="tag" compact>
-                  <template #leading
-                    ><n-icon :size="12"><PricetagOutline /></n-icon></template
-                  >
-                  {{ tag }}
-                </ToneChip>
-                <button type="button" class="t-tags__add" @click="edit('tags')">+ tag</button>
-              </div>
-            </div>
-          </PageCard>
-
+          <ThingPurchaseCard v-if="thing.purchase_shown" :thing="thing" @edit="edit" />
+          <ThingNotesCard :thing="thing" @edit="edit" />
           <ThingDocuments :thing-id="thing.id" @changed="filesChanged" />
         </div>
       </div>
@@ -415,64 +241,5 @@ function afterDelete() {
 .t-parts {
   display: grid;
   gap: 10px;
-}
-.t-inside__plus {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 1px dashed var(--color-brand);
-  border-radius: 9px;
-  color: var(--color-brand);
-}
-.t-warranty {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 12px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.t-warranty--success {
-  background: rgba(91, 231, 169, 0.12);
-  color: var(--thing-ok);
-}
-.t-warranty--warning {
-  background: var(--thing-wanted-soft);
-  color: var(--thing-wanted);
-}
-.t-warranty--neutral {
-  background: var(--color-surface-2);
-  color: var(--color-text-muted);
-}
-.t-notes {
-  margin: 0 0 10px;
-  color: var(--color-text);
-  font-size: 14px;
-  line-height: 1.45;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-.t-tags {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.t-tags__add {
-  display: inline-flex;
-  align-items: center;
-  min-height: 32px;
-  padding: 0 8px 0 4px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--color-brand);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
 }
 </style>
