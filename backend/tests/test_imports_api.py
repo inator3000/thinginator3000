@@ -1323,6 +1323,54 @@ async def test_a_things_files_keep_the_lease_while_they_are_read(
     assert done["result"]["photos"] == 3
 
 
+async def test_a_thing_whose_files_stop_part_way_leaves_none_of_them_in_the_store(
+    api_database, storage, monkeypatch
+) -> None:
+    """Another worker takes the import over before the second of a Thing's
+    photos is read: this worker stops, and the photo it already wrote (the
+    original and its thumbnail) is removed, not left behind without a row."""
+
+    from datetime import timedelta
+
+    from app.application.imports import runner
+
+    alice = await member(api_database, "alice")
+    camera = entity("Camera")
+    photos = [attachment(camera, title=f"{n}.png") for n in range(2)]
+    data = homebox_zip(
+        [camera], attachments=photos, files={item["id"]: image_bytes() for item in photos}
+    )
+    status, preview = await _upload(alice, data)
+    assert status == 201
+    await alice.ok("POST", f"/api/imports/{preview['id']}/start", {})
+
+    reads: list[str] = []
+
+    async def take_over_before_the_second(self, attachment_, what, entity_):
+        if reads:
+            assert len(_stored_originals(storage)) == 1
+            async with api_database.session_factory() as db:
+                job = await db.get(ThingImport, UUID(preview["id"]))
+                job.lease_expires_at = utc_now() - timedelta(seconds=1)
+                await db.commit()
+            async with api_database.session_factory() as db:
+                assert await runner.QUEUE.claim(db, limit=1)
+                await db.commit()
+        reads.append(attachment_.ref)
+        return await original(self, attachment_, what, entity_)
+
+    original = runner._Run._read
+    monkeypatch.setattr(runner._Run, "_read", take_over_before_the_second)
+    assert await run_queued_import(api_database)
+
+    assert len(reads) == 2
+    store_root = storage["store"].root
+    assert [
+        path for path in store_root.rglob("*") if path.is_file() and ".imports" not in path.parts
+    ] == []
+    assert (await alice.ok("GET", "/api/things"))["items"] == []
+
+
 async def _post_export(alice: Member, **request) -> tuple[int, dict]:
     status, _headers, body = await app_request_raw(
         "POST",
