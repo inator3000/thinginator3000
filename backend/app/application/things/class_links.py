@@ -1,0 +1,206 @@
+"""Classes on a Thing: applying them and taking them off again.
+
+Removing a class takes the Thing's children out of the class's slots (they
+stay inside) and drops its values and slot overrides of the class's fields.
+Every change writes the Thing's history in the same transaction, under the
+workspace's tree lock (see ``tree.lock_tree``).
+"""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from inator_backend_kit import workspace_owned_row_or_error
+from inator_backend_kit.context import OperationContext
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.application import errors
+from app.application.classes import state
+from app.application.things import presenters, tree
+from app.application.things.history import event
+from app.application.things.queries import get_owned_thing, reloaded_thing
+from app.contracts.things import ThingOut
+from app.ports.persistence import UnitOfWorkFactory
+from db.models import (
+    Thing,
+    ThingClass,
+    ThingClassLink,
+    ThingFieldValue,
+    ThingSlotOverride,
+    utc_now,
+)
+
+
+async def owned_class(db: AsyncSession, workspace_id: UUID, class_id: UUID) -> ThingClass:
+    """A custom class of the workspace; a built-in class's row answers like
+    one that never existed (it is never applied, edited here or deleted)."""
+
+    cls = await workspace_owned_row_or_error(
+        db,
+        ThingClass,
+        class_id,
+        workspace_id,
+        error_factory=lambda _detail: errors.class_not_found(),
+        detail="Class not found",
+        options=(selectinload(ThingClass.fields),),
+    )
+    if cls.builtin_key is not None:
+        raise errors.class_not_found()
+    return cls
+
+
+async def link_class(db: AsyncSession, workspace_id: UUID, thing: Thing, cls: ThingClass) -> bool:
+    """Apply ``cls`` after the Thing's other classes; False if it already carries it."""
+
+    applied = (
+        await db.execute(
+            select(ThingClassLink.class_id, ThingClassLink.position).where(
+                ThingClassLink.workspace_id == workspace_id, ThingClassLink.thing_id == thing.id
+            )
+        )
+    ).all()
+    if any(class_id == cls.id for class_id, _position in applied):
+        return False
+    position = max((position for _class_id, position in applied), default=-1) + 1
+    db.add(
+        ThingClassLink(
+            workspace_id=workspace_id, thing_id=thing.id, class_id=cls.id, position=position
+        )
+    )
+    db.add(event(workspace_id, thing.id, "class_applied", {"class": presenters.class_ref(cls)}))
+    await db.flush()
+    return True
+
+
+async def unlink_class(
+    db: AsyncSession, workspace_id: UUID, thing_id: UUID, cls: ThingClass, reason: str | None
+) -> None:
+    """Remove ``cls`` from a Thing: its children leave the class's slots (they
+    stay inside), its values and slot overrides of the class's fields go."""
+
+    field_ids = [item.id for item in cls.fields]
+    fields_by_id = {item.id: item for item in cls.fields}
+    cleared = list(
+        (
+            await db.execute(
+                select(Thing).where(
+                    Thing.workspace_id == workspace_id,
+                    Thing.parent_id == thing_id,
+                    Thing.slot_field_id.in_(field_ids),
+                )
+            )
+        ).scalars()
+    )
+    for child in cleared:
+        db.add(
+            event(
+                workspace_id,
+                child.id,
+                "slot_changed",
+                {
+                    "from": presenters.field_ref(cls, fields_by_id[child.slot_field_id]),
+                    "to": None,
+                    "reason": "class_removed",
+                },
+            )
+        )
+        child.slot_field_id = None
+    await db.flush()
+    dropped = (
+        await db.execute(
+            delete(ThingFieldValue).where(
+                ThingFieldValue.workspace_id == workspace_id,
+                ThingFieldValue.thing_id == thing_id,
+                ThingFieldValue.field_id.in_(field_ids),
+            )
+        )
+    ).rowcount
+    await db.execute(
+        delete(ThingSlotOverride).where(
+            ThingSlotOverride.workspace_id == workspace_id,
+            ThingSlotOverride.thing_id == thing_id,
+            ThingSlotOverride.field_id.in_(field_ids),
+        )
+    )
+    await db.execute(
+        delete(ThingClassLink).where(
+            ThingClassLink.workspace_id == workspace_id,
+            ThingClassLink.thing_id == thing_id,
+            ThingClassLink.class_id == cls.id,
+        )
+    )
+    payload = {
+        "class": presenters.class_ref(cls),
+        "dropped_values": dropped,
+        "cleared_slots": len(cleared),
+    }
+    if reason:
+        payload["reason"] = reason
+    db.add(event(workspace_id, thing_id, "class_removed", payload))
+    await db.flush()
+
+
+async def change_classes(
+    db: AsyncSession, workspace_id: UUID, thing: Thing, remove: list[UUID], add: list[UUID]
+) -> bool:
+    """Remove the classes of ``remove`` the Thing carries, then apply those of
+    ``add`` it does not, after the others in the order given; a class of
+    another workspace is 404 either way. False if nothing changed."""
+
+    removing = [await owned_class(db, workspace_id, class_id) for class_id in remove]
+    adding = [await owned_class(db, workspace_id, class_id) for class_id in add]
+    applied = (await state.class_ids_of(db, workspace_id, [thing.id]))[thing.id]
+    changed = False
+    for cls in removing:
+        if cls.id in applied:
+            await unlink_class(db, workspace_id, thing.id, cls, None)
+            changed = True
+    for cls in adding:
+        changed = await link_class(db, workspace_id, thing, cls) or changed
+    return changed
+
+
+async def apply_class(
+    thing_id: UUID,
+    class_id: UUID,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> ThingOut:
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        # Class edits and deletes check the Things that carry the class under this lock.
+        await tree.lock_tree(db, workspace_id)
+        thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+        cls = await owned_class(db, workspace_id, class_id)
+        if await link_class(db, workspace_id, thing, cls):
+            thing.updated_at = utc_now()
+            await db.flush()
+        result = await reloaded_thing(db, workspace_id, thing.id)
+        await uow.commit()
+        return result
+
+
+async def remove_class(
+    thing_id: UUID,
+    class_id: UUID,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> ThingOut:
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        await tree.lock_tree(db, workspace_id)
+        thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+        cls = await owned_class(db, workspace_id, class_id)
+        applied = await state.class_ids_of(db, workspace_id, [thing.id])
+        if cls.id not in applied[thing.id]:
+            raise errors.class_not_applied()
+        await unlink_class(db, workspace_id, thing.id, cls, None)
+        thing.updated_at = utc_now()
+        await db.flush()
+        result = await reloaded_thing(db, workspace_id, thing.id)
+        await uow.commit()
+        return result

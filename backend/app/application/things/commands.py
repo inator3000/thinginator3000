@@ -12,7 +12,15 @@ from app.application.classes import state as class_state
 from app.application.errors import event_not_found, has_children, move_cycle, parent_not_found
 from app.application.files.cleanup import file_ids_of, remove_stored
 from app.application.settings.commands import default_currency
-from app.application.things import asset_ids, builtin, presenters, slots, tree
+from app.application.things import (
+    asset_ids,
+    builtin,
+    class_links,
+    presenters,
+    slots,
+    tree,
+)
+from app.application.things.field_values import write_values
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing
 from app.application.things.tags import tag_ids_for
@@ -104,7 +112,8 @@ async def create_thing(
                 db, workspace_id, payload.parent_id, payload.slot_field_id, None
             )
         classes = [
-            await slots.owned_class(db, workspace_id, class_id) for class_id in payload.class_ids
+            await class_links.owned_class(db, workspace_id, class_id)
+            for class_id in payload.class_ids
         ]
         if "asset_id" in payload.model_fields_set:
             asset_id = payload.asset_id
@@ -161,10 +170,10 @@ async def create_thing(
                 )
             )
         for cls in classes:
-            await slots.link_class(db, workspace_id, thing, cls)
+            await class_links.link_class(db, workspace_id, thing, cls)
         if payload.field_values:
             state_now = (await class_state.load(db, workspace_id, [thing.id]))[thing.id]
-            changes = await slots.write_values(
+            changes = await write_values(
                 db, workspace_id, thing.id, state_now, payload.field_values
             )
             if changes:
@@ -269,10 +278,10 @@ async def update_thing(
         db.add_all(blocks)
         classes_changed = False
         if class_ids is not None:
-            classes_changed = await slots.change_classes(db, workspace_id, thing, *class_ids)
+            classes_changed = await class_links.change_classes(db, workspace_id, thing, *class_ids)
         if field_values:
             classes_now = (await class_state.load(db, workspace_id, [thing.id]))[thing.id]
-            value_changes = await slots.write_values(
+            value_changes = await write_values(
                 db, workspace_id, thing.id, classes_now, payload.field_values
             )
             if value_changes:

@@ -1,0 +1,102 @@
+"""A Thing's values of its classes' text and number fields.
+
+Every change writes the Thing's history in the same transaction, under the
+workspace's tree lock (see ``tree.lock_tree``).
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal, InvalidOperation
+from uuid import UUID
+
+from inator_backend_kit.context import OperationContext
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.application import errors
+from app.application.classes import state
+from app.application.things import presenters, tree
+from app.application.things.history import event
+from app.application.things.queries import get_owned_thing, reloaded_thing
+from app.contracts.things import FieldValueIn, ThingOut
+from app.ports.persistence import UnitOfWorkFactory
+from db.models import ClassField, ThingFieldValue, utc_now
+
+MAX_NUMBER = Decimal("1e18")
+
+
+def _parse_number(item: ClassField, text: str) -> Decimal:
+    try:
+        # Rounded before the range check: rounding can carry into the 19th
+        # whole digit. Past the context's 28 digits quantize itself refuses.
+        number = Decimal(text.strip().replace(",", ".")).quantize(Decimal("0.000001"))
+    except InvalidOperation:
+        raise errors.invalid_number(item.name) from None
+    if not number.is_finite() or abs(number) >= MAX_NUMBER:
+        raise errors.invalid_number(item.name)
+    return number
+
+
+async def write_values(
+    db: AsyncSession,
+    workspace_id: UUID,
+    thing_id: UUID,
+    classes: state.ThingClasses,
+    values: list[FieldValueIn],
+) -> list[dict]:
+    """Store ``values`` and return what changed, for the history."""
+
+    changes = []
+    for entry in values:
+        found = classes.field(entry.field_id)
+        if found is None or found[1].field_type == "item":
+            raise errors.field_not_applicable()
+        cls, item = found
+        old = classes.value_text(item)
+        text = entry.value.strip() if entry.value is not None else None
+        number = None
+        if text is not None and item.field_type == "number":
+            number = _parse_number(item, text)
+            text = state.number_text(number)
+        if text == old:
+            continue
+        current = classes.values.get(item.id)
+        if text is None:
+            await db.delete(current)
+            classes.values.pop(item.id)
+        elif current is None:
+            current = ThingFieldValue(
+                workspace_id=workspace_id, thing_id=thing_id, field_id=item.id
+            )
+            db.add(current)
+            classes.values[item.id] = current
+        if text is not None:
+            current.text_value = text if item.field_type == "text" else None
+            current.number_value = number
+        changes.append(
+            {"class": presenters.class_ref(cls), "field": item.name, "from": old, "to": text}
+        )
+    await db.flush()
+    return changes
+
+
+async def set_values(
+    thing_id: UUID,
+    values: list[FieldValueIn],
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> ThingOut:
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        # A class edit may change a field's type: it counts values under this lock.
+        await tree.lock_tree(db, workspace_id)
+        thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+        classes = (await state.load(db, workspace_id, [thing.id]))[thing.id]
+        changes = await write_values(db, workspace_id, thing.id, classes, values)
+        if changes:
+            db.add(event(workspace_id, thing.id, "fields_changed", {"changes": changes}))
+            thing.updated_at = utc_now()
+            await db.flush()
+        result = await reloaded_thing(db, workspace_id, thing.id)
+        await uow.commit()
+        return result

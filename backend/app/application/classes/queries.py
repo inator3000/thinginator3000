@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application.classes import state
-from app.application.things import slots
+from app.application.things import class_links, slots
 from db.models import ThingClass, ThingClassLink
 
 
@@ -91,6 +91,6 @@ async def list_classes(workspace: OperationContext, db: AsyncSession) -> dict:
 
 
 async def get_class(class_id: UUID, workspace: OperationContext, db: AsyncSession) -> dict:
-    cls = await slots.owned_class(db, workspace.workspace_id, class_id)
+    cls = await class_links.owned_class(db, workspace.workspace_id, class_id)
     (out,) = await present(db, workspace.workspace_id, [cls])
     return out

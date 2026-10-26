@@ -1,19 +1,17 @@
-"""A Thing's classes: applying and removing them, field values, slots and their overrides.
+"""Slots of a Thing's classes: putting a Thing in one, a Thing's own limits
+for one, the Things that could fill one, and how a class's fields are used.
 
-Every change writes the Thing's history in the same transaction. Slot
-changes take the workspace's tree lock first, so two Things racing for the
-last free place in a slot cannot both get it (PostgreSQL; see
-``tree.lock_tree``).
+Slot changes write the Thing's history in the same transaction and take the
+workspace's tree lock first, so two Things racing for the last free place in
+a slot cannot both get it (PostgreSQL; see ``tree.lock_tree``).
 """
 
 from __future__ import annotations
 
-from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
-from inator_backend_kit import workspace_owned_row_or_error
 from inator_backend_kit.context import OperationContext
-from sqlalchemy import Select, and_, delete, func, or_, select
+from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -21,8 +19,8 @@ from app.application import errors
 from app.application.classes import state
 from app.application.things import presenters, tree
 from app.application.things.history import event
-from app.application.things.queries import get_owned_thing, text_matches
-from app.contracts.things import FieldValueIn, SlotOverrideIn, ThingOut
+from app.application.things.queries import get_owned_thing, reloaded_thing, text_matches
+from app.contracts.things import SlotOverrideIn, ThingOut
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import (
     ClassField,
@@ -34,280 +32,7 @@ from db.models import (
     utc_now,
 )
 
-MAX_NUMBER = Decimal("1e18")
 CANDIDATES_PER_GROUP = 50
-
-
-async def owned_class(db: AsyncSession, workspace_id: UUID, class_id: UUID) -> ThingClass:
-    """A custom class of the workspace; a built-in class's row answers like
-    one that never existed (it is never applied, edited here or deleted)."""
-
-    cls = await workspace_owned_row_or_error(
-        db,
-        ThingClass,
-        class_id,
-        workspace_id,
-        error_factory=lambda _detail: errors.class_not_found(),
-        detail="Class not found",
-        options=(selectinload(ThingClass.fields),),
-    )
-    if cls.builtin_key is not None:
-        raise errors.class_not_found()
-    return cls
-
-
-async def _reloaded(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -> ThingOut:
-    thing = (
-        await db.execute(
-            select(Thing)
-            .options(selectinload(Thing.tags))
-            .where(Thing.id == thing_id, Thing.workspace_id == workspace_id)
-            .execution_options(populate_existing=True)
-        )
-    ).scalar_one()
-    return ThingOut.model_validate(await presenters.detail(db, workspace_id, thing))
-
-
-# --- classes on a Thing -------------------------------------------------------
-
-
-async def link_class(db: AsyncSession, workspace_id: UUID, thing: Thing, cls: ThingClass) -> bool:
-    """Apply ``cls`` after the Thing's other classes; False if it already carries it."""
-
-    applied = (
-        await db.execute(
-            select(ThingClassLink.class_id, ThingClassLink.position).where(
-                ThingClassLink.workspace_id == workspace_id, ThingClassLink.thing_id == thing.id
-            )
-        )
-    ).all()
-    if any(class_id == cls.id for class_id, _position in applied):
-        return False
-    position = max((position for _class_id, position in applied), default=-1) + 1
-    db.add(
-        ThingClassLink(
-            workspace_id=workspace_id, thing_id=thing.id, class_id=cls.id, position=position
-        )
-    )
-    db.add(event(workspace_id, thing.id, "class_applied", {"class": presenters.class_ref(cls)}))
-    await db.flush()
-    return True
-
-
-async def unlink_class(
-    db: AsyncSession, workspace_id: UUID, thing_id: UUID, cls: ThingClass, reason: str | None
-) -> None:
-    """Remove ``cls`` from a Thing: its children leave the class's slots (they
-    stay inside), its values and slot overrides of the class's fields go."""
-
-    field_ids = [item.id for item in cls.fields]
-    fields_by_id = {item.id: item for item in cls.fields}
-    cleared = list(
-        (
-            await db.execute(
-                select(Thing).where(
-                    Thing.workspace_id == workspace_id,
-                    Thing.parent_id == thing_id,
-                    Thing.slot_field_id.in_(field_ids),
-                )
-            )
-        ).scalars()
-    )
-    for child in cleared:
-        db.add(
-            event(
-                workspace_id,
-                child.id,
-                "slot_changed",
-                {
-                    "from": presenters.field_ref(cls, fields_by_id[child.slot_field_id]),
-                    "to": None,
-                    "reason": "class_removed",
-                },
-            )
-        )
-        child.slot_field_id = None
-    await db.flush()
-    dropped = (
-        await db.execute(
-            delete(ThingFieldValue).where(
-                ThingFieldValue.workspace_id == workspace_id,
-                ThingFieldValue.thing_id == thing_id,
-                ThingFieldValue.field_id.in_(field_ids),
-            )
-        )
-    ).rowcount
-    await db.execute(
-        delete(ThingSlotOverride).where(
-            ThingSlotOverride.workspace_id == workspace_id,
-            ThingSlotOverride.thing_id == thing_id,
-            ThingSlotOverride.field_id.in_(field_ids),
-        )
-    )
-    await db.execute(
-        delete(ThingClassLink).where(
-            ThingClassLink.workspace_id == workspace_id,
-            ThingClassLink.thing_id == thing_id,
-            ThingClassLink.class_id == cls.id,
-        )
-    )
-    payload = {
-        "class": presenters.class_ref(cls),
-        "dropped_values": dropped,
-        "cleared_slots": len(cleared),
-    }
-    if reason:
-        payload["reason"] = reason
-    db.add(event(workspace_id, thing_id, "class_removed", payload))
-    await db.flush()
-
-
-async def change_classes(
-    db: AsyncSession, workspace_id: UUID, thing: Thing, remove: list[UUID], add: list[UUID]
-) -> bool:
-    """Remove the classes of ``remove`` the Thing carries, then apply those of
-    ``add`` it does not, after the others in the order given; a class of
-    another workspace is 404 either way. False if nothing changed."""
-
-    removing = [await owned_class(db, workspace_id, class_id) for class_id in remove]
-    adding = [await owned_class(db, workspace_id, class_id) for class_id in add]
-    applied = (await state.class_ids_of(db, workspace_id, [thing.id]))[thing.id]
-    changed = False
-    for cls in removing:
-        if cls.id in applied:
-            await unlink_class(db, workspace_id, thing.id, cls, None)
-            changed = True
-    for cls in adding:
-        changed = await link_class(db, workspace_id, thing, cls) or changed
-    return changed
-
-
-async def apply_class(
-    thing_id: UUID,
-    class_id: UUID,
-    workspace: OperationContext,
-    db: AsyncSession,
-    uow_factory: UnitOfWorkFactory,
-) -> ThingOut:
-    workspace_id = workspace.workspace_id
-    async with uow_factory() as uow:
-        # Class edits and deletes check the Things that carry the class under this lock.
-        await tree.lock_tree(db, workspace_id)
-        thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
-        cls = await owned_class(db, workspace_id, class_id)
-        if await link_class(db, workspace_id, thing, cls):
-            thing.updated_at = utc_now()
-            await db.flush()
-        result = await _reloaded(db, workspace_id, thing.id)
-        await uow.commit()
-        return result
-
-
-async def remove_class(
-    thing_id: UUID,
-    class_id: UUID,
-    workspace: OperationContext,
-    db: AsyncSession,
-    uow_factory: UnitOfWorkFactory,
-) -> ThingOut:
-    workspace_id = workspace.workspace_id
-    async with uow_factory() as uow:
-        await tree.lock_tree(db, workspace_id)
-        thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
-        cls = await owned_class(db, workspace_id, class_id)
-        applied = await state.class_ids_of(db, workspace_id, [thing.id])
-        if cls.id not in applied[thing.id]:
-            raise errors.class_not_applied()
-        await unlink_class(db, workspace_id, thing.id, cls, None)
-        thing.updated_at = utc_now()
-        await db.flush()
-        result = await _reloaded(db, workspace_id, thing.id)
-        await uow.commit()
-        return result
-
-
-# --- field values ---------------------------------------------------------------
-
-
-def _parse_number(item: ClassField, text: str) -> Decimal:
-    try:
-        # Rounded before the range check: rounding can carry into the 19th
-        # whole digit. Past the context's 28 digits quantize itself refuses.
-        number = Decimal(text.strip().replace(",", ".")).quantize(Decimal("0.000001"))
-    except InvalidOperation:
-        raise errors.invalid_number(item.name) from None
-    if not number.is_finite() or abs(number) >= MAX_NUMBER:
-        raise errors.invalid_number(item.name)
-    return number
-
-
-async def write_values(
-    db: AsyncSession,
-    workspace_id: UUID,
-    thing_id: UUID,
-    classes: state.ThingClasses,
-    values: list[FieldValueIn],
-) -> list[dict]:
-    """Store ``values`` and return what changed, for the history."""
-
-    changes = []
-    for entry in values:
-        found = classes.field(entry.field_id)
-        if found is None or found[1].field_type == "item":
-            raise errors.field_not_applicable()
-        cls, item = found
-        old = classes.value_text(item)
-        text = entry.value.strip() if entry.value is not None else None
-        number = None
-        if text is not None and item.field_type == "number":
-            number = _parse_number(item, text)
-            text = state.number_text(number)
-        if text == old:
-            continue
-        current = classes.values.get(item.id)
-        if text is None:
-            await db.delete(current)
-            classes.values.pop(item.id)
-        elif current is None:
-            current = ThingFieldValue(
-                workspace_id=workspace_id, thing_id=thing_id, field_id=item.id
-            )
-            db.add(current)
-            classes.values[item.id] = current
-        if text is not None:
-            current.text_value = text if item.field_type == "text" else None
-            current.number_value = number
-        changes.append(
-            {"class": presenters.class_ref(cls), "field": item.name, "from": old, "to": text}
-        )
-    await db.flush()
-    return changes
-
-
-async def set_values(
-    thing_id: UUID,
-    values: list[FieldValueIn],
-    workspace: OperationContext,
-    db: AsyncSession,
-    uow_factory: UnitOfWorkFactory,
-) -> ThingOut:
-    workspace_id = workspace.workspace_id
-    async with uow_factory() as uow:
-        # A class edit may change a field's type: it counts values under this lock.
-        await tree.lock_tree(db, workspace_id)
-        thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
-        classes = (await state.load(db, workspace_id, [thing.id]))[thing.id]
-        changes = await write_values(db, workspace_id, thing.id, classes, values)
-        if changes:
-            db.add(event(workspace_id, thing.id, "fields_changed", {"changes": changes}))
-            thing.updated_at = utc_now()
-            await db.flush()
-        result = await _reloaded(db, workspace_id, thing.id)
-        await uow.commit()
-        return result
-
-
-# --- slots ------------------------------------------------------------------------
 
 
 async def slot_field(
@@ -410,7 +135,7 @@ async def set_slot(
             db.add_all(slot_events(workspace_id, thing, thing.parent_id, before, after))
             thing.updated_at = utc_now()
             await db.flush()
-        result = await _reloaded(db, workspace_id, thing.id)
+        result = await reloaded_thing(db, workspace_id, thing.id)
         await uow.commit()
         return result
 
@@ -467,7 +192,7 @@ async def set_override(
             )
             thing.updated_at = utc_now()
             await db.flush()
-        result = await _reloaded(db, workspace_id, thing.id)
+        result = await reloaded_thing(db, workspace_id, thing.id)
         await uow.commit()
         return result
 

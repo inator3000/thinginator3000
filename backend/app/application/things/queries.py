@@ -16,7 +16,7 @@ from app.application.files import presenters as files
 from app.application.settings.commands import default_currency
 from app.application.things import presenters, tree, value
 from app.contracts.asset_ids import parse_asset_id
-from app.contracts.things import ThingSort, ThingStatus
+from app.contracts.things import ThingOut, ThingSort, ThingStatus
 from db.models import Tag, Thing, ThingClass, ThingClassLink, ThingEvent, ThingTag, name_key
 
 THING_CURSORS = {
@@ -75,6 +75,20 @@ async def get_owned_thing(
         options=(selectinload(Thing.tags),),
         for_update=for_update,
     )
+
+
+async def reloaded_thing(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -> ThingOut:
+    """The Thing's page as it is now, read past the rows the session holds."""
+
+    thing = (
+        await db.execute(
+            select(Thing)
+            .options(selectinload(Thing.tags))
+            .where(Thing.id == thing_id, Thing.workspace_id == workspace_id)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    return ThingOut.model_validate(await presenters.detail(db, workspace_id, thing))
 
 
 async def list_things(

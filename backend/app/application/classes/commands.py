@@ -18,7 +18,7 @@ from sqlalchemy.orm import selectinload
 
 from app.application import errors
 from app.application.classes import queries
-from app.application.things import presenters, slots, tree
+from app.application.things import class_links, presenters, slots, tree
 from app.application.things.history import event
 from app.contracts.classes import ClassDeletedOut, ClassFieldIn, ClassIn, ClassOut
 from app.ports.persistence import UnitOfWorkFactory
@@ -145,7 +145,7 @@ async def update_class(
     async with uow_factory() as uow:
         # Slots may empty: the same lock as every other slot change.
         await tree.lock_tree(db, workspace_id)
-        cls = await slots.owned_class(db, workspace_id, class_id)
+        cls = await class_links.owned_class(db, workspace_id, class_id)
         await _name_free(db, workspace_id, payload.name, cls.id)
         await _accepted_classes_exist(db, workspace_id, payload.fields, cls.id)
         await replace_fields(db, workspace_id, cls, payload.fields)
@@ -244,7 +244,7 @@ async def delete_class(
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
         await tree.lock_tree(db, workspace_id)
-        cls = await slots.owned_class(db, workspace_id, class_id)
+        cls = await class_links.owned_class(db, workspace_id, class_id)
         thing_ids = list(
             (
                 await db.execute(
@@ -258,7 +258,7 @@ async def delete_class(
         if thing_ids and not detach:
             raise errors.class_in_use(len(thing_ids))
         for thing_id in thing_ids:
-            await slots.unlink_class(db, workspace_id, thing_id, cls, "class_deleted")
+            await class_links.unlink_class(db, workspace_id, thing_id, cls, "class_deleted")
         # Slots that asked for this class now take anything.
         await db.execute(
             update(ClassField)

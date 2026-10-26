@@ -9,7 +9,15 @@ from inator_backend_kit.http_error_responses import application_error_responses
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
-from app.application.things import asset_ids, builtin, commands, queries, slots
+from app.application.things import (
+    asset_ids,
+    builtin,
+    class_links,
+    commands,
+    field_values,
+    queries,
+    slots,
+)
 from app.contracts.things import (
     BuiltinBlock,
     ChildrenPolicy,
@@ -319,7 +327,7 @@ async def apply_class(
 ):
     """Apply a class after the Thing's others; applying one it carries changes nothing."""
 
-    return await slots.apply_class(
+    return await class_links.apply_class(
         thing_id=thing_id,
         class_id=payload.class_id,
         workspace=workspace,
@@ -341,7 +349,7 @@ async def remove_class(
 ):
     """Its values of the class's fields go; Things in its slots stay inside, slot cleared."""
 
-    return await slots.remove_class(
+    return await class_links.remove_class(
         thing_id=thing_id,
         class_id=class_id,
         workspace=workspace,
@@ -408,7 +416,7 @@ async def set_field_values(
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
 ):
-    return await slots.set_values(
+    return await field_values.set_values(
         thing_id=thing_id,
         values=payload.values,
         workspace=workspace,
