@@ -2,6 +2,7 @@
 // Thing while an answer for the previous one is on its way: the answer must
 // not land on the next Thing's page, whether or not the next reload arrives.
 import { flushPromises, mount } from '@vue/test-utils'
+import { ApiError } from '@inator/ui-kit/api'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, nextTick, ref } from 'vue'
 
@@ -115,5 +116,122 @@ describe('a photo or document change', () => {
     await flushPromises()
     expect(api.thingEvents.mock.calls.length).toBe(events + 1)
     expect(api.getThing.mock.calls.length).toBe(loads + 1)
+  })
+})
+
+describe('a change on the page', () => {
+  const calls = () => [api.listThings.mock.calls.length, api.thingEvents.mock.calls.length]
+
+  it('a save shows the saved Thing, then reloads Inside and History', async () => {
+    api.listThings.mockResolvedValue(empty)
+    api.thingEvents.mockResolvedValue(empty)
+    api.getThing.mockResolvedValue(thing(DRILL, 'Drill'))
+    const { page } = await open(DRILL)
+    const [inside, history] = calls()
+    await page.refresh(thing(DRILL, 'Cordless drill') as never)
+    await flushPromises()
+    expect(calls()).toEqual([inside! + 1, history! + 1])
+  })
+
+  it('a status change shows at once and adds to History', async () => {
+    api.listThings.mockResolvedValue(empty)
+    api.thingEvents.mockResolvedValue(empty)
+    api.getThing.mockResolvedValueOnce(thing(DRILL, 'Drill'))
+    const { page } = await open(DRILL)
+    const [, history] = calls()
+    api.getThing.mockImplementation(never)
+    api.updateThing.mockResolvedValueOnce(thing(DRILL, 'Drill', 'gone'))
+    await page.setStatus('gone')
+    await flushPromises()
+    expect(page.thing.value?.status).toBe('gone')
+    expect(api.thingEvents.mock.calls.length).toBe(history! + 1)
+  })
+
+  it('a status change that fails says so', async () => {
+    api.listThings.mockResolvedValue(empty)
+    api.thingEvents.mockResolvedValue(empty)
+    api.getThing.mockResolvedValueOnce(thing(DRILL, 'Drill'))
+    const { page } = await open(DRILL)
+    api.updateThing.mockRejectedValueOnce(new Error('offline'))
+    await page.setStatus('gone')
+    expect(page.statusError.value).not.toBe('')
+    expect(page.thing.value?.status).toBe('owned')
+  })
+
+  it("a class dialog's answer shows at once and adds to History", async () => {
+    api.listThings.mockResolvedValue(empty)
+    api.thingEvents.mockResolvedValue(empty)
+    api.getThing.mockResolvedValueOnce(thing(DRILL, 'Drill'))
+    const { page } = await open(DRILL)
+    const [, history] = calls()
+    api.getThing.mockImplementation(never)
+    page.applied(thing(DRILL, 'Drill with a Battery class') as never)
+    await flushPromises()
+    expect(page.thing.value?.name).toBe('Drill with a Battery class')
+    expect(api.thingEvents.mock.calls.length).toBe(history! + 1)
+  })
+})
+
+describe('what the page says about loading', () => {
+  const notFound = () =>
+    new ApiError(
+      new Response(null, { status: 404 }),
+      'Thing not found',
+      { detail: { code: 'thing.not_found' } },
+      'GET',
+    )
+
+  it('a deleted Thing is gone until a load finds it or the page moves on', async () => {
+    api.listThings.mockResolvedValue(empty)
+    api.thingEvents.mockResolvedValue(empty)
+    api.getThing.mockRejectedValueOnce(notFound())
+    const { thingId, page } = await open(DRILL)
+    expect(page.missing.value).toBe(true)
+    api.getThing.mockResolvedValueOnce(thing(DRILL, 'Drill'))
+    page.filesChanged()
+    await flushPromises()
+    expect(page.missing.value).toBe(false)
+    expect(page.thing.value?.name).toBe('Drill')
+
+    api.getThing.mockRejectedValueOnce(notFound())
+    page.filesChanged()
+    await flushPromises()
+    expect(page.missing.value).toBe(true)
+    api.getThing.mockImplementation(never)
+    thingId.value = GARAGE
+    await flushPromises()
+    expect(page.missing.value).toBe(false)
+  })
+
+  it('a Thing that fails for another reason is not called gone', async () => {
+    api.listThings.mockResolvedValue(empty)
+    api.thingEvents.mockResolvedValue(empty)
+    api.getThing.mockRejectedValueOnce(new Error('offline'))
+    const { page } = await open(DRILL)
+    expect(page.missing.value).toBe(false)
+    expect(page.loader.error.value).not.toBeNull()
+  })
+
+  it('a failed reload after a save is said until a reload works or the page moves on', async () => {
+    api.listThings.mockResolvedValue(empty)
+    api.thingEvents.mockResolvedValue(empty)
+    api.getThing.mockResolvedValueOnce(thing(DRILL, 'Drill'))
+    const { thingId, page } = await open(DRILL)
+    api.getThing.mockRejectedValueOnce(new Error('offline'))
+    await page.refresh()
+    expect(page.refreshFailure.value).not.toBe('')
+    expect(page.thing.value?.name).toBe('Drill')
+    api.getThing.mockResolvedValueOnce(thing(DRILL, 'Drill'))
+    page.filesChanged()
+    await flushPromises()
+    expect(page.refreshFailure.value).toBe('')
+
+    api.getThing.mockRejectedValueOnce(new Error('offline'))
+    await page.refresh()
+    expect(page.refreshFailure.value).not.toBe('')
+    api.getThing.mockImplementation(never)
+    thingId.value = GARAGE
+    await flushPromises()
+    expect(page.refreshFailure.value).toBe('')
   })
 })
