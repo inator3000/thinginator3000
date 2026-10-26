@@ -131,6 +131,7 @@ describe('a change on the page', () => {
     await page.refresh(thing(DRILL, 'Cordless drill') as never)
     await flushPromises()
     expect(calls()).toEqual([inside! + 1, history! + 1])
+    expect(page.refreshFailure.value).toBe('')
   })
 
   it('a status change shows at once and adds to History', async () => {
@@ -147,7 +148,7 @@ describe('a change on the page', () => {
     expect(api.thingEvents.mock.calls.length).toBe(history! + 1)
   })
 
-  it('a status change that fails says so', async () => {
+  it('a status change that fails says so, until one works', async () => {
     api.listThings.mockResolvedValue(empty)
     api.thingEvents.mockResolvedValue(empty)
     api.getThing.mockResolvedValueOnce(thing(DRILL, 'Drill'))
@@ -156,6 +157,10 @@ describe('a change on the page', () => {
     await page.setStatus('gone')
     expect(page.statusError.value).not.toBe('')
     expect(page.thing.value?.status).toBe('owned')
+    // The next try that works clears it.
+    api.updateThing.mockResolvedValueOnce(thing(DRILL, 'Drill', 'gone'))
+    await page.setStatus('gone')
+    expect(page.statusError.value).toBe('')
   })
 
   it("a class dialog's answer shows at once and adds to History", async () => {
@@ -187,6 +192,9 @@ describe('what the page says about loading', () => {
     api.getThing.mockRejectedValueOnce(notFound())
     const { thingId, page } = await open(DRILL)
     expect(page.missing.value).toBe(true)
+    // Nothing on the page to change the status of.
+    await page.setStatus('gone')
+    expect(api.updateThing).not.toHaveBeenCalled()
     api.getThing.mockResolvedValueOnce(thing(DRILL, 'Drill'))
     page.filesChanged()
     await flushPromises()
@@ -203,13 +211,25 @@ describe('what the page says about loading', () => {
     expect(page.missing.value).toBe(false)
   })
 
+  it('the previous Thing leaves the page as soon as it moves on', async () => {
+    api.listThings.mockResolvedValue(empty)
+    api.thingEvents.mockResolvedValue(empty)
+    api.getThing.mockResolvedValueOnce(thing(DRILL, 'Drill'))
+    const { thingId, page } = await open(DRILL)
+    api.getThing.mockImplementation(never)
+    thingId.value = GARAGE
+    await flushPromises()
+    expect(page.thing.value).toBeNull()
+  })
+
   it('a Thing that fails for another reason is not called gone', async () => {
     api.listThings.mockResolvedValue(empty)
     api.thingEvents.mockResolvedValue(empty)
-    api.getThing.mockRejectedValueOnce(new Error('offline'))
+    // An error with nothing to say of its own: the page names what failed.
+    api.getThing.mockRejectedValueOnce(new Error())
     const { page } = await open(DRILL)
     expect(page.missing.value).toBe(false)
-    expect(page.loader.error.value).not.toBeNull()
+    expect(page.loader.error.value).toMatch(/could not be loaded/)
   })
 
   it('a failed reload after a save is said until a reload works or the page moves on', async () => {
