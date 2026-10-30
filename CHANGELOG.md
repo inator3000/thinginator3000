@@ -144,7 +144,9 @@ in `X-API-Token` and reach one workspace.
 
 - Pillow 13.0.0 (fixes for 9 advisories against 12.3.0) and certifi
   2026.10.19 (drops the emSign intermediates with compromised keys,
-  GHSA-6q48-6c7w-9gw2); images are built with uv 0.13.4
-  (GHSA-hq85-5cpj-mr62) and Node 22.23.4 (2026-10-21 security release).
+  GHSA-6q48-6c7w-9gw2); the image runs Python 3.14.10 (CVE-2026-115557:
+  older CPython `ssl` trusts the compromised eMudhra intermediates) and is
+  built with uv 0.13.6 (GHSA-hq85-5cpj-mr62) and Node 22.23.4 (2026-10-21
+  security release).
 - Photos are decoded with backend-kit's guards (size and pixel limits);
   thumbnails carry no metadata. File downloads need the API's credentials.
