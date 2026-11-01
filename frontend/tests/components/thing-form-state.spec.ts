@@ -26,6 +26,7 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 import { workspaceStore } from '../../src/api/client'
+import type { Thing } from '../../src/api/contracts'
 import { useThingFormState, type ThingFormSource } from '../../src/lib/thingFormState'
 
 let wrapper: ReturnType<typeof mount> | undefined
@@ -191,6 +192,26 @@ describe('where a new Thing can go', () => {
 
   it('offers no places when the form already knows where the Thing goes', async () => {
     const { state, open } = form({ parent: { id: PLACE, name: 'Garage', is_place: true } })
+    await open()
+    expect(api.placeTree).not.toHaveBeenCalled()
+    expect(state.placeOptions.value).toEqual([])
+  })
+
+  it('offers no places when editing: a Thing moves with Move, not in this form', async () => {
+    const thing = {
+      id: created.id,
+      parent_id: null,
+      name: 'Cable',
+      status: 'owned',
+      quantity: 1,
+      tags: [],
+      applied_classes: [],
+      hidden_fields: [],
+      builtin_fields: { details: [], purchase: [] },
+      details_shown: true,
+      purchase_shown: true,
+    } as unknown as Thing
+    const { state, open } = form({ thing })
     await open()
     expect(api.placeTree).not.toHaveBeenCalled()
     expect(state.placeOptions.value).toEqual([])
