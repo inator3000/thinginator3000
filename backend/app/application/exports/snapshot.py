@@ -434,8 +434,6 @@ async def read_snapshot(
             written += 1
             if body.tell() > limits.max_json_bytes:
                 raise errors.export_too_large(limits.max_bytes)
-        # What the page loaded stays out of the session's identity map.
-        db.expunge_all()
     body.write(b"]}")
     things = body.getvalue()
     exported_at = datetime.now(UTC)

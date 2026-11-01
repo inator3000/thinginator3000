@@ -15,9 +15,10 @@ from uuid import UUID
 import anyio
 import pytest
 from inator_backend_kit import DiskSpaceGuard
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.application.exports import archive as export_archive
+from app.application.exports import commands
 from app.application.exports.snapshot import ExportedFile, ExportSnapshot
 from app.infrastructure.file_store import DiskFileStore, get_file_store
 from app.ports.files import Variant
@@ -421,6 +422,16 @@ async def test_a_file_gone_from_the_store_leaves_a_complete_archive(api_database
     assert [photo["name"] for photo in listed] == ["kept.png", "gone.png"]
     assert export.file(listed[0]["file"]) == kept
     assert listed[1]["file"] not in export.names()
+
+
+async def test_an_export_reads_one_moment_of_the_database(api_database) -> None:
+    async with api_database.session_factory() as db:
+        await db.execute(select(1))
+        await commands.isolate(db)
+        if db.get_bind().dialect.name != "postgresql":
+            pytest.skip("SQLite has one writer: a read transaction sees one moment anyway")
+        assert await db.scalar(text("SHOW transaction_isolation")) == "repeatable read"
+        await db.rollback()
 
 
 async def test_files_leave_in_chunks_never_whole(tmp_path: Path) -> None:

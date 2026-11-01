@@ -143,6 +143,7 @@ in `X-API-Token` and reach one workspace.
   (with `/candidates`), `/things/{id}/builtin/{details|purchase}`.
 - Files: `/things/{id}/photos` (order, cover, thumbnail, original) and
   `/things/{id}/documents`.
+- Exports: `/export`, `/things/{id}/export` (`?contents=false`: alone).
 - Accounts: `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/me`,
   `/auth/password`, `/auth/logout`, `/auth/revoke-all`.
 - `/places`, `/places/tree`, `/dashboard`, `/settings`, `/imports`,

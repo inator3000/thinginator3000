@@ -349,6 +349,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
             )
             report.assert_clean()
             assert set(report.excluded) == {
+                "GET /api/things/{thing_id}/export",
                 "DELETE /api/invites/{code}",
                 "POST /api/things/{thing_id}/photos",
                 "POST /api/things/{thing_id}/documents",

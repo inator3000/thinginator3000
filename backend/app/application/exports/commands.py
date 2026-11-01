@@ -36,7 +36,7 @@ def _prepare_slot() -> anyio.CapacityLimiter:
     return slot
 
 
-async def _isolate(db: AsyncSession) -> None:
+async def isolate(db: AsyncSession) -> None:
     """The reads that follow see one moment of the database: a Thing moved
     between two pages cannot appear twice or lose its parent."""
 
@@ -64,7 +64,7 @@ async def prepare_export(
         raise export_busy(PREPARE_RETRY_AFTER_SECONDS) from None
     try:
         currency = await default_currency(db, workspace.workspace_id)
-        await _isolate(db)
+        await isolate(db)
         snapshot = await read_snapshot(
             db,
             workspace.workspace_id,
