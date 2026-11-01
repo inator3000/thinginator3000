@@ -14,8 +14,10 @@ const props = withDefaults(
     meta?: 'sub' | 'path'
     /** Top-left badge; defaults to wanted/gone or how many are inside. */
     badge?: string
+    /** On the second line, in place of what it is or where it lives. */
+    total?: string
   }>(),
-  { meta: 'sub', badge: '' },
+  { meta: 'sub', badge: '', total: '' },
 )
 const wanted = computed(() => props.thing.status === 'wanted')
 const gone = computed(() => props.thing.status === 'gone')
@@ -67,7 +69,8 @@ const metaText = computed(() => sub.value || 'Top level')
     </span>
     <span class="t-tile__body">
       <span class="t-tile__name">{{ thing.name }}</span>
-      <ThingPath v-if="showsPath" :path="thing.path" class="t-tile__meta" />
+      <span v-if="total" class="t-mono t-tile__meta">{{ total }}</span>
+      <ThingPath v-else-if="showsPath" :path="thing.path" class="t-tile__meta" />
       <span v-else class="t-tile__meta">{{ metaText }}</span>
     </span>
   </RouterLink>

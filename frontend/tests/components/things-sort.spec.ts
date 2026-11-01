@@ -1,0 +1,203 @@
+// How the Things list is sorted: the toolbar's two controls, what the list
+// then asks the API for, the address, and what is remembered between visits.
+import { SegmentedPicker, SelectChip } from '@inator/ui-kit'
+import { flushPromises, mount } from '@vue/test-utils'
+import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { createPinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+const api = vi.hoisted(() => ({ listThings: vi.fn(), placeTree: vi.fn(), tags: vi.fn() }))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import { thingTotal } from '../../src/lib/things'
+import ThingsView from '../../src/views/things/ThingsView.vue'
+
+const thing = (
+  name: string,
+  price: string | null,
+  quantity = 1,
+  currency: string | null = 'EUR',
+) => ({
+  id: `019f0000-0000-7000-8000-${name.padStart(12, '0').slice(-12)}`,
+  parent_id: null,
+  name,
+  asset_id: null,
+  asset_label: null,
+  is_place: false,
+  status: 'owned',
+  quantity,
+  manufacturer: null,
+  model: null,
+  purchased_at: null,
+  price,
+  currency: price === null ? null : currency,
+  warranty_until: null,
+  tags: [],
+  path: [],
+  children_count: price === null ? 3 : 0,
+  slot_field_id: null,
+  classes: [],
+  missing_required: [],
+  hidden_fields: [],
+  cover: null,
+})
+
+let wrapper: ReturnType<typeof mount> | undefined
+
+beforeEach(() => {
+  localStorage.clear()
+  api.listThings.mockResolvedValue({
+    items: [thing('batteries', '420.00', 3, 'UAH'), thing('box', null)],
+    next_cursor: null,
+    has_more: false,
+    total: 2,
+  })
+  api.placeTree.mockResolvedValue({ items: [] })
+  api.tags.mockResolvedValue([])
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  api.listThings.mockReset()
+  wrapper?.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+})
+
+async function open(url = '/things') {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:rest(.*)*', component: ThingsView }],
+  })
+  await router.push(url)
+  wrapper = mount(
+    {
+      components: { NDialogProvider, NMessageProvider },
+      template:
+        '<n-message-provider><n-dialog-provider><router-view /></n-dialog-provider></n-message-provider>',
+    },
+    { global: { plugins: [router, createPinia()] } },
+  )
+  await flushPromises()
+  return { router, view: wrapper }
+}
+
+const lastAsked = () => api.listThings.mock.lastCall?.[0]
+
+function pickField(view: NonNullable<typeof wrapper>, field: string) {
+  view.findComponent(SelectChip).vm.$emit('update:modelValue', field)
+  return flushPromises()
+}
+
+function pickDirection(view: NonNullable<typeof wrapper>, direction: string) {
+  const picker = view
+    .findAllComponents(SegmentedPicker)
+    .find((one) => one.props('ariaLabel') === 'Sort direction')
+  picker?.vm.$emit('update:modelValue', direction)
+  return flushPromises()
+}
+
+describe('sorting the Things list', () => {
+  it('starts by name, A to Z, with nothing added to the address', async () => {
+    const { router } = await open()
+    expect(lastAsked()).toMatchObject({ sort: 'name', direction: 'asc' })
+    expect(router.currentRoute.value.query).toEqual({})
+  })
+
+  it('picking a field asks for it, starting at its natural direction, and says so in the address', async () => {
+    const { router, view } = await open()
+
+    await pickField(view, 'price')
+    expect(lastAsked()).toMatchObject({ sort: 'price', direction: 'desc' })
+    expect(router.currentRoute.value.query).toMatchObject({ sort: 'price', direction: 'desc' })
+    expect(api.listThings).toHaveBeenCalledTimes(2)
+
+    await pickField(view, 'added')
+    expect(lastAsked()).toMatchObject({ sort: 'added', direction: 'desc' })
+
+    await pickField(view, 'name')
+    expect(lastAsked()).toMatchObject({ sort: 'name', direction: 'asc' })
+    expect(router.currentRoute.value.query.sort).toBeUndefined()
+    expect(router.currentRoute.value.query.direction).toBeUndefined()
+  })
+
+  it('the direction flips on its own and shows in the address, for names too', async () => {
+    const { router, view } = await open()
+
+    await pickDirection(view, 'desc')
+    expect(lastAsked()).toMatchObject({ sort: 'name', direction: 'desc' })
+    expect(router.currentRoute.value.query).toMatchObject({ sort: 'name', direction: 'desc' })
+  })
+
+  it('remembers the choice for the next visit', async () => {
+    const first = await open()
+    await pickField(first.view, 'price')
+    await pickDirection(first.view, 'asc')
+    first.view.unmount()
+    wrapper = undefined
+    api.listThings.mockClear()
+
+    await open()
+    expect(lastAsked()).toMatchObject({ sort: 'price', direction: 'asc' })
+  })
+
+  it('a shared link opens as it was sent, and is remembered like any choice', async () => {
+    localStorage.setItem('thinginator.sort.field', 'price')
+    const first = await open('/things?sort=added&direction=asc')
+    expect(lastAsked()).toMatchObject({ sort: 'added', direction: 'asc' })
+    first.view.unmount()
+    wrapper = undefined
+
+    await open()
+    expect(lastAsked()).toMatchObject({ sort: 'added', direction: 'asc' })
+  })
+
+  it('a link naming only the field starts at its natural direction', async () => {
+    await open('/things?sort=price')
+    expect(lastAsked()).toMatchObject({ sort: 'price', direction: 'desc' })
+  })
+
+  it('a stale or hand-edited address is dropped, not sent', async () => {
+    await open('/things?sort=weight&direction=sideways')
+    expect(lastAsked()).toMatchObject({ sort: 'name', direction: 'asc' })
+  })
+
+  it('search and filters go along with the sort, and the sort survives them', async () => {
+    const { router, view } = await open('/things?sort=price&direction=asc&q=lamp&status=owned')
+    expect(lastAsked()).toMatchObject({
+      sort: 'price',
+      direction: 'asc',
+      q: 'lamp',
+      status: 'owned',
+    })
+
+    await pickDirection(view, 'desc')
+    expect(lastAsked()).toMatchObject({ direction: 'desc', q: 'lamp', status: 'owned' })
+    expect(router.currentRoute.value.query).toMatchObject({ q: 'lamp', status: 'owned' })
+  })
+
+  it('shows what a price sort goes by, and only then', async () => {
+    const { view } = await open()
+    expect(view.text()).not.toContain('₴1,260')
+    expect(view.text()).toContain('3 inside')
+
+    await pickField(view, 'price')
+    expect(view.text()).toContain('₴1,260')
+    // No price to show: what is inside keeps its place.
+    expect(view.text()).toContain('3 inside')
+  })
+})
+
+describe('a Thing’s total', () => {
+  it('is its price times its quantity, in its currency', () => {
+    expect(thingTotal({ price: '420.00', quantity: 3, currency: 'UAH' })).toBe('₴1,260')
+    expect(thingTotal({ price: '0.07', quantity: 3, currency: 'EUR' })).toBe('€0.21')
+    expect(thingTotal({ price: '1.10', quantity: 10, currency: 'USD' })).toBe('$11')
+    expect(thingTotal({ price: '0.00', quantity: 2, currency: 'EUR' })).toBe('€0')
+    expect(thingTotal({ price: null, quantity: 2, currency: null })).toBe('')
+  })
+})

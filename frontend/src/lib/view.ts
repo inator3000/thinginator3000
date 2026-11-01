@@ -1,5 +1,5 @@
-import { useStoredChoice } from '@inator/ui-kit'
-import { watch } from 'vue'
+import { firstQueryValue, useStoredChoice } from '@inator/ui-kit'
+import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 export type ThingView = 'rows' | 'cards'
@@ -27,3 +27,52 @@ export function useThingView() {
   })
   return view
 }
+
+export type ThingSortField = 'name' | 'added' | 'price'
+export type ThingSortDirection = 'asc' | 'desc'
+const SORT_FIELDS: readonly ThingSortField[] = ['name', 'added', 'price']
+const SORT_DIRECTIONS: readonly ThingSortDirection[] = ['asc', 'desc']
+// Where a field starts when it is picked: A–Z, the newest, the dearest.
+const NATURAL_DIRECTION: Record<ThingSortField, ThingSortDirection> = {
+  name: 'asc',
+  added: 'desc',
+  price: 'desc',
+}
+
+function isOneOf<T extends string>(choices: readonly T[], value: string | null | undefined) {
+  return (choices as readonly (string | null | undefined)[]).includes(value)
+}
+
+/**
+ * How the Things list is sorted: remembered between visits, and `?sort=price&direction=asc`
+ * in the address (a shared link opens as it was sent). A stale or hand-edited value is dropped.
+ */
+export function useThingSort() {
+  const route = useRoute()
+  const field = useStoredChoice<ThingSortField>('thinginator.sort.field', SORT_FIELDS, 'name')
+  const direction = useStoredChoice<ThingSortDirection>(
+    'thinginator.sort.direction',
+    SORT_DIRECTIONS,
+    'asc',
+  )
+  const pick = (next: ThingSortField) => {
+    field.value = next
+    direction.value = NATURAL_DIRECTION[next]
+  }
+
+  const askedField = firstQueryValue(route.query.sort)
+  const askedDirection = firstQueryValue(route.query.direction)
+  if (isOneOf(SORT_FIELDS, askedField)) pick(askedField as ThingSortField)
+  if (isOneOf(SORT_DIRECTIONS, askedDirection))
+    direction.value = askedDirection as ThingSortDirection
+
+  /** For the address: nothing while the list is sorted as it is by default. */
+  const query = computed(() =>
+    field.value === 'name' && direction.value === 'asc'
+      ? { sort: undefined, direction: undefined }
+      : { sort: field.value, direction: direction.value },
+  )
+  return { field, direction, pick, query }
+}
+
+export type ThingSortState = ReturnType<typeof useThingSort>

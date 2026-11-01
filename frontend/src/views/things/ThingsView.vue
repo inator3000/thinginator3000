@@ -25,18 +25,22 @@ import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Thing, ThingStatus, ThingSummary } from '../../api/contracts'
 import ImportModal from '../../components/ImportModal.vue'
+import SortControls from '../../components/SortControls.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
 import ThingRow from '../../components/ThingRow.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
-import { placePathOptions } from '../../lib/things'
-import { useThingView } from '../../lib/view'
+import { placePathOptions, thingTotal } from '../../lib/things'
+import { useThingSort, useThingView } from '../../lib/view'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
 
 const route = useRoute()
 const router = useRouter()
 const view = useThingView()
+const sort = useThingSort()
+// What a price sort goes by, where the list can show it.
+const shownTotal = (thing: ThingSummary) => (sort.field.value === 'price' ? thingTotal(thing) : '')
 
 const STATUSES: readonly string[] = ['owned', 'wanted', 'gone']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -91,6 +95,8 @@ const pager = useCursorPager<ThingSummary>({
         status: status.value || undefined,
         within: place.value || undefined,
         tag: tag.value || undefined,
+        sort: sort.field.value,
+        direction: sort.direction.value,
         limit: 50,
         cursor: cursor ?? undefined,
       },
@@ -124,7 +130,7 @@ watch(query, () => {
 })
 // Typed and tapped a row at once: the search must not land on the next page.
 onBeforeUnmount(() => clearTimeout(searchTimer))
-watch([status, place, tag], reload)
+watch([status, place, tag, sort.field, sort.direction], reload)
 
 // What an import brought shows at once, with its places and tags in the filters.
 function imported() {
@@ -141,6 +147,7 @@ function reload() {
       status: status.value || undefined,
       place: place.value || undefined,
       tag: tag.value || undefined,
+      ...sort.query.value,
     },
   })
   void pager.reset()
@@ -225,8 +232,13 @@ onMounted(() => {
           <FilterField label="Tag">
             <n-select v-model:value="tag" :options="tagOptions" filterable />
           </FilterField>
-          <template #trailing><ViewToggle v-model="view" /></template>
+          <template #trailing>
+            <SortControls :sort="sort" class="t-sort--inline" />
+            <ViewToggle v-model="view" />
+          </template>
         </FilterToolbar>
+        <!-- Too narrow for one row (a phone, whose toolbar has no trailing part at all). -->
+        <SortControls :sort="sort" class="t-sort--below" />
       </PageCard>
 
       <InlineNotice v-if="loadError" tone="error">{{ loadError }}</InlineNotice>
@@ -255,12 +267,19 @@ onMounted(() => {
           :key="thing.id"
           :thing="thing"
           meta="path"
+          :total="shownTotal(thing)"
           :last="index === items.length - 1"
         />
       </PageCard>
       <PageCard v-else>
         <div class="t-tiles">
-          <ThingTile v-for="thing in items" :key="thing.id" :thing="thing" meta="path" />
+          <ThingTile
+            v-for="thing in items"
+            :key="thing.id"
+            :thing="thing"
+            meta="path"
+            :total="shownTotal(thing)"
+          />
         </div>
       </PageCard>
       <AutoLoadMore :pager="pager" />

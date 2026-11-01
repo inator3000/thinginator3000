@@ -229,3 +229,34 @@ button.t-spec {
   align-items: center;
   gap: 6px;
 }
+
+.t-sort {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.t-sort__caption {
+  font-size: 12.5px;
+}
+.t-sort--below {
+  display: none;
+  margin-top: 10px;
+}
+@media (max-width: 959px) {
+  .t-sort--inline {
+    display: none;
+  }
+  .t-sort--below {
+    display: flex;
+  }
+}
+/* A total leaves the name its room; the whole of it is in the title. */
+@media (max-width: 767px) {
+  .t-row__total {
+    display: block;
+    max-width: 14ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

@@ -17,8 +17,10 @@ const props = withDefaults(
     meta?: 'sub' | 'path'
     /** A warning chip on the second line ("not a Memory module"). */
     flag?: string
+    /** At the right edge, in place of how many are inside. */
+    total?: string
   }>(),
-  { last: false, meta: 'sub', flag: '' },
+  { last: false, meta: 'sub', flag: '', total: '' },
 )
 const router = useRouter()
 const away = computed(() => props.thing.status !== 'owned')
@@ -55,7 +57,10 @@ const metaText = computed(() => (showsPath.value ? '' : sub.value))
     </span>
     <template #trailing>
       <span class="t-trail">
-        <span v-if="thing.children_count" class="t-mono t-muted t-row__trailing">
+        <span v-if="total" class="t-mono t-strong t-row__trailing t-row__total" :title="total">{{
+          total
+        }}</span>
+        <span v-else-if="thing.children_count" class="t-mono t-muted t-row__trailing">
           {{ insideText(thing.children_count) }}
         </span>
         <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>

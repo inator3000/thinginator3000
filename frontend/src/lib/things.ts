@@ -1,5 +1,5 @@
 import { parseLocalDate } from '@inator/ui-kit'
-import type { PlaceNode, ThingEvent, ThingRef, ThingStatus } from '../api/contracts'
+import type { PlaceNode, ThingEvent, ThingRef, ThingStatus, ThingSummary } from '../api/contracts'
 import { assetLabel } from './assetIds'
 import { formatMoney } from './currency'
 
@@ -390,4 +390,12 @@ export function whenText(iso: string, now: Date = new Date()): string {
   }
   if (at.getTime() >= startOfToday - DAY_MS) return 'Yesterday'
   return at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+/** What the Thing cost in all, as the totals count it: its price times its quantity. */
+export function thingTotal(thing: Pick<ThingSummary, 'price' | 'currency' | 'quantity'>): string {
+  if (thing.price === null) return ''
+  // In whole cents: 1.10 × 10 is 11, not 11.000000000000002.
+  const cents = Math.round(Number(thing.price) * 100) * thing.quantity
+  return formatMoney(cents / 100, thing.currency)
 }
