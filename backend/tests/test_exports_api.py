@@ -193,6 +193,83 @@ async def test_a_whole_workspace_exports_with_tree_classes_slots_and_values(api_
     assert machine["events"][0]["payload"]["asset_id"] == 7
 
 
+async def test_an_export_keeps_slot_limits_zero_values_and_what_slots_accept(api_database) -> None:
+    alice = await member(api_database, "alice")
+    leaf = await alice.ok(
+        "POST", "/api/classes", {"name": "Leaf", "fields": [{"name": "Вага", "type": "number"}]}
+    )
+    mid = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Mid",
+            "fields": [{"name": "Leaves", "type": "item", "accepts_class_id": leaf["id"]}],
+        },
+    )
+    top = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Top",
+            "fields": [{"name": "Mids", "type": "item", "max": 4, "accepts_class_id": mid["id"]}],
+        },
+    )
+    await alice.ok("POST", "/api/classes", {"name": "Unused"})
+    slot = top["fields"][0]["id"]
+    holder = await alice.thing("Тримач", class_ids=[top["id"]])
+    await alice.ok("PUT", f"/api/things/{holder['id']}/slots/{slot}", {"min": 1, "max": 2})
+    meter = await alice.ok(
+        "POST", "/api/classes", {"name": "Meter", "fields": [{"name": "Вага", "type": "number"}]}
+    )
+    empty = await alice.thing("Порожня", class_ids=[meter["id"]])
+    await alice.ok(
+        "PATCH",
+        f"/api/things/{empty['id']}",
+        {"field_values": [{"field_id": meter["fields"][0]["id"], "value": "0"}]},
+    )
+
+    export = await fetch_export(alice)
+
+    assert {item["name"] for item in export.document["classes"]} == {"Top", "Mid", "Leaf", "Meter"}
+    exported_top = export.class_named("Top")
+    exported_mid = export.class_named("Mid")
+    exported_leaf = export.class_named("Leaf")
+    assert exported_top["fields"][0]["accepts"] == exported_mid["id"]
+    assert exported_mid["fields"][0]["accepts"] == exported_leaf["id"]
+    assert export.thing("Тримач")["slot_limits"] == [
+        {"field": exported_top["fields"][0]["id"], "min": 1, "max": 2}
+    ]
+    assert export.thing("Порожня")["values"] == [
+        {"field": export.class_named("Meter")["fields"][0]["id"], "number": "0"}
+    ]
+
+
+async def test_an_export_lists_things_by_name_and_a_things_classes_in_their_order(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    zulu = await alice.ok("POST", "/api/classes", {"name": "Zulu"})
+    alpha = await alice.ok("POST", "/api/classes", {"name": "Alpha"})
+    for name in ("Яблуко", "Альфа", "Морква"):
+        await alice.thing(name)
+    parent = await alice.thing("Батько")
+    for name in ("Третя", "Перша", "Друга"):
+        await alice.thing(name, parent_id=parent["id"])
+    both = await alice.thing("Обидва", class_ids=[zulu["id"], alpha["id"]])
+
+    export = await fetch_export(alice)
+
+    names = [thing["name"] for thing in export.things]
+    roots = [thing["name"] for thing in export.things if "parent" not in thing]
+    assert roots == ["Альфа", "Батько", "Морква", "Обидва", "Яблуко"]
+    start = names.index("Батько")
+    assert names[start + 1 : start + 4] == ["Друга", "Перша", "Третя"]
+    assert export.thing(both["name"])["classes"] == [
+        export.class_named("Zulu")["id"],
+        export.class_named("Alpha")["id"],
+    ]
+
+
 async def test_nothing_identifying_the_database_or_its_people_leaves(api_database, storage) -> None:
     alice = await member(api_database, "alice")
     parts = await _server_with_parts(alice)
@@ -522,8 +599,9 @@ async def test_no_connection_waits_for_the_slot(api_database, monkeypatch) -> No
     assert seen == [False]
 
 
+@pytest.mark.parametrize("spec_version", ["2.3", "2.4"])
 async def test_a_response_whose_client_went_away_closes_the_file_it_was_reading(
-    tmp_path: Path,
+    tmp_path: Path, spec_version: str
 ) -> None:
     from starlette.requests import ClientDisconnect
 
@@ -552,17 +630,24 @@ async def test_a_response_whose_client_went_away_closes_the_file_it_was_reading(
     )
     response = _ZipResponse(export_archive.archive_chunks(snapshot, store), "x.zip")
     sent = {"bodies": 0}
+    gone = anyio.Event()
 
+    # Before ASGI 2.4, which is what uvicorn declares, a client that goes away is
+    # a message; from 2.4 on, it is the send that fails.
     async def receive():
-        await anyio.sleep_forever()
+        await gone.wait()
+        return {"type": "http.disconnect"}
 
     async def send(message):
         if message["type"] == "http.response.body":
             sent["bodies"] += 1
             if sent["bodies"] == 2:
-                raise OSError("the client went away")
+                if spec_version == "2.4":
+                    raise OSError("the client went away")
+                gone.set()
+                await anyio.sleep_forever()
 
-    scope = {"type": "http", "asgi": {"spec_version": "2.4"}, "method": "GET", "path": "/"}
+    scope = {"type": "http", "asgi": {"spec_version": spec_version}, "method": "GET", "path": "/"}
     with anyio.fail_after(5), contextlib.suppress(ClientDisconnect):
         await response(scope, receive, send)
 

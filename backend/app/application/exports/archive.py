@@ -97,7 +97,7 @@ async def _file_chunks(
         store.open, snapshot.workspace_id, item.id, Variant.ORIGINAL
     )
     if stored is None:
-        # Removed since the snapshot; an import says which listed file was missing.
+        # Removed since the snapshot.
         LOGGER.warning("An exported file is gone from the store file_id=%s", item.id)
         return
     with stored:
