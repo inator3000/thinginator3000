@@ -272,7 +272,8 @@ client (429 with `Retry-After`). The answer is a ZIP:
   serial number, purchase, warranty, notes, tags, asset id, classes and values,
   slot and slot limits, which built-in blocks show, photos (the cover first),
   documents and history.
-- `files/`: each photo's and document's bytes as uploaded, without thumbnails.
+- `files/`: each photo's and document's bytes as uploaded. Thumbnails are made
+  again on import.
 
 Things, classes and fields name each other by ids that mean something in that
 export only (`t1`, `c1`, `f1`). No row id, workspace, user, email or token is
@@ -283,11 +284,43 @@ a time: a 64 MiB export of 310 Things and 40 photos adds about 3 MiB to the
 server's memory. Only the JSON is read ahead, one export at a time (another one
 waiting more than 30 seconds gets 503 `export.busy`), from one snapshot of the
 database, and no transaction stays open while a client reads. An export is held
-to what one import may read (`THING_IMPORT_MAX_*`, see above); more than that is
-refused before the first byte with 413 `export.too_large`, and a part of it can
-be exported instead. The browser
+to what one import may read (`THING_IMPORT_MAX_*`, see above), so what is sent
+can be imported; more than that is refused before the first byte with 413
+`export.too_large`, and a part of it can be exported instead. The browser
 collects the download before saving it, so a very large one on a phone may run
 out of its memory: export it from a computer, or in parts.
+
+## Import of a Thinginator export
+
+Things → ⋮ → Import… → Thinginator export (.zip) takes what ⋮ → Export… made,
+in this or another Thinginator, through the same pipeline as a Homebox export:
+owners only, streamed upload (`POST /api/imports/thinginator`), never extracted,
+the same limits (`THING_IMPORT_MAX_*`), a preview before anything happens, a
+background run of one transaction per Thing that survives a restart and can be
+closed. It may come from anyone, so everything in it is checked again: ids must
+be this format's, texts lose NUL and lone surrogates and are cut to a Thing's
+bounds, and each photo is decoded again through the upload pipeline. A file that
+fails is skipped with a warning; a format `version` above 1 is refused with 422
+`import.unsupported_version`.
+
+The preview adds the classes: one with the same name and the same fields (name
+and type, in any case or order) is used as it is, any other is created, with a
+number after its name (`Server (2)`) when that name is taken by a class with
+other fields. Custom fields of the built-in classes follow the same rule per
+field, and an export's hidden built-in fields apply only to a workspace that
+never changed that built-in class. A slot keeps its Thing while the parent carries the class
+and the slot has room; otherwise the Thing still comes, outside the slot, with a
+warning. Asset ids already taken go to the next free numbers.
+
+`destination_id` on start (Put it in) is where the top-level Things go; the top
+level by default. Their history comes as it was, on its dates, plus one
+`imported` entry. Every Thing records the export it came from
+(`thinginator:<export_id>:<its id there>`), so importing the same export again
+adds nothing and makes no new classes. Currency stays what the export says; run
+tags work as for Homebox.
+
+A 64 MiB export of 310 Things with 40 photos took 0.4 s to upload and preview and
+14 s to import (with thumbnails), the server's peak at 121 MiB.
 
 ## Managed releases
 

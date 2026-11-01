@@ -10,6 +10,7 @@ export function countsText(counts: object, keys: string[]): string {
     documents: ['document', 'documents'],
     tags: ['tag', 'tags'],
     maintenance: ['maintenance entry', 'maintenance entries'],
+    history: ['history entry', 'history entries'],
   }
   const parts = keys
     .map((key) => [key, typeof values[key] === 'number' ? (values[key] as number) : 0] as const)
@@ -31,7 +32,15 @@ export function attachmentName(header: string | null, fallback: string): string 
   return header?.match(/filename="([^"]+)"/i)?.[1] ?? fallback
 }
 
-export const COUNT_KEYS = ['places', 'things', 'photos', 'documents', 'tags', 'maintenance']
+export const COUNT_KEYS = [
+  'places',
+  'things',
+  'photos',
+  'documents',
+  'tags',
+  'maintenance',
+  'history',
+]
 
 /** Whole percent of the Things handled; 0 before the total is known. */
 export function progressPercent(job: Pick<ThingImport, 'done' | 'total'>): number {

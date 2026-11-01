@@ -200,6 +200,14 @@ export const api = {
       headers: { 'Content-Type': 'application/zip' },
       body: file,
     }),
+  uploadThinginatorExport: (file: File, init: ApiRequestOptions = {}) =>
+    request<ThingImport>('/imports/thinginator', {
+      ...init,
+      method: 'POST',
+      query: { name: file.name },
+      headers: { 'Content-Type': 'application/zip' },
+      body: file,
+    }),
   startImport: (id: string, data: ImportStart) =>
     request<ThingImport>(`/imports/${id}/start`, { method: 'POST', json: data }),
   deleteImport: (id: string) => request<{ ok: boolean }>(`/imports/${id}`, { method: 'DELETE' }),

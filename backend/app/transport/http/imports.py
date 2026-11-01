@@ -56,6 +56,7 @@ async def get_import(
         errors.IMPORT_IN_PROGRESS,
         errors.IMPORT_NOT_STARTABLE,
         errors.IMPORT_RUN_SETTINGS_FIXED,
+        errors.PARENT_NOT_FOUND,
     ),
 )
 async def start_import(
@@ -68,7 +69,8 @@ async def start_import(
     stopped. ``conflict_policy`` says what happens to a Thing whose asset id
     is taken: ``renumber`` (default) or ``skip``. ``currency`` and ``tags``
     are set by the first start; once Things are imported, a different value
-    is a 409 (``import.run_settings_fixed``)."""
+    is a 409 (``import.run_settings_fixed``). ``destination_id`` is the Thing
+    its top-level Things go into, the top level when omitted."""
 
     return await commands.start_import(import_id, payload, workspace, db, mutation_uow_factory(db))
 

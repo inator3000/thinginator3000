@@ -609,6 +609,9 @@ class ThingImport(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMi
     currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     # Tags every Thing the run creates gets, next to its own; set when it is started.
     tags: Mapped[list | None] = mapped_column(json_type(), nullable=True)
+    # The Thing its top-level Things go into; none = the top level. No foreign
+    # key: one deleted while the import waits leaves them at the top level.
+    destination_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     # What the archive holds, measured once at upload (counts, conflicts,
     # warnings), and what the run did so far.
     preview: Mapped[dict] = mapped_column(json_type(), default=dict)

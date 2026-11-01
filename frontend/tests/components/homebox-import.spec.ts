@@ -21,7 +21,7 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 import { ApiError } from '@inator/ui-kit/api'
-import HomeboxImport from '../../src/components/HomeboxImport.vue'
+import ImportFlow from '../../src/components/ImportFlow.vue'
 import ImportModal from '../../src/components/ImportModal.vue'
 import { countsText, progressPercent } from '../../src/lib/imports'
 import { describeEvent } from '../../src/lib/things'
@@ -33,6 +33,9 @@ const emptyResult = {
   photos: 0,
   documents: 0,
   maintenance: 0,
+  history: 0,
+  classes_created: 0,
+  classes_matched: 0,
   tags_created: 0,
   already_imported: 0,
   renumbered: 0,
@@ -51,6 +54,7 @@ function job(overrides: Partial<ThingImport> = {}): ThingImport {
     conflict_policy: 'renumber',
     currency: null,
     tags: [],
+    destination_id: null,
     preview: {
       counts: { places: 2, things: 5, photos: 4, documents: 1, tags: 2, maintenance: 1 },
       new_tags: 1,
@@ -128,7 +132,7 @@ describe('the Homebox import card', () => {
           },
         }),
       )
-    wrapper = mount(HomeboxImport, { attachTo: document.body })
+    wrapper = mount(ImportFlow, { attachTo: document.body })
     await flushPromises()
 
     expect(button('Upload and preview').disabled).toBe(true)
@@ -169,7 +173,7 @@ describe('the Homebox import card', () => {
     api.importStatus.mockImplementation(
       () => new Promise<ThingImport>((resolve) => (answer = resolve)),
     )
-    wrapper = mount(HomeboxImport, { attachTo: document.body })
+    wrapper = mount(ImportFlow, { attachTo: document.body })
     await flushPromises()
     await vi.advanceTimersByTimeAsync(0)
     expect(api.importStatus).toHaveBeenCalledTimes(1)
@@ -183,7 +187,7 @@ describe('the Homebox import card', () => {
   it('sends the skip choice when the owner picks it', async () => {
     api.imports.mockResolvedValue({ items: [job()] })
     api.startImport.mockResolvedValue(job({ status: 'done', done: 7 }))
-    wrapper = mount(HomeboxImport, { attachTo: document.body })
+    wrapper = mount(ImportFlow, { attachTo: document.body })
     await flushPromises()
     const skip = [...document.body.querySelectorAll('[role="radio"], button')].find(
       (element) => element.textContent?.trim() === 'Skip them',
@@ -205,7 +209,7 @@ describe('the Homebox import card', () => {
       ],
     })
     api.startImport.mockResolvedValue(job({ status: 'queued', done: 4 }))
-    wrapper = mount(HomeboxImport, { attachTo: document.body })
+    wrapper = mount(ImportFlow, { attachTo: document.body })
     await flushPromises()
     expect(document.body.textContent).toContain('stopped after 4 of 7')
     button('Carry on').click()
@@ -217,7 +221,7 @@ describe('the Homebox import card', () => {
   it('imports in the currency and with the tags the owner picks', async () => {
     api.imports.mockResolvedValue({ items: [job()] })
     api.startImport.mockResolvedValue(job({ status: 'queued' }))
-    wrapper = mount(HomeboxImport, { attachTo: document.body })
+    wrapper = mount(ImportFlow, { attachTo: document.body })
     await flushPromises()
     const selects = wrapper.findAllComponents({ name: 'FormSelect' })
     const currency = selects.find((select) => select.props('ariaLabel') === 'Prices are in')
@@ -247,7 +251,7 @@ describe('the Homebox import card', () => {
         'GET',
       ),
     )
-    wrapper = mount(HomeboxImport, { attachTo: document.body })
+    wrapper = mount(ImportFlow, { attachTo: document.body })
     await flushPromises()
     expect(document.body.textContent).toContain("Only the workspace's owners can import.")
     expect(document.body.querySelector('input[type="file"]')).toBeNull()
@@ -266,7 +270,7 @@ describe('the import dialog', () => {
     wrapper = mount(ImportModal, { props: { show: true }, attachTo: document.body })
     await flushPromises()
     expect(document.body.textContent).toContain('What do you import?')
-    expect(rows()).toHaveLength(1)
+    expect(rows()).toHaveLength(2)
     expect(rows()[0]).toContain('Homebox export (.zip)')
     ;(document.body.querySelector('[role="listitem"] button') as HTMLElement).click()
     await flushPromises()

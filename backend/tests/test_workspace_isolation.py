@@ -256,6 +256,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "photo_id": foreign["photo_id"],
                     "document_id": foreign["document_id"],
                     "import_id": foreign["import_id"],
+                    "destination_id": foreign["parent_id"],
                 },
                 own_ids={
                     "thing_id": own["spare_id"],
@@ -270,6 +271,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "photo_id": own["photo_id"],
                     "document_id": own["document_id"],
                     "import_id": own["import_id"],
+                    "destination_id": own["parent_id"],
                 },
                 route_ids=_route_ids(foreign, own),
                 # An asset id is a number, not a uuid: one neither workspace has.
@@ -310,6 +312,10 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         "raw ZIP upload the JSON probe client cannot send; it takes no id "
                         "and test_imports_api covers where an import lands"
                     ),
+                    "POST /api/imports/thinginator": (
+                        "raw ZIP upload the JSON probe client cannot send; it takes no id "
+                        "and test_own_import_api covers where an import lands"
+                    ),
                 },
                 bodies={
                     "POST /api/things": lambda ids: {
@@ -344,7 +350,10 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         "photo_ids": [ids["photo_id"]]
                     },
                     "PATCH /api/things/{thing_id}/documents/{document_id}": {"kind": "receipt"},
-                    "POST /api/imports/{import_id}/start": {"conflict_policy": "skip"},
+                    "POST /api/imports/{import_id}/start": lambda ids: {
+                        "conflict_policy": "skip",
+                        "destination_id": ids["destination_id"],
+                    },
                 },
             )
             report.assert_clean()
@@ -354,6 +363,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 "POST /api/things/{thing_id}/photos",
                 "POST /api/things/{thing_id}/documents",
                 "POST /api/imports/homebox",
+                "POST /api/imports/thinginator",
             }
             # The runner proves something only if it reached the routes.
             assert len(report.probed) >= 18, report.probed

@@ -7,6 +7,7 @@ from enum import StrEnum
 from uuid import UUID
 
 from inator_backend_kit import StrictRequestModel, StrictResponseModel
+from pydantic import Field
 
 from app.contracts.things import CurrencyCode, ThingTags
 
@@ -44,6 +45,19 @@ class ImportCountsOut(StrictResponseModel):
     documents: int
     tags: int
     maintenance: int
+    # History entries a Thinginator export brings.
+    history: int = 0
+
+
+class ImportClassPlanOut(StrictResponseModel):
+    """What one class of a Thinginator export becomes here."""
+
+    exported_name: str
+    # The class it is, or will be: differs from ``exported_name`` when a class
+    # of that name has other fields.
+    name: str
+    # A class of that name with the same fields is there already.
+    matched: bool
 
 
 class ImportPreviewOut(StrictResponseModel):
@@ -61,6 +75,9 @@ class ImportPreviewOut(StrictResponseModel):
     skipped_thumbnails: int
     exported_at: str | None
     warnings: list[ImportWarningOut]
+    # A Thinginator export only: its classes, and the version that made it.
+    classes: list[ImportClassPlanOut] = Field(default_factory=list)
+    app_version: str | None = None
 
 
 class ImportResultOut(StrictResponseModel):
@@ -71,6 +88,9 @@ class ImportResultOut(StrictResponseModel):
     photos: int
     documents: int
     maintenance: int
+    history: int
+    classes_created: int
+    classes_matched: int
     tags_created: int
     already_imported: int
     renumbered: int
@@ -92,6 +112,8 @@ class ImportOut(StrictResponseModel):
     currency: str | None
     # Tags every imported Thing gets next to its own; empty until it is started.
     tags: list[str]
+    # The Thing the export's top-level Things go into; null = the top level.
+    destination_id: UUID | None
     preview: ImportPreviewOut
     result: ImportResultOut
     # Things handled so far, of ``total`` (imported, skipped or found from a previous run).
@@ -120,6 +142,10 @@ class ImportStartIn(StrictRequestModel):
     # the tags it started with. Once Things are imported, the currency and tags
     # stay: a different value is a 409.
     tags: ThingTags | None = None
+    # The Thing the export's top-level Things go into, a place usually; omitted:
+    # the top level, or for an import that stopped, where it was going. It stays
+    # once Things are imported, like the currency and tags.
+    destination_id: UUID | None = None
 
 
 class ImportDeletedOut(StrictResponseModel):
@@ -128,6 +154,7 @@ class ImportDeletedOut(StrictResponseModel):
 
 __all__ = [
     "ConflictPolicy",
+    "ImportClassPlanOut",
     "ImportCountsOut",
     "ImportDeletedOut",
     "ImportListOut",

@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch, type Component } from 'vue'
 import { NIcon } from 'naive-ui'
-import { ArchiveOutline, ChevronForwardOutline } from '@vicons/ionicons5'
+import { ArchiveOutline, ChevronForwardOutline, CubeOutline } from '@vicons/ionicons5'
 import { InteractiveRow, ModalCard, PageCard } from '@inator/ui-kit'
 import { api } from '../api/client'
-import HomeboxImport from './HomeboxImport.vue'
+import ImportFlow from './ImportFlow.vue'
 import '../styles/things.css'
 
 // Things → Import…: first what is imported, then that source's own flow. An
 // import runs on the server: closing this leaves it running, and opening it
 // again goes straight back to an import that is not finished.
-type Source = 'homebox'
+type Source = 'thinginator' | 'homebox'
 
 const SOURCES: { key: Source; title: string; description: string; icon: Component }[] = [
   {
@@ -20,8 +20,18 @@ const SOURCES: { key: Source; title: string; description: string; icon: Componen
       'Places, things, photos, documents, tags and maintenance from Homebox’s collection export.',
     icon: ArchiveOutline,
   },
+  {
+    key: 'thinginator',
+    title: 'Thinginator export (.zip)',
+    description:
+      'Things with what they hold, classes, photos, documents and history from ⋮ → Export…',
+    icon: CubeOutline,
+  },
 ]
-const TITLES: Record<Source, string> = { homebox: 'Import from Homebox' }
+const TITLES: Record<Source, string> = {
+  thinginator: 'Import a Thinginator export',
+  homebox: 'Import from Homebox',
+}
 
 const show = defineModel<boolean>('show', { required: true })
 const emit = defineEmits<{ imported: [] }>()
@@ -75,8 +85,9 @@ watch(
         </template>
       </InteractiveRow>
     </PageCard>
-    <HomeboxImport
-      v-else-if="source === 'homebox'"
+    <ImportFlow
+      v-else-if="source"
+      :source="source"
       back
       :footer-to="`#${footerId}`"
       @back="source = null"

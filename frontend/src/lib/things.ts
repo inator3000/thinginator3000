@@ -174,8 +174,25 @@ function childrenDecision(payload: Record<string, unknown>): string {
 
 /** A history row: what happened, in a title and one detail line. */
 export function describeEvent(event: Pick<ThingEvent, 'event_type' | 'payload'>): EventView {
+  try {
+    return describeKnownEvent(event)
+  } catch {
+    // An imported history entry may hold anything: the rest of the page still reads.
+    return { kind: 'edited', title: 'Changed', meta: '' }
+  }
+}
+
+function describeKnownEvent(event: Pick<ThingEvent, 'event_type' | 'payload'>): EventView {
   const payload = event.payload as Record<string, unknown>
   switch (event.event_type) {
+    case 'imported': {
+      const was = typeof payload.from_asset_id === 'number' ? assetLabel(payload.from_asset_id) : ''
+      return {
+        kind: 'created',
+        title: 'Imported from an export',
+        meta: was ? `was ${was} there` : '',
+      }
+    }
     case 'created': {
       const parent = payload.parent as Ref
       const slot = payload.slot as Ref

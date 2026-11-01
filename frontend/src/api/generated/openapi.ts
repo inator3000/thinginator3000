@@ -299,6 +299,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/imports/thinginator": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Thinginator Export
+         * @description Upload another Thinginator's export (⋮ → Export…) and get its preview:
+         *     what it holds, the classes it matches or makes, the asset ids already taken.
+         *     Nothing is imported until the import is started. A newer format version is
+         *     refused (``import.unsupported_version``).
+         */
+        post: operations["upload_thinginator_export_api_imports_thinginator_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/imports/{import_id}": {
         parameters: {
             query?: never;
@@ -339,7 +362,8 @@ export interface paths {
          *     stopped. ``conflict_policy`` says what happens to a Thing whose asset id
          *     is taken: ``renumber`` (default) or ``skip``. ``currency`` and ``tags``
          *     are set by the first start; once Things are imported, a different value
-         *     is a 409 (``import.run_settings_fixed``).
+         *     is a 409 (``import.run_settings_fixed``). ``destination_id`` is the Thing
+         *     its top-level Things go into, the top level when omitted.
          */
         post: operations["start_import_api_imports__import_id__start_post"];
         delete?: never;
@@ -1420,10 +1444,27 @@ export interface components {
              */
             ok?: true;
         };
+        /**
+         * ImportClassPlanOut
+         * @description What one class of a Thinginator export becomes here.
+         */
+        ImportClassPlanOut: {
+            /** Exported Name */
+            exported_name: string;
+            /** Matched */
+            matched: boolean;
+            /** Name */
+            name: string;
+        };
         /** ImportCountsOut */
         ImportCountsOut: {
             /** Documents */
             documents: number;
+            /**
+             * History
+             * @default 0
+             */
+            history?: number;
             /** Maintenance */
             maintenance: number;
             /** Photos */
@@ -1455,6 +1496,8 @@ export interface components {
             created_at: string;
             /** Currency */
             currency: string | null;
+            /** Destination Id */
+            destination_id: string | null;
             /** Done */
             done: number;
             /** Error */
@@ -1487,8 +1530,12 @@ export interface components {
         ImportPreviewOut: {
             /** Already Imported */
             already_imported: number;
+            /** App Version */
+            app_version?: string | null;
             /** Asset Id Conflicts */
             asset_id_conflicts: number;
+            /** Classes */
+            classes?: components["schemas"]["ImportClassPlanOut"][];
             counts: components["schemas"]["ImportCountsOut"];
             /** Custom Fields */
             custom_fields: number;
@@ -1508,10 +1555,16 @@ export interface components {
         ImportResultOut: {
             /** Already Imported */
             already_imported: number;
+            /** Classes Created */
+            classes_created: number;
+            /** Classes Matched */
+            classes_matched: number;
             /** Documents */
             documents: number;
             /** Files Skipped */
             files_skipped: number;
+            /** History */
+            history: number;
             /** Maintenance */
             maintenance: number;
             /** Photos */
@@ -1537,6 +1590,8 @@ export interface components {
             conflict_policy?: components["schemas"]["ConflictPolicy"];
             /** Currency */
             currency?: string | null;
+            /** Destination Id */
+            destination_id?: string | null;
             /** Tags */
             tags?: string[] | null;
         };
@@ -4887,6 +4942,207 @@ export interface operations {
             };
         };
     };
+    upload_thinginator_export_api_imports_thinginator_post: {
+        parameters: {
+            query?: {
+                name?: string | null;
+            };
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportOut"];
+                };
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_read_only" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The workspace does not exist or the user is not a member of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body was not received in time */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: import.in_progress */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "import.in_progress";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: import.archive_too_large, import.export_too_complex, import.too_large; The request body is larger than 1073741824 bytes (request_body_too_large) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "import.archive_too_large" | "import.export_too_complex" | "import.too_large" | "request_body_too_large";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Application error: import.busy; The database is busy; retry after the Retry-After delay (database_busy) */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy" | "import.busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: insufficient_storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "insufficient_storage";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
     get_import_api_imports__import_id__get: {
         parameters: {
             query?: never;
@@ -5235,7 +5491,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: import.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found) */
+            /** @description Application error: import.not_found, thing.parent_not_found; The workspace does not exist or the user is not a member of it (workspace_not_found) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5244,7 +5500,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "import.not_found" | "workspace_not_found";
+                            code: "import.not_found" | "thing.parent_not_found" | "workspace_not_found";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

@@ -72,6 +72,12 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
 - **Export.** ⋮ → Export… on a Thing (with what it holds, or alone) or on the
   Things page (the whole workspace) downloads a ZIP with details, classes,
   tags, photos, documents and history, carrying no ids, users or emails.
+- **Import of a Thinginator export.** Things → ⋮ → Import… → Thinginator
+  export brings what ⋮ → Export… made, here or in another Thinginator: the tree,
+  classes (the same class is used, one with other fields comes as `Name (2)`),
+  values, slots, photos, documents and history, with one "Imported" entry on
+  top. You choose the place it goes into; taken label numbers get the next free
+  ones; importing the same export again adds nothing.
 - **Import from Homebox.** Things → ⋮ → Import… takes Homebox's collection
   export ZIP, shows what it would add (places, things, photos, documents,
   tags, maintenance entries, label numbers already taken, warnings), then
@@ -100,6 +106,9 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   files no row names, rows whose file is missing, stale leftovers; `--delete`
   removes only old orphans. A file whose database commit lost its answer is
   kept for that check rather than removed.
+- **A Thinginator export** is untrusted like any other: same limits, every
+  value clamped, photos decoded again, a newer format refused
+  (`import.unsupported_version`).
 - **Exports** are for owners and editors, 6 a minute per client
   (`THING_EXPORT_RATE_PER_MINUTE`), one read at a time (`export.busy`), and
   held to what one import may read (413 `export.too_large`).
@@ -146,6 +155,8 @@ in `X-API-Token` and reach one workspace.
 - Exports: `/export`, `/things/{id}/export` (`?contents=false`: alone).
 - Accounts: `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/me`,
   `/auth/password`, `/auth/logout`, `/auth/revoke-all`.
+- `/imports/thinginator` next to `/imports/homebox`; `destination_id` on
+  `/imports/{id}/start`.
 - `/places`, `/places/tree`, `/dashboard`, `/settings`, `/imports`,
   `/tokens`, `/invites`, `/workspaces`, `/health`, `/version` (and `/ready`,
   the readiness probe, outside the schema).

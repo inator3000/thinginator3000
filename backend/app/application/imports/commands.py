@@ -29,16 +29,18 @@ from app.application.errors import (
     import_not_startable,
     import_run_settings_fixed,
     import_too_large,
+    parent_not_found,
 )
 from app.application.files.cleanup import remove_unless_committed
 from app.application.files.media import clean_name
-from app.application.imports import homebox
+from app.application.imports import reading
 from app.application.imports.preview import EMPTY_RESULT, import_out, is_active, measure
+from app.application.imports.sources import Source
 from app.application.settings.commands import default_currency
 from app.contracts.imports import ImportDeletedOut, ImportOut, ImportStartIn
 from app.ports.imports import ImportArchives, ImportLimits
 from app.ports.persistence import UnitOfWorkFactory
-from db.models import DEFAULT_CURRENCY, ThingImport, utc_now
+from db.models import DEFAULT_CURRENCY, Thing, ThingImport, utc_now
 
 LIST_LIMIT = 10
 # How long an upload waits for the process's export slot (another export
@@ -129,7 +131,7 @@ async def receive_archive(
 
 @asynccontextmanager
 async def _export_slot_or_busy() -> AsyncIterator[None]:
-    slot = homebox.export_slot()
+    slot = reading.export_slot()
     try:
         with anyio.fail_after(EXPORT_SLOT_WAIT_SECONDS):
             await slot.acquire()
@@ -141,13 +143,14 @@ async def _export_slot_or_busy() -> AsyncIterator[None]:
         slot.release()
 
 
-def _read_preview_source(path, limits: ImportLimits) -> homebox.HomeboxExport:
-    archive, export = homebox.open_export(path, limits)
+def _read_preview_source(source: Source, path, limits: ImportLimits):
+    archive, export = source.open_export(path, limits, None)
     archive.close()
     return export
 
 
 async def create_import(
+    source: Source,
     import_id: UUID,
     file_name: str | None,
     size_bytes: int,
@@ -179,7 +182,7 @@ async def create_import(
         # The parsed export lives until its preview is stored: one at a time.
         async with _export_slot_or_busy():
             export = await anyio.to_thread.run_sync(
-                _read_preview_source, archives.path(workspace_id, import_id), limits
+                _read_preview_source, source, archives.path(workspace_id, import_id), limits
             )
             async with uow_factory() as uow:
                 jobs = await _workspace_imports(db, workspace_id, for_update=True)
@@ -192,11 +195,14 @@ async def create_import(
                 job = ThingImport(
                     id=import_id,
                     workspace_id=workspace_id,
-                    source=homebox.SOURCE,
+                    source=source.key,
                     status="ready",
-                    file_name=clean_name(file_name, "homebox-export.zip"),
+                    file_name=clean_name(file_name, source.default_file_name),
                     size_bytes=size_bytes,
-                    preview=await measure(db, workspace_id, export),
+                    preview={
+                        **await measure(db, workspace_id, export),
+                        **await source.preview_extra(db, workspace_id, export),
+                    },
                     result=dict(EMPTY_RESULT),
                     total=len(export.entities),
                     done=0,
@@ -244,8 +250,13 @@ async def start_import(
             # 0007_currency imported in euro.
             fixed_currency = job.currency or DEFAULT_CURRENCY
             fixed_tags = job.tags or []
-            if (payload.currency is not None and payload.currency != fixed_currency) or (
-                payload.tags is not None and payload.tags != fixed_tags
+            if (
+                (payload.currency is not None and payload.currency != fixed_currency)
+                or (payload.tags is not None and payload.tags != fixed_tags)
+                or (
+                    payload.destination_id is not None
+                    and payload.destination_id != job.destination_id
+                )
             ):
                 raise import_run_settings_fixed(fixed_currency, fixed_tags)
             job.currency, job.tags = fixed_currency, fixed_tags
@@ -257,6 +268,15 @@ async def start_import(
                 job.tags = payload.tags
             elif job.tags is None:
                 job.tags = []
+            if payload.destination_id is not None:
+                found = await db.scalar(
+                    select(Thing.id).where(
+                        Thing.workspace_id == workspace_id, Thing.id == payload.destination_id
+                    )
+                )
+                if found is None:
+                    raise parent_not_found()
+                job.destination_id = payload.destination_id
         job.available_at = utc_now()
         job.lease_token = None
         job.lease_expires_at = None

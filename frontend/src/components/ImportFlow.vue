@@ -27,15 +27,15 @@ import {
   progressPercent,
   warningText,
 } from '../lib/imports'
-import { formatDate } from '../lib/things'
+import { formatDate, placePathOptions } from '../lib/things'
 import { useSettingsStore } from '../stores/settings'
 
-// Import → Homebox export: upload the collection export, look at the preview,
-// import it; the server runs it in the background and this polls. Opened
-// again, it shows the import where it is (running, stopped, ready).
+// Import → an export (Homebox's or a Thinginator's): upload it, look at the
+// preview, import it; the server runs it in the background and this polls.
+// Opened again, it shows the import where it is (running, stopped, ready).
 const POLL_MS = 1500
 const WARNINGS_SHOWN = 6
-// Offered on every new preview; the owner can clear it.
+// Offered on every new Homebox preview; the owner can clear it.
 const SUGGESTED_TAGS = ['homebox']
 
 const job = ref<ThingImport | null>(null)
@@ -47,7 +47,6 @@ const settings = useSettingsStore()
 // imported Thing gets; both go with the start.
 const currency = ref(settings.defaultCurrency)
 const currencyChoices = computed(() => currencyOptions(currency.value))
-const runTags = ref<string[]>([...SUGGESTED_TAGS])
 const tagOptions = ref<{ label: string; value: string }[]>([])
 const uploading = ref(false)
 const starting = ref(false)
@@ -58,14 +57,25 @@ const showAllWarnings = ref(false)
 
 const props = withDefaults(
   defineProps<{
+    /** What a new upload is; an import already there says for itself. */
+    source?: 'homebox' | 'thinginator'
     /** Offer "Back" to the import types. */
     back?: boolean
     /** Where the actions go (the modal's footer); in place when unset. */
     footerTo?: string | null
   }>(),
-  { back: false, footerTo: null },
+  { source: 'homebox', back: false, footerTo: null },
 )
 const emit = defineEmits<{ back: []; close: []; imported: []; busy: [busy: boolean] }>()
+const own = computed(() => (job.value?.source ?? props.source) === 'thinginator')
+const runTags = ref<string[]>(props.source === 'homebox' ? [...SUGGESTED_TAGS] : [])
+// A Thinginator export's top-level things go here; '' is the top level.
+const destination = ref('')
+const placeChoices = ref<{ label: string; value: string }[]>([])
+const destinationOptions = computed(() => [
+  { label: 'Top level', value: '' },
+  ...placeChoices.value,
+])
 
 const policyOptions: { label: string; value: ConflictPolicy }[] = [
   { label: 'New numbers', value: 'renumber' },
@@ -117,7 +127,16 @@ async function load() {
 }
 function resetChoices() {
   currency.value = settings.defaultCurrency
-  runTags.value = [...SUGGESTED_TAGS]
+  runTags.value = own.value ? [] : [...SUGGESTED_TAGS]
+  destination.value = ''
+}
+
+async function loadPlaces() {
+  try {
+    placeChoices.value = placePathOptions((await api.placeTree()).items)
+  } catch {
+    // The top level is still there to choose.
+  }
 }
 
 async function loadTags() {
@@ -131,6 +150,7 @@ async function loadTags() {
 onMounted(() => {
   void load()
   void loadTags()
+  void loadPlaces()
   void settings.load().then(() => {
     if (job.value?.status !== 'failed') currency.value = settings.defaultCurrency
   })
@@ -142,7 +162,10 @@ async function upload() {
   uploading.value = true
   failure.value = ''
   try {
-    job.value = await api.uploadHomeboxExport(file)
+    job.value =
+      props.source === 'thinginator'
+        ? await api.uploadThinginatorExport(file)
+        : await api.uploadHomeboxExport(file)
     policy.value = 'renumber'
     resetChoices()
     showAllWarnings.value = false
@@ -166,7 +189,10 @@ async function start() {
         ? { conflict_policy: policy.value }
         : {
             conflict_policy: policy.value,
-            currency: currency.value,
+            // A Thinginator export's prices name their own currency.
+            ...(own.value
+              ? { destination_id: destination.value || null }
+              : { currency: currency.value }),
             tags: runTags.value.map((tag) => tag.trim()).filter(Boolean),
           },
     )
@@ -221,6 +247,9 @@ const facts = computed(() => {
   const done = result.value
   if (!done) return []
   return [
+    done.classes_created && plural(done.classes_created, 'new class', 'new classes'),
+    done.classes_matched &&
+      `${plural(done.classes_matched, 'class was', 'classes were')} already here`,
     done.tags_created && plural(done.tags_created, 'new tag'),
     done.already_imported &&
       `${plural(done.already_imported, 'thing was', 'things were')} already here`,
@@ -244,9 +273,25 @@ const metrics = computed(() => {
     { label: 'Photos', value: counts.photos },
     { label: 'Documents', value: counts.documents },
     { label: 'Tags', value: counts.tags },
-    { label: 'Maintenance', value: counts.maintenance },
+    own.value
+      ? { label: 'History', value: counts.history }
+      : { label: 'Maintenance', value: counts.maintenance },
   ]
 })
+const classPlan = computed(() => preview.value?.classes ?? [])
+const classSummary = computed(() => {
+  const created = classPlan.value.filter((item) => !item.matched).length
+  const matched = classPlan.value.length - created
+  return [
+    created && plural(created, 'new class', 'new classes'),
+    matched && `${plural(matched, 'class is', 'classes are')} already here`,
+  ]
+    .filter(Boolean)
+    .join(', ')
+})
+const renamedClasses = computed(() =>
+  classPlan.value.filter((item) => item.name !== item.exported_name),
+)
 </script>
 
 <template>
@@ -266,7 +311,11 @@ const metrics = computed(() => {
         v-model="files"
         accept=".zip,application/zip"
         title="Choose the export ZIP or drop it here"
-        hint="In Homebox: Tools → Export · up to 1 GB"
+        :hint="
+          own
+            ? 'In another Thinginator: ⋮ → Export… · up to 1 GB'
+            : 'In Homebox: Tools → Export · up to 1 GB'
+        "
       />
       <p v-if="uploading && files[0]" class="t-import__note">
         Uploading {{ sizeText(files[0].size) }}… keep this open.
@@ -295,8 +344,12 @@ const metrics = computed(() => {
       <InlineNotice v-if="preview.already_imported" tone="info">
         {{ alreadyText }}
       </InlineNotice>
+      <p v-if="own && preview.asset_id_conflicts" class="t-import__note">
+        {{ plural(preview.asset_id_conflicts, 'asset id is', 'asset ids are') }}
+        already taken: those things get the next free numbers.
+      </p>
       <FormField
-        v-if="preview.asset_id_conflicts"
+        v-else-if="preview.asset_id_conflicts"
         :label="`${plural(preview.asset_id_conflicts, 'asset id is', 'asset ids are')} already taken`"
         group
       >
@@ -315,7 +368,31 @@ const metrics = computed(() => {
           </li>
         </ul>
       </InlineNotice>
+      <div v-if="classPlan.length" class="t-import__classes">
+        <p class="t-import__note">Classes: {{ classSummary }}.</p>
+        <ul v-if="renamedClasses.length" class="t-import__facts">
+          <li v-for="item in renamedClasses" :key="item.exported_name">
+            {{ item.exported_name }}
+            has other fields than yours: it comes as {{ item.name }}
+          </li>
+        </ul>
+      </div>
       <FormField
+        v-if="own"
+        label="Put it in"
+        hint="Where the export's top-level things go."
+        surface
+      >
+        <FormSelect
+          :value="destination"
+          :options="destinationOptions"
+          filterable
+          aria-label="Put it in"
+          @update:value="(value) => typeof value === 'string' && (destination = value)"
+        />
+      </FormField>
+      <FormField
+        v-else
         label="Prices are in"
         hint="Homebox keeps no currency: purchase and sale prices and maintenance costs get this one."
         surface
@@ -331,7 +408,11 @@ const metrics = computed(() => {
       <FormField
         label="Tag imported things"
         optional
-        hint="Every imported thing gets these tags next to its Homebox tags."
+        :hint="
+          own
+            ? 'Every imported thing gets these tags next to its own.'
+            : 'Every imported thing gets these tags next to its Homebox tags.'
+        "
         surface
       >
         <n-select
@@ -345,7 +426,7 @@ const metrics = computed(() => {
           aria-label="Tag imported things"
         />
       </FormField>
-      <p class="t-import__note">
+      <p v-if="!own" class="t-import__note">
         Custom fields go into the notes ({{ preview.custom_fields }}). Homebox's own thumbnails are
         skipped; Thinginator makes its own.
       </p>
@@ -474,6 +555,11 @@ const metrics = computed(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
+}
+.t-import__classes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 .t-import__status {
   display: flex;

@@ -68,6 +68,25 @@ async def imported_parent_id(
     return None
 
 
+async def destination_id(db: AsyncSession, job: ImportJob, progress: RunProgress) -> UUID | None:
+    """Where the import's top-level Things go, while that Thing still exists."""
+
+    if job.destination_id is None:
+        return None
+    found = await db.scalar(
+        select(Thing.id).where(
+            Thing.workspace_id == job.workspace_id, Thing.id == job.destination_id
+        )
+    )
+    warned = any(item["code"] == "destination_gone" for item in progress.result["warnings"])
+    if found is None and not warned:
+        progress.warn(
+            "destination_gone",
+            "The chosen destination was deleted: the rest goes to the top level",
+        )
+    return found
+
+
 async def next_asset_id(db: AsyncSession, workspace_id: UUID, reserved_above: int) -> int | None:
     """The next free number above the workspace's highest and above
     ``reserved_above`` (the export's own); none past ``MAX_ASSET_ID``."""
@@ -121,8 +140,8 @@ async def add_thing(
     db.add(thing)
     await db.flush()
 
-    tags = await _add_tags(db, job, entity, thing, progress)
-    photos, documents = _add_files(db, workspace_id, thing, stored)
+    tags = await add_tags(db, job, entity, thing, progress)
+    photos, documents = add_files(db, workspace_id, thing, stored)
     await _add_history(db, job, entity, thing, tags, photos, documents, created_at)
 
     result = progress.result
@@ -133,7 +152,7 @@ async def add_thing(
     result["stored_bytes"] += sum(item.stored_bytes for item in stored)
 
 
-async def _add_tags(
+async def add_tags(
     db: AsyncSession, job: ImportJob, entity: homebox.Entity, thing: Thing, progress: RunProgress
 ) -> list[str]:
     """Link the run's tags, then the Thing's own; the names linked."""
@@ -169,7 +188,7 @@ async def _add_tags(
     return tags
 
 
-def _add_files(
+def add_files(
     db: AsyncSession, workspace_id: UUID, thing: Thing, stored: list[StagedFile]
 ) -> tuple[int, int]:
     """The staged files' rows, photos in their order; how many photos and documents."""

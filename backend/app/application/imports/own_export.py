@@ -1,0 +1,592 @@
+"""Thinginator's own export (``app.application.exports``) read back into Things.
+
+The archive comes from anywhere: every value is taken as it is found and made
+to fit, so a hand-edited file can never stop an import or leave a Thing nobody
+can save. What cannot be used is left out with a warning. Which classes, fields
+and history a Thing brings is read here; what they become in this workspace is
+``own_commit``'s.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from dataclasses import dataclass, field
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import Any
+
+from app.application.classes.state import number_text
+from app.application.errors import import_invalid_archive, import_unsupported_version
+from app.application.exports import format as export_format
+from app.application.files.presenters import PHOTO
+from app.application.imports.homebox import HomeboxExport
+from app.application.imports.reading import (
+    Attachment,
+    Entity,
+    ExportArchive,
+    Notice,
+    clean_text,
+    clear_duplicate_asset_ids,
+    day_of,
+    distinct_tags,
+    instant_of,
+    line_text,
+    object_rows,
+    parents_first,
+    short_text,
+    str_id,
+    whole_quantity,
+)
+from app.application.things.builtin import BLOCKS
+from app.application.things.field_values import MAX_NUMBER
+from app.contracts.asset_ids import MAX_ASSET_ID
+from app.contracts.things import (
+    NAME_MAX_LENGTH,
+    NOTES_MAX_LENGTH,
+    TAG_MAX_LENGTH,
+    TEXT_MAX_LENGTH,
+)
+from app.ports.imports import ImportLimits
+from db.models import DOCUMENT_KINDS, FIELD_TYPES, THING_STATUSES
+
+SOURCE = "thinginator"
+PRICE_LIMIT = Decimal(10**12)  # Numeric(14, 2)
+# The contract's bounds of a class (``contracts.classes``) and of what one
+# Thing carries (``contracts.things``).
+CLASS_NAME_MAX = 120
+FIELD_NAME_MAX = 80
+UNIT_MAX = 16
+DESCRIPTION_MAX = 2000
+FIELDS_MAX = 64
+SLOT_MIN_MAX = 100
+SLOT_MAX_MAX = 1000
+THING_CLASSES_MAX = 16
+THING_VALUES_MAX = 128
+VALUE_MAX = 2000
+# Named in a preview and kept for a run; a household has far fewer.
+CLASSES_MAX = 500
+EVENT_PAYLOAD_MAX_BYTES = 64 * 1024
+EVENT_PAYLOAD_MAX_DEPTH = 16
+
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+_THING_ID = re.compile(r"t[1-9][0-9]{0,8}")
+_FILE_ENTRY = re.compile(r"(files/[1-9][0-9]{0,8}(?:\.[a-z]{3,4})?)")
+_CURRENCY = re.compile(r"[A-Z]{3}")
+_EVENT_TYPE = re.compile(r"[a-z_]{1,32}")
+
+
+class OwnArchive(ExportArchive):
+    JSON_FILES = frozenset({export_format.MANIFEST_ENTRY, export_format.THINGS_ENTRY})
+    ATTACHMENT_ENTRY = _FILE_ENTRY
+    REQUIRED = (export_format.MANIFEST_ENTRY, export_format.THINGS_ENTRY)
+    EXPECTED = "a Thinginator export"
+
+
+@dataclass
+class OwnField:
+    ref: str
+    name: str
+    type: str
+    unit: str | None = None
+    required: bool = False
+    min_count: int = 0
+    max_count: int | None = None
+    accepts_ref: str | None = None
+
+
+@dataclass
+class OwnClass:
+    ref: str
+    name: str
+    description: str | None
+    fields: list[OwnField]
+
+
+@dataclass
+class OwnBuiltin:
+    hidden: list[str]
+    fields: list[OwnField]
+
+
+@dataclass
+class OwnValue:
+    field_ref: str
+    text: str
+    number: Decimal | None = None
+
+
+@dataclass
+class OwnSlotLimit:
+    field_ref: str
+    min_count: int
+    max_count: int | None
+
+
+@dataclass
+class OwnEvent:
+    type: str
+    at: datetime | None
+    payload: dict
+
+
+@dataclass
+class OwnEntity(Entity):
+    currency: str | None = None
+    details_shown: bool = True
+    purchase_shown: bool = True
+    class_refs: list[str] = field(default_factory=list)
+    values: list[OwnValue] = field(default_factory=list)
+    slot_ref: str | None = None
+    slot_limits: list[OwnSlotLimit] = field(default_factory=list)
+    events: list[OwnEvent] = field(default_factory=list)
+
+
+@dataclass
+class OwnExport(HomeboxExport):
+    classes: list[OwnClass] = field(default_factory=list)
+    builtin: dict[str, OwnBuiltin] = field(default_factory=dict)
+    app_version: str | None = None
+
+
+@dataclass
+class _Left:
+    """What was left out or changed to fit, one count per kind: each is one warning."""
+
+    joined: list[str] = field(default_factory=list)
+    cut: list[str] = field(default_factory=list)
+    quantities: list[Any] = field(default_factory=list)
+    capped: list[str] = field(default_factory=list)
+    prices: int = 0
+    things: int = 0
+    classes: int = 0
+    fields: int = 0
+    values: int = 0
+    events: int = 0
+    files_missing: int = 0
+    files_again: int = 0
+
+    def notices(self, archive: OwnArchive, orphans: int, cyclic: int, duplicates: int) -> list:
+        candidates = (
+            ("thing_left_out", "Things without a usable id were left out", self.things),
+            ("class_left_out", "Classes that could not be read were left out", self.classes),
+            ("field_left_out", "Class fields that could not be read were left out", self.fields),
+            ("value_left_out", "Field values that could not be used were left out", self.values),
+            ("event_left_out", "History entries that could not be read were left out", self.events),
+            ("price_dropped", "Prices that could not be used were left out", self.prices),
+            ("parent_missing", "Things whose parent is not in the export: at the top", orphans),
+            ("parent_cycle", "Things whose parents form a loop: at the top", cyclic),
+            ("asset_id_duplicate", "Asset ids used twice: later things get new ones", duplicates),
+            ("quantity_rounded", "Quantities out of range were changed", len(self.quantities)),
+            ("text_shortened", "Texts longer than allowed were shortened", len(self.cut)),
+            ("text_joined", "Texts on several lines were made one line", len(self.joined)),
+            ("tags_capped", "Things with too many tags keep the first ones", len(self.capped)),
+            ("attachment_missing", "Files listed but missing from the ZIP", self.files_missing),
+            ("attachment_duplicate", "Files listed twice: imported once", self.files_again),
+            (
+                "entry_ignored",
+                "Files in the ZIP outside the layout: ignored",
+                archive.ignored_entries,
+            ),
+        )
+        return [Notice(code, message, count) for code, message, count in candidates if count]
+
+
+def _int_in(value: Any, low: int, high: int) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value if low <= value <= high else None
+
+
+def _read_manifest(archive: OwnArchive) -> dict:
+    manifest = archive.read_json(export_format.MANIFEST_ENTRY)
+    if not isinstance(manifest, dict) or manifest.get("format") != export_format.FORMAT:
+        raise import_invalid_archive("not_this_format", archive.EXPECTED)
+    version = manifest.get("version")
+    if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+        raise import_invalid_archive("bad_version", archive.EXPECTED)
+    if version > export_format.VERSION:
+        raise import_unsupported_version(_capped_int(version), export_format.VERSION)
+    return manifest
+
+
+def _capped_int(version: int) -> int:
+    # Any size json reads goes in an answer's params as a number it can hold.
+    return min(version, 2**31 - 1)
+
+
+def _export_id(manifest: dict, archive: OwnArchive) -> str:
+    value = manifest.get("export_id")
+    if not isinstance(value, str) or not _UUID.fullmatch(value):
+        raise import_invalid_archive("bad_export_id", archive.EXPECTED)
+    return value
+
+
+def _read_field(
+    raw: dict, seen: set[str], left: _Left, allowed: tuple[str, ...]
+) -> OwnField | None:
+    ref = str_id(raw.get("id"))
+    name = short_text(raw.get("name"), FIELD_NAME_MAX, left.cut, left.joined)
+    kind = raw.get("type")
+    if ref is None or ref in seen or not name or not isinstance(kind, str) or kind not in allowed:
+        left.fields += 1
+        return None
+    seen.add(ref)
+    out = OwnField(ref=ref, name=name, type=kind)
+    if kind == "item":
+        out.min_count = _int_in(raw.get("min"), 0, SLOT_MIN_MAX) or 0
+        out.max_count = _int_in(raw.get("max"), 1, SLOT_MAX_MAX)
+        if out.max_count is not None and out.max_count < out.min_count:
+            out.max_count = None
+        out.accepts_ref = str_id(raw.get("accepts"))
+    else:
+        out.required = raw.get("required") is True
+        if kind == "number":
+            out.unit = short_text(raw.get("unit"), UNIT_MAX, left.cut, left.joined)
+    return out
+
+
+def _read_fields(
+    rows: Any, seen: set[str], left: _Left, allowed: tuple[str, ...]
+) -> list[OwnField]:
+    fields: list[OwnField] = []
+    names: set[str] = set()
+    for raw in object_rows(rows):
+        item = _read_field(raw, seen, left, allowed)
+        if item is None:
+            continue
+        key = item.name.casefold()
+        if key in names or len(fields) >= FIELDS_MAX:
+            left.fields += 1
+            continue
+        names.add(key)
+        fields.append(item)
+    return fields
+
+
+def _read_classes(rows: Any, seen: set[str], left: _Left) -> list[OwnClass]:
+    classes: list[OwnClass] = []
+    refs: set[str] = set()
+    names: set[str] = set()
+    for raw in object_rows(rows):
+        ref = str_id(raw.get("id"))
+        name = short_text(raw.get("name"), CLASS_NAME_MAX, left.cut, left.joined)
+        if ref is None or ref in refs or not name or name.casefold() in names:
+            left.classes += 1
+            continue
+        if len(classes) >= CLASSES_MAX:
+            left.classes += 1
+            continue
+        refs.add(ref)
+        names.add(name.casefold())
+        classes.append(
+            OwnClass(
+                ref=ref,
+                name=name,
+                description=short_text(raw.get("description"), DESCRIPTION_MAX, left.cut),
+                fields=_read_fields(raw.get("fields"), seen, left, FIELD_TYPES),
+            )
+        )
+    return classes
+
+
+def _read_builtin(raw: Any, seen: set[str], left: _Left) -> dict[str, OwnBuiltin]:
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, OwnBuiltin] = {}
+    for block in BLOCKS.values():
+        section = raw.get(block.key.value)
+        if not isinstance(section, dict):
+            continue
+        hideable = {item.column for item in block.fields if item.hideable}
+        hidden = section.get("hidden_fields")
+        out[block.key.value] = OwnBuiltin(
+            hidden=[
+                column
+                for column in (hidden if isinstance(hidden, list) else [])
+                if isinstance(column, str) and column in hideable
+            ],
+            fields=_read_fields(section.get("fields"), seen, left, ("text", "number")),
+        )
+    return out
+
+
+def _clean_payload(value: Any, depth: int = 0) -> Any:
+    """A history entry's JSON, with every text safe to store. Far deeper than any
+    entry the app writes is refused (``ValueError``): the walk and JSONB have limits."""
+
+    if depth > EVENT_PAYLOAD_MAX_DEPTH:
+        raise ValueError("too deep")
+    if isinstance(value, str):
+        return clean_text(value)[:NOTES_MAX_LENGTH]
+    if isinstance(value, dict):
+        return {
+            clean_text(str(key))[:TEXT_MAX_LENGTH]: _clean_payload(item, depth + 1)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_clean_payload(item, depth + 1) for item in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        # JSON has no such number; PostgreSQL's JSONB refuses it.
+        return None
+    if isinstance(value, int) and not isinstance(value, bool) and abs(value) > 2**63:
+        return None
+    return value
+
+
+def _read_events(rows: Any, left: _Left) -> list[OwnEvent]:
+    events: list[OwnEvent] = []
+    for raw in object_rows(rows):
+        kind = raw.get("type")
+        payload = raw.get("payload", {})
+        if (
+            not isinstance(kind, str)
+            or not _EVENT_TYPE.fullmatch(kind)
+            or not isinstance(payload, dict)
+        ):
+            left.events += 1
+            continue
+        try:
+            cleaned = _clean_payload(payload)
+        except ValueError:
+            left.events += 1
+            continue
+        if len(json.dumps(cleaned, ensure_ascii=False).encode()) > EVENT_PAYLOAD_MAX_BYTES:
+            left.events += 1
+            continue
+        events.append(OwnEvent(type=kind, at=instant_of(raw.get("at")), payload=cleaned))
+    return events
+
+
+def _read_price(
+    raw: dict, default_currency: str | None, left: _Left
+) -> tuple[Decimal | None, str | None]:
+    value = raw.get("price")
+    if value is None:
+        return None, None
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        left.prices += 1
+        return None, None
+    try:
+        price = Decimal(str(value)).quantize(Decimal("0.01"))
+    except InvalidOperation, ValueError:
+        left.prices += 1
+        return None, None
+    currency = raw.get("currency")
+    if not isinstance(currency, str) or not _CURRENCY.fullmatch(currency):
+        currency = default_currency
+    if not price.is_finite() or price < 0 or price >= PRICE_LIMIT or currency is None:
+        left.prices += 1
+        return None, None
+    return price, currency
+
+
+def _read_values(rows: Any, fields: dict[str, OwnField], left: _Left) -> list[OwnValue]:
+    values: list[OwnValue] = []
+    seen: set[str] = set()
+    for raw in object_rows(rows):
+        ref = str_id(raw.get("field"))
+        item = fields.get(ref) if ref else None
+        if (
+            item is None
+            or item.type == "item"
+            or item.ref in seen
+            or len(values) >= THING_VALUES_MAX
+        ):
+            left.values += 1
+            continue
+        if item.type == "number":
+            number = _number(raw.get("number"))
+            if number is None:
+                left.values += 1
+                continue
+            values.append(OwnValue(item.ref, number_text(number), number))
+        else:
+            text = short_text(raw.get("text"), VALUE_MAX, left.cut, left.joined)
+            if not text:
+                left.values += 1
+                continue
+            values.append(OwnValue(item.ref, text))
+        seen.add(item.ref)
+    return values
+
+
+def _number(value: Any) -> Decimal | None:
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        return None
+    try:
+        number = Decimal(str(value)).quantize(Decimal("0.000001"))
+    except InvalidOperation, ValueError:
+        return None
+    return number if number.is_finite() and abs(number) < MAX_NUMBER else None
+
+
+def _read_limits(rows: Any, fields: dict[str, OwnField], left: _Left) -> list[OwnSlotLimit]:
+    limits: list[OwnSlotLimit] = []
+    seen: set[str] = set()
+    for raw in object_rows(rows):
+        ref = str_id(raw.get("field"))
+        item = fields.get(ref) if ref else None
+        low = _int_in(raw.get("min"), 0, SLOT_MIN_MAX)
+        high = _int_in(raw.get("max"), 1, SLOT_MAX_MAX)
+        if (
+            item is None
+            or item.type != "item"
+            or item.ref in seen
+            or low is None
+            or (raw.get("max") is not None and high is None)
+            or (high is not None and high < low)
+        ):
+            left.values += 1
+            continue
+        seen.add(item.ref)
+        limits.append(OwnSlotLimit(item.ref, low, high))
+    return limits
+
+
+def _read_files(
+    rows: Any, archive: OwnArchive, listed: set[str], left: _Left, *, photos: bool
+) -> list[Attachment]:
+    out: list[Attachment] = []
+    for raw in object_rows(rows):
+        entry = str_id(raw.get("file"))
+        if entry is None or not archive.has_attachment(entry):
+            left.files_missing += 1
+            continue
+        if entry in listed:
+            left.files_again += 1
+            continue
+        listed.add(entry)
+        kind = raw.get("kind")
+        out.append(
+            Attachment(
+                ref=entry,
+                title=clean_text(raw.get("name")),
+                kind=PHOTO if photos else (kind if kind in DOCUMENT_KINDS else "other"),
+                primary=False,
+                created_at="",
+            )
+        )
+    return out
+
+
+def _read_thing(
+    raw: dict,
+    ref: str,
+    export_id: str,
+    default_currency: str | None,
+    classes: set[str],
+    fields: dict[str, OwnField],
+    archive: OwnArchive,
+    listed: set[str],
+    left: _Left,
+) -> OwnEntity:
+    cut, joined = left.cut, left.joined
+    status = raw.get("status")
+    asset_id = _int_in(raw.get("asset_id"), 1, MAX_ASSET_ID)
+    price, currency = _read_price(raw, default_currency, left)
+    tags = raw.get("tags")
+    names = [
+        line_text(tag, joined)[:TAG_MAX_LENGTH].strip()
+        for tag in (tags if isinstance(tags, list) else [])
+    ]
+    class_refs: list[str] = []
+    for value in raw.get("classes") if isinstance(raw.get("classes"), list) else []:
+        usable = isinstance(value, str) and value in classes and value not in class_refs
+        if usable and len(class_refs) < THING_CLASSES_MAX:
+            class_refs.append(value)
+    slot_ref = str_id(raw.get("slot"))
+    return OwnEntity(
+        ref=ref,
+        parent_ref=str_id(raw.get("parent")),
+        is_place=raw.get("is_place") is True,
+        name=short_text(raw.get("name"), NAME_MAX_LENGTH, cut, joined) or "Unnamed",
+        notes=short_text(raw.get("notes"), NOTES_MAX_LENGTH, cut),
+        status=status if isinstance(status, str) and status in THING_STATUSES else "owned",
+        quantity=whole_quantity(raw.get("quantity", 1), left.quantities),
+        manufacturer=short_text(raw.get("manufacturer"), TEXT_MAX_LENGTH, cut, joined),
+        model=short_text(raw.get("model"), TEXT_MAX_LENGTH, cut, joined),
+        serial_number=short_text(raw.get("serial_number"), TEXT_MAX_LENGTH, cut, joined),
+        purchased_at=day_of(raw.get("purchased_at")),
+        price=price,
+        vendor=short_text(raw.get("vendor"), TEXT_MAX_LENGTH, cut, joined),
+        warranty_until=day_of(raw.get("warranty_until")),
+        asset_id=asset_id,
+        created_at=instant_of(raw.get("created_at")),
+        tags=distinct_tags(names, left.capped),
+        photos=_read_files(raw.get("photos"), archive, listed, left, photos=True),
+        documents=_read_files(raw.get("documents"), archive, listed, left, photos=False),
+        ref_prefix=f"{SOURCE}:{export_id}",
+        currency=currency,
+        details_shown=raw.get("details_shown") is not False,
+        purchase_shown=raw.get("purchase_shown") is not False,
+        class_refs=class_refs,
+        values=_read_values(raw.get("values"), fields, left),
+        slot_ref=slot_ref if slot_ref in fields else None,
+        slot_limits=_read_limits(raw.get("slot_limits"), fields, left),
+        events=_read_events(raw.get("events"), left),
+    )
+
+
+def read_export(archive: OwnArchive) -> OwnExport:
+    """Every Thing of the archive to create, parents first, and what could not
+    be used as warnings."""
+
+    manifest = _read_manifest(archive)
+    export_id = _export_id(manifest, archive)
+    document = archive.read_json(export_format.THINGS_ENTRY)
+    if not isinstance(document, dict):
+        raise import_invalid_archive("bad_things", archive.EXPECTED)
+    raw_things = object_rows(document.get("things"))
+    archive.check_things(len(raw_things))
+    left = _Left()
+    seen_fields: set[str] = set()
+    classes = _read_classes(document.get("classes"), seen_fields, left)
+    builtin = _read_builtin(document.get("builtin"), seen_fields, left)
+    fields = {
+        item.ref: item
+        for group in (*(row.fields for row in classes), *(row.fields for row in builtin.values()))
+        for item in group
+    }
+    currency = manifest.get("default_currency")
+    default_currency = (
+        currency if isinstance(currency, str) and _CURRENCY.fullmatch(currency) else None
+    )
+    class_refs = {row.ref for row in classes}
+    listed: set[str] = set()
+    entities: dict[str, Entity] = {}
+    for raw in raw_things:
+        ref = str_id(raw.get("id"))
+        if ref is None or not _THING_ID.fullmatch(ref) or ref in entities:
+            left.things += 1
+            continue
+        entities[ref] = _read_thing(
+            raw, ref, export_id, default_currency, class_refs, fields, archive, listed, left
+        )
+    ordered, orphans, cyclic = parents_first(entities)
+    duplicates = clear_duplicate_asset_ids(ordered)
+    return OwnExport(
+        entities=ordered,
+        warnings=left.notices(archive, orphans, cyclic, duplicates),
+        exported_at=short_text(manifest.get("exported_at"), 64, []),
+        skipped_thumbnails=0,
+        custom_fields=0,
+        classes=classes,
+        builtin=builtin,
+        app_version=short_text(manifest.get("app_version"), 64, []),
+    )
+
+
+def open_export(
+    path: Path, limits: ImportLimits, _currency: str | None = None
+) -> tuple[OwnArchive, OwnExport]:
+    """Run under ``reading.export_slot``. Prices name their own currency."""
+
+    archive = OwnArchive(path, limits)
+    try:
+        return archive, read_export(archive)
+    except BaseException:
+        archive.close()
+        raise

@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from typing import Any
 
 import anyio
 from inator_backend_kit.errors import ApplicationError, InsufficientStorageError
@@ -38,7 +39,7 @@ from inator_backend_kit.leases import Lease
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.files.cleanup import remove_unless_committed
-from app.application.imports import homebox, thing_commit
+from app.application.imports import homebox, reading, thing_commit
 from app.application.imports.file_staging import FileStaging, StagedFile
 from app.application.imports.preview import EMPTY_RESULT
 from app.application.imports.run_state import (
@@ -49,6 +50,7 @@ from app.application.imports.run_state import (
     RunProgress,
     SessionFactory,
 )
+from app.application.imports.sources import SOURCES, Source
 from app.application.things import tree
 from app.ports.files import FileLimits, FileStore
 from app.ports.imports import ImportArchives, ImportLimits
@@ -80,6 +82,8 @@ async def run_next(
             conflict_policy=row["conflict_policy"],
             currency=row["currency"] or DEFAULT_CURRENCY,
             tags=list(row["tags"] or []),
+            destination_id=row["destination_id"],
+            source=row["source"],
             done=row["done"],
             result={**EMPTY_RESULT, **(row["result"] or {})},
         )
@@ -151,9 +155,10 @@ async def _run(
 ) -> Lease:
     # Parsed under the process's export slot; the export (at most
     # ``max_things`` entities) then stays with the run.
-    async with homebox.export_slot():
+    source = SOURCES[job.source]
+    async with reading.export_slot():
         archive, export = await anyio.to_thread.run_sync(
-            homebox.open_export,
+            source.open_export,
             archives.path(job.workspace_id, job.id),
             import_limits,
             job.currency,
@@ -174,9 +179,12 @@ async def _run(
             done=job.done,
             total=len(export.entities),
         )
+        plan = await _prepare(session_factory, job, source, export, progress)
         run = _Run(
             session_factory=session_factory,
             job=job,
+            source=source,
+            plan=plan,
             archive=archive,
             entities=entities,
             reserved_above=reserved_above,
@@ -198,11 +206,27 @@ async def _run(
         archive.close()
 
 
+async def _prepare(
+    session_factory: SessionFactory, job: ImportJob, source: Source, export, progress: RunProgress
+):
+    """What the run needs before its first Thing, in one transaction with the lease."""
+
+    async with session_factory() as db:
+        job.bind(db)
+        await tree.lock_tree(db, job.workspace_id)
+        plan = await source.prepare_run(db, job.workspace_id, export, progress.result)
+        await progress.keep_lease_in(db)
+        await db.commit()
+    return plan
+
+
 @dataclass
 class _Run:
     session_factory: SessionFactory
     job: ImportJob
-    archive: homebox.HomeboxArchive
+    source: Source
+    plan: Any
+    archive: reading.ExportArchive
     entities: dict[str, homebox.Entity]
     reserved_above: int
     progress: RunProgress
@@ -246,7 +270,7 @@ class _Run:
             return await anyio.to_thread.run_sync(
                 self.archive.read_attachment, attachment.ref, self.files.file_limits.max_bytes
             )
-        except homebox.AttachmentUnreadable as error:
+        except reading.AttachmentUnreadable as error:
             reason = "is larger than allowed" if str(error) == "too_large" else "could not be read"
             self.progress.skipped(entity, attachment, f"{what} {reason}")
             return None
@@ -272,8 +296,10 @@ class _Run:
         elif asset_id is None:
             asset_id = await thing_commit.next_asset_id(db, workspace_id, self.reserved_above)
         parent_id = await thing_commit.imported_parent_id(db, workspace_id, self.entities, entity)
-        await thing_commit.add_thing(
-            db, self.job, entity, asset_id, parent_id, stored, self.progress
+        if parent_id is None:
+            parent_id = await thing_commit.destination_id(db, self.job, self.progress)
+        await self.source.add_thing(
+            db, self.job, entity, asset_id, parent_id, stored, self.progress, self.plan
         )
         await self.progress.handled(db)
         await check.capture(db)

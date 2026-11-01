@@ -186,6 +186,7 @@ async def test_an_export_becomes_places_and_things_with_their_details(
         "documents": 0,
         "tags": 2,
         "maintenance": 1,
+        "history": 0,
     }
     # "tools" is the workspace's "Tools" whatever its case.
     assert preview["preview"]["new_tags"] == 1
@@ -1253,7 +1254,7 @@ async def test_a_zip64_export_has_its_entries_counted_exactly(tmp_path: Path, pr
 async def test_an_upload_waits_for_the_export_slot_only_so_long(
     api_database, storage, monkeypatch
 ) -> None:
-    from app.application.imports import commands, homebox
+    from app.application.imports import commands, reading
 
     alice = await member(api_database, "alice")
     monkeypatch.setattr(commands, "EXPORT_SLOT_WAIT_SECONDS", 0.2)
@@ -1262,7 +1263,7 @@ async def test_an_upload_waits_for_the_export_slot_only_so_long(
 
     async def hold_slot() -> None:
         # Another export is being read (another workspace's upload or run).
-        async with homebox.export_slot():
+        async with reading.export_slot():
             taken.set()
             await done.wait()
 

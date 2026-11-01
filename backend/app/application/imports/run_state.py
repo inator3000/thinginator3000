@@ -50,6 +50,9 @@ class ImportJob:
     currency: str
     # Given to every Thing the run creates, before its own.
     tags: list[str]
+    # The Thing its top-level Things go into; none = the top level.
+    destination_id: UUID | None
+    source: str
     done: int
     result: dict
 
@@ -86,6 +89,18 @@ class RunProgress:
         job = await db.get(ThingImport, self.job_id)
         job.done = self.done
         job.total = self.total
+        job.result = presenters.json_value(dict(self.result))
+        await db.flush()
+        extended = await QUEUE.extend(db, self.lease)
+        if extended is None:
+            raise LeaseLost
+        self.lease = extended
+
+    async def keep_lease_in(self, db: AsyncSession) -> None:
+        """Save the result and extend the lease in the caller's transaction: it
+        commits nothing if the lease is lost."""
+
+        job = await db.get(ThingImport, self.job_id)
         job.result = presenters.json_value(dict(self.result))
         await db.flush()
         extended = await QUEUE.extend(db, self.lease)

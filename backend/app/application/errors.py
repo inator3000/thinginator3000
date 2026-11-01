@@ -235,6 +235,7 @@ IMPORT_NOT_STARTABLE = "import.not_startable"
 IMPORT_RUN_SETTINGS_FIXED = "import.run_settings_fixed"
 IMPORT_TOO_LARGE = "import.too_large"
 IMPORT_INVALID_ARCHIVE = "import.invalid_archive"
+IMPORT_UNSUPPORTED_VERSION = "import.unsupported_version"
 IMPORT_ARCHIVE_TOO_LARGE = "import.archive_too_large"
 IMPORT_EXPORT_TOO_COMPLEX = "import.export_too_complex"
 IMPORT_BUSY = "import.busy"
@@ -295,11 +296,21 @@ def import_too_large(max_bytes: int) -> InvalidInputError:
     )
 
 
-def import_invalid_archive(reason: str) -> InvalidInputError:
+def import_invalid_archive(
+    reason: str, expected: str = "a Homebox collection export"
+) -> InvalidInputError:
     return InvalidInputError(
         IMPORT_INVALID_ARCHIVE,
-        "This is not a Homebox collection export",
+        f"This is not {expected}",
         params={"reason": reason},
+    )
+
+
+def import_unsupported_version(version: int, supported: int) -> InvalidInputError:
+    return InvalidInputError(
+        IMPORT_UNSUPPORTED_VERSION,
+        "This export comes from a newer Thinginator; update this one to import it",
+        params={"version": version, "supported_version": supported},
     )
 
 

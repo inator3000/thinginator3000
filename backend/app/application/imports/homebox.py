@@ -34,33 +34,37 @@ worker while it parses; the worker's export stays with its run.
 
 from __future__ import annotations
 
-import asyncio
-import json
-import math
 import re
-import struct
-import weakref
-import zipfile
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any, Self
+from typing import Any
 
-import anyio
-
-from app.application.errors import (
-    import_archive_too_large,
-    import_export_too_complex,
-    import_invalid_archive,
+from app.application.errors import import_invalid_archive
+from app.application.imports.reading import (
+    Attachment,
+    Entity,
+    ExportArchive,
+    Maintenance,
+    Notice,
 )
-from app.application.text import one_line
+from app.application.imports.reading import clean_text as _text
+from app.application.imports.reading import clear_duplicate_asset_ids as _duplicate_asset_ids
+from app.application.imports.reading import day_of as _date
+from app.application.imports.reading import distinct_tags as _tags
+from app.application.imports.reading import instant_of as _instant
+from app.application.imports.reading import line_text as _line
+from app.application.imports.reading import object_rows as _rows
+from app.application.imports.reading import parents_first as _parents_first
+from app.application.imports.reading import short_text as _short
+from app.application.imports.reading import str_id as _id
+from app.application.imports.reading import whole_quantity as _quantity
 from app.contracts.asset_ids import MAX_ASSET_ID
 from app.contracts.things import (
     NAME_MAX_LENGTH,
     NOTES_MAX_LENGTH,
-    QUANTITY_MAX,
     TAG_MAX_LENGTH,
     TAGS_MAX,
     TEXT_MAX_LENGTH,
@@ -84,9 +88,6 @@ JSON_FILES = frozenset(
         "notifiers.json",
     }
 )
-_SLOTS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, anyio.CapacityLimiter] = (
-    weakref.WeakKeyDictionary()
-)
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _ATTACHMENT_ENTRY = re.compile(rf"attachments/({_UUID.pattern})")
 
@@ -99,235 +100,6 @@ THUMBNAIL = "thumbnail"
 PRICE_LIMIT = Decimal(10**12)  # Numeric(14, 2)
 # Custom types named one by one in the preview; the rest in one line.
 CUSTOM_TYPES_LISTED = 10
-# The central directory read to count the entries: at most this much per
-# allowed entry (a Homebox entry's record is ~150 bytes: a 48-character name,
-# a ZIP64 or timestamp extra field).
-CENTRAL_DIRECTORY_BYTES_PER_ENTRY = 1024
-_CENTRAL_RECORD = struct.Struct("<4s24xHHH12x")  # 46 bytes: the lengths that follow it
-_CENTRAL_SIGNATURE = b"PK\x01\x02"
-
-
-class AttachmentUnreadable(Exception):
-    """An attachment entry that cannot be read (bad CRC, encrypted, unknown
-    compression) or is larger than allowed: skipped with a warning."""
-
-
-def _count_entries(handle, limits: ImportLimits) -> None:
-    """Refuse an archive with more than ``max_entries`` entries before
-    ``zipfile`` indexes it (~600 bytes of objects per entry, built for all of
-    them first).
-
-    The central directory is found the way ``zipfile`` finds it (its own
-    end-record reader; ZIP64 and data prepended to the archive included) and
-    walked record by record over the same bytes ``zipfile`` then parses, so
-    the count cannot be understated: the end record's own entry count is not
-    what ``zipfile`` reads. A directory larger than
-    ``CENTRAL_DIRECTORY_BYTES_PER_ENTRY`` per allowed entry is refused
-    without reading it.
-    """
-
-    end = zipfile._EndRecData(handle)  # zipfile's own end-record reader
-    if not end:
-        raise zipfile.BadZipFile("no end of central directory record")
-    size = end[zipfile._ECD_SIZE]
-    too_large = import_archive_too_large(limits.max_entries, limits.max_uncompressed_bytes)
-    if (
-        end[zipfile._ECD_ENTRIES_TOTAL] > limits.max_entries
-        or size > limits.max_entries * CENTRAL_DIRECTORY_BYTES_PER_ENTRY
-    ):
-        raise too_large
-    # Where zipfile starts reading it: the end record's place less its size.
-    # ``_ECD_LOCATION`` is the ZIP64 record's place on Python 3.14 (3.13 kept
-    # the classic record's and subtracted later); the ZIP64 tests, with and
-    # without data before the archive, fail on an interpreter that differs.
-    start = end[zipfile._ECD_LOCATION] - size
-    if start < 0:
-        raise zipfile.BadZipFile("bad offset for the central directory")
-    handle.seek(start)
-    directory = handle.read(size)
-    at = count = 0
-    while at < size:
-        header = directory[at : at + _CENTRAL_RECORD.size]
-        if len(header) != _CENTRAL_RECORD.size:
-            raise zipfile.BadZipFile("truncated central directory")
-        signature, name, extra, comment = _CENTRAL_RECORD.unpack(header)
-        if signature != _CENTRAL_SIGNATURE:
-            raise zipfile.BadZipFile("bad central directory record")
-        count += 1
-        if count > limits.max_entries:
-            raise too_large
-        at += _CENTRAL_RECORD.size + name + extra + comment
-
-
-class HomeboxArchive:
-    """An opened export: its entry index, bounded reads of the known entries."""
-
-    def __init__(self, path: Path, limits: ImportLimits) -> None:
-        try:
-            with path.open("rb") as handle:
-                _count_entries(handle, limits)
-            self._zip = zipfile.ZipFile(path)
-        except (zipfile.BadZipFile, OSError, ValueError, struct.error) as error:
-            raise import_invalid_archive("not_a_zip") from error
-        try:
-            self._index(limits)
-        except BaseException:
-            self._zip.close()
-            raise
-
-    def _index(self, limits: ImportLimits) -> None:
-        self._limits = limits
-        self._json_bytes_left = limits.max_json_bytes
-        self._json_containers_left = limits.max_json_containers
-        infos = self._zip.infolist()
-        if len(infos) > limits.max_entries or (
-            sum(info.file_size for info in infos) > limits.max_uncompressed_bytes
-        ):
-            raise import_archive_too_large(limits.max_entries, limits.max_uncompressed_bytes)
-        self.json_entries: dict[str, zipfile.ZipInfo] = {}
-        self.attachment_entries: dict[str, zipfile.ZipInfo] = {}
-        self.ignored_entries = 0
-        for info in infos:
-            name = info.filename
-            attachment = _ATTACHMENT_ENTRY.fullmatch(name)
-            if name in JSON_FILES and not info.is_dir():
-                target, key = self.json_entries, name
-            elif attachment and not info.is_dir():
-                target, key = self.attachment_entries, attachment.group(1)
-            else:
-                # Folders, other files, names with ``..`` or a leading ``/``:
-                # never read, never written anywhere.
-                if not info.is_dir():
-                    self.ignored_entries += 1
-                continue
-            if key in target:
-                raise import_invalid_archive("duplicate_entry")
-            target[key] = info
-        if "manifest.json" not in self.json_entries or "entities.json" not in self.json_entries:
-            raise import_invalid_archive("missing_manifest")
-        if sum(info.file_size for info in self.json_entries.values()) > limits.max_json_bytes:
-            self._too_complex()
-
-    def _too_complex(self):
-        raise import_export_too_complex(
-            self._limits.max_json_bytes, self._limits.max_json_containers, self._limits.max_things
-        )
-
-    def check_things(self, count: int) -> None:
-        """What a run keeps in memory grows with the Things: at most ``max_things``."""
-
-        if count > self._limits.max_things:
-            self._too_complex()
-
-    def close(self) -> None:
-        self._zip.close()
-
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(self, *_exc: object) -> None:
-        self.close()
-
-    def _read(self, info: zipfile.ZipInfo, limit: int) -> bytes:
-        # The declared size is checked first; the read is bounded as well,
-        # whatever the header claims.
-        if info.file_size > limit:
-            raise AttachmentUnreadable("too_large")
-        try:
-            with self._zip.open(info) as handle:
-                data = handle.read(limit + 1)
-        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, EOFError) as error:
-            raise AttachmentUnreadable("unreadable") from error
-        if len(data) > limit:
-            raise AttachmentUnreadable("too_large")
-        return data
-
-    def read_json(self, name: str) -> Any:
-        info = self.json_entries.get(name)
-        if info is None:
-            return [] if name != "manifest.json" else {}
-        try:
-            data = self._read(info, self._json_bytes_left)
-        except AttachmentUnreadable as error:
-            if str(error) == "too_large":
-                self._too_complex()
-            raise import_invalid_archive(f"unreadable:{name}") from error
-        self._json_bytes_left -= len(data)
-        # Every object or array the parse would build, and then some (a
-        # bracket inside a string counts too): counted before it is built.
-        self._json_containers_left -= data.count(b"{") + data.count(b"[")
-        if self._json_containers_left < 0:
-            self._too_complex()
-        try:
-            return json.loads(data)
-        except (ValueError, UnicodeDecodeError, RecursionError) as error:
-            raise import_invalid_archive(f"bad_json:{name}") from error
-
-    def has_attachment(self, attachment_id: str) -> bool:
-        return attachment_id in self.attachment_entries
-
-    def read_attachment(self, attachment_id: str, max_bytes: int) -> bytes:
-        info = self.attachment_entries.get(attachment_id)
-        if info is None:
-            raise AttachmentUnreadable("missing")
-        return self._read(info, max_bytes)
-
-
-@dataclass
-class Attachment:
-    ref: str
-    title: str
-    # ``photo`` or a document kind (manual, receipt, warranty, other).
-    kind: str
-    primary: bool
-    created_at: str
-
-
-@dataclass
-class Maintenance:
-    name: str
-    description: str
-    on: date | None
-    scheduled: bool
-    cost: Decimal | None
-
-
-@dataclass
-class Entity:
-    ref: str
-    parent_ref: str | None
-    is_place: bool
-    name: str
-    notes: str | None
-    status: str
-    quantity: int
-    manufacturer: str | None
-    model: str | None
-    serial_number: str | None
-    purchased_at: date | None
-    price: Decimal | None
-    vendor: str | None
-    warranty_until: date | None
-    asset_id: int | None
-    created_at: datetime | None
-    tags: list[str] = field(default_factory=list)
-    photos: list[Attachment] = field(default_factory=list)
-    documents: list[Attachment] = field(default_factory=list)
-    maintenance: list[Maintenance] = field(default_factory=list)
-
-    @property
-    def import_ref(self) -> str:
-        return f"{SOURCE}:{self.ref}"
-
-
-@dataclass
-class Notice:
-    code: str
-    message: str
-    count: int = 1
-
-    def as_dict(self) -> dict:
-        return {"code": self.code, "message": self.message, "count": self.count}
 
 
 @dataclass
@@ -344,74 +116,6 @@ class HomeboxExport:
         return sum(len(entity.maintenance) for entity in self.entities)
 
 
-_SURROGATE = re.compile(r"[\ud800-\udfff]")
-
-
-def _text(value: Any) -> str:
-    """A text of the export, safe to store: PostgreSQL text and JSONB refuse
-    NUL (Homebox's SQLite store keeps it), and a lone surrogate (only a
-    hand-edited export has one) cannot be encoded at all."""
-
-    if not isinstance(value, str):
-        return ""
-    return _SURROGATE.sub("\ufffd", value.replace("\x00", "")).strip()
-
-
-def _id(value: Any) -> str | None:
-    """An id of the export: Homebox writes them as strings; anything else is none."""
-
-    return value if isinstance(value, str) and value else None
-
-
-def _line(value: Any, joined: list[str]) -> str:
-    """A text of the export for a one-line field; ``joined`` collects the
-    ones that were not one line."""
-
-    text = _text(value)
-    single = one_line(text).strip()
-    if single != text:
-        joined.append(text)
-    return single
-
-
-def _short(value: Any, limit: int, cut: list[str], joined: list[str] | None = None) -> str | None:
-    text = _text(value) if joined is None else _line(value, joined)
-    if not text:
-        return None
-    if len(text) > limit:
-        cut.append(text)
-        return text[:limit].rstrip()
-    return text
-
-
-def _date(value: Any) -> date | None:
-    """The calendar day of a Homebox time; its zero time (year 1) is empty."""
-
-    text = _text(value)
-    if len(text) < 10:
-        return None
-    try:
-        day = date.fromisoformat(text[:10])
-    except ValueError:
-        return None
-    return day if day.year >= 1000 else None
-
-
-def _instant(value: Any) -> datetime | None:
-    text = _text(value)
-    if not text:
-        return None
-    # Go writes nanoseconds; Python reads at most microseconds.
-    text = re.sub(r"(\.\d{6})\d+", r"\1", text).replace("Z", "+00:00")
-    try:
-        moment = datetime.fromisoformat(text)
-    except ValueError:
-        return None
-    if moment.year < 1000:
-        return None
-    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
-
-
 def _money(value: Any) -> Decimal | None:
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         return None
@@ -422,6 +126,13 @@ def _money(value: Any) -> Decimal | None:
     if not amount.is_finite() or amount <= 0:
         return None
     return amount
+
+
+class HomeboxArchive(ExportArchive):
+    JSON_FILES = JSON_FILES
+    ATTACHMENT_ENTRY = _ATTACHMENT_ENTRY
+    REQUIRED = ("manifest.json", "entities.json")
+    EXPECTED = "a Homebox collection export"
 
 
 def _flag(value: Any) -> bool:
@@ -495,33 +206,6 @@ def _notes(raw: dict, field_lines: list[str], currency: str | None) -> str | Non
     return "\n\n".join(blocks) or None
 
 
-def _quantity(value: Any, odd: list[Any]) -> int:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return 1
-    if isinstance(value, int):
-        # Any size json reads (10**400 has no float).
-        whole = min(max(value, 1), QUANTITY_MAX)
-        if whole != value:
-            odd.append(value)
-        return whole
-    if not math.isfinite(value):
-        odd.append(value)
-        return QUANTITY_MAX if value == math.inf else 1
-    whole = min(max(round(value), 1), QUANTITY_MAX)
-    if whole != value:
-        odd.append(value)
-    return whole
-
-
-def _tags(names: list[str], capped: list[str]) -> list[str]:
-    """One tag per name whatever its case (the first spelling), at most ``TAGS_MAX``."""
-
-    distinct = list({name.casefold(): name for name in reversed(names) if name}.values())[::-1]
-    if len(distinct) > TAGS_MAX:
-        capped.append(names[0])
-    return distinct[:TAGS_MAX]
-
-
 def _attachment_kind(kind: Any) -> str | None:
     if not isinstance(kind, str):
         return "other"
@@ -530,10 +214,6 @@ def _attachment_kind(kind: Any) -> str | None:
     if kind == THUMBNAIL:
         return None
     return DOCUMENT_KINDS.get(kind, "other")
-
-
-def _rows(value: Any) -> list[dict]:
-    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
 
 
 def _table(archive: HomeboxArchive, name: str) -> list[dict]:
@@ -619,7 +299,7 @@ def read_export(archive: HomeboxArchive, currency: str | None = None) -> Homebox
 def _read_manifest(archive: HomeboxArchive) -> dict:
     manifest = archive.read_json("manifest.json")
     if not isinstance(manifest, dict) or manifest.get("schemaVersion") != SCHEMA_VERSION:
-        raise import_invalid_archive("unsupported_schema_version")
+        raise import_invalid_archive("unsupported_schema_version", archive.EXPECTED)
     return manifest
 
 
@@ -935,66 +615,6 @@ def _ignored_tables(archive: HomeboxArchive) -> list[Notice]:
         if count:
             notices.append(Notice(f"{label}_ignored", f"Homebox {label} are not imported", count))
     return notices
-
-
-def _parents_first(entities: dict[str, Entity]) -> tuple[list[Entity], int, int]:
-    """Entities with every parent before its children; one whose parent is
-    missing, or whose parents loop, goes to the top level."""
-
-    children: dict[str | None, list[Entity]] = defaultdict(list)
-    orphans = 0
-    for entity in entities.values():
-        if entity.parent_ref is not None and entity.parent_ref not in entities:
-            entity.parent_ref = None
-            orphans += 1
-        children[entity.parent_ref].append(entity)
-    ordered: list[Entity] = []
-    seen: set[str] = set()
-
-    def walk(roots: list[Entity]) -> None:
-        stack = list(reversed(roots))
-        while stack:
-            entity = stack.pop()
-            if entity.ref in seen:
-                continue
-            seen.add(entity.ref)
-            ordered.append(entity)
-            stack.extend(reversed(children.get(entity.ref, [])))
-
-    walk(children.get(None, []))
-    cyclic = 0
-    for entity in entities.values():
-        if entity.ref not in seen:
-            # Only a loop of parents is never reached from the top level.
-            entity.parent_ref = None
-            cyclic += 1
-            walk([entity])
-    return ordered, orphans, cyclic
-
-
-def _duplicate_asset_ids(entities: list[Entity]) -> int:
-    seen: set[int] = set()
-    duplicates = 0
-    for entity in entities:
-        if entity.asset_id is None:
-            continue
-        if entity.asset_id in seen:
-            entity.asset_id = None
-            duplicates += 1
-        else:
-            seen.add(entity.asset_id)
-    return duplicates
-
-
-def export_slot() -> anyio.CapacityLimiter:
-    """One export read at a time in the process: the upload holds it through
-    its preview, the worker while it parses. Waiting holds no worker thread."""
-
-    loop = asyncio.get_running_loop()
-    slot = _SLOTS.get(loop)
-    if slot is None:
-        slot = _SLOTS[loop] = anyio.CapacityLimiter(1)
-    return slot
 
 
 def open_export(

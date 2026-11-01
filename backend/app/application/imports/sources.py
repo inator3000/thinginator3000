@@ -1,0 +1,61 @@
+"""The kinds of export that can be imported, and where they differ.
+
+Upload, preview, queue, lease, progress and files are the same for all of them.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.application.imports import homebox, own_commit, own_export, thing_commit
+from app.ports.imports import ImportLimits
+
+
+async def _no_preview_extra(_db: AsyncSession, _workspace_id: UUID, _export: Any) -> dict:
+    return {}
+
+
+async def _no_plan(_db: AsyncSession, _workspace_id: UUID, _export: Any, _result: dict) -> None:
+    return None
+
+
+async def _add_homebox_thing(db, job, entity, asset_id, parent_id, stored, progress, _plan) -> None:
+    await thing_commit.add_thing(db, job, entity, asset_id, parent_id, stored, progress)
+
+
+@dataclass(frozen=True, slots=True)
+class Source:
+    key: str
+    default_file_name: str
+    open_export: Callable[[Path, ImportLimits, str | None], tuple[Any, Any]]
+    # What its preview says beyond the counts.
+    preview_extra: Callable[[AsyncSession, UUID, Any], Awaitable[dict]]
+    # What a run needs in place before its first Thing; found again when it carries on.
+    prepare_run: Callable[[AsyncSession, UUID, Any, dict], Awaitable[Any]]
+    add_thing: Callable[..., Awaitable[None]]
+
+
+SOURCES = {
+    homebox.SOURCE: Source(
+        key=homebox.SOURCE,
+        default_file_name="homebox-export.zip",
+        open_export=homebox.open_export,
+        preview_extra=_no_preview_extra,
+        prepare_run=_no_plan,
+        add_thing=_add_homebox_thing,
+    ),
+    own_export.SOURCE: Source(
+        key=own_export.SOURCE,
+        default_file_name="thinginator-export.zip",
+        open_export=own_export.open_export,
+        preview_extra=own_commit.preview_extra,
+        prepare_run=own_commit.resolve_classes,
+        add_thing=own_commit.add_thing,
+    ),
+}

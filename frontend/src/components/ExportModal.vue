@@ -58,7 +58,8 @@ async function start() {
   <ModalCard v-model:show="show" :title="title" size="narrow" :busy="busy">
     <FormStack>
       <p class="t-export__text">
-        A ZIP with the details, classes, tags, photos, documents and history.
+        A ZIP with the details, classes, tags, photos, documents and history, ready to import into
+        another Thinginator.
         <template v-if="!thing">Photos and documents make it as large as they are.</template>
       </p>
       <ToggleField
