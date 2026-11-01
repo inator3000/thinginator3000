@@ -284,9 +284,9 @@ a time: a 64 MiB export of 310 Things and 40 photos adds about 3 MiB to the
 server's memory. Only the JSON is read ahead, one export at a time (another one
 waiting more than 30 seconds gets 503 `export.busy`), from one snapshot of the
 database, and no transaction stays open while a client reads. An export is held
-to what one import may read (`THING_IMPORT_MAX_*`, see below), so what is sent
-can be imported again; more than that is refused before the first byte with 422
-`export.too_large`, and a part of it can be exported instead. The browser
+to what one import may read (`THING_IMPORT_MAX_*`, see above); more than that is
+refused before the first byte with 413 `export.too_large`, and a part of it can
+be exported instead. The browser
 collects the download before saving it, so a very large one on a phone may run
 out of its memory: export it from a computer, or in parts.
 

@@ -7,9 +7,11 @@ its own PostgreSQL database, with its own file store.
 from __future__ import annotations
 
 import io
+import json
 import zipfile
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import UUID
 
 import anyio
@@ -186,6 +188,8 @@ async def test_a_whole_workspace_exports_with_tree_classes_slots_and_values(api_
 
     assert machine["events"][0]["type"] == "created"
     assert all(event["at"] for event in machine["events"])
+    # Its number stays in its history: a label, not a row id.
+    assert machine["events"][0]["payload"]["asset_id"] == 7
 
 
 async def test_nothing_identifying_the_database_or_its_people_leaves(api_database, storage) -> None:
@@ -401,7 +405,7 @@ async def test_what_one_import_could_not_read_back_is_refused_before_a_byte(
 
     status, body, _ = await alice.call("GET", "/api/export")
 
-    assert status == 422
+    assert status == 413
     assert body["detail"]["code"] == "export.too_large"
 
 
@@ -424,14 +428,146 @@ async def test_a_file_gone_from_the_store_leaves_a_complete_archive(api_database
     assert listed[1]["file"] not in export.names()
 
 
-async def test_an_export_reads_one_moment_of_the_database(api_database) -> None:
+async def test_an_export_reads_one_moment_and_holds_no_transaction_while_it_is_sent(
+    api_database, monkeypatch
+) -> None:
+    from app.transport.http import exports as export_routes
+
+    alice = await member(api_database, "alice")
+    await alice.thing("Lamp")
+    seen: dict = {}
+    read_snapshot = commands.read_snapshot
+    archive_chunks = export_routes.archive_chunks
+
+    async def spying_read(db, *args, **kwargs):
+        seen["db"] = db
+        if db.get_bind().dialect.name == "postgresql":
+            seen["isolation"] = await db.scalar(text("SHOW transaction_isolation"))
+        return await read_snapshot(db, *args, **kwargs)
+
+    def spying_chunks(snapshot, store):
+        seen["open_when_sent"] = seen["db"].in_transaction()
+        return archive_chunks(snapshot, store)
+
+    monkeypatch.setattr(commands, "read_snapshot", spying_read)
+    monkeypatch.setattr(export_routes, "archive_chunks", spying_chunks)
+
+    await fetch_export(alice)
+
+    assert seen["open_when_sent"] is False
+    if seen["db"].get_bind().dialect.name == "postgresql":
+        assert seen["isolation"] == "repeatable read"
+
+
+async def test_one_export_is_read_at_a_time_and_another_is_told_to_come_back(
+    api_database, monkeypatch
+) -> None:
+    alice = await member(api_database, "alice")
+    monkeypatch.setattr(commands, "PREPARE_WAIT_SECONDS", 0.05)
+    slot = commands._prepare_slot()
+
+    holder = object()
+    await slot.acquire_on_behalf_of(holder)
+    try:
+        status, headers, raw = await alice.download("/api/export")
+    finally:
+        slot.release_on_behalf_of(holder)
+
+    assert status == 503
+    assert json.loads(raw)["detail"]["code"] == "export.busy"
+    assert headers["retry-after"] == "60"
+    assert (await alice.download("/api/export"))[0] == 200
+
+
+async def test_no_connection_waits_for_the_slot(api_database, monkeypatch) -> None:
+    alice = await member(api_database, "alice")
+    await alice.thing("Lamp")
+    seen: list[bool] = []
+    me = await alice.ok("GET", "/api/auth/me")
+    workspace = SimpleNamespace(workspace_id=UUID(me["workspaces"][0]["id"]))
+    real_slot = commands._prepare_slot()
+
     async with api_database.session_factory() as db:
+
+        class SpyingSlot:
+            async def acquire(self) -> None:
+                seen.append(db.in_transaction())
+                await real_slot.acquire()
+
+            def release(self) -> None:
+                real_slot.release()
+
+        monkeypatch.setattr(commands, "_prepare_slot", SpyingSlot)
+        # As the request's session has it: the authorization's reads still open.
         await db.execute(select(1))
-        await commands.isolate(db)
-        if db.get_bind().dialect.name != "postgresql":
-            pytest.skip("SQLite has one writer: a read transaction sees one moment anyway")
-        assert await db.scalar(text("SHOW transaction_isolation")) == "repeatable read"
-        await db.rollback()
+        assert db.in_transaction()
+
+        await commands.prepare_export(
+            None,
+            True,
+            workspace,
+            db,
+            ImportLimits(
+                max_bytes=MiB,
+                max_entries=10,
+                max_uncompressed_bytes=MiB,
+                max_json_bytes=MiB,
+                max_json_containers=1000,
+                max_things=10,
+            ),
+            "test",
+        )
+
+    assert seen == [False]
+
+
+async def test_a_file_that_fails_while_read_ends_in_a_broken_download(tmp_path: Path) -> None:
+    guard = DiskSpaceGuard(tmp_path, 1, statvfs=lambda _path: _Stats())
+    store = DiskFileStore(tmp_path / "files", guard)
+    workspace_id = UUID("00000000-0000-7000-8000-000000000001")
+    file_id = UUID("00000000-0000-7000-8000-000000000002")
+    store.write(workspace_id, file_id, {Variant.ORIGINAL: b"x" * (2 * MiB)})
+    original_open = store.open
+
+    def failing_open(*args):
+        stored = original_open(*args)
+        real_read = stored.handle.read
+        reads = iter([real_read, None])
+
+        class Handle:
+            closed = False
+
+            def read(self, size: int) -> bytes:
+                step = next(reads)
+                if step is None:
+                    raise OSError("the disk went away")
+                return step(size)
+
+            def close(self) -> None:
+                stored_handle.close()
+
+        stored_handle = stored.handle
+        stored.handle = Handle()
+        return stored
+
+    store.open = failing_open
+    snapshot = ExportSnapshot(
+        workspace_id=workspace_id,
+        exported_at=utc_now(),
+        manifest=b"{}",
+        things=b"{}",
+        files=[ExportedFile(file_id, "files/1.pdf", 2 * MiB)],
+        file_name="x.zip",
+    )
+    received = bytearray()
+
+    with pytest.raises(OSError, match="the disk went away"):
+        async for chunk in export_archive.archive_chunks(snapshot, store):
+            received += chunk
+
+    # No central directory: nothing can take the partial bytes for a whole ZIP.
+    assert b"PK\x01\x02" not in received and b"PK\x05\x06" not in received
+    assert received
 
 
 async def test_files_leave_in_chunks_never_whole(tmp_path: Path) -> None:

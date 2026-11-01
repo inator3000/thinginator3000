@@ -38,9 +38,9 @@ def _prepare_slot() -> anyio.CapacityLimiter:
 
 async def isolate(db: AsyncSession) -> None:
     """The reads that follow see one moment of the database: a Thing moved
-    between two pages cannot appear twice or lose its parent."""
+    between two pages cannot appear twice or lose its parent. The session has
+    no transaction open yet."""
 
-    await close_clean_read_transaction(db)
     if db.get_bind().dialect.name == "postgresql":
         await db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
 
@@ -56,6 +56,8 @@ async def prepare_export(
     """What the export holds, read and measured before its first byte; no
     transaction stays open while it is sent."""
 
+    # No transaction, so no pooled connection, waits for the slot.
+    await close_clean_read_transaction(db)
     slot = _prepare_slot()
     try:
         with anyio.fail_after(PREPARE_WAIT_SECONDS):
@@ -63,7 +65,6 @@ async def prepare_export(
     except TimeoutError:
         raise export_busy(PREPARE_RETRY_AFTER_SECONDS) from None
     try:
-        currency = await default_currency(db, workspace.workspace_id)
         await isolate(db)
         snapshot = await read_snapshot(
             db,
@@ -72,7 +73,7 @@ async def prepare_export(
             with_contents,
             limits,
             app_version=app_version,
-            default_currency=currency,
+            default_currency=await default_currency(db, workspace.workspace_id),
         )
         await close_clean_read_transaction(db)
         return snapshot

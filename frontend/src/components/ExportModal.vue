@@ -15,9 +15,8 @@ import { api } from '../api/client'
 import type { Thing } from '../api/contracts'
 import { attachmentName } from '../lib/imports'
 
-// ⋮ → Export…: one Thing, or with none given the whole workspace, as a ZIP
-// another Thinginator can import. The browser collects the download while
-// this stays open; a Thing inside others leaves them behind.
+// ⋮ → Export…: one Thing, or with none given the whole workspace, as a ZIP.
+// The browser collects the download while this stays open.
 const props = defineProps<{ thing?: Thing | null }>()
 const show = defineModel<boolean>('show', { required: true })
 
@@ -59,8 +58,7 @@ async function start() {
   <ModalCard v-model:show="show" :title="title" size="narrow" :busy="busy">
     <FormStack>
       <p class="t-export__text">
-        A ZIP with the details, classes, tags, photos, documents and history, ready to import into
-        another Thinginator.
+        A ZIP with the details, classes, tags, photos, documents and history.
         <template v-if="!thing">Photos and documents make it as large as they are.</template>
       </p>
       <ToggleField

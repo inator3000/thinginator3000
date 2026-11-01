@@ -41,7 +41,7 @@ export_rate_limit = SlidingWindowRateLimiter(
 
 _ZIP_RESPONSE: dict = {
     200: {
-        "description": "The export, a ZIP (README: Export and import)",
+        "description": "The export, a ZIP (README: Export)",
         "content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}},
     }
 }

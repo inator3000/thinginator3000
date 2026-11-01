@@ -4400,7 +4400,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The export, a ZIP (README: Export and import) */
+            /** @description The export, a ZIP (README: Export) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4473,6 +4473,24 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: export.too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "export.too_large";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -8827,7 +8845,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The export, a ZIP (README: Export and import) */
+            /** @description The export, a ZIP (README: Export) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8900,6 +8918,24 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "thing.not_found" | "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: export.too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "export.too_large";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

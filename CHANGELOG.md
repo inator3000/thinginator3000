@@ -102,7 +102,7 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   kept for that check rather than removed.
 - **Exports** are for owners and editors, 6 a minute per client
   (`THING_EXPORT_RATE_PER_MINUTE`), one read at a time (`export.busy`), and
-  held to what one import may read (422 `export.too_large`).
+  held to what one import may read (413 `export.too_large`).
 - **Homebox exports** may be up to 1 GiB (streamed to disk, same reserve).
   An import stores at most what its archive may unpack to
   (`THING_IMPORT_MAX_UNCOMPRESSED_BYTES`, thumbnails included; a file beyond
