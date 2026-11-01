@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -61,8 +62,9 @@ _BY_CREATED = _SortKeys(
 _BY_UPDATED = _SortKeys(
     (Thing.updated_at, Thing.id), (datetime, UUID), lambda t: (t.updated_at, t.id)
 )
-# A price is compared by the Thing's total, in whole cents (exact as a cursor
-# value, and on SQLite too, where NUMERIC is a float), whatever its currency.
+# A price is compared by the Thing's total, in whole cents, whatever its currency:
+# exact as a cursor value, on PostgreSQL at any size. SQLite, used only by the
+# tests, computes it in floats, so there it is exact up to 2^53 cents.
 # No price: a NULL has no place in a keyset, so those rows rank after all others.
 _BY_PRICE = _SortKeys(
     (
@@ -102,11 +104,13 @@ WARRANTY_BEHIND_DAYS = 30
 
 def _cursor_values(order: _Order, cursor: str, query: dict) -> tuple:
     values = order.codec.decode(cursor, query=query)
-    if order.keys is _BY_PRICE and (
-        values[0] not in (0, 1) or not 0 <= values[1] < PRICE_CENTS_LIMIT
-    ):
+    if order.keys is not _BY_PRICE:
+        return values
+    rank, cents, thing_id = values
+    if rank not in (0, 1) or not 0 <= cents < PRICE_CENTS_LIMIT:
         raise CursorShapeMismatch("Price cursor keys are out of range")
-    return values
+    # As a number: a total can pass what the driver binds as an integer.
+    return rank, Decimal(cents), thing_id
 
 
 def like_pattern(text: str) -> str:

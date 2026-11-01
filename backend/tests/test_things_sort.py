@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import base64
 import json
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 import pytest
+from inator_backend_kit.pagination import CursorCodec
 
 from tests.things_support import member
 
@@ -16,9 +19,14 @@ async def _walk(alice, limit: int, **query) -> list[dict]:
     """Every page of a listing, in order, asserting each page's total."""
 
     seen: list[dict] = []
+    ids: set[str] = set()
     cursor = None
     while True:
         page = await alice.ok("GET", "/api/things", limit=limit, cursor=cursor, **query)
+        for item in page["items"]:
+            # A cursor that disagrees with the order repeats a page for ever.
+            assert item["id"] not in ids, ("repeated", item["name"], query)
+            ids.add(item["id"])
         seen.extend(page["items"])
         cursor = page["next_cursor"]
         if not page["has_more"]:
@@ -176,9 +184,15 @@ async def test_a_cursor_does_not_cross_sorts_or_directions(api_database) -> None
         assert status == 400, query
 
 
+def _with_price_keys(cursor: str, rank: str, cents: str) -> str:
+    payload = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
+    payload["k"][0][1], payload["k"][1][1] = rank, cents
+    return base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+
+
 @pytest.mark.parametrize(
     ("rank", "cents"),
-    [("99999999999", "0"), ("2", "0"), ("0", "-1"), ("0", "1" + "0" * 400)],
+    [("99999999999", "0"), ("2", "0"), ("0", "-1"), ("0", str(10**21)), ("0", "1" + "0" * 400)],
 )
 async def test_a_price_cursor_with_foreign_keys_is_refused(api_database, rank, cents) -> None:
     alice = await member(api_database, "forged")
@@ -186,10 +200,77 @@ async def test_a_price_cursor_with_foreign_keys_is_refused(api_database, rank, c
     await alice.thing("B", price="2")
 
     page = await alice.ok("GET", "/api/things", sort="price", limit=1)
-    raw = page["next_cursor"]
-    payload = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
-    payload["k"][0][1], payload["k"][1][1] = rank, cents
-    forged = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+    forged = _with_price_keys(page["next_cursor"], rank, cents)
 
     status, body, _ = await alice.call("GET", "/api/things", sort="price", cursor=forged)
     assert status == 400, body
+
+
+@pytest.mark.parametrize("cents", [2**63 - 1, 2**63, 10**20, 10**21 - 1])
+async def test_a_price_cursor_past_any_integer_column_is_still_answered(
+    api_database, cents
+) -> None:
+    alice = await member(api_database, "large")
+    await alice.thing("A", price="1")
+    await alice.thing("B", price="2")
+
+    page = await alice.ok("GET", "/api/things", sort="price", limit=1)
+    large = _with_price_keys(page["next_cursor"], "0", str(cents))
+
+    rest = await alice.ok("GET", "/api/things", sort="price", cursor=large)
+    assert _names(rest["items"]) == ["B", "A"]
+
+
+async def test_the_largest_totals_page_like_any_other(api_database) -> None:
+    if api_database.engine.dialect.name == "sqlite":
+        pytest.skip("SQLite computes totals in floats, exact up to 2^53 cents")
+    alice = await member(api_database, "largest")
+    await alice.thing("Cheap", price="1")
+    # Just past what a 64-bit integer holds in cents.
+    await alice.thing("Dear", price="92233720368.55", quantity=1_000_000)
+    # The most the contract lets a Thing total.
+    await alice.thing("Dearest", price="999999999999.99", quantity=1_000_000)
+
+    ascending = ["Cheap", "Dear", "Dearest"]
+    assert _names(await _walk(alice, 1, sort="price", direction="asc")) == ascending
+    assert _names(await _walk(alice, 1, sort="price", direction="desc")) == ascending[::-1]
+
+
+TOMORROW = datetime.now(UTC) + timedelta(days=1)
+
+
+@pytest.mark.parametrize(
+    ("sort", "key", "rest"),
+    [
+        ("name", "b", ["cherry"]),
+        ("created_desc", TOMORROW, ["cherry", "apple"]),
+        ("updated_desc", TOMORROW, ["cherry", "apple"]),
+    ],
+)
+async def test_cursors_handed_out_before_directions_keep_working(
+    api_database, sort, key, rest
+) -> None:
+    alice = await member(api_database, "old")
+    await alice.thing("apple")
+    await alice.thing("cherry")
+
+    # Spelled out on purpose: this is what clients hold from before ``direction``.
+    codec = CursorCodec(namespace="thinginator.things", sort=sort, key_types=(type(key), UUID))
+    cursor = codec.encode(
+        key,
+        UUID(int=0),
+        query={
+            "q": "",
+            "parent_id": None,
+            "top_level": False,
+            "within": None,
+            "is_place": None,
+            "status": None,
+            "tag": None,
+            "class_id": None,
+            "slotted": None,
+        },
+    )
+
+    page = await alice.ok("GET", "/api/things", sort=sort, cursor=cursor)
+    assert _names(page["items"]) == rest
