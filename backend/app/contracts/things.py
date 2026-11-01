@@ -45,8 +45,16 @@ class BuiltinBlock(StrEnum):
 
 class ThingSort(StrEnum):
     NAME = "name"
+    ADDED = "added"
+    PRICE = "price"
+    # Older values, each with its direction built in.
     CREATED_DESC = "created_desc"
     UPDATED_DESC = "updated_desc"
+
+
+class SortDirection(StrEnum):
+    ASC = "asc"
+    DESC = "desc"
 
 
 def _blank_to_none(value: object) -> object:

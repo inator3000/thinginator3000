@@ -16,6 +16,7 @@ PARENT_NOT_FOUND = "thing.parent_not_found"
 MOVE_CYCLE = "thing.move_cycle"
 HAS_CHILDREN = "thing.has_children"
 FILTER_CONFLICT = "thing.filter_conflict"
+SORT_CONFLICT = "thing.sort_conflict"
 EVENT_NOT_FOUND = "thing.event_not_found"
 
 
@@ -50,6 +51,10 @@ def has_children(children_count: int) -> ConflictError:
 
 def filter_conflict() -> InvalidInputError:
     return InvalidInputError(FILTER_CONFLICT, "Use either parent_id or top_level, not both")
+
+
+def sort_conflict() -> InvalidInputError:
+    return InvalidInputError(SORT_CONFLICT, "This sort has its direction built in")
 
 
 ASSET_ID_TAKEN = "thing.asset_id_taken"

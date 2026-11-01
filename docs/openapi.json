@@ -2055,6 +2055,14 @@
         "title": "SlotStateOut",
         "type": "object"
       },
+      "SortDirection": {
+        "enum": [
+          "asc",
+          "desc"
+        ],
+        "title": "SortDirection",
+        "type": "string"
+      },
       "StatusCountsOut": {
         "additionalProperties": false,
         "properties": {
@@ -3343,6 +3351,8 @@
       "ThingSort": {
         "enum": [
           "name",
+          "added",
+          "price",
           "created_desc",
           "updated_desc"
         ],
@@ -14189,12 +14199,32 @@
             }
           },
           {
+            "description": "price: the Thing's total (price times quantity), compared as a number whatever the currency; Things without a price come last in both directions",
             "in": "query",
             "name": "sort",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/ThingSort",
-              "default": "name"
+              "default": "name",
+              "description": "price: the Thing's total (price times quantity), compared as a number whatever the currency; Things without a price come last in both directions"
+            }
+          },
+          {
+            "description": "Left out: name ascending, added and price descending",
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SortDirection"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Left out: name ascending, added and price descending",
+              "title": "Direction"
             }
           },
           {
@@ -14271,6 +14301,7 @@
                             "cursor_version_mismatch",
                             "invalid_cursor",
                             "thing.filter_conflict",
+                            "thing.sort_conflict",
                             "workspace_id_invalid",
                             "workspace_required"
                           ],
@@ -14316,7 +14347,7 @@
                 }
               }
             },
-            "description": "Application error: thing.filter_conflict; The page cursor is invalid or belongs to another listing (cursor_namespace_mismatch, cursor_query_mismatch, cursor_shape_mismatch, cursor_sort_mismatch, cursor_version_mismatch, invalid_cursor); The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces (workspace_id_invalid, workspace_required)"
+            "description": "Application error: thing.filter_conflict, thing.sort_conflict; The page cursor is invalid or belongs to another listing (cursor_namespace_mismatch, cursor_query_mismatch, cursor_shape_mismatch, cursor_sort_mismatch, cursor_version_mismatch, invalid_cursor); The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces (workspace_id_invalid, workspace_required)"
           },
           "401": {
             "content": {

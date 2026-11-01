@@ -1698,6 +1698,11 @@ export interface components {
             /** Overridden */
             overridden: boolean;
         };
+        /**
+         * SortDirection
+         * @enum {string}
+         */
+        SortDirection: "asc" | "desc";
         /** StatusCountsOut */
         StatusCountsOut: {
             /** Gone */
@@ -2070,7 +2075,7 @@ export interface components {
          * ThingSort
          * @enum {string}
          */
-        ThingSort: "name" | "created_desc" | "updated_desc";
+        ThingSort: "name" | "added" | "price" | "created_desc" | "updated_desc";
         /**
          * ThingStatus
          * @enum {string}
@@ -5945,7 +5950,10 @@ export interface operations {
                 class_id?: string | null;
                 /** @description true: only Things filling a slot of their parent; false: only the others */
                 slotted?: boolean | null;
+                /** @description price: the Thing's total (price times quantity), compared as a number whatever the currency; Things without a price come last in both directions */
                 sort?: components["schemas"]["ThingSort"];
+                /** @description Left out: name ascending, added and price descending */
+                direction?: components["schemas"]["SortDirection"] | null;
                 limit?: number;
                 cursor?: string | null;
             };
@@ -5966,7 +5974,7 @@ export interface operations {
                     "application/json": components["schemas"]["ThingPageOut"];
                 };
             };
-            /** @description Application error: thing.filter_conflict; The page cursor is invalid or belongs to another listing (cursor_namespace_mismatch, cursor_query_mismatch, cursor_shape_mismatch, cursor_sort_mismatch, cursor_version_mismatch, invalid_cursor); The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces (workspace_id_invalid, workspace_required) */
+            /** @description Application error: thing.filter_conflict, thing.sort_conflict; The page cursor is invalid or belongs to another listing (cursor_namespace_mismatch, cursor_query_mismatch, cursor_shape_mismatch, cursor_sort_mismatch, cursor_version_mismatch, invalid_cursor); The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces (workspace_id_invalid, workspace_required) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5975,7 +5983,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "cursor_namespace_mismatch" | "cursor_query_mismatch" | "cursor_shape_mismatch" | "cursor_sort_mismatch" | "cursor_version_mismatch" | "invalid_cursor" | "thing.filter_conflict" | "workspace_id_invalid" | "workspace_required";
+                            code: "cursor_namespace_mismatch" | "cursor_query_mismatch" | "cursor_shape_mismatch" | "cursor_sort_mismatch" | "cursor_version_mismatch" | "invalid_cursor" | "thing.filter_conflict" | "thing.sort_conflict" | "workspace_id_invalid" | "workspace_required";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

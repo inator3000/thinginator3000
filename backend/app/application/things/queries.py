@@ -1,32 +1,97 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 from inator_backend_kit import workspace_owned_row_or_error
 from inator_backend_kit.context import OperationContext
-from inator_backend_kit.pagination import CursorCodec, apply_keyset
-from sqlalchemy import ColumnElement, Select, func, or_, select
+from inator_backend_kit.pagination import CursorCodec, CursorShapeMismatch, apply_keyset
+from sqlalchemy import ColumnElement, Numeric, Select, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application.classes import state as class_state
-from app.application.errors import filter_conflict, thing_not_found
+from app.application.errors import filter_conflict, sort_conflict, thing_not_found
 from app.application.files import presenters as files
 from app.application.settings.commands import default_currency
 from app.application.things import presenters, tree, value
 from app.contracts.asset_ids import parse_asset_id
-from app.contracts.things import ThingOut, ThingSort, ThingStatus
+from app.contracts.things import SortDirection, ThingOut, ThingSort, ThingStatus
 from db.models import Tag, Thing, ThingClass, ThingClassLink, ThingEvent, ThingTag, name_key
 
-THING_CURSORS = {
-    ThingSort.NAME: CursorCodec(namespace="thinginator.things", sort="name", key_types=(str, UUID)),
-    ThingSort.CREATED_DESC: CursorCodec(
-        namespace="thinginator.things", sort="created_desc", key_types=(datetime, UUID)
+CURSOR_NAMESPACE = "thinginator.things"
+ASC, DESC = SortDirection.ASC, SortDirection.DESC
+# Beyond any price times quantity the columns hold; a cursor past it was not issued here.
+PRICE_CENTS_LIMIT = 10**21
+
+
+@dataclass(frozen=True)
+class _SortKeys:
+    columns: tuple[ColumnElement[Any], ...]
+    types: tuple[type, ...]
+    key: Callable[[Thing], tuple]
+
+
+@dataclass(frozen=True)
+class _Order:
+    keys: _SortKeys
+    codec: CursorCodec
+    # One direction per sort column.
+    directions: tuple[str, ...]
+
+
+def _order(keys: _SortKeys, sort: str, *directions: str) -> _Order:
+    codec = CursorCodec(namespace=CURSOR_NAMESPACE, sort=sort, key_types=keys.types)
+    return _Order(keys, codec, directions)
+
+
+def _price_key(thing: Thing) -> tuple:
+    if thing.price is None:
+        return 1, 0, thing.id
+    return 0, int((thing.price * thing.quantity * 100).to_integral_value()), thing.id
+
+
+_BY_NAME = _SortKeys((Thing.name_key, Thing.id), (str, UUID), lambda t: (t.name_key, t.id))
+_BY_CREATED = _SortKeys(
+    (Thing.created_at, Thing.id), (datetime, UUID), lambda t: (t.created_at, t.id)
+)
+_BY_UPDATED = _SortKeys(
+    (Thing.updated_at, Thing.id), (datetime, UUID), lambda t: (t.updated_at, t.id)
+)
+# A price is compared by the Thing's total, in whole cents (exact as a cursor
+# value, and on SQLite too, where NUMERIC is a float), whatever its currency.
+# No price: a NULL has no place in a keyset, so those rows rank after all others.
+_BY_PRICE = _SortKeys(
+    (
+        case((Thing.price.is_(None), 1), else_=0),
+        func.coalesce(func.round(value.cost() * 100, type_=Numeric()), 0),
+        Thing.id,
     ),
-    ThingSort.UPDATED_DESC: CursorCodec(
-        namespace="thinginator.things", sort="updated_desc", key_types=(datetime, UUID)
-    ),
+    (int, int, UUID),
+    _price_key,
+)
+
+# Cursors already handed out for ``name`` and ``created_desc`` keep working.
+THING_ORDERS = {
+    (ThingSort.NAME, ASC): _order(_BY_NAME, "name", "asc", "asc"),
+    (ThingSort.NAME, DESC): _order(_BY_NAME, "name_desc", "desc", "desc"),
+    (ThingSort.ADDED, ASC): _order(_BY_CREATED, "created_asc", "asc", "asc"),
+    (ThingSort.ADDED, DESC): _order(_BY_CREATED, "created_desc", "desc", "desc"),
+    (ThingSort.PRICE, ASC): _order(_BY_PRICE, "price_asc", "asc", "asc", "asc"),
+    (ThingSort.PRICE, DESC): _order(_BY_PRICE, "price_desc", "asc", "desc", "desc"),
+    (ThingSort.CREATED_DESC, DESC): _order(_BY_CREATED, "created_desc", "desc", "desc"),
+    (ThingSort.UPDATED_DESC, DESC): _order(_BY_UPDATED, "updated_desc", "desc", "desc"),
+}
+# What a sort means when the request names no direction.
+DEFAULT_DIRECTIONS = {
+    ThingSort.NAME: ASC,
+    ThingSort.ADDED: DESC,
+    ThingSort.PRICE: DESC,
+    ThingSort.CREATED_DESC: DESC,
+    ThingSort.UPDATED_DESC: DESC,
 }
 EVENT_CURSOR = CursorCodec(
     namespace="thinginator.thing-events", sort="created_desc", key_types=(datetime, UUID)
@@ -35,12 +100,13 @@ WARRANTY_AHEAD_DAYS = 60
 WARRANTY_BEHIND_DAYS = 30
 
 
-def _sort_keys(sort: ThingSort):
-    if sort is ThingSort.NAME:
-        return (Thing.name_key, Thing.id), "asc", lambda row: (row.name_key, row.id)
-    if sort is ThingSort.CREATED_DESC:
-        return (Thing.created_at, Thing.id), "desc", lambda row: (row.created_at, row.id)
-    return (Thing.updated_at, Thing.id), "desc", lambda row: (row.updated_at, row.id)
+def _cursor_values(order: _Order, cursor: str, query: dict) -> tuple:
+    values = order.codec.decode(cursor, query=query)
+    if order.keys is _BY_PRICE and (
+        values[0] not in (0, 1) or not 0 <= values[1] < PRICE_CENTS_LIMIT
+    ):
+        raise CursorShapeMismatch("Price cursor keys are out of range")
+    return values
 
 
 def like_pattern(text: str) -> str:
@@ -103,6 +169,7 @@ async def list_things(
     class_id: UUID | None = None,
     slotted: bool | None = None,
     sort: ThingSort,
+    direction: SortDirection | None = None,
     limit: int,
     cursor: str | None,
     workspace: OperationContext,
@@ -110,6 +177,9 @@ async def list_things(
 ) -> dict:
     if parent_id is not None and top_level:
         raise filter_conflict()
+    if direction is not None and (sort, direction) not in THING_ORDERS:
+        raise sort_conflict()
+    order = THING_ORDERS[sort, direction or DEFAULT_DIRECTIONS[sort]]
     workspace_id = workspace.workspace_id
     statement: Select = select(Thing).where(Thing.workspace_id == workspace_id)
     if q:
@@ -159,7 +229,6 @@ async def list_things(
         await db.execute(select(func.count()).select_from(statement.order_by(None).subquery()))
     ).scalar_one()
 
-    codec = THING_CURSORS[sort]
     query = {
         "q": q or "",
         "parent_id": parent_id,
@@ -171,16 +240,15 @@ async def list_things(
         "class_id": class_id,
         "slotted": slotted,
     }
-    columns, direction, key = _sort_keys(sort)
     rows = list(
         (
             await db.execute(
                 apply_keyset(
                     statement.options(selectinload(Thing.tags)),
-                    columns=columns,
-                    values=codec.decode(cursor, query=query) if cursor else None,
+                    columns=order.keys.columns,
+                    values=_cursor_values(order, cursor, query) if cursor else None,
                     page_size=limit,
-                    direction=direction,
+                    direction=order.directions,
                 )
             )
         )
@@ -191,8 +259,8 @@ async def list_things(
     has_more = len(rows) > limit
     next_cursor = None
     if has_more and items:
-        first, last_id = key(items[-1])
-        next_cursor = codec.encode(first, UUID(str(last_id)), query=query)
+        *firsts, last_id = order.keys.key(items[-1])
+        next_cursor = order.codec.encode(*firsts, UUID(str(last_id)), query=query)
     return {
         "items": await presenters.summaries(db, workspace_id, items),
         "next_cursor": next_cursor,

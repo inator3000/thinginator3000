@@ -14,6 +14,7 @@ from app.application.things import asset_ids, commands, queries
 from app.contracts.things import (
     ChildrenPolicy,
     NextAssetIdOut,
+    SortDirection,
     TagOut,
     ThingDeletedOut,
     ThingEventPageOut,
@@ -36,7 +37,7 @@ router = APIRouter(tags=["things"])
 @router.get(
     "/things",
     response_model=ThingPageOut,
-    responses=cursor_error_responses(error_responses(errors.FILTER_CONFLICT)),
+    responses=cursor_error_responses(error_responses(errors.FILTER_CONFLICT, errors.SORT_CONFLICT)),
 )
 async def list_things(
     q: str | None = Query(
@@ -62,7 +63,17 @@ async def list_things(
         default=None,
         description="true: only Things filling a slot of their parent; false: only the others",
     ),
-    sort: ThingSort = ThingSort.NAME,
+    sort: ThingSort = Query(
+        default=ThingSort.NAME,
+        description=(
+            "price: the Thing's total (price times quantity), compared as a number "
+            "whatever the currency; Things without a price come last in both directions"
+        ),
+    ),
+    direction: SortDirection | None = Query(
+        default=None,
+        description="Left out: name ascending, added and price descending",
+    ),
     limit: int = Query(default=50, ge=1, le=200),
     cursor: str | None = Query(default=None, max_length=2048),
     workspace: OperationContext = Depends(get_thing_context),
@@ -79,6 +90,7 @@ async def list_things(
         class_id=class_id,
         slotted=slotted,
         sort=sort,
+        direction=direction,
         limit=limit,
         cursor=cursor,
         workspace=workspace,
