@@ -169,3 +169,90 @@ describe("the workspace's currency, read late", () => {
     expect(state.draft.value.currency).toBe('CHF')
   })
 })
+
+describe('where a new Thing can go', () => {
+  const tree = {
+    items: [
+      { id: PLACE, parent_id: null, name: 'Гараж' },
+      { id: 'shelf', parent_id: PLACE, name: 'Top shelf' },
+    ],
+  }
+
+  it('offers "Not in a place" first, then every place by its whole path', async () => {
+    api.placeTree.mockResolvedValue(tree)
+    const { state, open } = form()
+    await open()
+    expect(state.placeOptions.value).toEqual([
+      { label: 'Not in a place', value: '' },
+      { label: 'Гараж', value: PLACE },
+      { label: 'Гараж › Top shelf', value: 'shelf' },
+    ])
+  })
+
+  it('offers no places when the form already knows where the Thing goes', async () => {
+    const { state, open } = form({ parent: { id: PLACE, name: 'Garage', is_place: true } })
+    await open()
+    expect(api.placeTree).not.toHaveBeenCalled()
+    expect(state.placeOptions.value).toEqual([])
+  })
+})
+
+describe('what counts as an unsaved change', () => {
+  it('a form as it opened has none', async () => {
+    const { state, open } = form()
+    await open()
+    expect(state.dirty.value).toBe(false)
+  })
+
+  it('the name', async () => {
+    const { state, open } = form()
+    await open()
+    state.draft.value.name = 'Cable'
+    expect(state.dirty.value).toBe(true)
+    state.draft.value.name = ''
+    expect(state.dirty.value).toBe(false)
+  })
+
+  it('the place', async () => {
+    const { state, open } = form()
+    await open()
+    state.parentId.value = PLACE
+    expect(state.dirty.value).toBe(true)
+    state.parentId.value = null
+    expect(state.dirty.value).toBe(false)
+  })
+
+  it('the classes', async () => {
+    const { state, open } = form()
+    await open()
+    state.classIds.value = ['019f0000-0000-7000-8000-0000000000c1']
+    expect(state.dirty.value).toBe(true)
+    state.classIds.value = []
+    expect(state.dirty.value).toBe(false)
+  })
+
+  it('a custom value, unless it was typed and emptied again', async () => {
+    const { state, open } = form()
+    await open()
+    state.fieldValues.value = { field: 'Blue' }
+    expect(state.dirty.value).toBe(true)
+    state.fieldValues.value = { field: '  ' }
+    expect(state.dirty.value).toBe(false)
+  })
+
+  it('a block taken off', async () => {
+    const { state, open } = form()
+    await open()
+    state.removed.value = { details: true, purchase: false }
+    expect(state.dirty.value).toBe(true)
+  })
+
+  it('counts nothing while the form is closed', async () => {
+    const { state, open, close } = form()
+    await open()
+    state.draft.value.name = 'Cable'
+    expect(state.dirty.value).toBe(true)
+    await close()
+    expect(state.dirty.value).toBe(false)
+  })
+})
