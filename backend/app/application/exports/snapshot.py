@@ -3,9 +3,8 @@
 Everything comes from one snapshot of the database (``REPEATABLE READ`` on
 PostgreSQL), in pages, and is written out as JSON as it is read, so a page of
 rows is all the objects it keeps. The result is measured against what one
-import may read (``ImportLimits``), the same counts an import makes, so an
-export that is refused is refused here, with a clear answer, and one that is
-sent can be imported.
+import may read (``ImportLimits``), the same counts an import makes, and refused
+here, with a clear answer, when it is more.
 """
 
 from __future__ import annotations

@@ -6,6 +6,7 @@ its own PostgreSQL database, with its own file store.
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import zipfile
@@ -519,6 +520,53 @@ async def test_no_connection_waits_for_the_slot(api_database, monkeypatch) -> No
         )
 
     assert seen == [False]
+
+
+async def test_a_response_whose_client_went_away_closes_the_file_it_was_reading(
+    tmp_path: Path,
+) -> None:
+    from starlette.requests import ClientDisconnect
+
+    from app.transport.http.exports import _ZipResponse
+
+    guard = DiskSpaceGuard(tmp_path, 1, statvfs=lambda _path: _Stats())
+    store = DiskFileStore(tmp_path / "files", guard)
+    workspace_id = UUID("00000000-0000-7000-8000-000000000001")
+    file_id = UUID("00000000-0000-7000-8000-000000000002")
+    store.write(workspace_id, file_id, {Variant.ORIGINAL: b"x" * (2 * MiB)})
+    opened = []
+    original_open = store.open
+
+    def spying_open(*args):
+        opened.append(original_open(*args))
+        return opened[-1]
+
+    store.open = spying_open
+    snapshot = ExportSnapshot(
+        workspace_id=workspace_id,
+        exported_at=utc_now(),
+        manifest=b"{}",
+        things=b"{}",
+        files=[ExportedFile(file_id, "files/1.pdf", 2 * MiB)],
+        file_name="x.zip",
+    )
+    response = _ZipResponse(export_archive.archive_chunks(snapshot, store), "x.zip")
+    sent = {"bodies": 0}
+
+    async def receive():
+        await anyio.sleep_forever()
+
+    async def send(message):
+        if message["type"] == "http.response.body":
+            sent["bodies"] += 1
+            if sent["bodies"] == 2:
+                raise OSError("the client went away")
+
+    scope = {"type": "http", "asgi": {"spec_version": "2.4"}, "method": "GET", "path": "/"}
+    with anyio.fail_after(5), contextlib.suppress(ClientDisconnect):
+        await response(scope, receive, send)
+
+    assert opened and opened[0].handle.closed
 
 
 async def test_a_file_that_fails_while_read_ends_in_a_broken_download(tmp_path: Path) -> None:

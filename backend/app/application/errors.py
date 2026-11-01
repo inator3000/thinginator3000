@@ -245,7 +245,7 @@ EXPORT_BUSY = "export.busy"
 
 
 def export_too_large(max_bytes: int) -> InvalidInputError:
-    # Refused here so that every export sent can be imported again.
+    # Held to what one import may read, before anything is sent.
     return InvalidInputError(
         EXPORT_TOO_LARGE,
         "This is more than one import can read back; export a part of it",

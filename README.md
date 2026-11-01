@@ -272,8 +272,7 @@ client (429 with `Retry-After`). The answer is a ZIP:
   serial number, purchase, warranty, notes, tags, asset id, classes and values,
   slot and slot limits, which built-in blocks show, photos (the cover first),
   documents and history.
-- `files/`: each photo's and document's bytes as uploaded. Thumbnails are made
-  again on import.
+- `files/`: each photo's and document's bytes as uploaded, without thumbnails.
 
 Things, classes and fields name each other by ids that mean something in that
 export only (`t1`, `c1`, `f1`). No row id, workspace, user, email or token is
