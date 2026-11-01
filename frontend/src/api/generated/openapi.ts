@@ -221,6 +221,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Workspace
+         * @description Every Thing of the workspace, with its classes, files and history.
+         */
+        get: operations["export_workspace_api_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -677,6 +697,27 @@ export interface paths {
          *     delete is not recorded as a new entry.
          */
         delete: operations["delete_thing_event_api_things__thing_id__events__event_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/things/{thing_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Thing
+         * @description One Thing, with what it holds unless ``contents`` is false, its classes,
+         *     files and history.
+         */
+        get: operations["export_thing_api_things__thing_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4338,6 +4379,142 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    export_workspace_api_export_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The export, a ZIP (README: Export and import) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_read_only" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The workspace does not exist or the user is not a member of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many requests from this client; retry after the Retry-After delay */
+            429: {
+                headers: {
+                    /** @description Seconds until the next request can be accepted */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Application error: export.busy; The database is busy; retry after the Retry-After delay (database_busy) */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy" | "export.busy";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -8624,6 +8801,147 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    export_thing_api_things__thing_id__export_get: {
+        parameters: {
+            query?: {
+                /** @description With everything inside it. */
+                contents?: boolean;
+            };
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                thing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The export, a ZIP (README: Export and import) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_read_only" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: thing.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "thing.not_found" | "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many requests from this client; retry after the Retry-After delay */
+            429: {
+                headers: {
+                    /** @description Seconds until the next request can be accepted */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Application error: export.busy; The database is busy; retry after the Retry-After delay (database_busy) */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy" | "export.busy";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

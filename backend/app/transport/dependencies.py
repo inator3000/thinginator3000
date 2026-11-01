@@ -66,6 +66,17 @@ get_import_context = make_workspace_operation_dependency(
 )
 
 
+# An export carries a whole inventory, its documents and history out of the
+# workspace: its owners and editors, for a GET as well.
+get_export_context = make_workspace_operation_dependency(
+    get_current_workspace,
+    get_db,
+    read_methods=(),
+    write_roles={"owner", "editor"},
+    close_authorization_transaction=False,
+)
+
+
 # A workspace's settings: every member reads them, its owners change them.
 get_settings_context = make_workspace_operation_dependency(
     get_current_workspace,

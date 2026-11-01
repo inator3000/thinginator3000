@@ -203,6 +203,10 @@ export const api = {
   startImport: (id: string, data: ImportStart) =>
     request<ThingImport>(`/imports/${id}/start`, { method: 'POST', json: data }),
   deleteImport: (id: string) => request<{ ok: boolean }>(`/imports/${id}`, { method: 'DELETE' }),
+  /** The ZIP's response as it arrives: its headers name the file. */
+  exportWorkspace: () => request<Response>('/export', { responseType: 'response' }),
+  exportThing: (id: string, contents: boolean) =>
+    request<Response>(`/things/${id}/export`, { query: { contents }, responseType: 'response' }),
   settings: (init: ApiRequestOptions = {}) => request<WorkspaceSettings>('/settings', init),
   updateSettings: (data: WorkspaceSettings) =>
     request<WorkspaceSettings>('/settings', { method: 'PUT', json: data }),

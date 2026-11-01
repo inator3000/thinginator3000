@@ -21,6 +21,7 @@ import type { Thing } from '../api/contracts'
 import { hasContentsValue } from '../lib/contentsValue'
 import { makerModelText, STATUS_LABELS, STATUS_TONES } from '../lib/things'
 import { thingMenu } from '../lib/thingSpecs'
+import { useSettingsStore } from '../stores/settings'
 import ContentsValueChip from './ContentsValueChip.vue'
 
 // The Thing page's header: name, where it lives, what it is, and the actions.
@@ -29,7 +30,8 @@ const emit = defineEmits<{ move: []; edit: []; menu: [key: string | number] }>()
 
 const isPhone = useMediaQuery(`(max-width: ${INATOR_MOBILE_BREAKPOINT}px)`)
 const actionsSlot = computed(() => (isPhone.value ? 'mobile-actions' : 'actions'))
-const menu = computed(() => thingMenu(props.thing))
+const settings = useSettingsStore()
+const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
 </script>
 
 <template>

@@ -143,7 +143,7 @@ export function showsInside(thing: Thing): boolean {
 }
 
 /** The page's ⋯ menu: the moves, then every status but the current one, then Delete. */
-export function thingMenu(thing: Thing): { key: string; label: string }[] {
+export function thingMenu(thing: Thing, canExport = false): { key: string; label: string }[] {
   const status = (['owned', 'wanted', 'gone'] as ThingStatus[])
     .filter((value) => value !== thing.status)
     .map((value) => ({
@@ -155,6 +155,7 @@ export function thingMenu(thing: Thing): { key: string; label: string }[] {
     { key: 'inside', label: 'Add inside' },
     { key: 'class', label: 'Add class' },
     ...status,
+    ...(canExport ? [{ key: 'export', label: 'Export…' }] : []),
     { key: 'delete', label: 'Delete' },
   ]
 }

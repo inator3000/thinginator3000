@@ -69,6 +69,9 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
 - **History** of what happened to each Thing: created, changed (which
   fields), moved, status, classes and slots, files, imports. Any member who
   can edit can delete an entry.
+- **Export.** ⋮ → Export… on a Thing (with what it holds, or alone) or on the
+  Things page (the whole workspace) downloads a ZIP with details, classes,
+  tags, photos, documents and history, carrying no ids, users or emails.
 - **Import from Homebox.** Things → ⋮ → Import… takes Homebox's collection
   export ZIP, shows what it would add (places, things, photos, documents,
   tags, maintenance entries, label numbers already taken, warnings), then
@@ -97,6 +100,9 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   files no row names, rows whose file is missing, stale leftovers; `--delete`
   removes only old orphans. A file whose database commit lost its answer is
   kept for that check rather than removed.
+- **Exports** are for owners and editors, 6 a minute per client
+  (`THING_EXPORT_RATE_PER_MINUTE`), one read at a time (`export.busy`), and
+  held to what one import may read (422 `export.too_large`).
 - **Homebox exports** may be up to 1 GiB (streamed to disk, same reserve).
   An import stores at most what its archive may unpack to
   (`THING_IMPORT_MAX_UNCOMPRESSED_BYTES`, thumbnails included; a file beyond

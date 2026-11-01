@@ -40,11 +40,20 @@ export const useSettingsStore = defineStore('settings', () => {
     )
   }
 
+  /** Whether the user may change the active workspace's Things: owners and editors. */
+  function canEdit(): boolean {
+    const key = workspaceKey()
+    return workspaceStore.workspaces.some(
+      (workspace) =>
+        String(workspace.id) === key && (workspace.role === 'owner' || workspace.role === 'editor'),
+    )
+  }
+
   async function saveDefaultCurrency(code: string): Promise<void> {
     const settings = await api.updateSettings({ default_currency: code })
     defaultCurrency.value = settings.default_currency
     loadedFor.value = workspaceKey()
   }
 
-  return { defaultCurrency, load, isOwner, saveDefaultCurrency }
+  return { defaultCurrency, load, isOwner, canEdit, saveDefaultCurrency }
 })

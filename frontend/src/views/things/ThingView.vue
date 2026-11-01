@@ -23,6 +23,7 @@ import SlotLimitsModal from '../../components/SlotLimitsModal.vue'
 import ThingDetailsCard from '../../components/ThingDetailsCard.vue'
 import ThingDocuments from '../../components/ThingDocuments.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
+import ExportModal from '../../components/ExportModal.vue'
 import ThingHeader from '../../components/ThingHeader.vue'
 import ThingHistory from '../../components/ThingHistory.vue'
 import ThingInsideCard from '../../components/ThingInsideCard.vue'
@@ -60,6 +61,7 @@ const editing = ref(false)
 const editFocus = ref<ThingFormFocus | null>(null)
 const moving = ref(false)
 const deleting = ref(false)
+const exporting = ref(false)
 const addingInside = ref(false)
 const addingClass = ref(false)
 // The class block a modal works on.
@@ -83,6 +85,7 @@ function onMenu(key: string | number) {
   if (action === 'move') moving.value = true
   else if (action === 'inside') addingInside.value = true
   else if (action === 'class') addingClass.value = true
+  else if (action === 'export') exporting.value = true
   else if (action === 'delete') deleting.value = true
   else if (action.startsWith('status:')) void setStatus(action.slice(7) as ThingStatus)
 }
@@ -191,6 +194,7 @@ function afterDelete() {
       />
       <MoveModal v-model:show="moving" :thing="thing" @moved="refresh" />
       <DeleteThingModal v-model:show="deleting" :thing="thing" @deleted="afterDelete" />
+      <ExportModal v-model:show="exporting" :thing="thing" />
       <AddClassModal v-model:show="addingClass" :thing="thing" @applied="applied" />
       <FillSlotModal
         v-model:show="filling"

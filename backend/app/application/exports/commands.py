@@ -1,0 +1,80 @@
+"""Starting an export: who may, how many at a time, and what it holds."""
+
+from __future__ import annotations
+
+import asyncio
+import weakref
+from uuid import UUID
+
+import anyio
+from inator_backend_kit import close_clean_read_transaction
+from inator_backend_kit.context import OperationContext
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.application.errors import export_busy
+from app.application.exports.snapshot import ExportSnapshot, read_snapshot
+from app.application.settings.commands import default_currency
+from app.ports.imports import ImportLimits
+
+# How long an export waits for another one to finish being read.
+PREPARE_WAIT_SECONDS = 30
+PREPARE_RETRY_AFTER_SECONDS = 60
+
+_SLOTS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, anyio.CapacityLimiter] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _prepare_slot() -> anyio.CapacityLimiter:
+    """One export read at a time in the process: its JSON stays in memory
+    until it is compressed. Sending the files holds nothing but a chunk."""
+
+    loop = asyncio.get_running_loop()
+    slot = _SLOTS.get(loop)
+    if slot is None:
+        slot = _SLOTS[loop] = anyio.CapacityLimiter(1)
+    return slot
+
+
+async def _isolate(db: AsyncSession) -> None:
+    """The reads that follow see one moment of the database: a Thing moved
+    between two pages cannot appear twice or lose its parent."""
+
+    await close_clean_read_transaction(db)
+    if db.get_bind().dialect.name == "postgresql":
+        await db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+
+
+async def prepare_export(
+    root_id: UUID | None,
+    with_contents: bool,
+    workspace: OperationContext,
+    db: AsyncSession,
+    limits: ImportLimits,
+    app_version: str,
+) -> ExportSnapshot:
+    """What the export holds, read and measured before its first byte; no
+    transaction stays open while it is sent."""
+
+    slot = _prepare_slot()
+    try:
+        with anyio.fail_after(PREPARE_WAIT_SECONDS):
+            await slot.acquire()
+    except TimeoutError:
+        raise export_busy(PREPARE_RETRY_AFTER_SECONDS) from None
+    try:
+        currency = await default_currency(db, workspace.workspace_id)
+        await _isolate(db)
+        snapshot = await read_snapshot(
+            db,
+            workspace.workspace_id,
+            root_id,
+            with_contents,
+            limits,
+            app_version=app_version,
+            default_currency=currency,
+        )
+        await close_clean_read_transaction(db)
+        return snapshot
+    finally:
+        slot.release()

@@ -1,0 +1,469 @@
+"""What an export holds, read in one go before its first byte is sent.
+
+Everything comes from one snapshot of the database (``REPEATABLE READ`` on
+PostgreSQL), in pages, and is written out as JSON as it is read, so a page of
+rows is all the objects it keeps. The result is measured against what one
+import may read (``ImportLimits``), the same counts an import makes, so an
+export that is refused is refused here, with a clear answer, and one that is
+sent can be imported.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+from collections import defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID, uuid4
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.application import errors
+from app.application.classes.state import number_text
+from app.application.exports import format as export_format
+from app.application.files.presenters import PHOTO
+from app.application.things import tree
+from app.application.things.presenters import json_value
+from app.ports.imports import ImportLimits
+from db.models import (
+    Tag,
+    Thing,
+    ThingClass,
+    ThingClassLink,
+    ThingEvent,
+    ThingFieldValue,
+    ThingFile,
+    ThingSlotOverride,
+    ThingTag,
+)
+
+_PAGE = 500
+# What a ZIP adds around one entry: its two headers and its data descriptor.
+_ENTRY_OVERHEAD_BYTES = 200
+
+
+@dataclass(frozen=True, slots=True)
+class ExportedFile:
+    id: UUID
+    entry: str
+    size_bytes: int
+
+
+@dataclass(slots=True)
+class ExportSnapshot:
+    workspace_id: UUID
+    exported_at: datetime
+    # The two JSON files, ready to be written; ``files`` to read from the store.
+    manifest: bytes
+    things: bytes
+    files: list[ExportedFile]
+    file_name: str
+
+
+def _json(value: Any) -> bytes:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def _pages(values: list) -> Iterable[list]:
+    for start in range(0, len(values), _PAGE):
+        yield values[start : start + _PAGE]
+
+
+def _present(values: dict) -> dict:
+    """Without what is empty: a Thing of few details costs few bytes to read back."""
+
+    return {key: value for key, value in values.items() if value not in (None, [], "")}
+
+
+def scrubbed(payload: Any) -> Any:
+    """A history entry without the ids in it: its names and values say what happened."""
+
+    if isinstance(payload, dict):
+        return {
+            key: scrubbed(value)
+            for key, value in payload.items()
+            if key != "id" and (not key.endswith("_id") or key == "asset_id")
+        }
+    if isinstance(payload, list):
+        return [scrubbed(value) for value in payload]
+    return payload
+
+
+async def _ordered_ids(
+    db: AsyncSession, workspace_id: UUID, root_id: UUID | None, with_contents: bool
+) -> list[UUID]:
+    """The Things to export, every parent before what it holds, by name at each level."""
+
+    statement = select(Thing.id, Thing.parent_id, Thing.name_key).where(
+        Thing.workspace_id == workspace_id
+    )
+    if root_id is not None:
+        if with_contents:
+            below = tree.descendants_cte(workspace_id, [root_id])
+            statement = statement.where(
+                Thing.id.in_(select(below.c.id).union(select(Thing.id).where(Thing.id == root_id)))
+            )
+        else:
+            statement = statement.where(Thing.id == root_id)
+    rows = (await db.execute(statement)).all()
+    if root_id is not None and not rows:
+        raise errors.thing_not_found()
+    present = {row.id for row in rows}
+    children: dict[UUID | None, list] = defaultdict(list)
+    for row in rows:
+        # The root's own parent stays out of its export.
+        children[row.parent_id if row.parent_id in present else None].append(row)
+    ordered: list[UUID] = []
+    stack = sorted(children[None], key=lambda row: (row.name_key, row.id), reverse=True)
+    while stack:
+        row = stack.pop()
+        ordered.append(row.id)
+        stack.extend(
+            sorted(
+                children.get(row.id, []), key=lambda item: (item.name_key, item.id), reverse=True
+            )
+        )
+    return ordered
+
+
+@dataclass(slots=True)
+class _ClassIds:
+    """The export's own ids of the classes it carries and of their fields."""
+
+    classes: dict[UUID, str]
+    fields: dict[UUID, str]
+
+
+async def _classes_used(
+    db: AsyncSession, workspace_id: UUID, ids: list[UUID]
+) -> tuple[list[ThingClass], list[ThingClass]]:
+    """The custom classes on these Things, with the classes their slots accept
+    (so a slot keeps its meaning), and the workspace's built-in rows."""
+
+    used: set[UUID] = set()
+    for page in _pages(ids):
+        rows = await db.execute(
+            select(ThingClassLink.class_id).where(
+                ThingClassLink.workspace_id == workspace_id, ThingClassLink.thing_id.in_(page)
+            )
+        )
+        used.update(rows.scalars())
+    every = list(
+        (
+            await db.execute(
+                select(ThingClass)
+                .where(ThingClass.workspace_id == workspace_id)
+                .options(selectinload(ThingClass.fields))
+                .order_by(ThingClass.name_key, ThingClass.id)
+            )
+        ).scalars()
+    )
+    custom = {row.id: row for row in every if row.builtin_key is None}
+    pending = list(used)
+    while pending:
+        row = custom.get(pending.pop())
+        for item in row.fields if row is not None else ():
+            accepted = item.accepts_class_id
+            if accepted is not None and accepted not in used:
+                used.add(accepted)
+                pending.append(accepted)
+    return (
+        [row for row in custom.values() if row.id in used],
+        [row for row in every if row.builtin_key is not None],
+    )
+
+
+def _class_ids(classes: list[ThingClass], builtin: list[ThingClass]) -> _ClassIds:
+    fields = [item for row in [*classes, *builtin] for item in row.fields]
+    return _ClassIds(
+        classes={row.id: f"c{number}" for number, row in enumerate(classes, 1)},
+        fields={item.id: f"f{number}" for number, item in enumerate(fields, 1)},
+    )
+
+
+def _field_out(item, ids: _ClassIds) -> dict:
+    return _present(
+        {
+            "id": ids.fields[item.id],
+            "name": item.name,
+            "type": item.field_type,
+            "unit": item.unit,
+            "required": item.required or None,
+            "min": item.min_count or None,
+            "max": item.max_count,
+            "accepts": ids.classes.get(item.accepts_class_id),
+        }
+    )
+
+
+def _classes_out(classes: list[ThingClass], ids: _ClassIds) -> list[dict]:
+    return [
+        _present(
+            {
+                "id": ids.classes[row.id],
+                "name": row.name,
+                "description": row.description,
+                "fields": [_field_out(item, ids) for item in row.fields],
+            }
+        )
+        for row in classes
+    ]
+
+
+def _builtin_out(builtin: list[ThingClass], ids: _ClassIds) -> dict:
+    return {
+        row.builtin_key: _present(
+            {
+                "hidden_fields": list(row.hidden_columns or []),
+                "fields": [_field_out(item, ids) for item in row.fields],
+            }
+        )
+        for row in builtin
+    }
+
+
+@dataclass(slots=True)
+class _Page:
+    """What belongs to one page of Things, by the Thing's id."""
+
+    things: list[Thing]
+    tags: dict[UUID, list[str]]
+    classes: dict[UUID, list[UUID]]
+    values: dict[UUID, list[ThingFieldValue]]
+    limits: dict[UUID, list[ThingSlotOverride]]
+    files: dict[UUID, list[ThingFile]]
+    events: dict[UUID, list[ThingEvent]]
+
+
+async def _read_page(db: AsyncSession, workspace_id: UUID, page: list[UUID]) -> _Page:
+    things = {
+        row.id: row
+        for row in (
+            await db.execute(
+                select(Thing).where(Thing.workspace_id == workspace_id, Thing.id.in_(page))
+            )
+        ).scalars()
+    }
+    out = _Page(
+        # A page in the export's order.
+        things=[things[thing_id] for thing_id in page if thing_id in things],
+        tags=defaultdict(list),
+        classes=defaultdict(list),
+        values=defaultdict(list),
+        limits=defaultdict(list),
+        files=defaultdict(list),
+        events=defaultdict(list),
+    )
+    for thing_id, name in await db.execute(
+        select(ThingTag.thing_id, Tag.name)
+        .join(Tag, Tag.id == ThingTag.tag_id)
+        .where(ThingTag.workspace_id == workspace_id, ThingTag.thing_id.in_(page))
+        .order_by(Tag.name_key)
+    ):
+        out.tags[thing_id].append(name)
+    for thing_id, class_id in await db.execute(
+        select(ThingClassLink.thing_id, ThingClassLink.class_id)
+        .where(ThingClassLink.workspace_id == workspace_id, ThingClassLink.thing_id.in_(page))
+        .order_by(ThingClassLink.position)
+    ):
+        out.classes[thing_id].append(class_id)
+    grouped = (
+        (ThingFieldValue, out.values, ThingFieldValue.field_id),
+        (ThingSlotOverride, out.limits, ThingSlotOverride.field_id),
+    )
+    for model, target, order in grouped:
+        rows = await db.execute(
+            select(model)
+            .where(model.workspace_id == workspace_id, model.thing_id.in_(page))
+            .order_by(order)
+        )
+        for row in rows.scalars():
+            target[row.thing_id].append(row)
+    rows = await db.execute(
+        select(ThingFile)
+        .where(ThingFile.workspace_id == workspace_id, ThingFile.thing_id.in_(page))
+        .order_by(ThingFile.position, ThingFile.created_at, ThingFile.id)
+    )
+    for row in rows.scalars():
+        out.files[row.thing_id].append(row)
+    rows = await db.execute(
+        select(ThingEvent)
+        .where(ThingEvent.workspace_id == workspace_id, ThingEvent.thing_id.in_(page))
+        .order_by(ThingEvent.created_at, ThingEvent.id)
+    )
+    for row in rows.scalars():
+        out.events[row.thing_id].append(row)
+    return out
+
+
+def _value_out(row: ThingFieldValue, ids: _ClassIds) -> dict | None:
+    field = ids.fields.get(row.field_id)
+    if field is None:
+        return None
+    if row.number_value is not None:
+        return {"field": field, "number": number_text(row.number_value)}
+    return {"field": field, "text": row.text_value or ""}
+
+
+def _limit_out(row: ThingSlotOverride, ids: _ClassIds) -> dict | None:
+    field = ids.fields.get(row.field_id)
+    if field is None:
+        return None
+    return {"field": field, "min": row.min_count, "max": row.max_count}
+
+
+@dataclass(slots=True)
+class _Writer:
+    """Turns Things into their JSON, counting what an import would have to read."""
+
+    limits: ImportLimits
+    ids: _ClassIds
+    local_ids: dict[UUID, str]
+    files: list[ExportedFile]
+    stored_bytes: int = 0
+
+    def _file_out(self, row: ThingFile) -> dict:
+        entry = export_format.file_entry(len(self.files) + 1, row.content_type)
+        self.files.append(ExportedFile(row.id, entry, row.size_bytes))
+        self.stored_bytes += row.size_bytes
+        return _present({"file": entry, "name": row.name, "kind": row.kind})
+
+    def thing_out(self, thing: Thing, page: _Page) -> dict:
+        files = page.files.get(thing.id, [])
+        parent = self.local_ids.get(thing.parent_id)
+        values = (_value_out(row, self.ids) for row in page.values.get(thing.id, []))
+        limits = (_limit_out(row, self.ids) for row in page.limits.get(thing.id, []))
+        out = _present(
+            json_value(
+                {
+                    "id": self.local_ids[thing.id],
+                    "parent": parent,
+                    # A slot of the parent's class: only with the parent in the export.
+                    "slot": self.ids.fields.get(thing.slot_field_id) if parent else None,
+                    "name": thing.name,
+                    "notes": thing.notes,
+                    "status": thing.status,
+                    "quantity": thing.quantity,
+                    "manufacturer": thing.manufacturer,
+                    "model": thing.model,
+                    "serial_number": thing.serial_number,
+                    "purchased_at": thing.purchased_at,
+                    "price": thing.price,
+                    "currency": thing.currency,
+                    "vendor": thing.vendor,
+                    "warranty_until": thing.warranty_until,
+                    "asset_id": thing.asset_id,
+                    "created_at": thing.created_at.isoformat(),
+                    "tags": page.tags.get(thing.id, []),
+                    "classes": [
+                        self.ids.classes[class_id]
+                        for class_id in page.classes.get(thing.id, [])
+                        if class_id in self.ids.classes
+                    ],
+                    "values": [value for value in values if value is not None],
+                    "slot_limits": [limit for limit in limits if limit is not None],
+                    "photos": [self._file_out(row) for row in files if row.role == PHOTO],
+                    "documents": [self._file_out(row) for row in files if row.role != PHOTO],
+                    "events": [
+                        {
+                            "type": row.event_type,
+                            "at": row.created_at.isoformat(),
+                            "payload": scrubbed(row.payload),
+                        }
+                        for row in page.events.get(thing.id, [])
+                    ],
+                }
+            )
+        )
+        # Whether they are false matters as much as true.
+        out["is_place"] = thing.is_place
+        out["details_shown"] = thing.details_shown
+        out["purchase_shown"] = thing.purchase_shown
+        return out
+
+
+def _check_size(limits: ImportLimits, things: bytes, manifest: bytes, files: list, stored: int):
+    entries = len(files) + 2
+    data_bytes = stored + len(things) + len(manifest) + entries * _ENTRY_OVERHEAD_BYTES
+    containers = things.count(b"{") + things.count(b"[")
+    if (
+        len(things) + len(manifest) > limits.max_json_bytes
+        or containers + manifest.count(b"{") > limits.max_json_containers
+        or entries > limits.max_entries
+        or data_bytes > limits.max_bytes
+        or data_bytes > limits.max_uncompressed_bytes
+    ):
+        raise errors.export_too_large(limits.max_bytes)
+
+
+async def read_snapshot(
+    db: AsyncSession,
+    workspace_id: UUID,
+    root_id: UUID | None,
+    with_contents: bool,
+    limits: ImportLimits,
+    *,
+    app_version: str,
+    default_currency: str,
+) -> ExportSnapshot:
+    """Everything an export holds, or ``export_too_large`` before anything is sent."""
+
+    ordered = await _ordered_ids(db, workspace_id, root_id, with_contents)
+    if len(ordered) > limits.max_things:
+        raise errors.export_too_large(limits.max_bytes)
+    classes, builtin = await _classes_used(db, workspace_id, ordered)
+    ids = _class_ids(classes, builtin)
+    local_ids = {thing_id: f"t{number}" for number, thing_id in enumerate(ordered, 1)}
+    writer = _Writer(limits=limits, ids=ids, local_ids=local_ids, files=[])
+    body = io.BytesIO()
+    head = {"classes": _classes_out(classes, ids), "builtin": _builtin_out(builtin, ids)}
+    body.write(_json(head)[:-1] + b',"things":[')
+    first_name = None
+    written = 0
+    for page in _pages(ordered):
+        rows = await _read_page(db, workspace_id, page)
+        for thing in rows.things:
+            if first_name is None:
+                first_name = thing.name
+            body.write((b"," if written else b"") + _json(writer.thing_out(thing, rows)))
+            written += 1
+            if body.tell() > limits.max_json_bytes:
+                raise errors.export_too_large(limits.max_bytes)
+        # What the page loaded stays out of the session's identity map.
+        db.expunge_all()
+    body.write(b"]}")
+    things = body.getvalue()
+    exported_at = datetime.now(UTC)
+    manifest = _json(
+        {
+            "format": export_format.FORMAT,
+            "version": export_format.VERSION,
+            # Which export a re-import is, never a row of the database.
+            "export_id": str(uuid4()),
+            "exported_at": exported_at.isoformat(),
+            "app_version": app_version,
+            "default_currency": default_currency,
+        }
+    )
+    _check_size(limits, things, manifest, writer.files, writer.stored_bytes)
+    return ExportSnapshot(
+        workspace_id=workspace_id,
+        exported_at=exported_at,
+        manifest=manifest,
+        things=things,
+        files=writer.files,
+        file_name=_file_name(first_name if root_id is not None else None, exported_at),
+    )
+
+
+def _file_name(root_name: str | None, exported_at: datetime) -> str:
+    day = exported_at.date().isoformat()
+    if root_name is None:
+        return f"thinginator-export-{day}.zip"
+    safe = "".join(char if char.isalnum() or char in " -_" else " " for char in root_name)
+    return f"{' '.join(safe.split())[:80] or 'thing'} {day}.zip"

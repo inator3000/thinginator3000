@@ -240,6 +240,27 @@ IMPORT_EXPORT_TOO_COMPLEX = "import.export_too_complex"
 IMPORT_BUSY = "import.busy"
 
 
+EXPORT_TOO_LARGE = "export.too_large"
+EXPORT_BUSY = "export.busy"
+
+
+def export_too_large(max_bytes: int) -> InvalidInputError:
+    # Refused here so that every export sent can be imported again.
+    return InvalidInputError(
+        EXPORT_TOO_LARGE,
+        "This is more than one import can read back; export a part of it",
+        params={"max_bytes": max_bytes},
+    )
+
+
+def export_busy(retry_after_seconds: int) -> UnavailableError:
+    return UnavailableError(
+        EXPORT_BUSY,
+        "Another export is being prepared right now; try again in a minute",
+        params={"retry_after_seconds": retry_after_seconds},
+    )
+
+
 def import_not_found() -> NotFoundError:
     # Another workspace's import answers like one that never existed.
     return NotFoundError(IMPORT_NOT_FOUND, "Import not found")

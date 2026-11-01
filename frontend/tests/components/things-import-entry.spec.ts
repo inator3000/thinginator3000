@@ -19,6 +19,7 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 import { workspaceStore } from '../../src/api/client'
+import ExportModal from '../../src/components/ExportModal.vue'
 import ImportModal from '../../src/components/ImportModal.vue'
 import ThingsView from '../../src/views/things/ThingsView.vue'
 
@@ -31,7 +32,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function openThings(role: 'owner' | 'editor') {
+async function openThings(role: 'owner' | 'editor' | 'viewer') {
   workspaceStore.sync({
     workspaces: [{ id: 'w1', name: 'Home', kind: 'shared', role }],
     default_workspace_id: 'w1',
@@ -73,9 +74,16 @@ describe('the Things page import entry', () => {
     expect(api.placeTree.mock.calls.length).toBeGreaterThan(places)
   })
 
-  it('shows members who are not owners no import entry', async () => {
+  it('leaves editors without an import entry, with Export… in the menu', async () => {
     await openThings('editor')
-    expect(menuButtons()).toHaveLength(0)
+    expect(menuButtons().length).toBeGreaterThan(0)
     expect(wrapper?.findComponent(ImportModal).exists()).toBe(false)
+    expect(wrapper?.findComponent(ExportModal).exists()).toBe(true)
+  })
+
+  it('shows viewers no menu at all', async () => {
+    await openThings('viewer')
+    expect(menuButtons()).toHaveLength(0)
+    expect(wrapper?.findComponent(ExportModal).exists()).toBe(false)
   })
 })

@@ -24,6 +24,7 @@ import {
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Thing, ThingStatus, ThingSummary } from '../../api/contracts'
+import ExportModal from '../../components/ExportModal.vue'
 import ImportModal from '../../components/ImportModal.vue'
 import SortControls from '../../components/SortControls.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
@@ -57,14 +58,18 @@ const tag = ref((firstQueryValue(route.query.tag) ?? '').slice(0, 64))
 const adding = ref(false)
 const importing = ref(false)
 const settings = useSettingsStore()
-// Only owners import; with nothing else in it, the ⋮ menu is theirs alone.
+// Only owners import; owners and editors export. A viewer has no ⋮ menu here.
 const owner = ref(settings.isOwner())
-const pageMenu = computed<ActionMenuOption[]>(() =>
-  owner.value ? [{ label: 'Import…', key: 'import' }] : [],
-)
+const canExport = ref(settings.canEdit())
+const exporting = ref(false)
+const pageMenu = computed<ActionMenuOption[]>(() => [
+  ...(owner.value ? [{ label: 'Import…', key: 'import' }] : []),
+  ...(canExport.value ? [{ label: 'Export…', key: 'export' }] : []),
+])
 
 function pageAction(key: string | number) {
   if (key === 'import') importing.value = true
+  else if (key === 'export') exporting.value = true
 }
 const filtersOpen = ref(false)
 
@@ -287,5 +292,6 @@ onMounted(() => {
 
     <ThingFormModal v-model:show="adding" @saved="added" />
     <ImportModal v-if="owner" v-model:show="importing" @imported="imported" />
+    <ExportModal v-if="canExport" v-model:show="exporting" />
   </PageShell>
 </template>

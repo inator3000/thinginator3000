@@ -255,6 +255,41 @@ is.
 A reverse proxy in front must accept the upload's size: Nginx Proxy Manager's
 default `client_max_body_size` is 2000m, enough for the 1 GiB limit.
 
+## Export
+
+⋮ → Export… on a Thing's page exports it with everything inside it (or, with
+"Without what's inside", alone: `GET /api/things/<id>/export?contents=false`);
+on the Things page, the whole workspace (`GET /api/export`). For the
+workspace's owners and editors, at most `THING_EXPORT_RATE_PER_MINUTE` (6) per
+client (429 with `Retry-After`). The answer is a ZIP:
+
+- `manifest.json`: `format` (`thinginator-export`), `version` (1), `export_id`,
+  `exported_at`, `app_version`, `default_currency`.
+- `things.json`: `classes` (those the exported Things carry and those their
+  slots accept: name, description, fields with type, unit, required, slot
+  limits), `builtin` (the workspace's hidden built-in fields and custom fields)
+  and `things`, parents before what they hold: status, quantity, maker, model,
+  serial number, purchase, warranty, notes, tags, asset id, classes and values,
+  slot and slot limits, which built-in blocks show, photos (the cover first),
+  documents and history.
+- `files/`: each photo's and document's bytes as uploaded. Thumbnails are made
+  again on import.
+
+Things, classes and fields name each other by ids that mean something in that
+export only (`t1`, `c1`, `f1`). No row id, workspace, user, email or token is
+in it; history entries keep their names and values without the ids.
+
+The body is written as it is sent (a ZIP without seeking), a chunk of a file at
+a time: a 64 MiB export of 310 Things and 40 photos adds about 3 MiB to the
+server's memory. Only the JSON is read ahead, one export at a time (another one
+waiting more than 30 seconds gets 503 `export.busy`), from one snapshot of the
+database, and no transaction stays open while a client reads. An export is held
+to what one import may read (`THING_IMPORT_MAX_*`, see below), so what is sent
+can be imported again; more than that is refused before the first byte with 422
+`export.too_large`, and a part of it can be exported instead. The browser
+collects the download before saving it, so a very large one on a phone may run
+out of its memory: export it from a computer, or in parts.
+
 ## Managed releases
 
 The pinned `ci-kit` workflow builds and tests the exact commit against a

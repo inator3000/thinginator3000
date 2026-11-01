@@ -18,6 +18,19 @@ export function countsText(counts: object, keys: string[]): string {
   return parts.length ? parts.join(', ') : 'nothing'
 }
 
+/** The file name a `Content-Disposition` header gives; its UTF-8 form first. */
+export function attachmentName(header: string | null, fallback: string): string {
+  const encoded = header?.match(/filename\*=UTF-8''([^;]+)/i)?.[1]
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded)
+    } catch {
+      // A broken escape: the plain form below, or the fallback.
+    }
+  }
+  return header?.match(/filename="([^"]+)"/i)?.[1] ?? fallback
+}
+
 export const COUNT_KEYS = ['places', 'things', 'photos', 'documents', 'tags', 'maintenance']
 
 /** Whole percent of the Things handled; 0 before the total is known. */

@@ -295,6 +295,10 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "DELETE /api/invites/{code}": (
                         "invite codes are installation-wide and admin-only, not workspace rows"
                     ),
+                    "GET /api/things/{thing_id}/export": (
+                        "a compressed ZIP, new on every answer (its export id and time): no "
+                        "marker shows in it; test_exports_api reads one and asserts the 404"
+                    ),
                     **{
                         f"POST /api/things/{{thing_id}}/{kind}": (
                             "multipart upload the JSON probe client cannot send; "
