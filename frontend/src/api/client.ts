@@ -123,7 +123,9 @@ export const api = {
   places: (init: ApiRequestOptions = {}) => request<{ items: PlaceSummary[] }>('/places', init),
   placeTree: (init: ApiRequestOptions = {}) =>
     request<{ items: PlaceNode[] }>('/places/tree', init),
-  dashboard: (init: ApiRequestOptions = {}) => request<Dashboard>('/dashboard', init),
+  /** The dashboard as of `today`, the browser's calendar day (`YYYY-MM-DD`). */
+  dashboard: (today: string | null, init: ApiRequestOptions = {}) =>
+    request<Dashboard>('/dashboard', { ...init, query: { today } }),
   classes: (init: ApiRequestOptions = {}) => request<{ items: ThingClass[] }>('/classes', init),
   builtinClasses: (init: ApiRequestOptions = {}) =>
     request<{ items: BuiltinClass[] }>('/classes/builtin', init),

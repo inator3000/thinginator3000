@@ -104,3 +104,50 @@ async def test_nothing_due_is_an_empty_list(api_database) -> None:
         board["maintenance_due_count"],
         board["maintenance_overdue_count"],
     ) == ([], 0, 0)
+
+
+async def test_the_readers_day_counts_overdue_in_the_header_and_the_rows(api_database) -> None:
+    # 00:30 in Kyiv (UTC+2) is 22:30 UTC the day before: the reader's today is
+    # the server's tomorrow, and an entry planned for the reader's yesterday is
+    # overdue in the header's count and in its own row alike.
+    alice = await member(api_database, "alice")
+    boiler = await alice.thing("Котел", warranty_until=_day(0))
+    await alice.ok(
+        "POST",
+        f"/api/things/{boiler['id']}/maintenance",
+        {"title": "Чистка", "scheduled_on": _day(0)},
+    )
+
+    board = await alice.ok("GET", "/api/dashboard", today=_day(1))
+
+    assert board["maintenance_overdue_count"] == 1
+    assert [item["days_left"] for item in board["maintenance_due"]] == [-1]
+    assert [item["days_left"] for item in board["warranties_ending"]] == [-1]
+    # Without a day the server's UTC one counts: due today, not overdue.
+    plain = await alice.ok("GET", "/api/dashboard")
+    assert (plain["maintenance_overdue_count"], plain["maintenance_due"][0]["days_left"]) == (0, 0)
+
+
+@pytest.mark.parametrize(("sent", "read"), [(10, 1), (-10, -1)])
+async def test_a_day_further_than_any_clock_reads_as_the_nearest_one(
+    api_database, sent: int, read: int
+) -> None:
+    alice = await member(api_database, "alice")
+    bike = await alice.thing("Bike")
+    await alice.ok(
+        "POST",
+        f"/api/things/{bike['id']}/maintenance",
+        {"title": "Chain", "scheduled_on": _day(0)},
+    )
+
+    board = await alice.ok("GET", "/api/dashboard", today=_day(sent))
+
+    assert [item["days_left"] for item in board["maintenance_due"]] == [-read]
+
+
+async def test_a_day_that_is_not_a_date_is_refused(api_database) -> None:
+    alice = await member(api_database, "alice")
+
+    status, _body, _cookies = await alice.call("GET", "/api/dashboard", None, today="tomorrow")
+
+    assert status == 422

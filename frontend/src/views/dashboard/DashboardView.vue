@@ -16,6 +16,7 @@ import {
   InlineNotice,
   InteractiveRow,
   LoadingState,
+  localDateKey,
   MetricCard,
   MetricGrid,
   PageCard,
@@ -51,7 +52,8 @@ const adding = ref(false)
 async function load() {
   failure.value = ''
   try {
-    const [summary, top] = await Promise.all([api.dashboard(), api.places()])
+    // Overdue and days left count on the browser's calendar, like each row's chip.
+    const [summary, top] = await Promise.all([api.dashboard(localDateKey()), api.places()])
     board.value = summary
     places.value = top.items
   } catch (error) {

@@ -1,7 +1,7 @@
 // The dashboard's "Maintenance due": planned entries due within 30 days or
 // overdue, each with its Thing, day and cost; overdue ones say so in red,
 // counted on the browser's calendar like the Thing page; the header counts
-// every overdue one, not only those named; more than it names are counted
+// every overdue one, not only those named, on that same calendar; more than it names are counted
 // below; nothing due, no card.
 import { flushPromises, mount } from '@vue/test-utils'
 import { NDialogProvider, NMessageProvider } from 'naive-ui'
@@ -131,6 +131,21 @@ it('counts every overdue entry in the header, not only those it names', async ()
 
   expect(text).toContain('10 overdue')
   expect(text).toContain('10 more due')
+})
+
+it('counts overdue in the header on the same calendar as the chips', async () => {
+  // 00:30 on 3 Nov in the browser (UTC+2): 22:30 on 2 Nov on the server's UTC
+  // clock. The server counts from the day it is asked for, else its own.
+  vi.setSystemTime(new Date(2026, 10, 3, 0, 30))
+  api.places.mockResolvedValue({ items: [] })
+  api.dashboard.mockImplementation(async (today: string | null) =>
+    board([entry('Чистка пальника', today === '2026-11-03' ? -1 : 0, '2026-11-02')]),
+  )
+
+  const text = await pageText()
+
+  expect(text).toContain('1 overdue')
+  expect(text).toContain('overdue 1 day')
 })
 
 it('shows no card when nothing is due', async () => {

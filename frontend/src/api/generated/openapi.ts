@@ -4520,7 +4520,10 @@ export interface operations {
     };
     dashboard_api_dashboard_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The reader's calendar day: what is overdue and how many days are left count from it. A day further than one from the server's UTC day reads as the nearest such day; without it, the UTC day. */
+                today?: string | null;
+            };
             header?: {
                 "X-Workspace-ID"?: string | null;
             };

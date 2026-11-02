@@ -44,7 +44,9 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
 - **Dashboard:** how many Things (places are counted as places, not as
   Things), places, wanted and gone; recently added; places; warranties ending
   in the next 60 days or ended in the last 30; maintenance due in the next 30
-  days or overdue (owned Things; the card is hidden when nothing is due); Things that need attention
+  days or overdue (owned Things; the card is hidden when nothing is due),
+  counted on the reader's own calendar day, so just after local midnight the
+  "N overdue" header and each row's "overdue 1 day" agree; Things that need attention
   (a required field empty, a slot short of its minimum); classes; what it all
   cost, one total per currency.
 - **Classes and slots.** A class (Server, Phone, Camera; starter templates
@@ -179,6 +181,8 @@ in `X-API-Token` and reach one workspace.
   `/auth/password`, `/auth/logout`, `/auth/revoke-all`.
 - `/imports/thinginator` next to `/imports/homebox`; `destination_id` on
   `/imports/{id}/start`.
+- `/dashboard?today=YYYY-MM-DD`: the caller's calendar day for overdue and
+  days-left (without it, the server's UTC day).
 - `/places`, `/places/tree`, `/dashboard`, `/settings`, `/imports`,
   `/tokens`, `/invites`, `/workspaces`, `/health`, `/version` (and `/ready`,
   the readiness probe, outside the schema).
