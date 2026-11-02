@@ -189,6 +189,7 @@ async def test_a_whole_workspace_exports_with_tree_classes_slots_and_values(api_
     ram = next(item for item in server["fields"] if item["name"] == "RAM")
     hostname = next(item for item in server["fields"] if item["name"] == "Hostname")
     assert (ram["type"], ram["min"], ram["max"], ram["accepts"]) == ("item", 1, 8, memory["id"])
+    assert not ram.get("required")
     assert (hostname["type"], hostname["required"]) == ("text", True)
     assert memory["fields"][0]["unit"] == "GB"
     assert stick["slot"] == ram["id"]
@@ -437,6 +438,8 @@ async def test_photos_keep_their_order_and_files_their_exact_bytes(api_database,
     document = thing["documents"][0]
     assert document["name"] == "Гарантія.pdf" and document["kind"] == "warranty"
     assert export.file(document["file"]) == PDF
+    # Named by what the bytes proved to be.
+    assert thing["photos"][0]["file"].endswith(".png") and document["file"].endswith(".pdf")
     # Originals only: an import makes its own thumbnails.
     assert len([name for name in export.names() if name.startswith("files/")]) == 3
 
