@@ -256,6 +256,24 @@ describe('an answer that arrives after the page moved on', () => {
     expect(router.currentRoute.value.path).toBe(`/things/${COPY}`)
   })
 
+  it('lets the next Thing make only one copy at a time, whenever the first answer lands', async () => {
+    const drillAnswer = later()
+    const { router, view } = await openDrill()
+    pick(view, 'duplicate')
+    await router.push(`/things/${LADDER}`)
+    await flushPromises()
+    later()
+    pick(view, 'duplicate')
+    await flushPromises()
+
+    drillAnswer().resolve(thing(COPY, 'Drill (copy)'))
+    await flushPromises()
+    pick(view, 'duplicate')
+    await flushPromises()
+
+    expect(api.duplicateThing.mock.calls.filter(([id]) => id === LADDER)).toHaveLength(1)
+  })
+
   it('clears an earlier failure when another Thing opens', async () => {
     api.duplicateThing.mockRejectedValue(new Error('503 Service Unavailable'))
     const { router, view } = await openDrill()

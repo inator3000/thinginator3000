@@ -316,6 +316,13 @@ async def test_a_hidden_block_and_a_place_are_copied_as_they_are(api_database) -
         # A skin tone stays with its hand; a flag is not split in two.
         ("a" * 192 + "\U0001f44b\U0001f3fd" + "z" * 6, "a" * 192 + " (copy)"),
         ("a" * 192 + "\U0001f1fa\U0001f1e6" + "z" * 6, "a" * 192 + " (copy)"),
+        # A conjunct, a subdivision flag, a decomposed Hangul syllable stay whole.
+        ("a" * 191 + "\u0915\u094d\u0937" + "z" * 6, "a" * 191 + " (copy)"),
+        (
+            "a" * 192 + "\U0001f3f4\U000e0067\U000e0062\U000e0065\U000e006e\U000e0067\U000e007f",
+            "a" * 192 + " (copy)",
+        ),
+        ("a" * 192 + "\u1112\u1161\u11ab" + "z" * 5, "a" * 192 + " (copy)"),
         (
             "a" * 191 + "\U0001f1fa\U0001f1e6\U0001f1f5\U0001f1f1" + "z" * 5,
             "a" * 191 + "\U0001f1fa\U0001f1e6 (copy)",

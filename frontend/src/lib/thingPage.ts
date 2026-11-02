@@ -1,6 +1,6 @@
 // The Thing page's data: the Thing, what is inside it and its history, and
 // how a save, a status change or a file change brings them up to date.
-import { onUnmounted, ref, watch, type Ref } from 'vue'
+import { ref, watch, type Ref } from 'vue'
 import { useCursorPager, useScopedLoader } from '@inator/ui-kit'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
@@ -13,9 +13,6 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
   const duplicateError = ref('')
   // The Thing whose copy is on its way: one at a time for it, none held up for the next.
   let duplicating: string | null = null
-  // Off this page the route stops reaching `thingId`: a late answer is dropped by this.
-  let mounted = true
-  onUnmounted(() => (mounted = false))
   // A save went through but the page could not reload what changed around it.
   const refreshFailure = ref('')
 
@@ -116,7 +113,8 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
     if (!id || duplicating === id) return null
     duplicating = id
     duplicateError.value = ''
-    const here = () => mounted && thingId.value === id
+    // Off the Thing pages `thingId` reads empty: that drops a late answer too.
+    const here = () => thingId.value === id
     try {
       const copy = await api.duplicateThing(id)
       return here() ? copy : null

@@ -57,13 +57,22 @@ def _regional_indicator(char: str) -> bool:
 def _joined(name: str, at: int) -> bool:
     """Whether ``name[at]`` belongs to the character before it: a mark (``й``
     stored as ``и`` and a breve, a Thai vowel, a Devanagari matra, a variation
-    selector), either side of a zero-width joiner, a skin tone, or the second
-    half of a flag."""
+    selector), either side of a zero-width joiner, the letter after a virama,
+    a skin tone, a flag's tags or second half, a decomposed Hangul syllable's
+    vowel or final. Not a full grapheme segmenter (none is a dependency)."""
 
     char = name[at]
     if unicodedata.category(char).startswith("M") or _ZWJ in (char, name[at - 1]):
         return True
-    if "\U0001f3fb" <= char <= "\U0001f3ff":
+    # A letter after a virama is half of a conjunct (``क्ष``).
+    if unicodedata.combining(name[at - 1]) == 9:
+        return True
+    # Skin tones; the tags of a subdivision flag; a Hangul syllable's vowel and final jamo.
+    if (
+        "\U0001f3fb" <= char <= "\U0001f3ff"
+        or "\U000e0020" <= char <= "\U000e007f"
+        or "\u1160" <= char <= "\u11ff"
+    ):
         return True
     if not _regional_indicator(char):
         return False
