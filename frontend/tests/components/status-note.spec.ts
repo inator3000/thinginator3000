@@ -327,6 +327,28 @@ describe('a change of status the page moved on from', () => {
     expect(fieldNamed('Why?')?.querySelector('input')?.value).toBe('Found it')
   })
 
+  it('keeps a late failure off a question asked since on the same Thing', async () => {
+    let fail: (error: unknown) => void = () => {}
+    api.updateThing.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)))
+    const { router, view } = await openLampThenOther()
+    await click('Mark as gone')
+    await router.push(`/things/${OTHER}`)
+    await flushPromises()
+    await router.push(`/things/${LAMP}`)
+    await flushPromises()
+    view.findComponent(ThingHeader).vm.$emit('menu', 'status:wanted')
+    await flushPromises()
+
+    fail(new Error('503 Service Unavailable'))
+    await flushPromises()
+    expect(view.findComponent(StatusNoteModal).props('failure')).toBe('')
+
+    // Sent: the change goes through and no failure of the earlier question shows.
+    await click('Mark as wanted')
+    expect(view.findComponent(StatusNoteModal).props('show')).toBe(false)
+    expect(document.body.textContent).not.toContain('reach the service')
+  })
+
   it('does not put its failure on the next Thing', async () => {
     let fail: (error: unknown) => void = () => {}
     api.updateThing.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)))

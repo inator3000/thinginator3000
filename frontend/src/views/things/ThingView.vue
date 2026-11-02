@@ -139,7 +139,7 @@ async function confirmStatus(note: string) {
   if (!statusTarget.value) return
   const ask = statusAsk
   statusBusy.value = true
-  const changed = await setStatus(statusTarget.value, note)
+  const changed = await setStatus(statusTarget.value, note, () => ask === statusAsk)
   // Answered after another question was opened, on this Thing or another.
   if (ask !== statusAsk) return
   statusBusy.value = false

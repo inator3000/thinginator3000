@@ -89,8 +89,13 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
     void loader.load()
   }
 
-  /** Whether the status was changed; `note` says why, on its history entry. */
-  async function setStatus(status: ThingStatus, note = ''): Promise<boolean> {
+  /** Whether the status was changed; `note` says why, on its history entry. A failure is
+   * shown only while `current()` holds: the question that asked is still the one open. */
+  async function setStatus(
+    status: ThingStatus,
+    note = '',
+    current: () => boolean = () => true,
+  ): Promise<boolean> {
     if (!thing.value) return false
     const id = thing.value.id
     statusError.value = ''
@@ -105,8 +110,8 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
       void history.reset()
       return true
     } catch (error) {
-      // Not on another Thing's page.
-      if (thingId.value === id)
+      // Not on another Thing's page, nor under a question asked since.
+      if (thingId.value === id && current())
         statusError.value = requestFailureMessage(error, 'The status could not be changed')
       return false
     }
