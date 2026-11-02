@@ -11,6 +11,7 @@ import io
 import json
 import zipfile
 from collections.abc import Iterator
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import UUID
@@ -112,6 +113,7 @@ async def _server_with_parts(alice: Member) -> dict:
         "Сервер «eva-02»",
         parent_id=rack["id"],
         manufacturer="Supermicro",
+        model="AS-1115",
         serial_number="SN-1",
         quantity=2,
         price="1499.50",
@@ -144,7 +146,7 @@ async def _server_with_parts(alice: Member) -> dict:
 
 async def test_a_whole_workspace_exports_with_tree_classes_slots_and_values(api_database) -> None:
     alice = await member(api_database, "alice")
-    await _server_with_parts(alice)
+    parts = await _server_with_parts(alice)
 
     export = await fetch_export(alice)
 
@@ -166,6 +168,11 @@ async def test_a_whole_workspace_exports_with_tree_classes_slots_and_values(api_
     assert order.index(rack["id"]) < order.index(machine["id"]) < order.index(stick["id"])
 
     assert machine["manufacturer"] == "Supermicro" and machine["serial_number"] == "SN-1"
+    assert machine["model"] == "AS-1115"
+    assert datetime.fromisoformat(machine["created_at"]) == datetime.fromisoformat(
+        parts["machine"]["created_at"]
+    )
+    assert machine["is_place"] is False
     assert machine["quantity"] == 2 and machine["status"] == "owned" and machine["asset_id"] == 7
     assert machine["price"] == "1499.50" and machine["currency"] == "UAH"
     assert machine["vendor"] == "Магазин"
@@ -253,7 +260,7 @@ async def test_an_export_lists_things_by_name_and_a_things_classes_in_their_orde
     for name in ("Яблуко", "Альфа", "Морква"):
         await alice.thing(name)
     parent = await alice.thing("Батько")
-    for name in ("Третя", "Перша", "Друга"):
+    for name in ("Друга", "Третя", "Перша"):
         await alice.thing(name, parent_id=parent["id"])
     both = await alice.thing("Обидва", class_ids=[zulu["id"], alpha["id"]])
 
@@ -268,6 +275,51 @@ async def test_an_export_lists_things_by_name_and_a_things_classes_in_their_orde
         export.class_named("Zulu")["id"],
         export.class_named("Alpha")["id"],
     ]
+
+
+async def test_the_manifest_names_the_workspaces_currency_and_the_apps_version(
+    api_database,
+) -> None:
+    from app.main import app
+
+    alice = await member(api_database, "alice")
+    await alice.ok("PUT", "/api/settings", {"default_currency": "UAH"})
+
+    export = await fetch_export(alice)
+
+    assert export.manifest["default_currency"] == "UAH"
+    assert export.manifest["app_version"] == app.version
+
+
+async def test_a_hidden_block_exports_as_hidden(api_database) -> None:
+    alice = await member(api_database, "alice")
+    await alice.thing("Без деталей", details_shown=False)
+    await alice.thing("Без покупки", purchase_shown=False)
+
+    export = await fetch_export(alice)
+
+    no_details = export.thing("Без деталей")
+    assert no_details["details_shown"] is False and no_details["purchase_shown"] is True
+    no_purchase = export.thing("Без покупки")
+    assert no_purchase["purchase_shown"] is False and no_purchase["details_shown"] is True
+
+
+async def test_a_thing_exported_without_its_parent_holds_no_slot(api_database) -> None:
+    alice = await member(api_database, "alice")
+    box = await alice.ok(
+        "POST", "/api/classes", {"name": "Box", "fields": [{"name": "Inside", "type": "item"}]}
+    )
+    slot = box["fields"][0]["id"]
+    outer = await alice.thing("Зовнішня", class_ids=[box["id"]])
+    # Its own class carries the slot, so the field is in the export without the parent.
+    inner = await alice.thing(
+        "Внутрішня", parent_id=outer["id"], slot_field_id=slot, class_ids=[box["id"]]
+    )
+
+    export = await fetch_export(alice, f"/api/things/{inner['id']}/export")
+
+    assert export.thing("Внутрішня")["classes"] == [export.class_named("Box")["id"]]
+    assert "slot" not in export.thing("Внутрішня") and "parent" not in export.thing("Внутрішня")
 
 
 async def test_nothing_identifying_the_database_or_its_people_leaves(api_database, storage) -> None:
