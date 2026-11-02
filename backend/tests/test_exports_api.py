@@ -24,7 +24,7 @@ from sqlalchemy import select, text
 
 from app.application.exports import archive as export_archive
 from app.application.exports import commands
-from app.application.exports.snapshot import ExportedFile, ExportSnapshot
+from app.application.exports.snapshot import ExportedFile, ExportSnapshot, scrubbed
 from app.infrastructure.file_store import DiskFileStore, get_file_store
 from app.ports.files import Variant
 from app.ports.imports import ImportLimits
@@ -374,6 +374,24 @@ async def test_a_thing_exported_without_its_parent_holds_no_slot(api_database) -
 
     assert export.thing("Внутрішня")["classes"] == [export.class_named("Box")["id"]]
     assert "slot" not in export.thing("Внутрішня") and "parent" not in export.thing("Внутрішня")
+
+
+async def test_history_loses_row_ids_and_keeps_label_numbers() -> None:
+    payload = {
+        "id": "row",
+        "parent_id": "row",
+        "asset_id": 5,
+        "from_asset_id": 4,
+        "name": "Лампа",
+        "moved": [{"id": "row", "name": "Сарай", "field_id": "row"}],
+    }
+
+    assert scrubbed(payload) == {
+        "asset_id": 5,
+        "from_asset_id": 4,
+        "name": "Лампа",
+        "moved": [{"name": "Сарай"}],
+    }
 
 
 async def test_nothing_identifying_the_database_or_its_people_leaves(api_database, storage) -> None:

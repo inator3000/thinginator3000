@@ -912,7 +912,11 @@ async def test_a_stopped_run_keeps_its_destination(api_database, storage, monkey
     things = [{"id": "t1", "name": "Lamp"}, {"id": "t2", "name": "Table"}]
     status, preview = await upload_own(bob, own_zip(things))
     assert status == 201
-    await bob.ok("POST", f"/api/imports/{preview['id']}/start", {"destination_id": shed["id"]})
+    await bob.ok(
+        "POST",
+        f"/api/imports/{preview['id']}/start",
+        {"destination_id": shed["id"], "currency": "UAH", "tags": ["свої"]},
+    )
     stopped = await _stopped_after(api_database, bob, preview, 1, monkeypatch)
     assert stopped["status"] == "failed" and stopped["done"] == 1
 
@@ -922,7 +926,11 @@ async def test_a_stopped_run_keeps_its_destination(api_database, storage, monkey
     assert status == 409
     assert body["detail"]["code"] == "import.run_settings_fixed"
     assert "destination" in body["detail"]["message"]
-    assert body["detail"]["params"]["destination_id"] == shed["id"]
+    assert body["detail"]["params"] == {
+        "currency": "UAH",
+        "tags": "свої",
+        "destination_id": shed["id"],
+    }
 
     # The same one, or none: carries on to where it was going.
     await bob.ok("POST", f"/api/imports/{preview['id']}/start", {"destination_id": shed["id"]})

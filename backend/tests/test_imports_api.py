@@ -1026,6 +1026,7 @@ async def test_carrying_on_keeps_the_currency_and_tags_it_started_with(
         status, body, _ = await alice.call("POST", f"/api/imports/{import_id}/start", change)
         assert status == 409, (change, body)
         assert body["detail"]["code"] == "import.run_settings_fixed"
+        assert body["detail"]["params"]["destination_id"] == ""
     # The same values, or none, carry on.
     started = await alice.ok(
         "POST", f"/api/imports/{import_id}/start", {"currency": "uah", "tags": ["first"]}

@@ -1024,6 +1024,21 @@ async def test_a_part_of_a_workspace_leaves_this_ones_built_in_fields_alone(
     assert after["Screw"]["builtin_fields"]["details"][0]["value"] == "2"
 
 
+async def test_a_block_this_workspace_changed_keeps_its_hidden_fields_even_with_no_things(
+    api_database, storage
+) -> None:
+    bob = await member(api_database, "bob")
+    await bob.ok(
+        "PUT", "/api/classes/builtin/details", {"hidden_fields": ["serial_number"], "fields": []}
+    )
+    builtin = {"details": {"hidden_fields": ["model"]}}
+
+    status, preview = await upload_own(bob, own_zip([], builtin=builtin))
+
+    assert status == 201
+    assert preview["preview"]["builtin"] == []
+
+
 async def test_a_part_with_no_values_changes_nothing_and_says_nothing(
     api_database, storage
 ) -> None:
@@ -1174,8 +1189,20 @@ async def test_a_block_with_no_room_left_loses_the_value_and_says_so(api_databas
             "fields": [{"name": f"Поле {n}", "type": "text"} for n in range(64)],
         },
     )
-    builtin = {"details": {"fields": [{"id": "b1", "name": "Нове", "type": "text"}]}}
-    thing = {"id": "t1", "name": "Lamp", "values": [{"field": "b1", "text": "x"}]}
+    builtin = {
+        "details": {
+            "fields": [
+                {"id": "b1", "name": "Нове", "type": "text"},
+                # It is there already: no room needed.
+                {"id": "b2", "name": "Поле 0", "type": "text"},
+            ]
+        }
+    }
+    thing = {
+        "id": "t1",
+        "name": "Lamp",
+        "values": [{"field": "b1", "text": "x"}, {"field": "b2", "text": "y"}],
+    }
 
     done = await import_own(api_database, bob, own_zip([thing], builtin=builtin))
 
@@ -1184,6 +1211,7 @@ async def test_a_block_with_no_room_left_loses_the_value_and_says_so(api_databas
     ]
     after = (await things_by_name(bob))["Lamp"]
     assert len(after["builtin_fields"]["details"]) == 64
+    assert after["builtin_fields"]["details"][0]["value"] == "y"
 
 
 async def test_a_block_with_room_for_one_more_takes_it(api_database, storage) -> None:
