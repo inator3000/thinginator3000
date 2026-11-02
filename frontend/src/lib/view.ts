@@ -73,13 +73,14 @@ export function useThingSort() {
       : { sort: field.value, direction: direction.value },
   )
   // The address says how the list is sorted on a return visit too, and a menu link that would
-  // drop it stays where it is instead of adding an entry the same as this one.
+  // drop it stays where it is instead of adding an entry the same as this one. A replace, because
+  // the same guard sees a Back onto an older entry: redirected by a push, Back would never leave.
   const agrees = (asked: LocationQuery) =>
     asked.sort === query.value.sort && asked.direction === query.value.direction
   const page = route.path
   onBeforeRouteUpdate((to) => {
     if (to.path === page && !agrees(to.query)) {
-      return { path: to.path, query: { ...to.query, ...query.value } }
+      return { path: to.path, query: { ...to.query, ...query.value }, replace: true }
     }
   })
   if (!agrees(route.query)) {

@@ -170,6 +170,25 @@ describe('sorting the Things list', () => {
     expect(router.currentRoute.value.path).toBe('/dashboard')
   })
 
+  it('Back still leaves the list when an older entry names another sort', async () => {
+    const { router, view } = await open('/things?view=cards')
+    await router.push('/things')
+    await flushPromises()
+    await pickField(view, 'price')
+
+    router.back()
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({
+      view: 'cards',
+      sort: 'price',
+      direction: 'desc',
+    })
+
+    router.back()
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/dashboard')
+  })
+
   it('a remembered sort joins the address without an entry of its own, and keeps its filters', async () => {
     localStorage.setItem('thinginator.sort.field', 'price')
     localStorage.setItem('thinginator.sort.direction', 'asc')

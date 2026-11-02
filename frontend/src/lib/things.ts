@@ -1,7 +1,7 @@
 import { parseLocalDate } from '@inator/ui-kit'
 import type { PlaceNode, ThingEvent, ThingRef, ThingStatus, ThingSummary } from '../api/contracts'
 import { assetLabel } from './assetIds'
-import { formatMoney } from './currency'
+import { formatMoney, lineTotal } from './currency'
 
 const DAY_MS = 86_400_000
 
@@ -395,7 +395,5 @@ export function whenText(iso: string, now: Date = new Date()): string {
 /** What the Thing cost in all, as the totals count it: its price times its quantity. */
 export function thingTotal(thing: Pick<ThingSummary, 'price' | 'currency' | 'quantity'>): string {
   if (thing.price === null) return ''
-  // In whole cents: 4.35 × 100 is 435, not 434.99999999999994.
-  const cents = Math.round(Number(thing.price) * 100) * thing.quantity
-  return formatMoney(cents / 100, thing.currency)
+  return formatMoney(lineTotal(thing.price, thing.quantity), thing.currency)
 }
