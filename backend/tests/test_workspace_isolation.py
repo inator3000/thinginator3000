@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -142,7 +143,10 @@ async def _seed(
     )
     assert status == 201, document
     service = await _send(
-        client, "POST", f"/api/things/{owner}/maintenance", {"title": f"{label} service"}
+        client,
+        "POST",
+        f"/api/things/{owner}/maintenance",
+        {"title": f"{label} service", "scheduled_on": datetime.now(UTC).date().isoformat()},
     )
     history = await _send(client, "GET", f"/api/things/{lamp['id']}/events")
     # One import that ran (it stays listed), one uploaded and not started.

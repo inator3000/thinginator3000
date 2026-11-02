@@ -21,7 +21,16 @@ from app.application.settings.commands import default_currency
 from app.application.things import presenters, tree, value
 from app.contracts.asset_ids import parse_asset_id
 from app.contracts.things import SortDirection, ThingOut, ThingSort, ThingStatus
-from db.models import Tag, Thing, ThingClass, ThingClassLink, ThingEvent, ThingTag, name_key
+from db.models import (
+    Tag,
+    Thing,
+    ThingClass,
+    ThingClassLink,
+    ThingEvent,
+    ThingMaintenance,
+    ThingTag,
+    name_key,
+)
 
 CURSOR_NAMESPACE = "thinginator.things"
 ASC, DESC = SortDirection.ASC, SortDirection.DESC
@@ -114,6 +123,8 @@ EVENT_CURSOR = CursorCodec(
 )
 WARRANTY_AHEAD_DAYS = 60
 WARRANTY_BEHIND_DAYS = 30
+MAINTENANCE_AHEAD_DAYS = 30
+MAINTENANCE_DUE_SHOWN = 8
 
 
 def _cursor_values(order: _Order, cursor: str, query: dict) -> tuple:
@@ -529,6 +540,28 @@ async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
             8,
         )
     )
+    due_filter = (
+        ThingMaintenance.workspace_id == workspace_id,
+        ThingMaintenance.done_on.is_(None),
+        ThingMaintenance.scheduled_on <= today + timedelta(days=MAINTENANCE_AHEAD_DAYS),
+        Thing.status == ThingStatus.OWNED.value,
+    )
+    due_from = select(ThingMaintenance, Thing).join(
+        Thing,
+        (Thing.id == ThingMaintenance.thing_id)
+        & (Thing.workspace_id == ThingMaintenance.workspace_id),
+    )
+    due_count = (
+        await db.execute(select(func.count()).select_from(due_from.where(*due_filter).subquery()))
+    ).scalar_one()
+    due = list(
+        await db.execute(
+            due_from.where(*due_filter)
+            .options(selectinload(Thing.tags))
+            .order_by(ThingMaintenance.scheduled_on, ThingMaintenance.id)
+            .limit(MAINTENANCE_DUE_SHOWN)
+        )
+    )
     attention_filter = (
         in_workspace,
         Thing.status == ThingStatus.OWNED.value,
@@ -564,7 +597,12 @@ async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
     summaries = await presenters.summaries(
         db,
         workspace_id,
-        list({thing.id: thing for thing in recent + warranties + attention}.values()),
+        list(
+            {
+                thing.id: thing
+                for thing in recent + warranties + attention + [thing for _entry, thing in due]
+            }.values()
+        ),
     )
     by_id = {summary["id"]: summary for summary in summaries}
     return {
@@ -578,6 +616,19 @@ async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
             {"thing": by_id[thing.id], "days_left": (thing.warranty_until - today).days}
             for thing in warranties
         ],
+        "maintenance_due": [
+            {
+                "id": entry.id,
+                "title": entry.title,
+                "scheduled_on": entry.scheduled_on,
+                "cost": entry.cost,
+                "currency": entry.currency,
+                "days_left": (entry.scheduled_on - today).days,
+                "thing": by_id[thing.id],
+            }
+            for entry, thing in due
+        ],
+        "maintenance_due_count": due_count,
         "needs_attention_count": attention_count,
         "needs_attention": [by_id[thing.id] for thing in attention],
         "classes": [

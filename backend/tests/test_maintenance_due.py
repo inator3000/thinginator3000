@@ -1,0 +1,84 @@
+"""The dashboard's "Maintenance due": planned entries of owned Things due
+within 30 days or overdue, the soonest first.
+
+Every test runs on a SQLite file and, with ``INATOR_TEST_POSTGRES_URL``, on
+its own PostgreSQL database.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from tests.things_support import member
+
+pytestmark = pytest.mark.asyncio
+
+
+def _day(offset: int) -> str:
+    return (datetime.now(UTC).date() + timedelta(days=offset)).isoformat()
+
+
+async def test_due_and_overdue_entries_of_owned_things_the_soonest_first(api_database) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    boiler = await alice.thing("Котел")
+    car = await alice.thing("Car")
+    sold = await alice.thing("Old bike", status="gone")
+    wish = await alice.thing("New bike", status="wanted")
+    theirs = await bob.thing("Bob's van")
+
+    async def add(person, thing, title, **fields):
+        return await person.ok(
+            "POST", f"/api/things/{thing['id']}/maintenance", {"title": title, **fields}
+        )
+
+    await add(alice, boiler, "In 30 days", scheduled_on=_day(30), cost="80", currency="USD")
+    await add(alice, boiler, "In 31 days", scheduled_on=_day(31))
+    await add(alice, car, "Long overdue", scheduled_on=_day(-400))
+    await add(alice, car, "Today", scheduled_on=_day(0))
+    await add(alice, car, "Some day")
+    await add(alice, car, "Done late", scheduled_on=_day(-5), done_on=_day(-1))
+    await add(alice, sold, "Of a gone thing", scheduled_on=_day(-2))
+    await add(alice, wish, "Of a wanted thing", scheduled_on=_day(2))
+    await add(bob, theirs, "Bob's", scheduled_on=_day(1))
+
+    board = await alice.ok("GET", "/api/dashboard")
+
+    due = board["maintenance_due"]
+    assert [(item["title"], item["days_left"], item["thing"]["name"]) for item in due] == [
+        ("Long overdue", -400, "Car"),
+        ("Today", 0, "Car"),
+        ("In 30 days", 30, "Котел"),
+    ]
+    assert board["maintenance_due_count"] == 3
+    last = due[2]
+    assert (last["scheduled_on"], last["cost"], last["currency"]) == (_day(30), "80.00", "USD")
+    assert last["thing"]["id"] == boiler["id"]
+    assert (await bob.ok("GET", "/api/dashboard"))["maintenance_due_count"] == 1
+
+
+async def test_a_long_list_names_the_first_eight_and_counts_them_all(api_database) -> None:
+    alice = await member(api_database, "alice")
+    bike = await alice.thing("Bike")
+    for days in range(10, 0, -1):
+        await alice.ok(
+            "POST",
+            f"/api/things/{bike['id']}/maintenance",
+            {"title": f"Check {days}", "scheduled_on": _day(days)},
+        )
+
+    board = await alice.ok("GET", "/api/dashboard")
+
+    assert [item["days_left"] for item in board["maintenance_due"]] == list(range(1, 9))
+    assert board["maintenance_due_count"] == 10
+
+
+async def test_nothing_due_is_an_empty_list(api_database) -> None:
+    alice = await member(api_database, "alice")
+    await alice.thing("Lamp")
+
+    board = await alice.ok("GET", "/api/dashboard")
+
+    assert (board["maintenance_due"], board["maintenance_due_count"]) == ([], 0)

@@ -23,6 +23,8 @@ const board = (things: number, places: number) => ({
   added_last_7_days: things,
   recently_added: [],
   warranties_ending: [],
+  maintenance_due: [],
+  maintenance_due_count: 0,
   needs_attention_count: 0,
   needs_attention: [],
   classes: [],

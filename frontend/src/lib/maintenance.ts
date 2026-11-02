@@ -38,6 +38,13 @@ export function dueState(
   return { days, text: `due in ${dayCount(days)}`, tone: days <= 30 ? 'warning' : 'info' }
 }
 
+/** The dashboard's chip for an entry `days` away (the server's count): short. */
+export function dueChip(days: number): { text: string; tone: 'danger' | 'warning' } {
+  if (days < 0) return { text: `overdue ${dayCount(-days)}`, tone: 'danger' }
+  if (days === 0) return { text: 'today', tone: 'warning' }
+  return { text: `in ${dayCount(days)}`, tone: 'warning' }
+}
+
 /** The row's line under the title: when, and what it cost. */
 export function entryMeta(entry: MaintenanceEntry): string {
   const when = entry.done_on

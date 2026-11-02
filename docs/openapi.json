@@ -794,6 +794,17 @@
             "title": "Classes",
             "type": "array"
           },
+          "maintenance_due": {
+            "items": {
+              "$ref": "#/components/schemas/MaintenanceDueOut"
+            },
+            "title": "Maintenance Due",
+            "type": "array"
+          },
+          "maintenance_due_count": {
+            "title": "Maintenance Due Count",
+            "type": "integer"
+          },
           "needs_attention": {
             "items": {
               "$ref": "#/components/schemas/ThingSummaryOut"
@@ -850,6 +861,8 @@
           "added_last_7_days",
           "recently_added",
           "warranties_ending",
+          "maintenance_due",
+          "maintenance_due_count",
           "needs_attention_count",
           "needs_attention",
           "classes",
@@ -1656,6 +1669,67 @@
           "ok"
         ],
         "title": "MaintenanceDeletedOut",
+        "type": "object"
+      },
+      "MaintenanceDueOut": {
+        "additionalProperties": false,
+        "description": "A planned maintenance entry the dashboard names, with its Thing.",
+        "properties": {
+          "cost": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "days_left": {
+            "title": "Days Left",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "scheduled_on": {
+            "format": "date",
+            "title": "Scheduled On",
+            "type": "string"
+          },
+          "thing": {
+            "$ref": "#/components/schemas/ThingSummaryOut"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "scheduled_on",
+          "cost",
+          "currency",
+          "days_left",
+          "thing"
+        ],
+        "title": "MaintenanceDueOut",
         "type": "object"
       },
       "MaintenanceIn": {

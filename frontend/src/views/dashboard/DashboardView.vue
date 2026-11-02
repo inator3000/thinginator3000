@@ -5,6 +5,7 @@ import { NIcon } from 'naive-ui'
 import {
   AddOutline,
   ArrowForwardOutline,
+  BuildOutline,
   ChevronForwardOutline,
   ShieldCheckmarkOutline,
 } from '@vicons/ionicons5'
@@ -32,6 +33,7 @@ import ThingAvatar from '../../components/ThingAvatar.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import { formatMoney } from '../../lib/currency'
+import { dueChip } from '../../lib/maintenance'
 import { formatDate, warrantyState } from '../../lib/things'
 import { useAuthStore } from '../../stores/auth'
 import '../../styles/things.css'
@@ -77,6 +79,16 @@ function addedBadge(iso: string) {
   const today = new Date()
   if (day.toDateString() === today.toDateString()) return 'Today'
   return day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
+
+const overdue = computed(
+  () => board.value?.maintenance_due.filter((item) => item.days_left < 0).length ?? 0,
+)
+
+/** Under a due entry's title: the day, what it will cost, then its Thing (cut first). */
+function dueMeta(item: Dashboard['maintenance_due'][number]) {
+  const cost = formatMoney(item.cost, item.currency)
+  return [formatDate(item.scheduled_on), cost, item.thing.name].filter(Boolean).join(' · ')
 }
 
 /** The chip of a warranty row: the Thing page's wording, short. */
@@ -276,6 +288,45 @@ onMounted(load)
               </p>
             </PageCard>
 
+            <PageCard v-if="board.maintenance_due.length" flush>
+              <SectionHeader
+                title="Maintenance due"
+                :hint="overdue ? `${overdue} overdue` : 'next 30 days'"
+                :flush="false"
+                size="sm"
+              >
+                <template #actions>
+                  <n-icon :size="16" class="t-muted"><BuildOutline /></n-icon>
+                </template>
+              </SectionHeader>
+              <InteractiveRow
+                v-for="(item, index) in board.maintenance_due"
+                :key="item.id"
+                :last="index === board.maintenance_due.length - 1"
+                @activate="router.push(`/things/${item.thing.id}`)"
+              >
+                <template #leading
+                  ><ThingAvatar :name="item.thing.name" :cover="item.thing.cover" /></template
+                >
+                <span class="t-strong t-dash__due-title">{{ item.title }}</span>
+                <span class="t-meta">
+                  <span class="t-line">{{ dueMeta(item) }}</span>
+                </span>
+                <template #trailing>
+                  <ToneChip :tone="dueChip(item.days_left).tone" compact>
+                    {{ dueChip(item.days_left).text }}
+                  </ToneChip>
+                </template>
+              </InteractiveRow>
+              <p
+                v-if="board.maintenance_due_count > board.maintenance_due.length"
+                class="t-empty t-inset"
+              >
+                {{ board.maintenance_due_count - board.maintenance_due.length }}
+                more due: see their things.
+              </p>
+            </PageCard>
+
             <PageCard flush>
               <SectionHeader
                 title="Needs attention"
@@ -374,5 +425,13 @@ onMounted(load)
   .t-dash__recent {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+/* A due entry is named by its title: two lines before it is cut. */
+.t-dash__due-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
 }
 </style>

@@ -1398,6 +1398,10 @@ export interface components {
             added_last_7_days: number;
             /** Classes */
             classes: components["schemas"]["ClassCountOut"][];
+            /** Maintenance Due */
+            maintenance_due: components["schemas"]["MaintenanceDueOut"][];
+            /** Maintenance Due Count */
+            maintenance_due_count: number;
             /** Needs Attention */
             needs_attention: components["schemas"]["ThingSummaryOut"][];
             /** Needs Attention Count */
@@ -1705,6 +1709,31 @@ export interface components {
         MaintenanceDeletedOut: {
             /** Ok */
             ok: boolean;
+        };
+        /**
+         * MaintenanceDueOut
+         * @description A planned maintenance entry the dashboard names, with its Thing.
+         */
+        MaintenanceDueOut: {
+            /** Cost */
+            cost: string | null;
+            /** Currency */
+            currency: string | null;
+            /** Days Left */
+            days_left: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Scheduled On
+             * Format: date
+             */
+            scheduled_on: string;
+            thing: components["schemas"]["ThingSummaryOut"];
+            /** Title */
+            title: string;
         };
         /** MaintenanceIn */
         MaintenanceIn: {

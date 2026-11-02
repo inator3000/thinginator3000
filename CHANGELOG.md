@@ -31,7 +31,7 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   history. ⋮ → Duplicate makes a copy beside it, «<name> (copy)», with the
   next label number and everything recorded about it (details, purchase and
   warranty, notes, tags, classes and their values), but not its photos,
-  documents, what is inside, its slot or its history. Saving any of it keeps
+  documents, maintenance, what is inside, its slot or its history. Saving any of it keeps
   the page where it is, and an answer that arrives after you moved on to
   another Thing or class stays out of it.
 - **Editing** happens in a dialog: a centred card on a desktop, a bottom sheet
@@ -43,7 +43,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   and at any depth, and what they cost.
 - **Dashboard:** how many Things (places are counted as places, not as
   Things), places, wanted and gone; recently added; places; warranties ending
-  in the next 60 days or ended in the last 30; Things that need attention
+  in the next 60 days or ended in the last 30; maintenance due in the next 30
+  days or overdue (owned Things; the card is hidden when nothing is due); Things that need attention
   (a required field empty, a slot short of its minimum); classes; what it all
   cost, one total per currency.
 - **Classes and slots.** A class (Server, Phone, Camera; starter templates

@@ -586,6 +586,19 @@ class WarrantyOut(StrictResponseModel):
     days_left: int
 
 
+class MaintenanceDueOut(StrictResponseModel):
+    """A planned maintenance entry the dashboard names, with its Thing."""
+
+    id: UUID
+    title: str
+    scheduled_on: date
+    cost: Decimal | None
+    currency: str | None
+    # Days until ``scheduled_on``; below zero: overdue by that many days.
+    days_left: int
+    thing: ThingSummaryOut
+
+
 class ClassCountOut(StrictResponseModel):
     id: UUID
     name: str
@@ -603,6 +616,10 @@ class DashboardOut(StrictResponseModel):
     recently_added: list[ThingSummaryOut]
     # Owned Things whose warranty ends within 60 days or ended within the last 30.
     warranties_ending: list[WarrantyOut]
+    # Planned maintenance of owned Things due within 30 days or overdue (however
+    # long ago), the soonest first: the first few, and how many there are.
+    maintenance_due: list[MaintenanceDueOut]
+    maintenance_due_count: int
     # Owned Things with a required field empty or a slot short of its
     # minimum (``missing_required`` says which); the newest few.
     needs_attention_count: int
