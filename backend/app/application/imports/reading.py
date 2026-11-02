@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any, Self
 
 import anyio
+from inator_backend_kit.datetimes import BOUNDED_DATE_MAX
 
 from app.application.errors import (
     import_archive_too_large,
@@ -347,7 +348,7 @@ def day_of(value: Any) -> date | None:
         day = date.fromisoformat(text[:10])
     except ValueError:
         return None
-    return day if day.year >= 1000 else None
+    return day if day.year >= 1000 and day <= BOUNDED_DATE_MAX else None
 
 
 def instant_of(value: Any) -> datetime | None:

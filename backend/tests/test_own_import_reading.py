@@ -379,6 +379,79 @@ async def test_a_thing_goes_in_a_slot_only_when_it_fits(api_database, storage) -
     )
 
 
+async def test_each_slot_has_its_own_room(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    classes = [
+        {
+            "id": "c1",
+            "name": "Two slots",
+            "fields": [
+                {"id": "f1", "name": "Left", "type": "item", "max": 1},
+                {"id": "f2", "name": "Right", "type": "item", "max": 1},
+            ],
+        }
+    ]
+    things = [
+        {"id": "t1", "name": "Rack", "classes": ["c1"]},
+        {"id": "t2", "parent": "t1", "name": "In left", "slot": "f1"},
+        {"id": "t3", "parent": "t1", "name": "In right", "slot": "f2"},
+    ]
+
+    done = await import_own(api_database, bob, own_zip(things, classes=classes))
+
+    assert done["result"]["warnings"] == []
+    after = await things_by_name(bob)
+    assert after["In left"]["slot"]["field_name"] == "Left"
+    assert after["In right"]["slot"]["field_name"] == "Right"
+
+
+async def test_a_class_named_like_a_block_is_not_that_block(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    await bob.ok(
+        "PUT",
+        "/api/classes/builtin/details",
+        {"hidden_fields": [], "fields": [{"name": "Вага", "type": "number"}]},
+    )
+    classes = [
+        {"id": "c1", "name": "Details", "fields": [{"id": "f1", "name": "Вага", "type": "number"}]}
+    ]
+    thing = {
+        "id": "t1",
+        "name": "Lamp",
+        "classes": ["c1"],
+        "values": [{"field": "f1", "number": 3}],
+    }
+
+    status, preview = await upload_own(bob, own_zip([thing], classes=classes))
+
+    assert status == 201
+    assert preview["preview"]["classes"] == [
+        {"exported_name": "Details", "name": "Details", "matched": False}
+    ]
+    await bob.ok("POST", f"/api/imports/{preview['id']}/start", {})
+    assert await run_queued_import(api_database)
+    done = await bob.ok("GET", f"/api/imports/{preview['id']}")
+    assert done["result"]["classes_created"] == 1
+    after = (await things_by_name(bob))["Lamp"]
+    assert after["applied_classes"][0]["fields"][0]["value"] == "3"
+
+
+async def test_dates_stay_inside_what_a_thing_can_be_saved_with(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    things = [
+        {"id": "t1", "name": "Latest", "warranty_until": "9999-12-30"},
+        {"id": "t2", "name": "Past it", "warranty_until": "9999-12-31"},
+    ]
+
+    done = await import_own(api_database, bob, own_zip(things))
+
+    assert warning_counts(done["preview"]["warnings"]) == {"detail_left_out": 1}
+    after = await things_by_name(bob)
+    assert after["Latest"]["warranty_until"] == "9999-12-30"
+    assert after["Past it"]["warranty_until"] is None
+    await bob.ok("PATCH", f"/api/things/{after['Latest']['id']}", {"warranty_until": "9999-12-30"})
+
+
 async def test_a_thing_keeps_its_first_16_classes_and_128_values(api_database, storage) -> None:
     bob = await member(api_database, "bob")
     classes = [
@@ -815,6 +888,7 @@ async def test_exact_warnings_of_an_archive_with_a_little_of_everything(
         "text_shortened": 1,
         "text_joined": 1,
         "tags_capped": 1,
+        "detail_left_out": 1,
         "attachment_missing": 2,
         "attachment_duplicate": 1,
         "entry_ignored": 2,

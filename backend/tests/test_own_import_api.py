@@ -119,6 +119,7 @@ async def test_a_round_trip_brings_everything_into_a_second_workspace(
     _status, two = await alice.upload(f"/api/things/{machine}/photos", second, "друге.jpg")
     await alice.ok("POST", f"/api/things/{machine}/photos/{two['id']}/cover")
     await alice.upload(f"/api/things/{machine}/documents", PDF, "Гарантія.pdf", kind="warranty")
+    await alice.upload(f"/api/things/{machine}/documents", PDF, "Без виду.pdf")
     before = await things_by_name(alice)
     history_before = await events_of(alice, before["Сервер «eva-02»"])
 
@@ -129,7 +130,7 @@ async def test_a_round_trip_brings_everything_into_a_second_workspace(
     assert preview["preview"]["counts"]["places"] == 1
     assert preview["preview"]["counts"]["things"] == 3
     assert preview["preview"]["counts"]["photos"] == 2
-    assert preview["preview"]["counts"]["documents"] == 1
+    assert preview["preview"]["counts"]["documents"] == 2
     assert preview["preview"]["counts"]["history"] > 4
     assert sorted(
         (row["exported_name"], row["name"], row["matched"]) for row in preview["preview"]["classes"]
@@ -145,7 +146,7 @@ async def test_a_round_trip_brings_everything_into_a_second_workspace(
     assert done["result"]["classes_created"] == 2
     assert done["result"]["files_skipped"] == 0
     assert done["result"]["places"] == 1 and done["result"]["things"] == 3
-    assert done["result"]["photos"] == 2 and done["result"]["documents"] == 1
+    assert done["result"]["photos"] == 2 and done["result"]["documents"] == 2
     assert done["result"]["history"] == preview["preview"]["counts"]["history"]
     assert done["result"]["stored_bytes"] > len(first) + len(second) + len(PDF)
 
@@ -213,8 +214,12 @@ async def test_a_round_trip_brings_everything_into_a_second_workspace(
             f"/api/things/{server['id']}/photos/{photo['id']}/thumbnail"
         )
         assert status == 200 and thumb[:4] == b"RIFF"
-    document = (await bob.ok("GET", f"/api/things/{server['id']}/documents"))["items"][0]
-    assert document["name"] == "Гарантія.pdf" and document["kind"] == "warranty"
+    documents = (await bob.ok("GET", f"/api/things/{server['id']}/documents"))["items"]
+    assert {row["name"]: row["kind"] for row in documents} == {
+        "Гарантія.pdf": "warranty",
+        "Без виду.pdf": None,
+    }
+    document = next(row for row in documents if row["kind"] == "warranty")
     status, _headers, got = await bob.download(
         f"/api/things/{server['id']}/documents/{document['id']}/file"
     )
@@ -244,6 +249,7 @@ async def test_the_same_export_again_adds_nothing(api_database, storage) -> None
     assert again["preview"]["already_imported"] == count
     assert again["preview"]["counts"]["things"] == 0
     assert all(row["matched"] for row in again["preview"]["classes"])
+    assert again["preview"]["counts"]["history"] == 0
     await bob.ok("POST", f"/api/imports/{again['id']}/start", {})
     assert await run_queued_import(api_database)
     done = await bob.ok("GET", f"/api/imports/{again['id']}")

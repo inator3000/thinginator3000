@@ -455,11 +455,14 @@ def _read_files(rows: Any, archive: OwnArchive, listed: set[str], left: _Left) -
             continue
         listed.add(entry)
         kind = raw.get("kind")
+        if kind is not None and kind not in DOCUMENT_KINDS:
+            left.details += 1
+            kind = "other"
         out.append(
             Attachment(
                 ref=entry,
                 title=clean_text(raw.get("name")),
-                kind=kind if kind in DOCUMENT_KINDS else "other",
+                kind=kind,
                 primary=False,
                 created_at="",
             )
