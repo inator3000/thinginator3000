@@ -1,0 +1,125 @@
+"""A copy of one Thing: what it is and what is recorded about it, not what it holds.
+
+The copy takes every column of the Thing but those below, its tags, classes,
+their values (the built-in classes' custom fields' too) and its own slot
+limits. It does not take photos, documents, the Things inside, the slot it
+fills in its parent, nor its history: its history starts with one
+``duplicated`` entry; the original's is left as it was.
+"""
+
+from __future__ import annotations
+
+import unicodedata
+from uuid import UUID
+
+from inator_backend_kit.context import OperationContext
+from sqlalchemy import Uuid, insert, literal, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.application.things import asset_ids, presenters, tree
+from app.application.things.history import event
+from app.application.things.queries import get_owned_thing, reloaded_thing
+from app.contracts.things import NAME_MAX_LENGTH, ThingOut
+from app.ports.persistence import UnitOfWorkFactory
+from db.models import Thing, ThingClassLink, ThingFieldValue, ThingSlotOverride, ThingTag
+
+COPY_SUFFIX = " (copy)"
+# Columns the copy has of its own; every other column is copied, so one added
+# later travels with a duplicate unless it is named here.
+_OWN_COLUMNS = frozenset(
+    {
+        "id",
+        "workspace_id",
+        # The same parent, set apart; never the slot it fills there.
+        "parent_id",
+        "slot_field_id",
+        "asset_id",
+        "name",
+        "name_key",
+        "import_ref",
+        "created_at",
+        "updated_at",
+        "created_by_id",
+        "updated_by_id",
+    }
+)
+# Rows that belong to the Thing and come along, keyed by ``thing_id``.
+_COPIED_ROWS = (ThingTag, ThingClassLink, ThingFieldValue, ThingSlotOverride)
+
+
+def copy_name(name: str) -> str:
+    """``<name> (copy)``, within the longest name there is: the name gives way
+    first, never between a letter and a mark that belongs to it (``й`` stored
+    as ``и`` and a combining breve)."""
+
+    cut = min(len(name), NAME_MAX_LENGTH - len(COPY_SUFFIX))
+    while 0 < cut < len(name) and unicodedata.combining(name[cut]):
+        cut -= 1
+    return name[:cut].rstrip() + COPY_SUFFIX
+
+
+async def _copy_rows(db: AsyncSession, workspace_id: UUID, source_id: UUID, copy_id: UUID) -> None:
+    for model in _COPIED_ROWS:
+        columns = [column for column in model.__table__.columns if column.name != "thing_id"]
+        await db.execute(
+            insert(model).from_select(
+                ["thing_id", *(column.name for column in columns)],
+                select(literal(copy_id, Uuid(as_uuid=True)), *columns).where(
+                    model.workspace_id == workspace_id, model.thing_id == source_id
+                ),
+            )
+        )
+
+
+async def duplicate_thing(
+    thing_id: UUID,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> ThingOut:
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        # The next free asset id is handed out, and classes change, under this lock.
+        await tree.lock_tree(db, workspace_id)
+        source = await get_owned_thing(db, workspace_id, thing_id)
+        parent = (
+            None
+            if source.parent_id is None
+            else await get_owned_thing(db, workspace_id, source.parent_id)
+        )
+        copied = {
+            column.key: getattr(source, column.key)
+            for column in Thing.__table__.columns
+            if column.key not in _OWN_COLUMNS
+        }
+        copy = Thing(
+            workspace_id=workspace_id,
+            parent_id=source.parent_id,
+            asset_id=await asset_ids.next_free(db, workspace_id),
+            name=copy_name(source.name),
+            **copied,
+        )
+        db.add(copy)
+        await db.flush()
+        await _copy_rows(db, workspace_id, source.id, copy.id)
+        db.add(
+            event(
+                workspace_id,
+                copy.id,
+                "duplicated",
+                {
+                    "from": presenters.ref(source),
+                    "from_asset_id": source.asset_id,
+                    "name": copy.name,
+                    "asset_id": copy.asset_id,
+                    "status": copy.status,
+                    "parent": presenters.ref(parent),
+                    "tags": [tag.name for tag in source.tags],
+                },
+            )
+        )
+        await db.flush()
+        # Validated before the commit: a projection that fails rolls the copy back.
+        result = await reloaded_thing(db, workspace_id, copy.id)
+        await uow.commit()
+        return result

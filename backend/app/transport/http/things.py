@@ -10,7 +10,7 @@ from inator_backend_kit.dependency_error_responses import cursor_error_responses
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
-from app.application.things import asset_ids, commands, queries
+from app.application.things import asset_ids, commands, duplicate, queries
 from app.contracts.things import (
     ChildrenPolicy,
     NextAssetIdOut,
@@ -183,6 +183,26 @@ async def update_thing(
         workspace=workspace,
         db=db,
         uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.post(
+    "/things/{thing_id}/duplicate",
+    response_model=ThingOut,
+    status_code=201,
+    responses=error_responses(errors.THING_NOT_FOUND),
+)
+async def duplicate_thing(
+    thing_id: UUID,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """A copy of the Thing beside it, named ``<name> (copy)``: its details, purchase,
+    notes, tags, classes and values; not its photos, documents, what is inside, its
+    slot or its history."""
+
+    return await duplicate.duplicate_thing(
+        thing_id=thing_id, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
     )
 
 

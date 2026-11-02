@@ -1,0 +1,342 @@
+"""Duplicating a Thing: what the copy takes, what it leaves, and where it goes."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from inator_backend_kit import DiskSpaceGuard
+
+from app.infrastructure.file_store import DiskFileStore, get_file_store
+from tests.files_support import PDF, image_bytes
+from tests.things_support import Member, member
+
+pytestmark = pytest.mark.asyncio
+
+
+@pytest.fixture
+def file_store(tmp_path: Path) -> Iterator[DiskFileStore]:
+    from app.main import app
+
+    store = DiskFileStore(tmp_path / "thing-files", DiskSpaceGuard(tmp_path, 0))
+    app.dependency_overrides[get_file_store] = lambda: store
+    try:
+        yield store
+    finally:
+        app.dependency_overrides.pop(get_file_store, None)
+
+
+async def _duplicate(alice: Member, thing: dict) -> dict:
+    status, body, _ = await alice.call("POST", f"/api/things/{thing['id']}/duplicate")
+    assert status == 201, body
+    return body
+
+
+async def _events(alice: Member, thing: dict) -> list[dict]:
+    return (await alice.ok("GET", f"/api/things/{thing['id']}/events"))["items"]
+
+
+async def _builtin_field(alice: Member, block: str, name: str) -> str:
+    out = await alice.ok(
+        "PUT",
+        f"/api/classes/builtin/{block}",
+        {"hidden_fields": [], "fields": [{"name": name, "type": "text"}]},
+    )
+    return out["custom_fields"][0]["id"]
+
+
+async def _server(alice: Member) -> dict:
+    """A server in a rack, with everything a Thing can have recorded about it."""
+
+    memory = await alice.ok("POST", "/api/classes", {"name": "Модуль пам'яті"})
+    server = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Server",
+            "fields": [
+                {
+                    "name": "RAM",
+                    "type": "item",
+                    "min": 1,
+                    "max": 8,
+                    "accepts_class_id": memory["id"],
+                },
+                {"name": "Hostname", "type": "text", "required": True},
+                {"name": "Cores", "type": "number"},
+            ],
+        },
+    )
+    psu = await alice.ok(
+        "POST", "/api/classes", {"name": "PSU", "fields": [{"name": "Watts", "type": "number"}]}
+    )
+    firmware = await _builtin_field(alice, "details", "Firmware")
+    rack = await alice.thing("Стійка в гаражі", is_place=True)
+    machine = await alice.thing(
+        "Сервер «eva-02»",
+        parent_id=rack["id"],
+        manufacturer="Supermicro",
+        model="AS-1115",
+        serial_number="SN-1",
+        quantity=2,
+        price="1499.50",
+        currency="UAH",
+        vendor="Магазин",
+        purchased_at="2024-03-01",
+        warranty_until="2027-03-01",
+        notes="Перший рядок\nДругий рядок",
+        tags=["Залізо", "Rack"],
+        status="wanted",
+        class_ids=[server["id"], psu["id"]],
+    )
+    by_name = {item["name"]: item["id"] for item in server["fields"]}
+    machine = await alice.ok(
+        "PATCH",
+        f"/api/things/{machine['id']}",
+        {
+            "field_values": [
+                {"field_id": by_name["Hostname"], "value": "eva-02"},
+                {"field_id": by_name["Cores"], "value": "16"},
+                {"field_id": psu["fields"][0]["id"], "value": "850"},
+                {"field_id": firmware, "value": "2.10"},
+            ]
+        },
+    )
+    await alice.ok(
+        "PUT", f"/api/things/{machine['id']}/slots/{by_name['RAM']}", {"min": 2, "max": 4}
+    )
+    stick = await alice.thing(
+        "DDR5 32 GB",
+        parent_id=machine["id"],
+        slot_field_id=by_name["RAM"],
+        class_ids=[memory["id"]],
+    )
+    return {"rack": rack, "machine": machine, "stick": stick, "ram": by_name["RAM"]}
+
+
+def _recorded(thing: dict) -> dict:
+    """What a copy must carry over as it is."""
+
+    keys = (
+        "is_place",
+        "status",
+        "quantity",
+        "manufacturer",
+        "model",
+        "serial_number",
+        "purchased_at",
+        "price",
+        "currency",
+        "vendor",
+        "warranty_until",
+        "notes",
+        "tags",
+        "parent_id",
+        "path",
+        "classes",
+        "details_shown",
+        "purchase_shown",
+        "builtin_fields",
+        "missing_required",
+    )
+    return {key: thing[key] for key in keys}
+
+
+def _classes(thing: dict) -> list:
+    """Its classes with their values and slot limits, without what fills the slots."""
+
+    return [
+        {
+            "id": block["id"],
+            "fields": [
+                {key: value for key, value in field.items() if key not in {"slot"}}
+                | (
+                    {"limits": {k: field["slot"][k] for k in ("min", "max")}}
+                    if field.get("slot")
+                    else {}
+                )
+                for field in block["fields"]
+            ],
+        }
+        for block in thing["applied_classes"]
+    ]
+
+
+async def test_a_copy_takes_everything_recorded_about_the_thing(api_database) -> None:
+    alice = await member(api_database, "alice")
+    made = await _server(alice)
+    machine = await alice.ok("GET", f"/api/things/{made['machine']['id']}")
+
+    copy = await _duplicate(alice, machine)
+
+    assert copy["id"] != machine["id"]
+    assert copy["name"] == "Сервер «eva-02» (copy)"
+    assert _recorded(copy) == _recorded(machine)
+    assert _classes(copy) == _classes(machine)
+    # As it reads back, not only as the answer said.
+    again = await alice.ok("GET", f"/api/things/{copy['id']}")
+    assert _recorded(again) == _recorded(machine) and _classes(again) == _classes(machine)
+    # The original is as it was.
+    assert await alice.ok("GET", f"/api/things/{machine['id']}") == machine
+
+
+async def test_a_copy_leaves_what_is_inside_photos_documents_and_history(
+    api_database, file_store
+) -> None:
+    alice = await member(api_database, "alice")
+    made = await _server(alice)
+    machine = made["machine"]
+    status, _ = await alice.upload(
+        f"/api/things/{machine['id']}/photos", image_bytes("red", (8, 8), "PNG"), "a.png"
+    )
+    assert status == 201
+    status, _ = await alice.upload(
+        f"/api/things/{machine['id']}/documents", PDF, "manual.pdf", kind="manual"
+    )
+    assert status == 201
+
+    copy = await _duplicate(alice, machine)
+
+    assert copy["children_count"] == copy["descendants_count"] == 0
+    assert copy["photos_count"] == copy["documents_count"] == 0 and copy["cover"] is None
+    ram = next(
+        field
+        for block in copy["applied_classes"]
+        for field in block["fields"]
+        if field["id"] == made["ram"]
+    )
+    assert ram["slot"]["children"] == [] and ram["slot"]["overridden"]
+    # The original keeps its own.
+    original = await alice.ok("GET", f"/api/things/{machine['id']}")
+    assert original["children_count"] == 1
+    assert original["photos_count"] == original["documents_count"] == 1
+    inside = await alice.ok("GET", "/api/things", parent_id=copy["id"])
+    assert inside["total"] == 0
+
+
+async def test_the_copy_history_is_one_entry_and_the_original_gets_none(api_database) -> None:
+    alice = await member(api_database, "alice")
+    made = await _server(alice)
+    machine = made["machine"]
+    before = await _events(alice, machine)
+
+    copy = await _duplicate(alice, machine)
+
+    (only,) = await _events(alice, copy)
+    assert only["event_type"] == "duplicated"
+    assert only["payload"]["from"] == {
+        "id": machine["id"],
+        "name": machine["name"],
+        "is_place": False,
+    }
+    assert only["payload"]["name"] == copy["name"]
+    assert only["payload"]["asset_id"] == copy["asset_id"]
+    assert only["payload"]["from_asset_id"] == machine["asset_id"]
+    assert only["payload"]["parent"]["id"] == made["rack"]["id"]
+    assert only["payload"]["status"] == "wanted"
+    assert sorted(only["payload"]["tags"]) == ["Rack", "Залізо"]
+    assert await _events(alice, machine) == before
+
+
+async def test_a_slotted_thing_is_copied_beside_it_without_a_slot(api_database) -> None:
+    alice = await member(api_database, "alice")
+    made = await _server(alice)
+
+    copy = await _duplicate(alice, made["stick"])
+
+    assert copy["parent_id"] == made["machine"]["id"]
+    assert copy["slot"] is None and copy["slot_field_id"] is None
+    assert copy["classes"] == made["stick"]["classes"]
+    machine = await alice.ok("GET", f"/api/things/{made['machine']['id']}")
+    ram = next(
+        field
+        for block in machine["applied_classes"]
+        for field in block["fields"]
+        if field["id"] == made["ram"]
+    )
+    assert [child["id"] for child in ram["slot"]["children"]] == [made["stick"]["id"]]
+    assert machine["children_count"] == 2
+    unslotted = await alice.ok("GET", "/api/things", parent_id=machine["id"], slotted="false")
+    assert [item["id"] for item in unslotted["items"]] == [copy["id"]]
+
+
+async def test_a_copy_gets_the_next_asset_id_and_a_top_level_thing_stays_top_level(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    first = await alice.thing("Drill")
+    await alice.thing("Battery", asset_id=41)
+
+    copy = await _duplicate(alice, first)
+
+    assert copy["asset_id"] == 42 and copy["asset_label"] == "000-042"
+    assert copy["parent_id"] is None and copy["path"] == []
+    second = await _duplicate(alice, copy)
+    assert second["name"] == "Drill (copy) (copy)" and second["asset_id"] == 43
+
+
+async def test_a_hidden_block_and_a_place_are_copied_as_they_are(api_database) -> None:
+    alice = await member(api_database, "alice")
+    box = await alice.thing("Коробка", is_place=True, notes="Кабелі")
+    assert box["purchase_shown"] is False
+    bare = await alice.ok(
+        "PATCH", f"/api/things/{(await alice.thing('Bare'))['id']}", {"details_shown": False}
+    )
+
+    box_copy = await _duplicate(alice, box)
+    bare_copy = await _duplicate(alice, bare)
+
+    assert (box_copy["is_place"], box_copy["purchase_shown"], box_copy["notes"]) == (
+        True,
+        False,
+        "Кабелі",
+    )
+    assert (bare_copy["details_shown"], bare_copy["purchase_shown"]) == (False, True)
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("Ш" * 200, "Ш" * 193 + " (copy)"),
+        ("a" * 192 + " " + "b" * 7, "a" * 192 + " (copy)"),
+        # A letter and its combining mark (``й`` as ``и`` + breve) are not split.
+        ("x" * 192 + "й" + "z" * 6, "x" * 192 + " (copy)"),
+        ("Дриль", "Дриль (copy)"),
+    ],
+)
+async def test_a_long_name_gives_way_to_the_suffix(api_database, name, expected) -> None:
+    alice = await member(api_database, "names")
+    thing = await alice.thing(name)
+
+    copy = await _duplicate(alice, thing)
+
+    assert copy["name"] == expected and len(copy["name"]) <= 200
+    # Found by its name like any other.
+    found = await alice.ok("GET", "/api/things", q=expected[:20], sort="added")
+    assert copy["id"] in [item["id"] for item in found["items"]]
+
+
+async def test_another_workspace_cannot_duplicate_or_see_the_copy(api_database) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    made = await _server(alice)
+
+    status, body, _ = await bob.call("POST", f"/api/things/{made['machine']['id']}/duplicate")
+    assert status == 404 and body["detail"]["code"] == "thing.not_found"
+    assert (await bob.ok("GET", "/api/things"))["total"] == 0
+    count = (await alice.ok("GET", "/api/things"))["total"]
+    assert count == 3
+
+    copy = await _duplicate(alice, made["machine"])
+    status, _, _ = await bob.call("GET", f"/api/things/{copy['id']}")
+    assert status == 404
+    assert (await alice.ok("GET", "/api/things"))["total"] == count + 1
+
+
+async def test_duplicating_nothing_is_404(api_database) -> None:
+    alice = await member(api_database, "alice")
+    status, body, _ = await alice.call(
+        "POST", "/api/things/019f0000-0000-7000-8000-000000000000/duplicate"
+    )
+    assert status == 404 and body["detail"]["code"] == "thing.not_found"

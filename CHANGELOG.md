@@ -26,8 +26,12 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   readable («Кварт… › Коробка 3»), the whole path on hover.
 - **A Thing's page:** details, what is inside, where it lives (Move), purchase
   and warranty ("expires in N days"), notes and tags, photos, documents and
-  history. Saving any of it keeps the page where it is, and an answer that
-  arrives after you moved on to another Thing or class stays out of it.
+  history. ⋮ → Duplicate makes a copy beside it, «<name> (copy)», with the
+  next label number and everything recorded about it (details, purchase and
+  warranty, notes, tags, classes and their values), but not its photos,
+  documents, what is inside, its slot or its history. Saving any of it keeps
+  the page where it is, and an answer that arrives after you moved on to
+  another Thing or class stays out of it.
 - **Editing** happens in a dialog: a centred card on a desktop, a bottom sheet
   on a phone. A form with changes asks «Discard changes?» before Escape, a
   click outside, the ×, a swipe or Cancel throws them away, and the browser
@@ -146,7 +150,7 @@ in `X-API-Token` and reach one workspace.
   first), and Things without a price or a warranty come last either way),
   `GET`/`PATCH`/`DELETE /things/{id}`
   (`children=move_to_parent|delete_subtree` on delete), `POST
-  /things/{id}/move`, `GET /things/{id}/events`, `GET /things/tags`, label
+  /things/{id}/move`, `POST /things/{id}/duplicate`, `GET /things/{id}/events`, `GET /things/tags`, label
   numbers (`GET /things/by-asset/{asset}`, `GET /things/asset-ids/next`).
   A Thing and a place carry `contents_value`, what the Things inside cost.
 - Classes and slots: `/classes`, `/classes/builtin`, `/things/{id}/classes`,
