@@ -63,6 +63,7 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
         if (id) void pager.reset()
       }
       duplicateError.value = ''
+      statusError.value = ''
     },
     { immediate: true },
   )
@@ -104,7 +105,9 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
       void history.reset()
       return true
     } catch (error) {
-      statusError.value = requestFailureMessage(error, 'The status could not be changed')
+      // Not on another Thing's page.
+      if (thingId.value === id)
+        statusError.value = requestFailureMessage(error, 'The status could not be changed')
       return false
     }
   }

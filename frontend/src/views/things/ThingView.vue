@@ -118,6 +118,9 @@ function onMenu(key: string | number) {
   else if (action.startsWith('status:')) markStatus(action.slice(7) as ThingStatus)
 }
 
+// Asked on one Thing, never answered on the next one the page shows.
+watch(thingId, () => (markingStatus.value = false))
+
 function markStatus(status: ThingStatus) {
   statusTarget.value = status
   statusError.value = ''

@@ -247,6 +247,59 @@ describe('Mark as … from the page menu', () => {
   })
 })
 
+describe('a change of status the page moved on from', () => {
+  const OTHER = '019f0000-0000-7000-8000-0000000000c2'
+
+  async function openLampThenOther() {
+    api.getThing.mockImplementation(async (id: string) =>
+      id === OTHER ? { ...lamp, id: OTHER, name: 'Чайник' } : lamp,
+    )
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/things/:id', component: ThingView }],
+    })
+    await router.push(`/things/${LAMP}`)
+    wrapper = mount(
+      {
+        components: { NDialogProvider, NMessageProvider },
+        template:
+          '<n-message-provider><n-dialog-provider><router-view /></n-dialog-provider></n-message-provider>',
+      },
+      { attachTo: document.body, global: { plugins: [router, createPinia()] } },
+    )
+    await flushPromises()
+    wrapper.findComponent(ThingHeader).vm.$emit('menu', 'status:gone')
+    await flushPromises()
+    return { router, view: wrapper }
+  }
+
+  it('closes the question when another Thing opens', async () => {
+    const { router, view } = await openLampThenOther()
+    await router.push(`/things/${OTHER}`)
+    await flushPromises()
+    expect(view.findComponent(StatusNoteModal).props('show')).toBe(false)
+  })
+
+  it('does not put its failure on the next Thing', async () => {
+    let fail: (error: unknown) => void = () => {}
+    api.updateThing.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)))
+    const { router, view } = await openLampThenOther()
+    await click('Mark as gone')
+    await router.push(`/things/${OTHER}`)
+    await flushPromises()
+
+    fail(new Error('503 Service Unavailable'))
+    await flushPromises()
+
+    expect(view.text()).toContain('Чайник')
+    expect(document.body.textContent).not.toContain('reach the service')
+    // Nor when the next Thing asks its own question.
+    view.findComponent(ThingHeader).vm.$emit('menu', 'status:wanted')
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('reach the service')
+  })
+})
+
 describe('the History row', () => {
   it('shows the note under the change', () => {
     const view = describeEvent({
