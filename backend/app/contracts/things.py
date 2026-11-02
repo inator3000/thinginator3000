@@ -99,6 +99,13 @@ Text200 = Annotated[str, bounded_string(max_length=TEXT_MAX_LENGTH, single_line=
 OptionalText200 = Annotated[Text200 | None, BeforeValidator(_blank_to_none)]
 Notes = Annotated[str, bounded_string(max_length=NOTES_MAX_LENGTH)]
 OptionalNotes = Annotated[Notes | None, BeforeValidator(_blank_to_none)]
+STATUS_NOTE_MAX_LENGTH = 500
+# Why the status changed ("sold on OLX"): one line, kept on the history entry.
+StatusNote = Annotated[
+    str,
+    bounded_string(max_length=STATUS_NOTE_MAX_LENGTH, strip_whitespace=True, single_line=True),
+]
+OptionalStatusNote = Annotated[StatusNote | None, BeforeValidator(_blank_to_none)]
 CurrencyCode = Annotated[str, BeforeValidator(_upper), Field(pattern=r"^[A-Z]{3}$")]
 Price = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
 Quantity = Annotated[int, Field(ge=1, le=QUANTITY_MAX)]
@@ -226,6 +233,9 @@ class ThingPatch(_ThingFields):
     name: ThingName | None = None
     is_place: bool | None = None
     status: ThingStatus | None = None
+    # Why ``status`` changes; written on the ``status_changed`` history entry,
+    # left out when the status stays as it is.
+    status_note: OptionalStatusNote = None
     quantity: Quantity | None = None
     tags: ThingTags | None = None
     # ``null`` takes the number off the Thing.
@@ -259,6 +269,8 @@ class ThingPatch(_ThingFields):
         _hidden_blocks_left_empty(self, set(self.model_fields_set))
         if set(self.remove_class_ids or ()) & set(self.add_class_ids or ()):
             raise ValueError("a class cannot be both removed and added")
+        if self.status_note is not None and self.status is None:
+            raise ValueError("a status note needs the status it explains")
         return self
 
 

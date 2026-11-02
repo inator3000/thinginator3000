@@ -13,7 +13,9 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
 
 - **Things inside things, without limit.** Rooms, shelves and boxes are
   Things marked "It is a place". A Thing has a status (owned, wanted, gone:
-  sold, given or thrown away), a quantity, a maker, model and serial number,
+  sold, given or thrown away; a change of status can say why in a short note,
+  kept in its history, `status_note` on `PATCH /things/{id}`), a quantity, a
+  maker, model and serial number,
   tags, notes and a label number (`000-001`, from Homebox or given in
   order). A move that would make a loop is refused; deleting a Thing that
   holds others moves them up to its parent or deletes the whole subtree,

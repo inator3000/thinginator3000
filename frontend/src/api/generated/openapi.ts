@@ -2153,6 +2153,8 @@ export interface components {
             /** Serial Number */
             serial_number?: string | null;
             status?: components["schemas"]["ThingStatus"] | null;
+            /** Status Note */
+            status_note?: string | null;
             /** Tags */
             tags?: string[] | null;
             /** Vendor */

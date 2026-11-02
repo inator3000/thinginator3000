@@ -184,6 +184,7 @@ async def update_thing(
         patch = payload.model_dump(exclude_unset=True)
         tags = patch.pop("tags", None)
         status = patch.pop("status", None)
+        status_note = patch.pop("status_note", None)
         shown = {
             flag: patch.pop(flag) for flag in ("details_shown", "purchase_shown") if flag in patch
         }
@@ -236,6 +237,8 @@ async def update_thing(
         status_change = None
         if status is not None and status != thing.status:
             status_change = {"from": thing.status, "to": status}
+            if status_note is not None:
+                status_change["note"] = status_note
             thing.status = status
 
         if changes or notes_changed or tag_change:

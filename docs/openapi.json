@@ -3333,6 +3333,18 @@
               }
             ]
           },
+          "status_note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Note"
+          },
           "tags": {
             "anyOf": [
               {
