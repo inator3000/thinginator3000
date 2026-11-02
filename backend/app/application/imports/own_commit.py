@@ -1,8 +1,8 @@
 """What Thinginator's own export becomes in a workspace.
 
 Classes first, in a transaction of their own (``resolve_classes``): one with the
-same name and the same fields (name, type and unit, in any case or order) is
-that class; any other gets a new one, under its name or, when the name is taken
+same name and the same fields (name and type in any case, unit to the letter, in
+any order) is that class; any other gets a new one, under its name or, when the name is taken
 by a class with other fields, with a number after it. The choice depends only on
 the export and on what is there, so a run that carries on, or the same export
 imported again, finds the classes it made instead of making more. Built-in
@@ -55,8 +55,9 @@ from db.models import (
 
 
 def _unit_key(unit: str | None) -> str | None:
-    # 32 GB is not 32 MB: another unit is another field.
-    return name_key(unit) if unit else None
+    # 32 GB is not 32 MB, and 5 mW is not 5 MW: another unit is another field,
+    # to the letter.
+    return unit.strip() or None if unit else None
 
 
 def _signature(fields) -> set[tuple[str, str, str | None]]:

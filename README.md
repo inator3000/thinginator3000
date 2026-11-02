@@ -303,11 +303,11 @@ bounds, and each photo is decoded again through the upload pipeline. A file that
 fails is skipped with a warning; a format `version` above 1 is refused with 422
 `import.unsupported_version`.
 
-The preview adds the classes: one with the same name and the same fields (name,
-type and unit, in any case or order) is used as it is, any other is created, with
+The preview adds the classes: one with the same name and the same fields (name
+and type in any case, unit to the letter, in any order) is used as it is, any other is created, with
 a number after its name (`Server (2)`) when that name is taken by a class with
-other fields. A class's unit counts because `32 GB` must not read `32 MB`, so a
-field with no unit is not the same as one with a unit.
+other fields. A unit counts because `32 GB` must not read `32 MB`, nor `5 mW` read
+`5 MW`, so `gb` is not `GB` and a field with no unit is not one with a unit.
 
 The built-in classes are the workspace's own, so a part of another one changes
 little: into a workspace with Things, an export brings only the custom fields

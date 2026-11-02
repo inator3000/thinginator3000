@@ -506,7 +506,22 @@ def _read_thing(
             ("purchase_shown", bool),
             ("tags", list),
             ("classes", list),
+            ("photos", list),
+            ("documents", list),
+            ("values", list),
+            ("slot_limits", list),
+            ("events", list),
+            ("parent", str),
+            ("slot", str),
         )
+    )
+    left.details += sum(
+        not isinstance(tag, str) for tag in (tags if isinstance(tags, list) else [])
+    )
+    left.details += raw.get("name") is not None and not isinstance(raw.get("name"), str)
+    quantity = raw.get("quantity")
+    left.details += quantity is not None and (
+        isinstance(quantity, bool) or not isinstance(quantity, (int, float))
     )
     if status is not None and status not in THING_STATUSES:
         left.details += 1

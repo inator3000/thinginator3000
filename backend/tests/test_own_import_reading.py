@@ -805,6 +805,33 @@ async def test_details_it_cannot_use_are_counted(api_database, storage) -> None:
     assert list(await things_by_name(bob)) == ["Lamp"]
 
 
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"name": [1]},
+        {"parent": 5},
+        {"slot": 5},
+        {"tags": [1]},
+        {"quantity": "x"},
+        {"quantity": True},
+        {"quantity": [1]},
+        {"photos": "x"},
+        {"documents": "x"},
+        {"values": "x"},
+        {"slot_limits": "x"},
+        {"events": "x"},
+    ],
+    ids=lambda bad: next(iter(bad)),
+)
+async def test_a_shape_it_cannot_read_is_counted_too(api_database, storage, bad) -> None:
+    bob = await member(api_database, "bob")
+
+    status, preview = await upload_own(bob, own_zip([{"id": "t1", "name": "Lamp", **bad}]))
+
+    assert status == 201
+    assert warning_counts(preview["preview"]["warnings"])["detail_left_out"] == 1
+
+
 async def test_a_shape_it_can_use_is_not_counted(api_database, storage) -> None:
     bob = await member(api_database, "bob")
     thing = {
@@ -819,9 +846,17 @@ async def test_a_shape_it_can_use_is_not_counted(api_database, storage) -> None:
         "details_shown": False,
         "purchase_shown": False,
         "currency": "USD",
+        "quantity": 2,
+        "photos": [],
+        "documents": [],
+        "values": [],
+        "slot_limits": [],
+        "events": [],
     }
 
-    done = await import_own(api_database, bob, own_zip([thing]))
+    done = await import_own(
+        api_database, bob, own_zip([{**thing}, {"id": "t2", "parent": "t1", "name": "In"}])
+    )
 
     assert done["preview"]["warnings"] == []
 
@@ -1141,7 +1176,15 @@ async def test_a_part_with_no_values_changes_nothing_and_says_nothing(
 
 @pytest.mark.parametrize(
     ("mine", "theirs", "same"),
-    [("GB", "gb", True), ("GB", "MB", False), ("GB", None, False), (None, "GB", False)],
+    [
+        ("GB", "GB", True),
+        ("GB", " GB ", True),
+        ("GB", "gb", False),
+        ("MW", "mW", False),
+        ("GB", "MB", False),
+        ("GB", None, False),
+        (None, "GB", False),
+    ],
 )
 async def test_another_unit_is_another_class_and_another_built_in_field(
     api_database, storage, mine, theirs, same
@@ -1195,9 +1238,10 @@ async def test_another_unit_is_another_class_and_another_built_in_field(
     assert after["applied_classes"][0]["name"] == ("RAM" if same else "RAM (2)")
     size = after["applied_classes"][0]["fields"][0]
     assert size["value"] == "32" and size["unit"] == (mine if same else theirs)
+    weight_unit = mine if same else theirs
     named = {item["name"]: item for item in after["builtin_fields"]["details"]}
     weight = named["Weight" if same else "Weight (2)"]
-    assert weight["value"] == "16" and weight["unit"] == (mine if same else theirs)
+    assert weight["value"] == "16" and weight["unit"] == weight_unit
 
 
 async def test_built_in_fields_are_found_or_get_a_name_of_their_own(api_database, storage) -> None:

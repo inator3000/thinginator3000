@@ -324,7 +324,7 @@ async def test_a_class_with_other_fields_comes_under_a_new_name(api_database, st
     same = await bob.ok(
         "POST",
         "/api/classes",
-        {"name": "МОДУЛЬ ПАМ'ЯТІ", "fields": [{"name": "обсяг", "type": "number", "unit": "gb"}]},
+        {"name": "МОДУЛЬ ПАМ'ЯТІ", "fields": [{"name": "обсяг", "type": "number", "unit": "GB"}]},
     )
     data = (await fetch_export(alice)).raw
 

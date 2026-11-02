@@ -168,6 +168,27 @@ describe('the Thinginator import', () => {
     expect(text()).toContain("This workspace's built-in fields change")
   })
 
+  it('says what changes in the built-in fields of an export with no classes', async () => {
+    const ready = job()
+    ready.preview.classes = []
+    ready.preview.builtin = [{ block: 'Details', fields: ['Вага'], hidden: [] }]
+    api.imports.mockResolvedValue({ items: [ready] })
+    wrapper = mount(ImportFlow, { props: { source: 'thinginator' }, attachTo: document.body })
+    await flushPromises()
+
+    expect(text()).toContain('Details: adds Вага')
+    expect(text()).not.toContain('Classes:')
+  })
+
+  it('has no word on built-in fields when none change', async () => {
+    api.imports.mockResolvedValue({ items: [job()] })
+    wrapper = mount(ImportFlow, { props: { source: 'thinginator' }, attachTo: document.body })
+    await flushPromises()
+
+    expect(text()).toContain('Classes:')
+    expect(text()).not.toContain('built-in fields')
+  })
+
   it('stays silent on built-in fields, and on classes when an export has none', async () => {
     const ready = job()
     ready.preview.classes = []
