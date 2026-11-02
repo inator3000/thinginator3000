@@ -80,7 +80,6 @@ _EVENT_TYPE = re.compile(r"[a-z_]{1,32}")
 class OwnArchive(ExportArchive):
     JSON_FILES = frozenset({export_format.MANIFEST_ENTRY, export_format.THINGS_ENTRY})
     ATTACHMENT_ENTRY = _FILE_ENTRY
-    REQUIRED = (export_format.MANIFEST_ENTRY, export_format.THINGS_ENTRY)
     EXPECTED = "a Thinginator export"
 
 

@@ -199,6 +199,9 @@ async def test_an_export_becomes_places_and_things_with_their_details(
     assert done["result"]["places"] == 2 and done["result"]["things"] == 3
     assert done["result"]["tags_created"] == 1
     assert done["result"]["maintenance"] == 1
+    # What only a Thinginator export brings.
+    assert done["result"]["history"] == 0
+    assert done["result"]["classes_created"] == done["result"]["classes_matched"] == 0
 
     garage_out = await _by_name(alice, "Garage")
     shelf_out = await _by_name(alice, "Shelf")

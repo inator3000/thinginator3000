@@ -187,12 +187,13 @@ async def test_a_class_keeps_its_first_64_fields_and_one_of_a_name(api_database,
     fields.insert(3, {"id": "blank", "name": "  ", "type": "text"})
     fields.insert(4, {"id": "odd", "name": "Odd", "type": "formula"})
     fields.insert(5, {"id": "listed", "name": "Listed", "type": ["text"]})
+    fields.insert(6, {"id": ["bad"], "name": "Bad id", "type": "text"})
 
     done = await import_own(
         api_database, bob, own_zip([], classes=[{"id": "c1", "name": "Багато", "fields": fields}])
     )
 
-    assert warning_counts(done["preview"]["warnings"]) == {"field_left_out": 6}
+    assert warning_counts(done["preview"]["warnings"]) == {"field_left_out": 7}
     row = (await bob.ok("GET", "/api/classes"))["items"][0]
     assert [item["name"] for item in row["fields"]] == [f"Поле {n}" for n in range(64)]
     await _saved_back(bob, row)
@@ -204,11 +205,12 @@ async def test_classes_named_twice_or_past_500_are_left_out(api_database, storag
     classes.insert(1, {"id": "again", "name": "КЛАС 0"})
     classes.insert(2, {"id": "c0", "name": "Same id"})
     classes.insert(3, {"id": "blank", "name": " "})
+    classes.insert(4, {"id": ["bad"], "name": "Bad id"})
 
     status, preview = await upload_own(bob, own_zip([], classes=classes))
 
     assert status == 201
-    assert warning_counts(preview["preview"]["warnings"]) == {"class_left_out": 4}
+    assert warning_counts(preview["preview"]["warnings"]) == {"class_left_out": 5}
     assert [row["name"] for row in preview["preview"]["classes"]] == [
         f"Клас {n}" for n in range(500)
     ]
@@ -263,45 +265,45 @@ _SLOTTED = [
 
 async def test_a_things_own_slot_limits_are_read_one_by_one(api_database, storage) -> None:
     bob = await member(api_database, "bob")
-    things = [
-        {
-            "id": "t1",
-            "name": "Rack",
-            "classes": ["c1"],
-            "slot_limits": [
-                {"field": "f1", "min": 0, "max": 1},
-                {"field": "f1", "min": 2, "max": 3},
-                {"field": "f2", "min": 100},
-                {"field": "f3", "min": 100, "max": 1000},
-                {"field": "f4", "min": 2, "max": 2},
-                {"field": "f5", "min": 0, "max": 1},
-                {"field": "nope", "min": 0, "max": 1},
-                {"field": ["f1"], "min": 0, "max": 1},
-                {"field": "f1", "min": True},
-                {"field": "f2", "min": 101},
-                {"field": "f2", "min": 1, "max": 1001},
-                {"field": "f2", "min": 1, "max": 0},
-                {"field": "f2", "min": 1, "max": "x"},
-                {"field": "f2", "min": 5, "max": 2},
-            ],
-        }
+    good = {
+        "lowest": {"min": 0, "max": 1},
+        "no_top": {"min": 100},
+        "highest": {"min": 100, "max": 1000},
+        "exact": {"min": 2, "max": 2},
+    }
+    bad = {
+        "true_min": {"min": True},
+        "no_min": {"max": 2},
+        "min_high": {"min": 101},
+        "max_high": {"min": 1, "max": 1001},
+        "max_zero": {"min": 1, "max": 0},
+        "max_text": {"min": 1, "max": "x"},
+        "crossed": {"min": 5, "max": 2},
+    }
+    fields = [{"id": name, "name": name, "type": "item"} for name in (*good, *bad)]
+    fields.append({"id": "text", "name": "text", "type": "text"})
+    limits = [{"field": name, **limit} for name, limit in {**good, **bad}.items()]
+    limits += [
+        {"field": "lowest", "min": 3, "max": 4},
+        {"field": "text", "min": 0, "max": 1},
+        {"field": "nope", "min": 0, "max": 1},
+        {"field": ["lowest"], "min": 0, "max": 1},
     ]
+    thing = {"id": "t1", "name": "Rack", "classes": ["c1"], "slot_limits": limits}
+    classes = [{"id": "c1", "name": "Слоти", "fields": fields}]
 
-    done = await import_own(api_database, bob, own_zip(things, classes=_SLOTTED))
+    done = await import_own(api_database, bob, own_zip([thing], classes=classes))
 
-    assert warning_counts(done["preview"]["warnings"]) == {"value_left_out": 10}
+    assert warning_counts(done["preview"]["warnings"]) == {"value_left_out": 11}
     rack = (await things_by_name(bob))["Rack"]
     slots = {
         item["name"]: item["slot"]
         for item in rack["applied_classes"][0]["fields"]
         if item["type"] == "item"
     }
-    assert (slots["Диски"]["min"], slots["Диски"]["max"]) == (0, 1)
-    # Nothing above: no limit, whatever the class says.
-    assert (slots["Плати"]["min"], slots["Плати"]["max"]) == (100, None)
-    assert (slots["Кабелі"]["min"], slots["Кабелі"]["max"]) == (100, 1000)
-    assert (slots["Вентилятори"]["min"], slots["Вентилятори"]["max"]) == (2, 2)
-    assert all(slot["overridden"] for slot in slots.values())
+    assert {name for name, slot in slots.items() if slot["overridden"]} == set(good)
+    for name, limit in good.items():
+        assert (slots[name]["min"], slots[name]["max"]) == (limit["min"], limit.get("max"))
 
 
 async def test_a_limit_on_a_class_the_thing_does_not_carry_is_said_and_dropped(
@@ -390,7 +392,8 @@ async def test_a_thing_keeps_its_first_16_classes_and_128_values(api_database, s
     thing = {
         "id": "t1",
         "name": "Lamp",
-        "classes": [*(row["id"] for row in classes), "c0", "nope", ["c1"], 7],
+        # A class named twice does not take a place of the sixteen.
+        "classes": ["c0", "c0", *(row["id"] for row in classes[1:]), "nope", ["c1"], 7],
         "values": values,
     }
 
@@ -423,6 +426,7 @@ async def test_values_are_read_one_by_one(api_database, storage) -> None:
             "fields": [
                 {"id": "text", "name": "text", "type": "text"},
                 {"id": "blank", "name": "blank", "type": "text"},
+                {"id": "later", "name": "later", "type": "text"},
                 {"id": "number", "name": "number", "type": "number"},
                 {"id": "whole", "name": "whole", "type": "number"},
                 {"id": "fraction", "name": "fraction", "type": "number"},
@@ -444,6 +448,8 @@ async def test_values_are_read_one_by_one(api_database, storage) -> None:
             {"field": "text", "text": "Перше"},
             {"field": "text", "text": "Друге"},
             {"field": "blank", "text": "  "},
+            {"field": "later", "text": "  "},
+            {"field": "later", "text": "Потім"},
             {"field": "number", "number": "1.5"},
             {"field": "whole", "number": 2},
             {"field": "fraction", "number": 0.25},
@@ -462,7 +468,7 @@ async def test_values_are_read_one_by_one(api_database, storage) -> None:
 
     done = await import_own(api_database, bob, own_zip([thing], classes=classes))
 
-    assert warning_counts(done["preview"]["warnings"]) == {"value_left_out": 9}
+    assert warning_counts(done["preview"]["warnings"]) == {"value_left_out": 10}
     after = (await things_by_name(bob))["Lamp"]
     assert {
         item["name"]: item["value"]
@@ -470,6 +476,7 @@ async def test_values_are_read_one_by_one(api_database, storage) -> None:
         if item["value"] is not None
     } == {
         "text": "Перше",
+        "later": "Потім",
         "number": "1.5",
         "whole": "2",
         "fraction": "0.25",

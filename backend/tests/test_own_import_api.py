@@ -263,6 +263,7 @@ async def test_one_thing_with_its_contents_moves_into_a_chosen_place(api_databas
     done = await import_own(api_database, bob, export.raw, destination_id=shed["id"])
 
     assert done["destination_id"] == shed["id"]
+    assert done["result"]["warnings"] == []
     after = await things_by_name(bob)
     assert sorted(after) == ["DDR5 32 GB", "Сарай", "Сервер «eva-02»"]
     assert [step["name"] for step in after["Сервер «eva-02»"]["path"]] == ["Сарай"]
@@ -290,7 +291,9 @@ async def test_a_destination_deleted_meanwhile_leaves_them_at_the_top(
 ) -> None:
     bob = await member(api_database, "bob")
     shed = await bob.thing("Сарай", is_place=True)
-    status, preview = await upload_own(bob, own_zip([{"id": "t1", "name": "Lamp"}]))
+    status, preview = await upload_own(
+        bob, own_zip([{"id": "t1", "name": "Lamp"}, {"id": "t2", "name": "Table"}])
+    )
     assert status == 201
     await bob.ok("POST", f"/api/imports/{preview['id']}/start", {"destination_id": shed["id"]})
     await bob.ok("DELETE", f"/api/things/{shed['id']}")
@@ -299,7 +302,8 @@ async def test_a_destination_deleted_meanwhile_leaves_them_at_the_top(
 
     done = await bob.ok("GET", f"/api/imports/{preview['id']}")
     assert done["status"] == "done"
-    assert "destination_gone" in {item["code"] for item in done["result"]["warnings"]}
+    # Said once, however many Things it would have held.
+    assert [item["code"] for item in done["result"]["warnings"]] == ["destination_gone"]
     assert (await things_by_name(bob))["Lamp"]["parent_id"] is None
 
 
@@ -836,6 +840,130 @@ async def test_a_stopped_run_carries_on_without_making_anything_twice(
             ).scalars()
         )
     assert len(rows) == 4 == len(set(rows))
+
+
+async def _stopped_after(api_database, owner, preview: dict, things: int, monkeypatch) -> dict:
+    """Start it and let the run fall over once it has added ``things``."""
+
+    from dataclasses import replace
+
+    from app.application.imports import own_commit, sources
+
+    calls = {"n": 0}
+
+    async def stops(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] > things:
+            raise OSError("the disk went away")
+        return await own_commit.add_thing(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setitem(
+            sources.SOURCES,
+            "thinginator",
+            replace(sources.SOURCES["thinginator"], add_thing=stops),
+        )
+        assert await run_queued_import(api_database)
+    return await owner.ok("GET", f"/api/imports/{preview['id']}")
+
+
+async def test_classes_a_run_made_before_it_stopped_stay_counted_as_made(
+    api_database, storage, monkeypatch
+) -> None:
+    bob = await member(api_database, "bob")
+    classes = [{"id": "c1", "name": "Клас"}, {"id": "c2", "name": "Інший"}]
+    status, preview = await upload_own(
+        bob, own_zip([{"id": "t1", "name": "Lamp", "classes": ["c1"]}], classes=classes)
+    )
+    assert status == 201
+    await bob.ok("POST", f"/api/imports/{preview['id']}/start", {})
+    stopped = await _stopped_after(api_database, bob, preview, 0, monkeypatch)
+    assert stopped["status"] == "failed" and stopped["done"] == 0
+
+    await bob.ok("POST", f"/api/imports/{preview['id']}/start", {})
+    assert await run_queued_import(api_database)
+
+    done = await bob.ok("GET", f"/api/imports/{preview['id']}")
+    assert (done["result"]["classes_created"], done["result"]["classes_matched"]) == (2, 0)
+
+
+async def test_a_stopped_run_keeps_its_destination(api_database, storage, monkeypatch) -> None:
+    bob = await member(api_database, "bob")
+    shed = await bob.thing("Сарай", is_place=True)
+    garage = await bob.thing("Гараж", is_place=True)
+    things = [{"id": "t1", "name": "Lamp"}, {"id": "t2", "name": "Table"}]
+    status, preview = await upload_own(bob, own_zip(things))
+    assert status == 201
+    await bob.ok("POST", f"/api/imports/{preview['id']}/start", {"destination_id": shed["id"]})
+    stopped = await _stopped_after(api_database, bob, preview, 1, monkeypatch)
+    assert stopped["status"] == "failed" and stopped["done"] == 1
+
+    status, body, _ = await bob.call(
+        "POST", f"/api/imports/{preview['id']}/start", {"destination_id": garage["id"]}
+    )
+    assert status == 409
+    assert body["detail"]["code"] == "import.run_settings_fixed"
+
+    # The same one, or none: carries on to where it was going.
+    await bob.ok("POST", f"/api/imports/{preview['id']}/start", {"destination_id": shed["id"]})
+    assert await run_queued_import(api_database)
+    after = await things_by_name(bob)
+    assert after["Lamp"]["parent_id"] == after["Table"]["parent_id"] == shed["id"]
+
+
+async def test_a_stopped_run_started_with_no_destination_keeps_the_one_it_had(
+    api_database, storage, monkeypatch
+) -> None:
+    bob = await member(api_database, "bob")
+    shed = await bob.thing("Сарай", is_place=True)
+    things = [{"id": "t1", "name": "Lamp"}, {"id": "t2", "name": "Table"}]
+    status, preview = await upload_own(bob, own_zip(things))
+    assert status == 201
+    await bob.ok("POST", f"/api/imports/{preview['id']}/start", {"destination_id": shed["id"]})
+    await _stopped_after(api_database, bob, preview, 1, monkeypatch)
+
+    await bob.ok("POST", f"/api/imports/{preview['id']}/start", {})
+    assert await run_queued_import(api_database)
+
+    assert (await things_by_name(bob))["Table"]["parent_id"] == shed["id"]
+
+
+async def test_a_run_that_lost_its_lease_before_its_first_thing_makes_no_classes(
+    api_database, storage, monkeypatch
+) -> None:
+    from app.application.imports import run_state
+
+    bob = await member(api_database, "bob")
+    classes = [{"id": "c1", "name": "Клас"}]
+    status, preview = await upload_own(
+        bob, own_zip([{"id": "t1", "name": "Lamp"}], classes=classes)
+    )
+    assert status == 201
+    await bob.ok("POST", f"/api/imports/{preview['id']}/start", {})
+
+    async def lost(_db, _lease):
+        return None
+
+    with monkeypatch.context() as patch:
+        patch.setattr(run_state.QUEUE, "extend", lost)
+        assert await run_queued_import(api_database)
+
+    assert (await bob.ok("GET", "/api/classes"))["items"] == []
+    assert (await bob.ok("GET", "/api/things"))["items"] == []
+
+
+async def test_what_an_import_makes_is_recorded_as_made_by_who_uploaded_it(
+    api_database, storage
+) -> None:
+    bob = await member(api_database, "bob")
+    me = await bob.ok("GET", "/api/auth/me")
+    classes = [{"id": "c1", "name": "Клас"}]
+
+    await import_own(api_database, bob, own_zip([], classes=classes))
+
+    async with api_database.session_factory() as db:
+        row = (await db.execute(select(ThingClass))).scalars().one()
+    assert row.created_by_id == UUID(me["id"])
 
 
 async def test_an_import_lands_only_in_the_uploaders_workspace(api_database, storage) -> None:

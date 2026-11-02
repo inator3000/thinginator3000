@@ -89,12 +89,7 @@ class RunProgress:
         job = await db.get(ThingImport, self.job_id)
         job.done = self.done
         job.total = self.total
-        job.result = presenters.json_value(dict(self.result))
-        await db.flush()
-        extended = await QUEUE.extend(db, self.lease)
-        if extended is None:
-            raise LeaseLost
-        self.lease = extended
+        await self.keep_lease_in(db)
 
     async def keep_lease_in(self, db: AsyncSession) -> None:
         """Save the result and extend the lease in the caller's transaction: it
