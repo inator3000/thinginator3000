@@ -1,13 +1,14 @@
 """What Thinginator's own export becomes in a workspace.
 
 Classes first, in a transaction of their own (``resolve_classes``): one with the
-same name and the same fields (name and type, in any case or order) is that
-class; any other gets a new one, under its name or, when the name is taken by
-a class with other fields, with a number after it. The choice depends only on
+same name and the same fields (name, type and unit, in any case or order) is
+that class; any other gets a new one, under its name or, when the name is taken
+by a class with other fields, with a number after it. The choice depends only on
 the export and on what is there, so a run that carries on, or the same export
 imported again, finds the classes it made instead of making more. Built-in
-blocks work the same per field; a workspace's own hidden fields stay, an export
-only sets them on a block the workspace never changed.
+blocks work the same per field, and are the workspace's own: into a workspace
+with Things, a part of another one brings only the fields its Things hold a
+value in, and no hidden fields. Only an empty workspace takes all of them.
 
 Then each Thing in its own transaction (``add_thing``), with its tags, files,
 classes, values, slot and slot limits, its history as it was and one
@@ -39,7 +40,7 @@ from app.application.imports.own_export import (
     OwnField,
 )
 from app.application.imports.run_state import ImportJob, RunProgress
-from app.application.things.builtin import BLOCKS
+from app.application.things.builtin import BLOCKS, PURCHASE
 from app.application.things.history import event
 from db.models import (
     ClassField,
@@ -53,12 +54,17 @@ from db.models import (
 )
 
 
-def _signature(fields) -> set[tuple[str, str]]:
-    return {(name_key(item.name), item.type) for item in fields}
+def _unit_key(unit: str | None) -> str | None:
+    # 32 GB is not 32 MB: another unit is another field.
+    return name_key(unit) if unit else None
 
 
-def _row_signature(row: ThingClass) -> set[tuple[str, str]]:
-    return {(name_key(item.name), item.field_type) for item in row.fields}
+def _signature(fields) -> set[tuple[str, str, str | None]]:
+    return {(name_key(item.name), item.type, _unit_key(item.unit)) for item in fields}
+
+
+def _row_signature(row: ThingClass) -> set[tuple[str, str, str | None]]:
+    return {(name_key(item.name), item.field_type, _unit_key(item.unit)) for item in row.fields}
 
 
 def _numbered(name: str, attempt: int, limit: int) -> str:
@@ -70,7 +76,7 @@ def _numbered(name: str, attempt: int, limit: int) -> str:
     return name[: limit - len(suffix)].rstrip() + suffix
 
 
-def _decide(cls: OwnClass, taken: dict[str, set[tuple[str, str]]]) -> tuple[str, bool]:
+def _decide(cls: OwnClass, taken: dict[str, set]) -> tuple[str, bool]:
     """The name ``cls`` goes by here and whether a class of that name is it."""
 
     wanted = _signature(cls.fields)
@@ -93,8 +99,60 @@ async def _custom_classes(db: AsyncSession, workspace_id: UUID) -> list[ThingCla
     return list(rows.scalars())
 
 
+def _block_of(key: str):
+    return next(item for item in BLOCKS.values() if item.key.value == key)
+
+
+async def _workspace_is_empty(db: AsyncSession, workspace_id: UUID) -> bool:
+    found = await db.scalar(select(Thing.id).where(Thing.workspace_id == workspace_id).limit(1))
+    return found is None
+
+
+def _held_fields(export: OwnExport) -> set[str]:
+    return {value.field_ref for entity in export.entities for value in entity.values}
+
+
+def _hidden_columns(block, row: ThingClass | None, section: OwnBuiltin, empty: bool) -> list[str]:
+    if row is not None or not empty:
+        return []
+    return [item.column for item in block.fields if item.column in section.hidden]
+
+
+def _placed_fields(
+    block,
+    row: ThingClass | None,
+    section: OwnBuiltin,
+    empty: bool,
+    held: set[str],
+) -> list[tuple[OwnField, str, bool]]:
+    """Each field of ``section`` the block takes: its name here, and whether it is new."""
+
+    taken = {
+        name_key(item.name): (item.field_type, _unit_key(item.unit))
+        for item in (row.fields if row is not None else [])
+    }
+    # The Thing's own fields keep their names: a custom one cannot take one.
+    reserved = {item.name.casefold() for item in block.fields} | {"currency"}
+    placed: list[tuple[OwnField, str, bool]] = []
+    for spec in section.fields:
+        if not empty and spec.ref not in held:
+            continue
+        kind = (spec.type, _unit_key(spec.unit))
+        for attempt in count(1):
+            name = _numbered(spec.name, attempt, FIELD_NAME_MAX)
+            if name.casefold() not in reserved and taken.get(name_key(name), kind) == kind:
+                break
+        new = name_key(name) not in taken
+        if new and len(taken) >= FIELDS_MAX:
+            continue
+        taken[name_key(name)] = kind
+        placed.append((spec, name, new))
+    return placed
+
+
 async def preview_extra(db: AsyncSession, workspace_id: UUID, export: OwnExport) -> dict:
-    """What the preview adds: each class to match or to create, under which name."""
+    """What the preview adds: each class to match or to create, under which name,
+    and what changes in the workspace's built-in blocks."""
 
     existing = await _custom_classes(db, workspace_id)
     taken = {row.name_key: _row_signature(row) for row in existing}
@@ -103,7 +161,23 @@ async def preview_extra(db: AsyncSession, workspace_id: UUID, export: OwnExport)
         name, matched = _decide(cls, taken)
         taken[name_key(name)] = _signature(cls.fields)
         plan.append({"exported_name": cls.name, "name": name, "matched": matched})
-    return {"classes": plan, "app_version": export.app_version}
+    empty = await _workspace_is_empty(db, workspace_id)
+    held = _held_fields(export)
+    rows = await class_state.builtin_rows(db, workspace_id)
+    blocks = []
+    for key, section in export.builtin.items():
+        block = _block_of(key)
+        row = rows.get(key)
+        fields = [
+            name for _spec, name, new in _placed_fields(block, row, section, empty, held) if new
+        ]
+        hidden = _hidden_columns(block, row, section, empty)
+        if fields or hidden:
+            names = {item.column: item.name for item in block.fields}
+            blocks.append(
+                {"block": block.name, "fields": fields, "hidden": [names[item] for item in hidden]}
+            )
+    return {"classes": plan, "builtin": blocks, "app_version": export.app_version}
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,42 +262,31 @@ async def _resolve_block(
     key: str,
     section: OwnBuiltin,
     plan: ClassPlan,
+    empty: bool,
+    held: set[str],
 ) -> None:
-    block = next(item for item in BLOCKS.values() if item.key.value == key)
+    block = _block_of(key)
     rows = await class_state.builtin_rows(db, workspace_id)
     row = rows.get(key)
+    placed = _placed_fields(block, row, section, empty, held)
+    hidden = _hidden_columns(block, row, section, empty)
+    existing = {name_key(item.name): item for item in row.fields} if row is not None else {}
+    position = max((item.position for item in existing.values()), default=-1) + 1
     if row is None:
-        if not section.fields and not section.hidden:
+        if not placed and not hidden:
             return
         row = ThingClass(
-            workspace_id=workspace_id,
-            name=block.name,
-            builtin_key=key,
-            hidden_columns=[item.column for item in block.fields if item.column in section.hidden],
+            workspace_id=workspace_id, name=block.name, builtin_key=key, hidden_columns=hidden
         )
         db.add(row)
         await db.flush()
-        await db.refresh(row, ["fields"])
-    existing = {name_key(item.name): item for item in row.fields}
-    # The Thing's own fields keep their names: a custom one cannot take one.
-    reserved = {item.name.casefold() for item in block.fields} | {"currency"}
-    position = max((item.position for item in row.fields), default=-1) + 1
-    for spec in section.fields:
-        for attempt in count(1):
-            name = _numbered(spec.name, attempt, FIELD_NAME_MAX)
-            found = existing.get(name_key(name))
-            if name.casefold() in reserved or (found is not None and found.field_type != spec.type):
-                continue
-            break
-        if found is None:
-            if len(existing) >= FIELDS_MAX:
-                continue
-            found = _field_row(workspace_id, row.id, position, spec, name)
-            db.add(found)
+    for spec, name, new in placed:
+        if new:
+            existing[name_key(name)] = _field_row(workspace_id, row.id, position, spec, name)
+            db.add(existing[name_key(name)])
             await db.flush()
-            existing[name_key(name)] = found
             position += 1
-        plan.fields[spec.ref] = _target(found, row.id, key)
+        plan.fields[spec.ref] = _target(existing[name_key(name)], row.id, key)
 
 
 async def resolve_classes(
@@ -236,8 +299,10 @@ async def resolve_classes(
     await _resolve_custom(db, workspace_id, export, plan, result)
     # A run that carries on finds the classes it made: still made by this import.
     result["classes_matched"] = len(export.classes) - result["classes_created"]
+    empty = await _workspace_is_empty(db, workspace_id)
+    held = _held_fields(export)
     for key, section in export.builtin.items():
-        await _resolve_block(db, workspace_id, key, section, plan)
+        await _resolve_block(db, workspace_id, key, section, plan, empty, held)
     return plan
 
 
@@ -387,7 +452,11 @@ async def add_thing(
     )
     # A value in a hidden block would count in totals with nobody seeing it.
     for block in BLOCKS.values():
-        if block.recorded(block.values(thing)):
+        values = block.values(thing)
+        if block is PURCHASE:
+            # A currency alone is no purchase.
+            values["currency"] = None
+        if block.recorded(values):
             setattr(thing, block.flag, True)
     db.add(thing)
     await db.flush()

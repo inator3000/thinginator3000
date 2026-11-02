@@ -303,14 +303,22 @@ bounds, and each photo is decoded again through the upload pipeline. A file that
 fails is skipped with a warning; a format `version` above 1 is refused with 422
 `import.unsupported_version`.
 
-The preview adds the classes: one with the same name and the same fields (name
-and type, in any case or order) is used as it is, any other is created, with a
-number after its name (`Server (2)`) when that name is taken by a class with
-other fields. Custom fields of the built-in classes follow the same rule per
-field, and an export's hidden built-in fields apply only to a workspace that
-never changed that built-in class. A slot keeps its Thing while the parent carries the class
-and the slot has room; otherwise the Thing still comes, outside the slot, with a
-warning. Asset ids already taken go to the next free numbers.
+The preview adds the classes: one with the same name and the same fields (name,
+type and unit, in any case or order) is used as it is, any other is created, with
+a number after its name (`Server (2)`) when that name is taken by a class with
+other fields. A class's unit counts because `32 GB` must not read `32 MB`, so a
+field with no unit is not the same as one with a unit.
+
+The built-in classes are the workspace's own, so a part of another one changes
+little: into a workspace with Things, an export brings only the custom fields
+its Things hold a value in, and none of its hidden fields. A workspace with no
+Things yet takes all of them, like a move. Custom fields match per field, by the
+same rule, and the preview names what the import changes.
+
+A slot keeps its Thing while the parent carries the class and the slot has room;
+otherwise the Thing still comes, outside the slot, with a warning. Asset ids
+already taken go to the next free numbers; a Thing that had none stays without
+one.
 
 `destination_id` on start (Put it in) is where the top-level Things go; the top
 level by default. Their history comes as it was, on its dates, plus one

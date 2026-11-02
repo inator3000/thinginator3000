@@ -23,6 +23,7 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 import ImportFlow from '../../src/components/ImportFlow.vue'
+import ImportModal from '../../src/components/ImportModal.vue'
 import { ID, emptyResult, job } from './import-job'
 import { describeEvent } from '../../src/lib/things'
 
@@ -94,6 +95,107 @@ describe('the Thinginator import', () => {
       destination_id: null,
       tags: [],
     })
+  })
+
+  it('suggests no run tag after an upload either', async () => {
+    api.imports.mockResolvedValue({ items: [] })
+    api.uploadThinginatorExport.mockResolvedValue(job())
+    api.startImport.mockResolvedValue(job({ status: 'queued' }))
+    wrapper = mount(ImportFlow, { props: { source: 'thinginator' }, attachTo: document.body })
+    await flushPromises()
+    const file = new File(['PK'], 'gift.zip', { type: 'application/zip' })
+    const input = document.body.querySelector('input[type="file"]') as HTMLInputElement
+    Object.defineProperty(input, 'files', { value: [file], configurable: true })
+    input.dispatchEvent(new Event('change'))
+    await flushPromises()
+    button('Upload and preview').click()
+    await flushPromises()
+
+    button('Import').click()
+    await flushPromises()
+
+    expect(api.startImport.mock.calls[0][1].tags).toEqual([])
+  })
+
+  it('opens again on its own import, named as it is, with no run tag', async () => {
+    api.imports.mockResolvedValue({ items: [job()] })
+    api.startImport.mockResolvedValue(job({ status: 'queued' }))
+    wrapper = mount(ImportModal, { props: { show: true }, attachTo: document.body })
+    await flushPromises()
+
+    expect(text()).toContain('Import a Thinginator export')
+    button('Import').click()
+    await flushPromises()
+
+    expect(api.startImport.mock.calls[0][1].tags).toEqual([])
+    expect(api.startImport.mock.calls[0][1].destination_id).toBeNull()
+  })
+
+  it('asks for the export by its own name', async () => {
+    api.imports.mockResolvedValue({ items: [] })
+    wrapper = mount(ImportModal, { props: { show: true }, attachTo: document.body })
+    await flushPromises()
+    const rows = [...document.body.querySelectorAll('[role="listitem"] button')] as HTMLElement[]
+    expect(rows[1].textContent).toContain('Thinginator export (.zip)')
+
+    rows[1].click()
+    await flushPromises()
+
+    expect(text()).toContain('Import a Thinginator export')
+    expect(text()).toContain('In another Thinginator')
+  })
+
+  it('says what changes in the built-in fields, only when something does', async () => {
+    const ready = job()
+    ready.preview.builtin = [
+      { block: 'Details', fields: ['Прошивка', 'Вага'], hidden: ['Model'] },
+      { block: 'Purchase & warranty', fields: [], hidden: ['Shop'] },
+      { block: 'Other', fields: ['Колір'], hidden: [] },
+    ]
+    api.imports.mockResolvedValue({ items: [ready] })
+    wrapper = mount(ImportFlow, { props: { source: 'thinginator' }, attachTo: document.body })
+    await flushPromises()
+
+    const facts = [...document.body.querySelectorAll('.t-import__facts li')].map((item) =>
+      item.textContent?.trim(),
+    )
+    expect(facts).toEqual([
+      'Сервер has other fields than yours: it comes as Сервер (2)',
+      'Details: adds Прошивка, Вага; hides Model',
+      'Purchase & warranty: hides Shop',
+      'Other: adds Колір',
+    ])
+    expect(text()).toContain("This workspace's built-in fields change")
+  })
+
+  it('stays silent on built-in fields, and on classes when an export has none', async () => {
+    const ready = job()
+    ready.preview.classes = []
+    api.imports.mockResolvedValue({ items: [ready] })
+    wrapper = mount(ImportFlow, { props: { source: 'thinginator' }, attachTo: document.body })
+    await flushPromises()
+
+    expect(text()).not.toContain('built-in fields')
+    expect(text()).not.toContain('Classes:')
+  })
+
+  it('counts the history while it runs and when it is done', async () => {
+    const result = { ...emptyResult, things: 2, history: 5 }
+    api.imports.mockResolvedValue({ items: [job({ status: 'running', done: 2, result })] })
+    api.importStatus.mockResolvedValue(job({ status: 'running', done: 2, result }))
+    wrapper = mount(ImportFlow, { props: { source: 'thinginator' }, attachTo: document.body })
+    await flushPromises()
+    expect(text()).toContain('2 things, 5 history entries so far')
+    wrapper.unmount()
+    document.body.innerHTML = ''
+
+    api.imports.mockResolvedValue({ items: [job()] })
+    api.startImport.mockResolvedValue(job({ status: 'done', result }))
+    wrapper = mount(ImportFlow, { props: { source: 'thinginator' }, attachTo: document.body })
+    await flushPromises()
+    button('Import').click()
+    await flushPromises()
+    expect(text()).toContain('2 things, 5 history entries')
   })
 
   it('offers the places to put it in', async () => {

@@ -258,7 +258,7 @@ async def start_import(
                     and payload.destination_id != job.destination_id
                 )
             ):
-                raise import_run_settings_fixed(fixed_currency, fixed_tags)
+                raise import_run_settings_fixed(fixed_currency, fixed_tags, job.destination_id)
             job.currency, job.tags = fixed_currency, fixed_tags
         else:
             job.currency = (

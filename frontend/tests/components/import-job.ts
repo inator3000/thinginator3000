@@ -54,6 +54,7 @@ export function job(overrides: Partial<ThingImport> = {}): ThingImport {
         { exported_name: 'Лампа', name: 'Лампа', matched: false },
         { exported_name: 'Пам’ять', name: 'Пам’ять', matched: true },
       ],
+      builtin: [],
       app_version: '0.1.0+1.gabc',
     },
     result: { ...emptyResult },

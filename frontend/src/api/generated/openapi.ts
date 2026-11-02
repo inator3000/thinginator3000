@@ -1445,6 +1445,18 @@ export interface components {
             ok?: true;
         };
         /**
+         * ImportBuiltinPlanOut
+         * @description What a Thinginator export changes in one of the workspace's built-in blocks.
+         */
+        ImportBuiltinPlanOut: {
+            /** Block */
+            block: string;
+            /** Fields */
+            fields: string[];
+            /** Hidden */
+            hidden: string[];
+        };
+        /**
          * ImportClassPlanOut
          * @description What one class of a Thinginator export becomes here.
          */
@@ -1534,6 +1546,8 @@ export interface components {
             app_version?: string | null;
             /** Asset Id Conflicts */
             asset_id_conflicts: number;
+            /** Builtin */
+            builtin?: components["schemas"]["ImportBuiltinPlanOut"][];
             /** Classes */
             classes?: components["schemas"]["ImportClassPlanOut"][];
             counts: components["schemas"]["ImportCountsOut"];

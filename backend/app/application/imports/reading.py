@@ -279,6 +279,9 @@ class Entity:
     maintenance: list[Maintenance] = field(default_factory=list)
     # What makes ``ref`` unique among everything ever imported into a workspace.
     ref_prefix: str = "homebox"
+    # Without an asset id: gets the next free one. A source whose Things may
+    # have none says which of them lost theirs.
+    wants_number: bool = True
 
     @property
     def import_ref(self) -> str:

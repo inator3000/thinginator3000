@@ -291,6 +291,15 @@ const classSummary = computed(() => {
 const renamedClasses = computed(() =>
   classPlan.value.filter((item) => item.name !== item.exported_name),
 )
+const builtinChanges = computed(() =>
+  (preview.value?.builtin ?? []).map((item) => {
+    const changes = [
+      item.fields.length && `adds ${item.fields.join(', ')}`,
+      item.hidden.length && `hides ${item.hidden.join(', ')}`,
+    ].filter(Boolean)
+    return `${item.block}: ${changes.join('; ')}`
+  }),
+)
 </script>
 
 <template>
@@ -367,14 +376,20 @@ const renamedClasses = computed(() =>
           </li>
         </ul>
       </InlineNotice>
-      <div v-if="classPlan.length" class="t-import__classes">
-        <p class="t-import__note">Classes: {{ classSummary }}.</p>
+      <div v-if="classPlan.length || builtinChanges.length" class="t-import__classes">
+        <p v-if="classPlan.length" class="t-import__note">Classes: {{ classSummary }}.</p>
         <ul v-if="renamedClasses.length" class="t-import__facts">
           <li v-for="item in renamedClasses" :key="item.exported_name">
             {{ item.exported_name }}
             has other fields than yours: it comes as {{ item.name }}
           </li>
         </ul>
+        <template v-if="builtinChanges.length">
+          <p class="t-import__note">This workspace's built-in fields change:</p>
+          <ul class="t-import__facts">
+            <li v-for="change in builtinChanges" :key="change">{{ change }}</li>
+          </ul>
+        </template>
       </div>
       <FormField
         v-if="own"

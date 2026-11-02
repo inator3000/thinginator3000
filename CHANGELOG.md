@@ -74,7 +74,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   tags, photos, documents and history, carrying no ids, users or emails.
 - **Import of a Thinginator export.** Things → ⋮ → Import… → Thinginator
   export brings what ⋮ → Export… made, here or in another Thinginator: the tree,
-  classes (the same class is used, one with other fields comes as `Name (2)`),
+  classes (the same class is used, one with other fields or units comes as
+  `Name (2)`),
   values, slots, photos, documents and history, with one "Imported" entry on
   top. You choose the place it goes into; taken label numbers get the next free
   ones; importing the same export again adds nothing.

@@ -79,6 +79,10 @@ def _present(values: dict) -> dict:
     return {key: value for key, value in values.items() if value not in (None, [], "")}
 
 
+# End in ``_id`` like a row's id, and are the number on a Thing's label.
+_LABEL_NUMBERS = {"asset_id", "from_asset_id"}
+
+
 def scrubbed(payload: Any) -> Any:
     """A history entry without the ids in it: its names and values say what happened."""
 
@@ -86,7 +90,7 @@ def scrubbed(payload: Any) -> Any:
         return {
             key: scrubbed(value)
             for key, value in payload.items()
-            if key != "id" and (not key.endswith("_id") or key == "asset_id")
+            if key != "id" and (not key.endswith("_id") or key in _LABEL_NUMBERS)
         }
     if isinstance(payload, list):
         return [scrubbed(value) for value in payload]

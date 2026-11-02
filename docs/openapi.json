@@ -1057,6 +1057,37 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "ImportBuiltinPlanOut": {
+        "additionalProperties": false,
+        "description": "What a Thinginator export changes in one of the workspace's built-in blocks.",
+        "properties": {
+          "block": {
+            "title": "Block",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "hidden": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Hidden",
+            "type": "array"
+          }
+        },
+        "required": [
+          "block",
+          "fields",
+          "hidden"
+        ],
+        "title": "ImportBuiltinPlanOut",
+        "type": "object"
+      },
       "ImportClassPlanOut": {
         "additionalProperties": false,
         "description": "What one class of a Thinginator export becomes here.",
@@ -1299,6 +1330,13 @@
           "asset_id_conflicts": {
             "title": "Asset Id Conflicts",
             "type": "integer"
+          },
+          "builtin": {
+            "items": {
+              "$ref": "#/components/schemas/ImportBuiltinPlanOut"
+            },
+            "title": "Builtin",
+            "type": "array"
           },
           "classes": {
             "items": {

@@ -293,7 +293,7 @@ class _Run:
                 return
             self.progress.result["renumbered"] += 1
             asset_id = await thing_commit.next_asset_id(db, workspace_id, self.reserved_above)
-        elif asset_id is None:
+        elif asset_id is None and entity.wants_number:
             asset_id = await thing_commit.next_asset_id(db, workspace_id, self.reserved_above)
         parent_id = await thing_commit.imported_parent_id(db, workspace_id, self.entities, entity)
         if parent_id is None:

@@ -60,6 +60,16 @@ class ImportClassPlanOut(StrictResponseModel):
     matched: bool
 
 
+class ImportBuiltinPlanOut(StrictResponseModel):
+    """What a Thinginator export changes in one of the workspace's built-in blocks."""
+
+    block: str
+    # The custom fields it adds.
+    fields: list[str]
+    # The fields it hides: only in a workspace with no Things yet.
+    hidden: list[str]
+
+
 class ImportPreviewOut(StrictResponseModel):
     """What the archive holds, measured when it was uploaded."""
 
@@ -75,8 +85,10 @@ class ImportPreviewOut(StrictResponseModel):
     skipped_thumbnails: int
     exported_at: str | None
     warnings: list[ImportWarningOut]
-    # A Thinginator export only: its classes, and the version that made it.
+    # A Thinginator export only: its classes, what it changes in the built-in
+    # blocks, and the version that made it.
     classes: list[ImportClassPlanOut] = Field(default_factory=list)
+    builtin: list[ImportBuiltinPlanOut] = Field(default_factory=list)
     app_version: str | None = None
 
 
@@ -154,6 +166,7 @@ class ImportDeletedOut(StrictResponseModel):
 
 __all__ = [
     "ConflictPolicy",
+    "ImportBuiltinPlanOut",
     "ImportClassPlanOut",
     "ImportCountsOut",
     "ImportDeletedOut",

@@ -158,6 +158,7 @@ class _Left:
     quantities: list[Any] = field(default_factory=list)
     capped: list[str] = field(default_factory=list)
     prices: int = 0
+    details: int = 0
     things: int = 0
     classes: int = 0
     fields: int = 0
@@ -174,6 +175,7 @@ class _Left:
             ("value_left_out", "Field values that could not be used were left out", self.values),
             ("event_left_out", "History entries that could not be read were left out", self.events),
             ("price_dropped", "Prices that could not be used were left out", self.prices),
+            ("detail_left_out", "Details that could not be used were left out", self.details),
             ("parent_missing", "Things whose parent is not in the export: at the top", orphans),
             ("parent_cycle", "Things whose parents form a loop: at the top", cyclic),
             ("asset_id_duplicate", "Asset ids used twice: later things get new ones", duplicates),
@@ -362,16 +364,18 @@ def _read_price(
     raw: dict, default_currency: str | None, left: _Left
 ) -> tuple[Decimal | None, str | None]:
     value = raw.get("price")
+    named = raw.get("currency")
+    own_currency = named if isinstance(named, str) and _CURRENCY.fullmatch(named) else None
+    if named is not None and own_currency is None:
+        left.details += 1
     if value is None:
-        return None, None
+        return None, own_currency
     try:
         price = Decimal(str(value)).quantize(Decimal("0.01"))
     except InvalidOperation, ValueError:
         left.prices += 1
         return None, None
-    currency = raw.get("currency")
-    if not isinstance(currency, str) or not _CURRENCY.fullmatch(currency):
-        currency = default_currency
+    currency = own_currency or default_currency
     if not price.is_finite() or price < 0 or price >= PRICE_LIMIT or currency is None:
         left.prices += 1
         return None, None
@@ -485,10 +489,25 @@ def _read_thing(
     ]
     class_refs: list[str] = []
     for value in raw.get("classes") if isinstance(raw.get("classes"), list) else []:
-        usable = isinstance(value, str) and value in classes and value not in class_refs
-        if usable and len(class_refs) < THING_CLASSES_MAX:
+        if value in class_refs:
+            continue
+        if isinstance(value, str) and value in classes and len(class_refs) < THING_CLASSES_MAX:
             class_refs.append(value)
-    return OwnEntity(
+        else:
+            left.details += 1
+    left.details += sum(
+        raw.get(key) is not None and not isinstance(raw.get(key), kind)
+        for key, kind in (
+            ("is_place", bool),
+            ("details_shown", bool),
+            ("purchase_shown", bool),
+            ("tags", list),
+            ("classes", list),
+        )
+    )
+    if status is not None and status not in THING_STATUSES:
+        left.details += 1
+    entity = OwnEntity(
         ref=ref,
         parent_ref=str_id(raw.get("parent")),
         is_place=raw.get("is_place") is True,
@@ -517,7 +536,23 @@ def _read_thing(
         slot_ref=str_id(raw.get("slot")),
         slot_limits=_read_limits(raw.get("slot_limits"), fields, left),
         events=_read_events(raw.get("events"), left),
+        wants_number=asset_id is not None,
     )
+    left.details += sum(
+        kept is None and raw.get(key) not in (None, "")
+        for key, kept in (
+            ("notes", entity.notes),
+            ("manufacturer", entity.manufacturer),
+            ("model", entity.model),
+            ("serial_number", entity.serial_number),
+            ("vendor", entity.vendor),
+            ("purchased_at", entity.purchased_at),
+            ("warranty_until", entity.warranty_until),
+            ("asset_id", entity.asset_id),
+            ("created_at", entity.created_at),
+        )
+    )
+    return entity
 
 
 def read_export(archive: OwnArchive) -> OwnExport:

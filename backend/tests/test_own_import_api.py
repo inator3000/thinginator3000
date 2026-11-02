@@ -318,7 +318,7 @@ async def test_a_class_with_other_fields_comes_under_a_new_name(api_database, st
     same = await bob.ok(
         "POST",
         "/api/classes",
-        {"name": "МОДУЛЬ ПАМ'ЯТІ", "fields": [{"name": "обсяг", "type": "number"}]},
+        {"name": "МОДУЛЬ ПАМ'ЯТІ", "fields": [{"name": "обсяг", "type": "number", "unit": "gb"}]},
     )
     data = (await fetch_export(alice)).raw
 
@@ -393,6 +393,24 @@ async def test_taken_asset_ids_get_the_next_free_numbers(api_database, storage) 
     assert entry["payload"] == {"source": "thinginator", "asset_id": 7, "from_asset_id": 5}
     kept = (await events_of(bob, after["Чайник"]))[0]
     assert kept["payload"] == {"source": "thinginator", "asset_id": 6, "from_asset_id": None}
+
+
+async def test_a_things_old_number_survives_another_export(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    carol = await member(api_database, "carol")
+    await alice.thing("Ліхтар", asset_id=5)
+    await bob.thing("Bob's own", asset_id=5)
+    await import_own(api_database, bob, (await fetch_export(alice)).raw)
+
+    export = await fetch_export(
+        bob, f"/api/things/{(await things_by_name(bob))['Ліхтар']['id']}/export"
+    )
+    await import_own(api_database, carol, export.raw)
+
+    rows = await events_of(carol, (await things_by_name(carol))["Ліхтар"])
+    # Newest first: the import into Carol's, then the one into Bob's.
+    assert [row["payload"].get("from_asset_id") for row in rows[:2]] == [None, 5]
 
 
 async def test_run_tags_join_their_own(api_database, storage) -> None:
@@ -903,6 +921,8 @@ async def test_a_stopped_run_keeps_its_destination(api_database, storage, monkey
     )
     assert status == 409
     assert body["detail"]["code"] == "import.run_settings_fixed"
+    assert "destination" in body["detail"]["message"]
+    assert body["detail"]["params"]["destination_id"] == shed["id"]
 
     # The same one, or none: carries on to where it was going.
     await bob.ok("POST", f"/api/imports/{preview['id']}/start", {"destination_id": shed["id"]})
