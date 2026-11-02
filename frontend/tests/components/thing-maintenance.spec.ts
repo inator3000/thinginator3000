@@ -157,3 +157,14 @@ it('an empty card is one row that adds an entry', async () => {
   expect(api.addMaintenance).not.toHaveBeenCalled()
   expect(document.body.textContent).toContain('Give it a name')
 })
+
+it('counts the entries when none has a cost spent, and adds none past the limit', async () => {
+  api.maintenance.mockResolvedValue({ items: [descale, burner], spent: [], limit: 2 })
+  await openCard()
+  const header = document.body.querySelector('.inator-section-header')
+  expect(header?.textContent).toContain('Maintenance')
+  expect(header?.textContent).toContain('2')
+  expect(header?.textContent).not.toContain('spent')
+  const add = document.body.querySelector('button[aria-label="Add maintenance"]')
+  expect(add?.hasAttribute('disabled')).toBe(true)
+})

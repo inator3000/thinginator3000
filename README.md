@@ -326,7 +326,8 @@ one.
 `destination_id` on start (Put it in) is where the top-level Things go; the top
 level by default. Their history comes as it was, on its dates, plus one
 `imported` entry; its maintenance entries come as they were (at most 500 a
-Thing; a cost whose currency cannot be read is left out with a warning). Every Thing records the export it came from
+Thing; a cost whose currency cannot be read takes the export's default
+currency, with a warning that a detail was left out). Every Thing records the export it came from
 (`thinginator:<export_id>:<its id there>`), so importing the same export again
 adds nothing and makes no new classes. Currency stays what the export says; run
 tags work as for Homebox.

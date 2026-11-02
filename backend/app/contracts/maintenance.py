@@ -11,7 +11,7 @@ from pydantic import field_validator
 
 from app.contracts.things import CurrencyCode, OptionalNotes, Price, ThingName
 
-# Entries one Thing holds; Homebox's imports keep the first ones.
+# Entries one Thing holds; a Thinginator export's import keeps the first ones.
 MAINTENANCE_MAX = 500
 
 

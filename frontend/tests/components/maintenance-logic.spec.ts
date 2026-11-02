@@ -117,6 +117,9 @@ describe('the form', () => {
     expect(draftChanged({ ...start, notes: '  ' }, start)).toBe(false)
     expect(draftChanged({ ...start, title: 'Other' }, start)).toBe(true)
     expect(draftChanged({ ...start, done: true }, start)).toBe(true)
+    // A done entry's day moved: a change (closing asks first).
+    const done = maintenanceDraft({ ...planned, done_on: '2026-11-01' }, 'EUR', false, TODAY)
+    expect(draftChanged({ ...done, done_on: '2026-10-31' }, done)).toBe(true)
     // Another currency without a cost changes nothing that is saved.
     expect(draftChanged({ ...start, cost: '', currency: 'USD' }, { ...start, cost: '' })).toBe(
       false,
