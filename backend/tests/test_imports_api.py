@@ -247,15 +247,13 @@ async def test_an_export_becomes_places_and_things_with_their_details(
         "name": "Shelf",
         "is_place": True,
     }
-    maintenance = by_type["maintenance"]
-    assert maintenance["payload"]["name"] == "New brushes"
-    assert maintenance["payload"]["description"] == "Both sides"
-    assert maintenance["payload"]["cost"] in ("12.50", "12.5", 12.5)
-    assert (maintenance["payload"]["date"], maintenance["payload"]["scheduled"]) == (
-        "2025-05-04",
-        False,
-    )
-    assert maintenance["created_at"].startswith("2025-05-04")
+    # Maintenance is a maintenance entry, not history.
+    assert "maintenance" not in by_type
+    entries = (await alice.ok("GET", f"/api/things/{drill_out['id']}/maintenance"))["items"]
+    assert [
+        (e["title"], e["notes"], e["cost"], e["currency"], e["scheduled_on"], e["done_on"])
+        for e in entries
+    ] == [("New brushes", "Both sides", "12.50", "EUR", None, "2025-05-04")]
 
 
 async def _import_started(api_database, alice: Member, import_id: str) -> dict:
@@ -838,8 +836,8 @@ async def test_nul_characters_in_homebox_texts_are_dropped(api_database, storage
     odd_out = await _by_name(alice, "Bx")
     assert odd_out["notes"] == "lineone" and odd_out["manufacturer"] == "Makita"
     assert [tag["name"] if isinstance(tag, dict) else tag for tag in odd_out["tags"]] == ["tools"]
-    history = await alice.ok("GET", f"/api/things/{odd_out['id']}/events")
-    assert any(event["payload"].get("name") == "Oiled" for event in history["items"])
+    entries = await alice.ok("GET", f"/api/things/{odd_out['id']}/maintenance")
+    assert [entry["title"] for entry in entries["items"]] == ["Oiled"]
     await _by_name(alice, "Charlie")
 
 
@@ -929,26 +927,24 @@ async def test_the_chosen_currency_prices_purchases_sales_and_maintenance(
     kettle_out = await _by_name(alice, "Kettle")
     assert (kettle_out["price"], kettle_out["currency"]) == ("1200.00", "UAH")
     assert (await _by_name(alice, "Radio"))["notes"] == "Sold to Neighbour for 300.00 UAH"
-    history = await alice.ok("GET", f"/api/things/{kettle_out['id']}/events")
-    maintenance = {
-        e["payload"]["name"]: e for e in history["items"] if e["event_type"] == "maintenance"
+    listed = await alice.ok("GET", f"/api/things/{kettle_out['id']}/maintenance")
+    entries = {
+        e["title"]: (e["cost"], e["currency"], e["scheduled_on"], e["done_on"], e["notes"])
+        for e in listed["items"]
     }
-    assert maintenance["Descale"]["payload"]["currency"] == "UAH"
-    # Planned: on the day it is planned for.
-    planned = maintenance["Next descale"]
-    assert (planned["payload"]["date"], planned["payload"]["scheduled"]) == ("2026-12-01", True)
-    assert (planned["payload"]["cost"], planned["payload"]["currency"]) == (None, None)
-    assert planned["created_at"][:19] == "2026-12-01T12:00:00"
-    # Done on its done day, even when it was planned for another one.
-    both = maintenance["Both days"]["payload"]
-    assert (both["date"], both["scheduled"], both["description"]) == ("2025-03-01", False, None)
-    # No day at all, no name: done some time, called "Maintenance".
-    undated = maintenance["Maintenance"]["payload"]
-    assert (undated["date"], undated["scheduled"], undated["description"]) == (
-        None,
-        False,
-        "Filter",
-    )
+    assert entries == {
+        # Neither day: planned, some day.
+        "Descale": ("50.00", "UAH", None, None, None),
+        # Planned: for the day it is planned for.
+        "Next descale": (None, None, "2026-12-01", None, None),
+        # Done on its done day, and it was planned for another one.
+        "Both days": (None, None, "2025-02-20", "2025-03-01", None),
+        # No name: "Maintenance".
+        "Maintenance": (None, None, None, None, "Filter"),
+    }
+    assert listed["spent"] == []
+    history = await alice.ok("GET", f"/api/things/{kettle_out['id']}/events")
+    assert [e["event_type"] for e in history["items"]] == ["created"]
 
 
 async def test_an_import_started_without_a_currency_takes_the_workspace_default(

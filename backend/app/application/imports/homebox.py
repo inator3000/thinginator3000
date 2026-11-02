@@ -61,6 +61,7 @@ from app.application.imports.reading import short_text as _short
 from app.application.imports.reading import str_id as _id
 from app.application.imports.reading import whole_quantity as _quantity
 from app.contracts.asset_ids import MAX_ASSET_ID
+from app.contracts.maintenance import MAINTENANCE_MAX
 from app.contracts.things import (
     NAME_MAX_LENGTH,
     NOTES_MAX_LENGTH,
@@ -231,6 +232,7 @@ class _Fitted:
     odd_quantities: list[Any] = field(default_factory=list)
     capped: list[str] = field(default_factory=list)
     dropped_prices: list[str] = field(default_factory=list)
+    maintenance_capped: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -315,7 +317,7 @@ def _read_details(archive: HomeboxArchive, fitted: _Fitted) -> _Details:
         tags_of=tags_of,
         fields_of=fields_of,
         custom_fields=custom_fields,
-        maintenance_of=_read_maintenance(archive),
+        maintenance_of=_read_maintenance(archive, fitted),
         attachments=_read_attachments(archive),
     )
 
@@ -349,22 +351,36 @@ def _read_fields(archive: HomeboxArchive) -> tuple[dict[str | None, list[str]], 
     return fields_of, count
 
 
-def _read_maintenance(archive: HomeboxArchive) -> dict[str | None, list[Maintenance]]:
+def _read_maintenance(
+    archive: HomeboxArchive, fitted: _Fitted
+) -> dict[str | None, list[Maintenance]]:
+    """Each entity's maintenance entries in the export's order: done on its
+    completed date, else planned for its scheduled date (or for no day)."""
+
     maintenance_of: dict[str | None, list[Maintenance]] = defaultdict(list)
     for row in _table(archive, "maintenance_entries.json"):
         done_on = _date(row.get("date"))
         scheduled_on = _date(row.get("scheduled_date"))
         maintenance_of[_id(row.get("entity_id"))].append(
             Maintenance(
-                title=_text(row.get("name")) or "Maintenance",
-                notes=_text(row.get("description")) or None,
-                cost=_money(row.get("cost")),
+                title=_short(row.get("name"), NAME_MAX_LENGTH, fitted.cut, fitted.joined)
+                or "Maintenance",
+                notes=_short(row.get("description"), NOTES_MAX_LENGTH, fitted.cut),
+                cost=_cost(row.get("cost"), fitted),
                 currency=None,
                 scheduled_on=scheduled_on,
                 done_on=done_on,
             )
         )
     return maintenance_of
+
+
+def _cost(value: Any, fitted: _Fitted) -> Decimal | None:
+    cost = _money(value)
+    if cost is not None and cost >= PRICE_LIMIT:
+        fitted.dropped_prices.append(str(value))
+        return None
+    return cost
 
 
 def _read_attachments(archive: HomeboxArchive) -> _AttachmentPlan:
@@ -474,12 +490,18 @@ def _map_entity(
             attachments.photos_of.get(ref, []), key=lambda item: (not item.primary, item.created_at)
         ),
         documents=sorted(attachments.documents_of.get(ref, []), key=lambda item: item.created_at),
-        maintenance=details.maintenance_of.get(ref, []),
+        maintenance=_capped_maintenance(details.maintenance_of.get(ref, []), ref, fitted),
     )
     if entity.price is not None and entity.price >= PRICE_LIMIT:
         entity.price = None
         fitted.dropped_prices.append(ref)
     return entity
+
+
+def _capped_maintenance(entries: list[Maintenance], ref: str, fitted: _Fitted) -> list[Maintenance]:
+    if len(entries) > MAINTENANCE_MAX:
+        fitted.maintenance_capped.append(ref)
+    return entries[:MAINTENANCE_MAX]
 
 
 def _custom_type_notices(custom_types: dict[str, int]) -> list[Notice]:
@@ -578,6 +600,14 @@ def _notices(
             "price_dropped",
             "Prices too large to keep were left out",
             len(fitted.dropped_prices),
+        ),
+        (
+            "maintenance_capped",
+            (
+                f"Things with more than {MAINTENANCE_MAX} maintenance entries keep the first"
+                f" {MAINTENANCE_MAX}"
+            ),
+            len(fitted.maintenance_capped),
         ),
         (
             "attachment_missing",

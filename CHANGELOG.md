@@ -99,8 +99,10 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   tags, maintenance entries, label numbers already taken, warnings), then
   imports in the background with progress. Label numbers already taken get
   new ones (or the Things are skipped); importing the same export again adds
-  nothing; prices are read in a currency you pick and every imported Thing
-  can get a tag. A file the export lists twice is stored once. Owners only.
+  nothing; prices and maintenance costs are read in a currency you pick and
+  every imported Thing can get a tag. Homebox's maintenance entries become
+  the Thing's maintenance (done or planned); those an earlier import put in
+  the history are moved there by migration `0014_maintenance_records`. A file the export lists twice is stored once. Owners only.
 - **Accounts and workspaces:** invite-only registration (the first start
   creates a bootstrap invite; `python -m inator_backend_kit.bootstrap_invite`
   prints it, README «Setup»), shared workspaces, password change, and API

@@ -1,8 +1,8 @@
 """One imported Thing, written in its own transaction.
 
 ``add_thing`` adds the Thing with its tags (the run's first, then its own),
-the rows of its staged files and its history: ``created`` and one
-``maintenance`` event per Homebox maintenance entry, on that entry's day.
+the rows of its staged files, its maintenance entries and its ``created``
+history entry.
 The reads the run decides by sit here too: whether an entity was imported
 already, whether an asset id is taken, the imported Thing an entity goes
 into and the next free asset id.
@@ -11,8 +11,7 @@ into and the next free asset id.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, datetime, time
-from typing import Any
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import func, insert, select
@@ -142,7 +141,8 @@ async def add_thing(
 
     tags = await add_tags(db, job, entity, thing, progress)
     photos, documents = add_files(db, workspace_id, thing, stored)
-    await _add_history(db, job, entity, thing, tags, photos, documents, created_at)
+    add_maintenance(db, workspace_id, thing, entity.maintenance, job.currency)
+    await _add_history(db, thing, tags, photos, documents, created_at)
 
     result = progress.result
     result["places" if entity.is_place else "things"] += 1
@@ -245,15 +245,13 @@ def add_maintenance(
 
 async def _add_history(
     db: AsyncSession,
-    job: ImportJob,
-    entity: homebox.Entity,
     thing: Thing,
     tags: list[str],
     photos: int,
     documents: int,
     created_at: datetime,
 ) -> None:
-    """The ``created`` event and one ``maintenance`` event per entry."""
+    """The ``created`` event."""
 
     workspace_id = thing.workspace_id
     parent = await db.get(Thing, thing.parent_id) if thing.parent_id is not None else None
@@ -274,8 +272,6 @@ async def _add_history(
     )
     created.created_at = created_at
     db.add(created)
-    for entry in entity.maintenance:
-        db.add(_maintenance_event(workspace_id, thing.id, entry, created_at, job.currency))
 
 
 def _merged_tags(run_tags: list[str], own: list[str]) -> tuple[list[str], int]:
@@ -290,25 +286,3 @@ def _merged_tags(run_tags: list[str], own: list[str]) -> tuple[list[str], int]:
     kept_keys = {name_key(tag) for tag in kept}
     left_out = len({name_key(tag) for tag in own} - kept_keys)
     return kept, left_out
-
-
-def _maintenance_event(
-    workspace_id: UUID,
-    thing_id: UUID,
-    entry: homebox.Maintenance,
-    fallback: datetime,
-    currency: str,
-):
-    payload: dict[str, Any] = {
-        "name": entry.title,
-        "description": entry.notes,
-        "cost": entry.cost,
-        "currency": currency if entry.cost is not None else None,
-        "date": entry.day,
-        "scheduled": entry.done_on is None and entry.scheduled_on is not None,
-        "source": homebox.SOURCE,
-    }
-    row = event(workspace_id, thing_id, "maintenance", payload)
-    # On its own day in the history (noon UTC, the same day everywhere near it).
-    row.created_at = datetime.combine(entry.day, time(12), UTC) if entry.day else fallback
-    return row

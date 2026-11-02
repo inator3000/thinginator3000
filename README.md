@@ -246,8 +246,13 @@ Mapping: locations are places, the parent link is kept, archived or sold
 Things are `gone`, prices are in the currency picked at the start (the
 workspace's default when none is picked), and what Thinginator has no field for
 (description, warranty details, lifetime warranty, insured, the sale, custom
-fields) goes into the notes; maintenance entries become history entries on
-their date. Values beyond a Thing's own bounds (quantity up to 1,000,000,
+fields) goes into the notes; maintenance entries become the Thing's
+maintenance entries (done on their completed date, else planned for their
+scheduled date; cost in the import's currency; at most 500 a Thing).
+Workspaces that imported from Homebox before maintenance entries existed got
+each one as a `maintenance` history entry: migration `0014_maintenance_records`
+turns those into maintenance entries (a done one keeps no planned day: the
+history entry had none) and leaves only those whose Thing is gone. Values beyond a Thing's own bounds (quantity up to 1,000,000,
 200-character names and details, 20,000-character notes, 32 tags) are clamped
 to them with a warning, so every imported Thing can be edited and saved as it
 is.
