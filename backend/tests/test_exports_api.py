@@ -427,6 +427,7 @@ async def test_photos_keep_their_order_and_files_their_exact_bytes(api_database,
     await alice.upload(
         f"/api/things/{camera['id']}/documents", PDF, "Гарантія.pdf", kind="warranty"
     )
+    await alice.upload(f"/api/things/{camera['id']}/documents", PDF, "scan.exe", kind="warranty")
 
     export = await fetch_export(alice)
 
@@ -440,8 +441,11 @@ async def test_photos_keep_their_order_and_files_their_exact_bytes(api_database,
     assert export.file(document["file"]) == PDF
     # Named by what the bytes proved to be.
     assert thing["photos"][0]["file"].endswith(".png") and document["file"].endswith(".pdf")
+    # Whatever name it came under.
+    disguised = next(item for item in thing["documents"] if item["name"] == "scan.exe")
+    assert disguised["file"].endswith(".pdf") and export.file(disguised["file"]) == PDF
     # Originals only: an import makes its own thumbnails.
-    assert len([name for name in export.names() if name.startswith("files/")]) == 3
+    assert len([name for name in export.names() if name.startswith("files/")]) == 4
 
 
 async def test_a_thing_exports_with_what_it_holds_or_alone(api_database, storage) -> None:
@@ -564,6 +568,39 @@ async def test_an_empty_workspace_exports_an_empty_archive(api_database) -> None
 
     assert empty.things == [] and empty.document["classes"] == []
     assert empty.document["builtin"] == {}
+
+
+async def test_what_is_empty_is_left_out_not_made_up(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    bare = await alice.ok(
+        "POST", "/api/classes", {"name": "Голий", "fields": [{"name": "Поле", "type": "text"}]}
+    )
+    thing = await alice.thing("Голе", class_ids=[bare["id"]])
+    await alice.upload(f"/api/things/{thing['id']}/photos", image_bytes(), "фото.png")
+
+    export = await fetch_export(alice)
+
+    assert export.class_named("Голий") == {
+        "id": "c1",
+        "name": "Голий",
+        "fields": [{"id": "f1", "name": "Поле", "type": "text"}],
+    }
+    out = export.thing("Голе")
+    assert set(out) == {
+        "id",
+        "name",
+        "status",
+        "quantity",
+        "asset_id",
+        "created_at",
+        "classes",
+        "photos",
+        "events",
+        "is_place",
+        "details_shown",
+        "purchase_shown",
+    }
+    assert set(out["photos"][0]) == {"file", "name"}
 
 
 async def test_exports_are_limited_per_client(api_database) -> None:
