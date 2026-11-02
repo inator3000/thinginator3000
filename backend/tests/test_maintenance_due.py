@@ -128,6 +128,32 @@ async def test_the_readers_day_counts_overdue_in_the_header_and_the_rows(api_dat
     assert (plain["maintenance_overdue_count"], plain["maintenance_due"][0]["days_left"]) == (0, 0)
 
 
+async def test_the_windows_reach_from_the_readers_day(api_database) -> None:
+    # Maintenance shows 30 days ahead; warranties 60 ahead and 30 behind: all
+    # from the reader's day, a day off the server's UTC one either way.
+    alice = await member(api_database, "alice")
+    ahead = await alice.thing("Boiler", warranty_until=_day(61))
+    await alice.thing("Router", warranty_until=_day(-31))
+    for day in (31, 30):
+        await alice.ok(
+            "POST",
+            f"/api/things/{ahead['id']}/maintenance",
+            {"title": f"On day {day}", "scheduled_on": _day(day)},
+        )
+
+    east = await alice.ok("GET", "/api/dashboard", today=_day(1))
+    west = await alice.ok("GET", "/api/dashboard", today=_day(-1))
+
+    assert [item["title"] for item in east["maintenance_due"]] == ["On day 30", "On day 31"]
+    assert [(i["thing"]["name"], i["days_left"]) for i in east["warranties_ending"]] == [
+        ("Boiler", 60)
+    ]
+    assert west["maintenance_due"] == []
+    assert [(i["thing"]["name"], i["days_left"]) for i in west["warranties_ending"]] == [
+        ("Router", -30)
+    ]
+
+
 @pytest.mark.parametrize(("sent", "read"), [(10, 1), (-10, -1)])
 async def test_a_day_further_than_any_clock_reads_as_the_nearest_one(
     api_database, sent: int, read: int
