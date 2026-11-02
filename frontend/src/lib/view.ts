@@ -1,6 +1,6 @@
 import { firstQueryValue, useStoredChoice } from '@inator/ui-kit'
 import { computed, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { type LocationQuery, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 
 export type ThingView = 'rows' | 'cards'
 const THING_VIEWS: readonly ThingView[] = ['rows', 'cards']
@@ -72,18 +72,19 @@ export function useThingSort() {
       ? { sort: undefined, direction: undefined }
       : { sort: field.value, direction: direction.value },
   )
-  // The address says how the list is sorted on a return visit too, and after a menu link dropped it.
+  // The address says how the list is sorted on a return visit too, and a menu link that would
+  // drop it stays where it is instead of adding an entry the same as this one.
+  const agrees = (asked: LocationQuery) =>
+    asked.sort === query.value.sort && asked.direction === query.value.direction
   const page = route.path
-  const router = useRouter()
-  watch(
-    () => [route.path, route.query.sort, route.query.direction],
-    ([path, sort, direction]) => {
-      if (path !== page) return
-      if (sort === query.value.sort && direction === query.value.direction) return
-      void router.replace({ query: { ...route.query, ...query.value } })
-    },
-    { immediate: true },
-  )
+  onBeforeRouteUpdate((to) => {
+    if (to.path === page && !agrees(to.query)) {
+      return { path: to.path, query: { ...to.query, ...query.value } }
+    }
+  })
+  if (!agrees(route.query)) {
+    void useRouter().replace({ query: { ...route.query, ...query.value } })
+  }
   return { field, direction, pick, query }
 }
 

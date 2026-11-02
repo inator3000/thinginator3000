@@ -73,6 +73,8 @@ async function open(url = '/things') {
     history: createMemoryHistory(),
     routes: [{ path: '/:rest(.*)*', component: ThingsView }],
   })
+  // Somewhere to go Back to.
+  await router.push('/dashboard')
   await router.push(url)
   wrapper = mount(
     {
@@ -161,6 +163,38 @@ describe('sorting the Things list', () => {
     await flushPromises()
     expect(router.currentRoute.value.query).toMatchObject({ sort: 'price', direction: 'desc' })
     expect(api.listThings).not.toHaveBeenCalled()
+
+    // And it left no entry the same as this one: one Back leaves the list.
+    router.back()
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/dashboard')
+  })
+
+  it('a remembered sort joins the address without an entry of its own, and keeps its filters', async () => {
+    localStorage.setItem('thinginator.sort.field', 'price')
+    localStorage.setItem('thinginator.sort.direction', 'asc')
+    const { router } = await open('/things?q=lamp')
+    expect(router.currentRoute.value.query).toEqual({ q: 'lamp', sort: 'price', direction: 'asc' })
+
+    router.back()
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/dashboard')
+  })
+
+  it.each([
+    ['/things?sort=weight&direction=asc', { sort: 'price', direction: 'asc' }],
+    ['/things?sort=price&direction=sideways', { sort: 'price', direction: 'desc' }],
+    ['/things?sort=added&direction=sideways', { sort: 'added', direction: 'desc' }],
+  ])('a half-stale address %s is put right', async (url, address) => {
+    localStorage.setItem('thinginator.sort.field', 'price')
+    localStorage.setItem('thinginator.sort.direction', 'asc')
+    const { router } = await open(url)
+    expect(router.currentRoute.value.query).toEqual(address)
+  })
+
+  it('a wholly stale address is emptied', async () => {
+    const { router } = await open('/things?sort=weight&direction=sideways')
+    expect(router.currentRoute.value.query).toEqual({})
   })
 
   it('leaving for a Thing keeps its own address', async () => {
@@ -213,7 +247,7 @@ describe('sorting the Things list', () => {
     expect(view.text()).toContain('3 inside')
 
     await pickField(view, 'price')
-    expect(view.text()).toContain('₴1,260')
+    expect(view.find('.t-thing-row [title="₴1,260"]').exists()).toBe(true)
     // No price to show: what is inside keeps its place.
     expect(view.text()).toContain('3 inside')
   })

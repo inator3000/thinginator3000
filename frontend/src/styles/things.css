@@ -243,6 +243,9 @@ button.t-spec {
   display: none;
   margin-top: 10px;
 }
+.t-sort .inator-segmented-picker {
+  width: auto;
+}
 /* Inline below this, the search would be cut to under its placeholder. */
 @media (max-width: 1040px) {
   .t-sort--inline {
