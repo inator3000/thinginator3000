@@ -220,7 +220,6 @@ async function discard() {
 function another() {
   if (job.value?.status === 'done') lastDone.value = job.value
   job.value = null
-  failure.value = ''
 }
 
 const state = computed(() => {

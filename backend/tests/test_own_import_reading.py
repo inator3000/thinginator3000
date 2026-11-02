@@ -12,7 +12,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 
-from db.models import Thing
+from db.models import ClassField, Thing, ThingSlotOverride
 from tests.export_support import (
     events_of,
     import_own,
@@ -324,6 +324,8 @@ async def test_a_limit_on_a_class_the_thing_does_not_carry_is_said_and_dropped(
     assert [item["message"] for item in done["result"]["warnings"]] == [
         "Rack: 1 of its values left out"
     ]
+    async with api_database.session_factory() as db:
+        assert (await db.execute(select(ThingSlotOverride))).scalars().all() == []
 
 
 async def test_a_thing_goes_in_a_slot_only_when_it_fits(api_database, storage) -> None:
@@ -833,6 +835,20 @@ async def test_a_custom_field_goes_to_its_block_and_hidden_fields_to_theirs(
     assert named["Друге"]["value"] == "x"
     # Price cannot be hidden; a block's columns are its own.
     assert sorted(after["hidden_fields"]) == ["model", "vendor"]
+    assert await _positions(api_database, "Друге") == [0, 1]
+
+
+async def _positions(api_database, field_name: str) -> list[int]:
+    """Where the fields of the block holding ``field_name`` stand: moving one needs them apart."""
+
+    async with api_database.session_factory() as db:
+        class_id = await db.scalar(select(ClassField.class_id).where(ClassField.name == field_name))
+        rows = await db.execute(
+            select(ClassField.position)
+            .where(ClassField.class_id == class_id)
+            .order_by(ClassField.position)
+        )
+        return list(rows.scalars())
 
 
 async def test_an_empty_section_leaves_the_block_for_the_next_import_to_set(
@@ -914,6 +930,8 @@ async def test_built_in_fields_are_found_or_get_a_name_of_their_own(api_database
     assert details["Вага (2) (2)"]["value"] == "важка"
     assert details["quantity (2)"]["value"] == "багато"
     assert sorted(details) == ["quantity (2)", "Вага", "Вага (2)", "Вага (2) (2)", "Колір"]
+    # What it adds goes after what is there.
+    assert await _positions(api_database, "Колір") == [0, 1, 2, 3, 4]
     purchase = {item["name"]: item for item in after["builtin_fields"]["purchase"]}
     assert purchase["Currency (2)"]["value"] == "гривня"
 

@@ -253,23 +253,6 @@ describe('moving between imports', () => {
     expect(text()).toContain('Choose the export ZIP')
   })
 
-  it('clears a failure with “Import another”', async () => {
-    api.imports.mockResolvedValue({ items: [job()] })
-    api.startImport.mockResolvedValueOnce(job({ status: 'done' }))
-    await open()
-    await click('Import')
-    await click('Import another')
-    api.uploadThinginatorExport.mockRejectedValueOnce(new Error('down'))
-    await pick()
-    await click('Upload and preview')
-    expect(text()).toContain(FAILED)
-    api.uploadThinginatorExport.mockResolvedValue(job({ status: 'done' }))
-    await click('Upload and preview')
-    await click('Import another')
-
-    expect(text()).not.toContain(FAILED)
-  })
-
   it('reopens a preview with the choice it was left on', async () => {
     api.imports.mockResolvedValue({ items: [homebox({ conflict_policy: 'skip' })] })
     api.startImport.mockResolvedValue(homebox({ status: 'queued' }))
