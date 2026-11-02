@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from inator_backend_kit import DiskSpaceGuard
+from sqlalchemy import make_url
 
 from app.infrastructure.file_store import DiskFileStore, get_file_store
+from tests.databases import database_bundle
 from tests.files_support import PDF, image_bytes
 from tests.things_support import Member, member
 
@@ -303,6 +306,7 @@ async def test_a_hidden_block_and_a_place_are_copied_as_they_are(api_database) -
         # A letter and its combining mark (``й`` as ``и`` + breve) are not split.
         ("x" * 192 + "й" + "z" * 6, "x" * 192 + " (copy)"),
         ("Дриль", "Дриль (copy)"),
+        ("\u0306" * 200, "(copy)"),
     ],
 )
 async def test_a_long_name_gives_way_to_the_suffix(api_database, name, expected) -> None:
@@ -340,3 +344,20 @@ async def test_duplicating_nothing_is_404(api_database) -> None:
         "POST", "/api/things/019f0000-0000-7000-8000-000000000000/duplicate"
     )
     assert status == 404 and body["detail"]["code"] == "thing.not_found"
+
+
+async def test_copies_made_at_once_on_postgresql_never_share_a_number(
+    postgres_database: str,
+) -> None:
+    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+        alice = await member(database, "alice")
+        drill = await alice.thing("Drill")
+        for _round in range(3):
+            answers = await asyncio.gather(
+                *(alice.call("POST", f"/api/things/{drill['id']}/duplicate") for _ in range(4)),
+                alice.call("POST", "/api/things", {"name": "Other"}),
+            )
+            assert all(status == 201 for status, _, _ in answers), answers
+        listed = await alice.ok("GET", "/api/things", limit=200)
+        assert sorted(item["asset_id"] for item in listed["items"]) == list(range(1, 17))

@@ -13,7 +13,7 @@ import unicodedata
 from uuid import UUID
 
 from inator_backend_kit.context import OperationContext
-from sqlalchemy import Uuid, insert, literal, select
+from sqlalchemy import insert, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.things import asset_ids, presenters, tree
@@ -55,7 +55,8 @@ def copy_name(name: str) -> str:
     cut = min(len(name), NAME_MAX_LENGTH - len(COPY_SUFFIX))
     while 0 < cut < len(name) and unicodedata.combining(name[cut]):
         cut -= 1
-    return name[:cut].rstrip() + COPY_SUFFIX
+    # Nothing left of it (a name of marks alone): no leading space either.
+    return (name[:cut].rstrip() + COPY_SUFFIX).lstrip()
 
 
 async def _copy_rows(db: AsyncSession, workspace_id: UUID, source_id: UUID, copy_id: UUID) -> None:
@@ -64,7 +65,7 @@ async def _copy_rows(db: AsyncSession, workspace_id: UUID, source_id: UUID, copy
         await db.execute(
             insert(model).from_select(
                 ["thing_id", *(column.name for column in columns)],
-                select(literal(copy_id, Uuid(as_uuid=True)), *columns).where(
+                select(literal(copy_id), *columns).where(
                     model.workspace_id == workspace_id, model.thing_id == source_id
                 ),
             )
@@ -118,7 +119,6 @@ async def duplicate_thing(
                 },
             )
         )
-        await db.flush()
         # Validated before the commit: a projection that fails rolls the copy back.
         result = await reloaded_thing(db, workspace_id, copy.id)
         await uow.commit()
