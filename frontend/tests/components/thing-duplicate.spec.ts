@@ -136,6 +136,9 @@ describe('duplicating a Thing', () => {
     expect(form?.props('thing')).toMatchObject({ id: COPY, name: 'Drill (copy)' })
     expect(form?.props('show')).toBe(true)
     expect(form?.props('focus')).toBe('name')
+    // Filled with the copy, not opened blank.
+    const name = document.querySelector<HTMLInputElement>('[data-focus="name"] input')
+    expect(name?.value).toBe('Drill (copy)')
   })
 
   it('makes one copy however often it is asked while the first is on its way', async () => {

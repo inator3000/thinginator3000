@@ -82,13 +82,18 @@ function edit(focus: ThingFormFocus | null = null) {
   editing.value = true
 }
 
-// A copy just made opens with its name ready to change.
+// A copy just made opens with its name ready to change. After the page has rendered it:
+// the form is mounted anew with the Thing, and a form mounted open would stay blank.
 const renameOnLoad = ref<string | null>(null)
-watch(thing, (loaded) => {
-  if (!loaded || loaded.id !== renameOnLoad.value) return
-  renameOnLoad.value = null
-  edit('name')
-})
+watch(
+  thing,
+  (loaded) => {
+    if (!loaded || loaded.id !== renameOnLoad.value) return
+    renameOnLoad.value = null
+    edit('name')
+  },
+  { flush: 'post' },
+)
 
 async function duplicateThing() {
   const copy = await duplicate()
