@@ -7,7 +7,8 @@ os.environ.setdefault("BROWSER_SESSION_PUBLIC_ORIGIN", "https://app.example.test
 # The app's file store; each test that writes files gets its own (``file_store``).
 os.environ.setdefault("THING_FILES_DIR", tempfile.mkdtemp(prefix="thing-files-tests-"))
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
 
 import pytest
 import pytest_asyncio
@@ -35,6 +36,45 @@ def pytest_collection_modifyitems(items) -> None:
     for item in items:
         if {"postgres_database", "postgres_url"} & set(getattr(item, "fixturenames", ())):
             item.add_marker("postgresql")
+
+
+@pytest.fixture
+def storage(tmp_path: Path) -> Iterator[dict]:
+    """A file store, an archive directory and import limits of the test's own."""
+
+    from inator_backend_kit import DiskSpaceGuard
+
+    from app.infrastructure.file_store import DiskFileStore, get_file_store
+    from app.infrastructure.import_archives import DiskImportArchives, get_import_archives
+    from app.main import app
+    from app.ports.imports import ImportLimits
+    from app.transport.dependencies import get_import_limits
+
+    mib = 1024 * 1024
+
+    class Stats:
+        f_bavail = 10_000 * mib
+        f_frsize = 1
+
+    guard = DiskSpaceGuard(tmp_path, 1 * mib, statvfs=lambda _path: Stats())
+    store = DiskFileStore(tmp_path / "thing-files", guard)
+    archives = DiskImportArchives(tmp_path / "thing-files" / ".imports", guard)
+    limits = {
+        "max_bytes": 64 * mib,
+        "max_entries": 1000,
+        "max_uncompressed_bytes": 256 * mib,
+        "max_json_bytes": 16 * mib,
+        "max_json_containers": 100_000,
+        "max_things": 20_000,
+    }
+    app.dependency_overrides[get_file_store] = lambda: store
+    app.dependency_overrides[get_import_archives] = lambda: archives
+    app.dependency_overrides[get_import_limits] = lambda: ImportLimits(**limits)
+    try:
+        yield {"store": store, "archives": archives, "limits": limits}
+    finally:
+        for provider in (get_file_store, get_import_archives, get_import_limits):
+            app.dependency_overrides.pop(provider, None)
 
 
 @pytest_asyncio.fixture(autouse=True)

@@ -21,7 +21,6 @@ from typing import Any
 from app.application.classes.state import number_text
 from app.application.errors import import_invalid_archive, import_unsupported_version
 from app.application.exports import format as export_format
-from app.application.files.presenters import PHOTO
 from app.application.imports.homebox import HomeboxExport
 from app.application.imports.reading import (
     Attachment,
@@ -230,7 +229,7 @@ def _read_field(
     ref = str_id(raw.get("id"))
     name = short_text(raw.get("name"), FIELD_NAME_MAX, left.cut, left.joined)
     kind = raw.get("type")
-    if ref is None or ref in seen or not name or not isinstance(kind, str) or kind not in allowed:
+    if ref is None or ref in seen or not name or kind not in allowed:
         left.fields += 1
         return None
     seen.add(ref)
@@ -331,7 +330,7 @@ def _clean_payload(value: Any, depth: int = 0) -> Any:
     if isinstance(value, float) and not math.isfinite(value):
         # JSON has no such number; PostgreSQL's JSONB refuses it.
         return None
-    if isinstance(value, int) and not isinstance(value, bool) and abs(value) > 2**63:
+    if isinstance(value, int) and abs(value) > 2**63:
         return None
     return value
 
@@ -366,9 +365,6 @@ def _read_price(
     value = raw.get("price")
     if value is None:
         return None, None
-    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
-        left.prices += 1
-        return None, None
     try:
         price = Decimal(str(value)).quantize(Decimal("0.01"))
     except InvalidOperation, ValueError:
@@ -388,7 +384,7 @@ def _read_values(rows: Any, fields: dict[str, OwnField], left: _Left) -> list[Ow
     seen: set[str] = set()
     for raw in object_rows(rows):
         ref = str_id(raw.get("field"))
-        item = fields.get(ref) if ref else None
+        item = fields.get(ref)
         if (
             item is None
             or item.type == "item"
@@ -414,8 +410,6 @@ def _read_values(rows: Any, fields: dict[str, OwnField], left: _Left) -> list[Ow
 
 
 def _number(value: Any) -> Decimal | None:
-    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
-        return None
     try:
         number = Decimal(str(value)).quantize(Decimal("0.000001"))
     except InvalidOperation, ValueError:
@@ -428,7 +422,7 @@ def _read_limits(rows: Any, fields: dict[str, OwnField], left: _Left) -> list[Ow
     seen: set[str] = set()
     for raw in object_rows(rows):
         ref = str_id(raw.get("field"))
-        item = fields.get(ref) if ref else None
+        item = fields.get(ref)
         low = _int_in(raw.get("min"), 0, SLOT_MIN_MAX)
         high = _int_in(raw.get("max"), 1, SLOT_MAX_MAX)
         if (
@@ -446,13 +440,11 @@ def _read_limits(rows: Any, fields: dict[str, OwnField], left: _Left) -> list[Ow
     return limits
 
 
-def _read_files(
-    rows: Any, archive: OwnArchive, listed: set[str], left: _Left, *, photos: bool
-) -> list[Attachment]:
+def _read_files(rows: Any, archive: OwnArchive, listed: set[str], left: _Left) -> list[Attachment]:
     out: list[Attachment] = []
     for raw in object_rows(rows):
         entry = str_id(raw.get("file"))
-        if entry is None or not archive.has_attachment(entry):
+        if not archive.has_attachment(entry):
             left.files_missing += 1
             continue
         if entry in listed:
@@ -464,7 +456,7 @@ def _read_files(
             Attachment(
                 ref=entry,
                 title=clean_text(raw.get("name")),
-                kind=PHOTO if photos else (kind if kind in DOCUMENT_KINDS else "other"),
+                kind=kind if kind in DOCUMENT_KINDS else "other",
                 primary=False,
                 created_at="",
             )
@@ -497,14 +489,13 @@ def _read_thing(
         usable = isinstance(value, str) and value in classes and value not in class_refs
         if usable and len(class_refs) < THING_CLASSES_MAX:
             class_refs.append(value)
-    slot_ref = str_id(raw.get("slot"))
     return OwnEntity(
         ref=ref,
         parent_ref=str_id(raw.get("parent")),
         is_place=raw.get("is_place") is True,
         name=short_text(raw.get("name"), NAME_MAX_LENGTH, cut, joined) or "Unnamed",
         notes=short_text(raw.get("notes"), NOTES_MAX_LENGTH, cut),
-        status=status if isinstance(status, str) and status in THING_STATUSES else "owned",
+        status=status if status in THING_STATUSES else "owned",
         quantity=whole_quantity(raw.get("quantity", 1), left.quantities),
         manufacturer=short_text(raw.get("manufacturer"), TEXT_MAX_LENGTH, cut, joined),
         model=short_text(raw.get("model"), TEXT_MAX_LENGTH, cut, joined),
@@ -516,15 +507,15 @@ def _read_thing(
         asset_id=asset_id,
         created_at=instant_of(raw.get("created_at")),
         tags=distinct_tags(names, left.capped),
-        photos=_read_files(raw.get("photos"), archive, listed, left, photos=True),
-        documents=_read_files(raw.get("documents"), archive, listed, left, photos=False),
+        photos=_read_files(raw.get("photos"), archive, listed, left),
+        documents=_read_files(raw.get("documents"), archive, listed, left),
         ref_prefix=f"{SOURCE}:{export_id}",
         currency=currency,
         details_shown=raw.get("details_shown") is not False,
         purchase_shown=raw.get("purchase_shown") is not False,
         class_refs=class_refs,
         values=_read_values(raw.get("values"), fields, left),
-        slot_ref=slot_ref if slot_ref in fields else None,
+        slot_ref=str_id(raw.get("slot")),
         slot_limits=_read_limits(raw.get("slot_limits"), fields, left),
         events=_read_events(raw.get("events"), left),
     )

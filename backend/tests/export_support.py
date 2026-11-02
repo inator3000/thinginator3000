@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from tests.app_http import app_request_raw
+from tests.homebox_support import run_queued_import
 from tests.things_support import Member
 
 
@@ -96,3 +97,26 @@ async def upload_own(member: Member, data: bytes, name: str = "export.zip"):
         client_host=member.host,
     )
     return status, (json.loads(response) if response else {})
+
+
+async def import_own(api_database, owner: Member, data: bytes, **start) -> dict:
+    status, preview = await upload_own(owner, data)
+    assert status == 201, preview
+    await owner.ok("POST", f"/api/imports/{preview['id']}/start", start)
+    assert await run_queued_import(api_database)
+    return await owner.ok("GET", f"/api/imports/{preview['id']}")
+
+
+async def things_by_name(owner: Member) -> dict[str, dict]:
+    page = await owner.ok("GET", "/api/things", limit=200)
+    return {
+        item["name"]: await owner.ok("GET", f"/api/things/{item['id']}") for item in page["items"]
+    }
+
+
+async def events_of(owner: Member, thing: dict) -> list[dict]:
+    return (await owner.ok("GET", f"/api/things/{thing['id']}/events", limit=100))["items"]
+
+
+def warning_counts(warnings: list[dict]) -> dict[str, int]:
+    return {item["code"]: item["count"] for item in warnings}

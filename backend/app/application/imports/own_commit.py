@@ -28,6 +28,7 @@ from app.application.classes import state as class_state
 from app.application.imports import thing_commit
 from app.application.imports.file_staging import StagedFile
 from app.application.imports.own_export import (
+    CLASS_NAME_MAX,
     FIELD_NAME_MAX,
     FIELDS_MAX,
     SOURCE,
@@ -38,7 +39,7 @@ from app.application.imports.own_export import (
     OwnField,
 )
 from app.application.imports.run_state import ImportJob, RunProgress
-from app.application.things.builtin import BLOCKS, PURCHASE
+from app.application.things.builtin import BLOCKS
 from app.application.things.history import event
 from db.models import (
     ClassField,
@@ -50,8 +51,6 @@ from db.models import (
     name_key,
     utc_now,
 )
-
-_CLASS_NAME_MAX = 120
 
 
 def _signature(fields) -> set[tuple[str, str]]:
@@ -76,7 +75,7 @@ def _decide(cls: OwnClass, taken: dict[str, set[tuple[str, str]]]) -> tuple[str,
 
     wanted = _signature(cls.fields)
     for attempt in count(1):
-        name = _numbered(cls.name, attempt, _CLASS_NAME_MAX)
+        name = _numbered(cls.name, attempt, CLASS_NAME_MAX)
         found = taken.get(name_key(name))
         if found is None:
             return name, False
@@ -102,8 +101,7 @@ async def preview_extra(db: AsyncSession, workspace_id: UUID, export: OwnExport)
     plan = []
     for cls in export.classes:
         name, matched = _decide(cls, taken)
-        if not matched:
-            taken[name_key(name)] = _signature(cls.fields)
+        taken[name_key(name)] = _signature(cls.fields)
         plan.append({"exported_name": cls.name, "name": name, "matched": matched})
     return {"classes": plan, "app_version": export.app_version}
 
@@ -181,9 +179,7 @@ async def _resolve_custom(
     # A slot accepts a class that may come after it in the export.
     for cls, rows in created:
         for spec in cls.fields:
-            if spec.accepts_ref is not None:
-                rows[spec.ref].accepts_class_id = plan.classes.get(spec.accepts_ref)
-    await db.flush()
+            rows[spec.ref].accepts_class_id = plan.classes.get(spec.accepts_ref)
 
 
 async def _resolve_block(
@@ -250,8 +246,8 @@ async def _slot_for(
 ) -> UUID | None:
     """The slot the Thing goes in: only one of a class its parent carries, with room."""
 
-    target = plan.fields.get(entity.slot_ref) if entity.slot_ref else None
-    if target is None or target.type != "item" or parent_id is None:
+    target = plan.fields.get(entity.slot_ref)
+    if target is None or target.type != "item":
         return None
     applied = await db.scalar(
         select(ThingClassLink.class_id).where(
@@ -278,7 +274,7 @@ async def _slot_for(
             Thing.slot_field_id == target.id,
         )
     )
-    return target.id if (held or 0) < high else None
+    return target.id if held < high else None
 
 
 def _add_classes(
@@ -286,8 +282,8 @@ def _add_classes(
 ) -> set[UUID]:
     applied: set[UUID] = set()
     for position, ref in enumerate(entity.class_refs):
-        class_id = plan.classes.get(ref)
-        if class_id is None or class_id in applied:
+        class_id = plan.classes[ref]
+        if class_id in applied:
             continue
         applied.add(class_id)
         db.add(
@@ -316,10 +312,7 @@ def _add_values(
         usable = target is not None and (
             shown.get(target.block, False) if target.block else target.class_id in applied
         )
-        if not usable or target.id in seen or target.type == "item":
-            dropped += 1
-            continue
-        if (target.type == "number") != (value.number is not None):
+        if not usable or target.id in seen:
             dropped += 1
             continue
         seen.add(target.id)
@@ -332,10 +325,9 @@ def _add_values(
                 number_value=value.number,
             )
         )
-    seen.clear()
     for limit in entity.slot_limits:
-        target = plan.fields.get(limit.field_ref)
-        if target is None or target.type != "item" or target.class_id not in applied:
+        target = plan.fields[limit.field_ref]
+        if target.class_id not in applied:
             dropped += 1
             continue
         if target.id in seen:
@@ -386,7 +378,7 @@ async def add_thing(
         serial_number=entity.serial_number,
         purchased_at=entity.purchased_at,
         price=entity.price,
-        currency=entity.currency if entity.price is not None else None,
+        currency=entity.currency,
         vendor=entity.vendor,
         warranty_until=entity.warranty_until,
         details_shown=entity.details_shown,
@@ -395,10 +387,7 @@ async def add_thing(
     )
     # A value in a hidden block would count in totals with nobody seeing it.
     for block in BLOCKS.values():
-        values = block.values(thing)
-        if block is PURCHASE:
-            values["currency"] = None
-        if block.recorded({**block.empty, **values}):
+        if block.recorded(block.values(thing)):
             setattr(thing, block.flag, True)
     db.add(thing)
     await db.flush()
@@ -406,7 +395,6 @@ async def add_thing(
     await thing_commit.add_tags(db, job, entity, thing, progress)
     photos, documents = thing_commit.add_files(db, workspace_id, thing, stored)
     applied = _add_classes(db, workspace_id, entity, thing, plan)
-    await db.flush()
     dropped = _add_values(db, workspace_id, entity, thing, plan, applied)
     if dropped:
         progress.warn("value_left_out", f"{entity.name}: {dropped} of its values left out")

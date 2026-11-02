@@ -12,77 +12,26 @@ import hashlib
 import io
 import json
 import zipfile
-from collections.abc import Iterator
-from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
-from inator_backend_kit import DiskSpaceGuard
 from sqlalchemy import select
 
-from app.infrastructure.file_store import DiskFileStore, get_file_store
-from app.infrastructure.import_archives import DiskImportArchives, get_import_archives
-from app.ports.imports import ImportLimits
-from app.transport.dependencies import get_import_limits
 from db.models import Thing, ThingClass, ThingImport, WorkspaceMembership
 from tests.app_http import app_request_raw
-from tests.export_support import fetch_export, own_zip, upload_own
+from tests.export_support import (
+    events_of,
+    fetch_export,
+    import_own,
+    own_zip,
+    things_by_name,
+    upload_own,
+)
 from tests.files_support import PDF, image_bytes
 from tests.homebox_support import run_queued_import
 from tests.things_support import Member, member
 
 pytestmark = pytest.mark.asyncio
-
-MiB = 1024 * 1024
-
-
-class _Stats:
-    f_bavail = 10_000 * MiB
-    f_frsize = 1
-
-
-@pytest.fixture
-def storage(tmp_path: Path) -> Iterator[dict]:
-    from app.main import app
-
-    guard = DiskSpaceGuard(tmp_path, 1 * MiB, statvfs=lambda _path: _Stats())
-    store = DiskFileStore(tmp_path / "thing-files", guard)
-    archives = DiskImportArchives(tmp_path / "thing-files" / ".imports", guard)
-    limits = {
-        "max_bytes": 64 * MiB,
-        "max_entries": 1000,
-        "max_uncompressed_bytes": 256 * MiB,
-        "max_json_bytes": 16 * MiB,
-        "max_json_containers": 100_000,
-        "max_things": 20_000,
-    }
-    app.dependency_overrides[get_file_store] = lambda: store
-    app.dependency_overrides[get_import_archives] = lambda: archives
-    app.dependency_overrides[get_import_limits] = lambda: ImportLimits(**limits)
-    try:
-        yield {"store": store, "archives": archives, "limits": limits}
-    finally:
-        for provider in (get_file_store, get_import_archives, get_import_limits):
-            app.dependency_overrides.pop(provider, None)
-
-
-async def _import(api_database, owner: Member, data: bytes, **start) -> dict:
-    status, preview = await upload_own(owner, data)
-    assert status == 201, preview
-    await owner.ok("POST", f"/api/imports/{preview['id']}/start", start)
-    assert await run_queued_import(api_database)
-    return await owner.ok("GET", f"/api/imports/{preview['id']}")
-
-
-async def _things(owner: Member) -> dict[str, dict]:
-    page = await owner.ok("GET", "/api/things", limit=200)
-    return {
-        item["name"]: await owner.ok("GET", f"/api/things/{item['id']}") for item in page["items"]
-    }
-
-
-async def _events(owner: Member, thing: dict) -> list[dict]:
-    return (await owner.ok("GET", f"/api/things/{thing['id']}/events", limit=100))["items"]
 
 
 async def _full_workspace(alice: Member) -> dict:
@@ -122,6 +71,7 @@ async def _full_workspace(alice: Member) -> dict:
         "Сервер «eva-02»",
         parent_id=rack["id"],
         manufacturer="Supermicro",
+        model="AS-1115",
         serial_number="SN-1",
         quantity=2,
         price="1499.50",
@@ -169,8 +119,8 @@ async def test_a_round_trip_brings_everything_into_a_second_workspace(
     _status, two = await alice.upload(f"/api/things/{machine}/photos", second, "друге.jpg")
     await alice.ok("POST", f"/api/things/{machine}/photos/{two['id']}/cover")
     await alice.upload(f"/api/things/{machine}/documents", PDF, "Гарантія.pdf", kind="warranty")
-    before = await _things(alice)
-    history_before = await _events(alice, before["Сервер «eva-02»"])
+    before = await things_by_name(alice)
+    history_before = await events_of(alice, before["Сервер «eva-02»"])
 
     data = (await fetch_export(alice)).raw
     status, preview = await upload_own(bob, data, "gift.zip")
@@ -190,11 +140,16 @@ async def test_a_round_trip_brings_everything_into_a_second_workspace(
     assert await run_queued_import(api_database)
     done = await bob.ok("GET", f"/api/imports/{preview['id']}")
     assert done["status"] == "done", done
-    assert done["result"]["warnings"] == []
+    assert done["preview"]["warnings"] == [] and done["result"]["warnings"] == []
+    assert done["preview"]["custom_fields"] == 0 and done["preview"]["skipped_thumbnails"] == 0
     assert done["result"]["classes_created"] == 2
     assert done["result"]["files_skipped"] == 0
+    assert done["result"]["places"] == 1 and done["result"]["things"] == 3
+    assert done["result"]["photos"] == 2 and done["result"]["documents"] == 1
+    assert done["result"]["history"] == preview["preview"]["counts"]["history"]
+    assert done["result"]["stored_bytes"] > len(first) + len(second) + len(PDF)
 
-    after = await _things(bob)
+    after = await things_by_name(bob)
     assert sorted(after) == sorted(before)
     for name, old in before.items():
         new = after[name]
@@ -237,11 +192,13 @@ async def test_a_round_trip_brings_everything_into_a_second_workspace(
         item["name"] == "Прошивка" and item["value"] == "2.10"
         for item in server["builtin_fields"]["details"]
     )
-    assert "model" in server["hidden_fields"]
+    assert server["hidden_fields"] == ["model"]
+    assert server["model"] == "AS-1115"
     classes = {row["name"]: row for row in (await bob.ok("GET", "/api/classes"))["items"]}
     assert classes["Модуль пам'яті"]["description"] == "Планка"
     ram = next(item for item in classes["Сервер"]["fields"] if item["name"] == "RAM")
     assert ram["accepts_class"]["id"] == classes["Модуль пам'яті"]["id"]
+    assert (ram["min"], ram["max"]) == (1, 8)
 
     # Photos in their order, the bytes untouched; a thumbnail made here.
     listed = (await bob.ok("GET", f"/api/things/{server['id']}/photos"))["items"]
@@ -264,7 +221,7 @@ async def test_a_round_trip_brings_everything_into_a_second_workspace(
     assert status == 200 and hashlib.sha256(got).digest() == hashlib.sha256(PDF).digest()
 
     # History as it was, one "imported" on top.
-    history_after = await _events(bob, server)
+    history_after = await events_of(bob, server)
     assert history_after[0]["event_type"] == "imported"
     assert history_after[0]["payload"]["source"] == "thinginator"
     kept = history_after[1:]
@@ -277,7 +234,7 @@ async def test_the_same_export_again_adds_nothing(api_database, storage) -> None
     bob = await member(api_database, "bob")
     await _full_workspace(alice)
     data = (await fetch_export(alice)).raw
-    await _import(api_database, bob, data)
+    await import_own(api_database, bob, data)
     count = len((await bob.ok("GET", "/api/things", limit=200))["items"])
     classes = len((await bob.ok("GET", "/api/classes"))["items"])
 
@@ -303,10 +260,10 @@ async def test_one_thing_with_its_contents_moves_into_a_chosen_place(api_databas
     export = await fetch_export(alice, f"/api/things/{parts['machine']['id']}/export")
     shed = await bob.thing("Сарай", is_place=True)
 
-    done = await _import(api_database, bob, export.raw, destination_id=shed["id"])
+    done = await import_own(api_database, bob, export.raw, destination_id=shed["id"])
 
     assert done["destination_id"] == shed["id"]
-    after = await _things(bob)
+    after = await things_by_name(bob)
     assert sorted(after) == ["DDR5 32 GB", "Сарай", "Сервер «eva-02»"]
     assert [step["name"] for step in after["Сервер «eva-02»"]["path"]] == ["Сарай"]
     assert [step["name"] for step in after["DDR5 32 GB"]["path"]] == ["Сарай", "Сервер «eva-02»"]
@@ -343,7 +300,7 @@ async def test_a_destination_deleted_meanwhile_leaves_them_at_the_top(
     done = await bob.ok("GET", f"/api/imports/{preview['id']}")
     assert done["status"] == "done"
     assert "destination_gone" in {item["code"] for item in done["result"]["warnings"]}
-    assert (await _things(bob))["Lamp"]["parent_id"] is None
+    assert (await things_by_name(bob))["Lamp"]["parent_id"] is None
 
 
 async def test_a_class_with_other_fields_comes_under_a_new_name(api_database, storage) -> None:
@@ -372,14 +329,14 @@ async def test_a_class_with_other_fields_comes_under_a_new_name(api_database, st
     done = await bob.ok("GET", f"/api/imports/{preview['id']}")
     assert done["result"]["classes_created"] == 1 and done["result"]["classes_matched"] == 1
 
-    after = await _things(bob)
+    after = await things_by_name(bob)
     assert after["Сервер «eva-02»"]["applied_classes"][0]["name"] == "Сервер (2)"
     assert after["DDR5 32 GB"]["applied_classes"][0]["id"] == same["id"]
     assert after["DDR5 32 GB"]["applied_classes"][0]["fields"][0]["value"] == "32"
 
     # A second import of another export of the same classes makes no third class.
     again = (await fetch_export(alice)).raw
-    done = await _import(api_database, bob, again)
+    done = await import_own(api_database, bob, again)
     assert done["result"]["classes_created"] == 0 and done["result"]["classes_matched"] == 2
 
 
@@ -400,9 +357,9 @@ async def test_a_built_in_field_taken_with_another_type_gets_its_own(api_databas
         {"hidden_fields": ["serial_number"], "fields": [{"name": "Вага", "type": "text"}]},
     )
 
-    await _import(api_database, bob, (await fetch_export(alice)).raw)
+    await import_own(api_database, bob, (await fetch_export(alice)).raw)
 
-    thing = (await _things(bob))["Гиря"]
+    thing = (await things_by_name(bob))["Гиря"]
     named = {item["name"]: item for item in thing["builtin_fields"]["details"]}
     assert named["Вага (2)"]["value"] == "16" and named["Вага"]["value"] is None
     # Bob's own hidden fields stay as Bob set them.
@@ -424,21 +381,23 @@ async def test_taken_asset_ids_get_the_next_free_numbers(api_database, storage) 
     done = await bob.ok("GET", f"/api/imports/{preview['id']}")
 
     assert done["result"]["renumbered"] == 1
-    after = await _things(bob)
+    after = await things_by_name(bob)
     assert after["Bob's own"]["asset_id"] == 5
     assert after["Чайник"]["asset_id"] == 6
     assert after["Ліхтар"]["asset_id"] == 7
-    entry = (await _events(bob, after["Ліхтар"]))[0]
-    assert entry["payload"]["from_asset_id"] == 5
+    entry = (await events_of(bob, after["Ліхтар"]))[0]
+    assert entry["payload"] == {"source": "thinginator", "asset_id": 7, "from_asset_id": 5}
+    kept = (await events_of(bob, after["Чайник"]))[0]
+    assert kept["payload"] == {"source": "thinginator", "asset_id": 6, "from_asset_id": None}
 
 
 async def test_run_tags_join_their_own(api_database, storage) -> None:
     bob = await member(api_database, "bob")
     data = own_zip([{"id": "t1", "name": "Lamp", "tags": ["свої"]}])
 
-    await _import(api_database, bob, data, tags=["подарунок"])
+    await import_own(api_database, bob, data, tags=["подарунок"])
 
-    assert (await _things(bob))["Lamp"]["tags"] == ["подарунок", "свої"]
+    assert (await things_by_name(bob))["Lamp"]["tags"] == ["подарунок", "свої"]
 
 
 @pytest.mark.parametrize("version", [2, 10**400])
@@ -460,6 +419,7 @@ async def test_a_newer_format_is_refused_with_a_clear_message(
     assert status == 422
     assert body["detail"]["code"] == "import.unsupported_version"
     assert "newer Thinginator" in body["detail"]["message"]
+    assert body["detail"]["params"] == {"version": min(version, 2**31 - 1), "supported_version": 1}
 
 
 @pytest.mark.parametrize(
@@ -740,9 +700,9 @@ async def test_a_hostile_export_is_made_to_fit_and_stays_editable(api_database, 
     slot = next(item for item in block["fields"] if item["type"] == "item")
     # One Thing, the first: the class's max is 1, min left at what fits it.
     assert slot["slot"]["count"] == 1 and slot["slot"]["max"] == 1
-    assert (await _things(bob))["in slot"]["slot"]["field_name"] == "Slot"
-    assert (await _things(bob))["over the slot's max"]["slot"] is None
-    assert (await _things(bob))["slot of a class its parent lacks"]["slot"] is None
+    assert (await things_by_name(bob))["in slot"]["slot"]["field_name"] == "Slot"
+    assert (await things_by_name(bob))["over the slot's max"]["slot"] is None
+    assert (await things_by_name(bob))["slot of a class its parent lacks"]["slot"] is None
     photos = (await bob.ok("GET", f"/api/things/{main['id']}/photos"))["items"]
     assert [photo["name"] for photo in photos] == ["ok.png"]
     documents = (await bob.ok("GET", f"/api/things/{main['id']}/documents"))["items"]
@@ -751,9 +711,9 @@ async def test_a_hostile_export_is_made_to_fit_and_stays_editable(api_database, 
     names_on_disk = [path.name for path in storage["store"].root.rglob("*") if path.is_file()]
     assert not [name for name in names_on_disk if "evil" in name or name == "passwd"]
     # A second Thing with asset id 7 had to take the next one.
-    assert (await _things(bob))["in slot"]["asset_id"] != 7 or (await _things(bob))["orphan"][
-        "asset_id"
-    ] != 7
+    assert (await things_by_name(bob))["in slot"]["asset_id"] != 7 or (await things_by_name(bob))[
+        "orphan"
+    ]["asset_id"] != 7
     # Warnings name what was left out, each with a count.
     codes = {item["code"] for item in done["preview"]["warnings"]}
     assert {"thing_left_out", "class_left_out", "field_left_out", "event_left_out"} <= codes
@@ -774,9 +734,9 @@ async def test_a_value_in_a_hidden_block_shows_the_block(api_database, storage) 
         ]
     )
 
-    await _import(api_database, bob, data)
+    await import_own(api_database, bob, data)
 
-    after = await _things(bob)
+    after = await things_by_name(bob)
     assert after["Priced"]["purchase_shown"] is True
     assert after["Hidden empty"]["purchase_shown"] is False
     assert after["Hidden empty"]["details_shown"] is False
@@ -881,7 +841,7 @@ async def test_a_stopped_run_carries_on_without_making_anything_twice(
 async def test_an_import_lands_only_in_the_uploaders_workspace(api_database, storage) -> None:
     alice = await member(api_database, "alice")
     bob = await member(api_database, "bob")
-    await _import(api_database, bob, own_zip([{"id": "t1", "name": "Lamp"}]))
+    await import_own(api_database, bob, own_zip([{"id": "t1", "name": "Lamp"}]))
 
     assert (await alice.ok("GET", "/api/things"))["items"] == []
     async with api_database.session_factory() as db:

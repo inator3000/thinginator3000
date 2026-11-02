@@ -1,0 +1,1004 @@
+"""What an edited Thinginator export is read as: each thing that does not fit
+the contract, one by one, against the bounds the API itself holds to. What a
+real export brings is in ``test_own_import_api``."""
+
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import select
+
+from db.models import Thing
+from tests.export_support import (
+    events_of,
+    import_own,
+    own_zip,
+    things_by_name,
+    upload_own,
+    warning_counts,
+)
+from tests.files_support import PDF, image_bytes
+from tests.homebox_support import run_queued_import
+from tests.things_support import member
+
+pytestmark = pytest.mark.asyncio
+
+
+def _raw_zip(entries: dict[str, bytes]) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        for name, data in entries.items():
+            archive.writestr(name, data)
+    return out.getvalue()
+
+
+_MANIFEST = json.dumps(
+    {"format": "thinginator-export", "version": 1, "export_id": str(uuid4())}
+).encode()
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        {"things.json": b"{}"},
+        {"manifest.json": _MANIFEST},
+        {"manifest.json": b"[]", "things.json": b"{}"},
+        {"manifest.json": _MANIFEST, "things.json": b"[]"},
+        {"manifest.json": _MANIFEST, "things.json": b"not json"},
+    ],
+    ids=["no-manifest", "no-things", "manifest-a-list", "things-a-list", "things-not-json"],
+)
+async def test_an_archive_without_both_files_as_objects_is_refused(
+    api_database, storage, entries
+) -> None:
+    bob = await member(api_database, "bob")
+
+    status, body = await upload_own(bob, _raw_zip(entries))
+
+    assert status == 422
+    assert body["detail"]["code"] == "import.invalid_archive"
+    assert "not a Thinginator export" in body["detail"]["message"]
+
+
+@pytest.mark.parametrize("sections", [{"classes": 5}, {"builtin": "x"}, {"builtin": [1]}])
+async def test_sections_of_the_wrong_shape_count_as_empty(api_database, storage, sections) -> None:
+    bob = await member(api_database, "bob")
+    document = {"classes": [], "builtin": {}, "things": [{"id": "t1", "name": "Lamp"}], **sections}
+    data = _raw_zip({"manifest.json": _MANIFEST, "things.json": json.dumps(document).encode()})
+
+    done = await import_own(api_database, bob, data)
+
+    assert done["status"] == "done"
+    assert list(await things_by_name(bob)) == ["Lamp"]
+    assert (await bob.ok("GET", "/api/classes"))["items"] == []
+
+
+async def test_the_preview_names_when_and_by_what_version_it_was_exported(
+    api_database, storage
+) -> None:
+    bob = await member(api_database, "bob")
+
+    _status, named = await upload_own(
+        bob,
+        own_zip(
+            [],
+            manifest={"exported_at": "2026-11-01T10:00:00+00:00", "app_version": "1.2.3+4.gabc"},
+        ),
+    )
+    assert named["preview"]["exported_at"] == "2026-11-01T10:00:00+00:00"
+    assert named["preview"]["app_version"] == "1.2.3+4.gabc"
+    await bob.ok("DELETE", f"/api/imports/{named['id']}")
+
+    _status, long = await upload_own(
+        bob, own_zip([], manifest={"exported_at": "x" * 65, "app_version": "y" * 65})
+    )
+    assert long["preview"]["exported_at"] == "x" * 64
+    assert long["preview"]["app_version"] == "y" * 64
+    await bob.ok("DELETE", f"/api/imports/{long['id']}")
+
+    _status, odd = await upload_own(
+        bob, own_zip([], manifest={"exported_at": 5, "app_version": []})
+    )
+    assert odd["preview"]["exported_at"] is None and odd["preview"]["app_version"] is None
+
+
+async def test_things_remember_which_export_they_came_from(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    first, second = str(uuid4()), str(uuid4())
+
+    await import_own(
+        api_database,
+        bob,
+        own_zip([{"id": "t1", "name": "From one"}], manifest={"export_id": first}),
+    )
+    # The same local id in another export is another Thing.
+    await import_own(
+        api_database,
+        bob,
+        own_zip([{"id": "t1", "name": "From two"}], manifest={"export_id": second}),
+    )
+
+    async with api_database.session_factory() as db:
+        refs = set((await db.execute(select(Thing.import_ref))).scalars())
+    assert refs == {f"thinginator:{first}:t1", f"thinginator:{second}:t1"}
+
+
+async def test_a_class_is_cut_to_what_the_api_lets_a_class_hold(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    classes = [
+        {
+            "id": "c1",
+            "name": "к" * 121,
+            "description": "о" * 2001,
+            "fields": [
+                {"id": "f1", "name": "п" * 81, "type": "number", "unit": "u" * 17},
+                {"id": "f2", "name": "Text", "type": "text", "unit": "kg", "required": "yes"},
+                {"id": "f3", "name": "Must", "type": "text", "required": True},
+            ],
+        }
+    ]
+
+    done = await import_own(api_database, bob, own_zip([], classes=classes))
+
+    assert done["status"] == "done"
+    assert warning_counts(done["preview"]["warnings"]) == {"text_shortened": 4}
+    row = (await bob.ok("GET", "/api/classes"))["items"][0]
+    assert row["name"] == "к" * 120 and row["description"] == "о" * 2000
+    named = {item["name"]: item for item in row["fields"]}
+    assert named["п" * 80]["unit"] == "u" * 16
+    # A unit is a number's, and only true is required.
+    assert named["Text"]["unit"] is None and named["Text"]["required"] is False
+    assert named["Must"]["required"] is True
+    await _saved_back(bob, row)
+
+
+async def _saved_back(owner, row: dict) -> None:
+    await owner.ok(
+        "PUT",
+        f"/api/classes/{row['id']}",
+        {
+            "name": row["name"],
+            "description": row["description"],
+            "fields": [
+                {
+                    "id": field["id"],
+                    "name": field["name"],
+                    "type": field["type"],
+                    "unit": field["unit"],
+                    "required": field["required"],
+                    "min": field["min"],
+                    "max": field["max"],
+                }
+                for field in row["fields"]
+            ],
+        },
+    )
+
+
+async def test_a_class_keeps_its_first_64_fields_and_one_of_a_name(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    fields = [{"id": f"f{n}", "name": f"Поле {n}", "type": "text"} for n in range(65)]
+    fields.insert(1, {"id": "again", "name": "ПОЛЕ 0", "type": "text"})
+    fields.insert(2, {"id": "f0", "name": "Same id", "type": "text"})
+    fields.insert(3, {"id": "blank", "name": "  ", "type": "text"})
+    fields.insert(4, {"id": "odd", "name": "Odd", "type": "formula"})
+    fields.insert(5, {"id": "listed", "name": "Listed", "type": ["text"]})
+
+    done = await import_own(
+        api_database, bob, own_zip([], classes=[{"id": "c1", "name": "Багато", "fields": fields}])
+    )
+
+    assert warning_counts(done["preview"]["warnings"]) == {"field_left_out": 6}
+    row = (await bob.ok("GET", "/api/classes"))["items"][0]
+    assert [item["name"] for item in row["fields"]] == [f"Поле {n}" for n in range(64)]
+    await _saved_back(bob, row)
+
+
+async def test_classes_named_twice_or_past_500_are_left_out(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    classes = [{"id": f"c{n}", "name": f"Клас {n}"} for n in range(501)]
+    classes.insert(1, {"id": "again", "name": "КЛАС 0"})
+    classes.insert(2, {"id": "c0", "name": "Same id"})
+    classes.insert(3, {"id": "blank", "name": " "})
+
+    status, preview = await upload_own(bob, own_zip([], classes=classes))
+
+    assert status == 201
+    assert warning_counts(preview["preview"]["warnings"]) == {"class_left_out": 4}
+    assert [row["name"] for row in preview["preview"]["classes"]] == [
+        f"Клас {n}" for n in range(500)
+    ]
+
+
+async def test_a_slot_field_is_held_to_the_bounds_of_a_slot(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    fields = [
+        {"id": "plain", "name": "plain", "type": "item"},
+        {"id": "highest", "name": "highest", "type": "item", "min": 100, "max": 1000},
+        {"id": "too_many", "name": "too_many", "type": "item", "min": 101, "max": 1001},
+        {"id": "no_room", "name": "no_room", "type": "item", "max": 0},
+        {"id": "exact", "name": "exact", "type": "item", "min": 5, "max": 5},
+        {"id": "crossed", "name": "crossed", "type": "item", "min": 5, "max": 2},
+        {"id": "yes", "name": "yes", "type": "item", "min": True, "max": True},
+        {"id": "lowest", "name": "lowest", "type": "item", "min": 0, "max": 1},
+    ]
+
+    await import_own(
+        api_database, bob, own_zip([], classes=[{"id": "c1", "name": "Слоти", "fields": fields}])
+    )
+
+    row = (await bob.ok("GET", "/api/classes"))["items"][0]
+    assert {item["name"]: (item["min"], item["max"]) for item in row["fields"]} == {
+        "plain": (0, None),
+        "highest": (100, 1000),
+        "too_many": (0, None),
+        "no_room": (0, None),
+        "exact": (5, 5),
+        "crossed": (5, None),
+        "yes": (0, None),
+        "lowest": (0, 1),
+    }
+    await _saved_back(bob, row)
+
+
+_SLOTTED = [
+    {
+        "id": "c1",
+        "name": "Стійка",
+        "fields": [
+            {"id": "f1", "name": "Диски", "type": "item"},
+            {"id": "f2", "name": "Плати", "type": "item"},
+            {"id": "f3", "name": "Кабелі", "type": "item"},
+            {"id": "f4", "name": "Вентилятори", "type": "item"},
+            {"id": "f5", "name": "Назва", "type": "text"},
+        ],
+    },
+    {"id": "c2", "name": "Інше", "fields": [{"id": "f9", "name": "Гнізда", "type": "item"}]},
+]
+
+
+async def test_a_things_own_slot_limits_are_read_one_by_one(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    things = [
+        {
+            "id": "t1",
+            "name": "Rack",
+            "classes": ["c1"],
+            "slot_limits": [
+                {"field": "f1", "min": 0, "max": 1},
+                {"field": "f1", "min": 2, "max": 3},
+                {"field": "f2", "min": 100},
+                {"field": "f3", "min": 100, "max": 1000},
+                {"field": "f4", "min": 2, "max": 2},
+                {"field": "f5", "min": 0, "max": 1},
+                {"field": "nope", "min": 0, "max": 1},
+                {"field": ["f1"], "min": 0, "max": 1},
+                {"field": "f1", "min": True},
+                {"field": "f2", "min": 101},
+                {"field": "f2", "min": 1, "max": 1001},
+                {"field": "f2", "min": 1, "max": 0},
+                {"field": "f2", "min": 1, "max": "x"},
+                {"field": "f2", "min": 5, "max": 2},
+            ],
+        }
+    ]
+
+    done = await import_own(api_database, bob, own_zip(things, classes=_SLOTTED))
+
+    assert warning_counts(done["preview"]["warnings"]) == {"value_left_out": 10}
+    rack = (await things_by_name(bob))["Rack"]
+    slots = {
+        item["name"]: item["slot"]
+        for item in rack["applied_classes"][0]["fields"]
+        if item["type"] == "item"
+    }
+    assert (slots["Диски"]["min"], slots["Диски"]["max"]) == (0, 1)
+    # Nothing above: no limit, whatever the class says.
+    assert (slots["Плати"]["min"], slots["Плати"]["max"]) == (100, None)
+    assert (slots["Кабелі"]["min"], slots["Кабелі"]["max"]) == (100, 1000)
+    assert (slots["Вентилятори"]["min"], slots["Вентилятори"]["max"]) == (2, 2)
+    assert all(slot["overridden"] for slot in slots.values())
+
+
+async def test_a_limit_on_a_class_the_thing_does_not_carry_is_said_and_dropped(
+    api_database, storage
+) -> None:
+    bob = await member(api_database, "bob")
+    things = [
+        {
+            "id": "t1",
+            "name": "Rack",
+            "classes": ["c1"],
+            "slot_limits": [{"field": "f9", "min": 1, "max": 2}],
+        }
+    ]
+
+    done = await import_own(api_database, bob, own_zip(things, classes=_SLOTTED))
+
+    assert [item["message"] for item in done["result"]["warnings"]] == [
+        "Rack: 1 of its values left out"
+    ]
+
+
+async def test_a_thing_goes_in_a_slot_only_when_it_fits(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    things = [
+        {
+            "id": "t1",
+            "name": "Rack",
+            "classes": ["c1"],
+            "slot_limits": [{"field": "f1", "min": 0, "max": 1}],
+        },
+        {"id": "t2", "parent": "t1", "name": "First in", "slot": "f1"},
+        {"id": "t3", "parent": "t1", "name": "No room left", "slot": "f1"},
+        # No limit at all on this one.
+        {"id": "t4", "parent": "t1", "name": "Free one", "slot": "f2"},
+        {"id": "t5", "parent": "t1", "name": "Free two", "slot": "f2"},
+        {"id": "t6", "parent": "t1", "name": "In a text field", "slot": "f5"},
+        {"id": "t7", "parent": "t1", "name": "Of no field", "slot": "nope"},
+        {"id": "t8", "parent": "t1", "name": "Of another class", "slot": "f9"},
+        {"id": "t9", "name": "At the top", "slot": "f1"},
+        {"id": "t10", "parent": "t1", "name": "Just inside"},
+    ]
+
+    done = await import_own(api_database, bob, own_zip(things, classes=_SLOTTED))
+
+    after = await things_by_name(bob)
+    slotted = {name: (thing["slot"] or {}).get("field_name") for name, thing in after.items()}
+    assert slotted == {
+        "Rack": None,
+        "First in": "Диски",
+        "No room left": None,
+        "Free one": "Плати",
+        "Free two": "Плати",
+        "In a text field": None,
+        "Of no field": None,
+        "Of another class": None,
+        "At the top": None,
+        "Just inside": None,
+    }
+    # Each is still inside what held it, and each that lost a slot is named.
+    assert after["No room left"]["parent_id"] == after["Rack"]["id"]
+    assert sorted(item["message"] for item in done["result"]["warnings"]) == sorted(
+        f"{name}: not put in its slot, it does not fit here"
+        for name in (
+            "No room left",
+            "In a text field",
+            "Of no field",
+            "Of another class",
+            "At the top",
+        )
+    )
+
+
+async def test_a_thing_keeps_its_first_16_classes_and_128_values(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    classes = [
+        {
+            "id": f"c{n}",
+            "name": f"Клас {n}",
+            "fields": [{"id": f"c{n}f{m}", "name": f"Поле {m}", "type": "text"} for m in range(9)],
+        }
+        for n in range(17)
+    ]
+    # Sixteen classes of nine fields are 144 fields to fill.
+    values = [{"field": f"c{n}f{m}", "text": f"{n}/{m}"} for n in range(16) for m in range(9)]
+    thing = {
+        "id": "t1",
+        "name": "Lamp",
+        "classes": [*(row["id"] for row in classes), "c0", "nope", ["c1"], 7],
+        "values": values,
+    }
+
+    done = await import_own(api_database, bob, own_zip([thing], classes=classes))
+
+    assert warning_counts(done["preview"]["warnings"]) == {"value_left_out": 16}
+    after = (await things_by_name(bob))["Lamp"]
+    assert [row["name"] for row in after["applied_classes"]] == [f"Клас {n}" for n in range(16)]
+    filled = [
+        item
+        for block in after["applied_classes"]
+        for item in block["fields"]
+        if item["value"] is not None
+    ]
+    assert len(filled) == 128
+    # What the form would send back is accepted.
+    await bob.ok(
+        "PATCH",
+        f"/api/things/{after['id']}",
+        {"field_values": [{"field_id": item["id"], "value": item["value"]} for item in filled]},
+    )
+
+
+async def test_values_are_read_one_by_one(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    classes = [
+        {
+            "id": "c1",
+            "name": "Значення",
+            "fields": [
+                {"id": "text", "name": "text", "type": "text"},
+                {"id": "blank", "name": "blank", "type": "text"},
+                {"id": "number", "name": "number", "type": "number"},
+                {"id": "whole", "name": "whole", "type": "number"},
+                {"id": "fraction", "name": "fraction", "type": "number"},
+                {"id": "nan", "name": "nan", "type": "number"},
+                {"id": "yes", "name": "yes", "type": "number"},
+                {"id": "listed", "name": "listed", "type": "number"},
+                {"id": "huge", "name": "huge", "type": "number"},
+                {"id": "highest", "name": "highest", "type": "number"},
+                {"id": "lowest", "name": "lowest", "type": "number"},
+                {"id": "slot", "name": "slot", "type": "item"},
+            ],
+        }
+    ]
+    thing = {
+        "id": "t1",
+        "name": "Lamp",
+        "classes": ["c1"],
+        "values": [
+            {"field": "text", "text": "Перше"},
+            {"field": "text", "text": "Друге"},
+            {"field": "blank", "text": "  "},
+            {"field": "number", "number": "1.5"},
+            {"field": "whole", "number": 2},
+            {"field": "fraction", "number": 0.25},
+            {"field": "nan", "number": "NaN"},
+            {"field": "yes", "number": True},
+            {"field": "listed", "number": [1]},
+            {"field": "huge", "number": "1e18"},
+            {"field": "highest", "number": "999999999999999"},
+            {"field": "lowest", "number": "-999999999999999"},
+            {"field": "slot", "text": "x"},
+            {"field": "nope", "text": "x"},
+            {"field": ["text"], "text": "x"},
+            "not an object",
+        ],
+    }
+
+    done = await import_own(api_database, bob, own_zip([thing], classes=classes))
+
+    assert warning_counts(done["preview"]["warnings"]) == {"value_left_out": 9}
+    after = (await things_by_name(bob))["Lamp"]
+    assert {
+        item["name"]: item["value"]
+        for item in after["applied_classes"][0]["fields"]
+        if item["value"] is not None
+    } == {
+        "text": "Перше",
+        "number": "1.5",
+        "whole": "2",
+        "fraction": "0.25",
+        "highest": "999999999999999",
+        "lowest": "-999999999999999",
+    }
+
+
+@pytest.mark.parametrize(
+    ("price", "currency", "default", "kept"),
+    [
+        (None, "UAH", "EUR", (None, None)),
+        ("5", "UAH", "EUR", ("5.00", "UAH")),
+        (5, "UAH", "EUR", ("5.00", "UAH")),
+        (5.5, "UAH", "EUR", ("5.50", "UAH")),
+        ("0", "UAH", "EUR", ("0.00", "UAH")),
+        ("999999999999.99", "UAH", "EUR", ("999999999999.99", "UAH")),
+        ("5", "uah", "EUR", ("5.00", "EUR")),
+        ("5", 7, "EUR", ("5.00", "EUR")),
+        ("5", None, "EUR", ("5.00", "EUR")),
+    ],
+)
+async def test_a_price_it_can_use_comes_with_its_currency_or_the_exports(
+    api_database, storage, price, currency, default, kept
+) -> None:
+    bob = await member(api_database, "bob")
+    data = own_zip(
+        [{"id": "t1", "name": "Lamp", "price": price, "currency": currency}],
+        manifest={"default_currency": default},
+    )
+
+    done = await import_own(api_database, bob, data)
+
+    assert done["preview"]["warnings"] == []
+    after = (await things_by_name(bob))["Lamp"]
+    assert (after["price"], after["currency"]) == kept
+
+
+@pytest.mark.parametrize(
+    ("price", "currency", "default"),
+    [
+        (True, "UAH", "EUR"),
+        ([1], "UAH", "EUR"),
+        ({"a": 1}, "UAH", "EUR"),
+        ("abc", "UAH", "EUR"),
+        ("NaN", "UAH", "EUR"),
+        ("sNaN", "UAH", "EUR"),
+        ("Infinity", "UAH", "EUR"),
+        ("-0.01", "UAH", "EUR"),
+        ("1000000000000", "UAH", "EUR"),
+        ("5", "nope", None),
+        ("5", None, "eur"),
+        ("5", None, 7),
+    ],
+)
+async def test_a_price_it_cannot_use_is_said_and_left_out(
+    api_database, storage, price, currency, default
+) -> None:
+    bob = await member(api_database, "bob")
+    data = own_zip(
+        [{"id": "t1", "name": "Lamp", "price": price, "currency": currency}],
+        manifest={"default_currency": default},
+    )
+
+    done = await import_own(api_database, bob, data)
+
+    assert warning_counts(done["preview"]["warnings"]) == {"price_dropped": 1}
+    after = (await things_by_name(bob))["Lamp"]
+    assert (after["price"], after["currency"]) == (None, None)
+
+
+def _payload_of(size: int) -> dict:
+    """A history entry of exactly ``size`` bytes of UTF-8: an ASCII count would
+    say three times that."""
+
+    payload = {f"k{n}": "я" * 10_000 for n in range(3)}
+    payload["end"] = ""
+    payload["end"] = "x" * (size - len(json.dumps(payload, ensure_ascii=False).encode()))
+    return payload
+
+
+def _dicts(levels: int) -> dict:
+    value: dict = {}
+    for _ in range(levels):
+        value = {"a": value}
+    return value
+
+
+def _lists(levels: int) -> list:
+    value: list = []
+    for _ in range(levels):
+        value = [value]
+    return value
+
+
+async def test_history_is_made_safe_entry_by_entry(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    kept = {
+        "text": "a\x00b\ud800",
+        "k\x00" + "k" * 300: 1,
+        "items": ["x\x00", {"y\x00": "z\x00"}],
+        "long": "l" * 20_001,
+        "nothing": None,
+        "yes": True,
+        "half": 1.5,
+        "inf": float("inf"),
+        "nan": float("nan"),
+        "largest": 2**63,
+        "smallest": -(2**63),
+        "too_large": 2**63 + 1,
+        "too_small": -(2**63) - 1,
+    }
+    events = [
+        {"type": "kept", "at": "2020-01-01T00:00:00+00:00", "payload": kept},
+        {"type": "t" * 32, "at": "2020-01-02T00:00:00+00:00"},
+        {"type": "deep_dicts", "at": "2020-01-03T00:00:00+00:00", "payload": _dicts(16)},
+        {"type": "deep_lists", "at": "2020-01-04T00:00:00+00:00", "payload": {"a": _lists(15)}},
+        {"type": "large", "at": "2020-01-05T00:00:00+00:00", "payload": _payload_of(64 * 1024)},
+        # Left out, each one.
+        {"type": "t" * 33, "payload": {}},
+        {"type": "Upper", "payload": {}},
+        {"type": 5, "payload": {}},
+        {"type": ["kept"], "payload": {}},
+        {"type": "listed", "payload": ["not an object"]},
+        {"type": "too_deep", "payload": _dicts(17)},
+        {"type": "too_deep", "payload": {"a": _lists(16)}},
+        {"type": "too_large", "payload": _payload_of(64 * 1024 + 1)},
+        "not an object",
+    ]
+    data = own_zip(
+        [
+            {
+                "id": "t1",
+                "name": "Lamp",
+                "created_at": "2019-05-05T10:00:00+00:00",
+                "events": [*events, {"type": "undated", "payload": {}}],
+            }
+        ]
+    )
+
+    done = await import_own(api_database, bob, data)
+
+    assert warning_counts(done["preview"]["warnings"]) == {"event_left_out": 8}
+    assert done["result"]["history"] == 6
+    after = (await things_by_name(bob))["Lamp"]
+    rows = {row["event_type"]: row for row in await events_of(bob, after)}
+    assert set(rows) == {
+        "imported",
+        "kept",
+        "t" * 32,
+        "deep_dicts",
+        "deep_lists",
+        "large",
+        "undated",
+    }
+    assert rows["kept"]["payload"] == {
+        "text": "ab�",
+        "k" + "k" * 199: 1,
+        "items": ["x", {"y": "z"}],
+        "long": "l" * 20_000,
+        "nothing": None,
+        "yes": True,
+        "half": 1.5,
+        "inf": None,
+        "nan": None,
+        "largest": 2**63,
+        "smallest": -(2**63),
+        "too_large": None,
+        "too_small": None,
+    }
+    assert rows["t" * 32]["payload"] == {}
+    assert rows["deep_dicts"]["payload"] == _dicts(16)
+    assert rows["deep_lists"]["payload"] == {"a": _lists(15)}
+    assert rows["kept"]["created_at"].startswith("2020-01-01")
+    # With no date of its own, the Thing's.
+    assert rows["undated"]["created_at"].startswith("2019-05-05")
+
+
+@pytest.mark.parametrize(("raw", "kept"), [(1, True), (True, False), (0, False), ("1", False)])
+async def test_an_asset_id_is_a_whole_number_from_one(api_database, storage, raw, kept) -> None:
+    bob = await member(api_database, "bob")
+    await bob.thing("Mine", asset_id=40)
+
+    await import_own(api_database, bob, own_zip([{"id": "t1", "name": "Lamp", "asset_id": raw}]))
+
+    assert (await things_by_name(bob))["Lamp"]["asset_id"] == (1 if kept else 41)
+
+
+async def test_exact_warnings_of_an_archive_with_a_little_of_everything(
+    api_database, storage
+) -> None:
+    bob = await member(api_database, "bob")
+    things = [
+        {"id": 5, "name": "number id"},
+        {"id": "../etc", "name": "path id"},
+        {"id": "t1", "name": "One"},
+        {"id": "t1", "name": "Same id"},
+        {"id": "t2", "parent": "t99", "name": "Orphan"},
+        {"id": "t3", "parent": "t4", "name": "Loop a"},
+        {"id": "t4", "parent": "t3", "name": "Loop b"},
+        {"id": "t5", "name": "Asset", "asset_id": 7},
+        {"id": "t6", "name": "Asset again", "asset_id": 7},
+        {"id": "t7", "name": "Money", "price": "abc", "quantity": 0},
+        {"id": "t8", "name": "x" * 201, "notes": "line\nline"},
+        {"id": "t9", "name": "two\nlines"},
+        {"id": "t10", "name": "Tags", "tags": [f"tag {n}" for n in range(33)]},
+        {
+            "id": "t11",
+            "name": "Files",
+            "photos": [
+                {"file": "files/1.png", "name": "ok"},
+                {"file": "files/1.png", "name": "again"},
+                {"file": "files/9.png", "name": "missing"},
+                {"file": ["files/1.png"], "name": "listed"},
+            ],
+            "documents": [
+                {"file": "files/2.pdf", "name": "doc", "kind": "receipt"},
+                {"file": "files/3.pdf", "name": "odd", "kind": ["manual"]},
+            ],
+        },
+    ]
+    data = own_zip(
+        things,
+        files={"files/1.png": image_bytes(), "files/2.pdf": PDF, "files/3.pdf": PDF},
+        extra_entries={"other/1": b"x", "files/../2": b"x"},
+    )
+
+    done = await import_own(api_database, bob, data)
+
+    assert warning_counts(done["preview"]["warnings"]) == {
+        "thing_left_out": 3,
+        "price_dropped": 1,
+        "parent_missing": 1,
+        "parent_cycle": 1,
+        "asset_id_duplicate": 1,
+        "quantity_rounded": 1,
+        "text_shortened": 1,
+        "text_joined": 1,
+        "tags_capped": 1,
+        "attachment_missing": 2,
+        "attachment_duplicate": 1,
+        "entry_ignored": 2,
+    }
+    after = await things_by_name(bob)
+    documents = (await bob.ok("GET", f"/api/things/{after['Files']['id']}/documents"))["items"]
+    assert sorted((row["name"], row["kind"]) for row in documents) == [
+        ("doc", "receipt"),
+        ("odd", "other"),
+    ]
+
+
+async def test_classes_that_end_up_one_class_join_on_a_thing(api_database, storage) -> None:
+    """``Server`` is taken by another class, so it comes as ``Server (2)``, which is
+    what the export's next class is called, with the same fields: both are that one."""
+
+    bob = await member(api_database, "bob")
+    await bob.ok("POST", "/api/classes", {"name": "Server", "fields": []})
+
+    def fields(prefix: str) -> list[dict]:
+        return [
+            {"id": f"{prefix}1", "name": "Host", "type": "text"},
+            {"id": f"{prefix}2", "name": "Bays", "type": "item"},
+        ]
+
+    classes = [
+        {"id": "c1", "name": "Server", "fields": fields("a")},
+        {"id": "c2", "name": "Server (2)", "fields": fields("b")},
+        {"id": "c3", "name": "server (2)x", "fields": [{"id": "x", "name": "X", "type": "text"}]},
+    ]
+    things = [
+        {
+            "id": "t1",
+            "name": "Both",
+            "classes": ["c1", "c2"],
+            "values": [{"field": "a1", "text": "first"}, {"field": "b1", "text": "second"}],
+            "slot_limits": [
+                {"field": "a2", "min": 1, "max": 2},
+                {"field": "b2", "min": 3, "max": 4},
+            ],
+        }
+    ]
+
+    status, preview = await upload_own(bob, own_zip(things, classes=classes))
+    assert status == 201
+    assert preview["preview"]["classes"] == [
+        {"exported_name": "Server", "name": "Server (2)", "matched": False},
+        {"exported_name": "Server (2)", "name": "Server (2)", "matched": True},
+        {"exported_name": "server (2)x", "name": "server (2)x", "matched": False},
+    ]
+    await bob.ok("POST", f"/api/imports/{preview['id']}/start", {})
+    assert await run_queued_import(api_database)
+    done = await bob.ok("GET", f"/api/imports/{preview['id']}")
+
+    assert done["status"] == "done", done
+    assert (done["result"]["classes_created"], done["result"]["classes_matched"]) == (2, 1)
+    assert [item["message"] for item in done["result"]["warnings"]] == [
+        "Both: 1 of its values left out"
+    ]
+    after = (await things_by_name(bob))["Both"]
+    assert [row["name"] for row in after["applied_classes"]] == ["Server (2)"]
+    named = {item["name"]: item for item in after["applied_classes"][0]["fields"]}
+    assert named["Host"]["value"] == "first"
+    assert (named["Bays"]["slot"]["min"], named["Bays"]["slot"]["max"]) == (1, 2)
+
+
+async def test_a_new_name_that_is_also_taken_goes_on_counting(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    other = {"name": "Long", "fields": [{"name": "Other", "type": "text"}]}
+    await bob.ok("POST", "/api/classes", other)
+    await bob.ok("POST", "/api/classes", {**other, "name": "Long (2)"})
+    await bob.ok("POST", "/api/classes", {**other, "name": "д" * 120})
+    classes = [
+        {"id": "c1", "name": "Long", "fields": [{"id": "f1", "name": "Mine", "type": "text"}]},
+        {"id": "c2", "name": "д" * 120, "fields": [{"id": "f2", "name": "Mine", "type": "text"}]},
+    ]
+
+    done = await import_own(api_database, bob, own_zip([], classes=classes))
+
+    assert [row["name"] for row in done["preview"]["classes"]] == [
+        "Long (3)",
+        "д" * 116 + " (2)",
+    ]
+    names = {row["name"] for row in (await bob.ok("GET", "/api/classes"))["items"]}
+    assert {"Long (3)", "д" * 116 + " (2)"} <= names
+
+
+async def test_a_custom_field_goes_to_its_block_and_hidden_fields_to_theirs(
+    api_database, storage
+) -> None:
+    bob = await member(api_database, "bob")
+    builtin = {
+        "purchase": {
+            "hidden_fields": ["vendor", "price", "nope", 5, ["model"]],
+            "fields": [
+                {"id": "p2", "name": "Друге", "type": "text"},
+                {"id": "p1", "name": "Перше", "type": "number", "unit": "шт"},
+            ],
+        },
+        "details": {"hidden_fields": ["model", "vendor"], "fields": []},
+    }
+    thing = {
+        "id": "t1",
+        "name": "Lamp",
+        "values": [{"field": "p1", "number": 3}, {"field": "p2", "text": "x"}],
+    }
+
+    await import_own(api_database, bob, own_zip([thing], builtin=builtin))
+
+    after = (await things_by_name(bob))["Lamp"]
+    assert [item["name"] for item in after["builtin_fields"]["purchase"]] == ["Друге", "Перше"]
+    assert after["builtin_fields"]["details"] == []
+    named = {item["name"]: item for item in after["builtin_fields"]["purchase"]}
+    assert named["Перше"]["value"] == "3" and named["Перше"]["unit"] == "шт"
+    assert named["Друге"]["value"] == "x"
+    # Price cannot be hidden; a block's columns are its own.
+    assert sorted(after["hidden_fields"]) == ["model", "vendor"]
+
+
+async def test_an_empty_section_leaves_the_block_for_the_next_import_to_set(
+    api_database, storage
+) -> None:
+    bob = await member(api_database, "bob")
+    await bob.thing("Mine")
+
+    await import_own(api_database, bob, own_zip([], builtin={"details": {}}))
+    assert (await things_by_name(bob))["Mine"]["hidden_fields"] == []
+
+    await import_own(
+        api_database, bob, own_zip([], builtin={"details": {"hidden_fields": ["model"]}})
+    )
+    assert (await things_by_name(bob))["Mine"]["hidden_fields"] == ["model"]
+
+    # Now the workspace has one: the next export's stays out.
+    await import_own(
+        api_database, bob, own_zip([], builtin={"details": {"hidden_fields": ["vendor"]}})
+    )
+    assert (await things_by_name(bob))["Mine"]["hidden_fields"] == ["model"]
+
+
+async def test_a_section_with_only_fields_brings_them(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    await bob.thing("Mine")
+    builtin = {"details": {"fields": [{"id": "b1", "name": "Вага", "type": "number"}]}}
+
+    await import_own(api_database, bob, own_zip([], builtin=builtin))
+
+    after = (await things_by_name(bob))["Mine"]
+    assert [item["name"] for item in after["builtin_fields"]["details"]] == ["Вага"]
+
+
+async def test_built_in_fields_are_found_or_get_a_name_of_their_own(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    mine = await bob.ok(
+        "PUT",
+        "/api/classes/builtin/details",
+        {
+            "hidden_fields": [],
+            "fields": [{"name": "Вага", "type": "text"}, {"name": "Колір", "type": "text"}],
+        },
+    )
+    builtin = {
+        "details": {
+            "fields": [
+                # Of this name and type: that field.
+                {"id": "same", "name": "КОЛІР", "type": "text"},
+                # Taken with another type: the next name, which the export's next one wants.
+                {"id": "other", "name": "Вага", "type": "number"},
+                {"id": "next", "name": "Вага (2)", "type": "text"},
+                # The Thing's own column.
+                {"id": "own", "name": "quantity", "type": "text"},
+            ]
+        },
+        "purchase": {"fields": [{"id": "cur", "name": "Currency", "type": "text"}]},
+    }
+    thing = {
+        "id": "t1",
+        "name": "Lamp",
+        "values": [
+            {"field": "same", "text": "синій"},
+            {"field": "other", "number": 3},
+            {"field": "next", "text": "важка"},
+            {"field": "own", "text": "багато"},
+            {"field": "cur", "text": "гривня"},
+        ],
+    }
+
+    done = await import_own(api_database, bob, own_zip([thing], builtin=builtin))
+
+    assert done["result"]["warnings"] == []
+    after = (await things_by_name(bob))["Lamp"]
+    details = {item["name"]: item for item in after["builtin_fields"]["details"]}
+    assert details["Колір"]["id"] == mine["custom_fields"][1]["id"]
+    assert details["Колір"]["value"] == "синій"
+    assert details["Вага (2)"]["value"] == "3" and details["Вага (2)"]["type"] == "number"
+    assert details["Вага (2) (2)"]["value"] == "важка"
+    assert details["quantity (2)"]["value"] == "багато"
+    assert sorted(details) == ["quantity (2)", "Вага", "Вага (2)", "Вага (2) (2)", "Колір"]
+    purchase = {item["name"]: item for item in after["builtin_fields"]["purchase"]}
+    assert purchase["Currency (2)"]["value"] == "гривня"
+
+
+async def test_a_block_with_no_room_left_loses_the_value_and_says_so(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    await bob.ok(
+        "PUT",
+        "/api/classes/builtin/details",
+        {
+            "hidden_fields": [],
+            "fields": [{"name": f"Поле {n}", "type": "text"} for n in range(64)],
+        },
+    )
+    builtin = {"details": {"fields": [{"id": "b1", "name": "Нове", "type": "text"}]}}
+    thing = {"id": "t1", "name": "Lamp", "values": [{"field": "b1", "text": "x"}]}
+
+    done = await import_own(api_database, bob, own_zip([thing], builtin=builtin))
+
+    assert [item["message"] for item in done["result"]["warnings"]] == [
+        "Lamp: 1 of its values left out"
+    ]
+    after = (await things_by_name(bob))["Lamp"]
+    assert len(after["builtin_fields"]["details"]) == 64
+
+
+async def test_a_block_with_room_for_one_more_takes_it(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    await bob.ok(
+        "PUT",
+        "/api/classes/builtin/details",
+        {
+            "hidden_fields": [],
+            "fields": [{"name": f"Поле {n}", "type": "text"} for n in range(63)],
+        },
+    )
+    builtin = {
+        "details": {
+            "fields": [
+                {"id": "b1", "name": "Нове", "type": "text"},
+                {"id": "b2", "name": "Зайве", "type": "text"},
+            ]
+        }
+    }
+    thing = {
+        "id": "t1",
+        "name": "Lamp",
+        "values": [{"field": "b1", "text": "x"}, {"field": "b2", "text": "y"}],
+    }
+
+    done = await import_own(api_database, bob, own_zip([thing], builtin=builtin))
+
+    assert [item["message"] for item in done["result"]["warnings"]] == [
+        "Lamp: 1 of its values left out"
+    ]
+    details = (await things_by_name(bob))["Lamp"]["builtin_fields"]["details"]
+    assert len(details) == 64
+    assert {item["name"]: item["value"] for item in details}["Нове"] == "x"
+
+
+@pytest.mark.parametrize(
+    ("block", "flag"), [("details", "details_shown"), ("purchase", "purchase_shown")]
+)
+async def test_a_value_of_a_block_the_thing_does_not_show_stays_out(
+    api_database, storage, block, flag
+) -> None:
+    bob = await member(api_database, "bob")
+    builtin = {block: {"fields": [{"id": "b1", "name": "Своє", "type": "text"}]}}
+    value = [{"field": "b1", "text": "x"}]
+    things = [
+        {"id": "t1", "name": "Shows it", "values": value},
+        {"id": "t2", "name": "Hides it", flag: False, "values": value},
+    ]
+
+    done = await import_own(api_database, bob, own_zip(things, builtin=builtin))
+
+    assert [item["message"] for item in done["result"]["warnings"]] == [
+        "Hides it: 1 of its values left out"
+    ]
+    after = await things_by_name(bob)
+    assert after["Shows it"]["builtin_fields"][block][0]["value"] == "x"
+    assert after["Hides it"][flag] is False
+
+
+async def test_a_value_of_a_class_the_thing_does_not_carry_stays_out(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    classes = [{"id": "c1", "name": "Клас", "fields": [{"id": "f1", "name": "F", "type": "text"}]}]
+    thing = {"id": "t1", "name": "Lamp", "values": [{"field": "f1", "text": "x"}]}
+
+    done = await import_own(api_database, bob, own_zip([thing], classes=classes))
+
+    assert [item["message"] for item in done["result"]["warnings"]] == [
+        "Lamp: 1 of its values left out"
+    ]
+    assert (await things_by_name(bob))["Lamp"]["applied_classes"] == []
