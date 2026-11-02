@@ -69,7 +69,7 @@ const metaText = computed(() => sub.value || 'Top level')
     </span>
     <span class="t-tile__body">
       <span class="t-tile__name">{{ thing.name }}</span>
-      <span v-if="total" class="t-mono t-tile__meta">{{ total }}</span>
+      <span v-if="total" class="t-mono t-tile__meta" :title="total">{{ total }}</span>
       <ThingPath v-else-if="showsPath" :path="thing.path" class="t-tile__meta" />
       <span v-else class="t-tile__meta">{{ metaText }}</span>
     </span>

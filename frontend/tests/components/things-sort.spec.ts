@@ -116,6 +116,10 @@ describe('sorting the Things list', () => {
     expect(router.currentRoute.value.query).toMatchObject({ sort: 'price', direction: 'desc' })
     expect(api.listThings).toHaveBeenCalledTimes(2)
 
+    await pickDirection(view, 'asc')
+    expect(lastAsked()).toMatchObject({ sort: 'price', direction: 'asc' })
+    expect(router.currentRoute.value.query).toMatchObject({ sort: 'price', direction: 'asc' })
+
     await pickField(view, 'added')
     expect(lastAsked()).toMatchObject({ sort: 'added', direction: 'desc' })
 
@@ -141,8 +145,31 @@ describe('sorting the Things list', () => {
     wrapper = undefined
     api.listThings.mockClear()
 
-    await open()
+    const { router } = await open()
     expect(lastAsked()).toMatchObject({ sort: 'price', direction: 'asc' })
+    // The address says so too: a link copied here opens in this order, and it costs no second load.
+    expect(router.currentRoute.value.query).toMatchObject({ sort: 'price', direction: 'asc' })
+    expect(api.listThings).toHaveBeenCalledTimes(1)
+  })
+
+  it('a menu link that drops the sort from the address gets it back', async () => {
+    const { router, view } = await open()
+    await pickField(view, 'price')
+    api.listThings.mockClear()
+
+    await router.push('/things')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toMatchObject({ sort: 'price', direction: 'desc' })
+    expect(api.listThings).not.toHaveBeenCalled()
+  })
+
+  it('leaving for a Thing keeps its own address', async () => {
+    const { router, view } = await open()
+    await pickField(view, 'price')
+
+    await router.push('/things/019f')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/things/019f')
   })
 
   it('a shared link opens as it was sent, and is remembered like any choice', async () => {
@@ -190,13 +217,21 @@ describe('sorting the Things list', () => {
     // No price to show: what is inside keeps its place.
     expect(view.text()).toContain('3 inside')
   })
+
+  it('cards show the total as well', async () => {
+    const { view } = await open('/things?view=cards&sort=price')
+    expect(view.find('.t-tile [title="₴1,260"]').exists()).toBe(true)
+
+    await pickField(view, 'name')
+    expect(view.text()).not.toContain('₴1,260')
+  })
 })
 
 describe('a Thing’s total', () => {
   it('is its price times its quantity, in its currency', () => {
     expect(thingTotal({ price: '420.00', quantity: 3, currency: 'UAH' })).toBe('₴1,260')
     expect(thingTotal({ price: '0.07', quantity: 3, currency: 'EUR' })).toBe('€0.21')
-    expect(thingTotal({ price: '1.10', quantity: 10, currency: 'USD' })).toBe('$11')
+    expect(thingTotal({ price: '4.35', quantity: 100, currency: 'USD' })).toBe('$435')
     expect(thingTotal({ price: '0.00', quantity: 2, currency: 'EUR' })).toBe('€0')
     expect(thingTotal({ price: null, quantity: 2, currency: null })).toBe('')
   })

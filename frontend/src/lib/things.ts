@@ -395,7 +395,7 @@ export function whenText(iso: string, now: Date = new Date()): string {
 /** What the Thing cost in all, as the totals count it: its price times its quantity. */
 export function thingTotal(thing: Pick<ThingSummary, 'price' | 'currency' | 'quantity'>): string {
   if (thing.price === null) return ''
-  // In whole cents: 1.10 × 10 is 11, not 11.000000000000002.
+  // In whole cents: 4.35 × 100 is 435, not 434.99999999999994.
   const cents = Math.round(Number(thing.price) * 100) * thing.quantity
   return formatMoney(cents / 100, thing.currency)
 }

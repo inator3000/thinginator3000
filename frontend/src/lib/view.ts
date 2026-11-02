@@ -72,6 +72,18 @@ export function useThingSort() {
       ? { sort: undefined, direction: undefined }
       : { sort: field.value, direction: direction.value },
   )
+  // The address says how the list is sorted on a return visit too, and after a menu link dropped it.
+  const page = route.path
+  const router = useRouter()
+  watch(
+    () => [route.path, route.query.sort, route.query.direction],
+    ([path, sort, direction]) => {
+      if (path !== page) return
+      if (sort === query.value.sort && direction === query.value.direction) return
+      void router.replace({ query: { ...route.query, ...query.value } })
+    },
+    { immediate: true },
+  )
   return { field, direction, pick, query }
 }
 
