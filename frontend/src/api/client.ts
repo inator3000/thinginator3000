@@ -105,6 +105,7 @@ export const api = {
       method: 'POST',
       json: { parent_id: parentId, slot_field_id: slotFieldId },
     }),
+  duplicateThing: (id: string) => request<Thing>(`/things/${id}/duplicate`, { method: 'POST' }),
   deleteThing: (id: string, children?: ChildrenPolicy) =>
     request<ThingDeleted>(`/things/${id}`, { method: 'DELETE', query: { children } }),
   thingEvents: (

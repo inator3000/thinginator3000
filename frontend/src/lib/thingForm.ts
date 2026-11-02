@@ -25,6 +25,7 @@ export type ThingDraft = {
 export type ThingFormFocus =
   | keyof Pick<
       ThingDraft,
+      | 'name'
       | 'manufacturer'
       | 'model'
       | 'serial_number'

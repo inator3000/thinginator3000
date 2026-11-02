@@ -10,6 +10,8 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
   const thing = ref<Thing | null>(null)
   const missing = ref(false)
   const statusError = ref('')
+  const duplicateError = ref('')
+  let duplicating = false
   // A save went through but the page could not reload what changed around it.
   const refreshFailure = ref('')
 
@@ -102,6 +104,21 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
     }
   }
 
+  /** A copy of this Thing beside it; `null` when none was made (why, in `duplicateError`). */
+  async function duplicate(): Promise<Thing | null> {
+    if (!thing.value || duplicating) return null
+    duplicating = true
+    duplicateError.value = ''
+    try {
+      return await api.duplicateThing(thing.value.id)
+    } catch (error) {
+      duplicateError.value = requestFailureMessage(error, 'The thing could not be duplicated')
+      return null
+    } finally {
+      duplicating = false
+    }
+  }
+
   // A class modal saved this Thing.
   function applied(next: Thing) {
     if (next.id !== thingId.value) return
@@ -115,6 +132,7 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
     thing,
     missing,
     statusError,
+    duplicateError,
     refreshFailure,
     loader,
     inside,
@@ -122,6 +140,7 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
     refresh,
     filesChanged,
     setStatus,
+    duplicate,
     applied,
   }
 }

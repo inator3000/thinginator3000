@@ -110,7 +110,7 @@ const { flashing, focusField, pointerMoved, onPointerMove } = useFormFocus(
       <FormStack :gap="16">
         <FormStack>
           <div class="t-form__name">
-            <FormField label="Name" :error="errors.name" surface>
+            <FormField label="Name" :error="errors.name" surface data-focus="name">
               <n-input
                 v-model:value="draft.name"
                 placeholder="Sony A7 III, Garage, Box of cables…"

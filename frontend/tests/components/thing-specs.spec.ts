@@ -197,6 +197,7 @@ describe('the page menu', () => {
       'move',
       'inside',
       'class',
+      'duplicate',
       'status:wanted',
       'status:gone',
       'delete',

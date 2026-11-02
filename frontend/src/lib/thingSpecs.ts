@@ -154,6 +154,7 @@ export function thingMenu(thing: Thing, canExport = false): { key: string; label
     { key: 'move', label: 'Move to…' },
     { key: 'inside', label: 'Add inside' },
     { key: 'class', label: 'Add class' },
+    { key: 'duplicate', label: 'Duplicate' },
     ...status,
     ...(canExport ? [{ key: 'export', label: 'Export…' }] : []),
     { key: 'delete', label: 'Delete' },

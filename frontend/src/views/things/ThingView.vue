@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AddOutline } from '@vicons/ionicons5'
 import {
@@ -46,6 +46,7 @@ const {
   thing,
   missing,
   statusError,
+  duplicateError,
   refreshFailure,
   loader,
   inside,
@@ -53,6 +54,7 @@ const {
   refresh,
   filesChanged,
   setStatus,
+  duplicate,
   applied,
 } = useThingPage(thingId)
 
@@ -80,11 +82,27 @@ function edit(focus: ThingFormFocus | null = null) {
   editing.value = true
 }
 
+// A copy just made opens with its name ready to change.
+const renameOnLoad = ref<string | null>(null)
+watch(thing, (loaded) => {
+  if (!loaded || loaded.id !== renameOnLoad.value) return
+  renameOnLoad.value = null
+  edit('name')
+})
+
+async function duplicateThing() {
+  const copy = await duplicate()
+  if (!copy) return
+  renameOnLoad.value = copy.id
+  void router.push(`/things/${copy.id}`)
+}
+
 function onMenu(key: string | number) {
   const action = String(key)
   if (action === 'move') moving.value = true
   else if (action === 'inside') addingInside.value = true
   else if (action === 'class') addingClass.value = true
+  else if (action === 'duplicate') void duplicateThing()
   else if (action === 'export') exporting.value = true
   else if (action === 'delete') deleting.value = true
   else if (action.startsWith('status:')) void setStatus(action.slice(7) as ThingStatus)
@@ -130,6 +148,7 @@ function afterDelete() {
       <ThingHeader :thing="thing" @move="moving = true" @edit="edit()" @menu="onMenu" />
 
       <InlineNotice v-if="statusError" tone="error">{{ statusError }}</InlineNotice>
+      <InlineNotice v-if="duplicateError" tone="error">{{ duplicateError }}</InlineNotice>
       <InlineNotice v-if="refreshFailure" tone="warning">{{ refreshFailure }}</InlineNotice>
       <InlineNotice v-if="thing.missing_required.length" tone="warning" class="t-attention">
         Required but missing: {{ thing.missing_required.join(', ') }}.

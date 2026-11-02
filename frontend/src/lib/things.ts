@@ -205,6 +205,16 @@ function describeKnownEvent(event: Pick<ThingEvent, 'event_type' | 'payload'>): 
         meta: slot ? `${where} · into ${slot.name}` : where,
       }
     }
+    case 'duplicated': {
+      const from = payload.from as Ref
+      const parent = payload.parent as Ref
+      const asset = typeof payload.asset_id === 'number' ? assetLabel(payload.asset_id) : ''
+      return {
+        kind: 'created',
+        title: `Duplicated from ${name(from, 'another thing')}`,
+        meta: [asset && `as ${asset}`, parent && `in ${parent.name}`].filter(Boolean).join(' · '),
+      }
+    }
     case 'moved': {
       const from = payload.from as Ref
       const to = payload.to as Ref
