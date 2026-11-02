@@ -1169,7 +1169,12 @@ async def test_a_required_built_in_field_does_not_mark_the_things_already_here(
 async def test_an_empty_workspace_takes_a_built_in_field_as_required(api_database, storage) -> None:
     bob = await member(api_database, "bob")
     builtin = {
-        "details": {"fields": [{"id": "b1", "name": "Прошивка", "type": "text", "required": True}]}
+        "details": {
+            "fields": [
+                {"id": "b1", "name": "Прошивка", "type": "text", "required": True},
+                {"id": "b2", "name": "Колір", "type": "text"},
+            ]
+        }
     }
 
     await import_own(api_database, bob, own_zip([{"id": "t1", "name": "Screw"}], builtin=builtin))

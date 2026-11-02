@@ -8,8 +8,8 @@ the export and on what is there, so a run that carries on, or the same export
 imported again, finds the classes it made instead of making more. Built-in
 blocks work the same per field, and are the workspace's own: into a workspace
 with Things, a part of another one brings only the fields its Things hold a
-value in, not required, and no hidden fields. Only an empty workspace takes all
-of them as they are.
+value in, not required, and no hidden fields. An empty workspace takes the fields
+it does not have as they are, and the hidden ones if it never changed the block.
 
 Then each Thing in its own transaction (``add_thing``), with its tags, files,
 classes, values, slot and slot limits, its history as it was and one
