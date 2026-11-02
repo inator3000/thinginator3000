@@ -311,8 +311,8 @@ other fields. A unit counts because `32 GB` must not read `32 MB`, nor `5 mW` re
 
 The built-in classes are the workspace's own, so a part of another one changes
 little: into a workspace with Things, an export brings only the custom fields
-its Things hold a value in, and none of its hidden fields. A workspace with no
-Things yet takes all of them, like a move. Custom fields match per field, by the
+its Things hold a value in, not required, and none of its hidden fields. A
+workspace with no Things yet takes all of them as they are, like a move. Custom fields match per field, by the
 same rule, and the preview names what the import changes.
 
 A slot keeps its Thing while the parent carries the class and the slot has room;

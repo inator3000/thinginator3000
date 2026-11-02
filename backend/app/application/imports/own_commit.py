@@ -8,7 +8,8 @@ the export and on what is there, so a run that carries on, or the same export
 imported again, finds the classes it made instead of making more. Built-in
 blocks work the same per field, and are the workspace's own: into a workspace
 with Things, a part of another one brings only the fields its Things hold a
-value in, and no hidden fields. Only an empty workspace takes all of them.
+value in, not required, and no hidden fields. Only an empty workspace takes all
+of them as they are.
 
 Then each Thing in its own transaction (``add_thing``), with its tags, files,
 classes, values, slot and slot limits, its history as it was and one
@@ -54,18 +55,14 @@ from db.models import (
 )
 
 
-def _unit_key(unit: str | None) -> str | None:
-    # 32 GB is not 32 MB, and 5 mW is not 5 MW: another unit is another field,
-    # to the letter.
-    return unit.strip() or None if unit else None
-
-
+# 32 GB is not 32 MB, and 5 mW is not 5 MW: another unit, to the letter, is another
+# field. Both sides are stripped where they are read.
 def _signature(fields) -> set[tuple[str, str, str | None]]:
-    return {(name_key(item.name), item.type, _unit_key(item.unit)) for item in fields}
+    return {(name_key(item.name), item.type, item.unit) for item in fields}
 
 
 def _row_signature(row: ThingClass) -> set[tuple[str, str, str | None]]:
-    return {(name_key(item.name), item.field_type, _unit_key(item.unit)) for item in row.fields}
+    return {(name_key(item.name), item.field_type, item.unit) for item in row.fields}
 
 
 def _numbered(name: str, attempt: int, limit: int) -> str:
@@ -129,7 +126,7 @@ def _placed_fields(
     """Each field of ``section`` the block takes: its name here, and whether it is new."""
 
     taken = {
-        name_key(item.name): (item.field_type, _unit_key(item.unit))
+        name_key(item.name): (item.field_type, item.unit)
         for item in (row.fields if row is not None else [])
     }
     # The Thing's own fields keep their names: a custom one cannot take one.
@@ -138,7 +135,7 @@ def _placed_fields(
     for spec in section.fields:
         if not empty and spec.ref not in held:
             continue
-        kind = (spec.type, _unit_key(spec.unit))
+        kind = (spec.type, spec.unit)
         for attempt in count(1):
             name = _numbered(spec.name, attempt, FIELD_NAME_MAX)
             if name.casefold() not in reserved and taken.get(name_key(name), kind) == kind:
@@ -199,7 +196,12 @@ class ClassPlan:
 
 
 def _field_row(
-    workspace_id: UUID, class_id: UUID, position: int, spec: OwnField, name: str | None = None
+    workspace_id: UUID,
+    class_id: UUID,
+    position: int,
+    spec: OwnField,
+    name: str | None = None,
+    required: bool | None = None,
 ) -> ClassField:
     return ClassField(
         workspace_id=workspace_id,
@@ -208,7 +210,7 @@ def _field_row(
         name=name or spec.name,
         field_type=spec.type,
         unit=spec.unit,
-        required=spec.required,
+        required=spec.required if required is None else required,
         min_count=spec.min_count,
         max_count=spec.max_count,
     )
@@ -283,7 +285,10 @@ async def _resolve_block(
         await db.flush()
     for spec, name, new in placed:
         if new:
-            existing[name_key(name)] = _field_row(workspace_id, row.id, position, spec, name)
+            # A block is on every Thing: required, it would mark all those already here.
+            existing[name_key(name)] = _field_row(
+                workspace_id, row.id, position, spec, name, spec.required and empty
+            )
             db.add(existing[name_key(name)])
             await db.flush()
             position += 1

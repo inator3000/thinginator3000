@@ -1148,6 +1148,37 @@ async def test_a_block_this_workspace_changed_keeps_its_hidden_fields_even_with_
     assert preview["preview"]["builtin"] == []
 
 
+async def test_a_required_built_in_field_does_not_mark_the_things_already_here(
+    api_database, storage
+) -> None:
+    bob = await member(api_database, "bob")
+    await bob.thing("Mine")
+    builtin = {
+        "details": {"fields": [{"id": "b1", "name": "Прошивка", "type": "text", "required": True}]}
+    }
+    screw = {"id": "t1", "name": "Screw", "values": [{"field": "b1", "text": "2.10"}]}
+
+    await import_own(api_database, bob, own_zip([screw], builtin=builtin))
+
+    assert (await bob.ok("GET", "/api/dashboard"))["needs_attention_count"] == 0
+    after = await things_by_name(bob)
+    assert after["Mine"]["missing_required"] == []
+    assert after["Screw"]["builtin_fields"]["details"][0]["required"] is False
+
+
+async def test_an_empty_workspace_takes_a_built_in_field_as_required(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    builtin = {
+        "details": {"fields": [{"id": "b1", "name": "Прошивка", "type": "text", "required": True}]}
+    }
+
+    await import_own(api_database, bob, own_zip([{"id": "t1", "name": "Screw"}], builtin=builtin))
+
+    after = (await things_by_name(bob))["Screw"]
+    assert after["builtin_fields"]["details"][0]["required"] is True
+    assert after["missing_required"] == ["Прошивка"]
+
+
 async def test_a_part_with_no_values_changes_nothing_and_says_nothing(
     api_database, storage
 ) -> None:
