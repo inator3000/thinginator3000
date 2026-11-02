@@ -271,7 +271,9 @@ client (429 with `Retry-After`). The answer is a ZIP:
   and `things`, parents before what they hold: status, quantity, maker, model,
   serial number, purchase, warranty, notes, tags, asset id, classes and values,
   slot and slot limits, which built-in blocks show, photos (the cover first),
-  documents and history.
+  documents, maintenance entries (`maintenance`: title, notes, cost and
+  currency, `scheduled_on`, `done_on`; still format version 1: an export
+  made before maintenance existed has none and imports as before) and history.
 - `files/`: each photo's and document's bytes as uploaded. Thumbnails are made
   again on import.
 
@@ -323,7 +325,8 @@ one.
 
 `destination_id` on start (Put it in) is where the top-level Things go; the top
 level by default. Their history comes as it was, on its dates, plus one
-`imported` entry. Every Thing records the export it came from
+`imported` entry; its maintenance entries come as they were (at most 500 a
+Thing; a cost whose currency cannot be read is left out with a warning). Every Thing records the export it came from
 (`thinginator:<export_id>:<its id there>`), so importing the same export again
 adds nothing and makes no new classes. Currency stays what the export says; run
 tags work as for Homebox.

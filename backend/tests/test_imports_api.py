@@ -251,6 +251,10 @@ async def test_an_export_becomes_places_and_things_with_their_details(
     assert maintenance["payload"]["name"] == "New brushes"
     assert maintenance["payload"]["description"] == "Both sides"
     assert maintenance["payload"]["cost"] in ("12.50", "12.5", 12.5)
+    assert (maintenance["payload"]["date"], maintenance["payload"]["scheduled"]) == (
+        "2025-05-04",
+        False,
+    )
     assert maintenance["created_at"].startswith("2025-05-04")
 
 
@@ -896,7 +900,23 @@ async def test_the_chosen_currency_prices_purchases_sales_and_maintenance(
     radio = entity("Radio", sold_to="Neighbour", sold_price=300)
     data = homebox_zip(
         [kettle, radio],
-        maintenance=[{"entity_id": kettle["id"], "name": "Descale", "cost": 50}],
+        maintenance=[
+            {"entity_id": kettle["id"], "name": "Descale", "cost": 50},
+            {
+                "entity_id": kettle["id"],
+                "name": "Next descale",
+                "date": "0001-01-01T00:00:00Z",
+                "scheduled_date": "2026-12-01T00:00:00Z",
+            },
+            {
+                "entity_id": kettle["id"],
+                "name": "Both days",
+                "description": "  ",
+                "date": "2025-03-01T00:00:00Z",
+                "scheduled_date": "2025-02-20T00:00:00Z",
+            },
+            {"entity_id": kettle["id"], "name": "", "description": "Filter"},
+        ],
     )
     status, preview = await _upload(alice, data)
     assert status == 201 and preview["currency"] is None
@@ -910,8 +930,25 @@ async def test_the_chosen_currency_prices_purchases_sales_and_maintenance(
     assert (kettle_out["price"], kettle_out["currency"]) == ("1200.00", "UAH")
     assert (await _by_name(alice, "Radio"))["notes"] == "Sold to Neighbour for 300.00 UAH"
     history = await alice.ok("GET", f"/api/things/{kettle_out['id']}/events")
-    maintenance = next(e for e in history["items"] if e["event_type"] == "maintenance")
-    assert maintenance["payload"]["currency"] == "UAH"
+    maintenance = {
+        e["payload"]["name"]: e for e in history["items"] if e["event_type"] == "maintenance"
+    }
+    assert maintenance["Descale"]["payload"]["currency"] == "UAH"
+    # Planned: on the day it is planned for.
+    planned = maintenance["Next descale"]
+    assert (planned["payload"]["date"], planned["payload"]["scheduled"]) == ("2026-12-01", True)
+    assert (planned["payload"]["cost"], planned["payload"]["currency"]) == (None, None)
+    assert planned["created_at"][:19] == "2026-12-01T12:00:00"
+    # Done on its done day, even when it was planned for another one.
+    both = maintenance["Both days"]["payload"]
+    assert (both["date"], both["scheduled"], both["description"]) == ("2025-03-01", False, None)
+    # No day at all, no name: done some time, called "Maintenance".
+    undated = maintenance["Maintenance"]["payload"]
+    assert (undated["date"], undated["scheduled"], undated["description"]) == (
+        None,
+        False,
+        "Filter",
+    )
 
 
 async def test_an_import_started_without_a_currency_takes_the_workspace_default(

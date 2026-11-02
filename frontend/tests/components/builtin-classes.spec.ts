@@ -88,6 +88,7 @@ const api = vi.hoisted(() => ({
   thingEvents: vi.fn(),
   photos: vi.fn(),
   documents: vi.fn(),
+  maintenance: vi.fn(),
   tags: vi.fn(async () => []),
   classes: vi.fn(async () => ({ items: [] as unknown[] })),
   builtinClasses: vi.fn(async () => ({ items: [] as unknown[] })),
@@ -122,6 +123,7 @@ async function open(path: string, thing: Record<string, unknown> = camera) {
   api.thingEvents.mockResolvedValue(empty)
   api.photos.mockResolvedValue({ items: [], limit: 20 })
   api.documents.mockResolvedValue({ items: [], limit: 50 })
+  api.maintenance.mockResolvedValue({ items: [], spent: [], limit: 500 })
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [

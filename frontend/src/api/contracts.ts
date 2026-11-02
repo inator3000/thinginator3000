@@ -101,6 +101,11 @@ export type ThingDocument = Component<'DocumentOut'>
 export type DocumentList = Component<'DocumentListOut'>
 export type DocumentKind = Component<'DocumentKind'>
 export type DocumentPatch = JsonRequest<'/api/things/{thing_id}/documents/{document_id}', 'patch'>
+export type MaintenanceEntry = Component<'MaintenanceOut'>
+export type MaintenanceList = Component<'MaintenanceListOut'>
+export type MaintenanceSpent = Component<'MaintenanceSpentOut'>
+export type MaintenanceInput = JsonRequest<'/api/things/{thing_id}/maintenance', 'post'>
+export type MaintenancePatch = JsonRequest<'/api/things/{thing_id}/maintenance/{entry_id}', 'patch'>
 
 export type ThingImport = Component<'ImportOut'>
 export type ImportList = Component<'ImportListOut'>

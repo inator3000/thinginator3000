@@ -72,17 +72,25 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   it cost", what is inside a Thing or a place) add each owned Thing's price
   times its quantity, one currency at a time, and a Thing of several pieces
   shows its line total (`₴4,199 × 3 = ₴12,597`).
+- **Maintenance.** A Thing's page has a Maintenance card: entries planned
+  (with an optional day: "due in 5 days", "overdue 3 days") or done, each
+  with a cost in any currency and notes. "Mark done" completes a planned one
+  on today's date, which can be changed. The card's header says what the
+  done entries cost, one amount per currency; maintenance is not added to
+  "What it cost" or to what a Thing's contents are worth. Up to 500 entries
+  per Thing.
 - **History** of what happened to each Thing: created, changed (which
-  fields), moved, status, classes and slots, files, imports. Any member who
-  can edit can delete an entry.
+  fields), moved, status, classes and slots, files, maintenance added, done,
+  changed or removed, imports. Any member who can edit can delete an entry.
 - **Export.** ⋮ → Export… on a Thing (with what it holds, or alone) or on the
   Things page (the whole workspace) downloads a ZIP with details, classes,
-  tags, photos, documents and history, carrying no ids, users or emails.
+  tags, photos, documents, maintenance and history, carrying no ids, users
+  or emails.
 - **Import of a Thinginator export.** Things → ⋮ → Import… → Thinginator
   export brings what ⋮ → Export… made, here or in another Thinginator: the tree,
   classes (the same class is used, one with other fields or units comes as
   `Name (2)`),
-  values, slots, photos, documents and history, with one "Imported" entry on
+  values, slots, photos, documents, maintenance and history, with one "Imported" entry on
   top. You choose the place it goes into; taken label numbers get the next free
   ones; importing the same export again adds nothing.
 - **Import from Homebox.** Things → ⋮ → Import… takes Homebox's collection
@@ -160,6 +168,9 @@ in `X-API-Token` and reach one workspace.
   (with `/candidates`), `/things/{id}/builtin/{details|purchase}`.
 - Files: `/things/{id}/photos` (order, cover, thumbnail, original) and
   `/things/{id}/documents`.
+- Maintenance: `GET`/`POST /things/{id}/maintenance` (planned first, then
+  done; `spent` per currency), `PATCH`/`DELETE
+  /things/{id}/maintenance/{entry_id}`.
 - Exports: `/export`, `/things/{id}/export` (`?contents=false`: alone).
 - Accounts: `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/me`,
   `/auth/password`, `/auth/logout`, `/auth/revoke-all`.

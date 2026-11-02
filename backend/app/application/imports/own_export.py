@@ -26,6 +26,7 @@ from app.application.imports.reading import (
     Attachment,
     Entity,
     ExportArchive,
+    Maintenance,
     Notice,
     clean_text,
     clear_duplicate_asset_ids,
@@ -42,6 +43,7 @@ from app.application.imports.reading import (
 from app.application.things.builtin import BLOCKS
 from app.application.things.field_values import MAX_NUMBER
 from app.contracts.asset_ids import MAX_ASSET_ID
+from app.contracts.maintenance import MAINTENANCE_MAX
 from app.contracts.things import (
     NAME_MAX_LENGTH,
     NOTES_MAX_LENGTH,
@@ -164,6 +166,7 @@ class _Left:
     fields: int = 0
     values: int = 0
     events: int = 0
+    maintenance: int = 0
     files_missing: int = 0
     files_again: int = 0
 
@@ -174,6 +177,11 @@ class _Left:
             ("field_left_out", "Class fields that could not be read were left out", self.fields),
             ("value_left_out", "Field values that could not be used were left out", self.values),
             ("event_left_out", "History entries that could not be read were left out", self.events),
+            (
+                "maintenance_left_out",
+                f"Maintenance entries past {MAINTENANCE_MAX} on a thing were left out",
+                self.maintenance,
+            ),
             ("price_dropped", "Prices that could not be used were left out", self.prices),
             ("detail_left_out", "Details that could not be used were left out", self.details),
             ("parent_missing", "Things whose parent is not in the export: at the top", orphans),
@@ -382,6 +390,39 @@ def _read_price(
     return price, currency
 
 
+def _read_maintenance(rows: Any, default_currency: str | None, left: _Left) -> list[Maintenance]:
+    entries: list[Maintenance] = []
+    for raw in object_rows(rows):
+        if len(entries) >= MAINTENANCE_MAX:
+            left.maintenance += 1
+            continue
+        cost, currency = _read_price(
+            {"price": raw.get("cost"), "currency": raw.get("currency")}, default_currency, left
+        )
+        title = short_text(raw.get("title"), NAME_MAX_LENGTH, left.cut, left.joined)
+        entry = Maintenance(
+            title=title or "Maintenance",
+            notes=short_text(raw.get("notes"), NOTES_MAX_LENGTH, left.cut),
+            cost=cost,
+            currency=currency,
+            scheduled_on=day_of(raw.get("scheduled_on")),
+            done_on=day_of(raw.get("done_on")),
+            created_at=instant_of(raw.get("created_at")),
+        )
+        left.details += sum(
+            kept is None and raw.get(key) not in (None, "")
+            for key, kept in (
+                ("title", title),
+                ("notes", entry.notes),
+                ("scheduled_on", entry.scheduled_on),
+                ("done_on", entry.done_on),
+                ("created_at", entry.created_at),
+            )
+        )
+        entries.append(entry)
+    return entries
+
+
 def _read_values(rows: Any, fields: dict[str, OwnField], left: _Left) -> list[OwnValue]:
     values: list[OwnValue] = []
     seen: set[str] = set()
@@ -511,6 +552,7 @@ def _read_thing(
             ("values", list),
             ("slot_limits", list),
             ("events", list),
+            ("maintenance", list),
             ("parent", str),
             ("slot", str),
         )
@@ -554,6 +596,7 @@ def _read_thing(
         slot_ref=str_id(raw.get("slot")),
         slot_limits=_read_limits(raw.get("slot_limits"), fields, left),
         events=_read_events(raw.get("events"), left),
+        maintenance=_read_maintenance(raw.get("maintenance"), default_currency, left),
         wants_number=asset_id is not None,
     )
     left.details += sum(

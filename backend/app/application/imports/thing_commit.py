@@ -27,7 +27,7 @@ from app.application.things.history import event
 from app.application.things.tags import tag_ids_for
 from app.contracts.asset_ids import MAX_ASSET_ID
 from app.contracts.things import TAGS_MAX
-from db.models import Tag, Thing, ThingFile, ThingTag, name_key, utc_now
+from db.models import Tag, Thing, ThingFile, ThingMaintenance, ThingTag, name_key, utc_now
 
 
 async def imported_id(db: AsyncSession, workspace_id: UUID, ref: str) -> UUID | None:
@@ -218,6 +218,31 @@ def add_files(
     return photos, documents
 
 
+def add_maintenance(
+    db: AsyncSession,
+    workspace_id: UUID,
+    thing: Thing,
+    entries: list[homebox.Maintenance],
+    currency: str | None,
+) -> None:
+    """The Thing's maintenance entries; a cost naming no currency is in ``currency``."""
+
+    for entry in entries:
+        db.add(
+            ThingMaintenance(
+                workspace_id=workspace_id,
+                thing_id=thing.id,
+                title=entry.title,
+                notes=entry.notes,
+                cost=entry.cost,
+                currency=(entry.currency or currency) if entry.cost is not None else None,
+                scheduled_on=entry.scheduled_on,
+                done_on=entry.done_on,
+                created_at=entry.created_at,
+            )
+        )
+
+
 async def _add_history(
     db: AsyncSession,
     job: ImportJob,
@@ -275,15 +300,15 @@ def _maintenance_event(
     currency: str,
 ):
     payload: dict[str, Any] = {
-        "name": entry.name,
-        "description": entry.description or None,
+        "name": entry.title,
+        "description": entry.notes,
         "cost": entry.cost,
         "currency": currency if entry.cost is not None else None,
-        "date": entry.on,
-        "scheduled": entry.scheduled,
+        "date": entry.day,
+        "scheduled": entry.done_on is None and entry.scheduled_on is not None,
         "source": homebox.SOURCE,
     }
     row = event(workspace_id, thing_id, "maintenance", payload)
     # On its own day in the history (noon UTC, the same day everywhere near it).
-    row.created_at = datetime.combine(entry.on, time(12), UTC) if entry.on else fallback
+    row.created_at = datetime.combine(entry.day, time(12), UTC) if entry.day else fallback
     return row

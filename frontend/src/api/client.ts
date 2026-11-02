@@ -13,6 +13,10 @@ import type {
   DocumentList,
   DocumentPatch,
   LoginInput,
+  MaintenanceEntry,
+  MaintenanceInput,
+  MaintenanceList,
+  MaintenancePatch,
   Photo,
   PhotoList,
   PlaceNode,
@@ -189,6 +193,17 @@ export const api = {
     }),
   deleteDocument: (id: string, documentId: string) =>
     request<{ ok: boolean }>(`/things/${id}/documents/${documentId}`, { method: 'DELETE' }),
+  maintenance: (id: string, init: ApiRequestOptions = {}) =>
+    request<MaintenanceList>(`/things/${id}/maintenance`, init),
+  addMaintenance: (id: string, data: MaintenanceInput) =>
+    request<MaintenanceEntry>(`/things/${id}/maintenance`, { method: 'POST', json: data }),
+  updateMaintenance: (id: string, entryId: string, data: MaintenancePatch) =>
+    request<MaintenanceEntry>(`/things/${id}/maintenance/${entryId}`, {
+      method: 'PATCH',
+      json: data,
+    }),
+  deleteMaintenance: (id: string, entryId: string) =>
+    request<{ ok: boolean }>(`/things/${id}/maintenance/${entryId}`, { method: 'DELETE' }),
   imports: (init: ApiRequestOptions = {}) => request<ImportList>('/imports', init),
   importStatus: (id: string, init: ApiRequestOptions = {}) =>
     request<ThingImport>(`/imports/${id}`, init),

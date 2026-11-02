@@ -61,6 +61,7 @@ const api = vi.hoisted(() => ({
   thingEvents: vi.fn(),
   photos: vi.fn(),
   documents: vi.fn(),
+  maintenance: vi.fn(),
   updateThing: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
@@ -87,6 +88,7 @@ async function open(id: string) {
   api.thingEvents.mockResolvedValue(empty)
   api.photos.mockResolvedValue({ items: [], limit: 20 })
   api.documents.mockResolvedValue({ items: [], limit: 20 })
+  api.maintenance.mockResolvedValue({ items: [], spent: [], limit: 500 })
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [

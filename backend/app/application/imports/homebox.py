@@ -37,7 +37,6 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -357,11 +356,12 @@ def _read_maintenance(archive: HomeboxArchive) -> dict[str | None, list[Maintena
         scheduled_on = _date(row.get("scheduled_date"))
         maintenance_of[_id(row.get("entity_id"))].append(
             Maintenance(
-                name=_text(row.get("name")) or "Maintenance",
-                description=_text(row.get("description")),
-                on=done_on or scheduled_on,
-                scheduled=done_on is None and scheduled_on is not None,
+                title=_text(row.get("name")) or "Maintenance",
+                notes=_text(row.get("description")) or None,
                 cost=_money(row.get("cost")),
+                currency=None,
+                scheduled_on=scheduled_on,
+                done_on=done_on,
             )
         )
     return maintenance_of
@@ -474,9 +474,7 @@ def _map_entity(
             attachments.photos_of.get(ref, []), key=lambda item: (not item.primary, item.created_at)
         ),
         documents=sorted(attachments.documents_of.get(ref, []), key=lambda item: item.created_at),
-        maintenance=sorted(
-            details.maintenance_of.get(ref, []), key=lambda item: item.on or date.min
-        ),
+        maintenance=details.maintenance_of.get(ref, []),
     )
     if entity.price is not None and entity.price >= PRICE_LIMIT:
         entity.price = None

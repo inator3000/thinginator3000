@@ -37,6 +37,7 @@ from db.models import (
     ThingEvent,
     ThingFieldValue,
     ThingFile,
+    ThingMaintenance,
     ThingSlotOverride,
     ThingTag,
 )
@@ -241,6 +242,7 @@ class _Page:
     limits: dict[UUID, list[ThingSlotOverride]]
     files: dict[UUID, list[ThingFile]]
     events: dict[UUID, list[ThingEvent]]
+    maintenance: dict[UUID, list[ThingMaintenance]]
 
 
 async def _read_page(db: AsyncSession, workspace_id: UUID, page: list[UUID]) -> _Page:
@@ -261,6 +263,7 @@ async def _read_page(db: AsyncSession, workspace_id: UUID, page: list[UUID]) -> 
         limits=defaultdict(list),
         files=defaultdict(list),
         events=defaultdict(list),
+        maintenance=defaultdict(list),
     )
     for thing_id, name in await db.execute(
         select(ThingTag.thing_id, Tag.name)
@@ -301,6 +304,13 @@ async def _read_page(db: AsyncSession, workspace_id: UUID, page: list[UUID]) -> 
     )
     for row in rows.scalars():
         out.events[row.thing_id].append(row)
+    rows = await db.execute(
+        select(ThingMaintenance)
+        .where(ThingMaintenance.workspace_id == workspace_id, ThingMaintenance.thing_id.in_(page))
+        .order_by(ThingMaintenance.created_at, ThingMaintenance.id)
+    )
+    for row in rows.scalars():
+        out.maintenance[row.thing_id].append(row)
     return out
 
 
@@ -372,6 +382,20 @@ class _Writer:
                     "slot_limits": [limit for limit in limits if limit is not None],
                     "photos": [self._file_out(row) for row in files if row.role == PHOTO],
                     "documents": [self._file_out(row) for row in files if row.role != PHOTO],
+                    "maintenance": [
+                        _present(
+                            {
+                                "title": row.title,
+                                "notes": row.notes,
+                                "cost": row.cost,
+                                "currency": row.currency,
+                                "scheduled_on": row.scheduled_on,
+                                "done_on": row.done_on,
+                                "created_at": row.created_at.isoformat(),
+                            }
+                        )
+                        for row in page.maintenance.get(thing.id, [])
+                    ],
                     "events": [
                         {
                             "type": row.event_type,

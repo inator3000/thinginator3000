@@ -178,6 +178,23 @@ def slot_max_below_count(field: str, max_count: int, count: int) -> ConflictErro
     )
 
 
+MAINTENANCE_NOT_FOUND = "maintenance.not_found"
+MAINTENANCE_LIMIT = "maintenance.limit_reached"
+
+
+def maintenance_not_found() -> NotFoundError:
+    # Another Thing's entry answers like one that never existed.
+    return NotFoundError(MAINTENANCE_NOT_FOUND, "Maintenance entry not found")
+
+
+def maintenance_limit(limit: int) -> ConflictError:
+    return ConflictError(
+        MAINTENANCE_LIMIT,
+        f"A thing holds at most {limit} maintenance entries",
+        params={"limit": limit},
+    )
+
+
 FILE_NOT_FOUND = "file.not_found"
 FILE_MISSING = "file.missing"
 FILE_TOO_LARGE = "file.too_large"

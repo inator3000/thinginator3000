@@ -473,6 +473,7 @@ async def add_thing(
     dropped = _add_values(db, workspace_id, entity, thing, plan, applied)
     if dropped:
         progress.warn("value_left_out", f"{entity.name}: {dropped} of its values left out")
+    thing_commit.add_maintenance(db, workspace_id, thing, entity.maintenance, None)
     for entry in entity.events:
         row = event(workspace_id, thing.id, entry.type, entry.payload)
         row.created_at = entry.at or created_at
@@ -495,4 +496,5 @@ async def add_thing(
     result["photos"] += photos
     result["documents"] += documents
     result["history"] += len(entity.events)
+    result["maintenance"] += len(entity.maintenance)
     result["stored_bytes"] += sum(item.stored_bytes for item in stored)

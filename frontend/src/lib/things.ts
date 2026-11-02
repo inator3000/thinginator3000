@@ -43,7 +43,7 @@ export function formatDate(value: string | null | undefined): string {
 }
 
 /** Whole local days from `today` to the ISO date; negative once it has passed. */
-function daysUntil(value: string, today: Date = new Date()): number {
+export function daysUntil(value: string, today: Date = new Date()): number {
   const day = parseLocalDate(value.slice(0, 10))
   if (!day) return Number.NaN
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate())
@@ -161,6 +161,19 @@ export const DOCUMENT_KIND_LABELS: Record<string, string> = {
 }
 
 type Ref = { id: string; name: string } | null | undefined
+
+const MAINTENANCE_FIELDS: Record<string, string> = {
+  title: 'name',
+  cost: 'cost',
+  currency: 'currency',
+  scheduled_on: 'planned day',
+  done_on: 'done day',
+  notes: 'notes',
+}
+
+function entryTitle(payload: Record<string, unknown>): string {
+  return (payload.maintenance as { title?: string } | null)?.title ?? 'an entry'
+}
 
 function name(ref: Ref, fallback: string): string {
   return ref?.name ?? fallback
@@ -415,6 +428,37 @@ function describeKnownEvent(event: Pick<ThingEvent, 'event_type' | 'payload'>): 
         meta: parts.filter(Boolean).join(', '),
       }
     }
+    case 'maintenance_added': {
+      const done = payload.done_on as string | null
+      const day = done ?? (payload.scheduled_on as string | null)
+      const cost = formatMoney(payload.cost as string | null, payload.currency as string | null)
+      return {
+        kind: 'maintenance',
+        title: `${done ? 'Maintenance logged' : 'Maintenance planned'}: ${entryTitle(payload)}`,
+        meta: [day && (done ? `done ${formatDate(day)}` : `for ${formatDate(day)}`), cost]
+          .filter(Boolean)
+          .join(' · '),
+      }
+    }
+    case 'maintenance_done': {
+      const changes = (payload.changes ?? {}) as Record<string, { to: unknown }>
+      const done = changes.done_on?.to as string | undefined
+      return {
+        kind: 'maintenance',
+        title: `Maintenance done: ${entryTitle(payload)}`,
+        meta: done ? formatDate(done) : '',
+      }
+    }
+    case 'maintenance_updated':
+      return {
+        kind: 'maintenance',
+        title: `Maintenance changed: ${entryTitle(payload)}`,
+        meta: ((payload.fields ?? []) as string[])
+          .map((field) => MAINTENANCE_FIELDS[field] ?? field)
+          .join(', '),
+      }
+    case 'maintenance_removed':
+      return { kind: 'removed', title: 'Maintenance removed', meta: entryTitle(payload) }
     default:
       return { kind: 'edited', title: event.event_type, meta: '' }
   }

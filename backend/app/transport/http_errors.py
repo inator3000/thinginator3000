@@ -51,6 +51,8 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.SLOT_NOT_IN_CLASS: _unprocessable(),
     errors.SLOT_FULL: application_error_http_spec(ErrorKind.CONFLICT),
     errors.SLOT_MAX_BELOW_COUNT: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.MAINTENANCE_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
+    errors.MAINTENANCE_LIMIT: application_error_http_spec(ErrorKind.CONFLICT),
     errors.FILE_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.FILE_MISSING: application_error_http_spec(ErrorKind.INVALID_INPUT, status_code=422),
     errors.FILE_TOO_LARGE: application_error_http_spec(ErrorKind.INVALID_INPUT, status_code=413),

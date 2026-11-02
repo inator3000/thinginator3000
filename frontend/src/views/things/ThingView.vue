@@ -28,6 +28,7 @@ import ExportModal from '../../components/ExportModal.vue'
 import ThingHeader from '../../components/ThingHeader.vue'
 import ThingHistory from '../../components/ThingHistory.vue'
 import ThingInsideCard from '../../components/ThingInsideCard.vue'
+import ThingMaintenance from '../../components/ThingMaintenance.vue'
 import ThingNotesCard from '../../components/ThingNotesCard.vue'
 import ThingPhotos from '../../components/ThingPhotos.vue'
 import ThingPurchaseCard from '../../components/ThingPurchaseCard.vue'
@@ -242,6 +243,7 @@ function afterDelete() {
           <ThingPurchaseCard v-if="thing.purchase_shown" :thing="thing" @edit="edit" />
           <ThingNotesCard :thing="thing" @edit="edit" />
           <ThingDocuments :thing-id="thing.id" @changed="filesChanged" />
+          <ThingMaintenance :thing-id="thing.id" @changed="filesChanged" />
         </div>
       </div>
 

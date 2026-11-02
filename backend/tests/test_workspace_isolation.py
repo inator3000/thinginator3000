@@ -141,6 +141,9 @@ async def _seed(
         token, label, f"/api/things/{owner}/documents", PDF, f"{label} manual.pdf", kind="manual"
     )
     assert status == 201, document
+    service = await _send(
+        client, "POST", f"/api/things/{owner}/maintenance", {"title": f"{label} service"}
+    )
     history = await _send(client, "GET", f"/api/things/{lamp['id']}/events")
     # One import that ran (it stays listed), one uploaded and not started.
     status, finished = await upload_export(
@@ -161,6 +164,7 @@ async def _seed(
         "token_id": api_token["id"],
         "photo_id": photo["id"],
         "document_id": document["id"],
+        "entry_id": service["id"],
         "event_id": history["items"][-1]["id"],
         "class_id": rack["id"],
         "spare_class_id": spare_class["id"],
@@ -209,6 +213,8 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
                 "DELETE /api/things/{thing_id}/photos/{photo_id}",
                 "PATCH /api/things/{thing_id}/documents/{document_id}",
                 "DELETE /api/things/{thing_id}/documents/{document_id}",
+                "PATCH /api/things/{thing_id}/maintenance/{entry_id}",
+                "DELETE /api/things/{thing_id}/maintenance/{entry_id}",
             )
         },
     }
@@ -255,6 +261,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "slot_field_id": foreign["item_field_id"],
                     "photo_id": foreign["photo_id"],
                     "document_id": foreign["document_id"],
+                    "entry_id": foreign["entry_id"],
                     "import_id": foreign["import_id"],
                     "destination_id": foreign["parent_id"],
                 },
@@ -270,6 +277,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "slot_field_id": own["item_field_id"],
                     "photo_id": own["photo_id"],
                     "document_id": own["document_id"],
+                    "entry_id": own["entry_id"],
                     "import_id": own["import_id"],
                     "destination_id": own["parent_id"],
                 },
@@ -291,6 +299,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "bob bays",
                     "bob photo",
                     "bob manual",
+                    "bob service",
                     "bob export",
                 ],
                 excluded={
@@ -339,6 +348,10 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     },
                     "PUT /api/things/{thing_id}/fields": lambda ids: {
                         "values": [{"field_id": ids["field_id"], "value": "probe"}]
+                    },
+                    "POST /api/things/{thing_id}/maintenance": lambda ids: {"title": "probe"},
+                    "PATCH /api/things/{thing_id}/maintenance/{entry_id}": lambda ids: {
+                        "title": "probe"
                     },
                     "PUT /api/things/{thing_id}/slot": lambda ids: {
                         "slot_field_id": ids["slot_field_id"]

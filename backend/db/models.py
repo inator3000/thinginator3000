@@ -567,6 +567,55 @@ class ThingFile(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixi
     )
 
 
+class ThingMaintenance(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
+    """One maintenance entry of a Thing: planned (``done_on`` empty, maybe a
+    ``scheduled_on`` day) or done. Its cost keeps the money rules of a price.
+
+    Rows go with their Thing (``ON DELETE CASCADE``).
+    """
+
+    __tablename__ = "thing_maintenance"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["thing_id", "workspace_id"],
+            ["things.id", "things.workspace_id"],
+            name="fk_thing_maintenance_thing_workspace",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("cost IS NULL OR cost >= 0", name="ck_thing_maintenance_cost"),
+        CheckConstraint(
+            "currency IS NULL OR (length(currency) = 3 AND upper(currency) = currency)",
+            name="ck_thing_maintenance_currency",
+        ),
+        CheckConstraint(
+            "cost IS NULL OR currency IS NOT NULL", name="ck_thing_maintenance_costed_currency"
+        ),
+        Index("ix_thing_maintenance_workspace_thing", "workspace_id", "thing_id"),
+        # The dashboard's "Maintenance due": planned entries by their day.
+        Index(
+            "ix_thing_maintenance_workspace_planned",
+            "workspace_id",
+            "scheduled_on",
+            postgresql_where=text("done_on IS NULL"),
+            sqlite_where=text("done_on IS NULL"),
+        ),
+    )
+
+    thing_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True))
+    title: Mapped[str] = mapped_column(String(200))
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cost: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    scheduled_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    done_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now(), onupdate=utc_now
+    )
+
+
 IMPORT_STATUSES = ("ready", "queued", "running", "done", "failed")
 IMPORT_CONFLICT_POLICIES = ("renumber", "skip")
 

@@ -8,6 +8,7 @@ from app.transport.http import (
     files,
     import_uploads,
     imports,
+    maintenance,
     places,
     settings,
     thing_classes,
@@ -25,6 +26,7 @@ router.include_router(thing_classes.router, prefix="/api")
 router.include_router(thing_slots.router, prefix="/api")
 router.include_router(classes.router, prefix="/api")
 router.include_router(files.router, prefix="/api")
+router.include_router(maintenance.router, prefix="/api")
 router.include_router(file_uploads.router, prefix="/api")
 router.include_router(import_uploads.router, prefix="/api")
 router.include_router(imports.router, prefix="/api")

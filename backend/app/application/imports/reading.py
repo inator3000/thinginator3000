@@ -249,11 +249,22 @@ class Attachment:
 
 @dataclass
 class Maintenance:
-    name: str
-    description: str
-    on: date | None
-    scheduled: bool
+    """A maintenance entry: planned (no ``done_on``) or done."""
+
+    title: str
+    notes: str | None
     cost: Decimal | None
+    # None: the import's currency (Homebox records none).
+    currency: str | None
+    scheduled_on: date | None
+    done_on: date | None
+    created_at: datetime | None = None
+
+    @property
+    def day(self) -> date | None:
+        """The day it happened, or the one it is planned for."""
+
+        return self.done_on or self.scheduled_on
 
 
 @dataclass
