@@ -119,7 +119,10 @@ function onMenu(key: string | number) {
 }
 
 // Asked on one Thing, never answered on the next one the page shows.
-watch(thingId, () => (markingStatus.value = false))
+watch(thingId, () => {
+  markingStatus.value = false
+  statusBusy.value = false
+})
 
 function markStatus(status: ThingStatus) {
   statusTarget.value = status
@@ -129,8 +132,11 @@ function markStatus(status: ThingStatus) {
 
 async function confirmStatus(note: string) {
   if (!statusTarget.value) return
+  const id = thingId.value
   statusBusy.value = true
   const changed = await setStatus(statusTarget.value, note)
+  // Answered after the page moved on: the question open now is another Thing's.
+  if (thingId.value !== id) return
   statusBusy.value = false
   if (changed) markingStatus.value = false
 }

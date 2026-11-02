@@ -280,6 +280,32 @@ describe('a change of status the page moved on from', () => {
     expect(view.findComponent(StatusNoteModal).props('show')).toBe(false)
   })
 
+  it('lets the next Thing ask its own question while the first answer is on its way', async () => {
+    let succeed: (value: unknown) => void = () => {}
+    api.updateThing.mockReturnValueOnce(new Promise((resolve) => (succeed = resolve)))
+    const { router, view } = await openLampThenOther()
+    await click('Mark as gone')
+    await router.push(`/things/${OTHER}`)
+    await flushPromises()
+    view.findComponent(ThingHeader).vm.$emit('menu', 'status:wanted')
+    await flushPromises()
+    const modal = () => view.findComponent(StatusNoteModal)
+    expect(modal().props('busy')).toBe(false)
+    await type('Why?', 'Lost it')
+
+    succeed({ ...lamp, status: 'gone' })
+    await flushPromises()
+    expect(modal().props('show')).toBe(true)
+    expect(fieldNamed('Why?')?.querySelector('input')?.value).toBe('Lost it')
+
+    await click('Mark as wanted')
+    expect(api.updateThing).toHaveBeenLastCalledWith(OTHER, {
+      status: 'wanted',
+      status_note: 'Lost it',
+    })
+    expect(modal().props('show')).toBe(false)
+  })
+
   it('does not put its failure on the next Thing', async () => {
     let fail: (error: unknown) => void = () => {}
     api.updateThing.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)))
