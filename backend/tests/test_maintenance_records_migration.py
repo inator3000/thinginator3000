@@ -149,6 +149,8 @@ async def test_homebox_maintenance_history_becomes_entries(postgres_database: st
                 _event(workspace, boiler, payload, created_by_id=user)
                 for payload in events.values()
             ]
+            # Homebox imports dated a planned entry on its own, future, day.
+            rows[1]["created_at"] = datetime(2026, 12, 1, 12, tzinfo=UTC)
             kept = [
                 # Not an object: nothing to read.
                 _event(workspace, boiler, ["not", "an", "object"]),
@@ -159,6 +161,7 @@ async def test_homebox_maintenance_history_becomes_entries(postgres_database: st
             ]
             await connection.execute(sa.insert(EVENTS), rows + kept)
 
+        started = datetime.now(UTC)
         log = _alembic(migrated_url, "head")
 
         async with engine.begin() as connection:
@@ -180,11 +183,13 @@ async def test_homebox_maintenance_history_becomes_entries(postgres_database: st
     done = by_title["New brushes"]
     assert (done.notes, done.cost, done.currency) == ("Both sides", Decimal("12.50"), "EUR")
     assert (done.scheduled_on, done.done_on) == (None, date(2025, 5, 4))
-    # Written when the history entry was, by who wrote it.
+    # Written when the history entry was dated, by who wrote it.
     assert done.created_at == done.updated_at == NOON
     assert all(row.created_by_id == user for row in made)
     planned = by_title["Next descale"]
     assert (planned.cost, planned.currency, planned.notes) == (None, None, None)
+    # Not written later than the migration ran.
+    assert started <= planned.created_at == planned.updated_at <= datetime.now(UTC)
     assert (planned.scheduled_on, planned.done_on) == (date(2026, 12, 1), None)
     # No name, no day: planned some day, called "Maintenance"; a currency that
     # is no ISO code is the workspace's.

@@ -51,7 +51,7 @@ from app.contracts.things import (
     TEXT_MAX_LENGTH,
 )
 from app.ports.imports import ImportLimits
-from db.models import DOCUMENT_KINDS, FIELD_TYPES, THING_STATUSES
+from db.models import DOCUMENT_KINDS, FIELD_TYPES, THING_STATUSES, utc_now
 
 SOURCE = "thinginator"
 PRICE_LIMIT = Decimal(10**12)  # Numeric(14, 2)
@@ -77,6 +77,8 @@ _THING_ID = re.compile(r"t[1-9][0-9]{0,8}")
 _FILE_ENTRY = re.compile(r"(files/[1-9][0-9]{0,8}(?:\.[a-z]{3,4})?)")
 _CURRENCY = re.compile(r"[A-Z]{3}")
 _EVENT_TYPE = re.compile(r"[a-z_]{1,32}")
+# The history entry Homebox imports wrote per maintenance entry until 0014.
+HISTORY_MAINTENANCE = "maintenance"
 
 
 class OwnArchive(ExportArchive):
@@ -390,7 +392,39 @@ def _read_price(
     return price, currency
 
 
-def _read_maintenance(rows: Any, default_currency: str | None, left: _Left) -> list[Maintenance]:
+def _history_maintenance(entry: OwnEvent, default_currency: str | None, left: _Left) -> Maintenance:
+    """A ``maintenance`` history entry, as Homebox imports wrote them before
+    maintenance entries existed (migration 0014 turned those of a database
+    into entries; an export made before it still carries them): an entry, by
+    0014's rules. ``scheduled`` true: planned for ``date``; else done on it;
+    no ``date``: planned for no day."""
+
+    payload = entry.payload
+    cost, currency = _read_price(
+        {"price": payload.get("cost"), "currency": payload.get("currency")}, default_currency, left
+    )
+    day = day_of(payload.get("date"))
+    planned = payload.get("scheduled") is True
+    title = short_text(payload.get("name"), NAME_MAX_LENGTH, left.cut, left.joined)
+    # Homebox dated these on the entry's own day, a planned one's in the future.
+    at = min(entry.at, utc_now()) if entry.at else None
+    return Maintenance(
+        title=title or "Maintenance",
+        notes=short_text(payload.get("description"), NOTES_MAX_LENGTH, left.cut),
+        cost=cost,
+        currency=currency,
+        scheduled_on=day if planned else None,
+        done_on=None if planned else day,
+        created_at=at,
+    )
+
+
+def _read_maintenance(
+    rows: Any, history: list[OwnEvent], default_currency: str | None, left: _Left
+) -> list[Maintenance]:
+    """The Thing's ``maintenance`` rows, then its old ``maintenance`` history
+    entries, at most ``MAINTENANCE_MAX`` together."""
+
     entries: list[Maintenance] = []
     for raw in object_rows(rows):
         if len(entries) >= MAINTENANCE_MAX:
@@ -420,6 +454,11 @@ def _read_maintenance(rows: Any, default_currency: str | None, left: _Left) -> l
             )
         )
         entries.append(entry)
+    for entry in history:
+        if len(entries) >= MAINTENANCE_MAX:
+            left.maintenance += 1
+            continue
+        entries.append(_history_maintenance(entry, default_currency, left))
     return entries
 
 
@@ -567,6 +606,7 @@ def _read_thing(
     )
     if status is not None and status not in THING_STATUSES:
         left.details += 1
+    events = _read_events(raw.get("events"), left)
     entity = OwnEntity(
         ref=ref,
         parent_ref=str_id(raw.get("parent")),
@@ -595,8 +635,13 @@ def _read_thing(
         values=_read_values(raw.get("values"), fields, left),
         slot_ref=str_id(raw.get("slot")),
         slot_limits=_read_limits(raw.get("slot_limits"), fields, left),
-        events=_read_events(raw.get("events"), left),
-        maintenance=_read_maintenance(raw.get("maintenance"), default_currency, left),
+        events=[entry for entry in events if entry.type != HISTORY_MAINTENANCE],
+        maintenance=_read_maintenance(
+            raw.get("maintenance"),
+            [entry for entry in events if entry.type == HISTORY_MAINTENANCE],
+            default_currency,
+            left,
+        ),
         wants_number=asset_id is not None,
     )
     left.details += sum(

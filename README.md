@@ -252,7 +252,9 @@ scheduled date; cost in the import's currency; at most 500 a Thing).
 Workspaces that imported from Homebox before maintenance entries existed got
 each one as a `maintenance` history entry: migration `0014_maintenance_records`
 turns those into maintenance entries (a done one keeps no planned day: the
-history entry had none) and leaves only those whose Thing is gone. Values beyond a Thing's own bounds (quantity up to 1,000,000,
+history entry had none) and leaves only those whose Thing is gone. A
+Thinginator export made before it still carries them as history; its import
+turns them into entries by the same rules. Values beyond a Thing's own bounds (quantity up to 1,000,000,
 200-character names and details, 20,000-character notes, 32 tags) are clamped
 to them with a warning, so every imported Thing can be edited and saved as it
 is.

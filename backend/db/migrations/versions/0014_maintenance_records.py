@@ -14,7 +14,9 @@ else planned with no day. Homebox kept no other day for a done entry, so a
 done one has no planned day. Its text is made to fit an entry (a title of one
 line and up to 200 characters, "Maintenance" when it has none; notes up to
 20,000), a cost that is not a usable amount is left out, one whose currency is
-not an ISO code takes the workspace's. A history entry whose Thing was deleted,
+not an ISO code takes the workspace's. It is written by who wrote the history
+entry, then: on the entry's own day at noon UTC (as Homebox imports dated
+them), or now if that day is still to come. A history entry whose Thing was deleted,
 or whose payload is not an object, stays as it is. Only counts are logged. The
 downgrade changes nothing: the entries stay.
 """
@@ -23,7 +25,7 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any, Sequence, Union
 
@@ -150,6 +152,9 @@ def upgrade() -> None:
     )
     converted = kept = 0
     after = None
+    # Homebox imports dated each entry on its own day, a planned one's in the
+    # future: an entry is not written later than now.
+    now = datetime.now(UTC)
     while True:
         page = convertible if after is None else convertible.where(events.c.id > after)
         rows = bind.execute(page.limit(PAGE)).all()
@@ -168,8 +173,8 @@ def upgrade() -> None:
                     "workspace_id": row.workspace_id,
                     "thing_id": row.thing_id,
                     "created_by_id": row.created_by_id,
-                    "created_at": row.created_at,
-                    "updated_at": row.created_at,
+                    "created_at": min(row.created_at, now),
+                    "updated_at": min(row.created_at, now),
                     **entry_of(payload, row.default_currency),
                 }
             )

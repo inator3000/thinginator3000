@@ -6,6 +6,8 @@ own PostgreSQL database, with its own file store and archive directory.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pytest
 
 from tests.export_support import (
@@ -165,3 +167,127 @@ async def test_entries_past_the_limit_are_left_out_with_a_warning(api_database, 
     assert "Entry 501" not in {item["title"] for item in listed["items"]}
     assert warning_counts(result["preview"]["warnings"])["maintenance_left_out"] == 2
     assert result["result"]["maintenance"] == 500
+
+
+def _old_history(name: str, at: str, **payload) -> dict:
+    """A ``maintenance`` history entry as Homebox imports wrote them before 0014."""
+
+    return {
+        "type": "maintenance",
+        "at": at,
+        "payload": {"name": name, "source": "homebox", **payload},
+    }
+
+
+async def test_an_export_made_before_0014_brings_its_old_history_as_entries(
+    api_database, storage
+) -> None:
+    bob = await member(api_database, "bob")
+    data = own_zip(
+        [
+            {
+                "id": "t1",
+                "name": "Boiler",
+                "maintenance": [{"title": "Own entry"}],
+                "events": [
+                    _old_history(
+                        "New brushes",
+                        "2025-05-04T12:00:00+00:00",
+                        description="Both sides",
+                        cost="12.50",
+                        currency="UAH",
+                        date="2025-05-04",
+                        scheduled=False,
+                    ),
+                    _old_history(
+                        "Next descale",
+                        "2099-01-01T12:00:00+00:00",
+                        cost=None,
+                        currency=None,
+                        date="2099-01-01",
+                        scheduled=True,
+                    ),
+                    _old_history("Some day", "2025-01-01T12:00:00+00:00", cost="7", currency="usd"),
+                    # Hand-edited: no name, no time.
+                    {"type": "maintenance", "payload": {"name": "", "date": "2025-02-01"}},
+                    {
+                        "type": "updated",
+                        "at": "2025-06-01T10:00:00+00:00",
+                        "payload": {"fields": []},
+                    },
+                ],
+            }
+        ]
+    )
+
+    status, preview = await upload_own(bob, data)
+    assert status == 201
+    assert (
+        preview["preview"]["counts"]["maintenance"],
+        preview["preview"]["counts"]["history"],
+    ) == (5, 1)
+    await bob.ok("POST", f"/api/imports/{preview['id']}/start", {})
+    assert await run_queued_import(api_database)
+
+    boiler = (await things_by_name(bob))["Boiler"]
+    listed = await bob.ok("GET", f"/api/things/{boiler['id']}/maintenance")
+    entries = {item["title"]: item for item in listed["items"]}
+    assert {key: entries["New brushes"][key] for key in KEPT} == {
+        "title": "New brushes",
+        "notes": "Both sides",
+        "cost": "12.50",
+        "currency": "UAH",
+        "scheduled_on": None,
+        "done_on": "2025-05-04",
+    }
+    assert entries["New brushes"]["created_at"].startswith("2025-05-04T12:00:00")
+    planned = entries["Next descale"]
+    assert (planned["scheduled_on"], planned["done_on"], planned["cost"]) == (
+        "2099-01-01",
+        None,
+        None,
+    )
+    # Not written in the future.
+    assert planned["created_at"] < "2099"
+    # Not scheduled, no day: planned for no day; "usd" is no currency: the export's.
+    undated = entries["Some day"]
+    assert (undated["scheduled_on"], undated["done_on"], undated["cost"], undated["currency"]) == (
+        None,
+        None,
+        "7.00",
+        "EUR",
+    )
+    assert "Own entry" in entries
+    nameless = entries["Maintenance"]
+    # No time of its own: written when imported.
+    assert nameless["done_on"] == "2025-02-01"
+    assert nameless["created_at"][:10] == datetime.now(UTC).date().isoformat()
+    history = [event["event_type"] for event in await events_of(bob, boiler)]
+    assert sorted(history) == ["imported", "updated"]
+
+
+async def test_old_history_entries_count_toward_the_limit(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    data = own_zip(
+        [
+            {
+                "id": "t1",
+                "name": "Bike",
+                "maintenance": [{"title": f"Entry {n}"} for n in range(499)],
+                "events": [
+                    _old_history("Kept", "2025-01-01T12:00:00+00:00"),
+                    _old_history("Left out", "2025-01-02T12:00:00+00:00"),
+                ],
+            }
+        ]
+    )
+
+    result = await import_own(api_database, bob, data)
+
+    bike = (await things_by_name(bob))["Bike"]
+    titles = {
+        item["title"]
+        for item in (await bob.ok("GET", f"/api/things/{bike['id']}/maintenance"))["items"]
+    }
+    assert len(titles) == 500 and "Kept" in titles and "Left out" not in titles
+    assert warning_counts(result["preview"]["warnings"])["maintenance_left_out"] == 1
