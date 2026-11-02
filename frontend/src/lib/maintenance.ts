@@ -38,8 +38,12 @@ export function dueState(
   return { days, text: `due in ${dayCount(days)}`, tone: days <= 30 ? 'warning' : 'info' }
 }
 
-/** The dashboard's chip for an entry `days` away (the server's count): short. */
-export function dueChip(days: number): { text: string; tone: 'danger' | 'warning' } {
+/**
+ * The dashboard's chip for an entry planned for `day`: short, counted on the
+ * browser's calendar like the Thing page's `dueState`.
+ */
+export function dueChip(day: string, today?: Date): { text: string; tone: 'danger' | 'warning' } {
+  const days = daysUntil(day, today)
   if (days < 0) return { text: `overdue ${dayCount(-days)}`, tone: 'danger' }
   if (days === 0) return { text: 'today', tone: 'warning' }
   return { text: `in ${dayCount(days)}`, tone: 'warning' }

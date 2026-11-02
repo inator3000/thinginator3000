@@ -1402,6 +1402,8 @@ export interface components {
             maintenance_due: components["schemas"]["MaintenanceDueOut"][];
             /** Maintenance Due Count */
             maintenance_due_count: number;
+            /** Maintenance Overdue Count */
+            maintenance_overdue_count: number;
             /** Needs Attention */
             needs_attention: components["schemas"]["ThingSummaryOut"][];
             /** Needs Attention Count */

@@ -551,9 +551,10 @@ async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
         (Thing.id == ThingMaintenance.thing_id)
         & (Thing.workspace_id == ThingMaintenance.workspace_id),
     )
-    due_count = (
-        await db.execute(select(func.count()).select_from(due_from.where(*due_filter).subquery()))
-    ).scalar_one()
+    due_rows = due_from.where(*due_filter).subquery()
+    due_count, overdue_count = (
+        await db.execute(select(func.count(), func.count().filter(due_rows.c.scheduled_on < today)))
+    ).one()
     due = list(
         await db.execute(
             due_from.where(*due_filter)
@@ -629,6 +630,7 @@ async def dashboard(workspace: OperationContext, db: AsyncSession) -> dict:
             for entry, thing in due
         ],
         "maintenance_due_count": due_count,
+        "maintenance_overdue_count": overdue_count,
         "needs_attention_count": attention_count,
         "needs_attention": [by_id[thing.id] for thing in attention],
         "classes": [

@@ -31,6 +31,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A title that names what a row is: two lines before it is cut. */
+.t-clamp-2 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
 .t-meta {
   display: flex;
   flex-wrap: nowrap;

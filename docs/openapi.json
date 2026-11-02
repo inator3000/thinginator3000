@@ -805,6 +805,10 @@
             "title": "Maintenance Due Count",
             "type": "integer"
           },
+          "maintenance_overdue_count": {
+            "title": "Maintenance Overdue Count",
+            "type": "integer"
+          },
           "needs_attention": {
             "items": {
               "$ref": "#/components/schemas/ThingSummaryOut"
@@ -863,6 +867,7 @@
           "warranties_ending",
           "maintenance_due",
           "maintenance_due_count",
+          "maintenance_overdue_count",
           "needs_attention_count",
           "needs_attention",
           "classes",

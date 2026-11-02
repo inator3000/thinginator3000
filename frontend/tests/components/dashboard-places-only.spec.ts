@@ -25,6 +25,7 @@ const board = (things: number, places: number) => ({
   warranties_ending: [],
   maintenance_due: [],
   maintenance_due_count: 0,
+  maintenance_overdue_count: 0,
   needs_attention_count: 0,
   needs_attention: [],
   classes: [],

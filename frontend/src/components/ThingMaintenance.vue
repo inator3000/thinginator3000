@@ -134,7 +134,7 @@ async function onMenu(entry: MaintenanceEntry, key: string | number) {
           </n-icon>
         </span>
       </template>
-      <span class="t-strong t-maint__title">{{ entry.title }}</span>
+      <span class="t-strong t-clamp-2">{{ entry.title }}</span>
       <span class="t-meta t-maint__meta">
         <ToneChip v-if="dueState(entry)" :tone="dueState(entry)?.tone" compact>{{
           dueState(entry)?.text
@@ -163,15 +163,7 @@ async function onMenu(entry: MaintenanceEntry, key: string | number) {
 </template>
 
 <style scoped>
-/* The title is what the entry is: two lines before it is cut, and the day
-   and cost wrap under the chip rather than vanish on a phone. */
-.t-maint__title {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow-wrap: anywhere;
-}
+/* The day and cost wrap under the chip rather than vanish on a phone. */
 .t-maint__meta {
   flex-wrap: wrap;
 }

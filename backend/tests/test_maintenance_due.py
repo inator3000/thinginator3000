@@ -53,6 +53,7 @@ async def test_due_and_overdue_entries_of_owned_things_the_soonest_first(api_dat
         ("In 30 days", 30, "Котел"),
     ]
     assert board["maintenance_due_count"] == 3
+    assert board["maintenance_overdue_count"] == 1
     last = due[2]
     assert (last["scheduled_on"], last["cost"], last["currency"]) == (_day(30), "80.00", "USD")
     assert last["thing"]["id"] == boiler["id"]
@@ -72,7 +73,24 @@ async def test_a_long_list_names_the_first_eight_and_counts_them_all(api_databas
     board = await alice.ok("GET", "/api/dashboard")
 
     assert [item["days_left"] for item in board["maintenance_due"]] == list(range(1, 9))
-    assert board["maintenance_due_count"] == 10
+    assert (board["maintenance_due_count"], board["maintenance_overdue_count"]) == (10, 0)
+
+
+async def test_overdue_entries_beyond_the_named_ones_are_counted(api_database) -> None:
+    alice = await member(api_database, "alice")
+    bike = await alice.thing("Bike")
+    for days in (-1, -2, -3, -4, -5, -6, -7, -8, -9, -10, 0, 3):
+        await alice.ok(
+            "POST",
+            f"/api/things/{bike['id']}/maintenance",
+            {"title": f"Check {days}", "scheduled_on": _day(days)},
+        )
+
+    board = await alice.ok("GET", "/api/dashboard")
+
+    assert [item["days_left"] for item in board["maintenance_due"]] == list(range(-10, -2))
+    # Today is due, not overdue.
+    assert (board["maintenance_due_count"], board["maintenance_overdue_count"]) == (12, 10)
 
 
 async def test_nothing_due_is_an_empty_list(api_database) -> None:
@@ -81,4 +99,8 @@ async def test_nothing_due_is_an_empty_list(api_database) -> None:
 
     board = await alice.ok("GET", "/api/dashboard")
 
-    assert (board["maintenance_due"], board["maintenance_due_count"]) == ([], 0)
+    assert (
+        board["maintenance_due"],
+        board["maintenance_due_count"],
+        board["maintenance_overdue_count"],
+    ) == ([], 0, 0)

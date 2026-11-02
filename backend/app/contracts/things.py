@@ -620,6 +620,8 @@ class DashboardOut(StrictResponseModel):
     # long ago), the soonest first: the first few, and how many there are.
     maintenance_due: list[MaintenanceDueOut]
     maintenance_due_count: int
+    # Of those, the ones whose day has passed (all of them, not only the few named).
+    maintenance_overdue_count: int
     # Owned Things with a required field empty or a slot short of its
     # minimum (``missing_required`` says which); the newest few.
     needs_attention_count: int

@@ -81,10 +81,6 @@ function addedBadge(iso: string) {
   return day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }
 
-const overdue = computed(
-  () => board.value?.maintenance_due.filter((item) => item.days_left < 0).length ?? 0,
-)
-
 /** Under a due entry's title: the day, what it will cost, then its Thing (cut first). */
 function dueMeta(item: Dashboard['maintenance_due'][number]) {
   const cost = formatMoney(item.cost, item.currency)
@@ -291,7 +287,11 @@ onMounted(load)
             <PageCard v-if="board.maintenance_due.length" flush>
               <SectionHeader
                 title="Maintenance due"
-                :hint="overdue ? `${overdue} overdue` : 'next 30 days'"
+                :hint="
+                  board.maintenance_overdue_count
+                    ? `${board.maintenance_overdue_count} overdue`
+                    : 'next 30 days'
+                "
                 :flush="false"
                 size="sm"
               >
@@ -308,13 +308,13 @@ onMounted(load)
                 <template #leading
                   ><ThingAvatar :name="item.thing.name" :cover="item.thing.cover" /></template
                 >
-                <span class="t-strong t-dash__due-title">{{ item.title }}</span>
+                <span class="t-strong t-clamp-2">{{ item.title }}</span>
                 <span class="t-meta">
                   <span class="t-line">{{ dueMeta(item) }}</span>
                 </span>
                 <template #trailing>
-                  <ToneChip :tone="dueChip(item.days_left).tone" compact>
-                    {{ dueChip(item.days_left).text }}
+                  <ToneChip :tone="dueChip(item.scheduled_on).tone" compact>
+                    {{ dueChip(item.scheduled_on).text }}
                   </ToneChip>
                 </template>
               </InteractiveRow>
@@ -425,13 +425,5 @@ onMounted(load)
   .t-dash__recent {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-/* A due entry is named by its title: two lines before it is cut. */
-.t-dash__due-title {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow-wrap: anywhere;
 }
 </style>
