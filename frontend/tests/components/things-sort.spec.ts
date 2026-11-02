@@ -1,8 +1,8 @@
 // How the Things list is sorted: the toolbar's two controls, what the list
 // then asks the API for, the address, and what is remembered between visits.
-import { SegmentedPicker, SelectChip } from '@inator/ui-kit'
+import { FilterToolbar, SegmentedPicker, SelectChip } from '@inator/ui-kit'
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { NDialogProvider, NMessageProvider, NSelect } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -347,11 +347,18 @@ describe('sorting by warranty', () => {
     expect(localStorage.getItem('thinginator.sort.field')).not.toContain('warranty')
   })
 
-  it('stays offered when the built-in classes cannot be read', async () => {
+  it('stays offered when the built-in classes cannot be read, and the filters still fill', async () => {
     api.builtinClasses.mockRejectedValue(new Error('offline'))
+    api.tags.mockResolvedValue([{ name: 'Light' }])
     const { view } = await open('/things?sort=warranty')
     expect(offered(view)).toContain('warranty')
     expect(lastAsked()).toMatchObject({ sort: 'warranty', direction: 'asc' })
+    view.findComponent(FilterToolbar).vm.$emit('update:showFilters', true)
+    await flushPromises()
+    const tagOptions = view
+      .findAllComponents(NSelect)
+      .flatMap((select) => select.props('options') as { value: string }[])
+    expect(tagOptions.map((option) => option.value)).toContain('Light')
   })
 })
 
