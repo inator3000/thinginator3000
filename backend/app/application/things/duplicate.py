@@ -47,13 +47,39 @@ _OWN_COLUMNS = frozenset(
 _COPIED_ROWS = (ThingTag, ThingClassLink, ThingFieldValue, ThingSlotOverride)
 
 
+_ZWJ = "\u200d"
+
+
+def _regional_indicator(char: str) -> bool:
+    return "\U0001f1e6" <= char <= "\U0001f1ff"
+
+
+def _joined(name: str, at: int) -> bool:
+    """Whether ``name[at]`` belongs to the character before it: a mark (``й``
+    stored as ``и`` and a breve, a Thai vowel, a Devanagari matra, a variation
+    selector), either side of a zero-width joiner, a skin tone, or the second
+    half of a flag."""
+
+    char = name[at]
+    if unicodedata.category(char).startswith("M") or _ZWJ in (char, name[at - 1]):
+        return True
+    if "\U0001f3fb" <= char <= "\U0001f3ff":
+        return True
+    if not _regional_indicator(char):
+        return False
+    # A flag is a pair: an odd count of indicators before this one opens it.
+    before = at
+    while before > 0 and _regional_indicator(name[before - 1]):
+        before -= 1
+    return (at - before) % 2 == 1
+
+
 def copy_name(name: str) -> str:
     """``<name> (copy)``, within the longest name there is: the name gives way
-    first, never between a letter and a mark that belongs to it (``й`` stored
-    as ``и`` and a combining breve)."""
+    first, never inside a character as it is seen (see ``_joined``)."""
 
     cut = min(len(name), NAME_MAX_LENGTH - len(COPY_SUFFIX))
-    while 0 < cut < len(name) and unicodedata.combining(name[cut]):
+    while 0 < cut < len(name) and _joined(name, cut):
         cut -= 1
     # Nothing left of it (a name of marks alone): no leading space either.
     return (name[:cut].rstrip() + COPY_SUFFIX).lstrip()

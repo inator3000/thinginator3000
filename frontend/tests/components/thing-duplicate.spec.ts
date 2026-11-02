@@ -8,6 +8,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 const DRILL = '019f0000-0000-7000-8000-0000000000a2'
 const COPY = '019f0000-0000-7000-8000-0000000000b2'
+const LADDER = '019f0000-0000-7000-8000-0000000000a3'
 
 function thing(id: string, name: string) {
   return {
@@ -75,7 +76,11 @@ let wrapper: ReturnType<typeof mount> | undefined
 
 beforeEach(() => {
   api.getThing.mockImplementation(async (id: string) =>
-    id === COPY ? thing(COPY, 'Drill (copy)') : thing(DRILL, 'Drill'),
+    id === COPY
+      ? thing(COPY, 'Drill (copy)')
+      : id === LADDER
+        ? thing(LADDER, 'Ladder')
+        : thing(DRILL, 'Drill'),
   )
   api.listThings.mockResolvedValue(empty)
   api.thingEvents.mockResolvedValue(empty)
@@ -180,6 +185,87 @@ describe('duplicating a Thing', () => {
     await router.push(`/things/${COPY}`)
     await flushPromises()
     expect(editForm(view)?.props('show')).toBe(false)
+  })
+})
+
+describe('an answer that arrives after the page moved on', () => {
+  function later() {
+    let settle: { resolve: (value: unknown) => void; reject: (error: unknown) => void } = {
+      resolve: () => {},
+      reject: () => {},
+    }
+    api.duplicateThing.mockReturnValueOnce(
+      new Promise((resolve, reject) => (settle = { resolve, reject })),
+    )
+    return () => settle
+  }
+
+  it('does not take you to the copy from another Thing', async () => {
+    const settle = later()
+    const { router, view } = await openDrill()
+    pick(view, 'duplicate')
+    await router.push(`/things/${LADDER}`)
+    await flushPromises()
+
+    settle().resolve(thing(COPY, 'Drill (copy)'))
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe(`/things/${LADDER}`)
+    expect(editForm(view)?.props('show')).toBe(false)
+  })
+
+  it('does not put its failure on another Thing', async () => {
+    const settle = later()
+    const { router, view } = await openDrill()
+    pick(view, 'duplicate')
+    await router.push(`/things/${LADDER}`)
+    await flushPromises()
+
+    settle().reject(new Error('503 Service Unavailable'))
+    await flushPromises()
+
+    expect(view.text()).toContain('Ladder')
+    expect(view.text()).not.toContain('reach the service')
+  })
+
+  it('does not take you to the copy once you left the Thing pages', async () => {
+    const settle = later()
+    const { router, view } = await openDrill()
+    pick(view, 'duplicate')
+    await router.push('/things')
+    await flushPromises()
+
+    settle().resolve(thing(COPY, 'Drill (copy)'))
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/things')
+  })
+
+  it('does not hold up Duplicate on the next Thing', async () => {
+    later()
+    const { router, view } = await openDrill()
+    pick(view, 'duplicate')
+    await router.push(`/things/${LADDER}`)
+    await flushPromises()
+    api.duplicateThing.mockResolvedValue(thing(COPY, 'Ladder (copy)'))
+
+    pick(view, 'duplicate')
+    await flushPromises()
+
+    expect(api.duplicateThing).toHaveBeenLastCalledWith(LADDER)
+    expect(router.currentRoute.value.path).toBe(`/things/${COPY}`)
+  })
+
+  it('clears an earlier failure when another Thing opens', async () => {
+    api.duplicateThing.mockRejectedValue(new Error('503 Service Unavailable'))
+    const { router, view } = await openDrill()
+    pick(view, 'duplicate')
+    await flushPromises()
+    expect(view.text()).toContain('reach the service')
+
+    await router.push(`/things/${LADDER}`)
+    await flushPromises()
+    expect(view.text()).not.toContain('reach the service')
   })
 })
 

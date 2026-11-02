@@ -141,7 +141,6 @@ def _recorded(thing: dict) -> dict:
         "details_shown",
         "purchase_shown",
         "builtin_fields",
-        "missing_required",
     )
     return {key: thing[key] for key in keys}
 
@@ -307,6 +306,20 @@ async def test_a_hidden_block_and_a_place_are_copied_as_they_are(api_database) -
         ("x" * 192 + "й" + "z" * 6, "x" * 192 + " (copy)"),
         ("Дриль", "Дриль (copy)"),
         ("\u0306" * 200, "(copy)"),
+        # A variation selector, a Thai vowel, a Devanagari matra stay with their letter.
+        ("a" * 192 + "\u2764\ufe0f" + "z" * 6, "a" * 192 + " (copy)"),
+        ("a" * 192 + "\u0e01\u0e31" + "z" * 6, "a" * 192 + " (copy)"),
+        ("a" * 192 + "\u0915\u093e" + "z" * 6, "a" * 192 + " (copy)"),
+        # A joined emoji is cut before it, whichever side of the joiner the cut falls.
+        ("a" * 191 + "\U0001f469\u200d\U0001f4bb" + "z" * 6, "a" * 191 + " (copy)"),
+        ("a" * 192 + "\U0001f469\u200d\U0001f4bb" + "z" * 5, "a" * 192 + " (copy)"),
+        # A skin tone stays with its hand; a flag is not split in two.
+        ("a" * 192 + "\U0001f44b\U0001f3fd" + "z" * 6, "a" * 192 + " (copy)"),
+        ("a" * 192 + "\U0001f1fa\U0001f1e6" + "z" * 6, "a" * 192 + " (copy)"),
+        (
+            "a" * 191 + "\U0001f1fa\U0001f1e6\U0001f1f5\U0001f1f1" + "z" * 5,
+            "a" * 191 + "\U0001f1fa\U0001f1e6 (copy)",
+        ),
     ],
 )
 async def test_a_long_name_gives_way_to_the_suffix(api_database, name, expected) -> None:
