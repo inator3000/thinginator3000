@@ -2,8 +2,8 @@
 
 The copy takes every column of the Thing but those below, its tags, classes,
 their values (the built-in classes' custom fields' too) and its own slot
-limits. It does not take photos, documents, the Things inside, the slot it
-fills in its parent, nor its history: its history starts with one
+limits. It does not take photos, documents, maintenance entries, the Things
+inside, the slot it fills in its parent, nor its history: its history starts with one
 ``duplicated`` entry; the original's is left as it was.
 """
 

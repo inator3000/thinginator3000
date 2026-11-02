@@ -183,7 +183,7 @@ async def test_a_copy_takes_everything_recorded_about_the_thing(api_database) ->
     assert await alice.ok("GET", f"/api/things/{machine['id']}") == machine
 
 
-async def test_a_copy_leaves_what_is_inside_photos_documents_and_history(
+async def test_a_copy_leaves_what_is_inside_photos_documents_maintenance_and_history(
     api_database, file_store
 ) -> None:
     alice = await member(api_database, "alice")
@@ -197,10 +197,12 @@ async def test_a_copy_leaves_what_is_inside_photos_documents_and_history(
         f"/api/things/{machine['id']}/documents", PDF, "manual.pdf", kind="manual"
     )
     assert status == 201
+    await alice.ok("POST", f"/api/things/{machine['id']}/maintenance", {"title": "Dust it"})
 
     copy = await _duplicate(alice, machine)
 
     assert copy["children_count"] == copy["descendants_count"] == 0
+    assert (await alice.ok("GET", f"/api/things/{copy['id']}/maintenance"))["items"] == []
     assert copy["photos_count"] == copy["documents_count"] == 0 and copy["cover"] is None
     ram = next(
         field
@@ -213,6 +215,8 @@ async def test_a_copy_leaves_what_is_inside_photos_documents_and_history(
     original = await alice.ok("GET", f"/api/things/{machine['id']}")
     assert original["children_count"] == 1
     assert original["photos_count"] == original["documents_count"] == 1
+    kept = await alice.ok("GET", f"/api/things/{machine['id']}/maintenance")
+    assert [entry["title"] for entry in kept["items"]] == ["Dust it"]
     inside = await alice.ok("GET", "/api/things", parent_id=copy["id"])
     assert inside["total"] == 0
 
