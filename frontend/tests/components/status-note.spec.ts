@@ -306,6 +306,27 @@ describe('a change of status the page moved on from', () => {
     expect(modal().props('show')).toBe(false)
   })
 
+  it('leaves the question reopened on the first Thing alone too', async () => {
+    let succeed: (value: unknown) => void = () => {}
+    api.updateThing.mockReturnValueOnce(new Promise((resolve) => (succeed = resolve)))
+    const { router, view } = await openLampThenOther()
+    await click('Mark as gone')
+    await router.push(`/things/${OTHER}`)
+    await flushPromises()
+    await router.push(`/things/${LAMP}`)
+    await flushPromises()
+    view.findComponent(ThingHeader).vm.$emit('menu', 'status:wanted')
+    await flushPromises()
+    await type('Why?', 'Found it')
+
+    succeed({ ...lamp, status: 'gone' })
+    await flushPromises()
+    const modal = view.findComponent(StatusNoteModal)
+    expect(modal.props('show')).toBe(true)
+    expect(modal.props('busy')).toBe(false)
+    expect(fieldNamed('Why?')?.querySelector('input')?.value).toBe('Found it')
+  })
+
   it('does not put its failure on the next Thing', async () => {
     let fail: (error: unknown) => void = () => {}
     api.updateThing.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)))

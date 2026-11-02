@@ -79,6 +79,8 @@ const editingLimits = ref(false)
 const statusTarget = ref<ThingStatus | null>(null)
 const markingStatus = ref(false)
 const statusBusy = ref(false)
+// Which question is open: an answer to an earlier one leaves it alone.
+let statusAsk = 0
 
 const slottedCount = computed(() => (thing.value ? installedCount(thing.value) : 0))
 
@@ -120,11 +122,14 @@ function onMenu(key: string | number) {
 
 // Asked on one Thing, never answered on the next one the page shows.
 watch(thingId, () => {
+  statusAsk += 1
   markingStatus.value = false
   statusBusy.value = false
 })
 
 function markStatus(status: ThingStatus) {
+  statusAsk += 1
+  statusBusy.value = false
   statusTarget.value = status
   statusError.value = ''
   markingStatus.value = true
@@ -132,11 +137,11 @@ function markStatus(status: ThingStatus) {
 
 async function confirmStatus(note: string) {
   if (!statusTarget.value) return
-  const id = thingId.value
+  const ask = statusAsk
   statusBusy.value = true
   const changed = await setStatus(statusTarget.value, note)
-  // Answered after the page moved on: the question open now is another Thing's.
-  if (thingId.value !== id) return
+  // Answered after another question was opened, on this Thing or another.
+  if (ask !== statusAsk) return
   statusBusy.value = false
   if (changed) markingStatus.value = false
 }
