@@ -14,6 +14,7 @@ from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import unquote
 from uuid import UUID
 
 import anyio
@@ -289,6 +290,41 @@ async def test_the_manifest_names_the_workspaces_currency_and_the_apps_version(
 
     assert export.manifest["default_currency"] == "UAH"
     assert export.manifest["app_version"] == app.version
+
+
+async def test_two_exports_of_one_workspace_are_two_exports(api_database) -> None:
+    alice = await member(api_database, "alice")
+    await alice.thing("Одна")
+
+    first = await fetch_export(alice)
+    second = await fetch_export(alice)
+
+    assert first.manifest["export_id"] and second.manifest["export_id"]
+    assert first.manifest["export_id"] != second.manifest["export_id"]
+
+
+async def test_a_thing_export_is_named_after_the_thing_with_a_safe_file_name(api_database) -> None:
+    alice = await member(api_database, "alice")
+    thing = await alice.thing("../Сервер «eva-02»/x")
+
+    named = await fetch_export(alice, f"/api/things/{thing['id']}/export")
+    whole = await fetch_export(alice)
+
+    day = named.manifest["exported_at"][:10]
+    encoded = named.headers["content-disposition"].split("filename*=UTF-8''")[1]
+    assert unquote(encoded) == f"Сервер eva-02 x {day}.zip"
+    encoded = whole.headers["content-disposition"].split("filename*=UTF-8''")[1]
+    assert unquote(encoded) == f"thinginator-export-{whole.manifest['exported_at'][:10]}.zip"
+
+    symbols = await alice.thing("«/»")
+    only_symbols = await fetch_export(alice, f"/api/things/{symbols['id']}/export")
+    encoded = only_symbols.headers["content-disposition"].split("filename*=UTF-8''")[1]
+    assert unquote(encoded) == f"thing {only_symbols.manifest['exported_at'][:10]}.zip"
+
+    long = await alice.thing("я" * 200)
+    long_name = await fetch_export(alice, f"/api/things/{long['id']}/export")
+    encoded = long_name.headers["content-disposition"].split("filename*=UTF-8''")[1]
+    assert unquote(encoded) == f"{'я' * 80} {long_name.manifest['exported_at'][:10]}.zip"
 
 
 async def test_a_hidden_block_exports_as_hidden(api_database) -> None:
