@@ -153,6 +153,9 @@ describe('saving on the Thing page', () => {
     api.getThing.mockResolvedValue({ ...drill, name: 'Drill 18V', status: 'gone' })
     wrapper!.findComponent({ name: 'ActionMenu' }).vm.$emit('select', 'status:gone')
     await flushPromises()
+    // "Mark as gone" asks why; no note.
+    wrapper!.findComponent({ name: 'StatusNoteModal' }).vm.$emit('confirm', '')
+    await flushPromises()
 
     reload({ ...drill, name: 'Drill 18V' })
     await flushPromises()

@@ -64,6 +64,9 @@ async def test_a_note_needs_the_status_it_explains(api_database) -> None:
     assert status == 422, body
     again = await alice.ok("GET", f"/api/things/{drill['id']}")
     assert again["notes"] is None and again["status"] == "owned"
+    # Without a note, an edit needs no status.
+    saved = await alice.ok("PATCH", f"/api/things/{drill['id']}", {"notes": "kept"})
+    assert saved["notes"] == "kept"
 
 
 async def test_the_note_is_one_line_of_at_most_500_characters(api_database) -> None:

@@ -103,7 +103,7 @@ STATUS_NOTE_MAX_LENGTH = 500
 # Why the status changed ("sold on OLX"): one line, kept on the history entry.
 StatusNote = Annotated[
     str,
-    bounded_string(max_length=STATUS_NOTE_MAX_LENGTH, strip_whitespace=True, single_line=True),
+    bounded_string(max_length=STATUS_NOTE_MAX_LENGTH, single_line=True),
 ]
 OptionalStatusNote = Annotated[StatusNote | None, BeforeValidator(_blank_to_none)]
 CurrencyCode = Annotated[str, BeforeValidator(_upper), Field(pattern=r"^[A-Z]{3}$")]

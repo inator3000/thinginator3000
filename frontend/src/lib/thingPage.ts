@@ -88,21 +88,24 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
     void loader.load()
   }
 
-  async function setStatus(status: ThingStatus) {
-    if (!thing.value) return
+  /** Whether the status was changed; `note` says why, on its history entry. */
+  async function setStatus(status: ThingStatus, note = ''): Promise<boolean> {
+    if (!thing.value) return false
     const id = thing.value.id
     statusError.value = ''
     try {
-      const updated = await api.updateThing(id, { status })
+      const updated = await api.updateThing(id, note ? { status, status_note: note } : { status })
       // The page may show another Thing by now.
-      if (thingId.value !== id) return
+      if (thingId.value !== id) return true
       thing.value = updated
       // A reload sent before this change (after a save) must not put the old
       // status back: a new one supersedes it.
       void loader.load()
       void history.reset()
+      return true
     } catch (error) {
       statusError.value = requestFailureMessage(error, 'The status could not be changed')
+      return false
     }
   }
 

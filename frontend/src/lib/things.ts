@@ -141,7 +141,17 @@ export type EventKind =
   | 'document'
   | 'maintenance'
 
-export type EventView = { kind: EventKind; title: string; meta: string }
+/** `note`: what the user wrote about it ("Sold on OLX"), on a line of its own. */
+export type EventView = { kind: EventKind; title: string; meta: string; note?: string }
+
+export const STATUS_NOTE_MAX = 500
+
+/** What the "Why?" of a change of status suggests, by the status it changes to. */
+export function statusNotePlaceholder(status: ThingStatus): string {
+  if (status === 'gone') return 'Sold, given away, broke…'
+  if (status === 'wanted') return 'Lost it, want a new one…'
+  return 'Bought it, found it…'
+}
 
 export const DOCUMENT_KIND_LABELS: Record<string, string> = {
   manual: 'Manual',
@@ -233,10 +243,12 @@ function describeKnownEvent(event: Pick<ThingEvent, 'event_type' | 'payload'>): 
     case 'status_changed': {
       const to = String(payload.to) as ThingStatus
       const from = String(payload.from) as ThingStatus
+      const note = typeof payload.note === 'string' ? payload.note.trim() : ''
       return {
         kind: 'status',
         title: `Marked ${(STATUS_LABELS[to] ?? to).toLowerCase()}`,
         meta: `was ${(STATUS_LABELS[from] ?? from).toLowerCase()}`,
+        ...(note ? { note } : {}),
       }
     }
     case 'updated': {

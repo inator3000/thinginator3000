@@ -20,6 +20,7 @@ import DeleteThingModal from '../../components/DeleteThingModal.vue'
 import FillSlotModal from '../../components/FillSlotModal.vue'
 import MoveModal from '../../components/MoveModal.vue'
 import SlotLimitsModal from '../../components/SlotLimitsModal.vue'
+import StatusNoteModal from '../../components/StatusNoteModal.vue'
 import ThingDetailsCard from '../../components/ThingDetailsCard.vue'
 import ThingDocuments from '../../components/ThingDocuments.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
@@ -74,6 +75,10 @@ const valuesBlock = ref<AppliedClass | null>(null)
 const editingValues = ref(false)
 const limitsBlock = ref<AppliedClass | null>(null)
 const editingLimits = ref(false)
+// "Mark as …" asks why first; the note is optional.
+const statusTarget = ref<ThingStatus | null>(null)
+const markingStatus = ref(false)
+const statusBusy = ref(false)
 
 const slottedCount = computed(() => (thing.value ? installedCount(thing.value) : 0))
 
@@ -110,7 +115,21 @@ function onMenu(key: string | number) {
   else if (action === 'duplicate') void duplicateThing()
   else if (action === 'export') exporting.value = true
   else if (action === 'delete') deleting.value = true
-  else if (action.startsWith('status:')) void setStatus(action.slice(7) as ThingStatus)
+  else if (action.startsWith('status:')) markStatus(action.slice(7) as ThingStatus)
+}
+
+function markStatus(status: ThingStatus) {
+  statusTarget.value = status
+  statusError.value = ''
+  markingStatus.value = true
+}
+
+async function confirmStatus(note: string) {
+  if (!statusTarget.value) return
+  statusBusy.value = true
+  const changed = await setStatus(statusTarget.value, note)
+  statusBusy.value = false
+  if (changed) markingStatus.value = false
 }
 
 function openFill(block: AppliedClass, field: ThingField & { slot: SlotState }) {
@@ -152,7 +171,9 @@ function afterDelete() {
     <template v-else>
       <ThingHeader :thing="thing" @move="moving = true" @edit="edit()" @menu="onMenu" />
 
-      <InlineNotice v-if="statusError" tone="error">{{ statusError }}</InlineNotice>
+      <InlineNotice v-if="statusError && !markingStatus" tone="error">{{
+        statusError
+      }}</InlineNotice>
       <InlineNotice v-if="duplicateError" tone="error">{{ duplicateError }}</InlineNotice>
       <InlineNotice v-if="refreshFailure" tone="warning">{{ refreshFailure }}</InlineNotice>
       <InlineNotice v-if="thing.missing_required.length" tone="warning" class="t-attention">
@@ -232,6 +253,13 @@ function afterDelete() {
         :thing="thing"
         :block="valuesBlock"
         @saved="applied"
+      />
+      <StatusNoteModal
+        v-model:show="markingStatus"
+        :status="statusTarget"
+        :busy="statusBusy"
+        :failure="markingStatus ? statusError : ''"
+        @confirm="confirmStatus"
       />
       <SlotLimitsModal
         v-model:show="editingLimits"

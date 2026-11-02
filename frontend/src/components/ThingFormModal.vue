@@ -15,7 +15,7 @@ import {
 } from '@inator/ui-kit'
 import type { Thing, ThingRef, ThingStatus } from '../api/contracts'
 import { useFormFocus } from '../lib/formFocus'
-import { STATUS_LABELS } from '../lib/things'
+import { STATUS_LABELS, STATUS_NOTE_MAX, statusNotePlaceholder } from '../lib/things'
 import type { ThingDraft, ThingFormFocus } from '../lib/thingForm'
 import { useThingFormState } from '../lib/thingFormState'
 import ThingFormClassBlock from './ThingFormClassBlock.vue'
@@ -78,6 +78,8 @@ const title = computed(() =>
       ? `Add inside ${props.parent.name}`
       : 'Add thing',
 )
+// An edit that changes the status may say why; a new Thing's status is no change.
+const statusChanged = computed(() => !!props.thing && draft.value.status !== props.thing.status)
 const statusOptions = (['owned', 'wanted', 'gone'] as ThingStatus[]).map((value) => ({
   value,
   label: STATUS_LABELS[value],
@@ -154,6 +156,14 @@ const { flashing, focusField, pointerMoved, onPointerMove } = useFormFocus(
           </FormField>
           <FormField label="Status" group>
             <SegmentedPicker v-model="draft.status" :options="statusOptions" aria-label="Status" />
+          </FormField>
+          <FormField v-if="statusChanged" label="Why?" optional surface>
+            <n-input
+              v-model:value="draft.status_note"
+              :placeholder="statusNotePlaceholder(draft.status)"
+              :maxlength="STATUS_NOTE_MAX"
+              aria-label="Why the status changes"
+            />
           </FormField>
           <ToggleField
             v-model="draft.is_place"

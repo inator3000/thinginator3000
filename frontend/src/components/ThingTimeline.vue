@@ -17,7 +17,14 @@ import {
 import type { EventKind } from '../lib/things'
 
 defineProps<{
-  events: { id: string; kind: EventKind; title: string; meta: string; when: string }[]
+  events: {
+    id: string
+    kind: EventKind
+    title: string
+    meta: string
+    note?: string
+    when: string
+  }[]
   dense?: boolean
   /** Each entry offers "Delete entry"; the parent confirms and deletes. */
   deletable?: boolean
@@ -56,6 +63,7 @@ const icons: Record<EventKind, Component> = {
       <div class="t-timeline__body">
         <span class="t-timeline__title">{{ event.title }}</span>
         <span v-if="event.meta" class="t-timeline__meta">{{ event.meta }}</span>
+        <span v-if="event.note" class="t-timeline__note">{{ event.note }}</span>
       </div>
       <span class="t-timeline__when t-mono">{{ event.when }}</span>
       <span v-if="deletable" class="t-timeline__action">
@@ -173,6 +181,13 @@ const icons: Record<EventKind, Component> = {
   font-size: 12.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.t-timeline__note {
+  margin-top: 4px;
+  color: var(--color-text);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .t-timeline__when {
   padding-left: 6px;

@@ -7,6 +7,8 @@ export type ThingDraft = {
   asset: string
   is_place: boolean
   status: ThingStatus
+  /** Why the status changes: sent only with a change of status. */
+  status_note: string
   quantity: number
   manufacturer: string
   model: string
@@ -47,6 +49,7 @@ export function emptyDraft(
     asset: '',
     is_place: false,
     status: 'owned',
+    status_note: '',
     quantity: 1,
     manufacturer: '',
     model: '',
@@ -69,6 +72,7 @@ export function draftFrom(thing: Thing, defaultCurrency: string): ThingDraft {
     asset: assetLabel(thing.asset_id),
     is_place: thing.is_place,
     status: thing.status,
+    status_note: '',
     quantity: thing.quantity,
     manufacturer: thing.manufacturer ?? '',
     model: thing.model ?? '',
@@ -147,5 +151,7 @@ export function patchPayload(draft: ThingDraft, thing: Thing): ThingPatch {
     if (!same(key, next[key], before[key])) patch[key] = next[key]
   }
   if ('price' in patch && next.price !== null) patch.currency = next.currency
+  const note = draft.status_note.trim()
+  if ('status' in patch && note) patch.status_note = note
   return patch as ThingPatch
 }
