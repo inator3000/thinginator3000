@@ -7,7 +7,12 @@ import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-const api = vi.hoisted(() => ({ listThings: vi.fn(), placeTree: vi.fn(), tags: vi.fn() }))
+const api = vi.hoisted(() => ({
+  listThings: vi.fn(),
+  placeTree: vi.fn(),
+  tags: vi.fn(),
+  builtinClasses: vi.fn(),
+}))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
   return { ...real, api: { ...real.api, ...api } }
@@ -21,6 +26,7 @@ const thing = (
   price: string | null,
   quantity = 1,
   currency: string | null = 'EUR',
+  warranty: string | null = null,
 ) => ({
   id: `019f0000-0000-7000-8000-${name.padStart(12, '0').slice(-12)}`,
   parent_id: null,
@@ -35,7 +41,7 @@ const thing = (
   purchased_at: null,
   price,
   currency: price === null ? null : currency,
-  warranty_until: null,
+  warranty_until: warranty,
   tags: [],
   path: [],
   children_count: price === null ? 3 : 0,
@@ -51,14 +57,37 @@ let wrapper: ReturnType<typeof mount> | undefined
 beforeEach(() => {
   localStorage.clear()
   api.listThings.mockResolvedValue({
-    items: [thing('batteries', '420.00', 3, 'UAH'), thing('box', null)],
+    items: [thing('batteries', '420.00', 3, 'UAH', '2027-03-01'), thing('box', null)],
     next_cursor: null,
     has_more: false,
     total: 2,
   })
   api.placeTree.mockResolvedValue({ items: [] })
   api.tags.mockResolvedValue([])
+  api.builtinClasses.mockResolvedValue(builtins([]))
 })
+
+/** The workspace's built-in classes, hiding `hidden` of the purchase block's fields. */
+function builtins(hidden: string[]) {
+  const field = (key: string) => ({
+    key,
+    name: key,
+    type: 'text',
+    hideable: key !== 'price',
+    hidden: hidden.includes(key),
+  })
+  return {
+    items: [
+      {
+        key: 'purchase',
+        name: 'Purchase & warranty',
+        fields: ['purchased_at', 'price', 'vendor', 'warranty_until'].map(field),
+        custom_fields: [],
+        things_count: 0,
+      },
+    ],
+  }
+}
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -277,6 +306,52 @@ describe('sorting the Things list', () => {
 
     await pickField(view, 'name')
     expect(view.text()).not.toContain('₴1,260')
+  })
+})
+
+describe('sorting by warranty', () => {
+  const offered = (view: NonNullable<typeof wrapper>) =>
+    (view.findComponent(SelectChip).props('options') as { value: string }[]).map(
+      (option) => option.value,
+    )
+
+  it('starts with the warranty ending soonest and shows each end date', async () => {
+    const { router, view } = await open()
+    expect(offered(view)).toContain('warranty')
+    expect(view.text()).not.toContain('1 Mar 2027')
+
+    await pickField(view, 'warranty')
+    expect(lastAsked()).toMatchObject({ sort: 'warranty', direction: 'asc' })
+    expect(router.currentRoute.value.query).toMatchObject({ sort: 'warranty', direction: 'asc' })
+    expect(view.find('.t-thing-row [title="1 Mar 2027"]').exists()).toBe(true)
+    // No warranty to show: what is inside keeps its place.
+    expect(view.text()).toContain('3 inside')
+  })
+
+  it('cards show the end date as well', async () => {
+    const { view } = await open('/things?view=cards&sort=warranty')
+    expect(view.find('.t-tile [title="1 Mar 2027"]').exists()).toBe(true)
+  })
+
+  it('is not offered while the workspace hides the warranty field', async () => {
+    api.builtinClasses.mockResolvedValue(builtins(['warranty_until', 'vendor']))
+    const { view } = await open()
+    expect(offered(view)).toEqual(['name', 'added', 'price'])
+  })
+
+  it('a list sorted by a hidden warranty goes back to names', async () => {
+    api.builtinClasses.mockResolvedValue(builtins(['warranty_until']))
+    const { router } = await open('/things?sort=warranty&direction=desc&q=lamp')
+    expect(lastAsked()).toMatchObject({ sort: 'name', direction: 'asc', q: 'lamp' })
+    expect(router.currentRoute.value.query).toEqual({ q: 'lamp' })
+    expect(localStorage.getItem('thinginator.sort.field')).not.toContain('warranty')
+  })
+
+  it('stays offered when the built-in classes cannot be read', async () => {
+    api.builtinClasses.mockRejectedValue(new Error('offline'))
+    const { view } = await open('/things?sort=warranty')
+    expect(offered(view)).toContain('warranty')
+    expect(lastAsked()).toMatchObject({ sort: 'warranty', direction: 'asc' })
   })
 })
 

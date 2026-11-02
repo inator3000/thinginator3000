@@ -1,15 +1,20 @@
 <script setup lang="ts">
 import { ArrowDownOutline, ArrowUpOutline } from '@vicons/ionicons5'
 import { SegmentedPicker, SelectChip } from '@inator/ui-kit'
+import { computed } from 'vue'
 import type { ThingSortDirection, ThingSortField, ThingSortState } from '../lib/view'
 
-defineProps<{ sort: ThingSortState }>()
+const props = defineProps<{ sort: ThingSortState }>()
 
-const fields: { value: ThingSortField; label: string; menuLabel: string }[] = [
+const FIELDS: { value: ThingSortField; label: string; menuLabel: string }[] = [
   { value: 'name', label: 'Name', menuLabel: 'Name' },
   { value: 'added', label: 'Added', menuLabel: 'Recently added' },
   { value: 'price', label: 'Price', menuLabel: 'Price' },
+  { value: 'warranty', label: 'Warranty', menuLabel: 'Warranty ends' },
 ]
+const fields = computed(() =>
+  FIELDS.filter((field) => props.sort.offered.value.includes(field.value)),
+)
 const directions: {
   value: ThingSortDirection
   label: string

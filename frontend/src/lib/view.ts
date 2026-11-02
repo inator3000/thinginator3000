@@ -1,5 +1,5 @@
 import { firstQueryValue, useStoredChoice } from '@inator/ui-kit'
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { type LocationQuery, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 
 export type ThingView = 'rows' | 'cards'
@@ -28,16 +28,19 @@ export function useThingView() {
   return view
 }
 
-export type ThingSortField = 'name' | 'added' | 'price'
+export type ThingSortField = 'name' | 'added' | 'price' | 'warranty'
 export type ThingSortDirection = 'asc' | 'desc'
-const SORT_FIELDS: readonly ThingSortField[] = ['name', 'added', 'price']
+const SORT_FIELDS: readonly ThingSortField[] = ['name', 'added', 'price', 'warranty']
 const SORT_DIRECTIONS: readonly ThingSortDirection[] = ['asc', 'desc']
-// Where a field starts when it is picked: A–Z, the newest, the dearest.
+// Where a field starts when it is picked: A–Z, the newest, the dearest, the one ending soonest.
 const NATURAL_DIRECTION: Record<ThingSortField, ThingSortDirection> = {
   name: 'asc',
   added: 'desc',
   price: 'desc',
+  warranty: 'asc',
 }
+// The built-in field a sort goes by, where the workspace may hide it (price always shows).
+const SORT_COLUMNS: Partial<Record<ThingSortField, string>> = { warranty: 'warranty_until' }
 
 function isOneOf<T extends string>(choices: readonly T[], value: string | null | undefined) {
   return (choices as readonly (string | null | undefined)[]).includes(value)
@@ -86,7 +89,20 @@ export function useThingSort() {
   if (!agrees(route.query)) {
     void useRouter().replace({ query: { ...route.query, ...query.value } })
   }
-  return { field, direction, pick, query }
+  /** The fields offered: not one whose column the workspace's pages leave out. */
+  const hidden = ref<readonly string[]>([])
+  const offered = computed(() =>
+    SORT_FIELDS.filter((one) => {
+      const column = SORT_COLUMNS[one]
+      return !column || !hidden.value.includes(column)
+    }),
+  )
+  /** Leaves out the sorts by these `columns`; a list sorted by one goes back to names. */
+  const leaveOut = (columns: readonly string[]) => {
+    hidden.value = columns
+    if (!offered.value.includes(field.value)) pick('name')
+  }
+  return { field, direction, pick, query, offered, leaveOut }
 }
 
 export type ThingSortState = ReturnType<typeof useThingSort>

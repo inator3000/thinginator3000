@@ -5,7 +5,11 @@ import { computed, ref, watch, type Ref } from 'vue'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { BuiltinBlock, Thing, ThingClass, ThingRef } from '../api/contracts'
-import { purchaseShownOnCreate, withoutBlocks } from './builtin'
+import {
+  hiddenColumns as builtinHiddenColumns,
+  purchaseShownOnCreate,
+  withoutBlocks,
+} from './builtin'
 import { currencyOptions } from './currency'
 import { createPayload, draftFrom, emptyDraft, patchPayload, type ThingDraft } from './thingForm'
 import {
@@ -128,9 +132,7 @@ export function useThingFormState(
       classes.value = classList.items
       if (builtins) {
         for (const cls of builtins.items) builtinFields.value[cls.key] = cls.custom_fields
-        hiddenColumns.value = builtins.items.flatMap((cls) =>
-          cls.fields.filter((field) => field.hidden).map((field) => field.key),
-        )
+        hiddenColumns.value = builtinHiddenColumns(builtins.items)
       }
       if (tree)
         placeOptions.value = [

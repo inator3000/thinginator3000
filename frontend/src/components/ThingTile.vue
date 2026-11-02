@@ -14,10 +14,10 @@ const props = withDefaults(
     meta?: 'sub' | 'path'
     /** Top-left badge; defaults to wanted/gone or how many are inside. */
     badge?: string
-    /** On the second line, in place of what it is or where it lives. */
-    total?: string
+    /** On the second line, in place of what it is or where it lives: what the list is sorted by. */
+    figure?: string
   }>(),
-  { meta: 'sub', badge: '', total: '' },
+  { meta: 'sub', badge: '', figure: '' },
 )
 const wanted = computed(() => props.thing.status === 'wanted')
 const gone = computed(() => props.thing.status === 'gone')
@@ -69,7 +69,7 @@ const metaText = computed(() => sub.value || 'Top level')
     </span>
     <span class="t-tile__body">
       <span class="t-tile__name">{{ thing.name }}</span>
-      <span v-if="total" class="t-mono t-tile__meta" :title="total">{{ total }}</span>
+      <span v-if="figure" class="t-mono t-tile__meta" :title="figure">{{ figure }}</span>
       <ThingPath v-else-if="showsPath" :path="thing.path" class="t-tile__meta" />
       <span v-else class="t-tile__meta">{{ metaText }}</span>
     </span>

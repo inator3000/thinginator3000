@@ -137,6 +137,13 @@ export function builtinDraftErrors(cls: BuiltinClass, draft: BuiltinDraft): Reco
   return fieldErrors(draft.fields, [...cls.fields.map((field) => field.name), 'Currency'])
 }
 
+/** The built-in columns the workspace's pages leave out, from its built-in classes. */
+export function hiddenColumns(classes: readonly Pick<BuiltinClass, 'fields'>[]): string[] {
+  return classes.flatMap((cls) =>
+    cls.fields.filter((field) => field.hidden).map((field) => field.key),
+  )
+}
+
 /** Whether the workspace's pages leave the Thing's built-in `column` out. */
 export function isHidden(thing: Pick<Thing, 'hidden_fields'>, column: string): boolean {
   return thing.hidden_fields.includes(column)

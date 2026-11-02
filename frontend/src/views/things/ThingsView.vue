@@ -31,7 +31,8 @@ import ThingFormModal from '../../components/ThingFormModal.vue'
 import ThingRow from '../../components/ThingRow.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
-import { placePathOptions, thingTotal } from '../../lib/things'
+import { hiddenColumns } from '../../lib/builtin'
+import { formatDate, placePathOptions, thingTotal } from '../../lib/things'
 import { useThingSort, useThingView } from '../../lib/view'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
@@ -40,8 +41,12 @@ const route = useRoute()
 const router = useRouter()
 const view = useThingView()
 const sort = useThingSort()
-// What a price sort goes by, where the list can show it.
-const shownTotal = (thing: ThingSummary) => (sort.field.value === 'price' ? thingTotal(thing) : '')
+// What a price or warranty sort goes by, where the list can show it.
+function sortFigure(thing: ThingSummary): string {
+  if (sort.field.value === 'price') return thingTotal(thing)
+  if (sort.field.value === 'warranty') return formatDate(thing.warranty_until)
+  return ''
+}
 
 const STATUSES: readonly string[] = ['owned', 'wanted', 'gone']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -117,7 +122,13 @@ const { items, loading, loadError, total } = pager
 
 async function loadChoices() {
   try {
-    const [tree, tags] = await Promise.all([api.placeTree(), api.tags()])
+    const [tree, tags, builtins] = await Promise.all([
+      api.placeTree(),
+      api.tags(),
+      // Without them every sort stays offered.
+      api.builtinClasses().catch(() => null),
+    ])
+    if (builtins) sort.leaveOut(hiddenColumns(builtins.items))
     placeOptions.value = [{ value: '', label: 'Everywhere' }, ...placePathOptions(tree.items)]
     tagOptions.value = [
       { value: '', label: 'Any tag' },
@@ -272,7 +283,7 @@ onMounted(() => {
           :key="thing.id"
           :thing="thing"
           meta="path"
-          :total="shownTotal(thing)"
+          :figure="sortFigure(thing)"
           :last="index === items.length - 1"
         />
       </PageCard>
@@ -283,7 +294,7 @@ onMounted(() => {
             :key="thing.id"
             :thing="thing"
             meta="path"
-            :total="shownTotal(thing)"
+            :figure="sortFigure(thing)"
           />
         </div>
       </PageCard>
