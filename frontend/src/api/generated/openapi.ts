@@ -2185,7 +2185,7 @@ export interface components {
          * ThingSort
          * @enum {string}
          */
-        ThingSort: "name" | "added" | "price" | "created_desc" | "updated_desc";
+        ThingSort: "name" | "added" | "price" | "warranty" | "created_desc" | "updated_desc";
         /**
          * ThingStatus
          * @enum {string}

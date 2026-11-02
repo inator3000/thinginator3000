@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -75,6 +75,16 @@ _BY_PRICE = _SortKeys(
     (int, int, UUID),
     _price_key,
 )
+# No warranty: after all others in both directions, as with no price.
+_BY_WARRANTY = _SortKeys(
+    (
+        case((Thing.warranty_until.is_(None), 1), else_=0),
+        func.coalesce(Thing.warranty_until, date.min),
+        Thing.id,
+    ),
+    (int, date, UUID),
+    lambda t: (1, date.min, t.id) if t.warranty_until is None else (0, t.warranty_until, t.id),
+)
 
 # Cursors already handed out for ``name`` and ``created_desc`` keep working.
 THING_ORDERS = {
@@ -84,6 +94,8 @@ THING_ORDERS = {
     (ThingSort.ADDED, DESC): _order(_BY_CREATED, "created_desc", "desc", "desc"),
     (ThingSort.PRICE, ASC): _order(_BY_PRICE, "price_asc", "asc", "asc", "asc"),
     (ThingSort.PRICE, DESC): _order(_BY_PRICE, "price_desc", "asc", "desc", "desc"),
+    (ThingSort.WARRANTY, ASC): _order(_BY_WARRANTY, "warranty_asc", "asc", "asc", "asc"),
+    (ThingSort.WARRANTY, DESC): _order(_BY_WARRANTY, "warranty_desc", "asc", "desc", "desc"),
     (ThingSort.CREATED_DESC, DESC): _order(_BY_CREATED, "created_desc", "desc", "desc"),
     (ThingSort.UPDATED_DESC, DESC): _order(_BY_UPDATED, "updated_desc", "desc", "desc"),
 }
@@ -92,6 +104,8 @@ DEFAULT_DIRECTIONS = {
     ThingSort.NAME: ASC,
     ThingSort.ADDED: DESC,
     ThingSort.PRICE: DESC,
+    # The warranty that ends soonest first.
+    ThingSort.WARRANTY: ASC,
     ThingSort.CREATED_DESC: DESC,
     ThingSort.UPDATED_DESC: DESC,
 }
@@ -104,6 +118,10 @@ WARRANTY_BEHIND_DAYS = 30
 
 def _cursor_values(order: _Order, cursor: str, query: dict) -> tuple:
     values = order.codec.decode(cursor, query=query)
+    if order.keys is _BY_WARRANTY:
+        if values[0] not in (0, 1):
+            raise CursorShapeMismatch("Warranty cursor rank is out of range")
+        return values
     if order.keys is not _BY_PRICE:
         return values
     rank, cents, thing_id = values

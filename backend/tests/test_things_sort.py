@@ -274,3 +274,103 @@ async def test_cursors_handed_out_before_directions_keep_working(
 
     page = await alice.ok("GET", "/api/things", sort=sort, cursor=cursor)
     assert _names(page["items"]) == rest
+
+
+async def _warrantied(alice) -> None:
+    # In an order that matches no sort, so nothing passes by accident.
+    await alice.thing("No warranty A")
+    await alice.thing("Drill", warranty_until="2027-03-01")
+    await alice.thing("Old phone", warranty_until="2019-05-20")
+    await alice.thing("No warranty B", price="5")
+    await alice.thing("Monitor", warranty_until="2026-12-31")
+    await alice.thing("Камера", warranty_until="2031-01-15")
+    await alice.thing("No warranty C")
+
+
+ENDS_SOONEST = ["Old phone", "Monitor", "Drill", "Камера"]
+NO_WARRANTY = {"No warranty A", "No warranty B", "No warranty C"}
+
+
+@pytest.mark.parametrize("limit", [1, 2, 3, 4, 50])
+async def test_warranty_sorts_by_end_date_with_the_rest_last(api_database, limit) -> None:
+    alice = await member(api_database, f"warranty{limit}")
+    await _warrantied(alice)
+
+    up = _names(await _walk(alice, limit, sort="warranty", direction="asc"))
+    assert up[:4] == ENDS_SOONEST
+    assert set(up[4:]) == NO_WARRANTY and len(up) == 7
+
+    down = _names(await _walk(alice, limit, sort="warranty", direction="desc"))
+    assert down[:4] == ENDS_SOONEST[::-1]
+    assert set(down[4:]) == NO_WARRANTY and len(down) == 7
+
+
+async def test_warranty_starts_with_the_one_ending_soonest(api_database) -> None:
+    alice = await member(api_database, "warranty-natural")
+    await alice.thing("Later", warranty_until="2030-01-01")
+    await alice.thing("Sooner", warranty_until="2027-01-01")
+
+    assert _names(await _walk(alice, 1, sort="warranty")) == ["Sooner", "Later"]
+
+
+@pytest.mark.parametrize("limit", [1, 2])
+async def test_equal_warranty_ends_and_none_page_in_one_order(api_database, limit) -> None:
+    alice = await member(api_database, f"warranty-ties{limit}")
+    for number in range(3):
+        await alice.thing(f"Same {number}", warranty_until="2028-06-30")
+    for number in range(3):
+        await alice.thing(f"None {number}")
+
+    for direction in ("asc", "desc"):
+        found = await _walk(alice, limit, sort="warranty", direction=direction)
+        same = [item["id"] for item in found if item["name"].startswith("Same")]
+        bare = [item["id"] for item in found if item["name"].startswith("None")]
+        assert [item["name"][:4] for item in found] == ["Same"] * 3 + ["None"] * 3
+        assert same == sorted(same, reverse=direction == "desc")
+        assert bare == sorted(bare, reverse=direction == "desc")
+
+
+async def test_warranty_sort_keeps_filters_and_the_workspace(api_database) -> None:
+    alice = await member(api_database, "warranty-filters")
+    bob = await member(api_database, "warranty-bob")
+    await alice.thing("Lamp late", warranty_until="2029-01-01", tags=["Light"])
+    await alice.thing("Lamp early", warranty_until="2027-01-01", tags=["Light"])
+    await alice.thing("Lamp bare", tags=["Light"])
+    await alice.thing("Lamp wanted", warranty_until="2026-12-01", status="wanted", tags=["Light"])
+    await bob.thing("Lamp of Bob's", warranty_until="2026-11-30", tags=["Light"])
+
+    found = await _walk(alice, 1, sort="warranty", q="lamp", status="owned", tag="light")
+    assert _names(found) == ["Lamp early", "Lamp late", "Lamp bare"]
+
+
+async def test_a_warranty_cursor_does_not_cross_into_another_sort(api_database) -> None:
+    alice = await member(api_database, "warranty-cross")
+    for name in ("A", "B", "C"):
+        await alice.thing(name, warranty_until="2028-01-01", price="1")
+
+    page = await alice.ok("GET", "/api/things", sort="warranty", limit=1)
+    for query in (
+        {"sort": "warranty", "direction": "desc"},
+        {"sort": "price", "direction": "asc"},
+        {"sort": "added", "direction": "asc"},
+    ):
+        status, _body, _ = await alice.call(
+            "GET", "/api/things", cursor=page["next_cursor"], **query
+        )
+        assert status == 400, query
+
+
+@pytest.mark.parametrize("rank", ["2", "-1", "99999999999"])
+async def test_a_warranty_cursor_with_a_foreign_rank_is_refused(api_database, rank) -> None:
+    alice = await member(api_database, "warranty-forged")
+    await alice.thing("A", warranty_until="2028-01-01")
+    await alice.thing("B")
+
+    page = await alice.ok("GET", "/api/things", sort="warranty", limit=1)
+    cursor = page["next_cursor"]
+    payload = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
+    payload["k"][0][1] = rank
+    forged = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+
+    status, body, _ = await alice.call("GET", "/api/things", sort="warranty", cursor=forged)
+    assert status == 400, body

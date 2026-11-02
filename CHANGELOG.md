@@ -140,9 +140,10 @@ All routes are under `/api`, documented in `docs/openapi.json`; API tokens go
 in `X-API-Token` and reach one workspace.
 
 - Things: `GET`/`POST /things` (search `q`, `parent_id`, `within`, `status`,
-  `tag`, `class_id`, cursor pages; `sort=name|added|price` with
+  `tag`, `class_id`, cursor pages; `sort=name|added|price|warranty` with
   `direction=asc|desc`, where `price` compares price times quantity as a number
-  in any currency and Things without a price come last either way),
+  in any currency, `warranty` the warranty's end (ascending: ending soonest
+  first), and Things without a price or a warranty come last either way),
   `GET`/`PATCH`/`DELETE /things/{id}`
   (`children=move_to_parent|delete_subtree` on delete), `POST
   /things/{id}/move`, `GET /things/{id}/events`, `GET /things/tags`, label

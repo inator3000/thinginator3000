@@ -47,6 +47,7 @@ class ThingSort(StrEnum):
     NAME = "name"
     ADDED = "added"
     PRICE = "price"
+    WARRANTY = "warranty"
     # Older values, each with its direction built in.
     CREATED_DESC = "created_desc"
     UPDATED_DESC = "updated_desc"
