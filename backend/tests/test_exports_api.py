@@ -299,8 +299,9 @@ async def test_two_exports_of_one_workspace_are_two_exports(api_database) -> Non
     first = await fetch_export(alice)
     second = await fetch_export(alice)
 
-    assert first.manifest["export_id"] and second.manifest["export_id"]
-    assert first.manifest["export_id"] != second.manifest["export_id"]
+    assert UUID(first.manifest["export_id"]) != UUID(second.manifest["export_id"])
+    made_at = datetime.fromisoformat(first.manifest["exported_at"])
+    assert abs((utc_now() - made_at).total_seconds()) < 60
 
 
 async def test_a_thing_export_is_named_after_the_thing_with_a_safe_file_name(api_database) -> None:
@@ -325,6 +326,22 @@ async def test_a_thing_export_is_named_after_the_thing_with_a_safe_file_name(api
     long_name = await fetch_export(alice, f"/api/things/{long['id']}/export")
     encoded = long_name.headers["content-disposition"].split("filename*=UTF-8''")[1]
     assert unquote(encoded) == f"{'я' * 80} {long_name.manifest['exported_at'][:10]}.zip"
+
+
+async def test_history_exports_with_the_dates_it_happened_on(api_database) -> None:
+    alice = await member(api_database, "alice")
+    parts = await _server_with_parts(alice)
+    machine = parts["machine"]["id"]
+    await alice.ok("PATCH", f"/api/things/{machine}", {"notes": "Інші нотатки"})
+    listed = (await alice.ok("GET", f"/api/things/{machine}/events"))["items"]
+
+    export = await fetch_export(alice)
+
+    exported = export.thing("Сервер «eva-02»")["events"]
+    assert len(listed) > 1 and len(exported) == len(listed)
+    assert sorted(datetime.fromisoformat(event["at"]) for event in exported) == sorted(
+        datetime.fromisoformat(event["created_at"]) for event in listed
+    )
 
 
 async def test_a_hidden_block_exports_as_hidden(api_database) -> None:
@@ -470,6 +487,11 @@ async def test_builtin_block_visibility_and_custom_fields_export(api_database) -
             "fields": [{"name": "Прошивка", "type": "text"}, {"name": "Вага", "type": "number"}],
         },
     )
+    await alice.ok(
+        "PUT",
+        "/api/classes/builtin/purchase",
+        {"hidden_fields": ["vendor"], "fields": [{"name": "Чек", "type": "text"}]},
+    )
     firmware = builtin["custom_fields"][0]["id"]
     camera = await alice.thing("Камера", field_values=[{"field_id": firmware, "value": "2.10"}])
     await alice.ok("DELETE", f"/api/things/{camera['id']}/builtin/purchase")
@@ -479,6 +501,9 @@ async def test_builtin_block_visibility_and_custom_fields_export(api_database) -
     details = export.document["builtin"]["details"]
     assert details["hidden_fields"] == ["serial_number"]
     assert [item["name"] for item in details["fields"]] == ["Прошивка", "Вага"]
+    purchase = export.document["builtin"]["purchase"]
+    assert purchase["hidden_fields"] == ["vendor"]
+    assert [item["name"] for item in purchase["fields"]] == ["Чек"]
     thing = export.thing("Камера")
     assert thing["purchase_shown"] is False and thing["details_shown"] is True
     assert thing["values"] == [{"field": details["fields"][0]["id"], "text": "2.10"}]
