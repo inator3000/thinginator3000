@@ -311,3 +311,8 @@ button.t-spec {
     text-overflow: ellipsis;
   }
 }
+
+/* A card files can be dropped on: its FileDropHint lies over it. */
+.t-drop-zone {
+  position: relative;
+}

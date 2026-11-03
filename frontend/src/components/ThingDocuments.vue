@@ -19,9 +19,15 @@ import { api } from '../api/client'
 import type { ThingDocument } from '../api/contracts'
 import { documentIcon, sizeText } from '../lib/files'
 import { DOCUMENT_KIND_LABELS, formatDate } from '../lib/things'
+import { uploadEach } from '../lib/uploads'
 import DocumentModal from './DocumentModal.vue'
+import FileDropHint from './FileDropHint.vue'
 
-const props = defineProps<{ thingId: string }>()
+const props = defineProps<{
+  thingId: string
+  /** Files are dragged over the page; `hover`: over this card. */
+  drop?: 'page' | 'hover' | null
+}>()
 const emit = defineEmits<{ changed: [] }>()
 
 const documents = ref<ThingDocument[]>([])
@@ -30,6 +36,8 @@ const documentOpen = ref(false)
 const editingDocument = ref<ThingDocument | null>(null)
 const actionError = ref('')
 const confirming = ref<string | null>(null)
+const uploading = ref('')
+const problems = ref<string[]>([])
 
 const loader = useScopedLoader({
   scope: () => props.thingId || null,
@@ -41,6 +49,7 @@ const loader = useScopedLoader({
   reset: () => {
     documents.value = []
     actionError.value = ''
+    problems.value = []
   },
   errorMessage: (error) => requestFailureMessage(error, 'Documents could not be loaded'),
 })
@@ -56,6 +65,28 @@ async function saved() {
   await loader.load()
   emit('changed')
 }
+
+// Files dropped on the page: added as they are, named by the file, one batch
+// after another.
+let queue = Promise.resolve()
+function addFiles(files: File[]) {
+  queue = queue.then(() => upload(files))
+}
+
+async function upload(files: File[]) {
+  problems.value = []
+  const { added, problems: failed } = await uploadEach(
+    files,
+    limit.value - documents.value.length,
+    'document',
+    (file) => api.uploadDocument(props.thingId, file, {}),
+    (text) => (uploading.value = text),
+  )
+  problems.value = failed
+  if (added) await saved()
+}
+
+defineExpose({ addFiles })
 
 async function download(document: ThingDocument) {
   actionError.value = ''
@@ -101,7 +132,7 @@ async function onMenu(document: ThingDocument, key: string | number) {
 </script>
 
 <template>
-  <PageCard flush>
+  <PageCard flush class="t-drop-zone" data-drop="documents">
     <SectionHeader
       title="Documents"
       :hint="documents.length ? String(documents.length) : ''"
@@ -159,9 +190,16 @@ async function onMenu(document: ThingDocument, key: string | number) {
         />
       </template>
     </InteractiveRow>
-    <div v-if="actionError" class="t-inset">
-      <InlineNotice tone="error">{{ actionError }}</InlineNotice>
+    <div v-if="uploading" class="t-inset t-muted">{{ uploading }}</div>
+    <div v-if="actionError || problems.length" class="t-inset">
+      <InlineNotice tone="error">
+        <span v-if="actionError" class="t-docs__problem">{{ actionError }}</span>
+        <span v-for="problem in problems" :key="problem" class="t-docs__problem">{{
+          problem
+        }}</span>
+      </InlineNotice>
     </div>
+    <FileDropHint v-if="drop" label="Drop to add documents" :hover="drop === 'hover'" />
     <DocumentModal
       v-model:show="documentOpen"
       :thing-id="thingId"
@@ -172,6 +210,9 @@ async function onMenu(document: ThingDocument, key: string | number) {
 </template>
 
 <style scoped>
+.t-docs__problem {
+  display: block;
+}
 .t-docs__icon {
   display: grid;
   place-items: center;

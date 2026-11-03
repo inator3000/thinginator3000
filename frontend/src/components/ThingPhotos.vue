@@ -27,11 +27,17 @@ import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
 import type { Photo } from '../api/contracts'
 import { images } from '../lib/files'
-import { useFileDrop } from '../lib/fileDrop'
 import { photoViewerItems } from '../lib/photos'
+import { uploadEach } from '../lib/uploads'
+import FileDropHint from './FileDropHint.vue'
 import PhotoStrip from './PhotoStrip.vue'
 
-const props = defineProps<{ thingId: string; thingName: string }>()
+const props = defineProps<{
+  thingId: string
+  thingName: string
+  /** Files are dragged over the page; `hover`: over this card. */
+  drop?: 'page' | 'hover' | null
+}>()
 const emit = defineEmits<{ changed: [] }>()
 
 const isMobile = useMediaQuery(`(max-width: ${INATOR_MOBILE_BREAKPOINT}px)`)
@@ -71,44 +77,39 @@ function pick(input: HTMLInputElement | null) {
   if (!full.value && !uploading.value) input?.click()
 }
 
-async function onPicked(event: Event) {
+function onPicked(event: Event) {
   const input = event.target as HTMLInputElement
   const files = [...(input.files ?? [])]
   input.value = ''
-  await add(files)
+  add(files)
 }
 
-// Photos dragged onto the card from the desktop.
-const { dragging, onDragOver, onDragLeave, onDrop } = useFileDrop(
-  () => full.value || !!uploading.value,
-  (files) => void add(files),
-)
+// Files from the picker, the page's drop or a paste: one batch after another.
+let queue = Promise.resolve()
+function add(files: File[]) {
+  queue = queue.then(() => upload(files))
+}
 
-async function add(files: File[]) {
-  if (!files.length) return
+async function upload(files: File[]) {
   problems.value = []
-  const room = limit.value - photos.value.length
-  if (files.length > room) {
-    problems.value.push(`Only ${room} more ${room === 1 ? 'photo fits' : 'photos fit'}.`)
-  }
-  const batch = files.slice(0, Math.max(room, 0))
-  let added = 0
-  for (const [index, file] of batch.entries()) {
-    uploading.value = batch.length > 1 ? `Uploading ${index + 1} of ${batch.length}…` : 'Uploading…'
-    try {
+  const { added, problems: failed } = await uploadEach(
+    files,
+    limit.value - photos.value.length,
+    'photo',
+    async (file) => {
       photos.value = [...photos.value, await api.uploadPhoto(props.thingId, file)]
-      added += 1
-    } catch (error) {
-      problems.value.push(`${file.name}: ${requestFailureMessage(error, 'could not be added')}`)
-    }
-  }
-  uploading.value = ''
+    },
+    (text) => (uploading.value = text),
+  )
+  problems.value = failed
   if (!added) return
   emit('changed')
   // The new photos join the end of the row: bring them into view.
   await nextTick()
   strip.value?.showEnd()
 }
+
+defineExpose({ addFiles: add })
 
 // The kit's full-screen viewer, by photo id: it stays on its photo while the
 // order changes (a new cover goes first) and closes when the photo goes.
@@ -214,14 +215,7 @@ async function download(photo: Photo) {
 </script>
 
 <template>
-  <PageCard
-    flush
-    class="t-photos-card"
-    :class="{ 't-photos-card--drop': dragging }"
-    @dragover="onDragOver"
-    @dragleave="onDragLeave"
-    @drop="onDrop"
-  >
+  <PageCard flush class="t-photos-card t-drop-zone" data-drop="photos">
     <input
       ref="picker"
       type="file"
@@ -297,6 +291,7 @@ async function download(photo: Photo) {
         <span v-if="reloadError" class="t-photos__problem">{{ reloadError }}</span>
       </InlineNotice>
     </div>
+    <FileDropHint v-if="drop" label="Drop to add photos" :hover="drop === 'hover'" />
     <PhotoViewer
       v-model:index="openIndex"
       :items="viewerItems"
@@ -371,14 +366,9 @@ async function download(photo: Photo) {
   border-radius: 9px;
   color: var(--color-text-muted);
 }
-.t-photos__none-add:hover:not(:disabled) .t-photos__none-icon,
-.t-photos-card--drop .t-photos__none-icon {
+.t-photos__none-add:hover:not(:disabled) .t-photos__none-icon {
   border-color: var(--color-brand);
   color: var(--color-brand);
-}
-.t-photos-card--drop {
-  outline: 2px dashed var(--color-brand);
-  outline-offset: -2px;
 }
 .t-photos__problems {
   padding-top: 0;

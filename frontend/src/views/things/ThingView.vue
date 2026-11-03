@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useMessage } from 'naive-ui'
 import { AddOutline } from '@vicons/ionicons5'
 import {
   CardAction,
@@ -33,6 +34,13 @@ import ThingNotesCard from '../../components/ThingNotesCard.vue'
 import ThingPhotos from '../../components/ThingPhotos.vue'
 import ThingPurchaseCard from '../../components/ThingPurchaseCard.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
+import {
+  type DropTarget,
+  notPhotosText,
+  routeDrop,
+  usePageFileDrop,
+  usePastedImages,
+} from '../../lib/pageDrop'
 import type { ThingFormFocus } from '../../lib/thingForm'
 import { useThingPage } from '../../lib/thingPage'
 import { installedCount, showsInside } from '../../lib/thingSpecs'
@@ -163,6 +171,26 @@ function openLimits(block: AppliedClass) {
   editingLimits.value = true
 }
 
+// Files dragged onto the page or an image pasted into it: each goes where it fits.
+const photosCard = useTemplateRef<InstanceType<typeof ThingPhotos>>('photosCard')
+const documentsCard = useTemplateRef<InstanceType<typeof ThingDocuments>>('documentsCard')
+const message = useMessage()
+const loaded = () => !!thing.value
+const drop = usePageFileDrop(loaded, (files, target) => {
+  const routed = routeDrop(files, target)
+  if (routed.photos.length) photosCard.value?.addFiles(routed.photos)
+  if (!routed.documents.length) return
+  documentsCard.value?.addFiles(routed.documents)
+  if (target !== 'documents') message.info(notPhotosText(routed.documents))
+})
+usePastedImages(loaded, (files) => photosCard.value?.addFiles(files))
+
+/** How a card shows the files dragged over the page. */
+function dropState(target: DropTarget) {
+  if (!drop.active.value) return null
+  return drop.hovered.value === target ? 'hover' : 'page'
+}
+
 function afterDelete() {
   const parent = thing.value?.path.at(-1)
   void router.replace(parent ? `/things/${parent.id}` : '/things')
@@ -197,9 +225,11 @@ function afterDelete() {
 
       <div class="t-cols t-cols--photo">
         <ThingPhotos
+          ref="photosCard"
           class="t-cols__photo"
           :thing-id="thing.id"
           :thing-name="thing.name"
+          :drop="dropState('photos')"
           @changed="filesChanged"
         />
 
@@ -242,7 +272,12 @@ function afterDelete() {
         <div class="t-stack t-cols__side">
           <ThingPurchaseCard v-if="thing.purchase_shown" :thing="thing" @edit="edit" />
           <ThingNotesCard :thing="thing" @edit="edit" />
-          <ThingDocuments :thing-id="thing.id" @changed="filesChanged" />
+          <ThingDocuments
+            ref="documentsCard"
+            :thing-id="thing.id"
+            :drop="dropState('documents')"
+            @changed="filesChanged"
+          />
           <ThingMaintenance :thing-id="thing.id" @changed="filesChanged" />
         </div>
       </div>

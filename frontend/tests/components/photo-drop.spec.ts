@@ -1,6 +1,7 @@
-// A slight drag of a photo inside the page is not an upload: Chrome puts the
-// dragged image in the drag as a file, and the Photos card took it for a new
-// photo — a duplicate (Misaka 17830). Files dragged in from outside still upload.
+// A slight drag inside the page is not an upload: Chrome puts the dragged image
+// in the drag as a file, and the Photos card took it for a new photo — a
+// duplicate (Misaka 17830). The Thing page's own drop is in page-drop.spec.ts;
+// here, the Add document dialog's drop zone and the Photos card's names.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -82,35 +83,6 @@ async function photosCard() {
 }
 
 describe('the Photos card', () => {
-  it('ignores its own main photo dragged a few pixels and dropped on it', async () => {
-    const { card, hero } = await photosCard()
-    const file = image()
-    drag('dragstart', hero, [file])
-    const over = drag('dragover', card, [file])
-    await flushPromises()
-    expect(over.defaultPrevented).toBe(false)
-    expect(card.classList).not.toContain('t-photos-card--drop')
-    drag('drop', card, [file])
-    drag('dragend', hero, [file])
-    await flushPromises()
-    expect(api.uploadPhoto).not.toHaveBeenCalled()
-  })
-
-  it('uploads a photo dragged in from outside the page', async () => {
-    const { card, hero } = await photosCard()
-    // An earlier in-page drag has ended; this one starts outside.
-    drag('dragstart', hero, [])
-    drag('dragend', hero, [])
-    const file = image()
-    const over = drag('dragover', card, [file])
-    await flushPromises()
-    expect(over.defaultPrevented).toBe(true)
-    expect(card.classList).toContain('t-photos-card--drop')
-    drag('drop', card, [file])
-    await flushPromises()
-    expect(api.uploadPhoto).toHaveBeenCalledExactlyOnceWith(THING, file)
-  })
-
   it('names its photos by the Thing and their place, not by file name', async () => {
     const { card, hero } = await photosCard()
     expect(hero.closest('button')?.getAttribute('aria-label')).toBe('Open Server Shelf, photo 1')

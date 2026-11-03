@@ -1,11 +1,10 @@
 // The photo row's logic without its markup: where the row is (first, last,
 // which photo), paging it a view at a time, re-measuring as it resizes or the
 // photos change, and the arrows handing the keyboard focus over when the one
-// pressed has no more to go; and files dropped on the card from outside.
+// pressed has no more to go.
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, nextTick, ref } from 'vue'
-import { useFileDrop } from '../../src/lib/fileDrop'
 import { usePhotoStrip } from '../../src/lib/photoStrip'
 
 let wrapper: ReturnType<typeof mount> | undefined
@@ -177,65 +176,5 @@ describe('the arrows', () => {
     await nextTick()
     await nextTick()
     expect(document.activeElement?.id).toBe('thumb')
-  })
-})
-
-describe('files dropped on the card', () => {
-  const file = () => new File(['jpeg bytes'], 'image.jpg', { type: 'image/jpeg' })
-  function drag(files: File[], extra: Record<string, unknown> = {}) {
-    return {
-      dataTransfer: { types: ['Files'], files, dropEffect: 'none' },
-      preventDefault: vi.fn(),
-      ...extra,
-    } as unknown as DragEvent & { preventDefault: ReturnType<typeof vi.fn> }
-  }
-
-  it('are taken, the card lit while they are over it', () => {
-    const onFiles = vi.fn()
-    const drop = useFileDrop(() => false, onFiles)
-    const over = drag([file()])
-    drop.onDragOver(over)
-    expect(over.preventDefault).toHaveBeenCalled()
-    expect(over.dataTransfer!.dropEffect).toBe('copy')
-    expect(drop.dragging.value).toBe(true)
-    const files = [file()]
-    const dropped = drag(files)
-    drop.onDrop(dropped)
-    expect(dropped.preventDefault).toHaveBeenCalled()
-    expect(drop.dragging.value).toBe(false)
-    expect(onFiles).toHaveBeenCalledExactlyOnceWith(files)
-  })
-
-  it('are refused while the card cannot take them', () => {
-    const onFiles = vi.fn()
-    const drop = useFileDrop(() => true, onFiles)
-    const over = drag([file()])
-    drop.onDragOver(over)
-    expect(drop.dragging.value).toBe(false)
-    const dropped = drag([file()])
-    drop.onDrop(dropped)
-    expect(dropped.preventDefault).not.toHaveBeenCalled()
-    expect(onFiles).not.toHaveBeenCalled()
-  })
-
-  it('put the light out when the drag leaves the card, not when it moves within it', () => {
-    const drop = useFileDrop(() => false, vi.fn())
-    const card = document.createElement('div')
-    const inner = document.createElement('span')
-    card.append(inner)
-    drop.onDragOver(drag([file()]))
-    drop.onDragLeave(drag([], { currentTarget: card, relatedTarget: inner }))
-    expect(drop.dragging.value).toBe(true)
-    drop.onDragLeave(drag([], { currentTarget: card, relatedTarget: document.body }))
-    expect(drop.dragging.value).toBe(false)
-  })
-
-  it('without files is not taken', () => {
-    const onFiles = vi.fn()
-    const drop = useFileDrop(() => false, onFiles)
-    const dropped = drag([])
-    drop.onDrop(dropped)
-    expect(dropped.preventDefault).not.toHaveBeenCalled()
-    expect(onFiles).not.toHaveBeenCalled()
   })
 })
