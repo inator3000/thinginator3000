@@ -106,20 +106,61 @@ function freeText(field: SlotField): string {
       </div>
     </CardContent>
 
-    <section v-for="field in groups.shown" :key="field.id" class="c-slot">
-      <header class="c-slot__head">
-        <span class="c-slot__name">{{ field.name }}</span>
-        <span class="c-slot__count t-mono">{{ slotCount(field.slot) }}</span>
-        <ToneChip v-if="field.slot.overridden" compact>this thing</ToneChip>
-        <button
-          v-if="edit && field.slot.max === null && !field.slot.missing"
-          type="button"
-          class="c-slot__add"
-          @click="emit('fill', field)"
-        >
-          + Add
-        </button>
-      </header>
+    <!-- The slots as a list: a row per slot (its name, how full it is, what it
+         still needs), the things in it as rows under it, indented; in edit
+         mode the add rows as well. -->
+    <template v-for="field in groups.shown" :key="field.id">
+      <CardRows class="c-slot">
+        <Row :interactive="false" class="c-slot__row">
+          <span class="c-slot__line">
+            <span class="t-strong">{{ field.name }}</span>
+            <span class="t-mono t-muted">{{ slotCount(field.slot) }}</span>
+            <span v-if="field.slot.missing" class="c-slot__missing"
+              >{{ field.slot.missing }}
+              required missing</span
+            >
+            <ToneChip v-if="field.slot.overridden" compact>this thing</ToneChip>
+          </span>
+          <template v-if="edit && !field.slot.missing && field.slot.free !== 0" #trailing>
+            <button type="button" class="c-slot__add" @click="emit('fill', field)">
+              <span v-if="field.slot.free !== null" class="t-muted">{{ freeText(field) }} ·</span>
+              + Add
+            </button>
+          </template>
+        </Row>
+        <template v-if="view !== 'cards'">
+          <ThingRow
+            v-for="child in field.slot.children"
+            :key="child.id"
+            :thing="child"
+            :flag="offClass(field, child.id)"
+            :indent="1"
+          />
+        </template>
+        <template v-if="edit && field.slot.missing">
+          <Row
+            v-for="n in Math.min(field.slot.missing, PLACEHOLDERS_SHOWN)"
+            :key="`missing-${n}`"
+            class="c-slot__placeholder"
+            :indent="1"
+            @activate="emit('fill', field)"
+          >
+            <template #leading>
+              <RowTile dashed><AddOutline /></RowTile>
+            </template>
+            <span class="t-line t-strong">
+              {{ field.name }} <span class="c-slot__required">required</span>
+            </span>
+            <span class="t-meta"
+              ><span class="t-line">{{
+                field.slot.accepts_class
+                  ? `Pick a ${field.slot.accepts_class.name} or add a new one`
+                  : 'Pick an existing thing or add a new one'
+              }}</span></span
+            >
+          </Row>
+        </template>
+      </CardRows>
       <CardContent v-if="view === 'cards' && field.slot.children.length">
         <div class="t-tiles">
           <ThingTile
@@ -130,50 +171,11 @@ function freeText(field: SlotField): string {
           />
         </div>
       </CardContent>
-      <CardRows v-else-if="field.slot.children.length">
-        <ThingRow
-          v-for="child in field.slot.children"
-          :key="child.id"
-          :thing="child"
-          :flag="offClass(field, child.id)"
-        />
-      </CardRows>
-      <CardRows v-if="edit && field.slot.missing">
-        <Row
-          v-for="n in Math.min(field.slot.missing, PLACEHOLDERS_SHOWN)"
-          :key="`missing-${n}`"
-          class="c-slot__placeholder"
-          @activate="emit('fill', field)"
-        >
-          <template #leading>
-            <RowTile dashed><AddOutline /></RowTile>
-          </template>
-          <span class="t-line t-strong">
-            {{ field.name }} <span class="c-slot__required">required</span>
-          </span>
-          <span class="t-meta"
-            ><span class="t-line">{{
-              field.slot.accepts_class
-                ? `Pick a ${field.slot.accepts_class.name} or add a new one`
-                : 'Pick an existing thing or add a new one'
-            }}</span></span
-          >
-        </Row>
-      </CardRows>
       <p v-if="edit && field.slot.missing > PLACEHOLDERS_SHOWN" class="c-slot__more">
         {{ field.slot.missing - PLACEHOLDERS_SHOWN }}
         more required
       </p>
-      <CardRows v-if="edit && field.slot.max !== null && !field.slot.missing && field.slot.free">
-        <Row class="c-slot__free" @activate="emit('fill', field)">
-          <template #leading>
-            <RowTile dashed><AddOutline /></RowTile>
-          </template>
-          <span class="t-line t-brand">Add</span>
-          <span class="t-meta"><span class="t-line">{{ freeText(field) }}</span></span>
-        </Row>
-      </CardRows>
-    </section>
+    </template>
 
     <CardContent v-if="edit && groups.quiet.length" class="c-block__quiet">
       <div class="t-specs">
@@ -193,33 +195,35 @@ function freeText(field: SlotField): string {
 </template>
 
 <style scoped>
-/* A slot group: its name as a small heading over its rows, parted from what
-   is above by a line. */
-.c-slot {
+/* The slots follow the values, parted from them by a line; between slots
+   the rows run on as one list. */
+.ik-card__content + .c-slot {
   border-top: 1px solid var(--color-border);
+  padding-top: 4px;
 }
-.c-slot__head {
+/* A slot's one line: its name, then how full it is and what it still needs, quieter. */
+.c-slot__line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 10px var(--ik-card-inset, 20px) 2px;
+  gap: 4px 10px;
+  min-width: 0;
+  font-size: 13.5px;
 }
-.c-slot__name {
-  color: var(--color-text-muted);
-  font-size: 11.5px;
+.c-slot__line .t-mono {
+  font-size: 12.5px;
+}
+.c-slot__missing {
+  color: var(--color-brand);
+  font-size: 12.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.c-slot__count {
-  color: var(--color-text-dim);
-  font-size: 12px;
 }
 .c-slot__add {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   min-height: 32px;
-  margin: -6px -8px -6px auto;
+  margin: -6px -8px -6px 0;
   padding: 0 8px;
   border: 0;
   border-radius: 6px;

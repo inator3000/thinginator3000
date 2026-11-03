@@ -20,8 +20,10 @@ const props = withDefaults(
     flag?: string
     /** At the right edge, in place of how many are inside: what the list is sorted by. */
     figure?: string
+    /** Nesting depth under a heading row (a slot's things under the slot). */
+    indent?: number
   }>(),
-  { last: false, meta: 'sub', flag: '', figure: '' },
+  { last: false, meta: 'sub', flag: '', figure: '', indent: 0 },
 )
 const router = useRouter()
 const away = computed(() => props.thing.status !== 'owned')
@@ -34,7 +36,7 @@ const metaText = computed(() => (showsPath.value ? '' : sub.value))
 </script>
 
 <template>
-  <Row class="t-thing-row" @activate="router.push(`/things/${thing.id}`)">
+  <Row class="t-thing-row" :indent="indent" @activate="router.push(`/things/${thing.id}`)">
     <template #leading>
       <ThingAvatar
         :name="thing.name"
