@@ -186,9 +186,11 @@ button.t-spec:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* An empty value wraps: on a phone "required tap to set" is wider than a tile. */
 .t-spec__value--empty {
   color: var(--color-text-muted);
   font-weight: 500;
+  white-space: normal;
 }
 /* Required and still empty: what the page asks for keeps the brand edge. */
 .t-spec--required {

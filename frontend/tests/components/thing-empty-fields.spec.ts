@@ -174,7 +174,10 @@ describe('the Details card', () => {
     const details = card('Details')!
     expect(tiles(details)).toEqual(['Manufacturer', 'Quantity', 'Socket', 'Model', 'Serial number'])
     expect(required(details)).toEqual(['Socket'])
-    expect(text(details)).toContain('Socket required tap to set')
+    expect(
+      details.querySelector('button[aria-label="Socket: required, tap to set"]'),
+    ).not.toBeNull()
+    expect(details.querySelector('button[aria-label="Model: tap to set"]')).not.toBeNull()
     expect(text(details)).not.toContain('empty field')
   })
 
@@ -247,6 +250,7 @@ describe('a class card', () => {
     const light = card('Light')!
     expect(tiles(light)).toEqual(['Wattage', 'Colour', 'Dimmable', 'Bulb'])
     expect(required(light)).toEqual(['Colour'])
+    expect(light.querySelector('button[aria-label="Colour: required, tap to set"]')).not.toBeNull()
     expect(text(light)).toContain('Dimmable tap to set')
     expect(text(light)).toContain('Bulb tap to add')
     expect(text(light)).not.toContain('empty field')

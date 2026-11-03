@@ -90,11 +90,13 @@ function freeText(field: SlotField): string {
           type="button"
           class="t-spec t-spec--empty"
           :class="{ 't-spec--required': field.required }"
+          :aria-label="`${field.name}: ${field.required ? 'required, ' : ''}tap to set`"
           @click="emit('values')"
         >
           <span class="t-spec__label">{{ field.name }}</span>
           <span class="t-spec__value t-spec__value--empty"
-            ><span v-if="field.required" class="t-set__required">required</span>tap to set</span
+            ><span v-if="field.required" class="t-set__required">required</span>
+            tap to set</span
           >
         </button>
       </template>

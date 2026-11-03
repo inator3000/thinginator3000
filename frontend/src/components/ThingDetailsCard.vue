@@ -39,11 +39,13 @@ const shown = computed(() => shownSpecs(specs.value, edit.value))
             type="button"
             class="t-spec t-spec--empty"
             :class="{ 't-spec--required': spec.required }"
+            :aria-label="`${spec.label}: ${spec.required ? 'required, ' : ''}tap to set`"
             @click="emit('edit', spec.focus)"
           >
             <span class="t-spec__label">{{ spec.label }}</span>
             <span class="t-spec__value t-spec__value--empty"
-              ><span v-if="spec.required" class="t-set__required">required</span>tap to set</span
+              ><span v-if="spec.required" class="t-set__required">required</span>
+              tap to set</span
             >
           </button>
         </template>
