@@ -48,6 +48,12 @@ async function open(id: string) {
   return { thingId, page }
 }
 
+// Inside's pages, without the count of the gone Things each first page asks for beside it.
+const insidePages = () =>
+  api.listThings.mock.calls.filter(
+    ([query]) => JSON.stringify((query as { status?: unknown }).status) !== '["gone"]',
+  )
+
 describe('an answer for the Thing the page has left', () => {
   it("a reload after a save leaves the next Thing's page and lists alone", async () => {
     api.listThings.mockResolvedValue(empty)
@@ -69,7 +75,7 @@ describe('an answer for the Thing the page has left', () => {
     // Garage's Inside and History load once, as the page moved to it.
     const forGarage = (calls: unknown[][]) =>
       calls.filter((call) => JSON.stringify(call).includes(GARAGE)).length
-    expect(forGarage(api.listThings.mock.calls)).toBe(1)
+    expect(forGarage(insidePages())).toBe(1)
     expect(forGarage(api.thingEvents.mock.calls)).toBe(1)
   })
 
@@ -120,7 +126,7 @@ describe('a photo or document change', () => {
 })
 
 describe('a change on the page', () => {
-  const calls = () => [api.listThings.mock.calls.length, api.thingEvents.mock.calls.length]
+  const calls = () => [insidePages().length, api.thingEvents.mock.calls.length]
 
   it('a save shows the saved Thing, then reloads Inside and History', async () => {
     api.listThings.mockResolvedValue(empty)

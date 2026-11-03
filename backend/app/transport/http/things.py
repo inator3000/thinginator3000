@@ -56,7 +56,9 @@ async def list_things(
         default=None, description="Only the Things anywhere inside this one"
     ),
     is_place: bool | None = None,
-    status: ThingStatus | None = None,
+    status: list[ThingStatus] | None = Query(
+        default=None, description="Only the Things of these statuses (repeat for several)"
+    ),
     tag: str | None = Query(default=None, max_length=64),
     class_id: UUID | None = Query(default=None, description="Only the Things of this class"),
     slotted: bool | None = Query(

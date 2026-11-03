@@ -33,7 +33,13 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   warranty, notes, tags, classes and their values), but not its photos,
   documents, maintenance, what is inside, its slot or its history. Saving any of it keeps
   the page where it is, and an answer that arrives after you moved on to
-  another Thing or class stays out of it.
+  another Thing or class stays out of it. "Inside" sorts like the Things list
+  (name, added, price, warranty; each browser remembers one choice for every
+  page, its own); Parts & slots keep their slots' order. Gone Things inside
+  wait behind «Show N gone» at the end; the heading still counts them.
+- **Where a Thing goes**, in Move and in the Add form's "Where it lives": the
+  place tree, or a search over every Thing and place showing its whole path
+  («Гараж › Стійка»). Neither the Thing nor anything inside it is offered.
 - **Editing** happens in a dialog: a centred card on a desktop, a bottom sheet
   on a phone. A form with changes asks «Discard changes?» before Escape, a
   click outside, the ×, a swipe or Cancel throws them away, and the browser
@@ -61,7 +67,9 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
 - **Built-in classes.** Details (manufacturer, model, serial number,
   quantity) and Purchase & warranty (bought on, price, shop, warranty) work
   like classes: a Thing can drop either, and a workspace can hide their
-  fields (quantity and price stay) or add fields of its own.
+  fields (quantity and price stay) or add fields of its own. Under "Warranty
+  until", +1y / +2y / +3y count calendar years from "Bought on" (29 February
+  lands on 28 February), or from today without it.
 - **Photos and documents.** Up to 20 photos per Thing, the first is its cover
   in lists, cards, places and the dashboard; a full-screen viewer with zoom,
   paging and the file's details. Documents (PDF, image or text, up to 50 per
@@ -164,7 +172,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
 All routes are under `/api`, documented in `docs/openapi.json`; API tokens go
 in `X-API-Token` and reach one workspace.
 
-- Things: `GET`/`POST /things` (search `q`, `parent_id`, `within`, `status`,
+- Things: `GET`/`POST /things` (search `q`, `parent_id`, `within`, `status`
+  (repeat it for several: `status=owned&status=wanted`),
   `tag`, `class_id`, cursor pages; `sort=name|added|price|warranty` with
   `direction=asc|desc`, where `price` compares price times quantity as a number
   in any currency, `warranty` the warranty's end (ascending: ending soonest

@@ -4,7 +4,6 @@ import { NInput, NSelect } from 'naive-ui'
 import {
   ActionButton,
   FormField,
-  FormSelect,
   FormStack,
   InlineNotice,
   ModalCard,
@@ -18,6 +17,7 @@ import { useFormFocus } from '../lib/formFocus'
 import { STATUS_LABELS, STATUS_NOTE_MAX, statusNotePlaceholder } from '../lib/things'
 import type { ThingDraft, ThingFormFocus } from '../lib/thingForm'
 import { useThingFormState } from '../lib/thingFormState'
+import PlaceField from './PlaceField.vue'
 import ThingFormClassBlock from './ThingFormClassBlock.vue'
 import ThingFormDetails from './ThingFormDetails.vue'
 import ThingFormNotes from './ThingFormNotes.vue'
@@ -46,7 +46,7 @@ const {
   saving,
   failure,
   tagOptions,
-  placeOptions,
+  parentPath,
   classIds,
   fieldValues,
   nextAsset,
@@ -132,13 +132,7 @@ const { flashing, focusField, pointerMoved, onPointerMove } = useFormFocus(
             </FormField>
           </div>
           <FormField v-if="!editing && !parent" label="Where it lives" optional surface>
-            <FormSelect
-              :value="parentId ?? ''"
-              :options="placeOptions"
-              filterable
-              aria-label="Where it lives"
-              @update:value="(value) => (parentId = value ? String(value) : null)"
-            />
+            <PlaceField v-model="parentId" v-model:path="parentPath" />
           </FormField>
           <FormField
             label="Classes"

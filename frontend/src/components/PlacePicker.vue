@@ -1,0 +1,193 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { NIcon } from 'naive-ui'
+import { ArrowUpOutline } from '@vicons/ionicons5'
+import { InlineNotice, InteractiveRow, LoadingState, SearchInput, ToneChip } from '@inator/ui-kit'
+import { requestFailureMessage } from '@inator/ui-kit/api'
+import { api } from '../api/client'
+import type { PlaceNode, ThingRef, ThingSummary } from '../api/contracts'
+import { canHold, placeRows } from '../lib/placePicker'
+import ThingAvatar from './ThingAvatar.vue'
+import ThingPath from './ThingPath.vue'
+
+// Where a Thing goes: the top level, the place tree, or any Thing or place
+// found by a search, with its whole path. The Move modal and the Add form's
+// "Where it lives" share it. `moving` is the Thing being placed: neither it
+// nor anything inside it is offered.
+const props = defineProps<{
+  /** Loads afresh each time it turns true. */
+  open: boolean
+  /** Where it is now ("here now"); null: the top level. */
+  current: string | null
+  moving?: string | null
+  /** A choice is being saved: every row waits. */
+  busy?: boolean
+  failure?: string
+}>()
+const emit = defineEmits<{ pick: [id: string | null, path: ThingRef[]] }>()
+
+const query = ref('')
+const tree = shallowRef<PlaceNode[]>([])
+const found = shallowRef<ThingSummary[]>([])
+// The places inside `moving` (its first 200): a non-place's places sit under
+// its nearest place in the tree, so the tree alone cannot tell. Past 200 the
+// server refuses the move.
+const inside = shallowRef<ReadonlySet<string>>(new Set())
+const loading = ref(false)
+const loadFailure = ref('')
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+let generation = 0
+
+const searching = computed(() => query.value.trim() !== '')
+const rows = computed(() => {
+  const blocked = new Set(inside.value)
+  if (props.moving) blocked.add(props.moving)
+  return placeRows(tree.value, blocked)
+})
+const results = computed(() => found.value.filter((item) => canHold(item, props.moving ?? null)))
+const count = computed(() => (searching.value ? results.value.length : rows.value.length))
+
+async function load() {
+  const mine = ++generation
+  loading.value = true
+  loadFailure.value = ''
+  const q = query.value.trim()
+  try {
+    if (q) {
+      const page = await api.listThings({ q, limit: 50 })
+      if (mine === generation) found.value = page.items
+    } else {
+      const places = await api.placeTree()
+      if (mine === generation) tree.value = places.items
+    }
+  } catch (error) {
+    if (mine === generation)
+      loadFailure.value = requestFailureMessage(error, 'Places could not be loaded')
+  } finally {
+    if (mine === generation) loading.value = false
+  }
+}
+
+watch(
+  () => props.open,
+  async (open) => {
+    if (!open) return
+    clearTimeout(searchTimer)
+    query.value = ''
+    found.value = []
+    inside.value = new Set()
+    void load()
+    const moving = props.moving
+    if (!moving) return
+    try {
+      const page = await api.listThings({ within: moving, is_place: true, limit: 200 })
+      if (props.moving === moving) inside.value = new Set(page.items.map((item) => item.id))
+    } catch {
+      // The server refuses a loop anyway.
+    }
+  },
+  { immediate: true },
+)
+
+watch(query, () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(load, 250)
+})
+onBeforeUnmount(() => clearTimeout(searchTimer))
+
+// Where it is now and every row while a choice saves are disabled buttons.
+function pick(id: string | null, path: ThingRef[]) {
+  emit('pick', id, path)
+}
+</script>
+
+<template>
+  <div class="t-place-picker">
+    <SearchInput
+      v-model="query"
+      placeholder="Search a place or thing…"
+      aria-label="Search where it goes"
+    />
+    <InlineNotice v-if="failure || loadFailure" tone="error">{{
+      failure || loadFailure
+    }}</InlineNotice>
+    <div class="t-modal-bleed">
+      <InteractiveRow :disabled="current === null || busy" @activate="pick(null, [])">
+        <template #leading>
+          <span class="t-place-picker__top"
+            ><n-icon :size="16"><ArrowUpOutline /></n-icon></span
+          ></template
+        >
+        <span class="t-line t-strong">Top level</span>
+        <span class="t-meta"><span class="t-line">Not inside anything</span></span>
+        <template v-if="current === null" #trailing>
+          <ToneChip compact>here now</ToneChip>
+        </template>
+      </InteractiveRow>
+      <template v-if="searching">
+        <InteractiveRow
+          v-for="(item, index) in results"
+          :key="item.id"
+          :last="index === results.length - 1"
+          :disabled="item.id === current || busy"
+          @activate="pick(item.id, [...item.path, { id: item.id, name: item.name, is_place: item.is_place }])"
+        >
+          <template #leading>
+            <ThingAvatar :name="item.name" :place="item.is_place" />
+          </template>
+          <span class="t-line t-strong">{{ item.name }}</span>
+          <span class="t-meta">
+            <ThingPath v-if="item.path.length" :path="item.path" />
+            <span v-else class="t-line">Top level</span>
+          </span>
+          <template v-if="item.id === current" #trailing>
+            <ToneChip compact>here now</ToneChip>
+          </template>
+        </InteractiveRow>
+      </template>
+      <template v-else>
+        <InteractiveRow
+          v-for="(row, index) in rows"
+          :key="row.id"
+          :indent="row.depth"
+          :last="index === rows.length - 1"
+          :disabled="row.id === current || busy"
+          @activate="pick(row.id, [...row.path, { id: row.id, name: row.name, is_place: true }])"
+        >
+          <template #leading>
+            <ThingAvatar :name="row.name" place />
+          </template>
+          <span class="t-line t-strong">{{ row.name }}</span>
+          <template v-if="row.id === current" #trailing>
+            <ToneChip compact>here now</ToneChip>
+          </template>
+        </InteractiveRow>
+      </template>
+      <LoadingState v-if="loading && !count" size="compact" label="Looking…" />
+      <p v-else-if="!count && !loadFailure" class="t-empty t-place-picker__none">
+        {{
+          searching ? 'Nothing else matches.' : 'No places yet: search for any thing to put it inside.'
+        }}
+      </p>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.t-place-picker {
+  display: grid;
+  gap: 12px;
+}
+.t-place-picker__top {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
+}
+.t-place-picker__none {
+  padding: 12px 16px;
+}
+</style>

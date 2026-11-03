@@ -2,9 +2,9 @@
 import { ArrowDownOutline, ArrowUpOutline } from '@vicons/ionicons5'
 import { SegmentedPicker, SelectChip } from '@inator/ui-kit'
 import { computed } from 'vue'
-import type { ThingSortDirection, ThingSortField, ThingSortState } from '../lib/view'
+import type { StoredSort, ThingSortDirection, ThingSortField } from '../lib/view'
 
-const props = defineProps<{ sort: ThingSortState }>()
+const props = defineProps<{ sort: StoredSort }>()
 
 const FIELDS: { value: ThingSortField; label: string; menuLabel: string }[] = [
   { value: 'name', label: 'Name', menuLabel: 'Name' },

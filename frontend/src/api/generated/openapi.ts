@@ -6598,7 +6598,8 @@ export interface operations {
                 /** @description Only the Things anywhere inside this one */
                 within?: string | null;
                 is_place?: boolean | null;
-                status?: components["schemas"]["ThingStatus"] | null;
+                /** @description Only the Things of these statuses (repeat for several) */
+                status?: components["schemas"]["ThingStatus"][] | null;
                 tag?: string | null;
                 /** @description Only the Things of this class */
                 class_id?: string | null;

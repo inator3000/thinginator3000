@@ -60,6 +60,9 @@ const {
   refreshFailure,
   loader,
   inside,
+  insideSort,
+  showGone,
+  goneInside,
   history,
   refresh,
   filesChanged,
@@ -264,7 +267,10 @@ function afterDelete() {
             v-if="showsInside(thing)"
             v-model:view="view"
             :thing="thing"
+            v-model:show-gone="showGone"
             :pager="inside"
+            :sort="insideSort"
+            :gone-count="goneInside"
             @add="addingInside = true"
           />
 

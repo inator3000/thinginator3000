@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { NDatePicker, NInput } from 'naive-ui'
-import { FormField, FormSelect, type FormSelectOption } from '@inator/ui-kit'
+import { FormField, FormSelect, type FormSelectOption, SoftButton } from '@inator/ui-kit'
 import { clearedText } from '../lib/builtin'
 import type { ThingDraft } from '../lib/thingForm'
 import { filledCount, type BlockField } from '../lib/thingFormBlocks'
+import { warrantyChoices } from '../lib/warranty'
 import ClassFieldInput from './ClassFieldInput.vue'
 import ThingFormGrid from './ThingFormGrid.vue'
 import ThingFormSection from './ThingFormSection.vue'
@@ -23,6 +24,11 @@ const props = defineProps<{
   lit: boolean
 }>()
 const emit = defineEmits<{ remove: []; undo: []; currency: [value: string | number | null] }>()
+
+// From the day it was bought, a day the form may leave out: then from today.
+const warranty = computed(() =>
+  warrantyChoices(props.shows('purchased_at') ? props.draft.purchased_at : null),
+)
 
 const cleared = computed(() =>
   clearedText(props.draft, 'purchase', filledCount(props.fields, props.values)),
@@ -84,6 +90,22 @@ const cleared = computed(() =>
           clearable
           placeholder="Pick a date"
         />
+        <span class="t-warranty-chips">
+          <SoftButton
+            v-for="choice in warranty.choices"
+            :key="choice.years"
+            size="tiny"
+            :aria-label="`${choice.label}: warranty for ${choice.years} ${choice.years === 1 ? 'year' : 'years'}`"
+            :aria-pressed="draft.warranty_until === choice.until"
+            @click="draft.warranty_until = choice.until"
+            >{{
+              choice.label
+            }}</SoftButton
+          >
+          <span v-if="warranty.fromToday" class="t-warranty-chips__hint">{{
+            shows('purchased_at') ? 'counted from today: no Bought on date' : 'counted from today'
+          }}</span>
+        </span>
       </FormField>
       <ClassFieldInput
         v-for="field in fields"
@@ -94,3 +116,16 @@ const cleared = computed(() =>
     </ThingFormGrid>
   </ThingFormSection>
 </template>
+
+<style scoped>
+.t-warranty-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.t-warranty-chips__hint {
+  color: var(--color-text-muted);
+  font-size: var(--inator-font-caption);
+}
+</style>

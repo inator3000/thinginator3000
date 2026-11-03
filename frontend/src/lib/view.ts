@@ -1,6 +1,8 @@
 import { firstQueryValue, useStoredChoice } from '@inator/ui-kit'
 import { computed, ref, watch } from 'vue'
 import { type LocationQuery, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import type { ThingSummary } from '../api/contracts'
+import { formatDate, thingTotal } from './things'
 
 export type ThingView = 'rows' | 'cards'
 const THING_VIEWS: readonly ThingView[] = ['rows', 'cards']
@@ -47,21 +49,50 @@ function isOneOf<T extends string>(choices: readonly T[], value: string | null |
 }
 
 /**
+ * A sort of Things remembered between visits under `key` (`<key>.field`,
+ * `<key>.direction`), offering only the fields whose column the workspace shows.
+ */
+export function useStoredSort(key: string) {
+  const field = useStoredChoice<ThingSortField>(`${key}.field`, SORT_FIELDS, 'name')
+  const direction = useStoredChoice<ThingSortDirection>(`${key}.direction`, SORT_DIRECTIONS, 'asc')
+  const pick = (next: ThingSortField) => {
+    field.value = next
+    direction.value = NATURAL_DIRECTION[next]
+  }
+  /** The fields offered: not one whose column the workspace's pages leave out. */
+  const hidden = ref<readonly string[]>([])
+  const offered = computed(() =>
+    SORT_FIELDS.filter((one) => {
+      const column = SORT_COLUMNS[one]
+      return !column || !hidden.value.includes(column)
+    }),
+  )
+  /** Leaves out the sorts by these `columns`; a list sorted by one goes back to names. */
+  const leaveOut = (columns: readonly string[]) => {
+    hidden.value = columns
+    if (!offered.value.includes(field.value)) pick('name')
+  }
+  return { field, direction, pick, offered, leaveOut }
+}
+
+/** What a price or warranty sort goes by, where a list can show it beside the Thing. */
+export function sortFigure(field: ThingSortField, thing: ThingSummary): string {
+  if (field === 'price') return thingTotal(thing)
+  if (field === 'warranty') return formatDate(thing.warranty_until)
+  return ''
+}
+
+/** What SortControls changes. */
+export type StoredSort = ReturnType<typeof useStoredSort>
+
+/**
  * How the Things list is sorted: remembered between visits, and `?sort=price&direction=asc`
  * in the address (a shared link opens as it was sent). A stale or hand-edited value is dropped.
  */
 export function useThingSort() {
   const route = useRoute()
-  const field = useStoredChoice<ThingSortField>('thinginator.sort.field', SORT_FIELDS, 'name')
-  const direction = useStoredChoice<ThingSortDirection>(
-    'thinginator.sort.direction',
-    SORT_DIRECTIONS,
-    'asc',
-  )
-  const pick = (next: ThingSortField) => {
-    field.value = next
-    direction.value = NATURAL_DIRECTION[next]
-  }
+  const sort = useStoredSort('thinginator.sort')
+  const { field, direction, pick } = sort
 
   const askedField = firstQueryValue(route.query.sort)
   const askedDirection = firstQueryValue(route.query.direction)
@@ -89,20 +120,5 @@ export function useThingSort() {
   if (!agrees(route.query)) {
     void useRouter().replace({ query: { ...route.query, ...query.value } })
   }
-  /** The fields offered: not one whose column the workspace's pages leave out. */
-  const hidden = ref<readonly string[]>([])
-  const offered = computed(() =>
-    SORT_FIELDS.filter((one) => {
-      const column = SORT_COLUMNS[one]
-      return !column || !hidden.value.includes(column)
-    }),
-  )
-  /** Leaves out the sorts by these `columns`; a list sorted by one goes back to names. */
-  const leaveOut = (columns: readonly string[]) => {
-    hidden.value = columns
-    if (!offered.value.includes(field.value)) pick('name')
-  }
-  return { field, direction, pick, query, offered, leaveOut }
+  return { ...sort, query }
 }
-
-export type ThingSortState = ReturnType<typeof useThingSort>

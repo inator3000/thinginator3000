@@ -281,11 +281,11 @@ describe('sorting the Things list', () => {
       sort: 'price',
       direction: 'asc',
       q: 'lamp',
-      status: 'owned',
+      status: ['owned'],
     })
 
     await pickDirection(view, 'desc')
-    expect(lastAsked()).toMatchObject({ direction: 'desc', q: 'lamp', status: 'owned' })
+    expect(lastAsked()).toMatchObject({ direction: 'desc', q: 'lamp', status: ['owned'] })
     expect(router.currentRoute.value.query).toMatchObject({ q: 'lamp', status: 'owned' })
   })
 

@@ -1,0 +1,392 @@
+// Where a Thing goes, chosen the same way in the Move modal and the Add form:
+// the place tree, or a search over every Thing with its whole path; never the
+// Thing itself nor anything inside it.
+import { flushPromises, mount } from '@vue/test-utils'
+import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h, ref } from 'vue'
+import { ModalCard } from '@inator/ui-kit'
+import type { ThingRef } from '../../src/api/contracts'
+
+const api = vi.hoisted(() => ({
+  placeTree: vi.fn(),
+  listThings: vi.fn(),
+  moveThing: vi.fn(),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import MoveModal from '../../src/components/MoveModal.vue'
+import PlaceField from '../../src/components/PlaceField.vue'
+import PlacePicker from '../../src/components/PlacePicker.vue'
+import { canHold, placeRows } from '../../src/lib/placePicker'
+
+const GARAGE = 'garage'
+const RACK = 'rack'
+const SHELF = 'shelf'
+const ROOM = 'room'
+const TREE = [
+  { id: GARAGE, parent_id: null, name: 'Гараж' },
+  { id: ROOM, parent_id: null, name: 'Кімната' },
+  { id: RACK, parent_id: GARAGE, name: 'Стійка' },
+  { id: SHELF, parent_id: RACK, name: 'Полиця з дуже довгою назвою для старих кабелів' },
+]
+const ref_ = (id: string, name: string): ThingRef => ({ id, name, is_place: true })
+const found = (id: string, name: string, path: ThingRef[], is_place = false) => ({
+  id,
+  name,
+  is_place,
+  path,
+})
+const empty = { items: [], next_cursor: null, has_more: false, total: 0 }
+
+describe('the place tree', () => {
+  it('puts each place under its parent, with its depth and path', () => {
+    expect(
+      placeRows(TREE).map((row) => [row.name, row.depth, row.path.map((p) => p.name)]),
+    ).toEqual([
+      ['Гараж', 0, []],
+      ['Стійка', 1, ['Гараж']],
+      ['Полиця з дуже довгою назвою для старих кабелів', 2, ['Гараж', 'Стійка']],
+      ['Кімната', 0, []],
+    ])
+  })
+
+  it('leaves out a blocked place with everything under it', () => {
+    expect(placeRows(TREE, new Set([RACK])).map((row) => row.id)).toEqual([GARAGE, ROOM])
+  })
+
+  it('puts a place whose parent it does not know at the top', () => {
+    const rows = placeRows([{ id: 'box', parent_id: 'gone-place', name: 'Box' }])
+    expect(rows).toEqual([{ id: 'box', name: 'Box', depth: 0, path: [] }])
+  })
+})
+
+describe('what a found Thing may hold', () => {
+  const server = found('server', 'Сервер', [ref_(GARAGE, 'Гараж'), ref_(RACK, 'Стійка')])
+  it('anything, when nothing is moving', () => {
+    expect(canHold(server, null)).toBe(true)
+  })
+  it('not the moving Thing itself, nor anything inside it', () => {
+    expect(canHold(server, 'server')).toBe(false)
+    expect(canHold(server, RACK)).toBe(false)
+    expect(canHold(server, ROOM)).toBe(true)
+  })
+})
+
+let wrapper: ReturnType<typeof mount> | undefined
+beforeEach(() => {
+  api.placeTree.mockReset().mockResolvedValue({ items: TREE })
+  api.listThings.mockReset().mockResolvedValue(empty)
+  api.moveThing.mockReset()
+})
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+})
+
+function mountIn(render: () => ReturnType<typeof h>) {
+  wrapper = mount(() => h(NMessageProvider, () => h(NDialogProvider, render)), {
+    attachTo: document.body,
+    global: { stubs: { transition: false } },
+  })
+}
+const rows = () => [...document.body.querySelectorAll('.inator-interactive-row')]
+const names = () => rows().map((row) => row.querySelector('.t-strong')?.textContent)
+const rowNamed = (text: string) => rows().find((row) => row.textContent?.includes(text))
+// The row's button: a disabled one (where it is now) takes no click.
+const choose = (text: string) => press(rowNamed(text)?.querySelector('button'))
+async function type(text: string) {
+  const input = document.body.querySelector('input')
+  if (!input) throw new Error('no search')
+  input.value = text
+  input.dispatchEvent(new Event('input'))
+  // The search waits for typing to pause.
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  await flushPromises()
+}
+async function press(element: Element | null | undefined) {
+  if (!(element instanceof HTMLElement)) throw new Error('no such row')
+  element.click()
+  await flushPromises()
+}
+
+describe('the picker', () => {
+  it('offers the top level and the tree, indented, and says where it is now', async () => {
+    const picks: unknown[][] = []
+    mountIn(() =>
+      h(PlacePicker, {
+        open: true,
+        current: RACK,
+        onPick: (...args: unknown[]) => picks.push(args),
+      }),
+    )
+    await flushPromises()
+
+    expect(names()).toEqual([
+      'Top level',
+      'Гараж',
+      'Стійка',
+      'Полиця з дуже довгою назвою для старих кабелів',
+      'Кімната',
+    ])
+    const indents = rows().map((row) =>
+      (row as HTMLElement).style.getPropertyValue('--inator-interactive-row-indent'),
+    )
+    expect(indents).toEqual(['0px', '0px', '22px', '44px', '0px'])
+    expect(rowNamed('Стійка')?.textContent).toContain('here now')
+    // Where it is already is no choice.
+    await choose('Стійка')
+    await choose('Кімната')
+    await choose('Top level')
+    expect(picks).toEqual([
+      [ROOM, [ref_(ROOM, 'Кімната')]],
+      [null, []],
+    ])
+  })
+
+  it('searches every Thing as typing pauses, and shows where each lives', async () => {
+    const picks: unknown[][] = []
+    mountIn(() =>
+      h(PlacePicker, {
+        open: true,
+        current: null,
+        onPick: (...args: unknown[]) => picks.push(args),
+      }),
+    )
+    await flushPromises()
+    api.listThings.mockResolvedValue({
+      ...empty,
+      items: [found('server', 'Сервер eva-02', [ref_(GARAGE, 'Гараж'), ref_(RACK, 'Стійка')])],
+    })
+
+    await type('сервер')
+
+    expect(api.listThings).toHaveBeenLastCalledWith({ q: 'сервер', limit: 50 })
+    expect(rowNamed('Сервер eva-02')?.querySelector('.t-path')?.getAttribute('title')).toBe(
+      'Гараж › Стійка',
+    )
+    expect(rowNamed('Кімната')).toBeUndefined()
+    await choose('Сервер eva-02')
+    expect(picks).toEqual([
+      [
+        'server',
+        [
+          ref_(GARAGE, 'Гараж'),
+          ref_(RACK, 'Стійка'),
+          { id: 'server', name: 'Сервер eva-02', is_place: false },
+        ],
+      ],
+    ])
+  })
+
+  it('never offers the moving Thing nor what it holds, in the tree or found', async () => {
+    // A box (not a place) in the garage holds a place: the tree puts that under the garage.
+    api.placeTree.mockResolvedValue({
+      items: [...TREE, { id: 'drawer', parent_id: GARAGE, name: 'Шухляда' }],
+    })
+    api.listThings.mockImplementation(async (query: { within?: string; q?: string }) =>
+      query.within === 'box'
+        ? { ...empty, items: [found('drawer', 'Шухляда', [], true)] }
+        : {
+            ...empty,
+            items: [
+              found('box', 'Коробка', [ref_(GARAGE, 'Гараж')]),
+              found('cable', 'Кабель', [ref_(GARAGE, 'Гараж'), ref_('box', 'Коробка')]),
+              found('lamp', 'Лампа', [ref_(ROOM, 'Кімната')]),
+            ],
+          },
+    )
+    mountIn(() => h(PlacePicker, { open: true, current: GARAGE, moving: 'box' }))
+    await flushPromises()
+
+    expect(api.listThings).toHaveBeenCalledWith({ within: 'box', is_place: true, limit: 200 })
+    expect(rowNamed('Шухляда')).toBeUndefined()
+    expect(rowNamed('Стійка')).toBeDefined()
+
+    await type('а')
+    expect(names()).toEqual(['Top level', 'Лампа'])
+  })
+
+  it('leaves out a moving place with the places under it', async () => {
+    mountIn(() => h(PlacePicker, { open: true, current: GARAGE, moving: RACK }))
+    await flushPromises()
+    expect(names()).toEqual(['Top level', 'Гараж', 'Кімната'])
+  })
+
+  it('asks once typing pauses, for what was typed last', async () => {
+    mountIn(() => h(PlacePicker, { open: true, current: null }))
+    await flushPromises()
+    const input = document.body.querySelector('input') as HTMLInputElement
+    for (const text of ['с', 'се', 'сер']) {
+      input.value = text
+      input.dispatchEvent(new Event('input'))
+      await flushPromises()
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await flushPromises()
+    const searches = api.listThings.mock.calls.filter(([query]) => 'q' in query)
+    expect(searches).toEqual([[{ q: 'сер', limit: 50 }]])
+  })
+
+  it('says when nothing matches', async () => {
+    mountIn(() => h(PlacePicker, { open: true, current: null }))
+    await flushPromises()
+    await type('zzz')
+    expect(document.body.textContent).toContain('Nothing else matches.')
+  })
+
+  it('offers no choice of where it is now, at the top level or found', async () => {
+    const picks: unknown[][] = []
+    const current = ref<string | null>(null)
+    mountIn(() =>
+      h(PlacePicker, {
+        open: true,
+        current: current.value,
+        onPick: (...args: unknown[]) => picks.push(args),
+      }),
+    )
+    await flushPromises()
+    expect(rowNamed('Top level')?.textContent).toContain('here now')
+    await choose('Top level')
+    expect(picks).toEqual([])
+
+    current.value = 'server'
+    api.listThings.mockResolvedValue({
+      ...empty,
+      items: [found('server', 'Сервер eva-02', [ref_(RACK, 'Стійка')])],
+    })
+    await type('сервер')
+    expect(rowNamed('Сервер eva-02')?.textContent).toContain('here now')
+    await choose('Сервер eva-02')
+    expect(picks).toEqual([])
+  })
+
+  it('searches for what is typed, without the spaces around it', async () => {
+    mountIn(() => h(PlacePicker, { open: true, current: null }))
+    await flushPromises()
+    await type('  кабел ')
+    expect(api.listThings).toHaveBeenLastCalledWith({ q: 'кабел', limit: 50 })
+  })
+
+  it('shows what was typed last, even when an earlier answer comes later', async () => {
+    let slow!: (value: unknown) => void
+    api.listThings.mockImplementation((query: { q?: string }) =>
+      query.q === 'ла'
+        ? new Promise((resolve) => (slow = resolve))
+        : Promise.resolve({ ...empty, items: [found('lamp', 'Лампа', [])] }),
+    )
+    mountIn(() => h(PlacePicker, { open: true, current: null }))
+    await flushPromises()
+    await type('ла')
+    await type('лам')
+
+    slow({ ...empty, items: [found('drill', 'Лазерний рівень', [])] })
+    await flushPromises()
+
+    expect(names()).toEqual(['Top level', 'Лампа'])
+  })
+
+  it('opens again on the tree, not on the last search', async () => {
+    const open = ref(true)
+    mountIn(() => h(PlacePicker, { open: open.value, current: null }))
+    await flushPromises()
+    await type('zzz')
+    open.value = false
+    await flushPromises()
+    open.value = true
+    await flushPromises()
+
+    expect(document.body.querySelector('input')?.value).toBe('')
+    expect(names()).toContain('Гараж')
+  })
+})
+
+describe('Move', () => {
+  const thing = { id: 'box', name: 'Коробка', parent_id: GARAGE } as never
+
+  it('moves the Thing where it is picked and closes', async () => {
+    const show = ref(true)
+    const moved: unknown[] = []
+    api.moveThing.mockResolvedValue({ id: 'box', parent_id: ROOM })
+    mountIn(() =>
+      h(MoveModal, {
+        thing,
+        show: show.value,
+        'onUpdate:show': (value: boolean) => {
+          show.value = value
+        },
+        onMoved: (value: unknown) => moved.push(value),
+      }),
+    )
+    await flushPromises()
+
+    await choose('Кімната')
+
+    expect(api.moveThing).toHaveBeenCalledWith('box', ROOM)
+    expect(moved).toEqual([{ id: 'box', parent_id: ROOM }])
+    expect(show.value).toBe(false)
+  })
+
+  it('says why a move was refused and stays open', async () => {
+    const show = ref(true)
+    api.moveThing.mockRejectedValue(new Error('That would put it inside itself'))
+    mountIn(() =>
+      h(MoveModal, {
+        thing,
+        show: show.value,
+        'onUpdate:show': (value: boolean) => {
+          show.value = value
+        },
+      }),
+    )
+    await flushPromises()
+
+    await choose('Кімната')
+
+    expect(document.body.textContent).toContain('That would put it inside itself')
+    expect(show.value).toBe(true)
+  })
+})
+
+describe("the Add form's Where it lives", () => {
+  it('shows the place picked, by its whole path', async () => {
+    const Host = defineComponent({
+      setup() {
+        const parentId = ref<string | null>(null)
+        const path = ref<ThingRef[]>([])
+        return () =>
+          h('div', [
+            h(PlaceField, {
+              modelValue: parentId.value,
+              'onUpdate:modelValue': (value: string | null) => {
+                parentId.value = value
+              },
+              path: path.value,
+              'onUpdate:path': (value: ThingRef[]) => {
+                path.value = value
+              },
+            }),
+            h('output', { id: 'chosen' }, String(parentId.value)),
+          ])
+      },
+    })
+    mountIn(() => h(Host))
+    expect(document.body.textContent).toContain('Not in a place')
+
+    await press(document.body.querySelector('[aria-label="Choose where it lives"]'))
+    await choose('Полиця з дуже довгою')
+
+    expect(document.body.querySelector('#chosen')?.textContent).toBe(SHELF)
+    const field = document.body.querySelector('.t-place-field')
+    expect(field?.querySelector('.t-path')?.getAttribute('title')).toBe(
+      'Гараж › Стійка › Полиця з дуже довгою назвою для старих кабелів',
+    )
+    expect(field?.textContent).toContain('Change')
+    // The choice made, the picker closes.
+    expect(wrapper?.findComponent(ModalCard).props('show')).toBe(false)
+  })
+})

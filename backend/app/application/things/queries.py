@@ -197,7 +197,7 @@ async def list_things(
     top_level: bool,
     within: UUID | None,
     is_place: bool | None,
-    status: ThingStatus | None,
+    status: list[ThingStatus] | None,
     tag: str | None,
     class_id: UUID | None = None,
     slotted: bool | None = None,
@@ -231,8 +231,9 @@ async def list_things(
         statement = statement.where(Thing.id.in_(select(inside.c.id)))
     if is_place is not None:
         statement = statement.where(Thing.is_place == is_place)
-    if status is not None:
-        statement = statement.where(Thing.status == status.value)
+    statuses = sorted({item.value for item in status or ()})
+    if statuses:
+        statement = statement.where(Thing.status.in_(statuses))
     if tag:
         statement = statement.where(
             Thing.id.in_(
@@ -268,7 +269,8 @@ async def list_things(
         "top_level": top_level,
         "within": within,
         "is_place": is_place,
-        "status": status.value if status else None,
+        # One status reads as it did before several could be asked for: its cursors hold.
+        "status": ",".join(statuses) or None,
         "tag": name_key(tag) if tag else None,
         "class_id": class_id,
         "slotted": slotted,

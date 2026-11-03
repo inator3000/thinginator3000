@@ -32,8 +32,8 @@ import ThingRow from '../../components/ThingRow.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
 import { hiddenColumns } from '../../lib/builtin'
-import { formatDate, placePathOptions, thingTotal } from '../../lib/things'
-import { useThingSort, useThingView } from '../../lib/view'
+import { placePathOptions } from '../../lib/things'
+import { sortFigure, useThingSort, useThingView } from '../../lib/view'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
 
@@ -41,12 +41,7 @@ const route = useRoute()
 const router = useRouter()
 const view = useThingView()
 const sort = useThingSort()
-// What a price or warranty sort goes by, where the list can show it.
-function sortFigure(thing: ThingSummary): string {
-  if (sort.field.value === 'price') return thingTotal(thing)
-  if (sort.field.value === 'warranty') return formatDate(thing.warranty_until)
-  return ''
-}
+const figure = (thing: ThingSummary) => sortFigure(sort.field.value, thing)
 
 const STATUSES: readonly string[] = ['owned', 'wanted', 'gone']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -102,7 +97,7 @@ const pager = useCursorPager<ThingSummary>({
     api.listThings(
       {
         q: query.value.trim() || undefined,
-        status: status.value || undefined,
+        status: status.value ? [status.value] : undefined,
         within: place.value || undefined,
         tag: tag.value || undefined,
         sort: sort.field.value,
@@ -283,7 +278,7 @@ onMounted(() => {
           :key="thing.id"
           :thing="thing"
           meta="path"
-          :figure="sortFigure(thing)"
+          :figure="figure(thing)"
           :last="index === items.length - 1"
         />
       </PageCard>
@@ -294,7 +289,7 @@ onMounted(() => {
             :key="thing.id"
             :thing="thing"
             meta="path"
-            :figure="sortFigure(thing)"
+            :figure="figure(thing)"
           />
         </div>
       </PageCard>

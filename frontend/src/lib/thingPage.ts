@@ -5,6 +5,10 @@ import { useCursorPager, useScopedLoader } from '@inator/ui-kit'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { Thing, ThingEvent, ThingStatus, ThingSummary } from '../api/contracts'
+import { useStoredSort } from './view'
+
+// What "Inside" lists while the gone ones are left out.
+const KEPT: ThingStatus[] = ['owned', 'wanted']
 
 export function useThingPage(thingId: Readonly<Ref<string>>) {
   const thing = ref<Thing | null>(null)
@@ -38,15 +42,57 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
     },
   })
 
-  const inside = useCursorPager<ThingSummary>({
-    fetchPage: (cursor, { signal }) =>
-      // Things in a slot show in their class's block; "Inside" is the rest.
-      api.listThings(
-        { parent_id: thingId.value, slotted: false, limit: 50, cursor: cursor ?? undefined },
+  // How "Inside" is sorted, one choice for every Thing's page; the gone
+  // Things it holds wait at the end until asked for, on this page only.
+  const insideSort = useStoredSort('thinginator.inside.sort')
+  const showGone = ref(false)
+  const goneInside = ref(0)
+  async function countGone(id: string, signal: AbortSignal) {
+    try {
+      const gone = await api.listThings(
+        { parent_id: id, slotted: false, status: ['gone'], limit: 1 },
         { signal },
-      ),
+      )
+      if (thingId.value === id) goneInside.value = gone.total
+    } catch {
+      // The row to show them waits for the next reload.
+    }
+  }
+  const inside = useCursorPager<ThingSummary>({
+    fetchPage: async (cursor, { signal }) => {
+      const id = thingId.value
+      // Things in a slot show in their class's block; "Inside" is the rest.
+      const [page] = await Promise.all([
+        api.listThings(
+          {
+            parent_id: id,
+            slotted: false,
+            status: showGone.value ? undefined : KEPT,
+            sort: insideSort.field.value,
+            direction: insideSort.direction.value,
+            limit: 50,
+            cursor: cursor ?? undefined,
+          },
+          { signal },
+        ),
+        cursor ? null : countGone(id, signal),
+      ])
+      return page
+    },
     errorMessage: (error) => requestFailureMessage(error, 'What is inside could not be loaded'),
   })
+  watch([insideSort.field, insideSort.direction, showGone, thingId], (now, before) => {
+    // Another Thing loads its own pages below.
+    if (now[3] !== before[3]) return
+    if (thingId.value) void inside.reset()
+  })
+  // A sort by a field the workspace leaves out goes back to names.
+  watch(
+    () => thing.value?.hidden_fields,
+    (hidden) => {
+      if (hidden) insideSort.leaveOut(hidden)
+    },
+  )
 
   const history = useCursorPager<ThingEvent>({
     fetchPage: (cursor, { signal }) =>
@@ -58,6 +104,9 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
     (id) => {
       // The route reuses this page from one Thing to the next: drop the last
       // Thing's children and history at once, not when the new pages arrive.
+      // The next Thing's gone ones wait too (its pages load below).
+      if (showGone.value) showGone.value = false
+      goneInside.value = 0
       for (const pager of [inside, history]) {
         pager.clear()
         if (id) void pager.reset()
@@ -155,6 +204,9 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
     refreshFailure,
     loader,
     inside,
+    insideSort,
+    showGone,
+    goneInside,
     history,
     refresh,
     filesChanged,

@@ -24,7 +24,6 @@ import {
   type FormClass,
   type BlockField,
 } from './thingFormBlocks'
-import { placePathOptions } from './things'
 import { useSettingsStore } from '../stores/settings'
 
 export type ThingFormSource = {
@@ -51,7 +50,8 @@ export function useThingFormState(
   const failure = ref('')
   const touched = ref(false)
   const tagOptions = ref<{ label: string; value: string }[]>([])
-  const placeOptions = ref<{ label: string; value: string }[]>([])
+  // The chosen place's path from the top, the place last, for the form to show.
+  const parentPath = ref<ThingRef[]>([])
   const classes = ref<ThingClass[]>([])
   const classIds = ref<string[]>([])
   const fieldValues = ref<Record<string, string>>({})
@@ -120,9 +120,8 @@ export function useThingFormState(
 
   async function loadChoices() {
     try {
-      const [tags, tree, classList, builtins] = await Promise.all([
+      const [tags, classList, builtins] = await Promise.all([
         api.tags(),
-        editing.value || source.parent ? null : api.placeTree(),
         api.classes(),
         // An edited Thing brings its own; a new one takes the workspace's, or
         // without them the form offers the built-in fields alone.
@@ -134,11 +133,6 @@ export function useThingFormState(
         for (const cls of builtins.items) builtinFields.value[cls.key] = cls.custom_fields
         hiddenColumns.value = builtinHiddenColumns(builtins.items)
       }
-      if (tree)
-        placeOptions.value = [
-          { label: 'Not in a place', value: '' },
-          ...placePathOptions(tree.items),
-        ]
     } catch {
       // The pickers stay empty; typing a tag still works.
     }
@@ -178,6 +172,7 @@ export function useThingFormState(
       if (untouched) opened.value = snapshot()
     })
     parentId.value = thing ? thing.parent_id : (source.parent?.id ?? null)
+    parentPath.value = []
     classIds.value = thing ? thing.applied_classes.map((applied) => applied.id) : []
     builtinFields.value = {
       details: thing?.builtin_fields.details ?? [],
@@ -240,7 +235,7 @@ export function useThingFormState(
     saving,
     failure,
     tagOptions,
-    placeOptions,
+    parentPath,
     classIds,
     fieldValues,
     nextAsset,

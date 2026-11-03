@@ -15761,18 +15761,23 @@
             }
           },
           {
+            "description": "Only the Things of these statuses (repeat for several)",
             "in": "query",
             "name": "status",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/ThingStatus"
+                  "items": {
+                    "$ref": "#/components/schemas/ThingStatus"
+                  },
+                  "type": "array"
                 },
                 {
                   "type": "null"
                 }
               ],
+              "description": "Only the Things of these statuses (repeat for several)",
               "title": "Status"
             }
           },

@@ -71,6 +71,17 @@ function form(source: Partial<ThingFormSource> = {}) {
 }
 
 describe('a new Thing', () => {
+  it('opens again in no place, not the place picked last time', async () => {
+    const { state, open, close } = form()
+    await open()
+    state.parentId.value = PLACE
+    state.parentPath.value = [{ id: PLACE, name: 'Garage', is_place: true }]
+    await close()
+    await open()
+    expect(state.parentId.value).toBeNull()
+    expect(state.parentPath.value).toEqual([])
+  })
+
   it('added inside a Thing is created in it', async () => {
     const { state, open, saved } = form({ parent: { id: PLACE, name: 'Garage', is_place: true } })
     await open()
@@ -168,53 +179,6 @@ describe("the workspace's currency, read late", () => {
     settings({ default_currency: 'PLN' })
     await flushPromises()
     expect(state.draft.value.currency).toBe('CHF')
-  })
-})
-
-describe('where a new Thing can go', () => {
-  const tree = {
-    items: [
-      { id: PLACE, parent_id: null, name: 'Гараж' },
-      { id: 'shelf', parent_id: PLACE, name: 'Top shelf' },
-    ],
-  }
-
-  it('offers "Not in a place" first, then every place by its whole path', async () => {
-    api.placeTree.mockResolvedValue(tree)
-    const { state, open } = form()
-    await open()
-    expect(state.placeOptions.value).toEqual([
-      { label: 'Not in a place', value: '' },
-      { label: 'Гараж', value: PLACE },
-      { label: 'Гараж › Top shelf', value: 'shelf' },
-    ])
-  })
-
-  it('offers no places when the form already knows where the Thing goes', async () => {
-    const { state, open } = form({ parent: { id: PLACE, name: 'Garage', is_place: true } })
-    await open()
-    expect(api.placeTree).not.toHaveBeenCalled()
-    expect(state.placeOptions.value).toEqual([])
-  })
-
-  it('offers no places when editing: a Thing moves with Move, not in this form', async () => {
-    const thing = {
-      id: created.id,
-      parent_id: null,
-      name: 'Cable',
-      status: 'owned',
-      quantity: 1,
-      tags: [],
-      applied_classes: [],
-      hidden_fields: [],
-      builtin_fields: { details: [], purchase: [] },
-      details_shown: true,
-      purchase_shown: true,
-    } as unknown as Thing
-    const { state, open } = form({ thing })
-    await open()
-    expect(api.placeTree).not.toHaveBeenCalled()
-    expect(state.placeOptions.value).toEqual([])
   })
 })
 
