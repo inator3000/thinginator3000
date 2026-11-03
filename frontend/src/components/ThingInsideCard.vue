@@ -1,16 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { NIcon } from 'naive-ui'
 import { AddOutline, EyeOffOutline, EyeOutline } from '@vicons/ionicons5'
-import {
-  AutoLoadMore,
-  InlineNotice,
-  InteractiveRow,
-  PageCard,
-  SectionHeader,
-  type CursorPager,
-} from '@inator/ui-kit'
+import { AutoLoadMore, InlineNotice, type CursorPager } from '@inator/ui-kit'
+import { Card, CardContent, CardHeader, CardRows, Row, RowTile } from '@inator/ui-kit/v2'
 import type { Thing, ThingSummary } from '../api/contracts'
+import { useEditMode } from '../lib/editMode'
 import { insideCountText } from '../lib/thingSpecs'
 import { sortFigure, type StoredSort, type ThingView } from '../lib/view'
 import SortControls from './SortControls.vue'
@@ -21,6 +15,8 @@ import ViewToggle from './ViewToggle.vue'
 // The Inside card: the Things directly inside that are not in a slot, as rows
 // or cards in the order picked, the gone ones behind a row at the end, and a
 // row that adds one. The heading counts them all, gone ones too.
+// The add row is edit mode's; the gone row shows either way.
+const edit = useEditMode()
 const props = defineProps<{
   thing: Thing
   pager: CursorPager<ThingSummary>
@@ -43,23 +39,23 @@ const goneText = computed(() => (showGone.value ? 'Hide gone' : `Show ${props.go
 </script>
 
 <template>
-  <PageCard flush>
-    <SectionHeader title="Inside" :hint="insideCountText(thing)" :flush="false" size="sm">
+  <Card>
+    <CardHeader title="Inside" :hint="insideCountText(thing)">
       <template v-if="children.length" #actions>
         <span class="t-inside__controls">
           <SortControls v-if="sorted" :sort="sort" class="t-inside__sort--inline" />
           <ViewToggle v-model="view" />
         </span>
       </template>
-    </SectionHeader>
+    </CardHeader>
     <!-- Too narrow for the heading's row: the sort gets one of its own. -->
     <div v-if="sorted" class="t-inside__sort--below">
       <SortControls :sort="sort" />
     </div>
-    <template v-if="children.length && view === 'rows'">
+    <CardRows v-if="children.length && view === 'rows'">
       <ThingRow v-for="child in children" :key="child.id" :thing="child" :figure="figure(child)" />
-    </template>
-    <div v-else-if="children.length" class="t-inset">
+    </CardRows>
+    <CardContent v-else-if="children.length">
       <div class="t-tiles">
         <ThingTile
           v-for="child in children"
@@ -68,31 +64,32 @@ const goneText = computed(() => (showGone.value ? 'Hide gone' : `Show ${props.go
           :figure="figure(child)"
         />
       </div>
-    </div>
-    <div v-if="pager.loadError.value" class="t-inset">
+    </CardContent>
+    <CardContent v-if="pager.loadError.value">
       <InlineNotice tone="error">{{ pager.loadError.value }}</InlineNotice>
-    </div>
+    </CardContent>
     <AutoLoadMore :pager="pager" />
-    <InteractiveRow v-if="goneRow" class="t-inside__gone" @activate="showGone = !showGone">
-      <template #leading>
-        <span class="t-inside__icon"
-          ><n-icon :size="16"><EyeOffOutline v-if="showGone" /><EyeOutline v-else /></n-icon></span
-        >
-      </template>
-      <span class="t-line t-muted">{{ goneText }}</span>
-    </InteractiveRow>
-    <InteractiveRow last class="t-inside__add" @activate="emit('add')">
-      <template #leading>
-        <span class="t-inside__plus"
-          ><n-icon :size="16"><AddOutline /></n-icon></span
-        >
-      </template>
-      <span class="t-line t-brand">Add inside</span>
-      <span v-if="!children.length && !goneCount && pager.loaded.value" class="t-meta">
-        <span class="t-line">Nothing inside yet</span>
-      </span>
-    </InteractiveRow>
-  </PageCard>
+    <CardRows v-if="goneRow || edit">
+      <Row v-if="goneRow" class="t-inside__gone" @activate="showGone = !showGone">
+        <template #leading>
+          <RowTile><EyeOffOutline v-if="showGone" /><EyeOutline v-else /></RowTile>
+        </template>
+        <span class="t-line t-muted">{{ goneText }}</span>
+      </Row>
+      <Row v-if="edit" class="t-inside__add" @activate="emit('add')">
+        <template #leading>
+          <RowTile dashed><AddOutline /></RowTile>
+        </template>
+        <span class="t-line t-brand">Add inside</span>
+        <span v-if="!children.length && !goneCount && pager.loaded.value" class="t-meta">
+          <span class="t-line">Nothing inside yet</span>
+        </span>
+      </Row>
+    </CardRows>
+    <CardContent v-else-if="!children.length && !goneCount && pager.loaded.value">
+      <p class="t-empty">Nothing inside yet</p>
+    </CardContent>
+  </Card>
 </template>
 
 <style scoped>
@@ -114,21 +111,5 @@ const goneText = computed(() => (showGone.value ? 'Hide gone' : `Show ${props.go
   .t-inside__sort--below {
     display: flex;
   }
-}
-.t-inside__icon {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  color: var(--color-text-muted);
-}
-.t-inside__plus {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 1px dashed var(--color-brand);
-  border-radius: 9px;
-  color: var(--color-brand);
 }
 </style>

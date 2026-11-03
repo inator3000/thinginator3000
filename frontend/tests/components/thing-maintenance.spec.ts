@@ -148,7 +148,7 @@ it('deletes only on the second click', async () => {
 it('an empty card is one row that adds an entry', async () => {
   api.maintenance.mockResolvedValue({ items: [], spent: [], limit: 500 })
   await openCard()
-  const row = document.body.querySelector('.t-empty-action')
+  const row = document.body.querySelector('.ik-card__empty')
   expect(row?.textContent?.trim()).toBe('Add maintenance')
   await press(row)
   expect(document.body.textContent).toContain('Oil change, new filter')
@@ -161,7 +161,7 @@ it('an empty card is one row that adds an entry', async () => {
 it('counts the entries when none has a cost spent, and adds none past the limit', async () => {
   api.maintenance.mockResolvedValue({ items: [descale, burner], spent: [], limit: 2 })
   await openCard()
-  const header = document.body.querySelector('.inator-section-header')
+  const header = document.body.querySelector('.ik-card__header')
   expect(header?.textContent).toContain('Maintenance')
   expect(header?.textContent).toContain('2')
   expect(header?.textContent).not.toContain('spent')

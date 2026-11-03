@@ -6,11 +6,10 @@ import {
   type CursorPager,
   InlineNotice,
   LoadingState,
-  PageCard,
-  SectionHeader,
   useConfirmAction,
   useStoredChoice,
 } from '@inator/ui-kit'
+import { Card, CardHeader } from '@inator/ui-kit/v2'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { ThingEvent } from '../api/contracts'
@@ -115,8 +114,8 @@ async function remove(id: string) {
 </script>
 
 <template>
-  <PageCard flush>
-    <SectionHeader title="History" :hint="hint" :flush="false" size="sm">
+  <Card>
+    <CardHeader title="History" :hint="hint">
       <template #actions>
         <span class="t-history__edits">
           <span :id="editsLabel" class="t-history__edits-label" @click="showEdits = !showEdits"
@@ -125,7 +124,7 @@ async function remove(id: string) {
           <n-switch v-model:value="showEdits" size="small" :aria-labelledby="editsLabel" />
         </span>
       </template>
-    </SectionHeader>
+    </CardHeader>
     <div class="t-history">
       <InlineNotice v-if="pager.loadError.value" tone="error">{{
         pager.loadError.value
@@ -152,7 +151,7 @@ async function remove(id: string) {
       </button>
       <AutoLoadMore v-else :pager="pager" />
     </div>
-  </PageCard>
+  </Card>
 </template>
 
 <style scoped>

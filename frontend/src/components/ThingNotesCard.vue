@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { NIcon } from 'naive-ui'
-import { AddOutline, CreateOutline, PricetagOutline } from '@vicons/ionicons5'
-import { CardAction, PageCard, SectionHeader, ToneChip } from '@inator/ui-kit'
+import { CreateOutline, PricetagOutline } from '@vicons/ionicons5'
+import { ToneChip } from '@inator/ui-kit'
+import { Card, CardAction, CardContent, CardEmpty, CardHeader } from '@inator/ui-kit/v2'
 import type { Thing } from '../api/contracts'
 import type { ThingFormFocus } from '../lib/thingForm'
 import { useEditMode } from '../lib/editMode'
@@ -16,27 +17,16 @@ const has = computed(() => !!props.thing.notes || props.thing.tags.length > 0)
 </script>
 
 <template>
-  <PageCard v-if="edit || has" flush>
-    <SectionHeader title="Notes & tags" :flush="false" size="sm">
+  <Card v-if="edit || has">
+    <CardHeader title="Notes & tags">
       <template v-if="edit" #actions>
-        <CardAction
-          label="Edit notes & tags"
-          :icon="CreateOutline"
-          @click="emit('edit', 'notes')"
-        />
+        <CardAction label="Edit notes & tags" @click="emit('edit', 'notes')">
+          <CreateOutline />
+        </CardAction>
       </template>
-    </SectionHeader>
-    <div class="t-body">
+    </CardHeader>
+    <CardContent v-if="thing.notes || thing.tags.length || !edit">
       <p v-if="thing.notes" class="t-notes">{{ thing.notes }}</p>
-      <button
-        v-else-if="edit"
-        type="button"
-        class="t-empty-action t-notes"
-        @click="emit('edit', 'notes')"
-      >
-        <n-icon :size="15" class="t-brand"><AddOutline /></n-icon>
-        <span>Add notes</span>
-      </button>
       <div v-if="edit || thing.tags.length" class="t-tags">
         <ToneChip v-for="tag in thing.tags" :key="tag" compact>
           <template #leading
@@ -48,8 +38,10 @@ const has = computed(() => !!props.thing.notes || props.thing.tags.length > 0)
           >+ tag</button
         >
       </div>
-    </div>
-  </PageCard>
+    </CardContent>
+    <!-- Nothing recorded yet: the one row that adds it (the tags follow once there are notes). -->
+    <CardEmpty v-else @click="emit('edit', 'notes')">Add notes or tags</CardEmpty>
+  </Card>
 </template>
 
 <style scoped>

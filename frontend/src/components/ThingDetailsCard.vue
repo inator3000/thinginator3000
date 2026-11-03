@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { CreateOutline } from '@vicons/ionicons5'
-import { CardAction, PageCard, SectionHeader } from '@inator/ui-kit'
+import { Card, CardAction, CardContent, CardHeader } from '@inator/ui-kit/v2'
 import type { Thing } from '../api/contracts'
 import type { ThingFormFocus } from '../lib/thingForm'
 import { detailSpecs, firstFocus, foldEmpty } from '../lib/thingSpecs'
@@ -22,17 +22,15 @@ const shown = computed(() =>
 </script>
 
 <template>
-  <PageCard v-if="edit || shown.length" flush>
-    <SectionHeader title="Details" :flush="false" size="sm">
+  <Card v-if="edit || shown.length">
+    <CardHeader title="Details">
       <template v-if="edit" #actions>
-        <CardAction
-          label="Edit details"
-          :icon="CreateOutline"
-          @click="emit('edit', firstFocus(specs))"
-        />
+        <CardAction label="Edit details" @click="emit('edit', firstFocus(specs))">
+          <CreateOutline />
+        </CardAction>
       </template>
-    </SectionHeader>
-    <div class="t-body">
+    </CardHeader>
+    <CardContent>
       <div v-if="shown.length" class="t-specs">
         <template v-for="spec in shown" :key="spec.focus">
           <div v-if="spec.value" class="t-spec">
@@ -64,6 +62,6 @@ const shown = computed(() =>
           </button>
         </div>
       </EmptyFieldsFold>
-    </div>
-  </PageCard>
+    </CardContent>
+  </Card>
 </template>

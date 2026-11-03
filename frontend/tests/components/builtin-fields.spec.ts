@@ -183,8 +183,8 @@ const button = (label: string) =>
 
 /** A card of the page by its title, as text. */
 function card(title: string): string {
-  const found = [...document.body.querySelectorAll('.inator-page-card')].find(
-    (node) => node.querySelector('.inator-section-header__title')?.textContent?.trim() === title,
+  const found = [...document.body.querySelectorAll('.ik-card')].find(
+    (node) => node.querySelector('.ik-card__title')?.textContent?.trim() === title,
   )
   return (found?.textContent ?? '').replace(/\s+/g, ' ')
 }

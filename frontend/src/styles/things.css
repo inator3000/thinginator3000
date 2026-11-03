@@ -103,82 +103,6 @@
 .t-inset {
   padding: var(--inator-page-card-content-gap, 14px) var(--inator-page-card-padding, 20px);
 }
-/* Every card is the same shell: a flush PageCard, its SectionHeader with the
-   header strip, and this body under it (Details, Purchase, Notes), or rows.
-   No line under the header: at two tones off the card it was never seen
-   (Misaka 21375); the kit is to drop it for every app. */
-/* One vertical step inside every card, 14px: edge to title, title to the
-   first line, last line to the edge; 20px at the sides. A list's rows carry
-   10px of their own, so the header leaves 4px under itself and the card 4px
-   under the last row; a body with no rows gets the 14 itself. */
-.t-cols .inator-section-header:not(.inator-section-header--flush) {
-  border-bottom: 0;
-  padding-bottom: 4px;
-}
-/* A card action is a 28px button around a 17px glyph: the glyph, not the
-   button, sits on the card's 20px inset, the way the title's text does on
-   the left (Misaka 21403). The button's hit area reaches into the inset. */
-.t-cols
-  .inator-section-header:not(.inator-section-header--flush)
-  > .inator-section-header__actions {
-  margin-right: -6px;
-}
-.t-body {
-  padding: 10px var(--inator-page-card-padding, 20px) 14px;
-}
-.t-cols .inator-section-header:not(.inator-section-header--flush) + .t-inset,
-.t-cols .inator-section-header:not(.inator-section-header--flush) + .t-history {
-  padding-top: 10px;
-}
-.t-cols .inator-page-card--flush > .inator-interactive-row:last-child {
-  margin-bottom: 4px;
-}
-/* No line between a list's rows either (Misaka 21399): the step separates
-   them, and the hover underlay is lifted to where it can be seen; its round
-   corners against a line looked cut. The kit's own values are .018 and the
-   divider token; to go into the kit with the header change. */
-.t-cols .inator-page-card--flush > .inator-interactive-row {
-  border-bottom-color: transparent;
-}
-.t-cols .inator-interactive-row--hoverable:hover::before,
-.t-cols .inator-interactive-row--hoverable:focus-within::before {
-  background: rgba(255, 255, 255, 0.045);
-}
-
-/* At ≤420px the kit's SectionHeader aligns to the top so a hint can wrap
-   under the title. A header with actions keeps its title line and its
-   actions as tall as a tiny SoftButton (28px), so Edit / Add / Move (or an
-   icon) stay centred on the title as they are on desktop. The selectors are
-   the kit's internals: this is a workaround for ui-kit #108
-   (https://gitea.misaka.ai/inator3000/ui-kit/issues/108); remove it on the
-   repin that ships the fix. ui-kit 1.4.0 centres the actions of a header
-   without a hint; one with a hint (Places, Classes, Warranties ending on the
-   dashboard) still drifts 2.5–4px without this rule. */
-@media (max-width: 420px) {
-  .inator-section-header:has(> .inator-section-header__actions) .inator-section-header__title {
-    line-height: 28px;
-  }
-  .inator-section-header__actions {
-    min-height: 28px;
-  }
-}
-
-/* two columns on desktop: content + a 340px side column */
-.t-cols {
-  display: grid;
-  gap: var(--inator-page-section-gap, 16px);
-  min-width: 0;
-}
-.t-cols > * {
-  min-width: 0;
-}
-@media (min-width: 1024px) {
-  .t-cols {
-    grid-template-columns: minmax(0, 1fr) 340px;
-    align-items: start;
-  }
-}
-
 /* key/value list: purchase, warranty. Details and class values use the same
    rows (.t-specs) so every card reads label left, value right. */
 .t-kv {
@@ -256,7 +180,7 @@ button.t-spec:hover .t-spec__value--empty {
 }
 
 /* A card's empty fields, folded under one quiet row (EmptyFieldsFold). */
-.t-body > .t-fold:not(:first-child) {
+.ik-card__content > .t-fold:not(:first-child) {
   margin-top: 8px;
 }
 .t-fold__body {

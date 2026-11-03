@@ -3,7 +3,8 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { NIcon } from 'naive-ui'
 import { ChevronForwardOutline } from '@vicons/ionicons5'
-import { InteractiveRow, ToneChip } from '@inator/ui-kit'
+import { ToneChip } from '@inator/ui-kit'
+import { Row } from '@inator/ui-kit/v2'
 import type { ThingSummary } from '../api/contracts'
 import { insideText, STATUS_LABELS, thingSubtitle } from '../lib/things'
 import ThingAvatar from './ThingAvatar.vue'
@@ -33,7 +34,7 @@ const metaText = computed(() => (showsPath.value ? '' : sub.value))
 </script>
 
 <template>
-  <InteractiveRow :last="last" class="t-thing-row" @activate="router.push(`/things/${thing.id}`)">
+  <Row class="t-thing-row" @activate="router.push(`/things/${thing.id}`)">
     <template #leading>
       <ThingAvatar
         :name="thing.name"
@@ -66,5 +67,5 @@ const metaText = computed(() => (showsPath.value ? '' : sub.value))
         <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
       </span>
     </template>
-  </InteractiveRow>
+  </Row>
 </template>

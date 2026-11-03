@@ -150,8 +150,8 @@ async function open(things: Record<string, ReturnType<typeof thing>>, id: string
 
 /** A card of the page by its title. */
 function card(title: string): HTMLElement {
-  const found = [...document.body.querySelectorAll<HTMLElement>('.inator-page-card')].find(
-    (node) => node.querySelector('.inator-section-header__title')?.textContent?.trim() === title,
+  const found = [...document.body.querySelectorAll<HTMLElement>('.ik-card')].find(
+    (node) => node.querySelector('.ik-card__title')?.textContent?.trim() === title,
   )
   if (!found) throw new Error(`no ${title} card`)
   return found

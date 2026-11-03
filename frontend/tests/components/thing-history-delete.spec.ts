@@ -68,7 +68,7 @@ async function openHistory() {
 }
 
 const rows = () => [...document.body.querySelectorAll('.t-timeline__item')]
-const hint = () => document.body.querySelector('.inator-section-header')?.textContent ?? ''
+const hint = () => document.body.querySelector('.ik-card__header')?.textContent ?? ''
 
 async function press(element: Element | null | undefined) {
   if (!(element instanceof HTMLElement)) throw new Error('no such control')

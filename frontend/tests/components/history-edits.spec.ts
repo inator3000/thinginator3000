@@ -218,7 +218,7 @@ describe('the History card', () => {
 
   const rows = () => [...document.body.querySelectorAll('.t-timeline__item')]
   const card = () => document.body.textContent ?? ''
-  const hint = () => document.body.querySelector('.inator-section-header__hint')?.textContent ?? ''
+  const hint = () => document.body.querySelector('.ik-card__hint')?.textContent ?? ''
   // The switch by its accessible name: the visible label it points at.
   const edits = () => {
     const toggle = [...document.body.querySelectorAll('[role="switch"]')].find((element) => {

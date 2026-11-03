@@ -1,18 +1,17 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { NIcon } from 'naive-ui'
 import { AddOutline, BuildOutline, CheckmarkCircleOutline } from '@vicons/ionicons5'
+import { ActionMenu, InlineNotice, LoadingState, ToneChip, useScopedLoader } from '@inator/ui-kit'
 import {
-  ActionMenu,
+  Card,
   CardAction,
-  InlineNotice,
-  InteractiveRow,
-  LoadingState,
-  PageCard,
-  SectionHeader,
-  ToneChip,
-  useScopedLoader,
-} from '@inator/ui-kit'
+  CardContent,
+  CardEmpty,
+  CardHeader,
+  CardRows,
+  Row,
+  RowTile,
+} from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { MaintenanceEntry, MaintenanceSpent } from '../api/contracts'
@@ -96,65 +95,54 @@ async function onMenu(entry: MaintenanceEntry, key: string | number) {
 </script>
 
 <template>
-  <PageCard v-show="edit || entries.length || loader.loading.value || loader.error.value" flush>
-    <SectionHeader title="Maintenance" :hint="hint" :flush="false" size="sm">
+  <Card v-show="edit || entries.length || loader.loading.value || loader.error.value">
+    <CardHeader title="Maintenance" :hint="hint">
       <template v-if="edit" #actions>
-        <CardAction
-          label="Add maintenance"
-          :icon="AddOutline"
-          :disabled="entries.length >= limit"
-          @click="open(null)"
-        />
+        <CardAction label="Add maintenance" :disabled="entries.length >= limit" @click="open(null)">
+          <AddOutline />
+        </CardAction>
       </template>
-    </SectionHeader>
-    <LoadingState v-if="loader.loading.value && !entries.length" size="compact" />
-    <div v-else-if="loader.error.value" class="t-inset">
+    </CardHeader>
+    <CardContent v-if="loader.loading.value && !entries.length">
+      <LoadingState size="compact" />
+    </CardContent>
+    <CardContent v-else-if="loader.error.value">
       <InlineNotice tone="error">{{ loader.error.value }}</InlineNotice>
-    </div>
-    <div v-else-if="!entries.length" class="t-inset">
-      <button type="button" class="t-empty-action" @click="open(null)">
-        <n-icon :size="15" class="t-brand"><AddOutline /></n-icon>
-        <span>Add maintenance</span>
-      </button>
-    </div>
-    <InteractiveRow
-      v-for="(entry, index) in entries"
-      :key="entry.id"
-      :last="index === entries.length - 1"
-      actions-on-mobile
-      @activate="open(entry)"
-    >
-      <template #leading>
-        <span
-          class="t-maint__icon"
-          :class="
-            entry.done_on ? 't-maint__icon--done' : `t-maint__icon--${dueState(entry)?.tone ?? 'info'}`
-          "
-        >
-          <n-icon :size="17">
+    </CardContent>
+    <CardEmpty v-else-if="!entries.length" @click="open(null)">Add maintenance</CardEmpty>
+    <CardRows v-else>
+      <Row v-for="entry in entries" :key="entry.id" @activate="open(entry)">
+        <template #leading>
+          <RowTile
+            :class="
+              entry.done_on
+                ? 't-maint__icon--done'
+                : `t-maint__icon--${dueState(entry)?.tone ?? 'info'}`
+            "
+          >
             <CheckmarkCircleOutline v-if="entry.done_on" />
             <BuildOutline v-else />
-          </n-icon>
+          </RowTile>
+        </template>
+        <span class="t-strong t-clamp-2">{{ entry.title }}</span>
+        <span class="t-meta t-maint__meta">
+          <ToneChip v-if="dueState(entry)" :tone="dueState(entry)?.tone" compact>{{
+            dueState(entry)?.text
+          }}</ToneChip>
+          <span class="t-maint__when">{{ entryMeta(entry) }}</span>
         </span>
-      </template>
-      <span class="t-strong t-clamp-2">{{ entry.title }}</span>
-      <span class="t-meta t-maint__meta">
-        <ToneChip v-if="dueState(entry)" :tone="dueState(entry)?.tone" compact>{{
-          dueState(entry)?.text
-        }}</ToneChip>
-        <span class="t-maint__when">{{ entryMeta(entry) }}</span>
-      </span>
-      <template #actions>
-        <ActionMenu
-          :options="menu(entry)"
-          :aria-label="`${entry.title} actions`"
-          @select="(key: string | number) => onMenu(entry, key)"
-        />
-      </template>
-    </InteractiveRow>
-    <div v-if="actionError" class="t-inset">
+        <template #actions>
+          <ActionMenu
+            :options="menu(entry)"
+            :aria-label="`${entry.title} actions`"
+            @select="(key: string | number) => onMenu(entry, key)"
+          />
+        </template>
+      </Row>
+    </CardRows>
+    <CardContent v-if="actionError">
       <InlineNotice tone="error">{{ actionError }}</InlineNotice>
-    </div>
+    </CardContent>
     <MaintenanceModal
       v-model:show="modalOpen"
       :thing-id="thingId"
@@ -162,7 +150,7 @@ async function onMenu(entry: MaintenanceEntry, key: string | number) {
       :mark-done="markingDone"
       @saved="saved"
     />
-  </PageCard>
+  </Card>
 </template>
 
 <style scoped>

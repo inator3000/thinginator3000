@@ -83,7 +83,7 @@ async function choose(label: string) {
 describe('a document row', () => {
   it('downloads once when the row itself is clicked', async () => {
     await openDocuments()
-    await press(document.body.querySelector('.t-docs__row .inator-interactive-row__main'))
+    await press(document.body.querySelector('.t-docs__row .ik-row__main'))
 
     expect(api.fileBlob).toHaveBeenCalledTimes(1)
     expect(api.fileBlob).toHaveBeenCalledWith(manual.download_url)

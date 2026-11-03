@@ -155,7 +155,7 @@ describe('Inside', () => {
     expect(text()).not.toContain('Старий чайник')
     expect(goneRow()?.textContent?.trim()).toBe('Show 1 gone')
     // The heading counts what is inside, gone or not.
-    expect(document.body.querySelector('.inator-section-header__hint')?.textContent).toBe('3')
+    expect(document.body.querySelector('.ik-card__hint')?.textContent).toBe('3')
 
     goneRow()?.click()
     await flushPromises()

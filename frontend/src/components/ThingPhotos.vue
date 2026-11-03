@@ -5,25 +5,22 @@ import {
   AddOutline,
   CameraOutline,
   DownloadOutline,
-  ImagesOutline,
   StarOutline,
   TrashOutline,
 } from '@vicons/ionicons5'
 import {
-  CardAction,
   INATOR_MOBILE_BREAKPOINT,
   InlineNotice,
   LoadingState,
-  PageCard,
   PHOTO_ACCEPT,
   PhotoViewer,
-  SectionHeader,
   ToneChip,
   useMediaQuery,
   useScopedLoader,
   type PhotoViewerAction,
   type PhotoViewerItem,
 } from '@inator/ui-kit'
+import { Card, CardAction, CardContent, CardEmpty, CardHeader } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
@@ -221,7 +218,7 @@ async function download(photo: Photo) {
 
 <template>
   <!-- Kept mounted while hidden: a photo dropped on the page still lands here. -->
-  <PageCard v-show="edit || !none" flush class="t-photos-card t-drop-zone" data-drop="photos">
+  <Card v-show="edit || !none" class="t-photos-card t-drop-zone" data-drop="photos">
     <input
       ref="picker"
       type="file"
@@ -239,81 +236,50 @@ async function download(photo: Photo) {
       @change="onPicked"
     >
 
-    <div v-if="none" class="t-photos__none" :class="{ 't-photos__none--camera': isMobile }">
-      <button
-        type="button"
-        class="t-photos__none-add"
-        :disabled="!!uploading || full"
-        @click="pick(picker)"
-      >
-        <span class="t-photos__none-icon"
-          ><n-icon :size="18"><ImagesOutline /></n-icon></span
+    <!-- A card like the others: its title and its actions in the header, the
+         photos framed in the content. No count in the header: the counter
+         over the photo says "2 / 5". With no photo yet, the one row that adds
+         the first (and the camera in the header on a phone). -->
+    <CardHeader title="Photos">
+      <template v-if="edit" #actions>
+        <CardAction
+          v-if="isMobile"
+          label="Take a photo"
+          :disabled="full || !!uploading"
+          @click="pick(camera)"
         >
-        <span class="t-line">
-          <template v-if="uploading">{{ uploading }}</template>
-          <template v-else
-            ><span class="t-strong">No photos yet</span><span class="t-dim"> · </span
-            ><span class="t-brand">Add</span></template
-          >
-        </span>
-      </button>
-      <CardAction
-        v-if="isMobile"
-        label="Take a photo"
-        :icon="CameraOutline"
-        :disabled="full || !!uploading"
-        @click="pick(camera)"
+          <CameraOutline />
+        </CardAction>
+        <CardAction label="Add photos" :disabled="full || !!uploading" @click="pick(picker)">
+          <AddOutline />
+        </CardAction>
+      </template>
+    </CardHeader>
+    <CardEmpty v-if="none" :disabled="!!uploading || full" @click="pick(picker)">
+      {{ uploading || 'No photos yet · add one' }}
+    </CardEmpty>
+    <CardContent v-else>
+      <LoadingState v-if="loader.loading.value && !photos.length" size="compact" />
+      <InlineNotice v-else-if="loader.error.value" tone="error">{{
+        loader.error.value
+      }}</InlineNotice>
+      <PhotoStrip
+        v-else
+        ref="strip"
+        :photos="photos"
+        :thing-name="thingName"
+        :uploading="uploading"
+        @open="show"
       />
-    </div>
-
-    <template v-else>
-      <!-- A card like the others: its title and its actions in the header,
-           the photos framed in the body. -->
-      <!-- No count in the header: the counter over the photo says "2 / 5". -->
-      <SectionHeader title="Photos" :flush="false" size="sm">
-        <template v-if="edit" #actions>
-          <CardAction
-            v-if="isMobile"
-            label="Take a photo"
-            :icon="CameraOutline"
-            :disabled="full || !!uploading"
-            @click="pick(camera)"
-          />
-          <CardAction
-            label="Add photos"
-            :icon="AddOutline"
-            :disabled="full || !!uploading"
-            @click="pick(picker)"
-          />
-        </template>
-      </SectionHeader>
-      <div class="t-inset">
-        <LoadingState v-if="loader.loading.value && !photos.length" size="compact" />
-        <InlineNotice v-else-if="loader.error.value" tone="error">{{
-          loader.error.value
-        }}</InlineNotice>
-        <PhotoStrip
-          v-else
-          ref="strip"
-          :photos="photos"
-          :thing-name="thingName"
-          :uploading="uploading"
-          @open="show"
-        />
-      </div>
-    </template>
-    <div
-      v-if="problems.length || reloadError"
-      class="t-inset"
-      :class="{ 't-photos__problems': !none }"
-    >
+    </CardContent>
+    <CardContent v-if="problems.length || reloadError">
       <InlineNotice tone="error">
         <span v-for="problem in problems" :key="problem" class="t-photos__problem">{{
           problem
         }}</span>
         <span v-if="reloadError" class="t-photos__problem">{{ reloadError }}</span>
       </InlineNotice>
-    </div>
+    </CardContent>
     <FileDropHint
       v-if="drop"
       :label="full ? 'No room for more photos' : 'Drop to add photos'"
@@ -344,62 +310,12 @@ async function download(photo: Photo) {
         </ToneChip>
       </template>
     </PhotoViewer>
-  </PageCard>
+  </Card>
 </template>
 
 <style scoped>
 .t-photos__input {
   display: none;
-}
-/* No photos: one line, the whole of it adds the first. */
-.t-photos__none {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.t-photos__none--camera {
-  padding-right: 12px;
-}
-.t-photos__none-add {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  min-height: 56px;
-  padding: 10px var(--inator-page-card-padding, 20px);
-  border: 0;
-  border-radius: inherit;
-  background: none;
-  color: var(--color-text);
-  font: inherit;
-  font-size: 14px;
-  text-align: left;
-  cursor: pointer;
-}
-.t-photos__none-add:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--color-brand) 45%, transparent);
-  outline-offset: -2px;
-}
-.t-photos__none-add:disabled {
-  cursor: default;
-}
-.t-photos__none-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: 1px dashed var(--color-border-strong);
-  border-radius: 9px;
-  color: var(--color-text-muted);
-}
-.t-photos__none-add:hover:not(:disabled) .t-photos__none-icon {
-  border-color: var(--color-brand);
-  color: var(--color-brand);
-}
-.t-photos__problems {
-  padding-top: 0;
 }
 .t-photos__problem {
   display: block;

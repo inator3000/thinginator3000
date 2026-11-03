@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { NIcon } from 'naive-ui'
 import { CreateOutline, ShieldCheckmarkOutline, WarningOutline } from '@vicons/ionicons5'
-import { CardAction, PageCard, SectionHeader } from '@inator/ui-kit'
+import { Card, CardAction, CardContent, CardHeader } from '@inator/ui-kit/v2'
 import type { Thing } from '../api/contracts'
 import type { ThingFormFocus } from '../lib/thingForm'
 import {
@@ -32,17 +32,15 @@ const focus = computed(() => purchaseFocusFor(props.thing))
 </script>
 
 <template>
-  <PageCard v-if="edit || shown.length || warranty" flush>
-    <SectionHeader title="Purchase & warranty" :flush="false" size="sm">
+  <Card v-if="edit || shown.length || warranty">
+    <CardHeader title="Purchase & warranty">
       <template v-if="edit" #actions>
-        <CardAction
-          label="Edit purchase & warranty"
-          :icon="CreateOutline"
-          @click="emit('edit', focus)"
-        />
+        <CardAction label="Edit purchase & warranty" @click="emit('edit', focus)">
+          <CreateOutline />
+        </CardAction>
       </template>
-    </SectionHeader>
-    <div class="t-body">
+    </CardHeader>
+    <CardContent>
       <dl v-if="shown.length" class="t-kv">
         <template v-for="spec in shown" :key="spec.focus">
           <dt>{{ spec.label }}</dt>
@@ -92,8 +90,8 @@ const focus = computed(() => purchaseFocusFor(props.thing))
         </n-icon>
         <span>{{ warranty.text }}</span>
       </div>
-    </div>
-  </PageCard>
+    </CardContent>
+  </Card>
 </template>
 
 <style scoped>

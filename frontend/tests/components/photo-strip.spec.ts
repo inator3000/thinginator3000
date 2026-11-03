@@ -83,7 +83,7 @@ describe('the Photos card', () => {
 
   it('is titled Photos like the other cards, with nothing else in its header', async () => {
     await card(3)
-    const header = document.body.querySelector('.t-photos-card .inator-section-header')
+    const header = document.body.querySelector('.t-photos-card .ik-card__header')
     expect(header?.textContent?.trim()).toBe('Photos')
   })
 
@@ -137,10 +137,19 @@ describe('the Photos card', () => {
     expect(document.body.querySelector('.t-photos-card')?.textContent).not.toMatch(/\d\s*\/\s*\d/)
   })
 
-  it('stays one line that adds the first photo when there are none', async () => {
+  it('with no photo is its header and one row that adds the first', async () => {
     await card(0)
-    const text = document.body.querySelector('.t-photos-card')?.textContent ?? ''
-    expect(text).toContain('No photos yet')
-    expect(text).not.toContain('Photos ')
+    const empty = document.body.querySelector<HTMLButtonElement>('.t-photos-card .ik-card__empty')
+    expect(empty?.textContent?.trim()).toBe('No photos yet · add one')
+    expect(document.body.querySelector('.t-photos-card .t-strip')).toBeNull()
+    const opened: HTMLInputElement[] = []
+    vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (
+      this: HTMLInputElement,
+    ) {
+      opened.push(this)
+    })
+    empty!.click()
+    expect(opened).toHaveLength(1)
+    expect(opened[0].hasAttribute('capture')).toBe(false)
   })
 })

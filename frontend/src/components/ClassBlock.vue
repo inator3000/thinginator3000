@@ -2,7 +2,8 @@
 import { computed } from 'vue'
 import { NIcon } from 'naive-ui'
 import { AddOutline } from '@vicons/ionicons5'
-import { ActionMenu, InteractiveRow, PageCard, SectionHeader, ToneChip } from '@inator/ui-kit'
+import { ActionMenu, InteractiveRow, ToneChip } from '@inator/ui-kit'
+import { Card, CardHeader } from '@inator/ui-kit/v2'
 import type { AppliedClass, SlotState, ThingField } from '../api/contracts'
 import { slotCount, slotGroups, valueText } from '../lib/classes'
 import { useEditMode } from '../lib/editMode'
@@ -68,8 +69,8 @@ function onQuiet(field: ThingField) {
 </script>
 
 <template>
-  <PageCard flush class="c-block">
-    <SectionHeader :title="block.name" :flush="false" size="sm">
+  <Card class="c-block">
+    <CardHeader :title="block.name">
       <template #actions>
         <span v-if="missingCount" class="c-block__missing"
           >{{ missingCount }}
@@ -78,7 +79,7 @@ function onQuiet(field: ThingField) {
         <span v-else class="c-block__hint t-dim">{{ hint }}</span>
         <ActionMenu :options="menu" :aria-label="`${block.name} actions`" @select="onMenu" />
       </template>
-    </SectionHeader>
+    </CardHeader>
 
     <div v-if="filled.length || emptyRequired.length" class="t-specs c-block__specs">
       <div v-for="field in filled" :key="field.id" class="t-spec">
@@ -185,7 +186,7 @@ function onQuiet(field: ThingField) {
       </div>
     </EmptyFieldsFold>
     <div v-else class="c-block__end" />
-  </PageCard>
+  </Card>
 </template>
 
 <style scoped>

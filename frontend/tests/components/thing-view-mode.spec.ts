@@ -112,9 +112,9 @@ async function open(things: Record<string, ReturnType<typeof thing>>, id: string
 const visible = (node: Element | null) =>
   node instanceof HTMLElement && !node.closest('[style*="display: none"]')
 const cardTitles = () =>
-  [...document.body.querySelectorAll<HTMLElement>('.inator-page-card')]
+  [...document.body.querySelectorAll<HTMLElement>('.ik-card')]
     .filter(visible)
-    .map((node) => node.querySelector('.inator-section-header__title')?.textContent?.trim())
+    .map((node) => node.querySelector('.ik-card__title')?.textContent?.trim())
     .filter(Boolean)
 const byLabel = (label: string) =>
   document.body.querySelector<HTMLElement>(`[aria-label="${label}"]`)

@@ -1,18 +1,17 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { NIcon } from 'naive-ui'
 import { AddOutline, DocumentTextOutline, ImageOutline, ReaderOutline } from '@vicons/ionicons5'
+import { ActionMenu, InlineNotice, LoadingState, ToneChip, useScopedLoader } from '@inator/ui-kit'
 import {
-  ActionMenu,
-  InlineNotice,
-  InteractiveRow,
-  LoadingState,
-  PageCard,
-  SectionHeader,
-  ToneChip,
-  useScopedLoader,
+  Card,
   CardAction,
-} from '@inator/ui-kit'
+  CardContent,
+  CardEmpty,
+  CardHeader,
+  CardRows,
+  Row,
+  RowTile,
+} from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
@@ -140,73 +139,68 @@ async function onMenu(document: ThingDocument, key: string | number) {
 
 <template>
   <!-- Kept mounted while hidden: a file dropped on the page still lands here. -->
-  <PageCard
+  <Card
     v-show="edit || documents.length || loader.loading.value || loader.error.value"
-    flush
     class="t-drop-zone"
     data-drop="documents"
   >
-    <SectionHeader
-      title="Documents"
-      :hint="documents.length ? String(documents.length) : ''"
-      :flush="false"
-      size="sm"
-    >
+    <CardHeader title="Documents" :hint="documents.length ? String(documents.length) : ''">
       <template v-if="edit" #actions>
-        <CardAction label="Add a document" :icon="AddOutline" :disabled="full" @click="add" />
+        <CardAction label="Add a document" :disabled="full" @click="add"><AddOutline /></CardAction>
       </template>
-    </SectionHeader>
-    <LoadingState v-if="loader.loading.value && !documents.length" size="compact" />
-    <div v-else-if="loader.error.value" class="t-inset">
+    </CardHeader>
+    <CardContent v-if="loader.loading.value && !documents.length">
+      <LoadingState size="compact" />
+    </CardContent>
+    <CardContent v-else-if="loader.error.value">
       <InlineNotice tone="error">{{ loader.error.value }}</InlineNotice>
-    </div>
-    <div v-else-if="!documents.length" class="t-inset">
-      <button type="button" class="t-empty-action" @click="add">
-        <n-icon :size="15" class="t-brand"><AddOutline /></n-icon>
-        <span>Add a manual, receipt or warranty card</span>
-      </button>
-    </div>
-    <InteractiveRow
-      v-for="(document, index) in documents"
-      :key="document.id"
-      :last="index === documents.length - 1"
-      class="t-docs__row"
-      actions-on-mobile
-      @activate="download(document)"
-    >
-      <template #leading>
-        <span class="t-docs__icon" :class="`t-docs__icon--${documentIcon(document.content_type)}`">
-          <n-icon :size="17"><component :is="icons[documentIcon(document.content_type)]" /></n-icon>
+    </CardContent>
+    <CardEmpty v-else-if="!documents.length" @click="add">
+      Add a manual, receipt or warranty card
+    </CardEmpty>
+    <CardRows v-else>
+      <Row
+        v-for="document in documents"
+        :key="document.id"
+        class="t-docs__row"
+        @activate="download(document)"
+      >
+        <template #leading>
+          <RowTile :class="`t-docs__icon--${documentIcon(document.content_type)}`">
+            <component :is="icons[documentIcon(document.content_type)]" />
+          </RowTile>
+        </template>
+        <span class="t-line t-strong">{{ document.name }}</span>
+        <span class="t-meta">
+          <ToneChip v-if="document.kind" compact>{{
+            DOCUMENT_KIND_LABELS[document.kind]
+          }}</ToneChip>
+          <span class="t-line"
+            >{{ sizeText(document.size_bytes) }}
+            ·
+            {{ formatDate(document.created_at.slice(0, 10)) }}</span
+          >
         </span>
-      </template>
-      <span class="t-line t-strong">{{ document.name }}</span>
-      <span class="t-meta">
-        <ToneChip v-if="document.kind" compact>{{ DOCUMENT_KIND_LABELS[document.kind] }}</ToneChip>
-        <span class="t-line"
-          >{{ sizeText(document.size_bytes) }}
-          ·
-          {{ formatDate(document.created_at.slice(0, 10)) }}</span
-        >
-      </span>
-      <!-- #actions, not #trailing: the kit renders #trailing inside the row's
-           download button, so a menu there would download on every click. -->
-      <template #actions>
-        <ActionMenu
-          :options="menu(document)"
-          :aria-label="`${document.name} actions`"
-          @select="(key: string | number) => onMenu(document, key)"
-        />
-      </template>
-    </InteractiveRow>
-    <div v-if="uploading" class="t-inset t-muted">{{ uploading }}</div>
-    <div v-if="actionError || problems.length" class="t-inset">
+        <!-- #actions, not #trailing: #trailing is inside the row's download
+             button, so a menu there would download on every click. -->
+        <template #actions>
+          <ActionMenu
+            :options="menu(document)"
+            :aria-label="`${document.name} actions`"
+            @select="(key: string | number) => onMenu(document, key)"
+          />
+        </template>
+      </Row>
+    </CardRows>
+    <CardContent v-if="uploading" class="t-muted">{{ uploading }}</CardContent>
+    <CardContent v-if="actionError || problems.length">
       <InlineNotice tone="error">
         <span v-if="actionError" class="t-docs__problem">{{ actionError }}</span>
         <span v-for="problem in problems" :key="problem" class="t-docs__problem">{{
           problem
         }}</span>
       </InlineNotice>
-    </div>
+    </CardContent>
     <FileDropHint
       v-if="drop"
       :label="full ? 'No room for more documents' : 'Drop to add documents'"
@@ -219,22 +213,12 @@ async function onMenu(document: ThingDocument, key: string | number) {
       :document="editingDocument"
       @saved="saved"
     />
-  </PageCard>
+  </Card>
 </template>
 
 <style scoped>
 .t-docs__problem {
   display: block;
-}
-.t-docs__icon {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--color-border);
-  border-radius: 9px;
-  background: var(--color-surface-2);
-  color: var(--color-text-muted);
 }
 .t-docs__icon--pdf {
   color: var(--color-danger, var(--color-error, #ff8fa1));
