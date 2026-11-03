@@ -217,7 +217,10 @@ describe('the Thing page', () => {
     // The hidden serial number is nowhere, though the Thing has one.
     expect(document.body.textContent).not.toContain('SN-42')
     expect(document.body.textContent).not.toContain('Serial number')
-    expect(card('Purchase & warranty')).toContain('Weight')
+    // Weight has no value: it waits under the card's empty-fields row.
+    expect(card('Purchase & warranty')).not.toContain('Weight')
+    await click(button('1 empty field'))
+    expect(card('Purchase & warranty')).toMatch(/Weight\s*tap to set/)
     expect(card('Purchase & warranty')).toContain('Warranty')
     expect(document.body.querySelector('.t-warranty')).not.toBeNull()
   })
@@ -232,12 +235,13 @@ describe('the Thing page', () => {
     expect(card('Purchase & warranty')).toMatch(/Price\s*\$1,299\s*Shop/)
   })
 
-  it('drops hidden maker and warranty from the header and the warranty badge', async () => {
+  it('drops hidden maker and warranty from Details and the warranty badge', async () => {
     await open(`/things/${CAMERA}`, {
       ...camera,
       hidden_fields: ['manufacturer', 'warranty_until'],
     })
-    expect(document.body.querySelector('.t-head__sub')?.textContent?.trim()).toBe('A7 III')
+    expect(card('Details')).toMatch(/Model\s*A7 III/)
+    expect(card('Details')).not.toContain('Manufacturer')
     expect(card('Purchase & warranty')).not.toContain('Warranty')
     expect(document.body.querySelector('.t-warranty')).toBeNull()
   })

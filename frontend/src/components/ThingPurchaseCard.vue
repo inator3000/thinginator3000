@@ -1,33 +1,25 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { NIcon } from 'naive-ui'
-import {
-  AddOutline,
-  CreateOutline,
-  ShieldCheckmarkOutline,
-  WarningOutline,
-} from '@vicons/ionicons5'
+import { CreateOutline, ShieldCheckmarkOutline, WarningOutline } from '@vicons/ionicons5'
 import { CardAction, PageCard, SectionHeader } from '@inator/ui-kit'
 import type { Thing } from '../api/contracts'
-import { formatMoney } from '../lib/currency'
 import type { ThingFormFocus } from '../lib/thingForm'
-import { formatDate } from '../lib/things'
 import {
-  columnShown,
+  foldEmpty,
   lineTotalParts,
+  purchaseFields,
   purchaseFocusFor,
-  purchaseOfferText,
-  purchaseRecorded,
-  purchaseSpecs,
   thingWarranty,
 } from '../lib/thingSpecs'
+import EmptyFieldsFold from './EmptyFieldsFold.vue'
 
-// The Purchase & warranty card: what is recorded, or an offer to add it.
+// The Purchase & warranty card: what is recorded and the required empty fields,
+// the other empty ones folded.
 const props = defineProps<{ thing: Thing }>()
 const emit = defineEmits<{ edit: [focus: ThingFormFocus] }>()
 
-const shows = (column: string) => columnShown(props.thing, column)
-const purchaseCustom = computed(() => purchaseSpecs(props.thing))
+const fold = computed(() => foldEmpty(purchaseFields(props.thing)))
 const lineTotalText = computed(() => lineTotalParts(props.thing))
 const warranty = computed(() => thingWarranty(props.thing))
 const focus = computed(() => purchaseFocusFor(props.thing))
@@ -45,44 +37,40 @@ const focus = computed(() => purchaseFocusFor(props.thing))
       </template>
     </SectionHeader>
     <div class="inator-page-card__body">
-      <dl v-if="purchaseRecorded(thing)" class="t-kv">
-        <template v-if="shows('purchased_at')">
-          <dt>Bought</dt>
-          <dd :class="{ 't-dim': !thing.purchased_at }">{{
-            formatDate(thing.purchased_at) || 'not recorded'
-          }}</dd>
-        </template>
-        <dt>Price</dt>
-        <dd :class="thing.price ? 't-num' : 't-dim'">
-          {{ formatMoney(thing.price, thing.currency) || 'not recorded' }}
-          <template v-if="lineTotalText">
-            <span class="t-muted">{{ lineTotalText.times }}</span>
-            {{ lineTotalText.total }}
-          </template>
-        </dd>
-        <template v-if="thing.vendor && shows('vendor')">
-          <dt>Shop</dt>
-          <dd>{{ thing.vendor }}</dd>
-        </template>
-        <template v-if="shows('warranty_until')">
-          <dt>Warranty</dt>
-          <dd v-if="thing.warranty_until"
-            ><span class="t-muted">until</span> {{ formatDate(thing.warranty_until) }}</dd
-          >
-          <dd v-else class="t-dim">not recorded</dd>
-        </template>
-        <template v-for="spec in purchaseCustom" :key="spec.focus">
+      <dl v-if="fold.shown.length" class="t-kv">
+        <template v-for="spec in fold.shown" :key="spec.focus">
           <dt>{{ spec.label }}</dt>
-          <dd v-if="spec.value">{{ spec.value }}</dd>
-          <dd v-else :class="spec.required ? 't-brand' : 't-dim'">
-            {{ spec.required ? 'required' : 'not recorded' }}
+          <dd v-if="!spec.value">
+            <span class="t-set__required">required</span>
+            <button type="button" class="t-set" @click="emit('edit', spec.focus)"
+              >tap to set</button
+            >
           </dd>
+          <dd v-else-if="spec.focus === 'price'" class="t-num">
+            {{ spec.value }}
+            <template v-if="lineTotalText">
+              <span class="t-muted">{{ lineTotalText.times }}</span>
+              {{ lineTotalText.total }}
+            </template>
+          </dd>
+          <dd v-else-if="spec.focus === 'warranty_until'">
+            <span class="t-muted">until</span> {{ spec.value }}
+          </dd>
+          <dd v-else>{{ spec.value }}</dd>
         </template>
       </dl>
-      <button v-else type="button" class="t-empty-action" @click="emit('edit', focus)">
-        <n-icon :size="15" class="t-brand"><AddOutline /></n-icon>
-        <span>{{ purchaseOfferText(thing) }}</span>
-      </button>
+      <EmptyFieldsFold :key="thing.id" :count="fold.folded.length">
+        <dl class="t-kv">
+          <template v-for="spec in fold.folded" :key="spec.focus">
+            <dt>{{ spec.label }}</dt>
+            <dd>
+              <button type="button" class="t-set" @click="emit('edit', spec.focus)">
+                tap to set
+              </button>
+            </dd>
+          </template>
+        </dl>
+      </EmptyFieldsFold>
       <div v-if="warranty" class="t-warranty" :class="`t-warranty--${warranty.tone}`">
         <n-icon :size="15">
           <component :is="warranty.tone === 'success' ? ShieldCheckmarkOutline : WarningOutline" />

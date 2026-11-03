@@ -55,7 +55,7 @@ const cleared = computed(() =>
           placeholder="Pick a date"
         />
       </FormField>
-      <FormField v-if="shows('vendor')" label="Shop" optional surface>
+      <FormField v-if="shows('vendor')" label="Shop" optional surface data-focus="vendor">
         <n-input v-model:value="draft.vendor" maxlength="200" placeholder="Where you bought it" />
       </FormField>
       <FormField label="Price" optional :error="errors.price" surface data-focus="price">
@@ -70,7 +70,13 @@ const cleared = computed(() =>
           @update:value="(value) => emit('currency', value)"
         />
       </FormField>
-      <FormField v-if="shows('warranty_until')" label="Warranty until" optional surface>
+      <FormField
+        v-if="shows('warranty_until')"
+        label="Warranty until"
+        optional
+        surface
+        data-focus="warranty_until"
+      >
         <n-date-picker
           v-model:formatted-value="draft.warranty_until"
           type="date"

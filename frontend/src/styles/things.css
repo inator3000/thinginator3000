@@ -202,8 +202,47 @@ button.t-spec {
   white-space: nowrap;
 }
 .t-spec__value--empty {
-  color: var(--color-brand);
+  color: var(--color-text-muted);
   font-weight: 500;
+}
+/* Required and still empty: what the page asks for keeps the brand edge. */
+.t-spec--required {
+  border-color: color-mix(in srgb, var(--color-brand) 55%, transparent);
+}
+
+/* A card's empty fields, folded under one quiet row (EmptyFieldsFold). */
+.inator-page-card__body > .t-fold:not(:first-child) {
+  margin-top: 8px;
+}
+.t-fold__body {
+  margin-top: 6px;
+}
+/* An empty value in a key/value list: a quiet tap to fill it in. */
+.t-set {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.t-set::after {
+  content: '';
+  position: absolute;
+  inset: -7px -4px;
+}
+.t-set:hover {
+  color: var(--color-text);
+}
+.t-set__required {
+  margin-right: 6px;
+  color: var(--color-brand);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 @media (max-width: 480px) {
   .t-specs {

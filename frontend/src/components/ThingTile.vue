@@ -104,7 +104,7 @@ const metaText = computed(() => sub.value || 'Top level')
   position: relative;
   display: grid;
   place-items: center;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 1;
   overflow: hidden;
   border-radius: 9px;
   background: var(--color-surface-inset);
@@ -116,6 +116,7 @@ const metaText = computed(() => sub.value || 'Top level')
   height: 100%;
   border-radius: inherit;
   object-fit: cover;
+  object-position: center;
 }
 .t-tile__photo--dim {
   opacity: 0.55;

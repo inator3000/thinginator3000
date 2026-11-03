@@ -1,12 +1,12 @@
 // What the Thing page's cards show of a Thing: the filled specs, the empty
-// ones offered for a tap, the purchase line, the warranty, what is inside and
+// ones folded away, the purchase line, the warranty, what is inside and
 // the page menu. Pure, so each rule is tested without mounting the page.
 import type { Thing, ThingField, ThingStatus } from '../api/contracts'
 import { isHidden } from './builtin'
 import { valueText } from './classes'
 import { formatMoney, lineTotal } from './currency'
 import type { ThingFormFocus } from './thingForm'
-import { nestedText, STATUS_LABELS, warrantyState, type WarrantyState } from './things'
+import { formatDate, nestedText, STATUS_LABELS, warrantyState, type WarrantyState } from './things'
 
 export type Spec = {
   label: string
@@ -16,7 +16,7 @@ export type Spec = {
 }
 
 /** What the workspace shows of a built-in field: hidden ones leave the page, their values stay. */
-export const columnShown = (thing: Thing, column: string) => !isHidden(thing, column)
+const columnShown = (thing: Thing, column: string) => !isHidden(thing, column)
 
 const customSpecs = (fields: ThingField[]): Spec[] =>
   fields.map((field) => ({
@@ -44,14 +44,14 @@ export function detailSpecs(thing: Thing): Spec[] {
   ]
 }
 
-/** Empty fields offered for a tap: every required one, at least two in all. */
-export function offeredSpecs(specs: readonly Spec[]): Spec[] {
+/** A card's fields as the page shows them: the filled ones and the required empty
+ * ones always, every other empty one folded under one row. */
+export function foldEmpty<T extends Spec>(specs: readonly T[]): { shown: T[]; folded: T[] } {
   const empty = specs.filter((spec) => !spec.value)
-  const required = empty.filter((spec) => spec.required)
-  return [...required, ...empty.filter((spec) => !spec.required)].slice(
-    0,
-    Math.max(2, required.length),
-  )
+  return {
+    shown: [...specs.filter((spec) => spec.value), ...empty.filter((spec) => spec.required)],
+    folded: empty.filter((spec) => !spec.required),
+  }
 }
 
 /** Where the Details card's pencil opens the form: its first field. */
@@ -60,7 +60,7 @@ export function firstFocus(specs: readonly Spec[]): ThingFormFocus {
 }
 
 /** The Purchase & warranty card's custom fields. */
-export function purchaseSpecs(thing: Thing): Spec[] {
+function purchaseSpecs(thing: Thing): Spec[] {
   return customSpecs(thing.builtin_fields.purchase)
 }
 
@@ -76,33 +76,15 @@ export function lineTotalParts(thing: Thing): { times: string; total: string } |
   }
 }
 
-/** Whether the purchase card has anything recorded that the workspace shows. */
-export function purchaseRecorded(thing: Thing): boolean {
-  const columns = [
-    ['purchased_at', thing.purchased_at],
-    ['price', thing.price],
-    ['vendor', thing.vendor],
-    ['warranty_until', thing.warranty_until],
-  ] as const
-  return (
-    columns.some(([column, value]) => value && columnShown(thing, column)) ||
-    purchaseSpecs(thing).some((spec) => spec.value)
-  )
-}
-
-/** The empty purchase card's offer, naming what the workspace shows. */
-export function purchaseOfferText(thing: Thing): string {
-  const names = (
-    [
-      ['purchased_at', 'purchase date'],
-      ['price', 'price'],
-      ['warranty_until', 'warranty'],
-    ] as const
-  )
-    .filter(([column]) => columnShown(thing, column))
-    .map(([, name]) => name)
-  const last = names.pop()
-  return `Add ${names.length ? `${names.join(', ')} or ${last}` : last}`
+/** The Purchase & warranty card's fields, filled or not: the shown built-in ones, then the custom ones. */
+export function purchaseFields(thing: Thing): Spec[] {
+  const columns: Spec[] = [
+    { label: 'Bought', value: formatDate(thing.purchased_at) || null, focus: 'purchased_at' },
+    { label: 'Price', value: formatMoney(thing.price, thing.currency) || null, focus: 'price' },
+    { label: 'Shop', value: thing.vendor, focus: 'vendor' },
+    { label: 'Warranty', value: formatDate(thing.warranty_until) || null, focus: 'warranty_until' },
+  ]
+  return [...columns.filter((spec) => columnShown(thing, spec.focus)), ...purchaseSpecs(thing)]
 }
 
 /** Where the purchase card's pencil opens the form. */

@@ -104,8 +104,8 @@ type MakerModel = {
   hidden_fields?: readonly string[]
 }
 
-/** What a Thing is: maker and model, those the workspace shows. The Thing page header shows only this. */
-export function makerModelText(thing: MakerModel): string {
+/** What a Thing is: maker and model, those the workspace shows. */
+function makerModelText(thing: MakerModel): string {
   const hidden = thing.hidden_fields ?? []
   return (['manufacturer', 'model'] as const)
     .filter((column) => !hidden.includes(column))

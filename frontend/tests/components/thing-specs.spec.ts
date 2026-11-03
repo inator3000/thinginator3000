@@ -1,18 +1,17 @@
 // What the Thing page's cards make of a Thing, without mounting the page: the
-// fields a workspace hides leave the cards, empty ones are offered for a tap
-// (every required one), the purchase card says what it can record, and the
+// fields a workspace hides leave the cards, empty ones fold away (never a
+// required one), the purchase card lists what it can record, and the
 // "Inside" count leaves out the Things installed in slots.
 import { describe, expect, it } from 'vitest'
 import type { AppliedClass, Thing, ThingField } from '../../src/api/contracts'
 import {
   detailSpecs,
   firstFocus,
+  foldEmpty,
   insideCountText,
   lineTotalParts,
-  offeredSpecs,
+  purchaseFields,
   purchaseFocusFor,
-  purchaseOfferText,
-  purchaseRecorded,
   showsInside,
   thingMenu,
   thingWarranty,
@@ -87,21 +86,24 @@ describe('the Details card', () => {
     ])
   })
 
-  it('offers every empty required field for a tap, at least two in all', () => {
+  it('folds every empty field but the required ones, which show after the filled', () => {
     const specs = detailSpecs(
       thing({
+        manufacturer: 'Uniqlo',
         builtin_fields: {
-          details: [field('Colour', null), field('Size', null, true), field('Fit', null, true)],
+          details: [field('Colour', null), field('Size', null, true), field('Fit', 'Slim')],
           purchase: [],
         },
       }),
     )
-    expect(offeredSpecs(specs).map((spec) => spec.label)).toEqual(['Size', 'Fit'])
-    // Nothing required: the first two empty ones.
-    expect(offeredSpecs(detailSpecs(thing())).map((spec) => spec.label)).toEqual([
+    const fold = foldEmpty(specs)
+    expect(fold.shown.map((spec) => spec.label)).toEqual([
       'Manufacturer',
-      'Model',
+      'Quantity',
+      'Fit',
+      'Size',
     ])
+    expect(fold.folded.map((spec) => spec.label)).toEqual(['Model', 'Serial number', 'Colour'])
   })
 
   it("opens the form at the card's first field, quantity when it shows nothing else", () => {
@@ -111,24 +113,25 @@ describe('the Details card', () => {
 })
 
 describe('the Purchase & warranty card', () => {
-  it('counts only what the workspace shows as recorded', () => {
-    expect(purchaseRecorded(thing({ vendor: 'Epicentr' }))).toBe(true)
-    expect(purchaseRecorded(thing({ vendor: 'Epicentr', hidden_fields: ['vendor'] }))).toBe(false)
-    expect(
-      purchaseRecorded(
-        thing({ builtin_fields: { details: [], purchase: [field('Receipt', 'R-17')] } }),
-      ),
-    ).toBe(true)
-  })
-
-  it('names in its offer only the fields the workspace shows', () => {
-    expect(purchaseOfferText(thing())).toBe('Add purchase date, price or warranty')
-    expect(purchaseOfferText(thing({ hidden_fields: ['warranty_until'] }))).toBe(
-      'Add purchase date or price',
+  it('lists the shown fields with their values, the custom ones last', () => {
+    const fields = purchaseFields(
+      thing({
+        purchased_at: '2024-03-02',
+        price: '1299.00',
+        currency: 'USD',
+        hidden_fields: ['vendor'],
+        builtin_fields: { details: [], purchase: [field('Receipt', 'R-17')] },
+      }),
     )
-    expect(purchaseOfferText(thing({ hidden_fields: ['purchased_at', 'warranty_until'] }))).toBe(
-      'Add price',
-    )
+    expect(fields.map((spec) => [spec.label, spec.value, spec.focus])).toEqual([
+      ['Bought', '2 Mar 2024', 'purchased_at'],
+      ['Price', '$1,299', 'price'],
+      ['Warranty', null, 'warranty_until'],
+      ['Receipt', 'R-17', expect.stringMatching(/^field:/)],
+    ])
+    // Nothing recorded: every field is empty and folds, so the card shows its one row.
+    expect(purchaseFields(thing()).map((spec) => spec.value)).toEqual([null, null, null, null])
+    expect(foldEmpty(purchaseFields(thing())).shown).toEqual([])
   })
 
   it('opens the form at the purchase date, or at the price when dates are hidden', () => {

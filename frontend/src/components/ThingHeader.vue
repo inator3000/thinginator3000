@@ -19,12 +19,13 @@ import {
 } from '@inator/ui-kit'
 import type { Thing } from '../api/contracts'
 import { hasContentsValue } from '../lib/contentsValue'
-import { makerModelText, STATUS_LABELS, STATUS_TONES } from '../lib/things'
+import { STATUS_LABELS, STATUS_TONES } from '../lib/things'
 import { thingMenu } from '../lib/thingSpecs'
 import { useSettingsStore } from '../stores/settings'
 import ContentsValueChip from './ContentsValueChip.vue'
 
-// The Thing page's header: name, where it lives, what it is, and the actions.
+// The Thing page's header: name, where it lives, its chips, and the actions.
+// Maker and model stay in Details.
 const props = defineProps<{ thing: Thing }>()
 const emit = defineEmits<{ move: []; edit: []; menu: [key: string | number] }>()
 
@@ -75,10 +76,6 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
             :name="thing.name"
           />
         </div>
-        <!-- Quantity lives in Details; the header says only what the Thing is. -->
-        <div v-if="makerModelText(thing)" class="t-head__sub t-muted">{{
-          makerModelText(thing)
-        }}</div>
         <p v-if="thing.slot" class="t-head__slot">
           <span class="t-muted">Fills</span>
           <strong>{{ thing.slot.field_name }}</strong>
@@ -102,7 +99,7 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
 
 <style scoped>
 /* The actions stay on the title's row: PageHeader centres them on its whole copy
-   block, which here runs four lines (kit gap, ui-kit #113). */
+   block, which here runs up to four lines (kit gap, ui-kit #113). */
 @media (min-width: 768px) {
   .t-head.ak-page-header {
     align-items: flex-start;
@@ -162,9 +159,6 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
   border: 1px solid var(--color-border);
   border-radius: 999px;
   font-size: 12px;
-}
-.t-head__sub {
-  font-size: var(--inator-font-body);
 }
 .t-head__slot {
   display: flex;

@@ -145,15 +145,20 @@ describe("a card's pencil", () => {
   })
 })
 
-describe("an empty card's text", () => {
-  it('opens the edit form at the field it asks for', async () => {
+describe("an empty card's fields", () => {
+  it('open the edit form at the one tapped in the Purchase fold', async () => {
     await openLamp()
-    await press(byText('Add purchase date, price or warranty'))
-    await expectFocusOn(/^Bought on/)
+    await press(byText('4 empty fields'))
+    const shop = [...document.body.querySelectorAll('dt')].find(
+      (node) => node.textContent === 'Shop',
+    )
+    await press(shop?.nextElementSibling?.querySelector('button'))
+    await expectFocusOn(/^Shop/)
   })
 
-  it('opens it at the very spec a "tap to set" tile names', async () => {
+  it('open it at the very spec a "tap to set" tile names', async () => {
     await openLamp()
+    await press(byText('3 empty fields'))
     const model = [...document.body.querySelectorAll('button.t-spec--empty')].find((node) =>
       node.textContent?.includes('Model'),
     )

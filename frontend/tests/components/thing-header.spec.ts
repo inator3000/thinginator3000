@@ -146,15 +146,16 @@ describe('the Thing page header', () => {
   it('leaves the quantity to Details and drops an empty subtitle line', async () => {
     const header = await open([], { name: 'PSU Chieftronic', quantity: 3 })
     expect(header.textContent).not.toContain('×3')
-    // Nothing else to say about it, so no blank line under the chips.
-    expect(header.querySelector('.t-head__sub')).toBeNull()
     expect(document.body.textContent).toMatch(/Quantity\s*×3/)
   })
 
-  it('says what the Thing is under the name, without the quantity', async () => {
+  it('leaves maker and model to Details', async () => {
     const header = await open([], { manufacturer: 'Supermicro', model: 'SYS-5019C', quantity: 2 })
-    expect(header.querySelector('.t-head__sub')?.textContent?.trim()).toBe('Supermicro · SYS-5019C')
+    expect(header.textContent).not.toContain('Supermicro')
+    expect(header.textContent).not.toContain('SYS-5019C')
     expect(header.textContent).not.toContain('×2')
+    expect(document.body.textContent).toMatch(/Manufacturer\s*Supermicro/)
+    expect(document.body.textContent).toMatch(/Model\s*SYS-5019C/)
   })
 })
 

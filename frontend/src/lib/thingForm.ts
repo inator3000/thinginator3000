@@ -34,6 +34,8 @@ export type ThingFormFocus =
       | 'quantity'
       | 'purchased_at'
       | 'price'
+      | 'vendor'
+      | 'warranty_until'
       | 'tags'
       | 'notes'
     >

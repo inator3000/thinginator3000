@@ -4,15 +4,15 @@ import { CreateOutline } from '@vicons/ionicons5'
 import { CardAction, PageCard, SectionHeader } from '@inator/ui-kit'
 import type { Thing } from '../api/contracts'
 import type { ThingFormFocus } from '../lib/thingForm'
-import { detailSpecs, firstFocus, offeredSpecs } from '../lib/thingSpecs'
+import { detailSpecs, firstFocus, foldEmpty } from '../lib/thingSpecs'
+import EmptyFieldsFold from './EmptyFieldsFold.vue'
 
-// The Details card: the filled fields, then the empty ones offered for a tap.
+// The Details card: the filled fields, the required empty ones, the rest folded.
 const props = defineProps<{ thing: Thing }>()
 const emit = defineEmits<{ edit: [focus: ThingFormFocus] }>()
 
 const specs = computed(() => detailSpecs(props.thing))
-const filledSpecs = computed(() => specs.value.filter((spec) => spec.value))
-const emptySpecs = computed(() => offeredSpecs(specs.value))
+const fold = computed(() => foldEmpty(specs.value))
 </script>
 
 <template>
@@ -26,21 +26,38 @@ const emptySpecs = computed(() => offeredSpecs(specs.value))
         />
       </template>
     </SectionHeader>
-    <div class="inator-page-card__body t-specs">
-      <div v-for="spec in filledSpecs" :key="spec.focus" class="t-spec">
-        <span class="t-spec__label">{{ spec.label }}</span>
-        <span class="t-spec__value">{{ spec.value }}</span>
+    <div class="inator-page-card__body">
+      <div v-if="fold.shown.length" class="t-specs">
+        <template v-for="spec in fold.shown" :key="spec.focus">
+          <div v-if="spec.value" class="t-spec">
+            <span class="t-spec__label">{{ spec.label }}</span>
+            <span class="t-spec__value">{{ spec.value }}</span>
+          </div>
+          <button
+            v-else
+            type="button"
+            class="t-spec t-spec--empty t-spec--required"
+            @click="emit('edit', spec.focus)"
+          >
+            <span class="t-spec__label">{{ spec.label }}</span>
+            <span class="t-spec__value t-spec__value--empty">tap to set</span>
+          </button>
+        </template>
       </div>
-      <button
-        v-for="spec in emptySpecs"
-        :key="spec.focus"
-        type="button"
-        class="t-spec t-spec--empty"
-        @click="emit('edit', spec.focus)"
-      >
-        <span class="t-spec__label">{{ spec.label }}</span>
-        <span class="t-spec__value t-spec__value--empty">tap to set</span>
-      </button>
+      <EmptyFieldsFold :key="thing.id" :count="fold.folded.length">
+        <div class="t-specs">
+          <button
+            v-for="spec in fold.folded"
+            :key="spec.focus"
+            type="button"
+            class="t-spec t-spec--empty"
+            @click="emit('edit', spec.focus)"
+          >
+            <span class="t-spec__label">{{ spec.label }}</span>
+            <span class="t-spec__value t-spec__value--empty">tap to set</span>
+          </button>
+        </div>
+      </EmptyFieldsFold>
     </div>
   </PageCard>
 </template>

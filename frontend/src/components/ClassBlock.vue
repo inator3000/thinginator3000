@@ -6,6 +6,7 @@ import { ActionMenu, InteractiveRow, PageCard, SectionHeader, ToneChip } from '@
 import type { AppliedClass, SlotState, ThingField } from '../api/contracts'
 import { slotCount, slotGroups, valueText } from '../lib/classes'
 import type { ThingView } from '../lib/view'
+import EmptyFieldsFold from './EmptyFieldsFold.vue'
 import ThingRow from './ThingRow.vue'
 import ThingTile from './ThingTile.vue'
 
@@ -85,7 +86,7 @@ function onQuiet(field: ThingField) {
         v-for="field in emptyRequired"
         :key="field.id"
         type="button"
-        class="t-spec t-spec--empty c-block__required"
+        class="t-spec t-spec--empty t-spec--required"
         @click="emit('values')"
       >
         <span class="t-spec__label">{{ field.name }}</span>
@@ -160,14 +161,22 @@ function onQuiet(field: ThingField) {
       </button>
     </section>
 
-    <p v-if="notRecorded.length" class="c-block__quiet">
-      <span class="t-dim">Not recorded:</span>
-      <template v-for="(field, index) in notRecorded" :key="field.id">
-        <button type="button" class="c-block__quiet-name" @click="onQuiet(field)">
-          {{ field.name }}</button
-        ><span v-if="index < notRecorded.length - 1" class="t-dim">,</span>
-      </template>
-    </p>
+    <EmptyFieldsFold v-if="notRecorded.length" :count="notRecorded.length" class="c-block__fold">
+      <div class="t-specs">
+        <button
+          v-for="field in notRecorded"
+          :key="field.id"
+          type="button"
+          class="t-spec t-spec--empty"
+          @click="onQuiet(field)"
+        >
+          <span class="t-spec__label">{{ field.name }}</span>
+          <span class="t-spec__value t-spec__value--empty">{{
+            field.type === 'item' ? 'tap to add' : 'tap to set'
+          }}</span>
+        </button>
+      </div>
+    </EmptyFieldsFold>
     <div v-else class="c-block__end" />
   </PageCard>
 </template>
@@ -185,9 +194,6 @@ function onQuiet(field: ThingField) {
 }
 .c-block__specs {
   padding: var(--inator-page-card-content-gap, 14px) var(--inator-page-card-padding, 20px);
-}
-.c-block__required {
-  border-color: color-mix(in srgb, var(--color-brand) 55%, transparent);
 }
 .c-slot {
   border-top: 1px solid var(--color-border);
@@ -269,33 +275,9 @@ function onQuiet(field: ThingField) {
   text-align: left;
   cursor: pointer;
 }
-.c-block__quiet {
-  margin: 0;
-  padding: 10px var(--inator-page-card-padding, 20px) 14px;
+.c-block__fold {
+  padding: 4px var(--inator-page-card-padding, 20px) 10px;
   border-top: 1px solid var(--color-border);
-  font-size: 13px;
-  line-height: 1.6;
-}
-.c-block__quiet-name {
-  position: relative;
-  margin-left: 4px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-text-muted);
-  font: inherit;
-  cursor: pointer;
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
-}
-/* Names in a sentence: the tap area grows to 32 px without spacing the line out. */
-.c-block__quiet-name::after {
-  content: '';
-  position: absolute;
-  inset: -6px -3px;
-}
-.c-block__quiet-name:hover {
-  color: var(--color-brand);
 }
 .c-block__end {
   height: 2px;
