@@ -102,7 +102,7 @@ const goneText = computed(() => (showGone.value ? 'Hide gone' : `Show ${props.go
 }
 .t-inside__sort--below {
   display: none;
-  padding: 10px var(--inator-page-card-padding, 20px) 0;
+  padding: 10px var(--ik-card-inset, 20px) 0;
 }
 @media (max-width: 1023px) {
   .t-inside__sort--inline {

@@ -16,7 +16,6 @@ import {
 import type { AppliedClass, SlotState, ThingField, ThingStatus } from '../../api/contracts'
 import AddClassModal from '../../components/AddClassModal.vue'
 import ClassBlock from '../../components/ClassBlock.vue'
-import ClassValuesModal from '../../components/ClassValuesModal.vue'
 import DeleteThingModal from '../../components/DeleteThingModal.vue'
 import FillSlotModal from '../../components/FillSlotModal.vue'
 import MoveModal from '../../components/MoveModal.vue'
@@ -84,8 +83,6 @@ const addingClass = ref(false)
 const fillField = ref<(ThingField & { slot: SlotState }) | null>(null)
 const fillClass = ref('')
 const filling = ref(false)
-const valuesBlock = ref<AppliedClass | null>(null)
-const editingValues = ref(false)
 const limitsBlock = ref<AppliedClass | null>(null)
 const editingLimits = ref(false)
 // "Mark as …" asks why first; the note is optional.
@@ -176,12 +173,10 @@ function openFill(block: AppliedClass, field: ThingField & { slot: SlotState }) 
   filling.value = true
 }
 
-function openValues(block: AppliedClass) {
-  valuesBlock.value = block
-  editingValues.value = true
-}
-
-function openLimits(block: AppliedClass) {
+// The slots dialog opens over the form, from a class block's own button there.
+function openLimits(classId: string) {
+  const block = thing.value?.applied_classes.find((candidate) => candidate.id === classId)
+  if (!block) return
   limitsBlock.value = block
   editingLimits.value = true
 }
@@ -281,8 +276,7 @@ function afterDelete() {
               :block="block"
               :view="view"
               @fill="(field) => openFill(block, field)"
-              @values="openValues(block)"
-              @limits="openLimits(block)"
+              @edit="edit"
             />
           </div>
 
@@ -313,7 +307,13 @@ function afterDelete() {
         </div>
       </div>
 
-      <ThingFormModal v-model:show="editing" :thing="thing" :focus="editFocus" @saved="refresh" />
+      <ThingFormModal
+        v-model:show="editing"
+        :thing="thing"
+        :focus="editFocus"
+        @saved="refresh"
+        @limits="openLimits"
+      />
       <ThingFormModal
         v-model:show="addingInside"
         :parent="{ id: thing.id, name: thing.name, is_place: thing.is_place }"
@@ -329,12 +329,6 @@ function afterDelete() {
         :field="fillField"
         :class-name="fillClass"
         @filled="refresh"
-      />
-      <ClassValuesModal
-        v-model:show="editingValues"
-        :thing="thing"
-        :block="valuesBlock"
-        @saved="applied"
       />
       <StatusNoteModal
         v-model:show="markingStatus"

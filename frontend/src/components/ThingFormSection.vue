@@ -26,6 +26,9 @@ const emit = defineEmits<{ remove: []; undo: [] }>()
     @remove="emit('remove')"
     @undo="emit('undo')"
   >
+    <template v-if="$slots.actions" #actions>
+      <slot name="actions" />
+    </template>
     <slot />
   </FormBlock>
 </template>

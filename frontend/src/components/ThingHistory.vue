@@ -157,7 +157,7 @@ async function remove(id: string) {
 <style scoped>
 /* The timeline's events carry their own 10px row padding. */
 .t-history {
-  padding: 4px var(--inator-page-card-padding, 20px);
+  padding: 4px var(--ik-card-inset, 20px);
 }
 .t-history__empty {
   margin: 10px 0;

@@ -37,7 +37,11 @@ const props = withDefaults(
   { thing: null, parent: null, initial: () => ({}), focus: null },
 )
 const show = defineModel<boolean>('show', { required: true })
-const emit = defineEmits<{ saved: [thing: Thing] }>()
+const emit = defineEmits<{
+  saved: [thing: Thing]
+  /** A class block's slots button: the page opens the slots dialog for that class. */
+  limits: [classId: string]
+}>()
 
 const {
   draft,
@@ -186,8 +190,10 @@ const { flashing, focusField, pointerMoved, onPointerMove } = useFormFocus(
             :values="fieldValues"
             :kept="kept(block)"
             :cleared="classCleared(block)"
+            :lit="flashing === `class:${block.id}`"
             @remove="removeClassBlock(block.id)"
             @undo="undoClassBlock(block.id)"
+            @limits="emit('limits', block.id)"
           />
         </template>
 

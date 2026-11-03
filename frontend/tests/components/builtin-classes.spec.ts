@@ -211,13 +211,69 @@ describe('the Thing page cards', () => {
     expect(byLabel('Details actions')).toBeNull()
     expect(byLabel('Purchase & warranty actions')).toBeNull()
     expect(byLabel('Edit details')).not.toBeNull()
-    // A class card's ⋮ keeps its other actions, without Remove.
-    await press(byLabel('Display actions'))
-    const items = [...document.body.querySelectorAll('.n-dropdown-option-body')].map((option) =>
-      option.textContent?.trim(),
+    // A class card has the same pencil, and no ⋮ with a Remove.
+    expect(byLabel('Display actions')).toBeNull()
+    expect(byLabel('Edit Display')).not.toBeNull()
+    expect(byLabel('Remove from this thing')).toBeNull()
+  })
+
+  it("open the Edit form at the class, where its slots' numbers are set", async () => {
+    const rack = {
+      id: '019f0000-0000-7000-8000-0000000000e5',
+      name: 'Rack',
+      description: null,
+      fields: [
+        {
+          id: '019f0000-0000-7000-8000-0000000000e6',
+          name: 'Height',
+          type: 'number',
+          unit: 'U',
+          required: false,
+          value: null,
+          missing: false,
+          slot: null,
+        },
+        {
+          id: '019f0000-0000-7000-8000-0000000000e7',
+          name: 'PSU',
+          type: 'item',
+          unit: null,
+          required: false,
+          value: null,
+          missing: false,
+          slot: {
+            min: 0,
+            max: null,
+            class_min: 0,
+            class_max: null,
+            overridden: false,
+            count: 0,
+            missing: 0,
+            free: null,
+            accepts_class: null,
+            children: [],
+            off_class_ids: [],
+          },
+        },
+      ],
+    }
+    await open(`/things/${CAMERA}`, {
+      ...camera,
+      classes: [{ id: rack.id, name: 'Rack' }],
+      applied_classes: [rack],
+    })
+    await press(byLabel('Edit Rack'))
+    const form = document.body.querySelector('.n-modal [data-section="class:' + rack.id + '"]')
+    expect(form).not.toBeNull()
+    expect(form?.textContent).toContain('Height')
+    // Details has no slots: no slots button; the class block has one, and it
+    // opens the slots dialog over the form.
+    expect(document.body.querySelectorAll('[aria-label="Set slots for this thing"]')).toHaveLength(
+      1,
     )
-    expect(items).toContain('Edit values')
-    expect(items.some((item) => item?.startsWith('Remove'))).toBe(false)
+    await press(byLabel('Set slots for this thing'))
+    expect(document.body.textContent).toContain('Slots of Camera')
+    expect(document.body.textContent).toContain('PSU')
   })
 })
 

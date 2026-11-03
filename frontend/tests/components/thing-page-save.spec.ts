@@ -69,7 +69,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
-import ClassValuesModal from '../../src/components/ClassValuesModal.vue'
+import AddClassModal from '../../src/components/AddClassModal.vue'
 import ThingFormModal from '../../src/components/ThingFormModal.vue'
 import ThingView from '../../src/views/things/ThingView.vue'
 
@@ -179,7 +179,7 @@ describe('saving on the Thing page', () => {
 })
 
 describe('a class change while the reload after a save is on its way', () => {
-  it('keeps what the class dialog saved', async () => {
+  it('keeps what the class dialog applied', async () => {
     await open(DRILL)
     let reload: (value: unknown) => void = () => {}
     api.getThing.mockImplementationOnce(() => new Promise((resolve) => (reload = resolve)))
@@ -187,7 +187,7 @@ describe('a class change while the reload after a save is on its way', () => {
     await flushPromises()
     const withValues = { ...drill, name: 'Drill 18V', notes: 'Torque 60 Nm' }
     api.getThing.mockResolvedValue(withValues)
-    wrapper!.findComponent(ClassValuesModal).vm.$emit('saved', withValues)
+    wrapper!.findComponent(AddClassModal).vm.$emit('applied', withValues)
     await flushPromises()
 
     reload({ ...drill, name: 'Drill 18V' })

@@ -1,30 +1,39 @@
 <script setup lang="ts">
-import { FormStack } from '@inator/ui-kit'
+import { OptionsOutline } from '@vicons/ionicons5'
+import { CardAction, FormStack } from '@inator/ui-kit'
 import type { FormClass } from '../lib/thingFormBlocks'
 import ClassFieldInput from './ClassFieldInput.vue'
-import FormBlock from './FormBlock.vue'
 import ThingFormGrid from './ThingFormGrid.vue'
+import ThingFormSection from './ThingFormSection.vue'
 
 // One class's block in the Thing form: its text and number fields, and the
-// slots it brings (filled on the Thing's page). It fills the form's field values.
+// slots it brings (filled on the Thing's page; how many this Thing has of
+// each is set from here). It fills the form's field values.
 defineProps<{
   block: FormClass
   values: Record<string, string>
   /** Still on the Thing; off, the block folds until Save. */
   kept: boolean
   cleared: string
+  lit: boolean
 }>()
-const emit = defineEmits<{ remove: []; undo: [] }>()
+const emit = defineEmits<{ remove: []; undo: []; limits: [] }>()
 </script>
 
 <template>
-  <FormBlock
+  <ThingFormSection
+    :name="`class:${block.id}`"
     :title="block.name"
+    :lit="lit"
     :removed="!kept"
     :cleared="cleared"
+    :data-focus="`class:${block.id}`"
     @remove="emit('remove')"
     @undo="emit('undo')"
   >
+    <template v-if="block.applied && block.slots.length" #actions>
+      <CardAction label="Set slots for this thing" :icon="OptionsOutline" @click="emit('limits')" />
+    </template>
     <FormStack :gap="12">
       <ThingFormGrid v-if="block.fields.length">
         <ClassFieldInput
@@ -38,7 +47,7 @@ const emit = defineEmits<{ remove: []; undo: [] }>()
         Slots {{ block.slots.join(', ') }}: filled on the thing's page.
       </p>
     </FormStack>
-  </FormBlock>
+  </ThingFormSection>
 </template>
 
 <style scoped>

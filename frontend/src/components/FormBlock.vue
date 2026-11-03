@@ -4,7 +4,8 @@ import { CloseOutline } from '@vicons/ionicons5'
 import { PageCard, SectionHeader, SoftButton, CardAction } from '@inator/ui-kit'
 
 // One class of the Thing form, a card like the Thing page's: its title on a
-// header band with an × to take it off the Thing, then its fields. Taken off
+// header band with the block's own actions and an × to take it off the
+// Thing, then its fields. Taken off
 // it folds to one line as tall as that band, saying what Save will clear,
 // with an Undo; nothing is sent until Save.
 const props = defineProps<{
@@ -48,8 +49,9 @@ watch(
   </PageCard>
   <PageCard v-else ref="card" flush>
     <SectionHeader :title="title" size="sm" :flush="false" class="t-block__head">
-      <template v-if="!fixed" #actions>
-        <span class="t-block__remove">
+      <template v-if="!fixed || $slots.actions" #actions>
+        <slot name="actions" />
+        <span v-if="!fixed" class="t-block__remove">
           <CardAction label="Remove from this thing" :icon="CloseOutline" @click="emit('remove')" />
         </span>
       </template>

@@ -23,7 +23,8 @@ export type ThingDraft = {
 }
 
 /** The field a card's pencil opens the Thing form at: its section comes into view, the field
- * gets focus. `field:<id>` is a custom field of a built-in class. */
+ * gets focus. `field:<id>` is a field of a class or a custom field of a built-in class;
+ * `class:<id>` is a class's block, its first field focused. */
 export type ThingFormFocus =
   | keyof Pick<
       ThingDraft,
@@ -40,6 +41,7 @@ export type ThingFormFocus =
       | 'notes'
     >
   | `field:${string}`
+  | `class:${string}`
 
 /** A new Thing's draft, priced in the workspace's default currency unless `overrides` names one. */
 export function emptyDraft(
