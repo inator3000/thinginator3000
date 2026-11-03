@@ -219,11 +219,18 @@ describe('the History card', () => {
   const rows = () => [...document.body.querySelectorAll('.t-timeline__item')]
   const card = () => document.body.textContent ?? ''
   const hint = () => document.body.querySelector('.inator-section-header__hint')?.textContent ?? ''
+  // The switch by its accessible name: the visible label it points at.
   const edits = () => {
-    const toggle = document.body.querySelector('[role="switch"]')
-    if (!(toggle instanceof HTMLElement)) throw new Error('no Show edits switch')
+    const toggle = [...document.body.querySelectorAll('[role="switch"]')].find((element) => {
+      const ids = element.getAttribute('aria-labelledby')?.split(/\s+/) ?? []
+      const name = ids.map((id) => document.getElementById(id)?.textContent?.trim()).join(' ')
+      return name === 'Show edits'
+    })
+    if (!(toggle instanceof HTMLElement)) throw new Error('no switch named Show edits')
     return toggle
   }
+  const editsLabel = () =>
+    document.getElementById(edits().getAttribute('aria-labelledby') ?? '') ?? undefined
 
   async function press(element: Element | null | undefined) {
     if (!(element instanceof HTMLElement)) throw new Error('no such control')
@@ -259,8 +266,9 @@ describe('the History card', () => {
     expect(edits().getAttribute('aria-checked')).toBe('true')
     expect(rows()).toHaveLength(2)
 
-    // And off again, as it is left.
-    await press(edits())
+    // And off again, as it is left: the label beside it turns it too.
+    await press(editsLabel())
+    expect(edits().getAttribute('aria-checked')).toBe('false')
     expect(rows()).toHaveLength(0)
     await open(entries)
     expect(edits().getAttribute('aria-checked')).toBe('false')
