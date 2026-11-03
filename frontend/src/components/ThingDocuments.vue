@@ -140,7 +140,15 @@ async function onMenu(document: ThingDocument, key: string | number) {
 <template>
   <!-- Kept mounted while hidden: a file dropped on the page still lands here. -->
   <Card
-    v-show="edit || documents.length || loader.loading.value || loader.error.value"
+    v-show="
+      edit ||
+      documents.length ||
+      loader.loading.value ||
+      loader.error.value ||
+      uploading ||
+      problems.length ||
+      actionError
+    "
     class="t-drop-zone"
     data-drop="documents"
   >

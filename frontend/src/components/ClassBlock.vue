@@ -15,7 +15,8 @@ import ThingTile from './ThingTile.vue'
 type SlotField = ThingField & { slot: SlotState }
 
 const props = defineProps<{ block: AppliedClass; view: ThingView }>()
-// The not-recorded fold is edit mode's; the block itself always shows.
+// What is recorded always shows; the empty required values, the slots' add
+// rows and placeholders, and the not-recorded fold are edit mode's.
 const edit = useEditMode()
 const emit = defineEmits<{
   fill: [field: SlotField]
@@ -81,13 +82,13 @@ function onQuiet(field: ThingField) {
       </template>
     </CardHeader>
 
-    <div v-if="filled.length || emptyRequired.length" class="t-specs c-block__specs">
+    <div v-if="filled.length || (edit && emptyRequired.length)" class="t-specs c-block__specs">
       <div v-for="field in filled" :key="field.id" class="t-spec">
         <span class="t-spec__label">{{ field.name }}</span>
         <span class="t-spec__value">{{ valueText(field) }}</span>
       </div>
       <button
-        v-for="field in emptyRequired"
+        v-for="field in edit ? emptyRequired : []"
         :key="field.id"
         type="button"
         class="t-spec t-spec--empty t-spec--required"
@@ -104,7 +105,7 @@ function onQuiet(field: ThingField) {
         <span class="c-slot__count t-mono">{{ slotCount(field.slot) }}</span>
         <ToneChip v-if="field.slot.overridden" compact>this thing</ToneChip>
         <button
-          v-if="field.slot.max === null && !field.slot.missing"
+          v-if="edit && field.slot.max === null && !field.slot.missing"
           type="button"
           class="c-slot__add"
           @click="emit('fill', field)"
@@ -129,7 +130,7 @@ function onQuiet(field: ThingField) {
         />
       </template>
       <InteractiveRow
-        v-for="n in Math.min(field.slot.missing, PLACEHOLDERS_SHOWN)"
+        v-for="n in Math.min(edit ? field.slot.missing : 0, PLACEHOLDERS_SHOWN)"
         :key="`missing-${n}`"
         class="c-slot__placeholder"
         @activate="emit('fill', field)"
@@ -150,12 +151,12 @@ function onQuiet(field: ThingField) {
           }}</span></span
         >
       </InteractiveRow>
-      <p v-if="field.slot.missing > PLACEHOLDERS_SHOWN" class="c-slot__more">
+      <p v-if="edit && field.slot.missing > PLACEHOLDERS_SHOWN" class="c-slot__more">
         {{ field.slot.missing - PLACEHOLDERS_SHOWN }}
         more required
       </p>
       <button
-        v-if="field.slot.max !== null && !field.slot.missing && field.slot.free"
+        v-if="edit && field.slot.max !== null && !field.slot.missing && field.slot.free"
         type="button"
         class="c-slot__free"
         @click="emit('fill', field)"

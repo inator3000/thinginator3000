@@ -63,6 +63,7 @@ const api = vi.hoisted(() => ({
   maintenance: vi.fn(),
   tags: vi.fn(async () => []),
   classes: vi.fn(async () => ({ items: [] })),
+  uploadPhoto: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -125,6 +126,55 @@ function modeSwitch(): HTMLElement {
   return toggle
 }
 
+/** A paste of ``files`` at ``target``, as the browser hands it over. */
+function pasteOn(target: Element, files: File[]) {
+  const event = new Event('paste', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'clipboardData', { value: { files } })
+  target.dispatchEvent(event)
+  return event
+}
+const image = (name = 'shot.png') => new File(['png bytes'], name, { type: 'image/png' })
+const photosCard = () => document.body.querySelector<HTMLElement>('[data-drop="photos"]')!
+
+function slotField(name: string, value: string | null, extra: Record<string, unknown> = {}) {
+  return {
+    id: `f-${name.toLowerCase()}`,
+    name,
+    type: 'text',
+    unit: null,
+    required: false,
+    value,
+    missing: false,
+    slot: null,
+    ...extra,
+  }
+}
+const lightClass = {
+  id: 'c-light',
+  name: 'Light',
+  description: '',
+  fields: [
+    slotField('Wattage', '9 W'),
+    slotField('Colour', null, { required: true, missing: true }),
+    slotField('Bulb', null, {
+      type: 'item',
+      slot: {
+        min: 1,
+        max: 2,
+        class_min: 1,
+        class_max: 2,
+        overridden: false,
+        count: 0,
+        missing: 1,
+        free: 1,
+        accepts_class: null,
+        children: [],
+        off_class_ids: [],
+      },
+    }),
+  ],
+}
+
 describe('the Thing page in view mode', () => {
   it('shows what is recorded and no pencil, empty field or empty card', async () => {
     await open({ [LAMP]: thing() }, LAMP)
@@ -170,5 +220,52 @@ describe('the Thing page in view mode', () => {
     expect(document.body.textContent).toContain('IKEA')
     expect(modeSwitch().getAttribute('aria-checked')).toBe('false')
     expect(byLabel('Edit details')).toBeNull()
+  })
+
+  // A paste lands on the page in view mode too: the Photos card, hidden with
+  // no photo, must show while the upload runs and when it fails (Rei, #98).
+  it('shows the Photos card with a pasted upload and with its failure, in view mode', async () => {
+    let fail: (error: Error) => void = () => {}
+    api.uploadPhoto.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = reject
+        }),
+    )
+    await open({ [LAMP]: thing() }, LAMP)
+    expect(photosCard().style.display).toBe('none')
+    pasteOn(document.body, [image()])
+    await flushPromises()
+    expect(photosCard().style.display).not.toBe('none')
+    expect(photosCard().textContent).toContain('Uploading')
+    fail(new Error("Couldn't reach the service."))
+    await flushPromises()
+    expect(photosCard().style.display).not.toBe('none')
+    expect(photosCard().textContent).toContain('shot.png')
+  })
+
+  it('shows only the recorded values of a class block, its empty and add rows in edit mode', async () => {
+    await open(
+      {
+        [LAMP]: thing({
+          classes: [{ id: lightClass.id, name: lightClass.name }],
+          applied_classes: [lightClass],
+        }),
+      },
+      LAMP,
+    )
+    const light = () =>
+      [...document.body.querySelectorAll<HTMLElement>('.ik-card')].find(
+        (node) => node.querySelector('.ik-card__title')?.textContent?.trim() === 'Light',
+      )!
+    expect(light().textContent).toContain('9 W')
+    expect(light().textContent).not.toContain('tap to set')
+    expect(light().textContent).not.toContain('Pick an existing thing')
+    expect(light().textContent).not.toContain('empty field')
+    modeSwitch().click()
+    await flushPromises()
+    expect(light().textContent).toContain('Colour')
+    expect(light().textContent).toContain('tap to set')
+    expect(light().textContent).toContain('Pick an existing thing')
   })
 })

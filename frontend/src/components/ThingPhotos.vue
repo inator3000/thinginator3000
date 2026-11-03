@@ -217,8 +217,14 @@ async function download(photo: Photo) {
 </script>
 
 <template>
-  <!-- Kept mounted while hidden: a photo dropped on the page still lands here. -->
-  <Card v-show="edit || !none" class="t-photos-card t-drop-zone" data-drop="photos">
+  <!-- Kept mounted while hidden: a photo dropped on the page still lands here;
+       and shown while one is on its way or has failed, which can happen in
+       view mode (a paste), so the upload and its error are never silent. -->
+  <Card
+    v-show="edit || !none || uploading || problems.length || reloadError"
+    class="t-photos-card t-drop-zone"
+    data-drop="photos"
+  >
     <input
       ref="picker"
       type="file"
