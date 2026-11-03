@@ -44,7 +44,7 @@ const fold = computed(() => foldEmpty(specs.value))
           </button>
         </template>
       </div>
-      <EmptyFieldsFold :key="thing.id" :count="fold.folded.length">
+      <EmptyFieldsFold :count="fold.folded.length">
         <div class="t-specs">
           <button
             v-for="spec in fold.folded"

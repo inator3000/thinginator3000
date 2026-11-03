@@ -149,11 +149,15 @@ describe("an empty card's fields", () => {
   it('open the edit form at the one tapped in the Purchase fold', async () => {
     await openLamp()
     await press(byText('4 empty fields'))
-    const shop = [...document.body.querySelectorAll('dt')].find(
-      (node) => node.textContent === 'Shop',
-    )
-    await press(shop?.nextElementSibling?.querySelector('button'))
+    await press(byLabel('Shop: tap to set'))
     await expectFocusOn(/^Shop/)
+  })
+
+  it('open it at the warranty from the Purchase fold', async () => {
+    await openLamp()
+    await press(byText('4 empty fields'))
+    await press(byLabel('Warranty: tap to set'))
+    await expectFocusOn(/^Warranty until/)
   })
 
   it('open it at the very spec a "tap to set" tile names', async () => {

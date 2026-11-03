@@ -42,7 +42,11 @@ const focus = computed(() => purchaseFocusFor(props.thing))
           <dt>{{ spec.label }}</dt>
           <dd v-if="!spec.value">
             <span class="t-set__required">required</span>
-            <button type="button" class="t-set" @click="emit('edit', spec.focus)"
+            <button
+              type="button"
+              class="t-set"
+              :aria-label="`${spec.label}: tap to set`"
+              @click="emit('edit', spec.focus)"
               >tap to set</button
             >
           </dd>
@@ -59,12 +63,17 @@ const focus = computed(() => purchaseFocusFor(props.thing))
           <dd v-else>{{ spec.value }}</dd>
         </template>
       </dl>
-      <EmptyFieldsFold :key="thing.id" :count="fold.folded.length">
+      <EmptyFieldsFold :count="fold.folded.length">
         <dl class="t-kv">
           <template v-for="spec in fold.folded" :key="spec.focus">
             <dt>{{ spec.label }}</dt>
             <dd>
-              <button type="button" class="t-set" @click="emit('edit', spec.focus)">
+              <button
+                type="button"
+                class="t-set"
+                :aria-label="`${spec.label}: tap to set`"
+                @click="emit('edit', spec.focus)"
+              >
                 tap to set
               </button>
             </dd>
