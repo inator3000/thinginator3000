@@ -24,7 +24,7 @@ const emit = defineEmits<{ edit: [focus: ThingFormFocus] }>()
     <div class="inator-page-card__body">
       <p v-if="thing.notes" class="t-notes">{{ thing.notes }}</p>
       <button v-else type="button" class="t-empty-action t-notes" @click="emit('edit', 'notes')">
-        <n-icon :size="15" class="t-brand"><AddOutline /></n-icon>
+        <n-icon :size="15"><AddOutline /></n-icon>
         <span>Add notes</span>
       </button>
       <div class="t-tags">
@@ -63,10 +63,13 @@ const emit = defineEmits<{ edit: [focus: ThingFormFocus] }>()
   border: 0;
   border-radius: 6px;
   background: none;
-  color: var(--color-brand);
+  color: var(--color-text-muted);
   font: inherit;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
+}
+.t-tags__add:hover {
+  color: var(--color-brand);
 }
 </style>

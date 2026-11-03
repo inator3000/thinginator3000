@@ -1,31 +1,23 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
-import {
-  AddOutline,
-  CameraOutline,
-  ChevronBackOutline,
-  ChevronForwardOutline,
-} from '@vicons/ionicons5'
+import { ChevronBackOutline, ChevronForwardOutline } from '@vicons/ionicons5'
 import { CardAction, useMediaQuery } from '@inator/ui-kit'
 import type { Photo } from '../api/contracts'
 import { usePhotoStrip } from '../lib/photoStrip'
 import { photoLabel } from '../lib/photos'
 import PhotoThumb from './PhotoThumb.vue'
 
-// The photos are one square that scrolls sideways, a photo per view, the
-// cover first (Misaka 18160): swipe on a phone, the arrows at the edges or a
-// trackpad with a mouse; a counter says which one this is.
+// The photos are one framed square that scrolls sideways, a photo per view,
+// the cover first (Misaka 18160): swipe on a phone, the arrows at the edges
+// or a trackpad with a mouse; a counter says which one this is. Adding is the
+// card header's; an upload under way is said over the photo.
 const props = defineProps<{
   photos: Photo[]
   thingName: string
   /** What an upload under way says; empty when none is. */
   uploading: string
-  /** No room for another photo. */
-  full: boolean
-  /** Offer the camera too (a phone). */
-  camera: boolean
 }>()
-const emit = defineEmits<{ open: [photo: Photo]; add: []; shoot: [] }>()
+const emit = defineEmits<{ open: [photo: Photo] }>()
 
 const scroller = useTemplateRef<HTMLElement>('scroller')
 const prevNav = useTemplateRef<HTMLElement>('prevNav')
@@ -82,32 +74,18 @@ defineExpose({ showEnd })
         />
       </div>
     </template>
-    <span v-if="photos.length > 1" class="t-strip__pill t-strip__count"
+    <span v-if="photos.length > 1" class="t-strip__pill t-strip__count t-mono"
       >{{ current + 1 }}
       / {{ photos.length }}</span
     >
-    <div class="t-strip__pill t-strip__actions">
-      <span v-if="uploading" class="t-strip__status">{{ uploading }}</span>
-      <CardAction
-        v-if="camera"
-        label="Take a photo"
-        :icon="CameraOutline"
-        :disabled="full || !!uploading"
-        @click="emit('shoot')"
-      />
-      <CardAction
-        label="Add photos"
-        :icon="AddOutline"
-        :disabled="full || !!uploading"
-        @click="emit('add')"
-      />
-    </div>
+    <span v-if="uploading" class="t-strip__pill t-strip__status">{{ uploading }}</span>
   </div>
 </template>
 
 <style scoped>
-/* One square, a photo per view: the card's full width (the right column on
-   a desktop, the page on a phone), never taller than 480 px between the two. */
+/* One framed square, a photo per view: the card body's width (the right
+   column on a desktop, the page on a phone), never taller than 480 px. The
+   frame is the same inset surface the page's other thumbnails sit on. */
 .t-strip {
   position: relative;
 }
@@ -117,6 +95,9 @@ defineExpose({ showEnd })
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-inset);
 }
 .t-strip__scroller::-webkit-scrollbar {
   display: none;
@@ -145,12 +126,10 @@ defineExpose({ showEnd })
   backdrop-filter: blur(6px);
   color: var(--color-text-strong);
 }
-.t-strip__actions {
+.t-strip__status {
   right: 10px;
   bottom: 10px;
-}
-.t-strip__status {
-  padding: 0 6px 0 8px;
+  padding: 3px 9px;
   font-size: 12px;
   white-space: nowrap;
 }
@@ -174,12 +153,10 @@ defineExpose({ showEnd })
 .t-strip__nav--next {
   right: 10px;
 }
-/* Level with the middle of the taller actions pill. */
 .t-strip__count {
-  bottom: 15px;
+  bottom: 10px;
   left: 10px;
-  padding: 2px 9px;
+  padding: 3px 9px;
   font-size: 12px;
-  font-variant-numeric: tabular-nums;
 }
 </style>

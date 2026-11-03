@@ -1,6 +1,7 @@
-// The Photos card is one square that scrolls through every photo, the cover
-// first, with a counter and the add button over it and a tap on a photo
-// opening it (Misaka 18149, 18160).
+// The Photos card is a card like the page's others, its title and its add
+// button in the header, and one framed square that scrolls through every
+// photo, the cover first, with a counter over it and a tap on a photo opening
+// it (Misaka 18149, 18160, 21354).
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -80,12 +81,13 @@ describe('the Photos card', () => {
     expect(document.body.textContent).not.toMatch(/\+\d/)
   })
 
-  it('has no Photos title', async () => {
+  it('is titled Photos like the other cards, with nothing else in its header', async () => {
     await card(3)
-    expect(document.body.querySelector('.t-photos-card')?.textContent).not.toContain('Photos')
+    const header = document.body.querySelector('.t-photos-card .inator-section-header')
+    expect(header?.textContent?.trim()).toBe('Photos')
   })
 
-  it('opens the file picker from the add button over the photo', async () => {
+  it("opens the file picker from the header's add button", async () => {
     const { button } = await card(3)
     const opened: HTMLInputElement[] = []
     vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (

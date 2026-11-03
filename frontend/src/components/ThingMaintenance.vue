@@ -110,7 +110,7 @@ async function onMenu(entry: MaintenanceEntry, key: string | number) {
     </div>
     <div v-else-if="!entries.length" class="t-inset">
       <button type="button" class="t-empty-action" @click="open(null)">
-        <n-icon :size="15" class="t-brand"><AddOutline /></n-icon>
+        <n-icon :size="15"><AddOutline /></n-icon>
         <span>Add maintenance</span>
       </button>
     </div>

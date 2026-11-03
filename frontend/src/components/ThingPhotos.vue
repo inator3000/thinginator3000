@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { NIcon } from 'naive-ui'
 import {
+  AddOutline,
   CameraOutline,
   DownloadOutline,
   ImagesOutline,
@@ -16,6 +17,7 @@ import {
   PageCard,
   PHOTO_ACCEPT,
   PhotoViewer,
+  SectionHeader,
   ToneChip,
   useMediaQuery,
   useScopedLoader,
@@ -260,25 +262,42 @@ async function download(photo: Photo) {
       />
     </div>
 
-    <div v-else-if="loader.loading.value && !photos.length" class="t-inset">
-      <LoadingState size="compact" />
-    </div>
-    <div v-else-if="loader.error.value" class="t-inset">
-      <InlineNotice tone="error">{{ loader.error.value }}</InlineNotice>
-    </div>
-
-    <PhotoStrip
-      v-else
-      ref="strip"
-      :photos="photos"
-      :thing-name="thingName"
-      :uploading="uploading"
-      :full="full"
-      :camera="isMobile"
-      @open="show"
-      @add="pick(picker)"
-      @shoot="pick(camera)"
-    />
+    <template v-else>
+      <!-- A card like the others: its title and its actions in the header,
+           the photos framed in the body. -->
+      <!-- No count in the header: the counter over the photo says "2 / 5". -->
+      <SectionHeader title="Photos" :flush="false" size="sm">
+        <template #actions>
+          <CardAction
+            v-if="isMobile"
+            label="Take a photo"
+            :icon="CameraOutline"
+            :disabled="full || !!uploading"
+            @click="pick(camera)"
+          />
+          <CardAction
+            label="Add photos"
+            :icon="AddOutline"
+            :disabled="full || !!uploading"
+            @click="pick(picker)"
+          />
+        </template>
+      </SectionHeader>
+      <div class="t-inset">
+        <LoadingState v-if="loader.loading.value && !photos.length" size="compact" />
+        <InlineNotice v-else-if="loader.error.value" tone="error">{{
+          loader.error.value
+        }}</InlineNotice>
+        <PhotoStrip
+          v-else
+          ref="strip"
+          :photos="photos"
+          :thing-name="thingName"
+          :uploading="uploading"
+          @open="show"
+        />
+      </div>
+    </template>
     <div
       v-if="problems.length || reloadError"
       class="t-inset"

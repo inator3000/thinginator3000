@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef, useId, watch } from 'vue'
+import { computed, ref, shallowRef, useId, watch } from 'vue'
 import { NSwitch, useMessage } from 'naive-ui'
 import {
   AutoLoadMore,
@@ -25,6 +25,11 @@ const props = defineProps<{ thingId: string; pager: CursorPager<ThingEvent> }>()
 const confirmAction = useConfirmAction()
 const message = useMessage()
 
+// The last few entries are enough most days; the rest are one tap away, and a
+// new Thing on the page starts folded again.
+const FOLDED = 5
+const expanded = ref(false)
+
 // Field edits are hidden until asked for, a choice this browser remembers for every Thing.
 const editsChoice = useStoredChoice('thinginator.history.edits', ['hidden', 'shown'], 'hidden')
 const editsLabel = useId()
@@ -42,6 +47,7 @@ watch(
   () => props.thingId,
   () => {
     deleted.value = new Set()
+    expanded.value = false
   },
 )
 
@@ -53,6 +59,13 @@ const listed = computed(() =>
 )
 const timeline = computed(() =>
   listed.value.rows.map((row) => ({ ...row, when: whenText(row.at) })),
+)
+const folded = computed(
+  () => !expanded.value && (timeline.value.length > FOLDED || props.pager.hasMore.value),
+)
+const shown = computed(() => (folded.value ? timeline.value.slice(0, FOLDED) : timeline.value))
+const showAllText = computed(() =>
+  props.pager.hasMore.value ? 'Show all history' : `Show all ${timeline.value.length}`,
 )
 const hiddenText = computed(() => {
   const count = listed.value.hiddenEdits
@@ -117,7 +130,7 @@ async function remove(id: string) {
       <InlineNotice v-if="pager.loadError.value" tone="error">{{
         pager.loadError.value
       }}</InlineNotice>
-      <ThingTimeline v-if="timeline.length" :events="timeline" deletable @delete="remove" />
+      <ThingTimeline v-if="timeline.length" :events="shown" deletable @delete="remove" />
       <LoadingState v-else-if="pager.loading.value" size="compact" />
       <p
         v-else-if="pager.loaded.value && !pager.hasMore.value && listed.hiddenEdits"
@@ -128,7 +141,16 @@ async function remove(id: string) {
       <p v-else-if="pager.loaded.value && !pager.hasMore.value" class="t-history__empty">
         No entries left.
       </p>
-      <AutoLoadMore :pager="pager" />
+      <button
+        v-if="folded"
+        type="button"
+        class="t-empty-action t-history__more"
+        aria-label="Show all history"
+        @click="expanded = true"
+      >
+        {{ showAllText }}
+      </button>
+      <AutoLoadMore v-else :pager="pager" />
     </div>
   </PageCard>
 </template>
@@ -142,6 +164,12 @@ async function remove(id: string) {
   margin: 10px 0;
   color: var(--color-text-muted);
   font-size: 14px;
+}
+/* Under the last shown entry, in line with the entries' text. */
+.t-history__more {
+  width: auto;
+  margin: 2px 0 6px 38px;
+  font-size: 12.5px;
 }
 /* A header switch: its label beside it, quieter than the title. */
 .t-history__edits {
