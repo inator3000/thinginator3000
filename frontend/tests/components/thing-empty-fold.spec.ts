@@ -228,6 +228,8 @@ describe('the Purchase & warranty card', () => {
     )
     const purchase = card('Purchase & warranty')
     expect(text(purchase.querySelector('dl')!)).toMatch(/^Price €25 Receipt required tap to set$/)
+    // Named by its field, like the folded ones.
+    expect(purchase.querySelector('button[aria-label="Receipt: tap to set"]')).not.toBeNull()
     expect(text(toggle(purchase)!)).toBe('3 empty fields')
   })
 })
