@@ -23826,7 +23826,7 @@
     },
     "/api/things/{thing_id}/events/{event_id}": {
       "delete": {
-        "description": "Remove one history entry. The Thing itself does not change, and the\ndelete is not recorded as a new entry.",
+        "description": "Remove one history entry, with the entries its save wrote (those that\nshare its ``save_id``). The Thing itself does not change, and the delete is\nnot recorded as a new entry.",
         "operationId": "delete_thing_event_api_things__thing_id__events__event_id__delete",
         "parameters": [
           {

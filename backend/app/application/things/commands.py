@@ -491,13 +491,15 @@ async def delete_event(
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
         await get_owned_thing(db, workspace_id, thing_id)
-        deleted = await db.execute(
-            delete(ThingEvent).where(
-                ThingEvent.id == event_id,
-                ThingEvent.workspace_id == workspace_id,
-                ThingEvent.thing_id == thing_id,
-            )
+        mine = (ThingEvent.workspace_id == workspace_id, ThingEvent.thing_id == thing_id)
+        save_id = await db.scalar(
+            select(ThingEvent.save_id).where(ThingEvent.id == event_id, *mine)
         )
-        if deleted.rowcount == 0:
-            raise event_not_found()
+        if save_id is None:
+            deleted = await db.execute(delete(ThingEvent).where(ThingEvent.id == event_id, *mine))
+            if deleted.rowcount == 0:
+                raise event_not_found()
+        else:
+            # The field edits of one save are one History entry: they go together.
+            await db.execute(delete(ThingEvent).where(ThingEvent.save_id == save_id, *mine))
         await uow.commit()

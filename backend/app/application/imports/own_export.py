@@ -78,6 +78,8 @@ _FILE_ENTRY = re.compile(r"(files/[1-9][0-9]{0,8}(?:\.[a-z]{3,4})?)")
 _CURRENCY = re.compile(r"[A-Z]{3}")
 _EVENT_TYPE = re.compile(r"[a-z_]{1,32}")
 _SAVE = re.compile(r"s[1-9][0-9]{0,8}")
+# The history entries one save writes with the same ``save_id``.
+SAVED_KINDS = ("updated", "fields_changed")
 # The history entry Homebox imports wrote per maintenance entry until 0014.
 HISTORY_MAINTENANCE = "maintenance"
 
@@ -370,6 +372,9 @@ def _read_events(rows: Any, left: _Left) -> list[OwnEvent]:
             left.events += 1
             continue
         save = raw.get("save")
+        # Only field edits are kept together by their save, as this app writes them.
+        if kind not in SAVED_KINDS:
+            save = None
         events.append(
             OwnEvent(
                 type=kind,

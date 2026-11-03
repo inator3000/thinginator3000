@@ -739,8 +739,9 @@ export interface paths {
         post?: never;
         /**
          * Delete Thing Event
-         * @description Remove one history entry. The Thing itself does not change, and the
-         *     delete is not recorded as a new entry.
+         * @description Remove one history entry, with the entries its save wrote (those that
+         *     share its ``save_id``). The Thing itself does not change, and the delete is
+         *     not recorded as a new entry.
          */
         delete: operations["delete_thing_event_api_things__thing_id__events__event_id__delete"];
         options?: never;

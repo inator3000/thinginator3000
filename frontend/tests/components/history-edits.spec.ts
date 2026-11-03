@@ -258,6 +258,12 @@ describe('the History card', () => {
     await open(entries)
     expect(edits().getAttribute('aria-checked')).toBe('true')
     expect(rows()).toHaveLength(2)
+
+    // And off again, as it is left.
+    await press(edits())
+    expect(rows()).toHaveLength(0)
+    await open(entries)
+    expect(edits().getAttribute('aria-checked')).toBe('false')
   })
 
   it('counts the hidden edits next to the entries shown', async () => {
@@ -297,7 +303,7 @@ describe('the History card', () => {
     expect(card()).not.toContain('Set model: ECAM')
   })
 
-  it("deletes every entry of a save's row", async () => {
+  it("deletes a save's row with one request", async () => {
     localStorage.setItem('thinginator.history.edits', 'shown')
     const entries = [
       classValues([{ field: 'Mount', from: null, to: 'E' }], SAVE_A),
@@ -310,30 +316,26 @@ describe('the History card', () => {
     await press(rows()[0]?.querySelector('[aria-label="Delete entry"]'))
     await press(document.body.querySelector('.inator-confirm-dialog__confirm'))
 
-    expect(api.deleteThingEvent.mock.calls).toEqual([
-      [LAMP, entries[0]?.id],
-      [LAMP, entries[1]?.id],
-    ])
+    // The server takes the rest of the save with it.
+    expect(api.deleteThingEvent.mock.calls).toEqual([[LAMP, entries[0]?.id]])
     expect(rows()).toHaveLength(1)
     expect(card()).not.toContain('could not be deleted')
   })
 
-  it('brings back only the entries whose delete failed', async () => {
+  it("brings a save's row back whole when the delete fails", async () => {
     localStorage.setItem('thinginator.history.edits', 'shown')
     const entries = [
       classValues([{ field: 'Mount', from: null, to: 'E' }], SAVE_A),
       updated({ model: { from: null, to: 'X' } }, SAVE_A),
     ]
-    api.deleteThingEvent.mockImplementation(async (_thing: string, id: string) => {
-      if (id === entries[1]?.id) throw new Error('Service unavailable')
-    })
+    api.deleteThingEvent.mockRejectedValue(new Error('Service unavailable'))
     await open(entries)
 
     await press(rows()[0]?.querySelector('[aria-label="Delete entry"]'))
     await press(document.body.querySelector('.inator-confirm-dialog__confirm'))
 
-    await vi.waitFor(() => expect(rows()).toHaveLength(1))
-    expect(rows()[0]?.querySelector('.t-timeline__title')?.textContent).toBe('Set model: X')
     await vi.waitFor(() => expect(card()).toContain('Service unavailable'))
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]?.querySelector('.t-timeline__title')?.textContent).toBe('Edited 2 fields')
   })
 })

@@ -290,8 +290,9 @@ async def delete_thing_event(
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
 ) -> None:
-    """Remove one history entry. The Thing itself does not change, and the
-    delete is not recorded as a new entry."""
+    """Remove one history entry, with the entries its save wrote (those that
+    share its ``save_id``). The Thing itself does not change, and the delete is
+    not recorded as a new entry."""
 
     await commands.delete_event(
         thing_id=thing_id,

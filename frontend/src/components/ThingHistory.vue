@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
-import { useMessage } from 'naive-ui'
+import { computed, shallowRef, useId, watch } from 'vue'
+import { NSwitch, useMessage } from 'naive-ui'
 import {
   AutoLoadMore,
   type CursorPager,
@@ -8,7 +8,6 @@ import {
   LoadingState,
   PageCard,
   SectionHeader,
-  ToggleField,
   useConfirmAction,
   useStoredChoice,
 } from '@inator/ui-kit'
@@ -28,6 +27,7 @@ const message = useMessage()
 
 // Field edits are hidden until asked for, a choice this browser remembers for every Thing.
 const editsChoice = useStoredChoice('thinginator.history.edits', ['hidden', 'shown'], 'hidden')
+const editsLabel = useId()
 const showEdits = computed({
   get: () => editsChoice.value === 'shown',
   set: (shown: boolean) => {
@@ -88,23 +88,16 @@ async function remove(id: string) {
     tone: 'danger',
   })
   if (!confirmed) return
-  // A save's row goes with all its entries.
+  // One request: the server deletes a save's entries together, those on a page not loaded yet too.
   setDeleted(row.ids, true)
-  const results = await Promise.allSettled(
-    row.ids.map((entry) => api.deleteThingEvent(props.thingId, entry)),
-  )
-  // Not found: someone else deleted it already, which is what was asked.
-  const failed = row.ids.filter((_entry, index) => {
-    const result = results[index]
-    return result?.status === 'rejected' && !isNotFoundFailure(result.reason)
-  })
-  if (!failed.length) return
-  setDeleted(failed, false)
-  const reason = results.find(
-    (result): result is PromiseRejectedResult =>
-      result.status === 'rejected' && !isNotFoundFailure(result.reason),
-  )?.reason
-  message.error(requestFailureMessage(reason, 'The history entry could not be deleted'))
+  try {
+    await api.deleteThingEvent(props.thingId, row.id)
+  } catch (error) {
+    // Not found: someone else deleted it already, which is what was asked.
+    if (isNotFoundFailure(error)) return
+    setDeleted(row.ids, false)
+    message.error(requestFailureMessage(error, 'The history entry could not be deleted'))
+  }
 }
 </script>
 
@@ -112,7 +105,12 @@ async function remove(id: string) {
   <PageCard flush>
     <SectionHeader title="History" :hint="hint" :flush="false" size="sm">
       <template #actions>
-        <ToggleField v-model="showEdits" class="t-history__edits" label="Show edits" size="small" />
+        <span class="t-history__edits">
+          <span :id="editsLabel" class="t-history__edits-label" @click="showEdits = !showEdits"
+            >Show edits</span
+          >
+          <n-switch v-model:value="showEdits" size="small" :aria-labelledby="editsLabel" />
+        </span>
       </template>
     </SectionHeader>
     <div class="t-history">
@@ -145,16 +143,17 @@ async function remove(id: string) {
   color: var(--color-text-muted);
   font-size: 14px;
 }
-/* The switch sits in the header as a label and a switch, without the field's box. */
-.t-history__edits.inator-toggle-field {
+/* A header switch: its label beside it, quieter than the title. */
+.t-history__edits {
+  display: flex;
+  align-items: center;
   gap: 8px;
-  padding: 0;
-  border: 0;
-  background: none;
 }
-.t-history__edits :deep(.inator-toggle-field__label) {
+.t-history__edits-label {
   color: var(--color-text-muted);
-  font-weight: 500;
+  font-size: 13px;
   white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
 }
 </style>

@@ -243,6 +243,9 @@ const icons: Record<EventKind, Component> = {
     opacity: 1;
   }
 }
+/* A disclosure row the kit does not have yet (the Thing page's "+ N empty
+   fields" wants one too): a native button with the kit's tokens, like the
+   kit's own "Add more parameters" in MeasurementEventModal. */
 .t-timeline__toggle {
   display: flex;
   min-width: 0;

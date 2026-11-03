@@ -128,6 +128,8 @@ async def test_a_save_name_that_is_not_one_leaves_the_entry_on_its_own(
                 "events": [
                     {**entry, "save": "s1"},
                     {**entry, "save": "s1"},
+                    # Only field edits are kept together.
+                    {"type": "moved", "payload": {}, "save": "s1"},
                     {**entry, "save": "a5f0c1d2-0000-7000-8000-000000000000"},
                     {**entry, "save": 7},
                     {**entry, "save": "s0"},
@@ -139,12 +141,40 @@ async def test_a_save_name_that_is_not_one_leaves_the_entry_on_its_own(
 
     result = await import_own(api_database, bob, data)
 
-    assert result["result"]["history"] == 6
+    assert result["result"]["history"] == 7
     things = await things_by_name(bob)
     bike = [item["save_id"] for item in await events_of(bob, things["Bike"])]
     named = [save for save in bike if save is not None]
     # Every entry came, two of them as one save; the others stand alone.
-    assert len(bike) == 6 and len(named) == 2 and named[0] == named[1]
+    assert len(bike) == 7 and len(named) == 2 and named[0] == named[1]
     # The same name on another Thing is another save.
     lamp = [item["save_id"] for item in await events_of(bob, things["Lamp"])]
     assert named[0] not in lamp
+
+
+async def test_deleting_an_entry_of_a_save_deletes_the_whole_save(api_database) -> None:
+    alice = await member(api_database, "alice")
+    lens, mount = await _lens(alice)
+    camera = await alice.thing("Camera", class_ids=[lens["id"]])
+    path = f"/api/things/{camera['id']}"
+    await alice.ok(
+        "PATCH", path, {"model": "A7", "field_values": [{"field_id": mount, "value": "E"}]}
+    )
+    await alice.ok("PATCH", path, {"vendor": "Rozetka"})
+    events = await events_of(alice, camera)
+    saved = [item for item in events if item["save_id"] == _saves(events)["model"]]
+    assert len(saved) == 2
+
+    await alice.ok("DELETE", f"{path}/events/{saved[1]['id']}")
+
+    left = await events_of(alice, camera)
+    assert {item["id"] for item in left} == {item["id"] for item in events} - {
+        item["id"] for item in saved
+    }
+    # An entry of no save goes alone; one already gone is not found.
+    created = next(item for item in left if item["event_type"] == "created")
+    assert created["save_id"] is None
+    await alice.ok("DELETE", f"{path}/events/{created['id']}")
+    assert len(await events_of(alice, camera)) == len(left) - 1
+    status, _body, _cookies = await alice.call("DELETE", f"{path}/events/{saved[0]['id']}")
+    assert status == 404
