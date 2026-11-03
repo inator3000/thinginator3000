@@ -107,17 +107,23 @@
    header strip, and this body under it (Details, Purchase, Notes), or rows.
    No line under the header: at two tones off the card it was never seen
    (Misaka 21375); the kit is to drop it for every app. */
+/* One vertical step inside every card, 14px: edge to title, title to the
+   first line, last line to the edge; 20px at the sides. A list's rows carry
+   10px of their own, so the header leaves 4px under itself and the card 4px
+   under the last row; a body with no rows gets the 14 itself. */
 .t-cols .inator-section-header:not(.inator-section-header--flush) {
   border-bottom: 0;
+  padding-bottom: 4px;
 }
-/* Without the line, the header's 14px and the body's 14px added up to 28px
-   of air before the first row: the body starts 4px under the header strip. */
 .t-body {
-  padding: 4px var(--inator-page-card-padding, 20px) 18px;
+  padding: 10px var(--inator-page-card-padding, 20px) 14px;
 }
 .t-cols .inator-section-header:not(.inator-section-header--flush) + .t-inset,
 .t-cols .inator-section-header:not(.inator-section-header--flush) + .t-history {
-  padding-top: 4px;
+  padding-top: 10px;
+}
+.t-cols .inator-page-card--flush > .inator-interactive-row:last-child {
+  margin-bottom: 4px;
 }
 
 /* At ≤420px the kit's SectionHeader aligns to the top so a hint can wrap
