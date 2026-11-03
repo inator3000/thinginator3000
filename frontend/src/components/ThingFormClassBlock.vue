@@ -44,7 +44,10 @@ const emit = defineEmits<{ remove: []; undo: []; limits: [] }>()
         />
       </ThingFormGrid>
       <p v-if="block.slots.length" class="t-form__slots">
-        Slots {{ block.slots.join(', ') }}: filled on the thing's page.
+        Slots {{ block.slots.join(', ') }}: filled on the thing's page<template v-if="block.applied"
+          >; how many this thing has is set from the slots button above and saved on its
+          own</template
+        >.
       </p>
     </FormStack>
   </ThingFormSection>

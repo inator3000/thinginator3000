@@ -266,6 +266,11 @@ describe('the Thing page cards', () => {
     const form = document.body.querySelector('.n-modal [data-section="class:' + rack.id + '"]')
     expect(form).not.toBeNull()
     expect(form?.textContent).toContain('Height')
+    // The pencil's target: the class block lights and its first field takes focus.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await flushPromises()
+    expect(form?.classList.contains('t-form__section--lit')).toBe(true)
+    expect(document.activeElement).toBe(form?.querySelector('input'))
     // Details has no slots: no slots button; the class block has one, and it
     // opens the slots dialog over the form.
     expect(document.body.querySelectorAll('[aria-label="Set slots for this thing"]')).toHaveLength(
