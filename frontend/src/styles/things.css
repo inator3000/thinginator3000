@@ -115,6 +115,14 @@
   border-bottom: 0;
   padding-bottom: 4px;
 }
+/* A card action is a 28px button around a 17px glyph: the glyph, not the
+   button, sits on the card's 20px inset, the way the title's text does on
+   the left (Misaka 21403). The button's hit area reaches into the inset. */
+.t-cols
+  .inator-section-header:not(.inator-section-header--flush)
+  > .inator-section-header__actions {
+  margin-right: -6px;
+}
 .t-body {
   padding: 10px var(--inator-page-card-padding, 20px) 14px;
 }
