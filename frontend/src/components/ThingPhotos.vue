@@ -102,7 +102,7 @@ async function upload(files: File[]) {
     (text) => (uploading.value = text),
   )
   problems.value = failed
-  if (!added) return
+  if (!added.length) return
   emit('changed')
   // The new photos join the end of the row: bring them into view.
   await nextTick()

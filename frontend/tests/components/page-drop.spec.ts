@@ -215,7 +215,10 @@ describe('files dragged over the Thing page', () => {
     await flushPromises()
     expect(hint(photosCard())?.textContent?.trim()).toBe('No room for more photos')
     expect(hint(photosCard())?.classList).not.toContain('t-drop-hint--hover')
+    expect(hint(photosCard())?.classList).toContain('t-drop-hint--full')
     expect(hint(documentsCard())?.textContent?.trim()).toBe('No room for more documents')
+    expect(hint(documentsCard())?.classList).toContain('t-drop-hint--full')
+    expect(hint(documentsCard())?.classList).not.toContain('t-drop-hint--hover')
     // As the card's own Add button says.
     expect(documentsCard().querySelector('button[aria-label="Add a document"]')).toHaveProperty(
       'disabled',
@@ -227,6 +230,8 @@ describe('files dragged over the Thing page', () => {
     expect(api.uploadDocument).not.toHaveBeenCalled()
     expect(photosCard().textContent).toContain('No room for more photos.')
     expect(documentsCard().textContent).toContain('No room for more documents.')
+    // Nothing went to Documents, so the page does not say it did.
+    expect(document.body.textContent).not.toContain('added to Documents')
   })
 
   it('go dark once the files leave the window', async () => {
@@ -341,7 +346,7 @@ describe('files dropped on the Thing page', () => {
     expect(api.uploadDocument.mock.calls.map(([, file]) => file)).toEqual([shot, receipt])
     // The card reloads with what was added.
     expect(api.documents).toHaveBeenCalledTimes(2)
-    expect(document.body.textContent).not.toContain('not a photo')
+    expect(document.body.textContent).not.toContain('added to Documents')
   })
 
   it('on Photos the images go to photos, the rest to documents, said once', async () => {
@@ -374,6 +379,24 @@ describe('files dropped on the Thing page', () => {
     await flushPromises()
     expect(api.uploadPhoto).not.toHaveBeenCalled()
     expect(api.uploadDocument).toHaveBeenCalledExactlyOnceWith(LAMP, gif, {})
+  })
+
+  it('say only what went to Documents', async () => {
+    await openLamp()
+    api.uploadDocument.mockRejectedValueOnce(new Error('Broken file'))
+    drag('drop', photosCard(), [pdf('broken.pdf'), pdf('manual.pdf')])
+    await flushPromises()
+    expect(document.body.textContent).toContain('manual.pdf is not a photo: added to Documents.')
+    expect(document.body.textContent).not.toContain('2 files are not photos')
+    expect(documentsCard().textContent).toMatch(/broken\.pdf: .*Broken file/)
+  })
+
+  it('say nothing when no document went in', async () => {
+    await openLamp()
+    api.uploadDocument.mockRejectedValueOnce(new Error('Broken file'))
+    drag('drop', pageHeader(), [pdf('broken.pdf')])
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('added to Documents')
   })
 
   it('only images, anywhere, say nothing about documents', async () => {

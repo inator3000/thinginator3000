@@ -68,13 +68,15 @@ async function saved() {
 }
 
 // Files dropped on the page: added as they are, named by the file, one batch
-// after another.
-let queue = Promise.resolve()
-function addFiles(files: File[]) {
-  queue = queue.then(() => upload(files))
+// after another. Answers with the files that went in.
+let queue: Promise<unknown> = Promise.resolve()
+function addFiles(files: File[]): Promise<File[]> {
+  const batch = queue.then(() => upload(files))
+  queue = batch
+  return batch
 }
 
-async function upload(files: File[]) {
+async function upload(files: File[]): Promise<File[]> {
   problems.value = []
   const { added, problems: failed } = await uploadEach(
     files,
@@ -84,7 +86,8 @@ async function upload(files: File[]) {
     (text) => (uploading.value = text),
   )
   problems.value = failed
-  if (added) await saved()
+  if (added.length) await saved()
+  return added
 }
 
 defineExpose({ addFiles })

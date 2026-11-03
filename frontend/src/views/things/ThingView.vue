@@ -180,8 +180,10 @@ const drop = usePageFileDrop(loaded, (files, target) => {
   const routed = routeDrop(files, target)
   if (routed.photos.length) photosCard.value?.addFiles(routed.photos)
   if (!routed.documents.length) return
-  documentsCard.value?.addFiles(routed.documents)
-  if (target !== 'documents') message.info(notPhotosText(routed.documents))
+  void documentsCard.value?.addFiles(routed.documents).then((added) => {
+    // Said of what went in; the card says what did not.
+    if (target !== 'documents' && added.length) message.info(notPhotosText(added))
+  })
 })
 usePastedImages(loaded, (files) => photosCard.value?.addFiles(files))
 
