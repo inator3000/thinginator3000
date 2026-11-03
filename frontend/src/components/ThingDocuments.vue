@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { NIcon } from 'naive-ui'
 import { AddOutline, DocumentTextOutline, ImageOutline, ReaderOutline } from '@vicons/ionicons5'
 import {
@@ -36,6 +36,7 @@ const documentOpen = ref(false)
 const editingDocument = ref<ThingDocument | null>(null)
 const actionError = ref('')
 const confirming = ref<string | null>(null)
+const full = computed(() => documents.value.length >= limit.value)
 const uploading = ref('')
 const problems = ref<string[]>([])
 
@@ -140,12 +141,7 @@ async function onMenu(document: ThingDocument, key: string | number) {
       size="sm"
     >
       <template #actions>
-        <CardAction
-          label="Add a document"
-          :icon="AddOutline"
-          :disabled="documents.length >= limit"
-          @click="add"
-        />
+        <CardAction label="Add a document" :icon="AddOutline" :disabled="full" @click="add" />
       </template>
     </SectionHeader>
     <LoadingState v-if="loader.loading.value && !documents.length" size="compact" />
@@ -199,7 +195,12 @@ async function onMenu(document: ThingDocument, key: string | number) {
         }}</span>
       </InlineNotice>
     </div>
-    <FileDropHint v-if="drop" label="Drop to add documents" :hover="drop === 'hover'" />
+    <FileDropHint
+      v-if="drop"
+      :label="full ? 'No room for more documents' : 'Drop to add documents'"
+      :hover="drop === 'hover'"
+      :full="full"
+    />
     <DocumentModal
       v-model:show="documentOpen"
       :thing-id="thingId"

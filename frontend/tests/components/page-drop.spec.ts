@@ -125,6 +125,7 @@ afterEach(() => {
 
 async function openLamp({
   photos = [0, 1],
+  photoLimit = 20,
   documents = [] as number[],
   documentLimit = 50,
   fails = false,
@@ -133,7 +134,7 @@ async function openLamp({
   else api.getThing.mockResolvedValue({ ...lamp })
   api.listThings.mockResolvedValue(empty)
   api.thingEvents.mockResolvedValue(empty)
-  api.photos.mockResolvedValue({ items: photos.map(photo), limit: 20 })
+  api.photos.mockResolvedValue({ items: photos.map(photo), limit: photoLimit })
   api.uploadPhoto.mockImplementation(async () => photo(9))
   api.documents.mockResolvedValue({
     items: documents.map((n) => document_(n)),
@@ -206,6 +207,26 @@ describe('files dragged over the Thing page', () => {
     await flushPromises()
     expect(hint(documentsCard())?.classList).not.toContain('t-drop-hint--hover')
     expect(hint(photosCard())).not.toBeNull()
+  })
+
+  it('say so quietly on a card that is full, and add nothing there', async () => {
+    await openLamp({ photos: [0, 1], photoLimit: 2, documents: [0], documentLimit: 1 })
+    drag('dragover', photosCard(), [image()])
+    await flushPromises()
+    expect(hint(photosCard())?.textContent?.trim()).toBe('No room for more photos')
+    expect(hint(photosCard())?.classList).not.toContain('t-drop-hint--hover')
+    expect(hint(documentsCard())?.textContent?.trim()).toBe('No room for more documents')
+    // As the card's own Add button says.
+    expect(documentsCard().querySelector('button[aria-label="Add a document"]')).toHaveProperty(
+      'disabled',
+      true,
+    )
+    drag('drop', photosCard(), [image(), pdf()])
+    await flushPromises()
+    expect(api.uploadPhoto).not.toHaveBeenCalled()
+    expect(api.uploadDocument).not.toHaveBeenCalled()
+    expect(photosCard().textContent).toContain('No room for more photos.')
+    expect(documentsCard().textContent).toContain('No room for more documents.')
   })
 
   it('go dark once the files leave the window', async () => {
@@ -346,6 +367,15 @@ describe('files dropped on the Thing page', () => {
     expect(document.body.textContent).toContain('2 files are not photos: added to Documents.')
   })
 
+  it('as photos only the kinds Photos takes; a GIF is a document', async () => {
+    await openLamp()
+    const gif = new File(['GIF89a'], 'loop.gif', { type: 'image/gif' })
+    drag('drop', photosCard(), [gif])
+    await flushPromises()
+    expect(api.uploadPhoto).not.toHaveBeenCalled()
+    expect(api.uploadDocument).toHaveBeenCalledExactlyOnceWith(LAMP, gif, {})
+  })
+
   it('only images, anywhere, say nothing about documents', async () => {
     await openLamp()
     drag('drop', pageHeader(), [image()])
@@ -423,9 +453,9 @@ describe('an image pasted on the Thing page', () => {
     expect(api.uploadPhoto).toHaveBeenCalledExactlyOnceWith(LAMP, shot)
   })
 
-  it('is left alone when it is no image', async () => {
+  it('is left alone when it is no photo Photos takes', async () => {
     await openLamp()
-    const event = paste([pdf()])
+    const event = paste([pdf(), new File(['GIF89a'], 'loop.gif', { type: 'image/gif' })])
     await flushPromises()
     expect(event.defaultPrevented).toBe(false)
     expect(api.uploadPhoto).not.toHaveBeenCalled()

@@ -11,7 +11,8 @@ export async function uploadEach(
   progress: (text: string) => void,
 ): Promise<{ added: number; problems: string[] }> {
   const problems: string[] = []
-  if (files.length > room) {
+  if (room <= 0) problems.push(`No room for more ${noun}s.`)
+  else if (files.length > room) {
     problems.push(`Only ${room} more ${room === 1 ? `${noun} fits` : `${noun}s fit`}.`)
   }
   const batch = files.slice(0, Math.max(room, 0))

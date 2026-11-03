@@ -4,7 +4,7 @@
 // photo nudged with the mouse) is no upload. Kit-worthy: the drop zone belongs
 // in ui-kit next to `isOutsideFileDrag`.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { isOutsideFileDrag, trackInPageDrags } from '@inator/ui-kit'
+import { isOutsideFileDrag, PHOTO_ACCEPT, trackInPageDrags } from '@inator/ui-kit'
 
 export type DropTarget = 'photos' | 'documents'
 
@@ -12,16 +12,18 @@ export type DropTarget = 'photos' | 'documents'
 // left the window or the drag was called off.
 const DRAG_IDLE_MS = 300
 
-const isImage = (file: File) => file.type.startsWith('image/')
+// What Photos takes: the picker's and the server's own list.
+const PHOTO_TYPES = PHOTO_ACCEPT.split(',')
+const isPhoto = (file: File) => PHOTO_TYPES.includes(file.type)
 
 /** Where dropped files go: all to Documents when dropped there; on Photos or
- * anywhere else on the page, the images to Photos and the rest to Documents. */
+ * anywhere else on the page, the photos to Photos and the rest to Documents. */
 export function routeDrop(
   files: readonly File[],
   target: DropTarget | null,
 ): { photos: File[]; documents: File[] } {
   if (target === 'documents') return { photos: [], documents: [...files] }
-  return { photos: files.filter(isImage), documents: files.filter((file) => !isImage(file)) }
+  return { photos: files.filter(isPhoto), documents: files.filter((file) => !isPhoto(file)) }
 }
 
 /** What the page says when files meant for Photos went to Documents. */
@@ -93,11 +95,11 @@ export function usePageFileDrop(
   return { active, hovered }
 }
 
-/** Images pasted on the page (Ctrl/Cmd+V), unless typing or a dialog is open. */
+/** Photos pasted on the page (Ctrl/Cmd+V), unless typing or a dialog is open. */
 export function usePastedImages(enabled: () => boolean, onImages: (files: File[]) => void) {
   function onPaste(event: ClipboardEvent) {
     if (!enabled() || typingIn(document.activeElement) || modalOpen()) return
-    const pasted = [...(event.clipboardData?.files ?? [])].filter(isImage)
+    const pasted = [...(event.clipboardData?.files ?? [])].filter(isPhoto)
     if (!pasted.length) return
     event.preventDefault()
     onImages(pasted)

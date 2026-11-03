@@ -2,13 +2,18 @@
 import { NIcon } from 'naive-ui'
 import { CloudUploadOutline } from '@vicons/ionicons5'
 
-// Laid over a card while files are dragged over the page: the card takes them.
-// Stronger under the pointer. Kit-worthy, with `usePageFileDrop`.
-defineProps<{ label: string; hover: boolean }>()
+// Laid over a card while files are dragged over the page: the card takes them,
+// stronger under the pointer; a full card says so, quietly. Kit-worthy, with
+// `usePageFileDrop`.
+defineProps<{ label: string; hover: boolean; full?: boolean }>()
 </script>
 
 <template>
-  <div class="t-drop-hint" :class="{ 't-drop-hint--hover': hover }" aria-hidden="true">
+  <div
+    class="t-drop-hint"
+    :class="{ 't-drop-hint--hover': hover && !full, 't-drop-hint--full': full }"
+    aria-hidden="true"
+  >
     <span class="t-drop-hint__label"
       ><n-icon :size="16"><CloudUploadOutline /></n-icon>{{ label }}</span
     >
@@ -52,6 +57,12 @@ defineProps<{ label: string; hover: boolean }>()
 .t-drop-hint--hover .t-drop-hint__label {
   border-color: var(--color-brand);
   color: var(--color-brand);
+}
+.t-drop-hint--full {
+  border-color: var(--color-border-strong);
+}
+.t-drop-hint--full .t-drop-hint__label {
+  border-color: var(--color-border);
 }
 @keyframes t-drop-hint-in {
   from {

@@ -291,7 +291,12 @@ async function download(photo: Photo) {
         <span v-if="reloadError" class="t-photos__problem">{{ reloadError }}</span>
       </InlineNotice>
     </div>
-    <FileDropHint v-if="drop" label="Drop to add photos" :hover="drop === 'hover'" />
+    <FileDropHint
+      v-if="drop"
+      :label="full ? 'No room for more photos' : 'Drop to add photos'"
+      :hover="drop === 'hover'"
+      :full="full"
+    />
     <PhotoViewer
       v-model:index="openIndex"
       :items="viewerItems"
