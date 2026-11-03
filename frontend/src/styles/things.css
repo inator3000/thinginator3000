@@ -104,7 +104,12 @@
   padding: var(--inator-page-card-content-gap, 14px) var(--inator-page-card-padding, 20px);
 }
 /* Every card is the same shell: a flush PageCard, its SectionHeader with the
-   divider, and this body under it (Details, Purchase, Notes), or rows. */
+   header strip, and this body under it (Details, Purchase, Notes), or rows.
+   No line under the header: at two tones off the card it was never seen
+   (Misaka 21375); the kit is to drop it for every app. */
+.t-cols .inator-section-header:not(.inator-section-header--flush) {
+  border-bottom: 0;
+}
 .t-body {
   padding: var(--inator-page-card-content-gap, 14px) var(--inator-page-card-padding, 20px) 18px;
 }
