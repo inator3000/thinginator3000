@@ -210,7 +210,7 @@ describe('history rows', () => {
           changes: { warranty_until: { from: null, to: '2027-01-01' } },
         },
       }),
-    ).toEqual({ kind: 'edited', title: 'Changed warranty', meta: 'none → 1 Jan 2027' })
+    ).toEqual({ kind: 'edited', title: 'Set warranty: 1 Jan 2027', meta: '' })
   })
 
   it('lists several changed fields, and tag changes as + and −', () => {
@@ -218,8 +218,8 @@ describe('history rows', () => {
       describeEvent({
         event_type: 'updated',
         payload: { fields: ['notes', 'vendor'], changes: { vendor: { from: 'A', to: 'B' } } },
-      }).meta,
-    ).toBe('notes, shop')
+      }),
+    ).toEqual({ kind: 'edited', title: 'Edited 2 fields', meta: 'notes, shop' })
     expect(
       describeEvent({
         event_type: 'updated',

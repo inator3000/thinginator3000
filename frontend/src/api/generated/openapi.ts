@@ -2069,6 +2069,8 @@ export interface components {
             payload: {
                 [key: string]: unknown;
             };
+            /** Save Id */
+            save_id: string | null;
             /**
              * Thing Id
              * Format: uuid

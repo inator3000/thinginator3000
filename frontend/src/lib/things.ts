@@ -144,6 +144,9 @@ export type EventKind =
 /** `note`: what the user wrote about it ("Sold on OLX"), on a line of its own. */
 export type EventView = { kind: EventKind; title: string; meta: string; note?: string }
 
+/** One field's line of a field edit, with the field it is about. */
+export type FieldLine = EventView & { field: string }
+
 export const STATUS_NOTE_MAX = 500
 
 /** What the "Why?" of a change of status suggests, by the status it changes to. */
@@ -193,6 +196,79 @@ function childrenDecision(payload: Record<string, unknown>): string {
   if (payload.children === 'move_to_parent') return `${moved} inside moved up`
   if (payload.children === 'delete_subtree') return `${deleted} inside deleted with it`
   return ''
+}
+
+/** Empty for a history entry: nothing, or only spaces. */
+function blank(raw: unknown): boolean {
+  return raw === null || raw === undefined || (typeof raw === 'string' && raw.trim() === '')
+}
+
+/**
+ * One field's change: «Set manufacturer: DELONGHI» from nothing, «Cleared
+ * manufacturer (was DELONGHI)» to nothing, else «Changed manufacturer» with
+ * the old and the new value.
+ */
+function changeLine(
+  label: string,
+  from: unknown,
+  to: unknown,
+  shown: (raw: unknown) => string,
+): FieldLine {
+  const line = { kind: 'edited' as const, field: label }
+  if (blank(to)) {
+    const title = blank(from) ? `Cleared ${label}` : `Cleared ${label} (was ${shown(from)})`
+    return { ...line, title, meta: '' }
+  }
+  if (blank(from)) return { ...line, title: `Set ${label}: ${shown(to)}`, meta: '' }
+  return { ...line, title: `Changed ${label}`, meta: `${shown(from)} → ${shown(to)}` }
+}
+
+/** Whether a history entry is a field edit, which History may hide and groups by save. */
+export function isFieldEdit(event: Pick<ThingEvent, 'event_type'>): boolean {
+  return event.event_type === 'updated' || event.event_type === 'fields_changed'
+}
+
+/**
+ * A field edit's line per field it changed, the Thing's own (`updated`) or a
+ * class's (`fields_changed`); null for any other entry.
+ */
+export function fieldEditLines(
+  event: Pick<ThingEvent, 'event_type' | 'payload'>,
+): FieldLine[] | null {
+  const payload = event.payload as Record<string, unknown>
+  if (event.event_type === 'fields_changed') {
+    const changes = (payload.changes as { field: string; from: unknown; to: unknown }[]) ?? []
+    return changes.map((change) => changeLine(change.field, change.from, change.to, String))
+  }
+  if (event.event_type !== 'updated') return null
+  const fields = (payload.fields as string[] | undefined) ?? []
+  const changes = (payload.changes as Record<string, { from: unknown; to: unknown }>) ?? {}
+  const tags = payload.tags as { added?: string[]; removed?: string[] } | undefined
+  return fields.map((field) => {
+    const label = FIELD_LABELS[field] ?? field
+    const change = changes[field]
+    if (change) return changeLine(label, change.from, change.to, (raw) => value(field, raw))
+    if (field === 'tags' && tags) {
+      const parts = [
+        ...(tags.added ?? []).map((tag) => `+${tag}`),
+        ...(tags.removed ?? []).map((tag) => `−${tag}`),
+      ]
+      return { kind: 'edited', field: label, title: 'Changed tags', meta: parts.join(' ') }
+    }
+    return { kind: 'edited', field: label, title: `Changed ${label}`, meta: '' }
+  })
+}
+
+/** Field edits as one row: the field's own line when it is one, else how many and which. */
+export function editView(lines: FieldLine[]): EventView {
+  const [only] = lines
+  if (lines.length === 1 && only) return { kind: only.kind, title: only.title, meta: only.meta }
+  if (!lines.length) return { kind: 'edited', title: 'Edited', meta: '' }
+  return {
+    kind: 'edited',
+    title: `Edited ${lines.length} fields`,
+    meta: lines.map((line) => line.field).join(', '),
+  }
 }
 
 /** A history row: what happened, in a title and one detail line. */
@@ -264,32 +340,9 @@ function describeKnownEvent(event: Pick<ThingEvent, 'event_type' | 'payload'>): 
         ...(note ? { note } : {}),
       }
     }
-    case 'updated': {
-      const fields = (payload.fields as string[] | undefined) ?? []
-      const changes = (payload.changes as Record<string, { from: unknown; to: unknown }>) ?? {}
-      const only = fields.length === 1 ? fields[0] : undefined
-      if (only && changes[only]) {
-        const change = changes[only]
-        return {
-          kind: 'edited',
-          title: `Changed ${FIELD_LABELS[only] ?? only}`,
-          meta: `${value(only, change.from)} → ${value(only, change.to)}`,
-        }
-      }
-      const tags = payload.tags as { added?: string[]; removed?: string[] } | undefined
-      if (only === 'tags' && tags) {
-        const parts = [
-          ...(tags.added ?? []).map((tag) => `+${tag}`),
-          ...(tags.removed ?? []).map((tag) => `−${tag}`),
-        ]
-        return { kind: 'edited', title: 'Changed tags', meta: parts.join(' ') }
-      }
-      return {
-        kind: 'edited',
-        title: only ? `Changed ${FIELD_LABELS[only] ?? only}` : 'Edited',
-        meta: only ? '' : fields.map((field) => FIELD_LABELS[field] ?? field).join(', '),
-      }
-    }
+    case 'updated':
+    case 'fields_changed':
+      return editView(fieldEditLines(event) ?? [])
     case 'child_deleted':
       return {
         kind: 'removed',
@@ -339,23 +392,6 @@ function describeKnownEvent(event: Pick<ThingEvent, 'event_type' | 'payload'>): 
         kind: 'removed',
         title: `${name(payload.class as Ref, 'Class')} fields removed`,
         meta: dropped.length ? `dropped ${dropped.join(', ')}` : '',
-      }
-    }
-    case 'fields_changed': {
-      const changes =
-        (payload.changes as { field: string; from: string | null; to: string | null }[]) ?? []
-      const [only] = changes
-      if (changes.length === 1 && only) {
-        return {
-          kind: 'edited',
-          title: `Changed ${only.field}`,
-          meta: `${only.from ?? 'none'} → ${only.to ?? 'none'}`,
-        }
-      }
-      return {
-        kind: 'edited',
-        title: 'Changed fields',
-        meta: changes.map((change) => change.field).join(', '),
       }
     }
     case 'slot_filled':

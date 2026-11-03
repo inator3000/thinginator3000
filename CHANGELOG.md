@@ -85,6 +85,12 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
 - **History** of what happened to each Thing: created, changed (which
   fields), moved, status, classes and slots, files, maintenance added, done,
   changed or removed, imports. Any member who can edit can delete an entry.
+  Field edits stay hidden until "Show edits" is on (each browser remembers
+  it); the fields one Save changed are one entry, «Edited 3 fields», that
+  opens to a line per field («Set maker: DELONGHI», «Cleared maker (was
+  DELONGHI)»). Entries written by one save share `save_id` on
+  `GET /things/{id}/events` (migration `0015_event_saves`; older entries have
+  none and stay one entry each), and an export keeps them together.
 - **Export.** ⋮ → Export… on a Thing (with what it holds, or alone) or on the
   Things page (the whole workspace) downloads a ZIP with details, classes,
   tags, photos, documents, maintenance and history, carrying no ids, users

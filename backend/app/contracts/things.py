@@ -528,6 +528,9 @@ class ThingEventOut(StrictResponseModel):
     thing_id: UUID
     event_type: str
     payload: dict
+    # The field edits one save wrote share it (History shows them as one entry);
+    # null on other entries and on those older than it.
+    save_id: UUID | None
     created_by_id: UUID | None
     created_at: datetime
 

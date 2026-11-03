@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import type { Component } from 'vue'
+import { type Component, ref } from 'vue'
 import { NIcon } from 'naive-ui'
 import { ActionMenu, SoftButton, useMediaQuery, CardAction } from '@inator/ui-kit'
 import {
   AddOutline,
   BuildOutline,
   CameraOutline,
+  ChevronDownOutline,
   CreateOutline,
   EllipsisVerticalOutline,
   ExtensionPuzzleOutline,
@@ -24,6 +25,8 @@ defineProps<{
     meta: string
     note?: string
     when: string
+    /** A line per field, under the entry once it is opened. */
+    lines?: { title: string; meta: string }[]
   }[]
   dense?: boolean
   /** Each entry offers "Delete entry"; the parent confirms and deletes. */
@@ -35,6 +38,14 @@ const emit = defineEmits<{ delete: [id: string] }>()
 // a touch screen has no hover, so each row keeps a quiet ⋮ menu instead.
 const hover = useMediaQuery('(hover: hover)')
 const rowMenu = [{ key: 'delete', label: 'Delete entry' }]
+
+// The entries opened to their lines; none is open at first.
+const opened = ref<ReadonlySet<string>>(new Set())
+function toggle(id: string) {
+  const next = new Set(opened.value)
+  if (!next.delete(id)) next.add(id)
+  opened.value = next
+}
 
 const icons: Record<EventKind, Component> = {
   created: AddOutline,
@@ -61,9 +72,27 @@ const icons: Record<EventKind, Component> = {
         <n-icon :size="13"><component :is="icons[event.kind]" /></n-icon>
       </span>
       <div class="t-timeline__body">
-        <span class="t-timeline__title">{{ event.title }}</span>
+        <button
+          v-if="event.lines?.length"
+          type="button"
+          class="t-timeline__toggle"
+          :aria-expanded="opened.has(event.id)"
+          @click="toggle(event.id)"
+        >
+          <span class="t-timeline__title">{{ event.title }}</span>
+          <n-icon class="t-timeline__chevron" :size="14" aria-hidden="true"
+            ><ChevronDownOutline /></n-icon
+          >
+        </button>
+        <span v-else class="t-timeline__title">{{ event.title }}</span>
         <span v-if="event.meta" class="t-timeline__meta">{{ event.meta }}</span>
         <span v-if="event.note" class="t-timeline__note">{{ event.note }}</span>
+        <ul v-if="event.lines?.length && opened.has(event.id)" class="t-timeline__lines">
+          <li v-for="(line, index) in event.lines" :key="index">
+            {{ line.title
+            }}<span v-if="line.meta" class="t-timeline__line-meta">: {{ line.meta }}</span>
+          </li>
+        </ul>
       </div>
       <span class="t-timeline__when t-mono">{{ event.when }}</span>
       <span v-if="deletable" class="t-timeline__action">
@@ -213,6 +242,53 @@ const icons: Record<EventKind, Component> = {
   .t-timeline__item:focus-within .t-timeline__action {
     opacity: 1;
   }
+}
+.t-timeline__toggle {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.t-timeline__toggle:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+.t-timeline__chevron {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+  transition: transform 120ms ease;
+}
+.t-timeline__toggle[aria-expanded='true'] .t-timeline__chevron {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-timeline__chevron {
+    transition: none;
+  }
+}
+.t-timeline__lines {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0 0 0 10px;
+  border-left: 2px solid var(--color-border);
+  list-style: none;
+  color: var(--color-text);
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.t-timeline__line-meta {
+  color: var(--color-text-muted);
 }
 .t-timeline--dense .t-timeline__item {
   padding: 8px 0;

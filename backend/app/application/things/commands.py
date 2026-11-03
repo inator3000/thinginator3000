@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from inator_backend_kit import workspace_owned_row_or_error
+from inator_backend_kit import uuid7, workspace_owned_row_or_error
 from inator_backend_kit.context import OperationContext
 from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -241,6 +241,8 @@ async def update_thing(
                 status_change["note"] = status_note
             thing.status = status
 
+        # The field edits of this save, the Thing's own and its classes', read as one.
+        save_id = uuid7()
         if changes or notes_changed or tag_change:
             fields = [
                 *changes,
@@ -250,7 +252,7 @@ async def update_thing(
             payload_out: dict = {"fields": fields, "changes": changes}
             if tag_change:
                 payload_out["tags"] = tag_change
-            db.add(event(workspace_id, thing.id, "updated", payload_out))
+            db.add(event(workspace_id, thing.id, "updated", payload_out, save_id))
         if status_change:
             db.add(event(workspace_id, thing.id, "status_changed", status_change))
         # A value written into a hidden built-in class shows it again.
@@ -275,7 +277,15 @@ async def update_thing(
                 db, workspace_id, thing.id, classes_now, payload.field_values
             )
             if value_changes:
-                db.add(event(workspace_id, thing.id, "fields_changed", {"changes": value_changes}))
+                db.add(
+                    event(
+                        workspace_id,
+                        thing.id,
+                        "fields_changed",
+                        {"changes": value_changes},
+                        save_id,
+                    )
+                )
                 classes_changed = True
         if (
             changes

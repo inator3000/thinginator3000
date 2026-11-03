@@ -13,7 +13,7 @@ import io
 import json
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -339,6 +339,13 @@ class _Writer:
     local_ids: dict[UUID, str]
     files: list[ExportedFile]
     stored_bytes: int = 0
+    # A save's history entries name it as ``s1``, ``s2``: its id stays here.
+    saves: dict[UUID, str] = field(default_factory=dict)
+
+    def _save_out(self, save_id: UUID | None) -> str | None:
+        if save_id is None:
+            return None
+        return self.saves.setdefault(save_id, f"s{len(self.saves) + 1}")
 
     def _file_out(self, row: ThingFile) -> dict:
         entry = export_format.file_entry(len(self.files) + 1, row.content_type)
@@ -397,11 +404,14 @@ class _Writer:
                         for row in page.maintenance.get(thing.id, [])
                     ],
                     "events": [
-                        {
-                            "type": row.event_type,
-                            "at": row.created_at.isoformat(),
-                            "payload": scrubbed(row.payload),
-                        }
+                        _present(
+                            {
+                                "type": row.event_type,
+                                "at": row.created_at.isoformat(),
+                                "save": self._save_out(row.save_id),
+                            }
+                        )
+                        | {"payload": scrubbed(row.payload)}
                         for row in page.events.get(thing.id, [])
                     ],
                 }

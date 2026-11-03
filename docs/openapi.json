@@ -2768,6 +2768,18 @@
             "title": "Payload",
             "type": "object"
           },
+          "save_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save Id"
+          },
           "thing_id": {
             "format": "uuid",
             "title": "Thing Id",
@@ -2779,6 +2791,7 @@
           "thing_id",
           "event_type",
           "payload",
+          "save_id",
           "created_by_id",
           "created_at"
         ],

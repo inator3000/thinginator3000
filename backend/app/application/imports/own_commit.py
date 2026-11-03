@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from itertools import count
 from uuid import UUID
 
+from inator_backend_kit import uuid7
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -474,8 +475,10 @@ async def add_thing(
     if dropped:
         progress.warn("value_left_out", f"{entity.name}: {dropped} of its values left out")
     thing_commit.add_maintenance(db, workspace_id, thing, entity.maintenance, None)
+    saves: dict[str, UUID] = {}
     for entry in entity.events:
-        row = event(workspace_id, thing.id, entry.type, entry.payload)
+        save_id = None if entry.save is None else saves.setdefault(entry.save, uuid7())
+        row = event(workspace_id, thing.id, entry.type, entry.payload, save_id)
         row.created_at = entry.at or created_at
         db.add(row)
     db.add(

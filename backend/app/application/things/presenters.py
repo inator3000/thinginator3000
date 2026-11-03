@@ -283,6 +283,7 @@ def event_out(event: ThingEvent) -> dict:
         "thing_id": event.thing_id,
         "event_type": event.event_type,
         "payload": event.payload,
+        "save_id": event.save_id,
         "created_by_id": event.created_by_id,
         "created_at": event.created_at,
     }

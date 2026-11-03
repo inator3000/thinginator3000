@@ -1,0 +1,339 @@
+// History's field edits: one row per save, worded by what the value became,
+// hidden until "Show edits" is on (a choice the browser remembers), and a
+// card that says how many are hidden instead of looking empty.
+import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, h } from 'vue'
+import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { useCursorPager } from '@inator/ui-kit'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ThingEvent } from '../../src/api/contracts'
+import { historyRows } from '../../src/lib/history'
+import { describeEvent } from '../../src/lib/things'
+
+const LAMP = '019f0000-0000-7000-8000-0000000000b1'
+const SAVE_A = '019f0000-0000-7000-8000-00000000aaaa'
+const SAVE_B = '019f0000-0000-7000-8000-00000000bbbb'
+
+let serial = 0
+function entry(
+  event_type: string,
+  payload: Record<string, unknown>,
+  save_id: string | null = null,
+): ThingEvent {
+  serial += 1
+  return {
+    id: `019f0000-0000-7000-8000-${String(serial).padStart(12, '0')}`,
+    thing_id: LAMP,
+    event_type,
+    payload,
+    save_id,
+    created_at: `2026-10-19T10:${String(60 - serial).padStart(2, '0')}:00Z`,
+    created_by_id: null,
+  }
+}
+const updated = (changes: Record<string, { from: unknown; to: unknown }>, save?: string) =>
+  entry('updated', { fields: Object.keys(changes), changes }, save)
+const classValues = (changes: { field: string; from: unknown; to: unknown }[], save?: string) =>
+  entry('fields_changed', { changes }, save)
+
+beforeEach(() => {
+  serial = 0
+})
+
+describe('how one field edit reads', () => {
+  const line = (from: unknown, to: unknown) =>
+    describeEvent(updated({ manufacturer: { from, to } }))
+
+  it('sets, clears and changes a value', () => {
+    expect(line(null, 'DELONGHI')).toEqual({
+      kind: 'edited',
+      title: 'Set manufacturer: DELONGHI',
+      meta: '',
+    })
+    expect(line('DELONGHI', null)).toEqual({
+      kind: 'edited',
+      title: 'Cleared manufacturer (was DELONGHI)',
+      meta: '',
+    })
+    expect(line('DELONGHI', 'De’Longhi')).toEqual({
+      kind: 'edited',
+      title: 'Changed manufacturer',
+      meta: 'DELONGHI → De’Longhi',
+    })
+  })
+
+  it('takes an empty text or only spaces for no value', () => {
+    expect(line('', 'Bosch').title).toBe('Set manufacturer: Bosch')
+    expect(line('  ', 'Bosch').title).toBe('Set manufacturer: Bosch')
+    expect(line('Bosch', '').title).toBe('Cleared manufacturer (was Bosch)')
+    expect(line('Bosch', ' \t').title).toBe('Cleared manufacturer (was Bosch)')
+    expect(line(null, '').title).toBe('Cleared manufacturer')
+  })
+
+  it("words a class field's value and a date the same way", () => {
+    expect(describeEvent(classValues([{ field: 'Обʼєм', from: null, to: '2 л' }])).title).toBe(
+      'Set Обʼєм: 2 л',
+    )
+    expect(describeEvent(classValues([{ field: 'Mount', from: 'E', to: null }])).title).toBe(
+      'Cleared Mount (was E)',
+    )
+    expect(describeEvent(updated({ warranty_until: { from: '2027-01-01', to: null } })).title).toBe(
+      'Cleared warranty (was 1 Jan 2027)',
+    )
+    expect(describeEvent(updated({ quantity: { from: 1, to: 2 } }))).toMatchObject({
+      title: 'Changed quantity',
+      meta: '1 → 2',
+    })
+  })
+})
+
+describe('History rows', () => {
+  it("makes one row of a save's field edits, its own and its classes'", () => {
+    const events = [
+      classValues([{ field: 'Mount', from: null, to: 'E' }], SAVE_A),
+      entry('status_changed', { from: 'owned', to: 'gone', note: 'Sold' }),
+      updated(
+        { manufacturer: { from: null, to: 'Sony' }, model: { from: 'A7', to: 'A7 III' } },
+        SAVE_A,
+      ),
+    ]
+
+    const { rows } = historyRows(events, true)
+
+    expect(rows.map((row) => row.title)).toEqual(['Edited 3 fields', 'Marked gone'])
+    expect(rows[0]?.ids).toEqual([events[0]?.id, events[2]?.id])
+    expect(rows[0]?.meta).toBe('manufacturer, model, Mount')
+    // In the order they were written.
+    expect(rows[0]?.lines).toEqual([
+      { title: 'Set manufacturer: Sony', meta: '' },
+      { title: 'Changed model', meta: 'A7 → A7 III' },
+      { title: 'Set Mount: E', meta: '' },
+    ])
+    expect(rows[1]?.note).toBe('Sold')
+    // When the save was: its newest entry.
+    expect(rows[0]?.at).toBe(events[0]?.created_at)
+  })
+
+  it('groups only field edits, whatever else carries a save', () => {
+    // An imported export may name a save on any entry.
+    const events = [
+      updated({ model: { from: null, to: 'X' } }, SAVE_A),
+      entry('created', {}, SAVE_A),
+    ]
+
+    const { rows } = historyRows(events, true)
+
+    expect(rows.map((row) => row.title)).toEqual(['Set model: X', 'Added'])
+  })
+
+  it('keeps separate saves and entries without a save as rows of their own', () => {
+    const events = [
+      updated({ vendor: { from: null, to: 'Rozetka' } }, SAVE_B),
+      updated({ model: { from: null, to: 'X' } }, SAVE_A),
+      updated({ serial_number: { from: null, to: 'S1' } }),
+      updated({ quantity: { from: 1, to: 2 } }),
+    ]
+
+    const { rows } = historyRows(events, true)
+
+    expect(rows.map((row) => row.title)).toEqual([
+      'Set shop: Rozetka',
+      'Set model: X',
+      'Set serial number: S1',
+      'Changed quantity',
+    ])
+    // One field: its own line, nothing to open.
+    expect(rows.every((row) => row.lines.length === 0)).toBe(true)
+  })
+
+  it('leaves field edits out, counted, and keeps everything else', () => {
+    const kept = [
+      entry('created', {}),
+      entry('moved', { from: null, to: { id: 'p', name: 'Гараж' } }),
+      entry('status_changed', { from: 'owned', to: 'gone', note: 'Віддав братові' }),
+      entry('maintenance_added', { maintenance: { title: 'Descale' }, done_on: '2026-10-01' }),
+      entry('photo_added', { photo: { id: 'f', name: 'front.jpg' } }),
+      entry('document_added', { document: { id: 'd', name: 'manual.pdf' }, kind: 'manual' }),
+      entry('class_applied', { class: { id: 'c', name: 'Coffee machine' } }),
+      entry('class_removed', { class: { id: 'c', name: 'Coffee machine' } }),
+      entry('duplicated', { from: { id: 'x', name: 'Lamp' } }),
+      entry('imported', {}),
+    ]
+    const events = [
+      updated({ model: { from: null, to: 'X' } }, SAVE_A),
+      ...kept.slice(0, 5),
+      classValues([{ field: 'Mount', from: null, to: 'E' }], SAVE_A),
+      updated({ vendor: { from: null, to: 'Y' } }),
+      ...kept.slice(5),
+      entry('updated', { fields: ['notes'], changes: {} }),
+    ]
+
+    const { rows, hiddenEdits } = historyRows(events, false)
+
+    expect(rows.map((row) => row.id)).toEqual(kept.map((event) => event.id))
+    expect(hiddenEdits).toBe(3)
+  })
+})
+
+const api = vi.hoisted(() => ({ deleteThingEvent: vi.fn() }))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import ThingHistory from '../../src/components/ThingHistory.vue'
+
+describe('the History card', () => {
+  let wrapper: ReturnType<typeof mount> | undefined
+
+  beforeEach(() => {
+    api.deleteThingEvent.mockReset()
+    localStorage.clear()
+  })
+
+  afterEach(() => {
+    wrapper?.unmount()
+    wrapper = undefined
+    document.body.innerHTML = ''
+    localStorage.clear()
+  })
+
+  async function open(entries: ThingEvent[]) {
+    wrapper?.unmount()
+    const Host = defineComponent({
+      setup() {
+        const pager = useCursorPager<ThingEvent>({
+          fetchPage: async () => ({ items: entries, next_cursor: null, has_more: false }),
+        })
+        void pager.reset()
+        return () => h(ThingHistory, { thingId: LAMP, pager })
+      },
+    })
+    wrapper = mount(() => h(NMessageProvider, () => h(NDialogProvider, () => h(Host))), {
+      attachTo: document.body,
+      global: { stubs: { transition: false } },
+    })
+    await flushPromises()
+  }
+
+  const rows = () => [...document.body.querySelectorAll('.t-timeline__item')]
+  const card = () => document.body.textContent ?? ''
+  const hint = () => document.body.querySelector('.inator-section-header__hint')?.textContent ?? ''
+  const edits = () => {
+    const toggle = document.body.querySelector('[role="switch"]')
+    if (!(toggle instanceof HTMLElement)) throw new Error('no Show edits switch')
+    return toggle
+  }
+
+  async function press(element: Element | null | undefined) {
+    if (!(element instanceof HTMLElement)) throw new Error('no such control')
+    element.click()
+    await flushPromises()
+  }
+
+  it('hides field edits at first, says how many when nothing else is left, and remembers', async () => {
+    const entries = [
+      updated({ model: { from: null, to: 'X' } }, SAVE_A),
+      classValues([{ field: 'Mount', from: null, to: 'E' }], SAVE_A),
+      updated({ vendor: { from: null, to: 'Y' } }),
+    ]
+    await open(entries)
+
+    expect(rows()).toHaveLength(0)
+    expect(card()).toContain('2 edits hidden')
+    expect(hint()).not.toContain('0 events')
+    expect(card()).not.toContain('No entries left')
+    expect(card()).toContain('Show edits')
+    expect(edits().getAttribute('aria-checked')).toBe('false')
+
+    await press(edits())
+    expect(rows().map((row) => row.querySelector('.t-timeline__title')?.textContent)).toEqual([
+      'Edited 2 fields',
+      'Set shop: Y',
+    ])
+    expect(card()).not.toContain('edits hidden')
+    expect(hint()).toContain('2 events')
+
+    // Another visit, another Thing: the switch stays on.
+    await open(entries)
+    expect(edits().getAttribute('aria-checked')).toBe('true')
+    expect(rows()).toHaveLength(2)
+  })
+
+  it('counts the hidden edits next to the entries shown', async () => {
+    await open([
+      updated({ model: { from: null, to: 'X' } }, SAVE_A),
+      entry('created', {}),
+      updated({ vendor: { from: null, to: 'Y' } }),
+    ])
+
+    expect(rows()).toHaveLength(1)
+    expect(hint()).toBe('1 event · 2 hidden')
+  })
+
+  it("opens a save's row to its lines", async () => {
+    localStorage.setItem('thinginator.history.edits', 'shown')
+    await open([
+      updated(
+        { manufacturer: { from: 'DELONGHI', to: null }, model: { from: null, to: 'ECAM' } },
+        SAVE_A,
+      ),
+    ])
+    const toggle = rows()[0]?.querySelector('button[aria-expanded]')
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false')
+    expect(card()).not.toContain('Set model: ECAM')
+
+    await press(toggle)
+
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true')
+    const lines = [...(rows()[0]?.querySelectorAll('.t-timeline__lines li') ?? [])]
+    expect(lines.map((item) => item.textContent?.trim())).toEqual([
+      'Cleared manufacturer (was DELONGHI)',
+      'Set model: ECAM',
+    ])
+
+    await press(toggle)
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false')
+    expect(card()).not.toContain('Set model: ECAM')
+  })
+
+  it("deletes every entry of a save's row", async () => {
+    localStorage.setItem('thinginator.history.edits', 'shown')
+    const entries = [
+      classValues([{ field: 'Mount', from: null, to: 'E' }], SAVE_A),
+      updated({ model: { from: null, to: 'X' } }, SAVE_A),
+      entry('created', {}),
+    ]
+    api.deleteThingEvent.mockResolvedValue(undefined)
+    await open(entries)
+
+    await press(rows()[0]?.querySelector('[aria-label="Delete entry"]'))
+    await press(document.body.querySelector('.inator-confirm-dialog__confirm'))
+
+    expect(api.deleteThingEvent.mock.calls).toEqual([
+      [LAMP, entries[0]?.id],
+      [LAMP, entries[1]?.id],
+    ])
+    expect(rows()).toHaveLength(1)
+    expect(card()).not.toContain('could not be deleted')
+  })
+
+  it('brings back only the entries whose delete failed', async () => {
+    localStorage.setItem('thinginator.history.edits', 'shown')
+    const entries = [
+      classValues([{ field: 'Mount', from: null, to: 'E' }], SAVE_A),
+      updated({ model: { from: null, to: 'X' } }, SAVE_A),
+    ]
+    api.deleteThingEvent.mockImplementation(async (_thing: string, id: string) => {
+      if (id === entries[1]?.id) throw new Error('Service unavailable')
+    })
+    await open(entries)
+
+    await press(rows()[0]?.querySelector('[aria-label="Delete entry"]'))
+    await press(document.body.querySelector('.inator-confirm-dialog__confirm'))
+
+    await vi.waitFor(() => expect(rows()).toHaveLength(1))
+    expect(rows()[0]?.querySelector('.t-timeline__title')?.textContent).toBe('Set model: X')
+    await vi.waitFor(() => expect(card()).toContain('Service unavailable'))
+  })
+})

@@ -77,6 +77,7 @@ _THING_ID = re.compile(r"t[1-9][0-9]{0,8}")
 _FILE_ENTRY = re.compile(r"(files/[1-9][0-9]{0,8}(?:\.[a-z]{3,4})?)")
 _CURRENCY = re.compile(r"[A-Z]{3}")
 _EVENT_TYPE = re.compile(r"[a-z_]{1,32}")
+_SAVE = re.compile(r"s[1-9][0-9]{0,8}")
 # The history entry Homebox imports wrote per maintenance entry until 0014.
 HISTORY_MAINTENANCE = "maintenance"
 
@@ -132,6 +133,8 @@ class OwnEvent:
     type: str
     at: datetime | None
     payload: dict
+    # The export's name for the save that wrote it (``s1``): entries of one save share it.
+    save: str | None = None
 
 
 @dataclass
@@ -366,7 +369,16 @@ def _read_events(rows: Any, left: _Left) -> list[OwnEvent]:
         if len(json.dumps(cleaned, ensure_ascii=False).encode()) > EVENT_PAYLOAD_MAX_BYTES:
             left.events += 1
             continue
-        events.append(OwnEvent(type=kind, at=instant_of(raw.get("at")), payload=cleaned))
+        save = raw.get("save")
+        events.append(
+            OwnEvent(
+                type=kind,
+                at=instant_of(raw.get("at")),
+                payload=cleaned,
+                # One that is not an export's save name only leaves the entry on its own.
+                save=save if isinstance(save, str) and _SAVE.fullmatch(save) else None,
+            )
+        )
     return events
 
 

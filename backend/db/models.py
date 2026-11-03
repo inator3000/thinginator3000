@@ -326,6 +326,9 @@ class ThingEvent(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMix
     thing_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True))
     event_type: Mapped[str] = mapped_column(String(32))
     payload: Mapped[dict] = mapped_column(json_type(), default=dict)
+    # The field edits one save writes (``updated``, ``fields_changed``) share it;
+    # NULL on other entries and on those written before 0015.
+    save_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, server_default=func.now()
     )
