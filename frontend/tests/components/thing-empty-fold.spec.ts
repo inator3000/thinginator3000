@@ -108,6 +108,16 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+/** Turns the page's "Edit mode" switch on: the cards' pencils and empty fields show in it. */
+async function editMode() {
+  const toggle = document.body.querySelector<HTMLElement>('[role="switch"][aria-label="Edit mode"]')
+  if (!toggle) return
+  if (toggle.getAttribute('aria-checked') !== 'true') {
+    toggle.click()
+    await flushPromises()
+  }
+}
+
 async function open(things: Record<string, ReturnType<typeof thing>>, id: string) {
   api.getThing.mockImplementation(async (thingId: string) => things[thingId])
   api.listThings.mockResolvedValue(empty)
@@ -135,6 +145,7 @@ async function open(things: Record<string, ReturnType<typeof thing>>, id: string
     },
   )
   await flushPromises()
+  await editMode()
 }
 
 /** A card of the page by its title. */
@@ -198,6 +209,8 @@ describe('the Details card', () => {
     await router.push(`/things/${DESK}`)
     await flushPromises()
     expect(text(document.body.querySelector('header')!)).toContain('Desk')
+    // The next Thing opens in view mode; its edit mode starts with the fold closed.
+    await editMode()
     expect(text(toggle(card('Details'))!)).toBe('2 empty fields')
   })
 })

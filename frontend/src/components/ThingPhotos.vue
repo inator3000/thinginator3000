@@ -28,6 +28,7 @@ import { requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
 import type { Photo } from '../api/contracts'
+import { useEditMode } from '../lib/editMode'
 import { images } from '../lib/files'
 import { photoViewerItems } from '../lib/photos'
 import { uploadEach } from '../lib/uploads'
@@ -42,6 +43,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ changed: [] }>()
 
+// In view mode the card shows photos and nothing else: no add, no card without any.
+const edit = useEditMode()
 const isMobile = useMediaQuery(`(max-width: ${INATOR_MOBILE_BREAKPOINT}px)`)
 const photos = ref<Photo[]>([])
 const limit = ref(20)
@@ -217,7 +220,8 @@ async function download(photo: Photo) {
 </script>
 
 <template>
-  <PageCard flush class="t-photos-card t-drop-zone" data-drop="photos">
+  <!-- Kept mounted while hidden: a photo dropped on the page still lands here. -->
+  <PageCard v-show="edit || !none" flush class="t-photos-card t-drop-zone" data-drop="photos">
     <input
       ref="picker"
       type="file"
@@ -267,7 +271,7 @@ async function download(photo: Photo) {
            the photos framed in the body. -->
       <!-- No count in the header: the counter over the photo says "2 / 5". -->
       <SectionHeader title="Photos" :flush="false" size="sm">
-        <template #actions>
+        <template v-if="edit" #actions>
           <CardAction
             v-if="isMobile"
             label="Take a photo"

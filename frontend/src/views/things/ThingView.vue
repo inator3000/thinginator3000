@@ -42,6 +42,7 @@ import {
   usePastedImages,
 } from '../../lib/pageDrop'
 import type { ThingFormFocus } from '../../lib/thingForm'
+import { isBare, provideEditMode } from '../../lib/editMode'
 import { useThingPage } from '../../lib/thingPage'
 import { installedCount, showsInside } from '../../lib/thingSpecs'
 import { useThingView } from '../../lib/view'
@@ -95,6 +96,17 @@ const statusBusy = ref(false)
 let statusAsk = 0
 
 const slottedCount = computed(() => (thing.value ? installedCount(thing.value) : 0))
+
+// View mode by default; a Thing with nothing recorded but its name opens in
+// edit mode, and the next Thing the page shows starts over.
+const editMode = ref(false)
+provideEditMode(editMode)
+watch(
+  () => thing.value?.id,
+  () => {
+    editMode.value = !!thing.value && isBare(thing.value)
+  },
+)
 
 function edit(focus: ThingFormFocus | null = null) {
   editFocus.value = focus
@@ -217,7 +229,13 @@ function afterDelete() {
     </PageCard>
 
     <template v-else>
-      <ThingHeader :thing="thing" @move="moving = true" @edit="edit()" @menu="onMenu" />
+      <ThingHeader
+        v-model:edit="editMode"
+        :thing="thing"
+        @move="moving = true"
+        @edit="edit()"
+        @menu="onMenu"
+      />
 
       <InlineNotice v-if="statusError && !markingStatus" tone="error">{{
         statusError
@@ -249,7 +267,12 @@ function afterDelete() {
             >
               <template #actions>
                 <ViewToggle v-if="slottedCount" v-model="view" />
-                <CardAction label="Add class" :icon="AddOutline" @click="addingClass = true" />
+                <CardAction
+                  v-if="editMode"
+                  label="Add class"
+                  :icon="AddOutline"
+                  @click="addingClass = true"
+                />
               </template>
             </SectionHeader>
             <ClassBlock

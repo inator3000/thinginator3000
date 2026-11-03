@@ -12,23 +12,29 @@ import {
   purchaseFocusFor,
   thingWarranty,
 } from '../lib/thingSpecs'
+import { useEditMode } from '../lib/editMode'
 import EmptyFieldsFold from './EmptyFieldsFold.vue'
 
 // The Purchase & warranty card: what is recorded and the required empty fields,
-// the other empty ones folded.
+// the other empty ones folded; in view mode only what is recorded, and no
+// card without anything.
 const props = defineProps<{ thing: Thing }>()
 const emit = defineEmits<{ edit: [focus: ThingFormFocus] }>()
 
+const edit = useEditMode()
 const fold = computed(() => foldEmpty(purchaseFields(props.thing)))
+const shown = computed(() =>
+  edit.value ? fold.value.shown : fold.value.shown.filter((spec) => spec.value),
+)
 const lineTotalText = computed(() => lineTotalParts(props.thing))
 const warranty = computed(() => thingWarranty(props.thing))
 const focus = computed(() => purchaseFocusFor(props.thing))
 </script>
 
 <template>
-  <PageCard>
-    <SectionHeader title="Purchase & warranty" size="sm">
-      <template #actions>
+  <PageCard v-if="edit || shown.length || warranty" flush>
+    <SectionHeader title="Purchase & warranty" :flush="false" size="sm">
+      <template v-if="edit" #actions>
         <CardAction
           label="Edit purchase & warranty"
           :icon="CreateOutline"
@@ -36,9 +42,9 @@ const focus = computed(() => purchaseFocusFor(props.thing))
         />
       </template>
     </SectionHeader>
-    <div class="inator-page-card__body">
-      <dl v-if="fold.shown.length" class="t-kv">
-        <template v-for="spec in fold.shown" :key="spec.focus">
+    <div class="t-body">
+      <dl v-if="shown.length" class="t-kv">
+        <template v-for="spec in shown" :key="spec.focus">
           <dt>{{ spec.label }}</dt>
           <dd v-if="!spec.value">
             <span class="t-set__required">required</span>
@@ -63,7 +69,7 @@ const focus = computed(() => purchaseFocusFor(props.thing))
           <dd v-else>{{ spec.value }}</dd>
         </template>
       </dl>
-      <EmptyFieldsFold :count="fold.folded.length">
+      <EmptyFieldsFold v-if="edit" :count="fold.folded.length">
         <dl class="t-kv">
           <template v-for="spec in fold.folded" :key="spec.focus">
             <dt>{{ spec.label }}</dt>

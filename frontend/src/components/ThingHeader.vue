@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import { NIcon } from 'naive-ui'
+import { NIcon, NSwitch } from 'naive-ui'
 import {
   ChevronForwardOutline,
   CreateOutline,
@@ -28,6 +28,8 @@ import ContentsValueChip from './ContentsValueChip.vue'
 // Maker and model stay in Details.
 const props = defineProps<{ thing: Thing }>()
 const emit = defineEmits<{ move: []; edit: []; menu: [key: string | number] }>()
+// The page's edit mode: the cards' pencils, empty fields and empty cards show while it is on.
+const edit = defineModel<boolean>('edit', { default: false })
 
 const isPhone = useMediaQuery(`(max-width: ${INATOR_MOBILE_BREAKPOINT}px)`)
 const actionsSlot = computed(() => (isPhone.value ? 'mobile-actions' : 'actions'))
@@ -89,6 +91,10 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
     <!-- On a phone the kit puts these on the title's row; rendered once, in one slot. -->
     <template #[actionsSlot]>
       <div class="t-head__actions">
+        <span class="t-head__mode">
+          <span class="t-head__mode-label" @click="edit = !edit">Edit mode</span>
+          <n-switch v-model:value="edit" size="small" aria-label="Edit mode" />
+        </span>
         <CardAction page label="Move to…" :icon="EnterOutline" @click="emit('move')" />
         <CardAction page label="Edit" :icon="CreateOutline" @click="emit('edit')" />
         <ActionMenu :options="menu" aria-label="Thing actions" @select="emit('menu', $event)" />
@@ -172,5 +178,25 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
   display: flex;
   align-items: center;
   gap: 8px;
+}
+/* The switch and its label, quieter than the buttons beside it. */
+.t-head__mode {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 4px;
+}
+.t-head__mode-label {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+/* On a phone the actions share the title's row: the switch alone. */
+@media (max-width: 767px) {
+  .t-head__mode-label {
+    display: none;
+  }
 }
 </style>

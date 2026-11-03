@@ -5,6 +5,7 @@ import { AddOutline } from '@vicons/ionicons5'
 import { ActionMenu, InteractiveRow, PageCard, SectionHeader, ToneChip } from '@inator/ui-kit'
 import type { AppliedClass, SlotState, ThingField } from '../api/contracts'
 import { slotCount, slotGroups, valueText } from '../lib/classes'
+import { useEditMode } from '../lib/editMode'
 import type { ThingView } from '../lib/view'
 import EmptyFieldsFold from './EmptyFieldsFold.vue'
 import ThingRow from './ThingRow.vue'
@@ -13,6 +14,8 @@ import ThingTile from './ThingTile.vue'
 type SlotField = ThingField & { slot: SlotState }
 
 const props = defineProps<{ block: AppliedClass; view: ThingView }>()
+// The not-recorded fold is edit mode's; the block itself always shows.
+const edit = useEditMode()
 const emit = defineEmits<{
   fill: [field: SlotField]
   values: []
@@ -161,7 +164,11 @@ function onQuiet(field: ThingField) {
       </button>
     </section>
 
-    <EmptyFieldsFold v-if="notRecorded.length" :count="notRecorded.length" class="c-block__fold">
+    <EmptyFieldsFold
+      v-if="edit && notRecorded.length"
+      :count="notRecorded.length"
+      class="c-block__fold"
+    >
       <div class="t-specs">
         <button
           v-for="field in notRecorded"

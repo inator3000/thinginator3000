@@ -1,19 +1,24 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { NIcon } from 'naive-ui'
 import { AddOutline, CreateOutline, PricetagOutline } from '@vicons/ionicons5'
 import { CardAction, PageCard, SectionHeader, ToneChip } from '@inator/ui-kit'
 import type { Thing } from '../api/contracts'
 import type { ThingFormFocus } from '../lib/thingForm'
+import { useEditMode } from '../lib/editMode'
 
-// The Notes & tags card; each empty part offers to add it.
-defineProps<{ thing: Thing }>()
+// The Notes & tags card; in edit mode each empty part offers to add it, in
+// view mode there is no card without notes or tags.
+const props = defineProps<{ thing: Thing }>()
 const emit = defineEmits<{ edit: [focus: ThingFormFocus] }>()
+const edit = useEditMode()
+const has = computed(() => !!props.thing.notes || props.thing.tags.length > 0)
 </script>
 
 <template>
-  <PageCard>
-    <SectionHeader title="Notes & tags" size="sm">
-      <template #actions>
+  <PageCard v-if="edit || has" flush>
+    <SectionHeader title="Notes & tags" :flush="false" size="sm">
+      <template v-if="edit" #actions>
         <CardAction
           label="Edit notes & tags"
           :icon="CreateOutline"
@@ -21,20 +26,27 @@ const emit = defineEmits<{ edit: [focus: ThingFormFocus] }>()
         />
       </template>
     </SectionHeader>
-    <div class="inator-page-card__body">
+    <div class="t-body">
       <p v-if="thing.notes" class="t-notes">{{ thing.notes }}</p>
-      <button v-else type="button" class="t-empty-action t-notes" @click="emit('edit', 'notes')">
-        <n-icon :size="15"><AddOutline /></n-icon>
+      <button
+        v-else-if="edit"
+        type="button"
+        class="t-empty-action t-notes"
+        @click="emit('edit', 'notes')"
+      >
+        <n-icon :size="15" class="t-brand"><AddOutline /></n-icon>
         <span>Add notes</span>
       </button>
-      <div class="t-tags">
+      <div v-if="edit || thing.tags.length" class="t-tags">
         <ToneChip v-for="tag in thing.tags" :key="tag" compact>
           <template #leading
             ><n-icon :size="12"><PricetagOutline /></n-icon></template
           >
           {{ tag }}
         </ToneChip>
-        <button type="button" class="t-tags__add" @click="emit('edit', 'tags')">+ tag</button>
+        <button v-if="edit" type="button" class="t-tags__add" @click="emit('edit', 'tags')"
+          >+ tag</button
+        >
       </div>
     </div>
   </PageCard>
@@ -42,12 +54,15 @@ const emit = defineEmits<{ edit: [focus: ThingFormFocus] }>()
 
 <style scoped>
 .t-notes {
-  margin: 0 0 10px;
+  margin: 0;
   color: var(--color-text);
   font-size: 14px;
   line-height: 1.45;
   white-space: pre-line;
   overflow-wrap: anywhere;
+}
+.t-notes + .t-tags {
+  margin-top: 10px;
 }
 .t-tags {
   display: flex;
@@ -63,13 +78,10 @@ const emit = defineEmits<{ edit: [focus: ThingFormFocus] }>()
   border: 0;
   border-radius: 6px;
   background: none;
-  color: var(--color-text-muted);
+  color: var(--color-brand);
   font: inherit;
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-}
-.t-tags__add:hover {
-  color: var(--color-brand);
 }
 </style>

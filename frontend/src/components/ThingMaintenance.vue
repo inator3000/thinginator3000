@@ -16,6 +16,7 @@ import {
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { MaintenanceEntry, MaintenanceSpent } from '../api/contracts'
+import { useEditMode } from '../lib/editMode'
 import { dueState, entryMeta, spentText } from '../lib/maintenance'
 import MaintenanceModal from './MaintenanceModal.vue'
 
@@ -23,6 +24,8 @@ import MaintenanceModal from './MaintenanceModal.vue'
 const props = defineProps<{ thingId: string }>()
 const emit = defineEmits<{ changed: [] }>()
 
+// In view mode the card lists entries and nothing else: no add, no card without any.
+const edit = useEditMode()
 const entries = ref<MaintenanceEntry[]>([])
 const spent = ref<MaintenanceSpent[]>([])
 const limit = ref(500)
@@ -93,9 +96,9 @@ async function onMenu(entry: MaintenanceEntry, key: string | number) {
 </script>
 
 <template>
-  <PageCard flush>
+  <PageCard v-show="edit || entries.length || loader.loading.value || loader.error.value" flush>
     <SectionHeader title="Maintenance" :hint="hint" :flush="false" size="sm">
-      <template #actions>
+      <template v-if="edit" #actions>
         <CardAction
           label="Add maintenance"
           :icon="AddOutline"
@@ -110,7 +113,7 @@ async function onMenu(entry: MaintenanceEntry, key: string | number) {
     </div>
     <div v-else-if="!entries.length" class="t-inset">
       <button type="button" class="t-empty-action" @click="open(null)">
-        <n-icon :size="15"><AddOutline /></n-icon>
+        <n-icon :size="15" class="t-brand"><AddOutline /></n-icon>
         <span>Add maintenance</span>
       </button>
     </div>

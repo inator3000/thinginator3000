@@ -16,7 +16,7 @@ const open = ref(false)
       :aria-expanded="open"
       @click="open = !open"
     >
-      <n-icon :size="13"><component :is="open ? RemoveOutline : AddOutline" /></n-icon>
+      <n-icon :size="15"><component :is="open ? RemoveOutline : AddOutline" /></n-icon>
       <span>{{
         open ? 'Hide empty fields' : `${count} empty ${count === 1 ? 'field' : 'fields'}`
       }}</span>

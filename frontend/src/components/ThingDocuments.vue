@@ -17,6 +17,7 @@ import { requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
 import type { ThingDocument } from '../api/contracts'
+import { useEditMode } from '../lib/editMode'
 import { documentIcon, sizeText } from '../lib/files'
 import { DOCUMENT_KIND_LABELS, formatDate } from '../lib/things'
 import { uploadEach } from '../lib/uploads'
@@ -30,6 +31,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ changed: [] }>()
 
+// In view mode the card lists documents and nothing else: no add, no card without any.
+const edit = useEditMode()
 const documents = ref<ThingDocument[]>([])
 const limit = ref(50)
 const documentOpen = ref(false)
@@ -136,14 +139,20 @@ async function onMenu(document: ThingDocument, key: string | number) {
 </script>
 
 <template>
-  <PageCard flush class="t-drop-zone" data-drop="documents">
+  <!-- Kept mounted while hidden: a file dropped on the page still lands here. -->
+  <PageCard
+    v-show="edit || documents.length || loader.loading.value || loader.error.value"
+    flush
+    class="t-drop-zone"
+    data-drop="documents"
+  >
     <SectionHeader
       title="Documents"
       :hint="documents.length ? String(documents.length) : ''"
       :flush="false"
       size="sm"
     >
-      <template #actions>
+      <template v-if="edit" #actions>
         <CardAction label="Add a document" :icon="AddOutline" :disabled="full" @click="add" />
       </template>
     </SectionHeader>
@@ -153,7 +162,7 @@ async function onMenu(document: ThingDocument, key: string | number) {
     </div>
     <div v-else-if="!documents.length" class="t-inset">
       <button type="button" class="t-empty-action" @click="add">
-        <n-icon :size="15"><AddOutline /></n-icon>
+        <n-icon :size="15" class="t-brand"><AddOutline /></n-icon>
         <span>Add a manual, receipt or warranty card</span>
       </button>
     </div>

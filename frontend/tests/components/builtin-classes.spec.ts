@@ -117,6 +117,16 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+/** Turns the page's "Edit mode" switch on: the cards' pencils and empty fields show in it. */
+async function editMode() {
+  const toggle = document.body.querySelector<HTMLElement>('[role="switch"][aria-label="Edit mode"]')
+  if (!toggle) return
+  if (toggle.getAttribute('aria-checked') !== 'true') {
+    toggle.click()
+    await flushPromises()
+  }
+}
+
 async function open(path: string, thing: Record<string, unknown> = camera) {
   api.getThing.mockResolvedValue({ ...thing })
   api.listThings.mockResolvedValue(empty)
@@ -146,6 +156,7 @@ async function open(path: string, thing: Record<string, unknown> = camera) {
     },
   )
   await flushPromises()
+  await editMode()
   return router
 }
 

@@ -5,20 +5,26 @@ import { CardAction, PageCard, SectionHeader } from '@inator/ui-kit'
 import type { Thing } from '../api/contracts'
 import type { ThingFormFocus } from '../lib/thingForm'
 import { detailSpecs, firstFocus, foldEmpty } from '../lib/thingSpecs'
+import { useEditMode } from '../lib/editMode'
 import EmptyFieldsFold from './EmptyFieldsFold.vue'
 
-// The Details card: the filled fields, the required empty ones, the rest folded.
+// The Details card: the filled fields, the required empty ones, the rest
+// folded; in view mode only the filled ones, and no card without any.
 const props = defineProps<{ thing: Thing }>()
 const emit = defineEmits<{ edit: [focus: ThingFormFocus] }>()
 
+const edit = useEditMode()
 const specs = computed(() => detailSpecs(props.thing))
 const fold = computed(() => foldEmpty(specs.value))
+const shown = computed(() =>
+  edit.value ? fold.value.shown : fold.value.shown.filter((spec) => spec.value),
+)
 </script>
 
 <template>
-  <PageCard>
-    <SectionHeader title="Details" size="sm">
-      <template #actions>
+  <PageCard v-if="edit || shown.length" flush>
+    <SectionHeader title="Details" :flush="false" size="sm">
+      <template v-if="edit" #actions>
         <CardAction
           label="Edit details"
           :icon="CreateOutline"
@@ -26,9 +32,9 @@ const fold = computed(() => foldEmpty(specs.value))
         />
       </template>
     </SectionHeader>
-    <div class="inator-page-card__body">
-      <div v-if="fold.shown.length" class="t-specs">
-        <template v-for="spec in fold.shown" :key="spec.focus">
+    <div class="t-body">
+      <div v-if="shown.length" class="t-specs">
+        <template v-for="spec in shown" :key="spec.focus">
           <div v-if="spec.value" class="t-spec">
             <span class="t-spec__label">{{ spec.label }}</span>
             <span class="t-spec__value">{{ spec.value }}</span>
@@ -44,7 +50,7 @@ const fold = computed(() => foldEmpty(specs.value))
           </button>
         </template>
       </div>
-      <EmptyFieldsFold :count="fold.folded.length">
+      <EmptyFieldsFold v-if="edit" :count="fold.folded.length">
         <div class="t-specs">
           <button
             v-for="spec in fold.folded"
