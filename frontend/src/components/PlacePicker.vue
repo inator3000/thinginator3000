@@ -37,6 +37,9 @@ const loading = ref(false)
 const loadFailure = ref('')
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 let generation = 0
+// What the rows shown (or on their way) answer: the same search typed again,
+// or the empty one the picker opens on, asks nothing more.
+let asked: string | null = null
 
 const searching = computed(() => query.value.trim() !== '')
 const rows = computed(() => {
@@ -52,6 +55,7 @@ async function load() {
   loading.value = true
   loadFailure.value = ''
   const q = query.value.trim()
+  asked = q
   try {
     if (q) {
       const page = await api.listThings({ q, limit: 50 })
@@ -61,8 +65,11 @@ async function load() {
       if (mine === generation) tree.value = places.items
     }
   } catch (error) {
-    if (mine === generation)
+    if (mine === generation) {
       loadFailure.value = requestFailureMessage(error, 'Places could not be loaded')
+      // Typing it again tries again.
+      asked = null
+    }
   } finally {
     if (mine === generation) loading.value = false
   }
@@ -91,6 +98,7 @@ watch(
 
 watch(query, () => {
   clearTimeout(searchTimer)
+  if (query.value.trim() === asked) return
   searchTimer = setTimeout(load, 250)
 })
 onBeforeUnmount(() => clearTimeout(searchTimer))

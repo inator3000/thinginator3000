@@ -302,6 +302,20 @@ describe('the picker', () => {
 
     expect(document.body.querySelector('input')?.value).toBe('')
     expect(names()).toContain('Гараж')
+    // Once: the emptied search asks nothing more.
+    api.placeTree.mockClear()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await flushPromises()
+    expect(api.placeTree).not.toHaveBeenCalled()
+  })
+
+  it('tries a failed search again when it is typed again', async () => {
+    mountIn(() => h(PlacePicker, { open: true, current: null }))
+    await flushPromises()
+    api.listThings.mockRejectedValueOnce(new Error('offline'))
+    await type('лампа')
+    await type('лампа ')
+    expect(api.listThings.mock.calls.filter(([query]) => 'q' in query)).toHaveLength(2)
   })
 })
 

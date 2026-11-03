@@ -81,6 +81,15 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
     },
     errorMessage: (error) => requestFailureMessage(error, 'What is inside could not be loaded'),
   })
+  // Gone Things wait again on the next Thing's page; set at once, so the
+  // watcher below sees that change with the new id and leaves the load to it.
+  watch(
+    thingId,
+    () => {
+      showGone.value = false
+    },
+    { flush: 'sync' },
+  )
   watch([insideSort.field, insideSort.direction, showGone, thingId], (now, before) => {
     // Another Thing loads its own pages below.
     if (now[3] !== before[3]) return
@@ -104,8 +113,6 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
     (id) => {
       // The route reuses this page from one Thing to the next: drop the last
       // Thing's children and history at once, not when the new pages arrive.
-      // The next Thing's gone ones wait too (its pages load below).
-      if (showGone.value) showGone.value = false
       goneInside.value = 0
       for (const pager of [inside, history]) {
         pager.clear()

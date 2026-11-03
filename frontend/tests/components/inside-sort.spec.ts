@@ -220,6 +220,8 @@ describe('Inside', () => {
     thingId.value = BOX
     await flushPromises()
     expect(lastInside()).toMatchObject({ parent_id: BOX, status: ['owned', 'wanted'] })
+    // Asked once for the next Thing, not again as its gone ones are put away.
+    expect(insideAsked().filter((query) => query.parent_id === BOX)).toHaveLength(1)
   })
 
   it("does not count the last Thing's gone ones on the next Thing's page", async () => {
