@@ -162,10 +162,11 @@ function text(node: Element): string {
 }
 const tiles = (node: Element) =>
   [...node.querySelectorAll('.t-spec__label')].map((label) => label.textContent?.trim())
+/** The tiles that say "required" in their own text, by label. */
 const required = (node: Element) =>
-  [...node.querySelectorAll('.t-spec--required .t-spec__label')].map((label) =>
-    label.textContent?.trim(),
-  )
+  [...node.querySelectorAll('.t-spec')]
+    .filter((tile) => /\brequired\b/.test(text(tile)))
+    .map((tile) => tile.querySelector('.t-spec__label')?.textContent?.trim())
 
 describe('the Details card', () => {
   it('shows every field in edit mode: the filled, the required empty, then the rest', async () => {
@@ -173,6 +174,7 @@ describe('the Details card', () => {
     const details = card('Details')!
     expect(tiles(details)).toEqual(['Manufacturer', 'Quantity', 'Socket', 'Model', 'Serial number'])
     expect(required(details)).toEqual(['Socket'])
+    expect(text(details)).toContain('Socket required tap to set')
     expect(text(details)).not.toContain('empty field')
   })
 

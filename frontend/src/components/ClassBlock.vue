@@ -93,7 +93,9 @@ function freeText(field: SlotField): string {
           @click="emit('values')"
         >
           <span class="t-spec__label">{{ field.name }}</span>
-          <span class="t-spec__value t-spec__value--empty">tap to set</span>
+          <span class="t-spec__value t-spec__value--empty"
+            ><span v-if="field.required" class="t-set__required">required</span>tap to set</span
+          >
         </button>
       </template>
     </div>

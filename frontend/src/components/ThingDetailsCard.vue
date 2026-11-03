@@ -42,7 +42,9 @@ const shown = computed(() => shownSpecs(specs.value, edit.value))
             @click="emit('edit', spec.focus)"
           >
             <span class="t-spec__label">{{ spec.label }}</span>
-            <span class="t-spec__value t-spec__value--empty">tap to set</span>
+            <span class="t-spec__value t-spec__value--empty"
+              ><span v-if="spec.required" class="t-set__required">required</span>tap to set</span
+            >
           </button>
         </template>
       </div>
