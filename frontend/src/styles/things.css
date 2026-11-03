@@ -125,6 +125,17 @@
 .t-cols .inator-page-card--flush > .inator-interactive-row:last-child {
   margin-bottom: 4px;
 }
+/* No line between a list's rows either (Misaka 21399): the step separates
+   them, and the hover underlay is lifted to where it can be seen; its round
+   corners against a line looked cut. The kit's own values are .018 and the
+   divider token; to go into the kit with the header change. */
+.t-cols .inator-page-card--flush > .inator-interactive-row {
+  border-bottom-color: transparent;
+}
+.t-cols .inator-interactive-row--hoverable:hover::before,
+.t-cols .inator-interactive-row--hoverable:focus-within::before {
+  background: rgba(255, 255, 255, 0.045);
+}
 
 /* At ≤420px the kit's SectionHeader aligns to the top so a hint can wrap
    under the title. A header with actions keeps its title line and its
