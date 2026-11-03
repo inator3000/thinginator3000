@@ -44,14 +44,18 @@ export function detailSpecs(thing: Thing): Spec[] {
   ]
 }
 
-/** A card's fields as the page shows them: the filled ones and the required empty
- * ones always, every other empty one folded under one row. */
-export function foldEmpty<T extends Spec>(specs: readonly T[]): { shown: T[]; folded: T[] } {
+/** A card's fields as the page shows them: in view mode the filled ones only;
+ * in edit mode every one, the filled first, then the required empty, then the
+ * rest. */
+export function shownSpecs<T extends Spec>(specs: readonly T[], edit: boolean): T[] {
+  const filled = specs.filter((spec) => spec.value)
+  if (!edit) return filled
   const empty = specs.filter((spec) => !spec.value)
-  return {
-    shown: [...specs.filter((spec) => spec.value), ...empty.filter((spec) => spec.required)],
-    folded: empty.filter((spec) => !spec.required),
-  }
+  return [
+    ...filled,
+    ...empty.filter((spec) => spec.required),
+    ...empty.filter((spec) => !spec.required),
+  ]
 }
 
 /** Where the Details card's pencil opens the form: its first field. */

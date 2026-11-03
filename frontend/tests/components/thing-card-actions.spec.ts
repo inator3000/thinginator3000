@@ -115,8 +115,6 @@ async function expectFocusOn(label: RegExp) {
 }
 
 const byLabel = (label: string) => document.body.querySelector(`[aria-label="${label}"]`)
-const byText = (text: string) =>
-  [...document.body.querySelectorAll('button')].find((node) => node.textContent?.trim() === text)
 
 /** The label of the form field holding the focused control. */
 function focusedField(): string {
@@ -146,23 +144,20 @@ describe("a card's pencil", () => {
 })
 
 describe("an empty card's fields", () => {
-  it('open the edit form at the one tapped in the Purchase fold', async () => {
+  it('open the edit form at the one tapped in the Purchase card', async () => {
     await openLamp()
-    await press(byText('4 empty fields'))
     await press(byLabel('Shop: tap to set'))
     await expectFocusOn(/^Shop/)
   })
 
-  it('open it at the warranty from the Purchase fold', async () => {
+  it('open it at the warranty from the Purchase card', async () => {
     await openLamp()
-    await press(byText('4 empty fields'))
     await press(byLabel('Warranty: tap to set'))
     await expectFocusOn(/^Warranty until/)
   })
 
   it('open it at the very spec a "tap to set" tile names', async () => {
     await openLamp()
-    await press(byText('3 empty fields'))
     const model = [...document.body.querySelectorAll('button.t-spec--empty')].find((node) =>
       node.textContent?.includes('Model'),
     )

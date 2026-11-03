@@ -228,9 +228,7 @@ describe('the Thing page', () => {
     // The hidden serial number is nowhere, though the Thing has one.
     expect(document.body.textContent).not.toContain('SN-42')
     expect(document.body.textContent).not.toContain('Serial number')
-    // Weight has no value: it waits under the card's empty-fields row.
-    expect(card('Purchase & warranty')).not.toContain('Weight')
-    await click(button('1 empty field'))
+    // Weight has no value: in edit mode it shows as a tap to set.
     expect(card('Purchase & warranty')).toMatch(/Weight\s*tap to set/)
     expect(card('Purchase & warranty')).toContain('Warranty')
     expect(document.body.querySelector('.t-warranty')).not.toBeNull()

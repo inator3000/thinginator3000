@@ -8,7 +8,6 @@ import type { AppliedClass, SlotState, ThingField } from '../api/contracts'
 import { slotCount, slotGroups, valueText } from '../lib/classes'
 import { useEditMode } from '../lib/editMode'
 import type { ThingView } from '../lib/view'
-import EmptyFieldsFold from './EmptyFieldsFold.vue'
 import ThingRow from './ThingRow.vue'
 import ThingTile from './ThingTile.vue'
 
@@ -16,7 +15,7 @@ type SlotField = ThingField & { slot: SlotState }
 
 const props = defineProps<{ block: AppliedClass; view: ThingView }>()
 // What is recorded always shows; the empty required values, the slots' add
-// rows and placeholders, and the not-recorded fold are edit mode's.
+// rows and placeholders, and the not-recorded tiles are edit mode's.
 const edit = useEditMode()
 const emit = defineEmits<{
   fill: [field: SlotField]
@@ -32,11 +31,14 @@ const filled = computed(() => values.value.filter((field) => field.value !== nul
 const emptyRequired = computed(() =>
   values.value.filter((field) => field.value === null && field.required),
 )
+const emptyOptional = computed(() =>
+  values.value.filter((field) => field.value === null && !field.required),
+)
+// In edit mode every value shows: the filled, then the required empty, then the rest.
+const shownValues = computed(() =>
+  edit.value ? [...filled.value, ...emptyRequired.value, ...emptyOptional.value] : filled.value,
+)
 const groups = computed(() => slotGroups(props.block.fields))
-const notRecorded = computed(() => [
-  ...values.value.filter((field) => field.value === null && !field.required),
-  ...groups.value.quiet,
-])
 const missingCount = computed(() => props.block.fields.filter((field) => field.missing).length)
 const hint = computed(() => {
   const recorded = filled.value.length + groups.value.shown.filter((f) => f.slot.count).length
@@ -62,11 +64,6 @@ function freeText(field: SlotField): string {
   const free = field.slot.free
   return free === null ? '' : `${free} free`
 }
-
-function onQuiet(field: ThingField) {
-  if (field.type === 'item' && field.slot) emit('fill', field as SlotField)
-  else emit('values')
-}
 </script>
 
 <template>
@@ -82,21 +79,23 @@ function onQuiet(field: ThingField) {
       </template>
     </CardHeader>
 
-    <div v-if="filled.length || (edit && emptyRequired.length)" class="t-specs c-block__specs">
-      <div v-for="field in filled" :key="field.id" class="t-spec">
-        <span class="t-spec__label">{{ field.name }}</span>
-        <span class="t-spec__value">{{ valueText(field) }}</span>
-      </div>
-      <button
-        v-for="field in edit ? emptyRequired : []"
-        :key="field.id"
-        type="button"
-        class="t-spec t-spec--empty t-spec--required"
-        @click="emit('values')"
-      >
-        <span class="t-spec__label">{{ field.name }}</span>
-        <span class="t-spec__value t-spec__value--empty">tap to set</span>
-      </button>
+    <div v-if="shownValues.length" class="t-specs c-block__specs">
+      <template v-for="field in shownValues" :key="field.id">
+        <div v-if="field.value !== null" class="t-spec">
+          <span class="t-spec__label">{{ field.name }}</span>
+          <span class="t-spec__value">{{ valueText(field) }}</span>
+        </div>
+        <button
+          v-else
+          type="button"
+          class="t-spec t-spec--empty"
+          :class="{ 't-spec--required': field.required }"
+          @click="emit('values')"
+        >
+          <span class="t-spec__label">{{ field.name }}</span>
+          <span class="t-spec__value t-spec__value--empty">tap to set</span>
+        </button>
+      </template>
     </div>
 
     <section v-for="field in groups.shown" :key="field.id" class="c-slot">
@@ -166,26 +165,20 @@ function onQuiet(field: ThingField) {
       </button>
     </section>
 
-    <EmptyFieldsFold
-      v-if="edit && notRecorded.length"
-      :count="notRecorded.length"
-      class="c-block__fold"
-    >
+    <div v-if="edit && groups.quiet.length" class="c-block__quiet">
       <div class="t-specs">
         <button
-          v-for="field in notRecorded"
+          v-for="field in groups.quiet"
           :key="field.id"
           type="button"
           class="t-spec t-spec--empty"
-          @click="onQuiet(field)"
+          @click="emit('fill', field)"
         >
           <span class="t-spec__label">{{ field.name }}</span>
-          <span class="t-spec__value t-spec__value--empty">{{
-            field.type === 'item' ? 'tap to add' : 'tap to set'
-          }}</span>
+          <span class="t-spec__value t-spec__value--empty">tap to add</span>
         </button>
       </div>
-    </EmptyFieldsFold>
+    </div>
     <div v-else class="c-block__end" />
   </Card>
 </template>
@@ -284,8 +277,8 @@ function onQuiet(field: ThingField) {
   text-align: left;
   cursor: pointer;
 }
-.c-block__fold {
-  padding: 4px var(--inator-page-card-padding, 20px) 10px;
+.c-block__quiet {
+  padding: 10px var(--inator-page-card-padding, 20px) 14px;
   border-top: 1px solid var(--color-border);
 }
 .c-block__end {

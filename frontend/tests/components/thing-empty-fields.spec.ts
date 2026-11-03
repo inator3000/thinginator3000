@@ -1,6 +1,6 @@
-// Empty fields on the Thing page fold under one quiet "N empty fields" row per
-// card, which opens them in place; a required empty field never folds, and a
-// card with nothing filled shows only that row.
+// Empty fields on the Thing page: in edit mode every card shows them right
+// away as a "tap to set" (a required one marked), after the filled ones; in
+// view mode none of them show.
 import { flushPromises, mount } from '@vue/test-utils'
 import { NDialogProvider, NMessageProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 const LAMP = '019f0000-0000-7000-8000-0000000000d1'
-const DESK = '019f0000-0000-7000-8000-0000000000d2'
 
 function field(name: string, value: string | null, extra: Record<string, unknown> = {}) {
   return {
@@ -108,18 +107,18 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-/** Turns the page's "Edit mode" switch on: the cards' pencils and empty fields show in it. */
-async function editMode() {
-  const toggle = document.body.querySelector<HTMLElement>('[role="switch"][aria-label="Edit mode"]')
-  if (!toggle) return
-  if (toggle.getAttribute('aria-checked') !== 'true') {
-    toggle.click()
+const modeSwitch = () =>
+  document.body.querySelector<HTMLElement>('[role="switch"][aria-label="Edit mode"]')!
+
+async function setEdit(on: boolean) {
+  if ((modeSwitch().getAttribute('aria-checked') === 'true') !== on) {
+    modeSwitch().click()
     await flushPromises()
   }
 }
 
-async function open(things: Record<string, ReturnType<typeof thing>>, id: string) {
-  api.getThing.mockImplementation(async (thingId: string) => things[thingId])
+async function open(lamp: ReturnType<typeof thing>, edit = true) {
+  api.getThing.mockResolvedValue(lamp)
   api.listThings.mockResolvedValue(empty)
   api.thingEvents.mockResolvedValue(empty)
   api.photos.mockResolvedValue({ items: [], limit: 20 })
@@ -132,7 +131,7 @@ async function open(things: Record<string, ReturnType<typeof thing>>, id: string
       { path: '/:rest(.*)*', component: { template: '<p />' } },
     ],
   })
-  await router.push(`/things/${id}`)
+  await router.push(`/things/${LAMP}`)
   wrapper = mount(
     {
       components: { NDialogProvider, NMessageProvider },
@@ -145,16 +144,14 @@ async function open(things: Record<string, ReturnType<typeof thing>>, id: string
     },
   )
   await flushPromises()
-  await editMode()
+  await setEdit(edit)
 }
 
-/** A card of the page by its title. */
-function card(title: string): HTMLElement {
-  const found = [...document.body.querySelectorAll<HTMLElement>('.ik-card')].find(
+/** A card of the page by its title, if it shows. */
+function card(title: string): HTMLElement | undefined {
+  return [...document.body.querySelectorAll<HTMLElement>('.ik-card')].find(
     (node) => node.querySelector('.ik-card__title')?.textContent?.trim() === title,
   )
-  if (!found) throw new Error(`no ${title} card`)
-  return found
 }
 /** The node's text, a space between its pieces as a reader sees them. */
 function text(node: Element): string {
@@ -163,87 +160,65 @@ function text(node: Element): string {
   while (walker.nextNode()) parts.push(walker.currentNode.textContent?.trim() ?? '')
   return parts.filter(Boolean).join(' ').replace(/\s+/g, ' ')
 }
-const toggle = (node: Element) => node.querySelector<HTMLButtonElement>('.t-fold__toggle')
 const tiles = (node: Element) =>
   [...node.querySelectorAll('.t-spec__label')].map((label) => label.textContent?.trim())
-
-async function press(element: HTMLElement | null | undefined) {
-  if (!element) throw new Error('no such control')
-  element.click()
-  await flushPromises()
-}
+const required = (node: Element) =>
+  [...node.querySelectorAll('.t-spec--required .t-spec__label')].map((label) =>
+    label.textContent?.trim(),
+  )
 
 describe('the Details card', () => {
-  it('shows the filled and the required empty fields, the rest under one row', async () => {
-    await open({ [LAMP]: thing() }, LAMP)
-    const details = card('Details')
-    expect(tiles(details)).toEqual(['Manufacturer', 'Quantity', 'Socket'])
-    expect(text(toggle(details)!)).toBe('2 empty fields')
-    expect(toggle(details)!.getAttribute('aria-expanded')).toBe('false')
-  })
-
-  it('opens the folded fields in place and folds them again', async () => {
-    await open({ [LAMP]: thing() }, LAMP)
-    const details = card('Details')
-    await press(toggle(details))
+  it('shows every field in edit mode: the filled, the required empty, then the rest', async () => {
+    await open(thing())
+    const details = card('Details')!
     expect(tiles(details)).toEqual(['Manufacturer', 'Quantity', 'Socket', 'Model', 'Serial number'])
-    expect(text(toggle(details)!)).toBe('Hide empty fields')
-    expect(toggle(details)!.getAttribute('aria-expanded')).toBe('true')
-    await press(toggle(details))
-    expect(tiles(details)).toEqual(['Manufacturer', 'Quantity', 'Socket'])
+    expect(required(details)).toEqual(['Socket'])
+    expect(text(details)).not.toContain('empty field')
   })
 
-  it('has no row when nothing is empty but the required', async () => {
-    await open(
-      { [LAMP]: thing({ model: 'Ranarp', serial_number: 'S-1', hidden_fields: [] }) },
-      LAMP,
-    )
-    expect(toggle(card('Details'))).toBeNull()
-    expect(text(card('Details'))).toContain('Socket tap to set')
+  it('shows only the filled fields in view mode', async () => {
+    await open(thing(), false)
+    expect(tiles(card('Details')!)).toEqual(['Manufacturer', 'Quantity'])
+    expect(text(card('Details')!)).not.toContain('tap to set')
   })
 
-  it('opens folded on the next Thing the page shows', async () => {
-    await open({ [LAMP]: thing(), [DESK]: thing({ id: DESK, name: 'Desk' }) }, LAMP)
-    await press(toggle(card('Details')))
-    expect(text(toggle(card('Details'))!)).toBe('Hide empty fields')
-    await router.push(`/things/${DESK}`)
-    await flushPromises()
-    expect(text(document.body.querySelector('header')!)).toContain('Desk')
-    // The next Thing opens in view mode; its edit mode starts with the fold closed.
-    await editMode()
-    expect(text(toggle(card('Details'))!)).toBe('2 empty fields')
+  it('keeps the fields in place when the mode switches', async () => {
+    await open(thing())
+    await setEdit(false)
+    expect(tiles(card('Details')!)).toEqual(['Manufacturer', 'Quantity'])
+    await setEdit(true)
+    expect(tiles(card('Details')!)).toHaveLength(5)
   })
 })
 
 describe('the Purchase & warranty card', () => {
-  it('with nothing recorded shows only its row', async () => {
-    await open({ [LAMP]: thing() }, LAMP)
-    const purchase = card('Purchase & warranty')
-    expect(purchase.querySelectorAll('dl')).toHaveLength(0)
-    expect(text(toggle(purchase)!)).toBe('4 empty fields')
-    await press(toggle(purchase))
+  it('with nothing recorded lists every field as a tap to set in edit mode', async () => {
+    await open(thing())
+    const purchase = card('Purchase & warranty')!
     expect(text(purchase)).toMatch(
       /Bought tap to set Price tap to set Shop tap to set Warranty tap to set/,
     )
+    expect(purchase.querySelector('button[aria-label="Shop: tap to set"]')).not.toBeNull()
   })
 
-  it('keeps a required empty field out of the fold', async () => {
+  it('marks a required empty field and lists it before the other empty ones', async () => {
     const receipt = field('Receipt', null, { required: true })
     await open(
-      {
-        [LAMP]: thing({
-          price: '25.00',
-          currency: 'EUR',
-          builtin_fields: { details: [], purchase: [receipt] },
-        }),
-      },
-      LAMP,
+      thing({
+        price: '25.00',
+        currency: 'EUR',
+        builtin_fields: { details: [], purchase: [receipt] },
+      }),
     )
-    const purchase = card('Purchase & warranty')
-    expect(text(purchase.querySelector('dl')!)).toMatch(/^Price €25 Receipt required tap to set$/)
-    // Named by its field, like the folded ones.
-    expect(purchase.querySelector('button[aria-label="Receipt: tap to set"]')).not.toBeNull()
-    expect(text(toggle(purchase)!)).toBe('3 empty fields')
+    const purchase = card('Purchase & warranty')!
+    expect(text(purchase.querySelector('dl')!)).toMatch(
+      /^Price €25 Receipt required tap to set Bought tap to set Shop tap to set Warranty tap to set$/,
+    )
+  })
+
+  it('does not show in view mode with nothing recorded', async () => {
+    await open(thing(), false)
+    expect(card('Purchase & warranty')).toBeUndefined()
   })
 })
 
@@ -255,7 +230,7 @@ describe('a class card', () => {
     fields,
   })
 
-  it('folds the empty values and the empty slots, never a required one', async () => {
+  it('shows the empty values and the empty slots in edit mode, the required marked', async () => {
     const lamp = thing({
       applied_classes: [
         block([
@@ -266,19 +241,20 @@ describe('a class card', () => {
         ]),
       ],
     })
-    await open({ [LAMP]: lamp }, LAMP)
-    const light = card('Light')
-    expect(tiles(light)).toEqual(['Wattage', 'Colour'])
-    expect(text(toggle(light)!)).toBe('2 empty fields')
-    await press(toggle(light))
+    await open(lamp)
+    const light = card('Light')!
+    expect(tiles(light)).toEqual(['Wattage', 'Colour', 'Dimmable', 'Bulb'])
+    expect(required(light)).toEqual(['Colour'])
     expect(text(light)).toContain('Dimmable tap to set')
     expect(text(light)).toContain('Bulb tap to add')
+    expect(text(light)).not.toContain('empty field')
   })
 
-  it('with every field empty shows only its row', async () => {
-    await open({ [LAMP]: thing({ applied_classes: [block([field('Dimmable', null)])] }) }, LAMP)
-    const light = card('Light')
-    expect(light.querySelector('.t-specs')).toBeNull()
-    expect(text(toggle(light)!)).toBe('1 empty field')
+  it('shows only the recorded values in view mode', async () => {
+    const lamp = thing({
+      applied_classes: [block([field('Wattage', '9 W'), field('Dimmable', null), quietSlot])],
+    })
+    await open(lamp, false)
+    expect(tiles(card('Light')!)).toEqual(['Wattage'])
   })
 })

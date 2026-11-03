@@ -1,17 +1,17 @@
 // What the Thing page's cards make of a Thing, without mounting the page: the
-// fields a workspace hides leave the cards, empty ones fold away (never a
-// required one), the purchase card lists what it can record, and the
+// fields a workspace hides leave the cards, empty ones show in edit mode only
+// (the required ones first), the purchase card lists what it can record, and the
 // "Inside" count leaves out the Things installed in slots.
 import { describe, expect, it } from 'vitest'
 import type { AppliedClass, Thing, ThingField } from '../../src/api/contracts'
 import {
   detailSpecs,
   firstFocus,
-  foldEmpty,
   insideCountText,
   lineTotalParts,
   purchaseFields,
   purchaseFocusFor,
+  shownSpecs,
   showsInside,
   thingMenu,
   thingWarranty,
@@ -86,7 +86,7 @@ describe('the Details card', () => {
     ])
   })
 
-  it('folds every empty field but the required ones, which show after the filled', () => {
+  it('shows the filled fields in view mode, and in edit mode every one, the required empty first', () => {
     const specs = detailSpecs(
       thing({
         manufacturer: 'Uniqlo',
@@ -96,14 +96,20 @@ describe('the Details card', () => {
         },
       }),
     )
-    const fold = foldEmpty(specs)
-    expect(fold.shown.map((spec) => spec.label)).toEqual([
+    expect(shownSpecs(specs, false).map((spec) => spec.label)).toEqual([
+      'Manufacturer',
+      'Quantity',
+      'Fit',
+    ])
+    expect(shownSpecs(specs, true).map((spec) => spec.label)).toEqual([
       'Manufacturer',
       'Quantity',
       'Fit',
       'Size',
+      'Model',
+      'Serial number',
+      'Colour',
     ])
-    expect(fold.folded.map((spec) => spec.label)).toEqual(['Model', 'Serial number', 'Colour'])
   })
 
   it("opens the form at the card's first field, quantity when it shows nothing else", () => {
@@ -129,9 +135,9 @@ describe('the Purchase & warranty card', () => {
       ['Warranty', null, 'warranty_until'],
       ['Receipt', 'R-17', expect.stringMatching(/^field:/)],
     ])
-    // Nothing recorded: every field is empty and folds, so the card shows its one row.
+    // Nothing recorded: every field is empty, so view mode shows none of them.
     expect(purchaseFields(thing()).map((spec) => spec.value)).toEqual([null, null, null, null])
-    expect(foldEmpty(purchaseFields(thing())).shown).toEqual([])
+    expect(shownSpecs(purchaseFields(thing()), false)).toEqual([])
   })
 
   it('opens the form at the purchase date, or at the price when dates are hidden', () => {

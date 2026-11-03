@@ -203,9 +203,11 @@ describe('the Thing page in view mode', () => {
         'Maintenance',
       ]),
     )
-    // Model and serial number in Details; every purchase field.
-    expect(document.body.textContent).toContain('2 empty fields')
-    expect(document.body.textContent).toContain('4 empty fields')
+    // Model and serial number in Details; every purchase field, right away.
+    expect(document.body.textContent).toMatch(/Model\s*tap to set/)
+    expect(document.body.textContent).toMatch(/Serial number\s*tap to set/)
+    expect(byLabel('Shop: tap to set')).not.toBeNull()
+    expect(document.body.textContent).not.toContain('empty field')
     expect(byLabel('Edit details')).not.toBeNull()
     expect(byLabel('Add a document')).not.toBeNull()
   })

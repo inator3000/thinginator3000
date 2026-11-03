@@ -119,8 +119,7 @@
   }
 }
 
-/* key/value list: purchase, warranty. Details and class values use the same
-   rows (.t-specs) so every card reads label left, value right. */
+/* key/value list: purchase, warranty. */
 .t-kv {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -141,38 +140,48 @@
   white-space: nowrap;
 }
 
-/* The basic fields as rows, the same as .t-kv: label left, value right. */
+/* The basic fields and class values as tiles: label over value, one box each;
+   an empty one is dashed and taps into the form. */
 .t-specs {
   display: grid;
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
 }
 .t-spec {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: baseline;
-  gap: 16px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: none;
+  gap: 2px;
+  padding: 9px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-2);
   color: inherit;
   font: inherit;
-  font-size: 14px;
   text-align: left;
   min-width: 0;
 }
 button.t-spec {
   cursor: pointer;
 }
+.t-spec--empty {
+  border-style: dashed;
+  background: transparent;
+}
+button.t-spec:hover {
+  border-color: var(--color-text-dim);
+}
 .t-spec__label {
-  color: var(--color-text-muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-dim);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .t-spec__value {
-  font-weight: 500;
-  text-align: right;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--color-text-strong);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -181,26 +190,14 @@ button.t-spec {
   color: var(--color-text-muted);
   font-weight: 500;
 }
-button.t-spec:hover .t-spec__value--empty {
-  color: var(--color-text);
+/* Required and still empty: what the page asks for keeps the brand edge. */
+.t-spec--required {
+  border-color: color-mix(in srgb, var(--color-brand) 55%, transparent);
 }
-/* Required and still empty: the one brand mark on the page, before the value. */
-.t-spec--required .t-spec__value--empty::before {
-  content: 'required';
-  margin-right: 6px;
-  color: var(--color-brand);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-/* A card's empty fields, folded under one quiet row (EmptyFieldsFold). */
-.ik-card__content > .t-fold:not(:first-child) {
-  margin-top: 8px;
-}
-.t-fold__body {
-  margin-top: 6px;
+@media (max-width: 767px) {
+  .t-specs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 /* An empty value in a key/value list: a quiet tap to fill it in. */
 .t-set {
