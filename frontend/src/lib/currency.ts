@@ -49,7 +49,8 @@ function option(code: string) {
  * The currency select's options: the common ones, then every ISO 4217 code.
  * A code the list lacks (`current`, a price saved elsewhere) stays choosable.
  */
-export function currencyOptions(current?: string | null): FormSelectOption[] {
+/** The common codes, then every other known one; `current` is kept even when unknown. */
+function currencyLists(current?: string | null): { common: string[]; rest: string[] } {
   const common: string[] = [...COMMON_CURRENCIES]
   const rest = knownCodes()
     .filter((code) => !common.includes(code))
@@ -57,9 +58,26 @@ export function currencyOptions(current?: string | null): FormSelectOption[] {
   if (current && CODE.test(current) && !common.includes(current) && !rest.includes(current)) {
     rest.unshift(current)
   }
+  return { common, rest }
+}
+
+export function currencyOptions(current?: string | null): FormSelectOption[] {
+  const { common, rest } = currencyLists(current)
   return [
     { type: 'group', label: 'Common', key: 'common', children: common.map(option) },
     { type: 'group', label: 'All currencies', key: 'all', children: rest.map(option) },
+  ]
+}
+
+/** One choice of the kit's v2 `Select`, under its group's heading. */
+export type CurrencyChoice = { value: string; label: string; group: string }
+
+/** The same choices as `currencyOptions`, for the kit's v2 `Select`: one list, grouped by heading. */
+export function currencyChoices(current?: string | null): CurrencyChoice[] {
+  const { common, rest } = currencyLists(current)
+  return [
+    ...common.map((code) => ({ ...option(code), group: 'Common' })),
+    ...rest.map((code) => ({ ...option(code), group: 'All currencies' })),
   ]
 }
 

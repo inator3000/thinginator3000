@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ModalCard, SoftButton } from '@inator/ui-kit'
+import { Button, Modal } from '@inator/ui-kit/v2'
 import type { ThingRef } from '../api/contracts'
 import PlacePicker from './PlacePicker.vue'
 import ThingPath from './ThingPath.vue'
@@ -26,13 +26,13 @@ function pick(id: string | null, chosen: ThingRef[]) {
       <span v-else class="t-muted">Not in a place</span>
     </span>
     <span class="t-place-field__action">
-      <SoftButton size="small" aria-label="Choose where it lives" @click="picking = true">
+      <Button size="small" aria-label="Choose where it lives" @click="picking = true">
         {{ parentId ? 'Change' : 'Choose' }}
-      </SoftButton>
+      </Button>
     </span>
-    <ModalCard v-model:show="picking" title="Where it lives" size="compact" class="t-modal--tall">
+    <Modal v-model:show="picking" title="Where it lives" size="compact" tall>
       <PlacePicker :open="picking" :current="parentId" @pick="pick" />
-    </ModalCard>
+    </Modal>
   </div>
 </template>
 

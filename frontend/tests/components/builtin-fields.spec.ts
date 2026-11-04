@@ -190,7 +190,7 @@ function card(title: string): string {
 }
 
 async function type(label: string, value: string) {
-  const field = [...document.body.querySelectorAll('.inator-form-field')].find((node) =>
+  const field = [...document.body.querySelectorAll('.inator-form-field, .ik-field')].find((node) =>
     node.textContent?.trim().startsWith(label),
   )
   const input = field?.querySelector('input')
@@ -216,7 +216,7 @@ async function rename(n: number, value: string) {
 }
 
 const labels = () =>
-  [...document.body.querySelectorAll('.inator-form-field__label')].map(
+  [...document.body.querySelectorAll('.inator-form-field__label, .ik-field__label')].map(
     (node) => node.textContent?.trim() ?? '',
   )
 
@@ -292,8 +292,8 @@ describe('the Edit form', () => {
     api.updateThing.mockResolvedValue({ ...camera, details_shown: false })
     await openForm()
     await type('Firmware', '3.0')
-    const details = [...document.body.querySelectorAll('form .inator-page-card')].find(
-      (node) => node.querySelector('.inator-section-header__title')?.textContent === 'Details',
+    const details = [...document.body.querySelectorAll('form .ik-form-section')].find(
+      (node) => node.querySelector('.ik-form-section__title')?.textContent === 'Details',
     )
     await click(details?.querySelector('[aria-label="Remove from this thing"]'))
     // Manufacturer, model, the hidden serial number and the firmware.

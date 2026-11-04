@@ -87,7 +87,7 @@ async function openForm(thing: Record<string, unknown> | null) {
 }
 
 function inputNear(label: string): HTMLInputElement | null | undefined {
-  const field = [...document.body.querySelectorAll('.inator-form-field')].find((node) =>
+  const field = [...document.body.querySelectorAll('.ik-field')].find((node) =>
     node.textContent?.trim().startsWith(label),
   )
   return field?.querySelector('input')
@@ -101,11 +101,11 @@ async function type(label: string, value: string) {
   await flushPromises()
 }
 
+/** Escape on a native dialog: the browser fires `cancel` on it. */
 async function pressEscape() {
-  const target = document.activeElement ?? document.body
-  target.dispatchEvent(
-    new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }),
-  )
+  const dialog = document.querySelector('dialog.ik-modal[open]')
+  if (!dialog) throw new Error('no open form')
+  dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
   await flushPromises()
 }
 
@@ -123,7 +123,7 @@ async function click(label: string) {
 }
 
 const question = () =>
-  document.querySelector('.inator-confirm-dialog__title')?.textContent?.trim() ?? null
+  document.querySelector('.ik-confirm[open] .ik-confirm__title')?.textContent?.trim() ?? null
 
 describe('unsaved changes in the Thing form', () => {
   it('closes at once on Escape when nothing was changed', async () => {

@@ -263,13 +263,13 @@ describe('the Thing page cards', () => {
       applied_classes: [rack],
     })
     await press(byLabel('Edit Rack'))
-    const form = document.body.querySelector('.n-modal [data-section="class:' + rack.id + '"]')
+    const form = document.body.querySelector('.ik-modal [data-section="class:' + rack.id + '"]')
     expect(form).not.toBeNull()
     expect(form?.textContent).toContain('Height')
     // The pencil's target: the class block lights and its first field takes focus.
     await new Promise((resolve) => setTimeout(resolve, 0))
     await flushPromises()
-    expect(form?.classList.contains('t-form__section--lit')).toBe(true)
+    expect(form?.classList.contains('ik-form-section--lit')).toBe(true)
     expect(document.activeElement).toBe(form?.querySelector('input'))
     // The block says the slots' numbers save apart from the form.
     expect(form?.textContent).toContain('saved on its own')
@@ -374,7 +374,7 @@ describe('the Thing form', () => {
     // The form fills its draft as it opens.
     await wrapper.setProps({ show: true })
     await flushPromises()
-    return [...document.body.querySelectorAll('.inator-form-field__label')].map((node) =>
+    return [...document.body.querySelectorAll('.ik-field__label')].map((node) =>
       node.textContent?.trim(),
     )
   }
@@ -388,11 +388,11 @@ describe('the Thing form', () => {
 
   it('keeps Purchase & warranty while it is typed in, place or not', async () => {
     const labels = () =>
-      [...document.body.querySelectorAll('.inator-form-field__label')].map((node) =>
+      [...document.body.querySelectorAll('.ik-field__label')].map((node) =>
         node.textContent?.trim(),
       )
     const shop = () =>
-      [...document.body.querySelectorAll('.inator-form-field')]
+      [...document.body.querySelectorAll('.ik-field')]
         .find((field) => field.textContent?.includes('Shop'))
         ?.querySelector('input') as HTMLInputElement
     const type = async (value: string) => {
@@ -401,7 +401,7 @@ describe('the Thing form', () => {
       await flushPromises()
     }
     const placeSwitch = () =>
-      document.body.querySelector('.inator-toggle-field [role="switch"]') as HTMLElement
+      document.body.querySelector('.ik-toggle-field [role="switch"]') as HTMLElement
 
     await form({})
     await press(placeSwitch())
@@ -418,14 +418,14 @@ describe('the Thing form', () => {
 
   it('opens again for a new place without Purchase & warranty', async () => {
     const bought = () =>
-      [...document.body.querySelectorAll('.inator-form-field__label')].some((node) =>
+      [...document.body.querySelectorAll('.ik-field__label')].some((node) =>
         node.textContent?.trim().startsWith('Bought on'),
       )
     const placeSwitch = () =>
-      document.body.querySelector('.inator-toggle-field [role="switch"]') as HTMLElement
+      document.body.querySelector('.ik-toggle-field [role="switch"]') as HTMLElement
     await form({ initial: { is_place: true } })
     await press(placeSwitch())
-    const shop = [...document.body.querySelectorAll('.inator-form-field')]
+    const shop = [...document.body.querySelectorAll('.ik-field')]
       .find((field) => field.textContent?.includes('Shop'))
       ?.querySelector('input') as HTMLInputElement
     shop.value = 'IKEA'

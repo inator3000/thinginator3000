@@ -10,7 +10,7 @@ import {
   purchaseShownOnCreate,
   withoutBlocks,
 } from './builtin'
-import { currencyOptions } from './currency'
+import { currencyChoices as currencyChoicesFor } from './currency'
 import { createPayload, draftFrom, emptyDraft, patchPayload, type ThingDraft } from './thingForm'
 import {
   changedValues,
@@ -44,7 +44,7 @@ export function useThingFormState(
   const draft = ref<ThingDraft>(emptyDraft(settings.defaultCurrency))
   // Set when the user picks a currency: the workspace's default, read late, then leaves it alone.
   const currencyPicked = ref(false)
-  const currencyChoices = computed(() => currencyOptions(draft.value.currency))
+  const currencyChoices = computed(() => currencyChoicesFor(draft.value.currency))
   const parentId = ref<string | null>(null)
   const saving = ref(false)
   const failure = ref('')

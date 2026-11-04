@@ -323,7 +323,7 @@ describe('files dragged over the Thing page', () => {
     )
     edit?.click()
     await flushPromises()
-    expect(document.body.querySelector('[aria-modal="true"]')).not.toBeNull()
+    expect(document.body.querySelector('dialog[open]')).not.toBeNull()
     const over = drag('dragover', document.body, [image()])
     await flushPromises()
     expect(over.defaultPrevented).toBe(false)

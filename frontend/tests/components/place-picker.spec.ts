@@ -5,7 +5,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { NDialogProvider, NMessageProvider } from 'naive-ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
-import { ModalCard } from '@inator/ui-kit'
+import { Modal } from '@inator/ui-kit/v2'
 import type { ThingRef } from '../../src/api/contracts'
 
 const api = vi.hoisted(() => ({
@@ -401,6 +401,6 @@ describe("the Add form's Where it lives", () => {
     )
     expect(field?.textContent).toContain('Change')
     // The choice made, the picker closes.
-    expect(wrapper?.findComponent(ModalCard).props('show')).toBe(false)
+    expect(wrapper?.findComponent(Modal).props('show')).toBe(false)
   })
 })

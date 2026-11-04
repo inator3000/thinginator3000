@@ -118,8 +118,8 @@ const byLabel = (label: string) => document.body.querySelector(`[aria-label="${l
 
 /** The label of the form field holding the focused control. */
 function focusedField(): string {
-  const field = document.activeElement?.closest('.inator-form-field')
-  return field?.querySelector('.inator-form-field__label')?.textContent?.trim() ?? ''
+  const field = document.activeElement?.closest('.ik-field')
+  return field?.querySelector('.ik-field__label')?.textContent?.trim() ?? ''
 }
 
 describe("a card's pencil", () => {
@@ -186,12 +186,12 @@ describe("the page header's move button", () => {
 })
 
 describe('the edit form', () => {
-  // naive's stand-ins ("Please Input", "Select Date") read as unfinished UI.
-  it('shows no naive default placeholder in any field', async () => {
+  // A library's stand-ins ("Please Input", "Select Date") read as unfinished UI.
+  it('shows no default placeholder in any field', async () => {
     await openLamp()
     await press(byLabel('Edit'))
     await vi.waitFor(() => expect(document.body.querySelector('.t-form')).not.toBeNull())
-    // An input carries its placeholder as the attribute; a textarea and a
+    // An input carries its placeholder as the attribute; a date and a
     // select draw theirs in an element of their own.
     const shown = [
       ...[...document.body.querySelectorAll('.t-form [placeholder]')].map((node) =>
@@ -199,7 +199,7 @@ describe('the edit form', () => {
       ),
       ...[
         ...document.body.querySelectorAll(
-          '.t-form .n-input__placeholder, .t-form .n-base-selection-placeholder',
+          '.t-form .ik-date__placeholder, .t-form .ik-select option[value="-1"]',
         ),
       ].map((node) => node.textContent?.trim()),
     ]

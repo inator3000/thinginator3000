@@ -16,3 +16,8 @@
   display: flex;
   flex-direction: column;
 }
+
+/* The same rows inside the kit's v2 Modal, on its own inset. */
+.ik-modal .t-modal-bleed {
+  margin-inline: calc(-1 * var(--ik-modal-inset));
+}

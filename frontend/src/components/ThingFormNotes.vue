@@ -1,34 +1,42 @@
 <script setup lang="ts">
-import { NInput, NSelect } from 'naive-ui'
-import { FormField, FormStack } from '@inator/ui-kit'
+import { ComboBox, Field, FormSection, FormStack, TextArea } from '@inator/ui-kit/v2'
 import type { ThingDraft } from '../lib/thingForm'
-import ThingFormSection from './ThingFormSection.vue'
 
 // The Thing form's Notes & tags block, which every Thing has; it fills the form's draft.
-defineProps<{ draft: ThingDraft; tagOptions: { label: string; value: string }[]; lit: boolean }>()
+const props = defineProps<{
+  draft: ThingDraft
+  tagOptions: { label: string; value: string }[]
+  lit: boolean
+}>()
+
+// The tags are a list; the ComboBox may hand back one value or none.
+function pickTags(value: string | string[] | null) {
+  props.draft.tags = Array.isArray(value) ? value : value === null ? [] : [value]
+}
 </script>
 
 <template>
-  <ThingFormSection name="notes" title="Notes & tags" fixed :removed="false" :lit="lit">
+  <FormSection name="notes" title="Notes & tags" fixed :lit="lit">
     <FormStack :gap="12">
-      <FormField label="Notes" optional surface data-focus="notes">
-        <n-input
-          v-model:value="draft.notes"
-          type="textarea"
-          :autosize="{ minRows: 3, maxRows: 8 }"
+      <Field label="Notes" optional data-focus="notes">
+        <TextArea
+          v-model="draft.notes"
+          :min-rows="3"
+          :max-rows="8"
           placeholder="Anything worth remembering"
         />
-      </FormField>
-      <FormField label="Tags" optional surface data-focus="tags">
-        <n-select
-          v-model:value="draft.tags"
+      </Field>
+      <Field label="Tags" optional data-focus="tags">
+        <ComboBox
+          :model-value="draft.tags"
+          :options="tagOptions"
           multiple
           filterable
-          tag
-          :options="tagOptions"
+          creatable
           placeholder="Type a tag and press Enter"
+          @update:model-value="pickTags"
         />
-      </FormField>
+      </Field>
     </FormStack>
-  </ThingFormSection>
+  </FormSection>
 </template>

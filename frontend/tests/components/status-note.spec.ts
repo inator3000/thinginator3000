@@ -1,6 +1,6 @@
 // Why a status changed: the "Why?" field of the Edit form and of the page menu's
 // "Mark as …", what they send, and the note under the History row.
-import { SegmentedPicker } from '@inator/ui-kit'
+import { SegmentedPicker } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { NDialogProvider, NMessageProvider } from 'naive-ui'
 import { createPinia, setActivePinia } from 'pinia'

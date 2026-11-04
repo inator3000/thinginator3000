@@ -72,7 +72,7 @@ const lamp = {
 }
 
 function inputNear(label: string): HTMLInputElement | null | undefined {
-  const field = [...document.body.querySelectorAll('.inator-form-field')].find((node) =>
+  const field = [...document.body.querySelectorAll('.ik-field')].find((node) =>
     node.textContent?.trim().startsWith(label),
   )
   return field?.querySelector('input')

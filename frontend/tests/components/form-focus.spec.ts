@@ -1,6 +1,6 @@
 // A form a card's pencil opens at one field (useFormFocus): the field takes
 // focus, its section scrolls in heading first and lights for 1.6 s, the light
-// goes when the form closes; hover borders wait for the pointer to move.
+// goes when the form closes.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
 import { useFormFocus } from '../../src/lib/formFocus'
@@ -95,22 +95,5 @@ describe('a form opened at a field', () => {
     state.focusField()
     expect(state.flashing.value).toBeNull()
     expect(scrolled).toEqual([])
-  })
-})
-
-describe('hover borders', () => {
-  it('wait for the pointer to really move, each time the form opens', async () => {
-    const { show, state } = setup()
-    show.value = true
-    await nextTick()
-    state.onPointerMove({ movementX: 0, movementY: 0 } as PointerEvent)
-    expect(state.pointerMoved.value).toBe(false)
-    state.onPointerMove({ movementX: 0, movementY: 3 } as PointerEvent)
-    expect(state.pointerMoved.value).toBe(true)
-    show.value = false
-    await nextTick()
-    show.value = true
-    await nextTick()
-    expect(state.pointerMoved.value).toBe(false)
   })
 })

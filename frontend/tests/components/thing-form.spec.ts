@@ -86,7 +86,7 @@ async function type(input: HTMLInputElement | null | undefined, value: string) {
 }
 
 function inputNear(label: string): HTMLInputElement | null | undefined {
-  const field = [...document.body.querySelectorAll('.inator-form-field')].find((node) =>
+  const field = [...document.body.querySelectorAll('.ik-field')].find((node) =>
     node.textContent?.trim().startsWith(label),
   )
   return field?.querySelector('input')
@@ -117,9 +117,9 @@ describe('the add form', () => {
     await type(inputNear('Name'), 'Kettle')
     await type(inputNear('Price'), '1200')
     const currency = wrapper
-      ?.findAllComponents({ name: 'FormSelect' })
-      .find((node) => node.props('ariaLabel') === 'Currency')
-    expect(currency?.props('value')).toBe('UAH')
+      ?.findAllComponents({ name: 'Select' })
+      .find((node) => node.find('select').attributes('aria-label') === 'Currency')
+    expect(currency?.props('modelValue')).toBe('UAH')
     await save()
     expect(api.createThing.mock.calls[0]?.[0]).toMatchObject({ price: '1200', currency: 'UAH' })
 
@@ -130,9 +130,9 @@ describe('the add form', () => {
     await type(inputNear('Name'), 'Camera')
     await type(inputNear('Price'), '320')
     wrapper
-      ?.findAllComponents({ name: 'FormSelect' })
-      .find((node) => node.props('ariaLabel') === 'Currency')
-      ?.vm.$emit('update:value', 'USD')
+      ?.findAllComponents({ name: 'Select' })
+      .find((node) => node.find('select').attributes('aria-label') === 'Currency')
+      ?.vm.$emit('update:modelValue', 'USD')
     await flushPromises()
     await save()
     expect(api.createThing.mock.calls[0]?.[0]).toMatchObject({ price: '320', currency: 'USD' })
@@ -142,11 +142,11 @@ describe('the add form', () => {
     await openForm()
     await type(inputNear('Name'), 'LG 27GP850-B')
     const form = wrapper?.findComponent(ThingFormModal)
-    // The class picker is naive's select: set its model as a pick would.
+    // The class picker is the kit's ComboBox: set its model as a pick would.
     const select = form
-      ?.findAllComponents({ name: 'Select' })
+      ?.findAllComponents({ name: 'ComboBox' })
       .find((node) => String(node.props('placeholder') ?? '').startsWith('Server'))
-    select?.vm.$emit('update:value', ['c-display'])
+    select?.vm.$emit('update:modelValue', ['c-display'])
     await flushPromises()
     // Only the value fields take input: the Stand slot is filled from the Thing's page.
     expect(document.body.textContent).toContain('Size (″)')
@@ -206,9 +206,9 @@ describe('the edit form', () => {
     })
     await openForm(lamp)
     const select = wrapper
-      ?.findAllComponents({ name: 'Select' })
+      ?.findAllComponents({ name: 'ComboBox' })
       .find((node) => String(node.props('placeholder') ?? '').startsWith('Server'))
-    select?.vm.$emit('update:value', ['c-phone'])
+    select?.vm.$emit('update:modelValue', ['c-phone'])
     await flushPromises()
 
     await save('Save')
@@ -232,8 +232,8 @@ describe('the form sections', () => {
   function sections(): Record<string, string[]> {
     const groups: Record<string, string[]> = {}
     let heading = ''
-    for (const node of document.body.querySelectorAll('form h2, form .inator-form-field__label')) {
-      if (node.tagName === 'H2') {
+    for (const node of document.body.querySelectorAll('form h3, form .ik-field__label')) {
+      if (node.tagName === 'H3') {
         heading = node.textContent?.trim() ?? ''
         continue
       }

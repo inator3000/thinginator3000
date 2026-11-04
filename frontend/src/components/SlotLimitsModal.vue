@@ -1,16 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import {
-  ActionButton,
-  FormField,
-  FormStack,
-  InlineNotice,
-  ModalCard,
-  ModalFooter,
-  SoftButton,
-} from '@inator/ui-kit'
-import { NInputNumber } from 'naive-ui'
+import { InlineNotice } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
+import { Button, Field, FormStack, Modal, ModalFooter, NumberInput } from '@inator/ui-kit/v2'
 import { api } from '../api/client'
 import type { AppliedClass, SlotState, Thing, ThingField } from '../api/contracts'
 import { slotPreview } from '../lib/classes'
@@ -48,7 +40,7 @@ function same(a: Limits, b: Limits): boolean {
   return a.min === b.min && a.max === b.max
 }
 
-// A limit changed and not saved: closing asks first (the kit's ModalCard `dirty`).
+// A limit changed and not saved: closing asks first (the kit's Modal `dirty`).
 const dirty = computed(() =>
   slots.value.some(
     (field) =>
@@ -85,7 +77,7 @@ async function save() {
 </script>
 
 <template>
-  <ModalCard
+  <Modal
     v-model:show="show"
     :title="`Slots of ${thing.name}`"
     size="compact"
@@ -105,37 +97,36 @@ async function save() {
           </span>
         </div>
         <template v-if="limits[field.id]">
-          <FormField label="Required" group surface>
-            <n-input-number
-              :value="limits[field.id]!.min"
+          <Field label="Required" group>
+            <NumberInput
+              :model-value="limits[field.id]!.min"
               :min="0"
-              placeholder="0"
               :max="100"
               :precision="0"
-              button-placement="both"
+              stepper
+              placeholder="0"
               aria-label="Required count"
-              @update:value="(value) => (limits[field.id]!.min = value ?? 0)"
+              @update:model-value="(value) => (limits[field.id]!.min = value ?? 0)"
             />
-          </FormField>
-          <FormField label="Max" group surface>
-            <n-input-number
-              v-model:value="limits[field.id]!.max"
+          </Field>
+          <Field label="Max" group>
+            <NumberInput
+              v-model="limits[field.id]!.max"
               :min="Math.max(1, limits[field.id]!.min)"
               :max="1000"
               :precision="0"
-              clearable
+              stepper
               placeholder="No limit"
-              button-placement="both"
               aria-label="Maximum count"
             />
-          </FormField>
+          </Field>
           <div class="s-row__actions">
-            <SoftButton
+            <Button
               v-if="!same(limits[field.id]!, classLimits(field))"
-              size="tiny"
+              size="small"
               variant="quiet"
               @click="reset(field)"
-              >Use the class's</SoftButton
+              >Use the class's</Button
             >
           </div>
         </template>
@@ -144,11 +135,11 @@ async function save() {
     </FormStack>
     <template #footer="{ requestClose }">
       <ModalFooter>
-        <SoftButton :disabled="busy" @click="requestClose">Cancel</SoftButton>
-        <ActionButton :loading="busy" @click="save">Save</ActionButton>
+        <Button :disabled="busy" @click="requestClose">Cancel</Button>
+        <Button variant="primary" :loading="busy" @click="save">Save</Button>
       </ModalFooter>
     </template>
-  </ModalCard>
+  </Modal>
 </template>
 
 <style scoped>
@@ -173,9 +164,6 @@ async function save() {
 }
 .s-row__class {
   font-size: 12.5px;
-}
-.s-row :deep(.n-input-number) {
-  width: 100%;
 }
 .s-row__actions {
   grid-column: 1 / -1;

@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import { OptionsOutline } from '@vicons/ionicons5'
-import { CardAction, FormStack } from '@inator/ui-kit'
+import { CardAction, FormGrid, FormSection, FormStack } from '@inator/ui-kit/v2'
 import type { FormClass } from '../lib/thingFormBlocks'
 import ClassFieldInput from './ClassFieldInput.vue'
-import ThingFormGrid from './ThingFormGrid.vue'
-import ThingFormSection from './ThingFormSection.vue'
 
 // One class's block in the Thing form: its text and number fields, and the
 // slots it brings (filled on the Thing's page; how many this Thing has of
@@ -21,28 +19,31 @@ const emit = defineEmits<{ remove: []; undo: []; limits: [] }>()
 </script>
 
 <template>
-  <ThingFormSection
+  <FormSection
     :name="`class:${block.id}`"
     :title="block.name"
     :lit="lit"
     :removed="!kept"
     :cleared="cleared"
+    remove-label="Remove from this thing"
     :data-focus="`class:${block.id}`"
     @remove="emit('remove')"
     @undo="emit('undo')"
   >
     <template v-if="block.applied && block.slots.length" #actions>
-      <CardAction label="Set slots for this thing" :icon="OptionsOutline" @click="emit('limits')" />
+      <CardAction label="Set slots for this thing" @click="emit('limits')">
+        <OptionsOutline />
+      </CardAction>
     </template>
     <FormStack :gap="12">
-      <ThingFormGrid v-if="block.fields.length">
+      <FormGrid v-if="block.fields.length">
         <ClassFieldInput
           v-for="field in block.fields"
           :key="field.id"
           v-model="values[field.id]"
           :field="field"
         />
-      </ThingFormGrid>
+      </FormGrid>
       <p v-if="block.slots.length" class="t-form__slots">
         Slots {{ block.slots.join(', ') }}: filled on the thing's page<template v-if="block.applied"
           >; how many this thing has is set from the slots button above and saved on its
@@ -50,7 +51,7 @@ const emit = defineEmits<{ remove: []; undo: []; limits: [] }>()
         >.
       </p>
     </FormStack>
-  </ThingFormSection>
+  </FormSection>
 </template>
 
 <style scoped>

@@ -3,7 +3,7 @@
 // Save sends the removal with the other edits in one request.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({
   settings: vi.fn(async () => ({ default_currency: 'EUR' })),
@@ -107,8 +107,8 @@ async function openForm(thing: Record<string, unknown> | null = camera) {
 
 /** The form's blocks by title; a folded one reads as its line, "+ Undo" for its button. */
 function blocks(): string[] {
-  return [...document.body.querySelectorAll('form .inator-page-card')].map((card) => {
-    const title = card.querySelector('.inator-section-header__title')
+  return [...document.body.querySelectorAll('form .ik-form-section')].map((card) => {
+    const title = card.querySelector('.ik-form-section__title')
     if (title) return title.textContent?.trim() ?? ''
     const undo = [...card.querySelectorAll('button')].find(
       (node) => node.textContent?.trim() === 'Undo',
@@ -122,8 +122,8 @@ function blocks(): string[] {
 }
 
 async function removeBlock(title: string) {
-  const card = [...document.body.querySelectorAll('form .inator-page-card')].find(
-    (node) => node.querySelector('.inator-section-header__title')?.textContent?.trim() === title,
+  const card = [...document.body.querySelectorAll('form .ik-form-section')].find(
+    (node) => node.querySelector('.ik-form-section__title')?.textContent?.trim() === title,
   )
   const button = card?.querySelector<HTMLElement>('[aria-label="Remove from this thing"]')
   if (!button) throw new Error(`no × on ${title}`)
@@ -141,7 +141,7 @@ async function press(label: string) {
 }
 
 async function type(label: string, value: string) {
-  const field = [...document.body.querySelectorAll('.inator-form-field')].find((node) =>
+  const field = [...document.body.querySelectorAll('.ik-field')].find((node) =>
     node.textContent?.trim().startsWith(label),
   )
   const input = field?.querySelector('input')
@@ -231,14 +231,12 @@ describe('the × on a block', () => {
   it('Cancel forgets it: the form opens again with the block and nothing is sent', async () => {
     await openForm()
     await removeBlock('Purchase & warranty')
-    // A removal is a change: Cancel asks first (here the browser's confirm,
-    // without the app's dialog provider) and Discard closes.
-    const confirm = vi.fn(() => true)
-    vi.stubGlobal('confirm', confirm)
-    onTestFinished(() => vi.unstubAllGlobals())
+    // A removal is a change: Cancel asks first and Discard closes.
     await press('Cancel')
-    expect(confirm).toHaveBeenCalledOnce()
-    expect(confirm.mock.calls[0][0]).toMatch(/^Discard changes\?/)
+    expect(
+      document.querySelector('.ik-confirm[open] .ik-confirm__title')?.textContent?.trim(),
+    ).toBe('Discard changes?')
+    await press('Discard')
     expect(wrapper?.emitted('update:show')?.at(-1)).toEqual([false])
     // The page closes the modal and opens it again.
     await wrapper?.setProps({ show: false })

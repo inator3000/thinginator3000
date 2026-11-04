@@ -33,9 +33,9 @@ export function notPhotosText(files: readonly File[]): string {
     : `${files.length} files are not photos: added to Documents.`
 }
 
-/** Whether a dialog or drawer is open over the page. */
+/** Whether a dialog or drawer is open over the page: the kit's own, or a native `<dialog>`. */
 function modalOpen(): boolean {
-  return !!document.querySelector('[aria-modal="true"]')
+  return !!document.querySelector('[aria-modal="true"], dialog[open]')
 }
 
 /** Whether focus is where a paste goes into text. */

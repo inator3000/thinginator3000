@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { NInput } from 'naive-ui'
-import { FormField } from '@inator/ui-kit'
+import { Field, TextInput } from '@inator/ui-kit/v2'
 
 /** A text or number field of a class, or a custom field of a built-in class, in the Thing form. */
 defineProps<{
@@ -10,17 +9,16 @@ const value = defineModel<string | undefined>({ required: true })
 </script>
 
 <template>
-  <FormField
+  <Field
     :label="field.unit ? `${field.name} (${field.unit})` : field.name"
     :optional="!field.required"
-    surface
     :data-focus="`field:${field.id}`"
   >
-    <n-input
-      v-model:value="value"
+    <TextInput
+      v-model="value"
       :inputmode="field.type === 'number' ? 'decimal' : 'text'"
       :placeholder="field.type === 'number' ? '0' : ''"
       maxlength="2000"
     />
-  </FormField>
+  </Field>
 </template>

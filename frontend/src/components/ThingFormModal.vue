@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import { computed, useTemplateRef } from 'vue'
-import { NInput, NSelect } from 'naive-ui'
+import { computed, ref, useTemplateRef, watch } from 'vue'
+import { InlineNotice } from '@inator/ui-kit'
 import {
-  ActionButton,
-  FormField,
+  Button,
+  ComboBox,
+  Field,
   FormStack,
-  InlineNotice,
-  ModalCard,
+  Modal,
   ModalFooter,
   SegmentedPicker,
-  SoftButton,
+  TextInput,
   ToggleField,
-} from '@inator/ui-kit'
+} from '@inator/ui-kit/v2'
 import type { Thing, ThingRef, ThingStatus } from '../api/contracts'
 import { useFormFocus } from '../lib/formFocus'
 import { STATUS_LABELS, STATUS_NOTE_MAX, statusNotePlaceholder } from '../lib/things'
@@ -89,80 +89,79 @@ const statusOptions = (['owned', 'wanted', 'gone'] as ThingStatus[]).map((value)
   label: STATUS_LABELS[value],
 }))
 
+// The class picker's value is a list; the ComboBox may hand back one value or none.
+function pickClasses(value: string | string[] | null) {
+  classIds.value = Array.isArray(value) ? value : value === null ? [] : [value]
+}
+
+// A closed dialog keeps its body in the DOM: the form is built as the dialog
+// opens and taken down once it has left, so the page never carries the form's
+// words and controls while nothing is edited.
+const leaving = ref(false)
+watch(show, (open, before) => {
+  if (!open && before) leaving.value = true
+})
+const rendered = computed(() => show.value || leaving.value)
+
 const form = useTemplateRef<HTMLFormElement>('form')
-const { flashing, focusField, pointerMoved, onPointerMove } = useFormFocus(
-  form,
-  () => props.focus,
-  show,
-)
+const { flashing, focusField } = useFormFocus(form, () => props.focus, show)
 </script>
 
 <template>
-  <ModalCard
+  <Modal
     v-model:show="show"
     :title="title"
     size="compact"
     :busy="saving"
     :dirty="dirty"
     @after-enter="focusField"
+    @after-leave="leaving = false"
   >
-    <form
-      ref="form"
-      class="t-form"
-      :class="{ 't-form--resting': !pointerMoved }"
-      @pointermove="onPointerMove"
-      @submit.prevent="save"
-    >
+    <form v-if="rendered" ref="form" class="t-form" @submit.prevent="save">
       <FormStack :gap="16">
         <FormStack>
           <div class="t-form__name">
-            <FormField label="Name" :error="errors.name" surface data-focus="name">
-              <n-input
-                v-model:value="draft.name"
+            <Field label="Name" :error="errors.name" data-focus="name">
+              <TextInput
+                v-model="draft.name"
                 placeholder="Sony A7 III, Garage, Box of cables…"
                 maxlength="200"
-                :status="errors.name ? 'error' : undefined"
               />
-            </FormField>
-            <FormField label="Asset ID" optional :error="errors.asset" surface>
-              <n-input
-                v-model:value="draft.asset"
-                class="t-form__asset"
+            </Field>
+            <Field label="Asset ID" optional :error="errors.asset">
+              <TextInput
+                v-model="draft.asset"
+                mono
                 :placeholder="editing ? 'None' : nextAsset || 'Next free'"
                 inputmode="numeric"
                 maxlength="12"
-                :status="errors.asset ? 'error' : undefined"
               />
-            </FormField>
+            </Field>
           </div>
-          <FormField v-if="!editing && !parent" label="Where it lives" optional surface>
+          <Field v-if="!editing && !parent" label="Where it lives" optional group>
             <PlaceField v-model="parentId" v-model:path="parentPath" />
-          </FormField>
-          <FormField
-            label="Classes"
-            optional
-            hint="Templates: a Server gets CPU, RAM and PSU slots"
-            surface
-          >
-            <n-select
-              v-model:value="classIds"
+          </Field>
+          <Field label="Classes" optional hint="Templates: a Server gets CPU, RAM and PSU slots">
+            <ComboBox
+              :model-value="classIds"
+              :options="classOptions"
               multiple
               filterable
-              :options="classOptions"
               placeholder="Server, Phone, Display…"
+              @update:model-value="pickClasses"
             />
-          </FormField>
-          <FormField label="Status" group>
+          </Field>
+          <Field label="Status" group>
             <SegmentedPicker v-model="draft.status" :options="statusOptions" aria-label="Status" />
-          </FormField>
-          <FormField v-if="statusChanged" label="Why?" optional surface>
-            <n-input
-              v-model:value="draft.status_note"
+          </Field>
+          <Field v-if="statusChanged" label="Why?" optional>
+            <TextInput
+              v-model="draft.status_note"
               :placeholder="statusNotePlaceholder(draft.status)"
               :maxlength="STATUS_NOTE_MAX"
               aria-label="Why the status changes"
             />
-          </FormField>
+          </Field>
           <ToggleField
             v-model="draft.is_place"
             label="It is a place"
@@ -218,13 +217,13 @@ const { flashing, focusField, pointerMoved, onPointerMove } = useFormFocus(
     </form>
     <template #footer="{ requestClose }">
       <ModalFooter>
-        <SoftButton :disabled="saving" @click="requestClose">Cancel</SoftButton>
-        <ActionButton :loading="saving" @click="save">{{
+        <Button :disabled="saving" @click="requestClose">Cancel</Button>
+        <Button variant="primary" :loading="saving" @click="save">{{
           editing ? 'Save' : 'Add thing'
-        }}</ActionButton>
+        }}</Button>
       </ModalFooter>
     </template>
-  </ModalCard>
+  </Modal>
 </template>
 
 <style scoped>
@@ -232,25 +231,6 @@ const { flashing, focusField, pointerMoved, onPointerMove } = useFormFocus(
   display: grid;
   grid-template-columns: minmax(0, 1fr) 11rem;
   gap: 12px;
-}
-.t-form__asset :deep(input) {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-}
-/* Until the pointer moves, a field under it keeps its resting border (an
-   error or warning keeps its own). Temporary: ui-kit #109. */
-.t-form--resting
-:deep(
-  .n-input:not(.n-input--focus):not(.n-input--error-status):not(.n-input--warning-status):hover
-    .n-input__state-border
-),
-.t-form--resting
-  :deep(
-    .n-base-selection:not(.n-base-selection--focus):not(.n-base-selection--active):not(
-        .n-base-selection--error-status
-      ):not(.n-base-selection--warning-status):hover
-      .n-base-selection__state-border
-  ) {
-  border: var(--n-border);
 }
 @media (max-width: 480px) {
   .t-form__name {
