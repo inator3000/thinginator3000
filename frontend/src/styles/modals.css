@@ -1,23 +1,4 @@
-/* Edge-to-edge rows inside a ModalCard body, on the kit's body inset. */
-.t-modal-bleed {
-  margin-inline: calc(-1 * var(--inator-modal-body-inset));
-}
-
-/* A picker whose list filters as you type keeps one height instead of
-   jumping with every letter. */
-.inator-modal-card.t-modal--tall {
-  height: min(640px, calc(100dvh - 28px));
-}
-.inator-modal-card.t-modal--tall.inator-modal-card--sheet {
-  height: min(82dvh, 760px);
-}
-.inator-modal-card.t-modal--tall .n-card-content {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-}
-
-/* The same rows inside the kit's v2 Modal, on its own inset. */
+/* Edge-to-edge rows inside the kit's v2 Modal body, on its own inset. */
 .ik-modal .t-modal-bleed {
   margin-inline: calc(-1 * var(--ik-modal-inset));
 }

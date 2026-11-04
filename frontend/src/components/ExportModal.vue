@@ -1,14 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import {
-  ActionButton,
-  FormStack,
-  InlineNotice,
-  ModalCard,
-  ModalFooter,
-  SoftButton,
-  ToggleField,
-} from '@inator/ui-kit'
+import { InlineNotice } from '@inator/ui-kit'
+import { Button, FormStack, Modal, ModalFooter, ToggleField } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
@@ -55,7 +48,7 @@ async function start() {
 </script>
 
 <template>
-  <ModalCard v-model:show="show" :title="title" size="narrow" :busy="busy">
+  <Modal v-model:show="show" :title="title" size="narrow" :busy="busy">
     <FormStack>
       <p class="t-export__text">
         A ZIP with the details, classes, tags, photos, documents and history, ready to import into
@@ -70,13 +63,13 @@ async function start() {
       />
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
     </FormStack>
-    <template #footer>
+    <template #footer="{ requestClose }">
       <ModalFooter>
-        <SoftButton :disabled="busy" @click="show = false">Cancel</SoftButton>
-        <ActionButton :loading="busy" @click="start">Export</ActionButton>
+        <Button :disabled="busy" @click="requestClose">Cancel</Button>
+        <Button variant="primary" :loading="busy" @click="start">Export</Button>
       </ModalFooter>
     </template>
-  </ModalCard>
+  </Modal>
 </template>
 
 <style scoped>

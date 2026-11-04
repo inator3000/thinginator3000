@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { ModalCard } from '@inator/ui-kit'
+import { Modal } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { Thing } from '../api/contracts'
@@ -32,7 +32,8 @@ async function moveTo(parentId: string | null) {
 </script>
 
 <template>
-  <ModalCard v-model:show="show" :title="`Move ${thing.name}`" size="compact" class="t-modal--tall">
+  <!-- `tall`: the list filters as one types and keeps one height. -->
+  <Modal v-model:show="show" :title="`Move ${thing.name}`" size="compact" tall :busy="moving">
     <PlacePicker
       :open="show"
       :current="thing.parent_id"
@@ -41,5 +42,5 @@ async function moveTo(parentId: string | null) {
       :failure="failure"
       @pick="moveTo"
     />
-  </ModalCard>
+  </Modal>
 </template>

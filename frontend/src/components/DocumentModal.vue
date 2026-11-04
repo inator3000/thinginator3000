@@ -1,16 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { NInput } from 'naive-ui'
+import { FileDropzone, InlineNotice } from '@inator/ui-kit'
 import {
-  FileDropzone,
-  FormField,
+  Button,
+  Field,
   FormStack,
-  InlineNotice,
-  ModalCard,
+  Modal,
   ModalFooter,
   SegmentedPicker,
-  SoftButton,
-} from '@inator/ui-kit'
+  TextInput,
+} from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { DocumentKind, ThingDocument } from '../api/contracts'
@@ -51,7 +50,7 @@ watch(files, (picked) => {
 })
 
 // A file picked or a name or kind changed and not saved: closing asks first
-// (the kit's ModalCard `dirty`).
+// (the kit's Modal `dirty`).
 const dirty = computed(() =>
   props.document
     ? name.value.trim() !== props.document.name || kind.value !== (props.document.kind ?? 'none')
@@ -88,36 +87,38 @@ async function save() {
 </script>
 
 <template>
-  <ModalCard
+  <Modal
     v-model:show="show"
     :title="editing ? 'Edit document' : 'Add document'"
     size="narrow"
     :busy="busy"
     :dirty="dirty"
   >
-    <FormStack>
-      <FileDropzone
-        v-if="!editing"
-        v-model="files"
-        :accept="DOCUMENT_ACCEPT"
-        title="Choose a file or drop it here"
-        hint="PDF, photo or text · up to 25 MB"
-      />
-      <FormField label="Name" :optional="!editing" surface>
-        <n-input v-model:value="name" maxlength="200" placeholder="Owner's manual" />
-      </FormField>
-      <FormField label="Kind" group>
-        <SegmentedPicker v-model="kind" :options="kindOptions" fit="content" aria-label="Kind" />
-      </FormField>
-      <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
-    </FormStack>
+    <form @submit.prevent="save">
+      <FormStack>
+        <FileDropzone
+          v-if="!editing"
+          v-model="files"
+          :accept="DOCUMENT_ACCEPT"
+          title="Choose a file or drop it here"
+          hint="PDF, photo or text · up to 25 MB"
+        />
+        <Field label="Name" :optional="!editing">
+          <TextInput v-model="name" maxlength="200" placeholder="Owner's manual" />
+        </Field>
+        <Field label="Kind" group>
+          <SegmentedPicker v-model="kind" :options="kindOptions" fit="content" aria-label="Kind" />
+        </Field>
+        <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+      </FormStack>
+    </form>
     <template #footer="{ requestClose }">
       <ModalFooter>
-        <SoftButton :disabled="busy" @click="requestClose">Cancel</SoftButton>
-        <SoftButton :loading="busy" :disabled="!canSave" @click="save">{{
+        <Button :disabled="busy" @click="requestClose">Cancel</Button>
+        <Button variant="primary" :loading="busy" :disabled="!canSave" @click="save">{{
           editing ? 'Save' : 'Add'
-        }}</SoftButton>
+        }}</Button>
       </ModalFooter>
     </template>
-  </ModalCard>
+  </Modal>
 </template>

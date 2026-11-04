@@ -294,16 +294,16 @@ describe('the Add class picker', () => {
     expect(headings()).not.toContain('Purchase & warranty')
 
     await choose('Thing actions', 'Add class')
-    const rows = [...document.body.querySelectorAll('.n-modal .inator-interactive-row')].map(
-      (row) => row.textContent ?? '',
-    )
+    const rows = [
+      ...document.body.querySelectorAll('dialog.ik-modal[open] .inator-interactive-row'),
+    ].map((row) => row.textContent ?? '')
     expect(rows[0]).toContain('Purchase & warranty')
     expect(rows[0]).toContain('Built-in')
     expect(rows[1]).toContain('Server')
     // Details is shown already: it is not offered.
     expect(rows.some((row) => row.includes('Details'))).toBe(false)
 
-    await press(document.body.querySelector('.n-modal .inator-interactive-row__main'))
+    await press(document.body.querySelector('dialog.ik-modal[open] .inator-interactive-row__main'))
     expect(api.showBuiltin).toHaveBeenCalledWith(CAMERA, 'purchase')
     expect(headings()).toContain('Purchase & warranty')
   })

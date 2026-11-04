@@ -95,6 +95,13 @@ function buttonNamed(name: string) {
   )
 }
 
+/** What the open dialogs say: the kit's v2 Modal keeps a closed one in the DOM. */
+function openDialogText() {
+  return [...document.body.querySelectorAll('dialog.ik-modal[open]')]
+    .map((dialog) => dialog.textContent)
+    .join('\n')
+}
+
 function mountWithRouter(router: ReturnType<typeof createRouter>) {
   wrapper = mount(
     {
@@ -557,14 +564,14 @@ describe('the class editor saving', () => {
     await flushPromises()
     // The dialog of the class left behind is closed on the next one, and
     // does not open again for it.
-    expect(document.body.textContent).not.toContain('Delete Processor?')
-    expect(document.body.textContent).not.toContain('Delete Power supply?')
+    expect(openDialogText()).not.toContain('Delete Processor?')
+    expect(openDialogText()).not.toContain('Delete Power supply?')
 
     wrapper!.findComponent({ name: 'ActionMenu' }).vm.$emit('select', 'delete')
     await flushPromises()
 
-    expect(document.body.textContent).toContain('Delete Power supply?')
-    expect(document.body.textContent).not.toContain('Gateway said no')
+    expect(openDialogText()).toContain('Delete Power supply?')
+    expect(openDialogText()).not.toContain('Gateway said no')
   })
 
   it('stays on the next class when a delete left behind succeeds', async () => {
@@ -621,7 +628,7 @@ describe('the class editor saving', () => {
     await router.push(`/classes/${PSU}`)
     await flushPromises()
 
-    expect(buttonNamed('Save and remove')).toBeUndefined()
+    expect(openDialogText()).not.toContain('Remove fields in use?')
   })
 
   it('keeps edits made after coming back and says the earlier save landed', async () => {

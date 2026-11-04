@@ -102,7 +102,7 @@ describe('a document row', () => {
     await openDocuments()
     await choose('Rename')
 
-    expect(document.body.querySelector('.inator-modal-card, [role="dialog"]')).not.toBeNull()
+    expect(document.body.querySelector('dialog.ik-modal[open]')).not.toBeNull()
     expect(api.fileBlob).not.toHaveBeenCalled()
   })
 

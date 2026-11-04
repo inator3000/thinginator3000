@@ -364,6 +364,34 @@ describe('Move', () => {
     expect(document.body.textContent).toContain('That would put it inside itself')
     expect(show.value).toBe(true)
   })
+
+  it('does not close while the move is on its way; closes once it lands', async () => {
+    const show = ref(true)
+    let land: (value: unknown) => void = () => {}
+    api.moveThing.mockReturnValue(new Promise((resolve) => (land = resolve)))
+    mountIn(() =>
+      h(MoveModal, {
+        thing,
+        show: show.value,
+        'onUpdate:show': (value: boolean) => {
+          show.value = value
+        },
+      }),
+    )
+    await flushPromises()
+
+    await choose('Кімната')
+    // Escape on a native dialog: the browser fires `cancel` on it. Busy, it stays.
+    document.body
+      .querySelector('dialog.ik-modal[open]')
+      ?.dispatchEvent(new Event('cancel', { cancelable: true }))
+    await flushPromises()
+    expect(show.value).toBe(true)
+
+    land({ id: 'box', parent_id: ROOM })
+    await flushPromises()
+    expect(show.value).toBe(false)
+  })
 })
 
 describe("the Add form's Where it lives", () => {

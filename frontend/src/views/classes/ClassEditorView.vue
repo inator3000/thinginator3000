@@ -12,8 +12,6 @@ import {
   InlineNotice,
   InteractiveRow,
   LoadingState,
-  ModalCard,
-  ModalFooter,
   PageCard,
   PageHeader,
   PageShell,
@@ -22,6 +20,7 @@ import {
   ToneChip,
   useDiscardGuard,
 } from '@inator/ui-kit'
+import { Button, Modal, ModalFooter } from '@inator/ui-kit/v2'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { ThingClass, ThingSummary } from '../../api/contracts'
@@ -436,11 +435,12 @@ useDiscardGuard({
         @confirm="save"
       />
 
-      <ModalCard
+      <Modal
         v-if="original"
         v-model:show="deleting"
         :title="`Delete ${original.name}?`"
         size="narrow"
+        :busy="deleteBusy"
       >
         <FormStack>
           <p v-if="original.things_count" class="c-text">
@@ -451,15 +451,15 @@ useDiscardGuard({
           <p v-else class="c-text">No thing carries it.</p>
           <InlineNotice v-if="deleteFailure" tone="error">{{ deleteFailure }}</InlineNotice>
         </FormStack>
-        <template #footer>
+        <template #footer="{ requestClose }">
           <ModalFooter>
-            <SoftButton @click="deleting = false">Cancel</SoftButton>
-            <SoftButton tone="danger" :loading="deleteBusy" @click="removeClass">{{
+            <Button :disabled="deleteBusy" @click="requestClose">Cancel</Button>
+            <Button variant="primary" tone="danger" :loading="deleteBusy" @click="removeClass">{{
               original.things_count ? 'Remove from things and delete' : 'Delete'
-            }}</SoftButton>
+            }}</Button>
           </ModalFooter>
         </template>
-      </ModalCard>
+      </Modal>
     </template>
   </PageShell>
 </template>

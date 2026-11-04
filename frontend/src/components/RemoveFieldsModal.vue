@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { FormStack, ModalCard, ModalFooter, SoftButton } from '@inator/ui-kit'
+import { Button, FormStack, Modal, ModalFooter } from '@inator/ui-kit/v2'
 import type { ThingClass } from '../api/contracts'
 
 /** Asks before a save deletes fields Things have values in, or sit in. */
@@ -9,7 +9,7 @@ const emit = defineEmits<{ confirm: [] }>()
 </script>
 
 <template>
-  <ModalCard v-model:show="show" title="Remove fields in use?" size="narrow">
+  <Modal v-model:show="show" title="Remove fields in use?" size="narrow" :busy="saving">
     <FormStack>
       <p class="c-text">Saving deletes these fields:</p>
       <ul class="c-list">
@@ -26,15 +26,15 @@ const emit = defineEmits<{ confirm: [] }>()
         </li>
       </ul>
     </FormStack>
-    <template #footer>
+    <template #footer="{ requestClose }">
       <ModalFooter>
-        <SoftButton @click="show = false">Cancel</SoftButton>
-        <SoftButton tone="danger" :loading="saving" @click="emit('confirm')"
-          >Save and remove</SoftButton
+        <Button :disabled="saving" @click="requestClose">Cancel</Button>
+        <Button variant="primary" tone="danger" :loading="saving" @click="emit('confirm')"
+          >Save and remove</Button
         >
       </ModalFooter>
     </template>
-  </ModalCard>
+  </Modal>
 </template>
 
 <style scoped>

@@ -69,7 +69,7 @@ async function click(label: string) {
 }
 
 async function typeName(value: string) {
-  const field = [...document.body.querySelectorAll('.inator-form-field')].find((node) =>
+  const field = [...document.body.querySelectorAll('.ik-field')].find((node) =>
     node.textContent?.trim().startsWith('Name'),
   )
   const input = field?.querySelector('input')
@@ -80,7 +80,7 @@ async function typeName(value: string) {
 }
 
 const question = () =>
-  document.querySelector('.inator-confirm-dialog__title')?.textContent?.trim() ?? null
+  document.querySelector('.ik-confirm[open] .ik-confirm__title')?.textContent?.trim() ?? null
 
 describe('unsaved changes in the fill-slot sheet', () => {
   it('closes at once while picking an existing thing', async () => {
@@ -90,7 +90,7 @@ describe('unsaved changes in the fill-slot sheet', () => {
     expect(show.value).toBe(false)
   })
 
-  it('asks once a new thing has a name; Keep editing keeps it, Discard closes', async () => {
+  it('asks once a new thing has a name; Keep editing keeps it', async () => {
     await open()
     await click('New thing')
     await typeName('Corsair SF750')
@@ -98,8 +98,19 @@ describe('unsaved changes in the fill-slot sheet', () => {
     expect(question()).toBe('Discard changes?')
     await click('Keep editing')
     expect(show.value).toBe(true)
+    expect(
+      [...document.body.querySelectorAll('input')].some((input) => input.value === 'Corsair SF750'),
+    ).toBe(true)
+  })
 
+  // One ask per open here: happy-dom never ends the question's leave
+  // transition, so a second ask on the same open stays with the kit's browser tests.
+  it('Discard closes without adding the thing', async () => {
+    await open()
+    await click('New thing')
+    await typeName('Corsair SF750')
     await click('Cancel')
+    expect(question()).toBe('Discard changes?')
     await click('Discard')
     expect(show.value).toBe(false)
     expect(api.createThing).not.toHaveBeenCalled()

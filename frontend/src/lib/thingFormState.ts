@@ -139,7 +139,7 @@ export function useThingFormState(
   }
 
   // What the user can change, as the form opened: Escape, the mask, a swipe or
-  // Cancel ask before throwing a change away (the kit's ModalCard `dirty`).
+  // Cancel ask before throwing a change away (the kit's Modal `dirty`).
   function snapshot() {
     return JSON.stringify([
       draft.value,

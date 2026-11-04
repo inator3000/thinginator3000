@@ -1,18 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { NInput } from 'naive-ui'
+import { InlineNotice } from '@inator/ui-kit'
 import {
-  ActionButton,
-  FormField,
+  Button,
+  Field,
   FormStack,
-  InlineNotice,
-  LoadingState,
-  ModalCard,
+  Loading,
+  Modal,
   ModalFooter,
   SearchInput,
   SegmentedPicker,
-  SoftButton,
-} from '@inator/ui-kit'
+  TextInput,
+} from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type {
@@ -88,7 +87,7 @@ async function search() {
 }
 
 // A new Thing typed in and not added: closing asks first (the kit's
-// ModalCard `dirty`). Picking an existing one loses nothing.
+// Modal `dirty`). Picking an existing one loses nothing.
 const dirty = computed(
   () =>
     mode.value === 'new' &&
@@ -172,11 +171,12 @@ async function install() {
 </script>
 
 <template>
-  <ModalCard
+  <!-- `tall`: the list filters as one types and keeps one height. -->
+  <Modal
     v-model:show="show"
     :title="field ? `Fill ${field.name}` : 'Fill'"
     size="compact"
-    class="t-modal--tall"
+    tall
     :busy="busy"
     :dirty="dirty"
   >
@@ -202,7 +202,7 @@ async function install() {
         />
         <InlineNotice v-if="offClassWarning" tone="warning">{{ offClassWarning }}</InlineNotice>
         <InlineNotice v-if="moveWarning" tone="info">{{ moveWarning }}</InlineNotice>
-        <LoadingState v-if="loading && !found" size="compact" label="Looking…" />
+        <Loading v-if="loading && !found" compact label="Looking…" />
         <template v-if="found">
           <!-- Loose inside the Thing already: the usual case on an older record,
                whose parts were put inside before it had slots. Only the slot changes. -->
@@ -265,31 +265,30 @@ async function install() {
       </template>
 
       <FormStack v-else>
-        <FormField label="Name" :error="touched && !name.trim() ? 'Give it a name' : ''" surface>
-          <n-input
-            v-model:value="name"
+        <Field label="Name" :error="touched && !name.trim() ? 'Give it a name' : ''">
+          <TextInput
+            v-model="name"
             maxlength="200"
             :placeholder="accepts ? `A ${accepts.name.toLowerCase()}` : 'What goes in'"
           />
-        </FormField>
+        </Field>
         <p v-if="accepted" class="f-sheet__sub t-muted">
           It becomes a <strong>{{ accepted.name }}</strong>{{ valueFields.length ? ':' : '.' }}
         </p>
         <div v-if="valueFields.length" class="f-values">
-          <FormField
+          <Field
             v-for="valueField in valueFields"
             :key="valueField.id"
             :label="valueField.unit ? `${valueField.name} (${valueField.unit})` : valueField.name"
             :optional="!valueField.required"
-            surface
           >
-            <n-input
-              v-model:value="values[valueField.id]"
+            <TextInput
+              v-model="values[valueField.id]"
               :inputmode="valueField.type === 'number' ? 'decimal' : 'text'"
               :placeholder="valueField.type === 'number' ? '0' : ''"
               maxlength="2000"
             />
-          </FormField>
+          </Field>
         </div>
       </FormStack>
 
@@ -297,13 +296,13 @@ async function install() {
     </div>
     <template #footer="{ requestClose }">
       <ModalFooter>
-        <SoftButton :disabled="busy" @click="requestClose">Cancel</SoftButton>
-        <ActionButton :loading="busy" @click="install">{{
+        <Button :disabled="busy" @click="requestClose">Cancel</Button>
+        <Button variant="primary" :loading="busy" @click="install">{{
           mode === 'pick' ? `Install into ${thing.name}` : `Add to ${field?.name ?? 'slot'}`
-        }}</ActionButton>
+        }}</Button>
       </ModalFooter>
     </template>
-  </ModalCard>
+  </Modal>
 </template>
 
 <style scoped>

@@ -3,14 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { NIcon } from 'naive-ui'
 import { AddOutline } from '@vicons/ionicons5'
-import {
-  InlineNotice,
-  InteractiveRow,
-  LoadingState,
-  ModalCard,
-  SearchInput,
-  ToneChip,
-} from '@inator/ui-kit'
+import { InlineNotice, InteractiveRow, ToneChip } from '@inator/ui-kit'
+import { Loading, Modal, SearchInput } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { BuiltinBlock, Thing, ThingClass } from '../api/contracts'
@@ -84,16 +78,12 @@ async function apply(cls: ThingClass) {
 </script>
 
 <template>
-  <ModalCard
-    v-model:show="show"
-    :title="`Add a class to ${thing.name}`"
-    size="compact"
-    class="t-modal--tall"
-  >
+  <!-- `tall`: the list filters as one types and keeps one height. -->
+  <Modal v-model:show="show" :title="`Add a class to ${thing.name}`" size="compact" tall>
     <div class="a-sheet">
       <SearchInput v-model="query" placeholder="Search classes…" aria-label="Search classes" />
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
-      <LoadingState v-if="loading && !classes.length" size="compact" label="Loading…" />
+      <Loading v-if="loading && !classes.length" compact label="Loading…" />
       <div class="t-modal-bleed">
         <InteractiveRow
           v-for="block in builtins"
@@ -133,7 +123,7 @@ async function apply(cls: ThingClass) {
         </InteractiveRow>
       </div>
     </div>
-  </ModalCard>
+  </Modal>
 </template>
 
 <style scoped>
