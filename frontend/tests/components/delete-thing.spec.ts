@@ -1,0 +1,143 @@
+// The Delete dialog: what it sends for the things a deleted Thing holds. The
+// default keeps them (moved up to the parent); "Delete them too" deletes the
+// subtree; a Thing without children sends no policy at all.
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h, ref } from 'vue'
+
+const api = vi.hoisted(() => ({
+  deleteThing: vi.fn(),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import DeleteThingModal from '../../src/components/DeleteThingModal.vue'
+
+const BOX = '019f0000-0000-7000-8000-0000000000b0'
+const box = {
+  id: BOX,
+  parent_id: null,
+  name: 'Коробка',
+  asset_id: null,
+  asset_label: null,
+  is_place: true,
+  status: 'owned',
+  quantity: 1,
+  manufacturer: null,
+  model: null,
+  serial_number: null,
+  purchased_at: null,
+  price: null,
+  currency: null,
+  vendor: null,
+  warranty_until: null,
+  tags: [],
+  notes: null,
+  path: [{ id: '019f0000-0000-7000-8000-0000000000a0', name: 'Shelf' }],
+  children_count: 2,
+  descendants_count: 3,
+  slot_field_id: null,
+  classes: [],
+  missing_required: [],
+  applied_classes: [],
+  details_shown: true,
+  hidden_fields: [],
+  builtin_fields: { details: [], purchase: [] },
+  purchase_shown: true,
+  slot: null,
+  cover: null,
+  created_at: '2026-10-19T10:00:00Z',
+  updated_at: '2026-10-19T10:00:00Z',
+}
+
+let wrapper: ReturnType<typeof mount> | undefined
+const show = ref(true)
+const deleted = vi.fn()
+
+beforeEach(() => {
+  show.value = true
+  api.deleteThing.mockResolvedValue(undefined)
+})
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+  vi.clearAllMocks()
+})
+
+function open(thing: typeof box) {
+  const Host = defineComponent({
+    setup: () => () =>
+      h(DeleteThingModal, {
+        thing,
+        show: show.value,
+        'onUpdate:show': (value: boolean) => {
+          show.value = value
+        },
+        onDeleted: deleted,
+      }),
+  })
+  wrapper = mount(Host, { attachTo: document.body })
+  return flushPromises()
+}
+
+function choice(label: string): HTMLInputElement {
+  const radio = [...document.body.querySelectorAll<HTMLElement>('.ik-radio')].find((node) =>
+    node.textContent?.includes(label),
+  )
+  const input = radio?.querySelector('input')
+  if (!input) throw new Error(`no "${label}" choice`)
+  return input
+}
+
+async function pressDelete() {
+  const button = [...document.body.querySelectorAll('button')].find(
+    (node) => node.textContent?.trim() === 'Delete',
+  )
+  if (!button) throw new Error('no Delete button')
+  button.click()
+  await flushPromises()
+}
+
+describe('the Delete dialog', () => {
+  it('keeps the things it holds by default: they move up to the parent', async () => {
+    await open(box)
+    expect(choice('Move them to Shelf').checked).toBe(true)
+    expect(choice('Delete them too').checked).toBe(false)
+    await pressDelete()
+    expect(api.deleteThing).toHaveBeenCalledWith(BOX, 'move_to_parent')
+    expect(deleted).toHaveBeenCalledTimes(1)
+    expect(show.value).toBe(false)
+  })
+
+  it('sends delete_subtree once "Delete them too" is picked', async () => {
+    await open(box)
+    const subtree = choice('Delete them too')
+    subtree.checked = true
+    subtree.dispatchEvent(new Event('change', { bubbles: true }))
+    await flushPromises()
+    await pressDelete()
+    expect(api.deleteThing).toHaveBeenCalledWith(BOX, 'delete_subtree')
+  })
+
+  it('a Thing without children sends no policy, and offers no choice', async () => {
+    await open({ ...box, children_count: 0, descendants_count: 0 })
+    expect(document.body.querySelector('.ik-radio')).toBeNull()
+    await pressDelete()
+    expect(api.deleteThing).toHaveBeenCalledWith(BOX, undefined)
+  })
+
+  it('a failure stays in the dialog with its words, nothing deleted', async () => {
+    api.deleteThing.mockRejectedValueOnce(new Error('offline'))
+    await open(box)
+    await pressDelete()
+    expect(deleted).not.toHaveBeenCalled()
+    expect(show.value).toBe(true)
+    const notice = document.body.querySelector('.inator-inline-notice--error')
+    expect(notice?.getAttribute('role')).toBe('alert')
+    expect(notice?.textContent).toContain('offline')
+  })
+})
