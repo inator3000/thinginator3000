@@ -87,7 +87,7 @@ const removedInUse = computed(() => {
 })
 const subtitle = computed(() => {
   const fields = draft.value.fields
-  const required = fields.filter((field) => field.type === 'item' && field.min > 0).length
+  const required = fields.filter((field) => field.type === 'item' && (field.min ?? 0) > 0).length
   const parts = []
   if (original.value) {
     const count = original.value.things_count

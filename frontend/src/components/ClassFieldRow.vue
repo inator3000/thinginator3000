@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { NInput, NInputNumber } from 'naive-ui'
-import { ActionMenu, FormField, FormSelect, ToggleField } from '@inator/ui-kit'
+import { ActionMenu } from '@inator/ui-kit'
+import { ComboBox, Field, NumberInput, Select, TextInput, ToggleField } from '@inator/ui-kit/v2'
 import type { FieldType } from '../api/contracts'
 import { FIELD_TYPE_LABELS, type FieldDraft, slotPreview } from '../lib/classes'
 
@@ -44,7 +44,8 @@ const acceptsName = computed(
     'Any thing',
 )
 
-function setType(type: FieldType) {
+function setType(type: FieldType | null) {
+  if (type === null) return
   const item = field.value
   item.type = type
   if (type !== 'item') {
@@ -61,24 +62,23 @@ function setType(type: FieldType) {
 <template>
   <div class="c-field" :class="{ 'c-field--error': error }">
     <div class="c-field__top">
-      <FormField label="Field name" :error="error" surface>
-        <n-input
-          v-model:value="field.name"
+      <Field label="Field name" :error="error">
+        <TextInput
+          v-model="field.name"
           maxlength="80"
           placeholder="Capacity, Hostname, RAM…"
-          :status="error ? 'error' : undefined"
           :aria-label="`Field ${index + 1} name`"
         />
-      </FormField>
-      <FormField label="Type" surface class="c-field__type">
-        <FormSelect
-          :value="field.type"
+      </Field>
+      <Field label="Type" class="c-field__type">
+        <Select
+          :model-value="field.type"
           :options="typeOptions"
           :disabled="typeLocked"
           :aria-label="`Field ${index + 1} type`"
-          @update:value="(value) => setType(value as FieldType)"
+          @update:model-value="setType"
         />
-      </FormField>
+      </Field>
       <div class="c-field__menu">
         <ActionMenu
           :options="menu"
@@ -89,52 +89,45 @@ function setType(type: FieldType) {
     </div>
 
     <div v-if="field.type === 'item'" class="c-field__slot">
-      <FormField label="Required" group surface>
-        <n-input-number
-          :value="field.min"
+      <Field label="Required">
+        <NumberInput
+          v-model="field.min"
           :min="0"
           placeholder="0"
           :max="100"
           :precision="0"
-          button-placement="both"
+          stepper
           aria-label="Required count"
-          @update:value="(value) => (field.min = value ?? 0)"
         />
-      </FormField>
-      <FormField label="Max" group surface>
-        <n-input-number
-          v-model:value="field.max"
-          :min="Math.max(1, field.min)"
+      </Field>
+      <Field label="Max">
+        <NumberInput
+          v-model="field.max"
+          :min="Math.max(1, field.min ?? 0)"
           :max="1000"
           :precision="0"
-          clearable
           placeholder="No limit"
-          button-placement="both"
+          stepper
           aria-label="Maximum count"
         />
-      </FormField>
-      <FormField label="Accepts" surface class="c-field__accepts">
-        <FormSelect
-          :value="field.accepts ?? ''"
+      </Field>
+      <Field label="Accepts" class="c-field__accepts">
+        <ComboBox
+          :model-value="field.accepts ?? ''"
           :options="acceptsOptions"
-          filterable
           aria-label="Accepted class"
-          @update:value="(value) => (field.accepts = value ? String(value) : null)"
+          @update:model-value="
+            (value) => (field.accepts = value && !Array.isArray(value) ? String(value) : null)
+          "
         />
-      </FormField>
+      </Field>
     </div>
     <div v-else class="c-field__value">
-      <FormField v-if="field.type === 'number'" label="Unit" optional surface>
-        <n-input
-          v-model:value="field.unit"
-          maxlength="16"
-          placeholder="GB, Hz, W"
-          aria-label="Unit"
-        />
-      </FormField>
+      <Field v-if="field.type === 'number'" label="Unit" optional>
+        <TextInput v-model="field.unit" maxlength="16" placeholder="GB, Hz, W" aria-label="Unit" />
+      </Field>
       <ToggleField
         v-model="field.required"
-        size="small"
         label="Required"
         description="Empty shows as needing attention"
         class="c-field__required"
@@ -148,7 +141,7 @@ function setType(type: FieldType) {
         ·
         {{
           field.type === 'item'
-            ? `item · ${acceptsName} · ${slotPreview(field.min, field.max)}`
+            ? `item · ${acceptsName} · ${slotPreview(field.min ?? 0, field.max)}`
             : `${field.type}${field.unit.trim() && field.type === 'number' ? ` · ${field.unit.trim()}` : ''}${field.required ? ' · required' : ''}`
         }}
       </span>
@@ -185,9 +178,6 @@ function setType(type: FieldType) {
   grid-template-columns: 150px 150px minmax(0, 1fr);
   align-items: start;
   gap: 10px 12px;
-}
-.c-field__slot :deep(.n-input-number) {
-  width: 100%;
 }
 .c-field__value {
   display: grid;

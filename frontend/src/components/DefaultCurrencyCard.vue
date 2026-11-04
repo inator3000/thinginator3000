@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
-import { FormField, FormSelect, SettingsSection } from '@inator/ui-kit'
+import { SettingsSection } from '@inator/ui-kit'
+import { ComboBox, Field } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
-import { currencyOptions } from '../lib/currency'
+import { currencyChoices } from '../lib/currency'
 import { useSettingsStore } from '../stores/settings'
 
 // Settings → Currency: what a price that names no currency is in. Nothing
@@ -12,11 +13,11 @@ const settings = useSettingsStore()
 const message = useMessage()
 const saving = ref(false)
 const failure = ref('')
-const options = computed(() => currencyOptions(settings.defaultCurrency))
+const options = computed(() => currencyChoices(settings.defaultCurrency))
 // Editors and viewers see the default; only owners get the picker.
 const owner = ref(settings.isOwner())
 
-async function pick(value: string | number | null) {
+async function pick(value: string | string[] | null) {
   if (!owner.value || typeof value !== 'string' || value === settings.defaultCurrency) return
   saving.value = true
   failure.value = ''
@@ -43,7 +44,7 @@ onMounted(() => {
     padded
     :busy="saving"
   >
-    <FormField
+    <Field
       label="Default currency"
       :hint="
         owner
@@ -51,17 +52,16 @@ onMounted(() => {
           : 'The workspace’s owners change it.'
       "
       :error="failure"
-      surface
     >
-      <FormSelect
-        :value="settings.defaultCurrency"
+      <!-- Some 170 codes: a list to search through by code, symbol or name. -->
+      <ComboBox
+        :model-value="settings.defaultCurrency"
         :options="options"
         :loading="saving"
         :disabled="saving || !owner"
-        filterable
         aria-label="Default currency"
-        @update:value="pick"
+        @update:model-value="pick"
       />
-    </FormField>
+    </Field>
   </SettingsSection>
 </template>

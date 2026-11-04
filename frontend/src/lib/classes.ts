@@ -29,7 +29,8 @@ export type FieldDraft = {
   type: FieldType
   unit: string
   required: boolean
-  min: number
+  /** Null while the editor's Required count is cleared; saved as 0. */
+  min: number | null
   max: number | null
   accepts: string | null
 }
@@ -85,8 +86,8 @@ function fieldPayload(field: FieldDraft): ClassFieldInput {
   if (field.type === 'item') {
     return {
       ...base,
-      min: field.min,
-      max: field.max === null ? null : Math.max(field.max, field.min, 1),
+      min: field.min ?? 0,
+      max: field.max === null ? null : Math.max(field.max, field.min ?? 0, 1),
       accepts_class_id: field.accepts,
     }
   }

@@ -36,25 +36,25 @@ async function open(role: 'owner' | 'editor' | 'viewer') {
   const host = defineComponent({ render: () => h(NMessageProvider, () => h(DefaultCurrencyCard)) })
   wrapper = mount(host, { attachTo: document.body })
   await flushPromises()
-  return wrapper.findAllComponents({ name: 'FormSelect' })[0]
+  return wrapper.findAllComponents({ name: 'ComboBox' })[0]
 }
 
 describe('the default currency card', () => {
   it('lets an owner pick another default', async () => {
     const select = await open('owner')
-    expect(select.props('value')).toBe('UAH')
+    expect(select.props('modelValue')).toBe('UAH')
     expect(select.props('disabled')).toBe(false)
-    select.vm.$emit('update:value', 'EUR')
+    select.vm.$emit('update:modelValue', 'EUR')
     await flushPromises()
     expect(api.updateSettings).toHaveBeenCalledExactlyOnceWith({ default_currency: 'EUR' })
   })
 
   it('shows members who are not owners the default without a picker', async () => {
     const select = await open('editor')
-    expect(select.props('value')).toBe('UAH')
+    expect(select.props('modelValue')).toBe('UAH')
     expect(select.props('disabled')).toBe(true)
     expect(document.body.textContent).toContain('The workspace’s owners change it.')
-    select.vm.$emit('update:value', 'EUR')
+    select.vm.$emit('update:modelValue', 'EUR')
     await flushPromises()
     expect(api.updateSettings).not.toHaveBeenCalled()
   })
