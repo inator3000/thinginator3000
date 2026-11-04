@@ -150,6 +150,24 @@ describe('moving between imports', () => {
     expect(wrapper!.emitted('busy')!.at(-1)).toEqual([false])
   })
 
+  it('tags the import with a picked tag and one typed in and added with Enter', async () => {
+    api.imports.mockResolvedValue({ items: [homebox()] })
+    api.startImport.mockResolvedValue(homebox({ status: 'queued' }))
+    await open('homebox')
+    // Through the control itself, after the source's own tag: the first is in
+    // the list, the second only
+    // exists once it is typed and taken with Enter.
+    const input = tagSelect()!.find('input')
+    await input.setValue('Гараж')
+    await input.trigger('keydown', { key: 'Enter' })
+    await input.setValue('Зима')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    await click('Import')
+
+    expect(api.startImport.mock.calls[0][1].tags).toEqual(['homebox', 'Гараж', 'Зима'])
+  })
+
   it('forgets the last export’s choices with a new upload', async () => {
     api.imports.mockResolvedValue({ items: [homebox()] })
     api.uploadHomeboxExport.mockResolvedValue(homebox({ id: `${ID.slice(0, -1)}2` }))
