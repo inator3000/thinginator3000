@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { NRadio, NRadioGroup } from 'naive-ui'
 import { InlineNotice } from '@inator/ui-kit'
-import { Button, FormStack, Modal, ModalFooter } from '@inator/ui-kit/v2'
+import { Button, FormStack, Modal, ModalFooter, Radio, RadioGroup } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { ChildrenPolicy, Thing } from '../api/contracts'
@@ -47,13 +46,13 @@ async function remove() {
           It holds {{ thing.descendants_count }}
           {{ thing.descendants_count === 1 ? 'thing' : 'things' }}. What happens to them?
         </p>
-        <n-radio-group v-model:value="policy" class="t-delete__choices">
-          <n-radio value="move_to_parent">
+        <RadioGroup v-model="policy" aria-label="What happens to the things it holds">
+          <Radio value="move_to_parent">
             Move them to
             {{ thing.path.length ? thing.path[thing.path.length - 1].name : 'the top level' }}
-          </n-radio>
-          <n-radio value="delete_subtree">Delete them too</n-radio>
-        </n-radio-group>
+          </Radio>
+          <Radio value="delete_subtree">Delete them too</Radio>
+        </RadioGroup>
       </template>
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
     </FormStack>
@@ -72,9 +71,5 @@ async function remove() {
   color: var(--color-text-muted);
   font-size: 14px;
   line-height: 1.45;
-}
-.t-delete__choices {
-  display: grid;
-  gap: 10px;
 }
 </style>

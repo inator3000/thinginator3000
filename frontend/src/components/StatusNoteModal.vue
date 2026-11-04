@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { NInput } from 'naive-ui'
 import { InlineNotice } from '@inator/ui-kit'
-import { Button, Field, FormStack, Modal, ModalFooter } from '@inator/ui-kit/v2'
+import { Button, Field, FormStack, Modal, ModalFooter, TextInput } from '@inator/ui-kit/v2'
 import type { ThingStatus } from '../api/contracts'
 import { STATUS_LABELS, STATUS_NOTE_MAX, statusNotePlaceholder } from '../lib/things'
 
@@ -31,8 +30,8 @@ function confirm() {
     <form @submit.prevent="confirm">
       <FormStack>
         <Field label="Why?" optional>
-          <n-input
-            v-model:value="note"
+          <TextInput
+            v-model="note"
             :placeholder="status ? statusNotePlaceholder(status) : ''"
             :maxlength="STATUS_NOTE_MAX"
             aria-label="Why the status changes"
