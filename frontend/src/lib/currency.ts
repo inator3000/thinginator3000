@@ -69,10 +69,10 @@ export function currencyOptions(current?: string | null): FormSelectOption[] {
   ]
 }
 
-/** One choice of the kit's v2 `Select`, under its group's heading. */
+/** One choice of the kit's v2 `ComboBox`, under its group's heading. */
 export type CurrencyChoice = { value: string; label: string; group: string }
 
-/** The same choices as `currencyOptions`, for the kit's v2 `Select`: one list, grouped by heading. */
+/** The same choices as `currencyOptions`, for the kit's v2 `ComboBox`: one list, grouped by heading. */
 export function currencyChoices(current?: string | null): CurrencyChoice[] {
   const { common, rest } = currencyLists(current)
   return [

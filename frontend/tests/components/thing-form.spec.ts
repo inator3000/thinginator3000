@@ -138,6 +138,18 @@ describe('the add form', () => {
     expect(api.createThing.mock.calls[0]?.[0]).toMatchObject({ price: '320', currency: 'USD' })
   })
 
+  it('narrows the currency list to what is typed, by name as well as by code', async () => {
+    await openForm()
+    const currency = wrapper
+      ?.findAllComponents({ name: 'ComboBox' })
+      .find((node) => node.find('input').attributes('aria-label') === 'Currency')
+    if (!currency) throw new Error('no currency picker')
+    expect(currency.findAll('.ik-combo__option').length).toBeGreaterThan(100)
+    await currency.find('input').setValue('swedish')
+    const rows = currency.findAll('.ik-combo__option').map((row) => row.text())
+    expect(rows).toEqual(['SEK · kr · Swedish Krona'])
+  })
+
   it('sends the chosen classes with the values of their fields', async () => {
     await openForm()
     await type(inputNear('Name'), 'LG 27GP850-B')
@@ -197,6 +209,18 @@ describe('the edit form', () => {
     created_at: '2026-10-19T10:00:00Z',
     updated_at: '2026-10-19T10:00:00Z',
   }
+
+  it('leaves an emptied quantity empty, and Save asks for at least 1', async () => {
+    await openForm(lamp)
+    const quantity = inputNear('Quantity')
+    expect(quantity?.value).toBe('1')
+    await type(quantity, '')
+    // Nothing is written back into the cleared field.
+    expect(quantity?.value).toBe('')
+    await save('Save')
+    expect(document.body.textContent).toContain('At least 1')
+    expect(api.updateThing).not.toHaveBeenCalled()
+  })
 
   it('swaps a class in one request, and a failed Save sends the same again', async () => {
     // Display is swapped for Phone: the server removes one and applies the other together.
