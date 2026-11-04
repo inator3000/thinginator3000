@@ -98,8 +98,8 @@ afterEach(() => {
 })
 
 function fieldNamed(label: string): HTMLElement | undefined {
-  return [...document.body.querySelectorAll<HTMLElement>('.inator-form-field')].find((node) =>
-    node.textContent?.trim().startsWith(label),
+  return [...document.body.querySelectorAll<HTMLElement>('.inator-form-field, .ik-field')].find(
+    (node) => node.textContent?.trim().startsWith(label),
   )
 }
 

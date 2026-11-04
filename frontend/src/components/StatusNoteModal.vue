@@ -1,15 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { NInput } from 'naive-ui'
-import {
-  ActionButton,
-  FormField,
-  FormStack,
-  InlineNotice,
-  ModalCard,
-  ModalFooter,
-  SoftButton,
-} from '@inator/ui-kit'
+import { InlineNotice } from '@inator/ui-kit'
+import { Button, Field, FormStack, Modal, ModalFooter } from '@inator/ui-kit/v2'
 import type { ThingStatus } from '../api/contracts'
 import { STATUS_LABELS, STATUS_NOTE_MAX, statusNotePlaceholder } from '../lib/things'
 
@@ -25,7 +18,7 @@ watch(show, (open) => {
 const label = computed(() =>
   props.status ? `Mark as ${STATUS_LABELS[props.status].toLowerCase()}` : '',
 )
-// A note typed and not saved: closing asks first (the kit's ModalCard `dirty`).
+// A note typed and not saved: closing asks first (the kit's Modal `dirty`).
 const dirty = computed(() => !!note.value.trim())
 
 function confirm() {
@@ -34,25 +27,25 @@ function confirm() {
 </script>
 
 <template>
-  <ModalCard v-model:show="show" :title="label" size="compact" :busy="busy" :dirty="dirty">
+  <Modal v-model:show="show" :title="label" size="compact" :busy="busy" :dirty="dirty">
     <form @submit.prevent="confirm">
       <FormStack>
-        <FormField label="Why?" optional surface>
+        <Field label="Why?" optional>
           <n-input
             v-model:value="note"
             :placeholder="status ? statusNotePlaceholder(status) : ''"
             :maxlength="STATUS_NOTE_MAX"
             aria-label="Why the status changes"
           />
-        </FormField>
+        </Field>
         <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
       </FormStack>
     </form>
     <template #footer="{ requestClose }">
       <ModalFooter>
-        <SoftButton :disabled="busy" @click="requestClose">Cancel</SoftButton>
-        <ActionButton :loading="busy" @click="confirm">{{ label }}</ActionButton>
+        <Button :disabled="busy" @click="requestClose">Cancel</Button>
+        <Button variant="primary" :loading="busy" @click="confirm">{{ label }}</Button>
       </ModalFooter>
     </template>
-  </ModalCard>
+  </Modal>
 </template>
