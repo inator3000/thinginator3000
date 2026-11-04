@@ -145,9 +145,11 @@ describe('the add form', () => {
       .find((node) => node.find('input').attributes('aria-label') === 'Currency')
     if (!currency) throw new Error('no currency picker')
     expect(currency.findAll('.ik-combo__option').length).toBeGreaterThan(100)
+    const rows = () => currency.findAll('.ik-combo__option').map((row) => row.text())
     await currency.find('input').setValue('swedish')
-    const rows = currency.findAll('.ik-combo__option').map((row) => row.text())
-    expect(rows).toEqual(['SEK · kr · Swedish Krona'])
+    expect(rows()).toEqual(['SEK · kr · Swedish Krona'])
+    await currency.find('input').setValue('sek')
+    expect(rows()).toEqual(['SEK · kr · Swedish Krona'])
   })
 
   it('sends the chosen classes with the values of their fields', async () => {
