@@ -81,7 +81,7 @@ function freeText(field: SlotField): string {
       </template>
     </CardHeader>
 
-    <CardContent v-if="shownValues.length">
+    <CardContent v-if="shownValues.length" class="c-block__values">
       <div class="t-specs">
         <template v-for="field in shownValues" :key="field.id">
           <div v-if="field.value !== null" class="t-spec">
@@ -107,8 +107,9 @@ function freeText(field: SlotField): string {
     </CardContent>
 
     <!-- The slots as a list: a row per slot (its name, how full it is, what it
-         still needs), the things in it as rows under it, indented; in edit
-         mode the add rows as well. -->
+         still needs), the things in it under it (rows indented, or tiles in
+         the cards view), then in edit mode the "required" placeholders and the
+         count of the rest. -->
     <template v-for="field in groups.shown" :key="field.id">
       <CardRows class="c-slot">
         <Row :interactive="false" class="c-slot__row">
@@ -137,29 +138,6 @@ function freeText(field: SlotField): string {
             :indent="1"
           />
         </template>
-        <template v-if="edit && field.slot.missing">
-          <Row
-            v-for="n in Math.min(field.slot.missing, PLACEHOLDERS_SHOWN)"
-            :key="`missing-${n}`"
-            class="c-slot__placeholder"
-            :indent="1"
-            @activate="emit('fill', field)"
-          >
-            <template #leading>
-              <RowTile dashed><AddOutline /></RowTile>
-            </template>
-            <span class="t-line t-strong">
-              {{ field.name }} <span class="c-slot__required">required</span>
-            </span>
-            <span class="t-meta"
-              ><span class="t-line">{{
-                field.slot.accepts_class
-                  ? `Pick a ${field.slot.accepts_class.name} or add a new one`
-                  : 'Pick an existing thing or add a new one'
-              }}</span></span
-            >
-          </Row>
-        </template>
       </CardRows>
       <CardContent v-if="view === 'cards' && field.slot.children.length">
         <div class="t-tiles">
@@ -171,6 +149,29 @@ function freeText(field: SlotField): string {
           />
         </div>
       </CardContent>
+      <CardRows v-if="edit && field.slot.missing" class="c-slot__placeholders">
+        <Row
+          v-for="n in Math.min(field.slot.missing, PLACEHOLDERS_SHOWN)"
+          :key="`missing-${n}`"
+          class="c-slot__placeholder"
+          :indent="1"
+          @activate="emit('fill', field)"
+        >
+          <template #leading>
+            <RowTile dashed><AddOutline /></RowTile>
+          </template>
+          <span class="t-line t-strong">
+            {{ field.name }} <span class="c-slot__required">required</span>
+          </span>
+          <span class="t-meta"
+            ><span class="t-line">{{
+              field.slot.accepts_class
+                ? `Pick a ${field.slot.accepts_class.name} or add a new one`
+                : 'Pick an existing thing or add a new one'
+            }}</span></span
+          >
+        </Row>
+      </CardRows>
       <p v-if="edit && field.slot.missing > PLACEHOLDERS_SHOWN" class="c-slot__more">
         {{ field.slot.missing - PLACEHOLDERS_SHOWN }}
         more required
@@ -195,9 +196,9 @@ function freeText(field: SlotField): string {
 </template>
 
 <style scoped>
-/* The slots follow the values, parted from them by a line; between slots
-   the rows run on as one list. */
-.ik-card__content + .c-slot {
+/* The slots follow the values, parted from them by a line; between slots the
+   rows run on as one list, in the cards view too (a slot's tiles draw no line). */
+.c-block__values + .c-slot {
   border-top: 1px solid var(--color-border);
   padding-top: 4px;
 }

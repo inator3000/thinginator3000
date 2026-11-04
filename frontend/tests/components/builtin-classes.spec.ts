@@ -271,6 +271,8 @@ describe('the Thing page cards', () => {
     await flushPromises()
     expect(form?.classList.contains('t-form__section--lit')).toBe(true)
     expect(document.activeElement).toBe(form?.querySelector('input'))
+    // The block says the slots' numbers save apart from the form.
+    expect(form?.textContent).toContain('saved on its own')
     // Details has no slots: no slots button; the class block has one, and it
     // opens the slots dialog over the form.
     expect(document.body.querySelectorAll('[aria-label="Set slots for this thing"]')).toHaveLength(
