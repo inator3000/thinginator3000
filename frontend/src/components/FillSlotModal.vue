@@ -1,20 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { NIcon, NInput } from 'naive-ui'
-import { CheckmarkCircle, EllipseOutline } from '@vicons/ionicons5'
+import { NInput } from 'naive-ui'
 import {
   ActionButton,
   FormField,
   FormStack,
   InlineNotice,
-  InteractiveRow,
   LoadingState,
   ModalCard,
   ModalFooter,
   SearchInput,
   SegmentedPicker,
   SoftButton,
-  ToneChip,
 } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
@@ -28,8 +25,7 @@ import type {
 } from '../api/contracts'
 import { pluralName } from '../lib/classes'
 import { pathText } from '../lib/things'
-import ThingAvatar from './ThingAvatar.vue'
-import ThingPath from './ThingPath.vue'
+import SlotCandidateRow from './SlotCandidateRow.vue'
 
 const props = defineProps<{
   thing: Thing
@@ -136,11 +132,9 @@ function pick(candidate: SlotCandidate, isAccepted: boolean) {
   pickedAccepted.value = isAccepted
 }
 
-// Taking a Thing out of another Thing (or its slot) is worth a flag; out of a
-// box or a shelf it is just where it was kept.
-function movesOut(candidate: SlotCandidate): boolean {
-  const holder = candidate.thing.path.at(-1)
-  return candidate.will_move && (!!candidate.thing.slot_field_id || !holder?.is_place)
+// What is inside already comes as one group, of the accepted class or not.
+function isAccepted(candidate: SlotCandidate): boolean {
+  return !accepts.value || candidate.thing.classes.some((cls) => cls.id === accepts.value?.id)
 }
 
 async function install() {
@@ -210,79 +204,60 @@ async function install() {
         <InlineNotice v-if="moveWarning" tone="info">{{ moveWarning }}</InlineNotice>
         <LoadingState v-if="loading && !found" size="compact" label="Looking…" />
         <template v-if="found">
-          <section v-if="accepts" class="f-group">
+          <!-- Loose inside the Thing already: the usual case on an older record,
+               whose parts were put inside before it had slots. Only the slot changes. -->
+          <section v-if="found.inside.length" class="f-group" data-group="inside">
+            <header class="f-group__head">
+              <span class="f-group__title">Already inside</span>
+              <span class="f-group__count t-mono">{{ found.inside.length }}</span>
+              <span class="f-group__note t-dim">stays where it is, goes into the slot</span>
+            </header>
+            <div class="f-list">
+              <SlotCandidateRow
+                v-for="(candidate, index) in found.inside"
+                :key="candidate.thing.id"
+                :candidate="candidate"
+                :picked="picked?.thing.id === candidate.thing.id"
+                :last="index === found.inside.length - 1"
+                @pick="pick(candidate, isAccepted(candidate))"
+              />
+            </div>
+          </section>
+          <section v-if="accepts" class="f-group" data-group="accepted">
             <header class="f-group__head">
               <span class="f-group__title">{{ pluralName(accepts.name) }}</span>
               <span class="f-group__count t-mono">{{ found.accepted.length }}</span>
               <span class="f-group__note t-dim">{{ field.name }} accepts this class</span>
             </header>
             <div class="f-list">
-              <InteractiveRow
+              <SlotCandidateRow
                 v-for="(candidate, index) in found.accepted"
                 :key="candidate.thing.id"
+                :candidate="candidate"
+                :picked="picked?.thing.id === candidate.thing.id"
                 :last="index === found.accepted.length - 1"
-                @activate="pick(candidate, true)"
-              >
-                <template #leading><ThingAvatar :name="candidate.thing.name" /></template>
-                <span class="t-line t-strong">{{ candidate.thing.name }}</span>
-                <span class="t-meta">
-                  <ThingPath
-                    v-if="candidate.thing.path.length"
-                    :path="candidate.thing.path"
-                    prefix="in"
-                  />
-                  <span v-else class="t-line">Top level</span>
-                  <ToneChip v-if="movesOut(candidate)" tone="warning" compact>will move</ToneChip>
-                </span>
-                <template #trailing>
-                  <n-icon
-                    :size="20"
-                    :class="picked?.thing.id === candidate.thing.id ? 't-brand' : 't-dim'"
-                  >
-                    <CheckmarkCircle v-if="picked?.thing.id === candidate.thing.id" />
-                    <EllipseOutline v-else />
-                  </n-icon>
-                </template>
-              </InteractiveRow>
+                @pick="pick(candidate, true)"
+              />
               <p v-if="!found.accepted.length" class="t-empty f-none">
                 No {{ accepts.name }} {{ query.trim() ? 'matches' : 'yet' }}. Add a new one.
               </p>
             </div>
           </section>
-          <section class="f-group">
+          <section class="f-group" data-group="others">
             <header class="f-group__head">
               <span class="f-group__title">{{ accepts ? 'Other things' : 'Things' }}</span>
               <span class="f-group__count t-mono">{{ found.others.length }}</span>
               <span v-if="accepts" class="f-group__note t-dim">allowed, with a warning</span>
             </header>
             <div class="f-list">
-              <InteractiveRow
+              <SlotCandidateRow
                 v-for="(candidate, index) in found.others"
                 :key="candidate.thing.id"
+                :candidate="candidate"
+                :picked="picked?.thing.id === candidate.thing.id"
                 :last="index === found.others.length - 1"
-                @activate="pick(candidate, !accepts)"
-              >
-                <template #leading><ThingAvatar :name="candidate.thing.name" /></template>
-                <span class="t-line t-strong">{{ candidate.thing.name }}</span>
-                <span class="t-meta">
-                  <ThingPath
-                    v-if="candidate.thing.path.length"
-                    :path="candidate.thing.path"
-                    prefix="in"
-                  />
-                  <span v-else class="t-line">Top level</span>
-                  <ToneChip v-if="movesOut(candidate)" tone="warning" compact>will move</ToneChip>
-                </span>
-                <template #trailing>
-                  <n-icon
-                    :size="20"
-                    :class="picked?.thing.id === candidate.thing.id ? 't-brand' : 't-dim'"
-                  >
-                    <CheckmarkCircle v-if="picked?.thing.id === candidate.thing.id" />
-                    <EllipseOutline v-else />
-                  </n-icon>
-                </template>
-              </InteractiveRow>
+                @pick="pick(candidate, !accepts)"
+              />
               <p v-if="!found.others.length" class="t-empty f-none">Nothing else matches.</p>
             </div>
           </section>

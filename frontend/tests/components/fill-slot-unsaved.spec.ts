@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 
 const api = vi.hoisted(() => ({
-  slotCandidates: vi.fn(async () => ({ accepted: [], others: [] })),
+  slotCandidates: vi.fn(async () => ({ inside: [], accepted: [], others: [] })),
   getClass: vi.fn(),
   createThing: vi.fn(),
   moveThing: vi.fn(),

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { AddOutline, CreateOutline } from '@vicons/ionicons5'
 import { ToneChip } from '@inator/ui-kit'
 import {
@@ -14,6 +14,7 @@ import {
 import type { AppliedClass, SlotState, ThingField } from '../api/contracts'
 import { slotCount, slotGroups, valueText } from '../lib/classes'
 import { useEditMode } from '../lib/editMode'
+import { type DraggedThing, dropZone, useThingDrag } from '../lib/thingDrag'
 import type { ThingFormFocus } from '../lib/thingForm'
 import type { ThingView } from '../lib/view'
 import ThingRow from './ThingRow.vue'
@@ -31,7 +32,43 @@ const edit = useEditMode()
 const emit = defineEmits<{
   fill: [field: SlotField]
   edit: [focus: ThingFormFocus]
+  /** A Thing of the page dragged onto a slot (from Inside, or from another slot). */
+  drop: [field: SlotField, dragged: DraggedThing]
 }>()
+
+// A slot takes a dragged Thing that is not in it already while it has room;
+// not of its class is allowed, flagged, as the fill sheet allows it. Its row
+// says so while the drag is on, and lights up with the Thing over it.
+const drag = useThingDrag()
+const over = ref<string | null>(null)
+function takes(field: SlotField, dragged: DraggedThing): boolean {
+  return edit.value && dragged.slotFieldId !== field.id && field.slot.free !== 0
+}
+function targeted(field: SlotField): boolean {
+  const dragged = drag?.dragging.value
+  return !!dragged && takes(field, dragged)
+}
+function dropHint(field: SlotField): { text: string; tone: 'ok' | 'no' } | null {
+  const dragged = drag?.dragging.value
+  if (!dragged) return null
+  if (dragged.slotFieldId === field.id) return { text: 'here now', tone: 'no' }
+  if (field.slot.free === 0) return { text: 'full', tone: 'no' }
+  const accepts = field.slot.accepts_class
+  if (accepts && !dragged.classIds.includes(accepts.id))
+    return { text: `drop here, flagged: not a ${accepts.name}`, tone: 'ok' }
+  return { text: 'drop here', tone: 'ok' }
+}
+function zone(field: SlotField) {
+  return dropZone(drag, {
+    zone: `slot:${field.id}`,
+    takes: (dragged) => takes(field, dragged),
+    onOver: (isOver) => {
+      if (isOver) over.value = field.id
+      else if (over.value === field.id) over.value = null
+    },
+    onDrop: (dragged) => emit('drop', field, dragged),
+  })
+}
 
 // More dashed placeholders than this read as noise: the rest go into one line.
 const PLACEHOLDERS_SHOWN = 3
@@ -111,7 +148,11 @@ function freeText(field: SlotField): string {
          the cards view), then in edit mode the "required" placeholders and the
          count of the rest. -->
     <template v-for="field in groups.shown" :key="field.id">
-      <CardRows class="c-slot">
+      <CardRows
+        class="c-slot"
+        :class="{ 'c-slot--target': targeted(field), 'c-slot--over': over === field.id }"
+        v-bind="zone(field)"
+      >
         <Row :interactive="false" class="c-slot__row">
           <span class="c-slot__line">
             <span class="t-strong">{{ field.name }}</span>
@@ -122,7 +163,12 @@ function freeText(field: SlotField): string {
             >
             <ToneChip v-if="field.slot.overridden" compact>this thing</ToneChip>
           </span>
-          <template v-if="edit && !field.slot.missing && field.slot.free !== 0" #trailing>
+          <template v-if="dropHint(field)" #trailing>
+            <span class="c-slot__drop" :class="`c-slot__drop--${dropHint(field)?.tone}`">{{
+              dropHint(field)?.text
+            }}</span>
+          </template>
+          <template v-else-if="edit && !field.slot.missing && field.slot.free !== 0" #trailing>
             <button type="button" class="c-slot__add" @click="emit('fill', field)">
               <span v-if="field.slot.free !== null" class="t-muted">{{ freeText(field) }} ·</span>
               + Add
@@ -136,20 +182,22 @@ function freeText(field: SlotField): string {
             :thing="child"
             :flag="offClass(field, child.id)"
             :indent="1"
+            :draggable="edit"
           />
         </template>
       </CardRows>
-      <CardContent v-if="view === 'cards' && field.slot.children.length">
+      <CardContent v-if="view === 'cards' && field.slot.children.length" v-bind="zone(field)">
         <div class="t-tiles">
           <ThingTile
             v-for="child in field.slot.children"
             :key="child.id"
             :thing="child"
             :badge="offClass(field, child.id)"
+            :draggable="edit"
           />
         </div>
       </CardContent>
-      <CardRows v-if="edit && field.slot.missing" class="c-slot__placeholders">
+      <CardRows v-if="edit && field.slot.missing" class="c-slot__placeholders" v-bind="zone(field)">
         <Row
           v-for="n in Math.min(field.slot.missing, PLACEHOLDERS_SHOWN)"
           :key="`missing-${n}`"
@@ -180,15 +228,24 @@ function freeText(field: SlotField): string {
 
     <CardContent v-if="edit && groups.quiet.length" class="c-block__quiet">
       <div class="t-specs">
+        <!-- An empty slot's tile takes a dragged Thing too: the usual target on an older record. -->
         <button
           v-for="field in groups.quiet"
           :key="field.id"
           type="button"
           class="t-spec t-spec--empty"
+          :class="{ 'c-quiet--target': targeted(field), 'c-quiet--over': over === field.id }"
+          v-bind="zone(field)"
           @click="emit('fill', field)"
         >
           <span class="t-spec__label">{{ field.name }}</span>
-          <span class="t-spec__value t-spec__value--empty">tap to add</span>
+          <span
+            class="t-spec__value t-spec__value--empty"
+            :class="dropHint(field) && `c-slot__drop--${dropHint(field)?.tone}`"
+            >{{
+              dropHint(field)?.text ?? 'tap to add'
+            }}</span
+          >
         </button>
       </div>
     </CardContent>
@@ -234,6 +291,32 @@ function freeText(field: SlotField): string {
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
+}
+/* A Thing dragged about the page: every slot that can take it shows a faint
+   tint on its row, the one it is over a stronger one; the row's end says
+   what a drop does. */
+.c-slot--target > .c-slot__row::before {
+  background: color-mix(in srgb, var(--color-brand) 7%, transparent);
+}
+.c-slot--over > .c-slot__row::before {
+  background: color-mix(in srgb, var(--color-brand) 16%, transparent);
+}
+.c-slot__drop {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.c-slot__drop--ok {
+  color: var(--color-brand);
+}
+.c-slot__drop--no {
+  color: var(--color-text-dim);
+}
+.c-quiet--target {
+  border-color: color-mix(in srgb, var(--color-brand) 55%, transparent);
+}
+.c-quiet--over {
+  border-color: var(--color-brand);
+  background: color-mix(in srgb, var(--color-brand) 10%, transparent);
 }
 .c-slot__required {
   margin-left: 6px;

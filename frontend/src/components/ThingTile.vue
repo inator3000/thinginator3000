@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ThingSummary } from '../api/contracts'
+import { useThingDrag } from '../lib/thingDrag'
 import { insideText, thingSubtitle } from '../lib/things'
 import { useAuthedImage } from '@inator/ui-kit'
 import { images } from '../lib/files'
@@ -16,9 +17,16 @@ const props = withDefaults(
     badge?: string
     /** On the second line, in place of what it is or where it lives: what the list is sorted by. */
     figure?: string
+    /** Can be dragged into a slot of the page's Thing, or out of one. */
+    draggable?: boolean
   }>(),
-  { meta: 'sub', badge: '', figure: '' },
+  { meta: 'sub', badge: '', figure: '', draggable: false },
 )
+const drag = useThingDrag()
+// A tile is a link, which the browser drags on its own: only a draggable one carries the Thing.
+function onDragStart(event: DragEvent) {
+  if (props.draggable) drag?.start(event, props.thing)
+}
 const wanted = computed(() => props.thing.status === 'wanted')
 const gone = computed(() => props.thing.status === 'gone')
 const badgeText = computed(
@@ -40,6 +48,8 @@ const metaText = computed(() => sub.value || 'Top level')
     :to="`/things/${thing.id}`"
     class="t-tile"
     :class="{ 't-tile--wanted': wanted, 't-tile--gone': gone }"
+    @dragstart="onDragStart"
+    @dragend="drag?.end()"
   >
     <span class="t-tile__art">
       <img

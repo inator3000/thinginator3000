@@ -110,7 +110,12 @@ describe('the Fill dialog', () => {
   it('takes the class of the slot it is open for, not of the one opened before', async () => {
     const cpuClass = deferred<ReturnType<typeof cls>>()
     api.getClass.mockReturnValue(cpuClass.promise)
-    api.slotCandidates.mockResolvedValue({ accepts_class: null, accepted: [], others: [] })
+    api.slotCandidates.mockResolvedValue({
+      accepts_class: null,
+      inside: [],
+      accepted: [],
+      others: [],
+    })
     const show = ref(false)
     const field = ref(
       slotField('019f0000-0000-7000-8000-0000000000e1', 'CPU', { id: CPU, name: 'Processor' }),

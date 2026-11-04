@@ -543,8 +543,11 @@ async def test_candidates_list_the_accepted_class_first_and_flag_moves(api_datab
 
     found = await alice.ok("GET", f"/api/things/{eva['id']}/slots/{ram}/candidates")
     assert found["accepts_class"]["name"] == "Memory module"
+    # Loose inside eva-02 already: first, and in no other group.
+    assert [(x["thing"]["name"], x["will_move"]) for x in found["inside"]] == [
+        ("Loose DIMM", False)
+    ]
     assert [(x["thing"]["name"], x["will_move"]) for x in found["accepted"]] == [
-        ("Loose DIMM", False),
         ("Other DIMM", True),
         ("Spare DIMM", False),
         ("Запасна планка", False),
@@ -553,7 +556,12 @@ async def test_candidates_list_the_accepted_class_first_and_flag_moves(api_datab
     assert [x["thing"]["name"] for x in found["others"]] == ["Cable", "eva-03"]
     searched = await alice.ok("GET", f"/api/things/{eva['id']}/slots/{ram}/candidates", q="spare")
     assert [x["thing"]["name"] for x in searched["accepted"]] == ["Spare DIMM"]
+    assert searched["inside"] == []
     assert searched["others"] == []
+    # The search narrows what is inside too.
+    searched = await alice.ok("GET", f"/api/things/{eva['id']}/slots/{ram}/candidates", q="loose")
+    assert [x["thing"]["name"] for x in searched["inside"]] == ["Loose DIMM"]
+    assert searched["accepted"] == []
     # A Cyrillic name in another case, on every database.
     searched = await alice.ok("GET", f"/api/things/{eva['id']}/slots/{ram}/candidates", q="ПЛАНКА")
     assert [x["thing"]["name"] for x in searched["accepted"]] == ["Запасна планка"]

@@ -2447,6 +2447,13 @@
               }
             ]
           },
+          "inside": {
+            "items": {
+              "$ref": "#/components/schemas/SlotCandidateOut"
+            },
+            "title": "Inside",
+            "type": "array"
+          },
           "others": {
             "items": {
               "$ref": "#/components/schemas/SlotCandidateOut"
@@ -2457,6 +2464,7 @@
         },
         "required": [
           "accepts_class",
+          "inside",
           "accepted",
           "others"
         ],

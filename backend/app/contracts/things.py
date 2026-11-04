@@ -510,6 +510,8 @@ class SlotCandidateOut(StrictResponseModel):
 
 class SlotCandidatesOut(StrictResponseModel):
     accepts_class: ClassRefOut | None
+    # Loose inside the Thing already: filling only puts them in the slot.
+    inside: list[SlotCandidateOut]
     # Things of the accepted class (empty when the slot takes anything).
     accepted: list[SlotCandidateOut]
     others: list[SlotCandidateOut]

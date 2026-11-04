@@ -6,6 +6,7 @@ import { ChevronForwardOutline } from '@vicons/ionicons5'
 import { ToneChip } from '@inator/ui-kit'
 import { Row } from '@inator/ui-kit/v2'
 import type { ThingSummary } from '../api/contracts'
+import { useThingDrag } from '../lib/thingDrag'
 import { insideText, STATUS_LABELS, thingSubtitle } from '../lib/things'
 import ThingAvatar from './ThingAvatar.vue'
 import ThingPath from './ThingPath.vue'
@@ -22,10 +23,17 @@ const props = withDefaults(
     figure?: string
     /** Nesting depth under a heading row (a slot's things under the slot). */
     indent?: number
+    /** Can be dragged into a slot of the page's Thing, or out of one. */
+    draggable?: boolean
   }>(),
-  { last: false, meta: 'sub', flag: '', figure: '', indent: 0 },
+  { last: false, meta: 'sub', flag: '', figure: '', indent: 0, draggable: false },
 )
 const router = useRouter()
+const drag = useThingDrag()
+// A photo dragged out of a row that is not draggable is the browser's own drag, not a Thing's.
+function onDragStart(event: DragEvent) {
+  if (props.draggable) drag?.start(event, props.thing)
+}
 const away = computed(() => props.thing.status !== 'owned')
 const sub = computed(() => thingSubtitle(props.thing))
 // The path when asked for, or when there is nothing else to say.
@@ -36,7 +44,14 @@ const metaText = computed(() => (showsPath.value ? '' : sub.value))
 </script>
 
 <template>
-  <Row class="t-thing-row" :indent="indent" @activate="router.push(`/things/${thing.id}`)">
+  <Row
+    class="t-thing-row"
+    :indent="indent"
+    :draggable="draggable || undefined"
+    @dragstart="onDragStart"
+    @dragend="drag?.end()"
+    @activate="router.push(`/things/${thing.id}`)"
+  >
     <template #leading>
       <ThingAvatar
         :name="thing.name"

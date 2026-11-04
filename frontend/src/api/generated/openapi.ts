@@ -1950,6 +1950,8 @@ export interface components {
             /** Accepted */
             accepted: components["schemas"]["SlotCandidateOut"][];
             accepts_class: components["schemas"]["ClassRefOut"] | null;
+            /** Inside */
+            inside: components["schemas"]["SlotCandidateOut"][];
             /** Others */
             others: components["schemas"]["SlotCandidateOut"][];
         };

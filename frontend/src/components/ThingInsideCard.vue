@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { AddOutline, EyeOffOutline, EyeOutline } from '@vicons/ionicons5'
 import { AutoLoadMore, InlineNotice, type CursorPager } from '@inator/ui-kit'
 import { Card, CardContent, CardHeader, CardRows, Row, RowTile } from '@inator/ui-kit/v2'
 import type { Thing, ThingSummary } from '../api/contracts'
 import { useEditMode } from '../lib/editMode'
+import { type DraggedThing, dropZone, useThingDrag } from '../lib/thingDrag'
 import { insideCountText } from '../lib/thingSpecs'
 import { sortFigure, type StoredSort, type ThingView } from '../lib/view'
 import SortControls from './SortControls.vue'
@@ -24,9 +25,29 @@ const props = defineProps<{
   /** The gone Things inside, listed or not. */
   goneCount: number
 }>()
-const emit = defineEmits<{ add: [] }>()
+const emit = defineEmits<{
+  add: []
+  /** A Thing dragged here out of one of the slots: it stays inside, loose. */
+  drop: [dragged: DraggedThing]
+}>()
 const view = defineModel<ThingView>('view', { required: true })
 const showGone = defineModel<boolean>('showGone', { required: true })
+
+// Inside takes a Thing dragged out of a slot; one loose already has nowhere
+// else to go here. The card's outline says it can, stronger with the Thing over it.
+const drag = useThingDrag()
+const over = ref(false)
+const takes = (dragged: DraggedThing) => edit.value && dragged.slotFieldId !== null
+const targeted = computed(() => {
+  const dragged = drag?.dragging.value
+  return !!dragged && takes(dragged)
+})
+const zone = dropZone(drag, {
+  zone: 'inside',
+  takes,
+  onOver: (isOver) => (over.value = isOver),
+  onDrop: (dragged) => emit('drop', dragged),
+})
 
 const children = computed(() => props.pager.items.value)
 const sorted = computed(() => children.value.length > 1)
@@ -39,8 +60,11 @@ const goneText = computed(() => (showGone.value ? 'Hide gone' : `Show ${props.go
 </script>
 
 <template>
-  <Card>
-    <CardHeader title="Inside" :hint="insideCountText(thing)">
+  <Card :class="{ 't-inside--target': targeted, 't-inside--over': over }" v-bind="zone">
+    <CardHeader
+      title="Inside"
+      :hint="targeted ? 'drop here to take it out of its slot' : insideCountText(thing)"
+    >
       <template v-if="children.length" #actions>
         <span class="t-inside__controls">
           <SortControls v-if="sorted" :sort="sort" class="t-inside__sort--inline" />
@@ -53,7 +77,13 @@ const goneText = computed(() => (showGone.value ? 'Hide gone' : `Show ${props.go
       <SortControls :sort="sort" />
     </div>
     <CardRows v-if="children.length && view === 'rows'">
-      <ThingRow v-for="child in children" :key="child.id" :thing="child" :figure="figure(child)" />
+      <ThingRow
+        v-for="child in children"
+        :key="child.id"
+        :thing="child"
+        :figure="figure(child)"
+        :draggable="edit"
+      />
     </CardRows>
     <CardContent v-else-if="children.length">
       <div class="t-tiles">
@@ -62,6 +92,7 @@ const goneText = computed(() => (showGone.value ? 'Hide gone' : `Show ${props.go
           :key="child.id"
           :thing="child"
           :figure="figure(child)"
+          :draggable="edit"
         />
       </div>
     </CardContent>
@@ -93,6 +124,13 @@ const goneText = computed(() => (showGone.value ? 'Hide gone' : `Show ${props.go
 </template>
 
 <style scoped>
+.t-inside--target {
+  outline: 1px dashed color-mix(in srgb, var(--color-brand) 55%, transparent);
+  outline-offset: 2px;
+}
+.t-inside--over {
+  outline: 2px solid var(--color-brand);
+}
 .t-inside__controls {
   display: flex;
   flex-wrap: wrap;

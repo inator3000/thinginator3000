@@ -27,9 +27,10 @@ async def candidates(
     workspace: OperationContext,
     db: AsyncSession,
 ) -> dict:
-    """Things that could fill a slot: those of the accepted class first, then
-    the rest. The Thing itself, the Things it sits in, and those already in
-    this slot are left out."""
+    """Things that could fill a slot: those loose inside the Thing first (no
+    move, only the slot), then those of the accepted class, then the rest.
+    The Thing itself, the Things it sits in, and those already in this slot
+    are left out."""
 
     workspace_id = workspace.workspace_id
     thing = await get_owned_thing(db, workspace_id, thing_id)
@@ -47,6 +48,14 @@ async def candidates(
     )
     if q and q.strip():
         base = base.where(or_(*text_matches(q, Thing.manufacturer, Thing.model)))
+    # Loose inside: the parent is this Thing and no slot holds it (a Thing in
+    # another of its slots moves, and lists with the rest).
+    loose_inside = and_(Thing.parent_id == thing.id, Thing.slot_field_id.is_(None))
+    elsewhere = or_(
+        Thing.parent_id.is_(None),
+        Thing.parent_id != thing.id,
+        Thing.slot_field_id.is_not(None),
+    )
     of_class = select(ThingClassLink.thing_id).where(
         ThingClassLink.workspace_id == workspace_id,
         ThingClassLink.class_id == item.accepts_class_id,
@@ -63,15 +72,16 @@ async def candidates(
             ).scalars()
         )
 
+    inside = await rows(base.where(loose_inside))
     accepted: list[Thing] = []
     if item.accepts_class_id is not None:
-        accepted = await rows(base.where(Thing.id.in_(of_class)))
-        others = await rows(base.where(Thing.id.not_in(of_class)))
+        accepted = await rows(base.where(elsewhere, Thing.id.in_(of_class)))
+        others = await rows(base.where(elsewhere, Thing.id.not_in(of_class)))
     else:
-        others = await rows(base)
+        others = await rows(base.where(elsewhere))
     summaries = {
         summary["id"]: summary
-        for summary in await presenters.summaries(db, workspace_id, accepted + others)
+        for summary in await presenters.summaries(db, workspace_id, inside + accepted + others)
     }
 
     def out(candidate: Thing) -> dict:
@@ -88,6 +98,7 @@ async def candidates(
     )
     return {
         "accepts_class": accepts,
+        "inside": [out(candidate) for candidate in inside],
         "accepted": [out(candidate) for candidate in accepted],
         "others": [out(candidate) for candidate in others],
     }

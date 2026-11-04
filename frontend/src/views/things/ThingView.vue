@@ -13,6 +13,8 @@ import {
   SectionHeader,
   SoftButton,
 } from '@inator/ui-kit'
+import { requestFailureMessage } from '@inator/ui-kit/api'
+import { api } from '../../api/client'
 import type { AppliedClass, SlotState, ThingField, ThingStatus } from '../../api/contracts'
 import AddClassModal from '../../components/AddClassModal.vue'
 import ClassBlock from '../../components/ClassBlock.vue'
@@ -42,6 +44,7 @@ import {
 } from '../../lib/pageDrop'
 import type { ThingFormFocus } from '../../lib/thingForm'
 import { isBare, provideEditMode } from '../../lib/editMode'
+import { type DraggedThing, provideThingDrag } from '../../lib/thingDrag'
 import { useThingPage } from '../../lib/thingPage'
 import { installedCount, showsInside } from '../../lib/thingSpecs'
 import { useThingView } from '../../lib/view'
@@ -98,6 +101,9 @@ const slottedCount = computed(() => (thing.value ? installedCount(thing.value) :
 // edit mode, and the next Thing the page shows starts over.
 const editMode = ref(false)
 provideEditMode(editMode)
+// A Thing dragged from Inside into a slot, or out of a slot: the cards do the
+// asking, the page does the move.
+provideThingDrag()
 watch(
   () => thing.value?.id,
   () => {
@@ -171,6 +177,29 @@ function openFill(block: AppliedClass, field: ThingField & { slot: SlotState }) 
   fillField.value = field
   fillClass.value = block.name
   filling.value = true
+}
+
+// Dropped on a slot, a Thing of the page goes into it (it is inside already,
+// so only the slot changes); dropped on Inside, it leaves its slot.
+async function dropIntoSlot(field: ThingField & { slot: SlotState }, dragged: DraggedThing) {
+  if (!thing.value) return
+  try {
+    await api.moveThing(dragged.id, thing.value.id, field.id)
+  } catch (error) {
+    message.error(requestFailureMessage(error, `${dragged.name} could not go into ${field.name}`))
+    return
+  }
+  await refresh()
+}
+
+async function dropInside(dragged: DraggedThing) {
+  try {
+    await api.setSlot(dragged.id, null)
+  } catch (error) {
+    message.error(requestFailureMessage(error, `${dragged.name} could not leave its slot`))
+    return
+  }
+  await refresh()
 }
 
 // The slots dialog opens over the form, from a class block's own button there.
@@ -277,6 +306,7 @@ function afterDelete() {
               :view="view"
               @fill="(field) => openFill(block, field)"
               @edit="edit"
+              @drop="dropIntoSlot"
             />
           </div>
 
@@ -289,6 +319,7 @@ function afterDelete() {
             :sort="insideSort"
             :gone-count="goneInside"
             @add="addingInside = true"
+            @drop="dropInside"
           />
 
           <ThingHistory :thing-id="thingId" :pager="history" />
