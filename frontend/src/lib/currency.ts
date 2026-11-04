@@ -1,5 +1,3 @@
-import type { FormSelectOption } from '@inator/ui-kit'
-
 /** Offered first, in this order; every other ISO 4217 code follows A–Z. */
 const COMMON_CURRENCIES = ['UAH', 'EUR', 'USD', 'PLN', 'GBP', 'CHF', 'CZK'] as const
 
@@ -45,10 +43,6 @@ function option(code: string) {
   return { value: code, label }
 }
 
-/**
- * The currency select's options: the common ones, then every ISO 4217 code.
- * A code the list lacks (`current`, a price saved elsewhere) stays choosable.
- */
 /** The common codes, then every other known one; `current` is kept even when unknown. */
 function currencyLists(current?: string | null): { common: string[]; rest: string[] } {
   const common: string[] = [...COMMON_CURRENCIES]
@@ -61,18 +55,14 @@ function currencyLists(current?: string | null): { common: string[]; rest: strin
   return { common, rest }
 }
 
-export function currencyOptions(current?: string | null): FormSelectOption[] {
-  const { common, rest } = currencyLists(current)
-  return [
-    { type: 'group', label: 'Common', key: 'common', children: common.map(option) },
-    { type: 'group', label: 'All currencies', key: 'all', children: rest.map(option) },
-  ]
-}
-
 /** One choice of the kit's v2 `ComboBox`, under its group's heading. */
 export type CurrencyChoice = { value: string; label: string; group: string }
 
-/** The same choices as `currencyOptions`, for the kit's v2 `ComboBox`: one list, grouped by heading. */
+/**
+ * The currency picker's choices for the kit's v2 `ComboBox`: the common codes
+ * under "Common", then every other ISO 4217 code under "All currencies". A code
+ * the list lacks (`current`, a price saved elsewhere) stays choosable.
+ */
 export function currencyChoices(current?: string | null): CurrencyChoice[] {
   const { common, rest } = currencyLists(current)
   return [

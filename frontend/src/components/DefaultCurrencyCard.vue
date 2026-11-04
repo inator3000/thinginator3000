@@ -57,7 +57,6 @@ onMounted(() => {
       <ComboBox
         :model-value="settings.defaultCurrency"
         :options="options"
-        :loading="saving"
         :disabled="saving || !owner"
         aria-label="Default currency"
         @update:model-value="pick"

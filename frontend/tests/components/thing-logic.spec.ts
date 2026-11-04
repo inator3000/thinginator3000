@@ -10,7 +10,7 @@ import {
   emptyDraft,
   patchPayload,
 } from '../../src/lib/thingForm'
-import { currencyOptions, formatMoney, lineTotal } from '../../src/lib/currency'
+import { currencyChoices, formatMoney, lineTotal } from '../../src/lib/currency'
 import { describeEvent, thingSubtitle, warrantyState } from '../../src/lib/things'
 
 const monitor: Thing = {
@@ -163,8 +163,9 @@ describe('money', () => {
   })
 
   it('offers the common currencies first, then every other code once', () => {
-    const [common, all] = currencyOptions() as { children: { value: string }[] }[]
-    expect(common.children.map((option) => option.value)).toEqual([
+    const choices = currencyChoices()
+    const common = choices.filter((choice) => choice.group === 'Common')
+    expect(common.map((choice) => choice.value)).toEqual([
       'UAH',
       'EUR',
       'USD',
@@ -173,15 +174,18 @@ describe('money', () => {
       'CHF',
       'CZK',
     ])
-    const rest = all.children.map((option) => option.value)
-    expect(rest).toContain('JPY')
-    expect(rest).not.toContain('EUR')
-    expect(new Set(rest).size).toBe(rest.length)
+    expect(choices.slice(0, common.length)).toEqual(common)
+    const rest = choices.slice(common.length)
+    expect(rest.every((choice) => choice.group === 'All currencies')).toBe(true)
+    const codes = rest.map((choice) => choice.value)
+    expect(codes).toContain('JPY')
+    expect(codes).not.toContain('EUR')
+    expect(new Set(codes).size).toBe(codes.length)
   })
 
   it('keeps a stored code the list does not know choosable', () => {
-    const [, all] = currencyOptions('XQQ') as { children: { value: string }[] }[]
-    expect(all.children[0].value).toBe('XQQ')
+    const first = currencyChoices('XQQ').find((choice) => choice.group === 'All currencies')
+    expect(first?.value).toBe('XQQ')
   })
 })
 
