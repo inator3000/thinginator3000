@@ -1,6 +1,7 @@
 // The Delete dialog: what it sends for the things a deleted Thing holds. The
 // default keeps them (moved up to the parent); "Delete them too" deletes the
-// subtree; a Thing without children sends no policy at all.
+// subtree; a Thing without children sends no policy at all. Reopening starts
+// over: the last pick and the last failure do not carry into the next ask.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
@@ -128,6 +129,28 @@ describe('the Delete dialog', () => {
     expect(document.body.querySelector('.ik-radio')).toBeNull()
     await pressDelete()
     expect(api.deleteThing).toHaveBeenCalledWith(BOX, undefined)
+  })
+
+  it('reopening forgets the last pick and the last failure', async () => {
+    api.deleteThing.mockRejectedValueOnce(new Error('offline'))
+    await open(box)
+    const subtree = choice('Delete them too')
+    subtree.checked = true
+    subtree.dispatchEvent(new Event('change', { bubbles: true }))
+    await flushPromises()
+    await pressDelete()
+    expect(document.body.querySelector('.inator-inline-notice--error')).not.toBeNull()
+
+    show.value = false
+    await flushPromises()
+    show.value = true
+    await flushPromises()
+
+    expect(choice('Move them to Shelf').checked).toBe(true)
+    expect(choice('Delete them too').checked).toBe(false)
+    expect(document.body.querySelector('.inator-inline-notice--error')).toBeNull()
+    await pressDelete()
+    expect(api.deleteThing).toHaveBeenLastCalledWith(BOX, 'move_to_parent')
   })
 
   it('a failure stays in the dialog with its words, nothing deleted', async () => {
