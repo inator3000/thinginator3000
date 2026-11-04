@@ -305,9 +305,16 @@ describe('dragging on the Thing page', () => {
 
     drop(ramSlot().element)
     await flushPromises()
+    // The frame loop ends with the drag: once the frame in flight has run,
+    // no other is asked for, so a later drag does not stack a second loop on
+    // a first that never stopped.
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    const frames = vi.spyOn(window, 'requestAnimationFrame')
     const after = pane!.scrollTop
     await dragOver(595)
     expect(pane!.scrollTop).toBe(after)
+    expect(frames).not.toHaveBeenCalled()
+    frames.mockRestore()
   })
 
   it('drags nothing outside edit mode', async () => {
