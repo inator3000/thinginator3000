@@ -15,6 +15,7 @@ from sqlalchemy.orm import selectinload
 from app.application.things import presenters, tree
 from app.application.things.queries import get_owned_thing, text_matches
 from app.application.things.slots import slot_field
+from app.contracts.things import ThingStatus
 from db.models import Thing, ThingClass, ThingClassLink, ThingFieldValue, ThingSlotOverride
 
 CANDIDATES_PER_GROUP = 50
@@ -49,8 +50,13 @@ async def candidates(
     if q and q.strip():
         base = base.where(or_(*text_matches(q, Thing.manufacturer, Thing.model)))
     # Loose inside: the parent is this Thing and no slot holds it (a Thing in
-    # another of its slots moves, and lists with the rest).
-    loose_inside = and_(Thing.parent_id == thing.id, Thing.slot_field_id.is_(None))
+    # another of its slots moves, and lists with the rest). A gone one is not
+    # offered: the Inside card hides it, so the sheet says nothing is there.
+    loose_inside = and_(
+        Thing.parent_id == thing.id,
+        Thing.slot_field_id.is_(None),
+        Thing.status != ThingStatus.GONE.value,
+    )
     elsewhere = or_(
         Thing.parent_id.is_(None),
         Thing.parent_id != thing.id,
