@@ -19,31 +19,100 @@ export type DraggedThing = {
 export type ThingDrag = {
   /** What is being dragged, while it is. */
   dragging: Ref<DraggedThing | null>
-  start: (event: DragEvent, thing: ThingSummary) => void
+  /** `image` is what the pointer carries, when the browser's own picture of
+   * the source will not do (a tile is a link: it would carry the link). */
+  start: (event: DragEvent, thing: ThingSummary, image?: Element | null) => void
   end: () => void
 }
 
 const KEY: InjectionKey<ThingDrag> = Symbol('thing-drag')
 
+/** How far from a scroller's edge a drag starts it moving. */
+export const SCROLL_EDGE = 72
+/** The most it moves per frame, right at the edge. */
+export const SCROLL_STEP = 12
+
+/** The scroll a drag at `y` asks of a scroller spanning `top`..`bottom`:
+ * nothing in the middle, more the nearer the edge. The wheel does nothing
+ * during a native drag, so the edge is the only way to reach a slot off
+ * screen. */
+export function edgeScroll(y: number, top: number, bottom: number): number {
+  if (y < top + SCROLL_EDGE)
+    return -Math.ceil(((top + SCROLL_EDGE - y) / SCROLL_EDGE) * SCROLL_STEP)
+  if (y > bottom - SCROLL_EDGE)
+    return Math.ceil(((y - (bottom - SCROLL_EDGE)) / SCROLL_EDGE) * SCROLL_STEP)
+  return 0
+}
+
+/** The element that scrolls the page around `from`: the nearest ancestor
+ * that overflows and may scroll (the app shell's content pane), else the
+ * document. */
+function scrollerOf(from: Element | null): Element | null {
+  for (let el = from; el; el = el.parentElement) {
+    const overflow = getComputedStyle(el).overflowY
+    if ((overflow === 'auto' || overflow === 'scroll') && el.scrollHeight > el.clientHeight)
+      return el
+  }
+  return document.scrollingElement
+}
+
+const frame: (callback: () => void) => void =
+  typeof requestAnimationFrame === 'function'
+    ? (callback) => requestAnimationFrame(callback)
+    : (callback) => setTimeout(callback, 16)
+
 /** The page's drag state, for its cards. */
 export function provideThingDrag(): ThingDrag {
   const dragging = ref<DraggedThing | null>(null)
+  let scroller: Element | null = null
+  // Where the pointer is, from the drag's own dragover on the page (any
+  // target, taken or not); a frame loop moves the scroller while it is near
+  // an edge, at a pace of its own: the browser's dragover comes seldom while
+  // the pointer holds still.
+  let pointerY: number | null = null
+  function onDragover(event: DragEvent) {
+    pointerY = event.clientY
+  }
+  function scrollFrame() {
+    if (!scroller) return
+    if (pointerY !== null) {
+      const bounds =
+        scroller === document.scrollingElement
+          ? { top: 0, bottom: window.innerHeight }
+          : scroller.getBoundingClientRect()
+      const delta = edgeScroll(pointerY, bounds.top, bounds.bottom)
+      if (delta) scroller.scrollTop += delta
+    }
+    frame(scrollFrame)
+  }
   const drag: ThingDrag = {
     dragging,
-    start(event, thing) {
+    start(event, thing, image) {
       // The data is for a drop outside the page (nothing reads it there);
       // the page's cards read `dragging`, which a dragover can see.
       event.dataTransfer?.setData(THING_DRAG_TYPE, thing.id)
       if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+      if (image && event.dataTransfer?.setDragImage) {
+        // Held where it was taken, as the browser holds a row.
+        const rect = image.getBoundingClientRect()
+        event.dataTransfer.setDragImage(image, event.clientX - rect.left, event.clientY - rect.top)
+      }
       dragging.value = {
         id: thing.id,
         name: thing.name,
         slotFieldId: thing.slot_field_id,
         classIds: thing.classes.map((cls) => cls.id),
       }
+      scroller = scrollerOf(event.target as Element | null)
+      pointerY = null
+      document.addEventListener('dragover', onDragover)
+      frame(scrollFrame)
     },
     end() {
       dragging.value = null
+      scroller = null
+      pointerY = null
+      document.removeEventListener('dragover', onDragover)
     },
   }
   provide(KEY, drag)

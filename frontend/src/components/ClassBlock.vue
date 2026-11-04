@@ -253,11 +253,21 @@ function freeText(field: SlotField): string {
 </template>
 
 <style scoped>
-/* The slots follow the values, parted from them by a line; between slots the
-   rows run on as one list, in the cards view too (a slot's tiles draw no line). */
+/* The slots follow the values, parted from them by a line with the card's
+   step on each side of it (the tiles' edge a step above it, the first row's
+   text a step under it, as at the card's own edges); between slots the rows
+   run on as one list, in the cards view too (a slot's tiles draw no line). */
+.ik-card__content.c-block__values {
+  padding-bottom: var(--ik-card-step, 14px);
+}
 .c-block__values + .c-slot {
   border-top: 1px solid var(--color-border);
   padding-top: 4px;
+}
+/* A slot's row keeps one height whatever its end holds (a hint comes and goes
+   with a drag): its text size is the row's, so the end's line is the line's. */
+.c-slot__row {
+  font-size: 13.5px;
 }
 /* A slot's one line: its name, then how full it is and what it still needs, quieter. */
 .c-slot__line {
@@ -266,7 +276,6 @@ function freeText(field: SlotField): string {
   align-items: center;
   gap: 4px 10px;
   min-width: 0;
-  font-size: 13.5px;
 }
 .c-slot__line .t-mono {
   font-size: 12.5px;
@@ -331,7 +340,18 @@ function freeText(field: SlotField): string {
   color: var(--color-brand);
   font-size: 12.5px;
 }
-.c-block__quiet {
+/* The empty slots' tiles under a line too, the step on each side of it:
+   whatever comes before ends a step above it (a row's own 10px and 4 more,
+   a content's or the "more" line's own step). */
+.c-slot:has(+ .c-block__quiet),
+.c-slot__placeholders:has(+ .c-block__quiet) {
+  padding-bottom: 4px;
+}
+.c-slot__more:has(+ .c-block__quiet) {
+  margin-bottom: var(--ik-card-step, 14px);
+}
+.ik-card__content.c-block__quiet {
   border-top: 1px solid var(--color-border);
+  padding-top: var(--ik-card-step, 14px);
 }
 </style>

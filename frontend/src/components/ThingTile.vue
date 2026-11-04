@@ -23,9 +23,10 @@ const props = withDefaults(
   { meta: 'sub', badge: '', figure: '', draggable: false },
 )
 const drag = useThingDrag()
-// A tile is a link, which the browser drags on its own: only a draggable one carries the Thing.
+// A tile is a link, which the browser drags on its own: only a draggable one
+// carries the Thing, and it carries the tile's picture, not the link's.
 function onDragStart(event: DragEvent) {
-  if (props.draggable) drag?.start(event, props.thing)
+  if (props.draggable) drag?.start(event, props.thing, event.currentTarget as Element | null)
 }
 const wanted = computed(() => props.thing.status === 'wanted')
 const gone = computed(() => props.thing.status === 'gone')

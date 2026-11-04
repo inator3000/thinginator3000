@@ -128,11 +128,14 @@ import ThingHeader from '../../src/components/ThingHeader.vue'
 import ThingView from '../../src/views/things/ThingView.vue'
 
 let wrapper: ReturnType<typeof mount> | undefined
+/** The pane the page scrolls in, as the app shell's content pane does. */
+let pane: HTMLElement | undefined
 
 afterEach(() => {
   vi.clearAllMocks()
   wrapper?.unmount()
   wrapper = undefined
+  pane = undefined
   document.body.innerHTML = ''
   localStorage.clear()
 })
@@ -159,13 +162,24 @@ async function open(view: 'rows' | 'cards' = 'rows') {
     ],
   })
   await router.push(view === 'cards' ? `/things/${SERVER}?view=cards` : `/things/${SERVER}`)
+  // jsdom lays nothing out: the pane says it overflows and where it is.
+  pane = document.createElement('div')
+  pane.style.overflowY = 'auto'
+  let scrollTop = 0
+  Object.defineProperties(pane, {
+    scrollHeight: { value: 2000 },
+    clientHeight: { value: 600 },
+    scrollTop: { get: () => scrollTop, set: (value: number) => (scrollTop = value) },
+    getBoundingClientRect: { value: () => ({ top: 0, bottom: 600, left: 0, right: 800 }) },
+  })
+  document.body.append(pane)
   wrapper = mount(
     {
       components: { NDialogProvider, NMessageProvider },
       template:
         '<n-message-provider><n-dialog-provider><router-view /></n-dialog-provider></n-message-provider>',
     },
-    { attachTo: document.body, global: { plugins: [router, createPinia()] } },
+    { attachTo: pane, global: { plugins: [router, createPinia()] } },
   )
   await flushPromises()
 }
@@ -185,11 +199,23 @@ const tile = (name: string) => row(name, '.t-tile')
 
 /** jsdom has no DragEvent, so plain events carry the drag. */
 function dragStart(from: ReturnType<typeof row>) {
-  const event = new Event('dragstart', { bubbles: true, cancelable: true })
-  const dataTransfer = { setData: vi.fn(), effectAllowed: 'uninitialized' }
+  const event = new MouseEvent('dragstart', {
+    bubbles: true,
+    cancelable: true,
+    clientX: 30,
+    clientY: 20,
+  })
+  const dataTransfer = { setData: vi.fn(), setDragImage: vi.fn(), effectAllowed: 'uninitialized' }
   Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
   from.element.dispatchEvent(event)
   return dataTransfer
+}
+
+/** The pointer, with the Thing, at `clientY` over the page. */
+async function dragOver(clientY: number) {
+  document.dispatchEvent(new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY }))
+  // The scroll is the frame loop's, not the event's.
+  await new Promise((resolve) => setTimeout(resolve, 60))
 }
 
 function drop(onto: Element) {
@@ -211,6 +237,8 @@ describe('dragging on the Thing page', () => {
 
     const dataTransfer = dragStart(row('Crucial'))
     expect(dataTransfer.setData).toHaveBeenCalledWith(THING_DRAG_TYPE, CRUCIAL)
+    // A row is carried as the browser pictures it.
+    expect(dataTransfer.setDragImage).not.toHaveBeenCalled()
     await flushPromises()
     expect(ramSlot().classes()).toContain('c-slot--target')
     drop(ramSlot().element)
@@ -243,7 +271,9 @@ describe('dragging on the Thing page', () => {
     // A tile is a link, dragged by the browser on its own; only one that may carries the Thing.
     expect(wrapper!.findAll('.t-thing-row')).toHaveLength(0)
 
-    dragStart(tile('Crucial'))
+    const dataTransfer = dragStart(tile('Crucial'))
+    // The pointer carries the tile's picture, not the link's.
+    expect(dataTransfer.setDragImage).toHaveBeenCalledWith(tile('Crucial').element, 30, 20)
     await flushPromises()
     expect(ramSlot().classes()).toContain('c-slot--target')
     drop(ramSlot().element)
@@ -257,6 +287,27 @@ describe('dragging on the Thing page', () => {
     drop(inside.element)
     await flushPromises()
     expect(api.setSlot).toHaveBeenCalledWith(KINGSTON, null)
+  })
+
+  it('scrolls the page while the Thing is held near the edge of its pane, until it is let go', async () => {
+    await open()
+    await enterEditMode()
+    dragStart(row('Crucial'))
+    await flushPromises()
+
+    await dragOver(300)
+    expect(pane!.scrollTop).toBe(0)
+    await dragOver(595)
+    const down = pane!.scrollTop
+    expect(down).toBeGreaterThan(0)
+    await dragOver(5)
+    expect(pane!.scrollTop).toBeLessThan(down)
+
+    drop(ramSlot().element)
+    await flushPromises()
+    const after = pane!.scrollTop
+    await dragOver(595)
+    expect(pane!.scrollTop).toBe(after)
   })
 
   it('drags nothing outside edit mode', async () => {
