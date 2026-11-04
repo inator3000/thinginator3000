@@ -60,7 +60,9 @@ const dirty = computed(() =>
 const canSave = computed(() => (editing.value ? !!name.value.trim() : files.value.length === 1))
 
 async function save() {
-  if (!canSave.value) return
+  // Enter in the name field submits the form while the Add button is already
+  // loading: a second save on its way would upload the file twice.
+  if (busy.value || !canSave.value) return
   busy.value = true
   failure.value = ''
   const chosenKind = kind.value === 'none' ? null : kind.value

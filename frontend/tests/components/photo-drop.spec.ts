@@ -10,6 +10,7 @@ const THING = '019f0000-0000-7000-8000-0000000000c1'
 const api = vi.hoisted(() => ({
   photos: vi.fn(),
   uploadPhoto: vi.fn(),
+  uploadDocument: vi.fn(),
 }))
 const transport = vi.hoisted(() => ({
   request: vi.fn(async () => new Blob(['webp bytes'], { type: 'image/webp' })),
@@ -115,5 +116,23 @@ describe('the Add document dialog', () => {
     drag('drop', zone, [image()])
     await flushPromises()
     expect(document.body.textContent).toContain('image.jpg')
+  })
+
+  it('uploads once when Enter submits the form again while the upload is on its way', async () => {
+    let land: (value: unknown) => void = () => {}
+    api.uploadDocument.mockReturnValue(new Promise((resolve) => (land = resolve)))
+    const zone = await dialog()
+    drag('drop', zone, [image()])
+    await flushPromises()
+    const form = document.body.querySelector('dialog.ik-modal[open] form')!
+    form.dispatchEvent(new Event('submit', { cancelable: true }))
+    await flushPromises()
+    form.dispatchEvent(new Event('submit', { cancelable: true }))
+    await flushPromises()
+    expect(api.uploadDocument).toHaveBeenCalledTimes(1)
+
+    land({ id: 'd1' })
+    await flushPromises()
+    expect(wrapper!.emitted('saved')).toHaveLength(1)
   })
 })
