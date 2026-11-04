@@ -37,9 +37,11 @@ async def candidates(
     thing = await get_owned_thing(db, workspace_id, thing_id)
     _cls, item, _classes = await slot_field(db, workspace_id, thing.id, field_id)
     excluded = {thing.id, *await tree.ancestor_ids(db, workspace_id, thing.id)}
+    # A gone Thing is nowhere to install: not offered from any group.
     base: Select = select(Thing).where(
         Thing.workspace_id == workspace_id,
         Thing.id.not_in(excluded),
+        Thing.status != ThingStatus.GONE.value,
         or_(
             Thing.parent_id.is_(None),
             Thing.parent_id != thing.id,
@@ -50,13 +52,8 @@ async def candidates(
     if q and q.strip():
         base = base.where(or_(*text_matches(q, Thing.manufacturer, Thing.model)))
     # Loose inside: the parent is this Thing and no slot holds it (a Thing in
-    # another of its slots moves, and lists with the rest). A gone one is not
-    # offered: the Inside card hides it, so the sheet says nothing is there.
-    loose_inside = and_(
-        Thing.parent_id == thing.id,
-        Thing.slot_field_id.is_(None),
-        Thing.status != ThingStatus.GONE.value,
-    )
+    # another of its slots moves, and lists with the rest).
+    loose_inside = and_(Thing.parent_id == thing.id, Thing.slot_field_id.is_(None))
     elsewhere = or_(
         Thing.parent_id.is_(None),
         Thing.parent_id != thing.id,

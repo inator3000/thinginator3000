@@ -137,7 +137,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
-async function open() {
+async function open(view: 'rows' | 'cards' = 'rows') {
   api.getThing.mockResolvedValue(server)
   // Inside lists the loose Thing; the count of gone ones is none.
   api.listThings.mockImplementation(async (params: { status?: string[] }) =>
@@ -158,7 +158,7 @@ async function open() {
       { path: '/:rest(.*)*', component: { template: '<p />' } },
     ],
   })
-  await router.push(`/things/${SERVER}`)
+  await router.push(view === 'cards' ? `/things/${SERVER}?view=cards` : `/things/${SERVER}`)
   wrapper = mount(
     {
       components: { NDialogProvider, NMessageProvider },
@@ -175,15 +175,15 @@ async function enterEditMode() {
   await flushPromises()
 }
 
-/** The row of a Thing by name; jsdom has no DragEvent, so plain events carry the drag. */
-function row(name: string) {
-  const found = wrapper!
-    .findAll('.t-thing-row')
-    .find((candidate) => candidate.text().includes(name))
-  if (!found) throw new Error(`no row for ${name}`)
+/** The row (or, in cards view, the tile) of a Thing by name. */
+function row(name: string, selector = '.t-thing-row') {
+  const found = wrapper!.findAll(selector).find((candidate) => candidate.text().includes(name))
+  if (!found) throw new Error(`no ${selector} for ${name}`)
   return found
 }
+const tile = (name: string) => row(name, '.t-tile')
 
+/** jsdom has no DragEvent, so plain events carry the drag. */
 function dragStart(from: ReturnType<typeof row>) {
   const event = new Event('dragstart', { bubbles: true, cancelable: true })
   const dataTransfer = { setData: vi.fn(), effectAllowed: 'uninitialized' }
@@ -235,6 +235,28 @@ describe('dragging on the Thing page', () => {
 
     expect(api.setSlot).toHaveBeenCalledWith(KINGSTON, null)
     expect(api.moveThing).not.toHaveBeenCalled()
+  })
+
+  it('drags the tiles the same way in cards view', async () => {
+    await open('cards')
+    await enterEditMode()
+    // A tile is a link, dragged by the browser on its own; only one that may carries the Thing.
+    expect(wrapper!.findAll('.t-thing-row')).toHaveLength(0)
+
+    dragStart(tile('Crucial'))
+    await flushPromises()
+    expect(ramSlot().classes()).toContain('c-slot--target')
+    drop(ramSlot().element)
+    await flushPromises()
+    expect(api.moveThing).toHaveBeenCalledWith(CRUCIAL, SERVER, RAM)
+
+    dragStart(tile('Kingston'))
+    await flushPromises()
+    const inside = wrapper!.find('.t-inside--target')
+    expect(inside.exists()).toBe(true)
+    drop(inside.element)
+    await flushPromises()
+    expect(api.setSlot).toHaveBeenCalledWith(KINGSTON, null)
   })
 
   it('drags nothing outside edit mode', async () => {

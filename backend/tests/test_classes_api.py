@@ -534,11 +534,12 @@ async def test_candidates_list_the_accepted_class_first_and_flag_moves(api_datab
     eva3 = await alice.thing("eva-03", class_ids=[c["server"]["id"]])
     await alice.thing("DIMM in", parent_id=eva["id"], slot_field_id=ram)
     await alice.thing("Loose DIMM", parent_id=eva["id"], class_ids=[c["memory"]["id"]])
-    # Gone, though still parented here: the Inside card hides it, so the
-    # sheet does not call it inside either.
+    # Gone Things are nowhere to install: not inside (the Inside card hides
+    # this one), nor among the accepted class from elsewhere.
     await alice.thing(
         "Gone DIMM", parent_id=eva["id"], class_ids=[c["memory"]["id"]], status="gone"
     )
+    await alice.thing("Gone spare", class_ids=[c["memory"]["id"]], status="gone")
     await alice.thing("Spare DIMM", class_ids=[c["memory"]["id"]])
     await alice.thing(
         "Other DIMM", parent_id=eva3["id"], slot_field_id=ram, class_ids=[c["memory"]["id"]]
