@@ -2,7 +2,8 @@
 import { computed, ref, useId, watch, type Component } from 'vue'
 import { NIcon } from 'naive-ui'
 import { ArchiveOutline, ChevronForwardOutline, CubeOutline } from '@vicons/ionicons5'
-import { InteractiveRow, ModalCard, PageCard } from '@inator/ui-kit'
+import { InteractiveRow, PageCard } from '@inator/ui-kit'
+import { Modal } from '@inator/ui-kit/v2'
 import { api } from '../api/client'
 import ImportFlow from './ImportFlow.vue'
 import '../styles/things.css'
@@ -66,7 +67,7 @@ watch(
 </script>
 
 <template>
-  <ModalCard v-model:show="show" :title="title" size="medium" :busy="busy">
+  <Modal v-model:show="show" :title="title" size="medium" :busy="busy">
     <PageCard v-if="!source && !checking" flush role="list" aria-label="Import types">
       <InteractiveRow
         v-for="(item, index) in SOURCES"
@@ -96,5 +97,5 @@ watch(
       @imported="emit('imported')"
     />
     <template v-if="source" #footer><div :id="footerId" /></template>
-  </ModalCard>
+  </Modal>
 </template>

@@ -1,23 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { NProgress, NSelect } from 'naive-ui'
-import {
-  ActionButton,
-  FileDropzone,
-  FormField,
-  FormSelect,
-  InlineNotice,
-  MetricCard,
-  MetricGrid,
-  ModalFooter,
-  SegmentedPicker,
-  SoftButton,
-  usePolling,
-} from '@inator/ui-kit'
+// The progress bar stays naive's: v2 has no counterpart yet.
+import { NProgress } from 'naive-ui'
+import { FileDropzone, InlineNotice, MetricCard, MetricGrid, usePolling } from '@inator/ui-kit'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
+import { Button, ComboBox, Field, ModalFooter, SegmentedPicker } from '@inator/ui-kit/v2'
 import { api } from '../api/client'
 import type { ConflictPolicy, ThingImport } from '../api/contracts'
-import { currencyOptions } from '../lib/currency'
+import { currencyChoices as currencyChoicesFor } from '../lib/currency'
 import { sizeText } from '../lib/files'
 import {
   COUNT_KEYS,
@@ -46,7 +36,7 @@ const settings = useSettingsStore()
 // What the export's prices are in (Homebox records none) and the tags every
 // imported Thing gets; both go with the start.
 const currency = ref(settings.defaultCurrency)
-const currencyChoices = computed(() => currencyOptions(currency.value))
+const currencyChoices = computed(() => currencyChoicesFor(currency.value))
 const tagOptions = ref<{ label: string; value: string }[]>([])
 const uploading = ref(false)
 const starting = ref(false)
@@ -307,8 +297,8 @@ const builtinChanges = computed(() =>
     <InlineNotice tone="info">Only the workspace's owners can import.</InlineNotice>
     <Teleport :to="props.footerTo || 'body'" defer :disabled="!props.footerTo">
       <ModalFooter>
-        <SoftButton v-if="props.back" @click="emit('back')">Back</SoftButton>
-        <SoftButton v-else @click="emit('close')">Close</SoftButton>
+        <Button v-if="props.back" @click="emit('back')">Back</Button>
+        <Button v-else @click="emit('close')">Close</Button>
       </ModalFooter>
     </Teleport>
   </div>
@@ -356,7 +346,7 @@ const builtinChanges = computed(() =>
         {{ plural(preview.asset_id_conflicts, 'asset id is', 'asset ids are') }}
         already taken: those things get the next free numbers.
       </p>
-      <FormField
+      <Field
         v-else-if="preview.asset_id_conflicts"
         :label="`${plural(preview.asset_id_conflicts, 'asset id is', 'asset ids are')} already taken`"
         group
@@ -368,7 +358,7 @@ const builtinChanges = computed(() =>
           aria-label="Taken asset ids"
         />
         <p class="t-import__note">{{ policyHint }}</p>
-      </FormField>
+      </Field>
       <InlineNotice v-if="preview.warnings.length" tone="warning">
         <ul class="t-import__warnings">
           <li v-for="warning in preview.warnings" :key="warning.code">
@@ -391,35 +381,29 @@ const builtinChanges = computed(() =>
           </ul>
         </template>
       </div>
-      <FormField
-        v-if="own"
-        label="Put it in"
-        hint="Where the export's top-level things go."
-        surface
-      >
-        <FormSelect
-          :value="destination"
+      <Field v-if="own" label="Put it in" hint="Where the export's top-level things go.">
+        <ComboBox
+          :model-value="destination"
           :options="destinationOptions"
           filterable
           aria-label="Put it in"
-          @update:value="(value) => typeof value === 'string' && (destination = value)"
+          @update:model-value="(value) => typeof value === 'string' && (destination = value)"
         />
-      </FormField>
-      <FormField
+      </Field>
+      <Field
         v-else
         label="Prices are in"
         hint="Homebox keeps no currency: purchase and sale prices and maintenance costs get this one."
-        surface
       >
-        <FormSelect
-          :value="currency"
+        <ComboBox
+          :model-value="currency"
           :options="currencyChoices"
           filterable
           aria-label="Prices are in"
-          @update:value="(value) => typeof value === 'string' && (currency = value)"
+          @update:model-value="(value) => typeof value === 'string' && (currency = value)"
         />
-      </FormField>
-      <FormField
+      </Field>
+      <Field
         label="Tag imported things"
         optional
         :hint="
@@ -427,19 +411,19 @@ const builtinChanges = computed(() =>
             ? 'Every imported thing gets these tags next to its own.'
             : 'Every imported thing gets these tags next to its Homebox tags.'
         "
-        surface
       >
-        <n-select
-          v-model:value="runTags"
+        <ComboBox
+          :model-value="runTags"
+          :options="tagOptions"
           multiple
           filterable
-          tag
+          creatable
           clearable
-          :options="tagOptions"
           placeholder="Type a tag and press Enter"
           aria-label="Tag imported things"
+          @update:model-value="(value) => (runTags = Array.isArray(value) ? value : [])"
         />
-      </FormField>
+      </Field>
       <p v-if="!own" class="t-import__note">
         Custom fields go into the notes ({{ preview.custom_fields }}). Homebox's own thumbnails are
         skipped; Thinginator makes its own.
@@ -496,9 +480,9 @@ const builtinChanges = computed(() =>
           </li>
         </ul>
         <template v-if="runWarnings.length > WARNINGS_SHOWN" #action>
-          <SoftButton size="tiny" @click="showAllWarnings = !showAllWarnings">
+          <Button size="small" @click="showAllWarnings = !showAllWarnings">
             {{ showAllWarnings ? 'Show fewer' : `Show all ${runWarnings.length}` }}
-          </SoftButton>
+          </Button>
         </template>
       </InlineNotice>
     </template>
@@ -508,34 +492,33 @@ const builtinChanges = computed(() =>
     <Teleport :to="props.footerTo || 'body'" defer :disabled="!props.footerTo">
       <ModalFooter>
         <template v-if="state === 'running'">
-          <SoftButton @click="emit('close')">Close</SoftButton>
+          <Button @click="emit('close')">Close</Button>
         </template>
         <template v-else-if="state === 'idle'">
-          <SoftButton v-if="props.back" :disabled="uploading" @click="emit('back')"
-            >Back</SoftButton
-          >
-          <ActionButton :loading="uploading" :disabled="!files.length" @click="upload">
+          <Button v-if="props.back" :disabled="uploading" @click="emit('back')">Back</Button>
+          <Button variant="primary" :loading="uploading" :disabled="!files.length" @click="upload">
             Upload and preview
-          </ActionButton>
+          </Button>
         </template>
         <template v-else-if="state === 'ready'">
-          <SoftButton :loading="discarding" :disabled="starting" @click="discard"
-            >Discard</SoftButton
+          <Button :loading="discarding" :disabled="starting" @click="discard">Discard</Button>
+          <Button
+            variant="primary"
+            :loading="starting"
+            :disabled="discarding || nothingNew"
+            @click="start"
           >
-          <ActionButton :loading="starting" :disabled="discarding || nothingNew" @click="start">
             Import
-          </ActionButton>
+          </Button>
         </template>
         <template v-else-if="state === 'failed'">
-          <SoftButton :loading="discarding" :disabled="starting" @click="discard"
-            >Discard</SoftButton
-          >
-          <ActionButton :loading="starting" :disabled="discarding" @click="start">
+          <Button :loading="discarding" :disabled="starting" @click="discard">Discard</Button>
+          <Button variant="primary" :loading="starting" :disabled="discarding" @click="start">
             Carry on
-          </ActionButton>
+          </Button>
         </template>
         <template v-else>
-          <SoftButton @click="another">Import another</SoftButton>
+          <Button @click="another">Import another</Button>
         </template>
       </ModalFooter>
     </Teleport>

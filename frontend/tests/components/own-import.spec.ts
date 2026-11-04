@@ -224,12 +224,12 @@ describe('the Thinginator import', () => {
     wrapper = mount(ImportFlow, { props: { source: 'thinginator' }, attachTo: document.body })
     await flushPromises()
 
-    const select = wrapper.findComponent({ name: 'FormSelect' })
+    const select = wrapper.findComponent({ name: 'ComboBox' })
     expect(select.props('options')).toEqual([
       { label: 'Top level', value: '' },
       { label: 'Сарай', value: PLACE },
     ])
-    select.vm.$emit('update:value', PLACE)
+    select.vm.$emit('update:modelValue', PLACE)
     await flushPromises()
     api.startImport.mockResolvedValue(job({ status: 'queued' }))
     button('Import').click()

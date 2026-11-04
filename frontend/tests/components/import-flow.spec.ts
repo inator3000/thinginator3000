@@ -78,12 +78,9 @@ async function click(label: string) {
 
 const selectNamed = (label: string) =>
   wrapper!
-    .findAllComponents({ name: 'FormSelect' })
-    .find((item) => item.props('ariaLabel') === label)
-const tagSelect = () =>
-  wrapper!
-    .findAllComponents({ name: 'Select' })
-    .find((item) => item.attributes('aria-label') === 'Tag imported things')
+    .findAllComponents({ name: 'ComboBox' })
+    .find((item) => item.find('input').attributes('aria-label') === label)
+const tagSelect = () => selectNamed('Tag imported things')
 
 describe('a request that fails', () => {
   it('says the list could not be loaded', async () => {
@@ -159,8 +156,8 @@ describe('moving between imports', () => {
     api.deleteImport.mockResolvedValue({ ok: true })
     api.startImport.mockResolvedValue(homebox({ status: 'queued' }))
     await open('homebox')
-    selectNamed('Prices are in')!.vm.$emit('update:value', 'USD')
-    tagSelect()!.vm.$emit('update:value', ['Гараж'])
+    selectNamed('Prices are in')!.vm.$emit('update:modelValue', 'USD')
+    tagSelect()!.vm.$emit('update:modelValue', ['Гараж'])
     await flushPromises()
     await click('Skip them')
     expect(text()).toContain('left out')
@@ -184,7 +181,7 @@ describe('moving between imports', () => {
     api.deleteImport.mockResolvedValue({ ok: true })
     api.startImport.mockResolvedValue(job({ status: 'queued' }))
     await open()
-    selectNamed('Put it in')!.vm.$emit('update:value', PLACE)
+    selectNamed('Put it in')!.vm.$emit('update:modelValue', PLACE)
     await flushPromises()
     await click('Discard')
     await pick()

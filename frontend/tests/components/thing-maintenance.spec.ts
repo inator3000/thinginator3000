@@ -151,7 +151,11 @@ it('an empty card is one row that adds an entry', async () => {
   const row = document.body.querySelector('.ik-card__empty')
   expect(row?.textContent?.trim()).toBe('Add maintenance')
   await press(row)
-  expect(document.body.textContent).toContain('Oil change, new filter')
+  // The form is open, its "What" field empty and inviting.
+  const what = document.body.querySelector<HTMLInputElement>(
+    'dialog.ik-modal[open] input[placeholder="Oil change, new filter, descaling"]',
+  )
+  expect(what?.value).toBe('')
   // Nothing typed: the form does not save.
   await press(button('Add'))
   expect(api.addMaintenance).not.toHaveBeenCalled()

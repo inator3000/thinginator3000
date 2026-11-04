@@ -223,15 +223,15 @@ describe('the Homebox import card', () => {
     api.startImport.mockResolvedValue(job({ status: 'queued' }))
     wrapper = mount(ImportFlow, { attachTo: document.body })
     await flushPromises()
-    const selects = wrapper.findAllComponents({ name: 'FormSelect' })
-    const currency = selects.find((select) => select.props('ariaLabel') === 'Prices are in')
-    expect(currency?.props('value')).toBe('UAH')
-    currency?.vm.$emit('update:value', 'USD')
-    const tags = wrapper
-      .findAllComponents({ name: 'Select' })
-      .find((select) => select.attributes('aria-label') === 'Tag imported things')
-    expect(tags?.props('value')).toEqual(['homebox'])
-    tags?.vm.$emit('update:value', ['homebox', 'Garage'])
+    const selects = wrapper.findAllComponents({ name: 'ComboBox' })
+    const named = (label: string) =>
+      selects.find((select) => select.find('input').attributes('aria-label') === label)
+    const currency = named('Prices are in')
+    expect(currency?.props('modelValue')).toBe('UAH')
+    currency?.vm.$emit('update:modelValue', 'USD')
+    const tags = named('Tag imported things')
+    expect(tags?.props('modelValue')).toEqual(['homebox'])
+    tags?.vm.$emit('update:modelValue', ['homebox', 'Garage'])
     await flushPromises()
     button('Import').click()
     await flushPromises()
@@ -330,13 +330,16 @@ describe('the import dialog', () => {
     ;(document.body.querySelector('[role="listitem"] button') as HTMLElement).click()
     await flushPromises()
     await pick(new File(['zip'], 'export.zip', { type: 'application/zip' }))
-    // Escape and the header's close button, as a user tries them; counts the closes asked for.
+    // Escape (the browser's `cancel` on a native dialog) and the header's close
+    // button, as a user tries them; counts the closes asked for. While busy the
+    // × is disabled.
     const closes = () => (wrapper!.emitted('update:show') ?? []).filter(([value]) => !value).length
-    const closeButton = () => document.body.querySelector<HTMLElement>('.n-card-header__close')
+    const closeButton = () =>
+      document.body.querySelector<HTMLElement>('.ik-modal__header .ik-modal__close:not([disabled])')
     async function tryToClose() {
-      document.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }),
-      )
+      document.body
+        .querySelector('dialog.ik-modal[open]')
+        ?.dispatchEvent(new Event('cancel', { cancelable: true }))
       closeButton()?.click()
       await flushPromises()
     }
