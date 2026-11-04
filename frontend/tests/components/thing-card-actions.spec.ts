@@ -191,17 +191,15 @@ describe('the edit form', () => {
     await openLamp()
     await press(byLabel('Edit'))
     await vi.waitFor(() => expect(document.body.querySelector('.t-form')).not.toBeNull())
-    // An input carries its placeholder as the attribute; a date and a
-    // select draw theirs in an element of their own.
+    // An input carries its placeholder as the attribute; a date draws its
+    // own in an element of its own.
     const shown = [
       ...[...document.body.querySelectorAll('.t-form [placeholder]')].map((node) =>
         node.getAttribute('placeholder'),
       ),
-      ...[
-        ...document.body.querySelectorAll(
-          '.t-form .ik-date__placeholder, .t-form .ik-select option[value="-1"]',
-        ),
-      ].map((node) => node.textContent?.trim()),
+      ...[...document.body.querySelectorAll('.t-form .ik-date__placeholder')].map((node) =>
+        node.textContent?.trim(),
+      ),
     ]
     expect(shown.length).toBeGreaterThan(5)
     expect(

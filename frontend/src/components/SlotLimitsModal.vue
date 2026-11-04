@@ -7,7 +7,8 @@ import { api } from '../api/client'
 import type { AppliedClass, SlotState, Thing, ThingField } from '../api/contracts'
 import { slotPreview } from '../lib/classes'
 
-type Limits = { min: number; max: number | null }
+/** The counts as typed: the minimum is empty while its field is cleared, and saves as 0. */
+type Limits = { min: number | null; max: number | null }
 
 const props = defineProps<{ thing: Thing; block: AppliedClass | null }>()
 const show = defineModel<boolean>('show', { required: true })
@@ -58,8 +59,9 @@ async function save() {
   failure.value = ''
   try {
     for (const field of slots.value) {
-      const wanted = limits.value[field.id]
-      if (!wanted) continue
+      const typed = limits.value[field.id]
+      if (!typed) continue
+      const wanted = { min: typed.min ?? 0, max: typed.max }
       const current = { min: field.slot.min, max: field.slot.max }
       if (same(wanted, current)) continue
       if (same(wanted, classLimits(field))) await api.clearSlotLimits(props.thing.id, field.id)
@@ -99,20 +101,19 @@ async function save() {
         <template v-if="limits[field.id]">
           <Field label="Required" group>
             <NumberInput
-              :model-value="limits[field.id]!.min"
+              v-model="limits[field.id]!.min"
               :min="0"
               :max="100"
               :precision="0"
               stepper
               placeholder="0"
               aria-label="Required count"
-              @update:model-value="(value) => (limits[field.id]!.min = value ?? 0)"
             />
           </Field>
           <Field label="Max" group>
             <NumberInput
               v-model="limits[field.id]!.max"
-              :min="Math.max(1, limits[field.id]!.min)"
+              :min="Math.max(1, limits[field.id]!.min ?? 0)"
               :max="1000"
               :precision="0"
               stepper

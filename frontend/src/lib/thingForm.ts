@@ -9,7 +9,8 @@ export type ThingDraft = {
   status: ThingStatus
   /** Why the status changes: sent only with a change of status. */
   status_note: string
-  quantity: number
+  /** Empty while the field is cleared; Save wants at least 1. */
+  quantity: number | null
   manufacturer: string
   model: string
   serial_number: string
@@ -99,7 +100,8 @@ export function draftErrors(draft: ThingDraft): Partial<Record<keyof ThingDraft,
   if (!draft.name.trim()) errors.name = 'Give it a name'
   if (draft.asset.trim() && parseAssetId(draft.asset) === null)
     errors.asset = 'A number like 000-042'
-  if (!Number.isInteger(draft.quantity) || draft.quantity < 1) errors.quantity = 'At least 1'
+  if (draft.quantity === null || !Number.isInteger(draft.quantity) || draft.quantity < 1)
+    errors.quantity = 'At least 1'
   const price = draft.price.trim()
   if (price && !PRICE.test(price)) errors.price = 'A price like 149.99'
   if (price && !/^[A-Za-z]{3}$/.test(draft.currency.trim())) errors.currency = 'Pick a currency'
@@ -115,7 +117,8 @@ function fields(draft: ThingDraft) {
     asset_id: parseAssetId(draft.asset),
     is_place: draft.is_place,
     status: draft.status,
-    quantity: draft.quantity,
+    // Validated as at least 1 before anything is sent.
+    quantity: draft.quantity ?? 1,
     manufacturer: text(draft.manufacturer),
     model: text(draft.model),
     serial_number: text(draft.serial_number),

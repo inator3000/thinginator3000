@@ -51,13 +51,7 @@ const cleared = computed(() =>
         <TextInput v-model="draft.serial_number" maxlength="200" placeholder="S/N" />
       </Field>
       <Field label="Quantity" :error="quantityError" data-focus="quantity">
-        <NumberInput
-          :model-value="draft.quantity"
-          :min="1"
-          :precision="0"
-          stepper
-          @update:model-value="(value) => (draft.quantity = value ?? 0)"
-        />
+        <NumberInput v-model="draft.quantity" :min="1" :precision="0" stepper />
       </Field>
       <ClassFieldInput
         v-for="field in fields"

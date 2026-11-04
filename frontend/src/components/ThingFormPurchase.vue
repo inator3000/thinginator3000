@@ -2,11 +2,11 @@
 import { computed } from 'vue'
 import {
   Button,
+  ComboBox,
   DateInput,
   Field,
   FormGrid,
   FormSection,
-  Select,
   TextInput,
 } from '@inator/ui-kit/v2'
 import { clearedText } from '../lib/builtin'
@@ -63,11 +63,13 @@ const cleared = computed(() =>
         <TextInput v-model="draft.price" inputmode="decimal" placeholder="0.00" />
       </Field>
       <Field label="Currency" :error="errors.currency">
-        <Select
+        <!-- Some 170 codes: a list to search through by code, symbol or name. -->
+        <ComboBox
           :model-value="draft.currency"
           :options="currencyChoices"
+          filterable
           aria-label="Currency"
-          @update:model-value="(value) => emit('currency', value)"
+          @update:model-value="(value) => emit('currency', Array.isArray(value) ? null : value)"
         />
       </Field>
       <Field

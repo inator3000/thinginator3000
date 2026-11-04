@@ -117,8 +117,8 @@ describe('the add form', () => {
     await type(inputNear('Name'), 'Kettle')
     await type(inputNear('Price'), '1200')
     const currency = wrapper
-      ?.findAllComponents({ name: 'Select' })
-      .find((node) => node.find('select').attributes('aria-label') === 'Currency')
+      ?.findAllComponents({ name: 'ComboBox' })
+      .find((node) => node.find('input').attributes('aria-label') === 'Currency')
     expect(currency?.props('modelValue')).toBe('UAH')
     await save()
     expect(api.createThing.mock.calls[0]?.[0]).toMatchObject({ price: '1200', currency: 'UAH' })
@@ -130,8 +130,8 @@ describe('the add form', () => {
     await type(inputNear('Name'), 'Camera')
     await type(inputNear('Price'), '320')
     wrapper
-      ?.findAllComponents({ name: 'Select' })
-      .find((node) => node.find('select').attributes('aria-label') === 'Currency')
+      ?.findAllComponents({ name: 'ComboBox' })
+      .find((node) => node.find('input').attributes('aria-label') === 'Currency')
       ?.vm.$emit('update:modelValue', 'USD')
     await flushPromises()
     await save()
@@ -224,6 +224,28 @@ describe('the edit form', () => {
     expect(api.removeClass).not.toHaveBeenCalled()
     expect(api.applyClass).not.toHaveBeenCalled()
     expect(wrapper?.emitted('saved')).toHaveLength(1)
+  })
+})
+
+describe('the form in the dialog', () => {
+  it('is built as the dialog opens and taken down once it has left', async () => {
+    wrapper = mount(ThingFormModal, {
+      props: { show: false, thing: null },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    // Closed, the dialog holds no form: the page carries none of its words.
+    expect(document.querySelector('.t-form')).toBeNull()
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    expect(document.querySelector('.t-form')).not.toBeNull()
+    await wrapper.setProps({ show: false })
+    await flushPromises()
+    // The form stays for the dialog's leave, and goes with it.
+    expect(document.querySelector('.t-form')).not.toBeNull()
+    await vi.waitFor(() => expect(document.querySelector('.t-form')).toBeNull(), {
+      timeout: 2000,
+    })
   })
 })
 
