@@ -7,9 +7,9 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import type { AppliedClass, SlotState, ThingSummary } from '../../src/api/contracts'
 import ClassBlock from '../../src/components/ClassBlock.vue'
 
-const child = (name: string): ThingSummary =>
+const child = (name: string, n: number): ThingSummary =>
   ({
-    id: `019f0000-0000-7000-8000-${name.length.toString().padStart(12, '0')}`,
+    id: `019f0000-0000-7000-8000-${n.toString().padStart(12, '0')}`,
     parent_id: '019f0000-0000-7000-8000-0000000000a1',
     name,
     asset_id: null,
@@ -58,7 +58,7 @@ const cpu = {
   required: true,
   value: null,
   missing: false,
-  slot: slot({ min: 2, max: 2, count: 2, free: 0, children: [child('Xeon'), child('Epyc')] }),
+  slot: slot({ min: 2, max: 2, count: 2, free: 0, children: [child('Xeon', 1), child('Epyc', 2)] }),
 } as const
 const ram = {
   id: '019f0000-0000-7000-8000-0000000000d3',
@@ -68,7 +68,18 @@ const ram = {
   required: true,
   value: null,
   missing: true,
-  slot: slot({ min: 2, max: 4, count: 1, missing: 1, free: 3, children: [child('Kingston')] }),
+  slot: slot({ min: 2, max: 4, count: 1, missing: 1, free: 3, children: [child('Kingston', 3)] }),
+} as const
+// Short by more than the placeholders shown: three of them, then a count of the rest.
+const psu = {
+  id: '019f0000-0000-7000-8000-0000000000d4',
+  name: 'PSU',
+  type: 'item',
+  unit: null,
+  required: true,
+  value: null,
+  missing: true,
+  slot: slot({ min: 5, max: 6, count: 0, missing: 5, free: 6 }),
 } as const
 const server: AppliedClass = {
   id: '019f0000-0000-7000-8000-0000000000d1',
@@ -129,23 +140,29 @@ describe("a slot's row", () => {
   })
 
   it('draws the things as tiles under the slot row, before the placeholders, in the cards view', async () => {
-    const w = await open('cards')
+    const w = await open('cards', { ...server, fields: [cpu, ram, psu] })
     expect(w.findAll('.t-thing-row')).toHaveLength(0)
-    // The card's parts in order: a slot's row, its tiles, then its placeholders.
+    // The card's parts in order: a slot's row, its tiles, its placeholders
+    // (three at most), then how many more it still needs.
     const parts = [...w.element.children]
     const kind = (node: Element) =>
       node.classList.contains('c-slot__placeholders')
-        ? 'placeholders'
-        : node.classList.contains('c-slot')
-          ? `slot ${node.querySelector('.t-strong')?.textContent?.trim()}`
-          : `${node.querySelectorAll('.t-tiles a').length} tiles`
+        ? `${node.querySelectorAll('.c-slot__placeholder').length} placeholders`
+        : node.classList.contains('c-slot__more')
+          ? node.textContent?.trim().replace(/\s+/g, ' ')
+          : node.classList.contains('c-slot')
+            ? `slot ${node.querySelector('.t-strong')?.textContent?.trim()}`
+            : `${node.querySelectorAll('.t-tiles a').length} tiles`
     const cpuRow = parts.findIndex((node) => node.classList.contains('c-slot'))
     expect(parts.slice(cpuRow).map(kind)).toEqual([
       'slot CPU',
       '2 tiles',
       'slot RAM',
       '1 tiles',
-      'placeholders',
+      '1 placeholders',
+      'slot PSU',
+      '3 placeholders',
+      '2 more required',
     ])
   })
 })
