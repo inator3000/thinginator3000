@@ -413,6 +413,36 @@ describe('the detailed filters', () => {
     expect(lastAsked()?.tag).toBeUndefined()
     expect(router.currentRoute.value.query).not.toHaveProperty('tag')
   })
+
+  it('asks within the place picked, and everywhere again', async () => {
+    const shed = '0f6a3c7e-2a4b-4c1d-9e8f-123456789abc'
+    api.placeTree.mockResolvedValue({
+      items: [
+        { id: shed, name: 'Shed', parent_id: null },
+        { id: '1b7c4d8f-3b5c-4d2e-8f9a-23456789abcd', name: 'Shelf', parent_id: shed },
+      ],
+    })
+    const { router, view } = await open('/things')
+    view.findComponent(FilterToolbar).vm.$emit('update:showFilters', true)
+    await flushPromises()
+    const place = view
+      .findAllComponents(ComboBox)
+      .find((node) => node.find('input').attributes('aria-label') === 'Place')
+    if (!place) throw new Error('no Place picker')
+    const rows = () => place.findAll('.ik-combo__option').map((row) => row.text())
+    expect(rows()).toEqual(['Everywhere', 'Shed', 'Shed › Shelf'])
+    await place.find('input').setValue('shed')
+    await place.find('.ik-combo__option').trigger('click')
+    await flushPromises()
+    expect(lastAsked()).toMatchObject({ within: shed })
+    expect(router.currentRoute.value.query).toMatchObject({ place: shed })
+
+    await place.find('input').setValue('')
+    await place.find('.ik-combo__option').trigger('click')
+    await flushPromises()
+    expect(lastAsked()?.within).toBeUndefined()
+    expect(router.currentRoute.value.query).not.toHaveProperty('place')
+  })
 })
 
 describe('a Thing’s total', () => {
