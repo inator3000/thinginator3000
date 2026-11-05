@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { AddOutline, BuildOutline, CheckmarkCircleOutline } from '@vicons/ionicons5'
-import { ActionMenu, InlineNotice, LoadingState, ToneChip, useScopedLoader } from '@inator/ui-kit'
+import { ActionMenu, InlineNotice, ToneChip, useScopedLoader } from '@inator/ui-kit'
 import {
   Card,
   CardAction,
@@ -9,6 +9,7 @@ import {
   CardEmpty,
   CardHeader,
   CardRows,
+  Loading,
   Row,
   RowTile,
 } from '@inator/ui-kit/v2'
@@ -104,7 +105,7 @@ async function onMenu(entry: MaintenanceEntry, key: string | number) {
       </template>
     </CardHeader>
     <CardContent v-if="loader.loading.value && !entries.length">
-      <LoadingState size="compact" />
+      <Loading compact />
     </CardContent>
     <CardContent v-else-if="loader.error.value">
       <InlineNotice tone="error">{{ loader.error.value }}</InlineNotice>

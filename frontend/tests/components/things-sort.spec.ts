@@ -1,7 +1,7 @@
 // How the Things list is sorted: the toolbar's two controls, what the list
 // then asks the API for, the address, and what is remembered between visits.
-import { FilterToolbar, SegmentedPicker, SelectChip } from '@inator/ui-kit'
-import { ComboBox } from '@inator/ui-kit/v2'
+import { FilterToolbar, SelectChip } from '@inator/ui-kit'
+import { ComboBox, SegmentedPicker } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { NDialogProvider, NMessageProvider } from 'naive-ui'
 import { createPinia } from 'pinia'

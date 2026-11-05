@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { type Component, ref } from 'vue'
-import { Icon } from '@inator/ui-kit/v2'
-import { ActionMenu, SoftButton, useMediaQuery, CardAction } from '@inator/ui-kit'
+import { ActionMenu } from '@inator/ui-kit'
+import { Button, CardAction, Icon, useMediaQuery } from '@inator/ui-kit/v2'
 import {
   AddOutline,
   BuildOutline,
@@ -96,12 +96,9 @@ const icons: Record<EventKind, Component> = {
       </div>
       <span class="t-timeline__when t-mono">{{ event.when }}</span>
       <span v-if="deletable" class="t-timeline__action">
-        <CardAction
-          v-if="hover"
-          label="Delete entry"
-          :icon="TrashOutline"
-          @click="emit('delete', event.id)"
-        />
+        <CardAction v-if="hover" label="Delete entry" @click="emit('delete', event.id)">
+          <TrashOutline />
+        </CardAction>
         <ActionMenu
           v-else
           :options="rowMenu"
@@ -109,11 +106,9 @@ const icons: Record<EventKind, Component> = {
           @select="emit('delete', event.id)"
         >
           <template #trigger="{ ariaLabel }">
-            <SoftButton size="tiny" variant="quiet" icon-only :aria-label="ariaLabel">
-              <template #icon
-                ><Icon :size="17"><EllipsisVerticalOutline /></Icon></template
-              >
-            </SoftButton>
+            <Button size="small" variant="quiet" icon-only :aria-label="ariaLabel">
+              <template #icon><EllipsisVerticalOutline /></template>
+            </Button>
           </template>
         </ActionMenu>
       </span>

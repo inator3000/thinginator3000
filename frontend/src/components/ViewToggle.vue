@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { GridOutline, ReorderFourOutline } from '@vicons/ionicons5'
-import { SegmentedPicker } from '@inator/ui-kit'
+import { SegmentedPicker } from '@inator/ui-kit/v2'
 import type { ThingView } from '../lib/view'
 
 const view = defineModel<ThingView>({ required: true })

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
 import { ChevronBackOutline, ChevronForwardOutline } from '@vicons/ionicons5'
-import { CardAction, useMediaQuery } from '@inator/ui-kit'
+import { CardAction, useMediaQuery } from '@inator/ui-kit/v2'
 import type { Photo } from '../api/contracts'
 import { usePhotoStrip } from '../lib/photoStrip'
 import { photoLabel } from '../lib/photos'
@@ -54,24 +54,18 @@ defineExpose({ showEnd })
         class="t-strip__pill t-strip__nav t-strip__nav--prev"
         :class="{ 't-strip__nav--spent': atStart }"
       >
-        <CardAction
-          label="Previous photo"
-          :icon="ChevronBackOutline"
-          :disabled="atStart"
-          @click="page(-1)"
-        />
+        <CardAction label="Previous photo" :disabled="atStart" @click="page(-1)">
+          <ChevronBackOutline />
+        </CardAction>
       </div>
       <div
         ref="nextNav"
         class="t-strip__pill t-strip__nav t-strip__nav--next"
         :class="{ 't-strip__nav--spent': atEnd }"
       >
-        <CardAction
-          label="Next photo"
-          :icon="ChevronForwardOutline"
-          :disabled="atEnd"
-          @click="page(1)"
-        />
+        <CardAction label="Next photo" :disabled="atEnd" @click="page(1)">
+          <ChevronForwardOutline />
+        </CardAction>
       </div>
     </template>
     <span v-if="photos.length > 1" class="t-strip__pill t-strip__count t-mono"
