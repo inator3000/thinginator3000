@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { Icon } from '@inator/ui-kit/v2'
 import { ArrowUpOutline } from '@vicons/ionicons5'
-import { InlineNotice, InteractiveRow, LoadingState, SearchInput, ToneChip } from '@inator/ui-kit'
+import { InlineNotice, ToneChip } from '@inator/ui-kit'
+import { Icon, ListSection, Loading, Row, SearchInput } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { PlaceNode, ThingRef, ThingSummary } from '../api/contracts'
@@ -119,8 +119,13 @@ function pick(id: string | null, path: ThingRef[]) {
     <InlineNotice v-if="failure || loadFailure" tone="error">{{
       failure || loadFailure
     }}</InlineNotice>
-    <div class="t-modal-bleed">
-      <InteractiveRow :disabled="current === null || busy" @activate="pick(null, [])">
+    <!-- One group to pick from: where it is now is the one checked, and no choice. -->
+    <ListSection>
+      <Row
+        :disabled="current === null || busy"
+        :selected="current === null"
+        @activate="pick(null, [])"
+      >
         <template #leading>
           <span class="t-place-picker__top"
             ><Icon :size="16"><ArrowUpOutline /></Icon></span
@@ -131,13 +136,13 @@ function pick(id: string | null, path: ThingRef[]) {
         <template v-if="current === null" #trailing>
           <ToneChip compact>here now</ToneChip>
         </template>
-      </InteractiveRow>
+      </Row>
       <template v-if="searching">
-        <InteractiveRow
-          v-for="(item, index) in results"
+        <Row
+          v-for="item in results"
           :key="item.id"
-          :last="index === results.length - 1"
           :disabled="item.id === current || busy"
+          :selected="item.id === current"
           @activate="pick(item.id, [...item.path, { id: item.id, name: item.name, is_place: item.is_place }])"
         >
           <template #leading>
@@ -151,15 +156,15 @@ function pick(id: string | null, path: ThingRef[]) {
           <template v-if="item.id === current" #trailing>
             <ToneChip compact>here now</ToneChip>
           </template>
-        </InteractiveRow>
+        </Row>
       </template>
       <template v-else>
-        <InteractiveRow
-          v-for="(row, index) in rows"
+        <Row
+          v-for="row in rows"
           :key="row.id"
           :indent="row.depth"
-          :last="index === rows.length - 1"
           :disabled="row.id === current || busy"
+          :selected="row.id === current"
           @activate="pick(row.id, [...row.path, { id: row.id, name: row.name, is_place: true }])"
         >
           <template #leading>
@@ -169,15 +174,15 @@ function pick(id: string | null, path: ThingRef[]) {
           <template v-if="row.id === current" #trailing>
             <ToneChip compact>here now</ToneChip>
           </template>
-        </InteractiveRow>
+        </Row>
       </template>
-      <LoadingState v-if="loading && !count" size="compact" label="Looking…" />
-      <p v-else-if="!count && !loadFailure" class="t-empty t-place-picker__none">
+      <template v-if="!loading && !count && !loadFailure" #empty>
         {{
           searching ? 'Nothing else matches.' : 'No places yet: search for any thing to put it inside.'
         }}
-      </p>
-    </div>
+      </template>
+    </ListSection>
+    <Loading v-if="loading && !count" compact label="Looking…" />
   </div>
 </template>
 
@@ -194,8 +199,5 @@ function pick(id: string | null, path: ThingRef[]) {
   border-radius: 9px;
   background: var(--color-surface-2);
   color: var(--color-text-muted);
-}
-.t-place-picker__none {
-  padding: 12px 16px;
 }
 </style>

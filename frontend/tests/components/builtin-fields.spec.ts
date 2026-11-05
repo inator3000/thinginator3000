@@ -337,7 +337,7 @@ describe('the built-in class page', () => {
 
     await click(switchOf('Serial number'))
     expect(document.body.textContent).toContain('Hidden · values kept')
-    await click(document.body.querySelector('.c-add .inator-interactive-row__main'))
+    await click(document.body.querySelector('.c-add .ik-row__main'))
     await rename(2, 'Colour')
     await click(button('Save changes'))
 

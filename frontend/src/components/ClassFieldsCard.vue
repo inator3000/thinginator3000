@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { Icon } from '@inator/ui-kit/v2'
 import { AddOutline } from '@vicons/ionicons5'
-import { InteractiveRow, PageCard, SectionHeader } from '@inator/ui-kit'
+import { Card, CardContent, CardHeader, CardRows, Row, RowTile } from '@inator/ui-kit/v2'
 import type { FieldType, ThingClass } from '../api/contracts'
 import { emptyField, type FieldDraft } from '../lib/classes'
 import ClassFieldRow from './ClassFieldRow.vue'
@@ -54,11 +53,11 @@ function onMenu(index: number, key: 'up' | 'down' | 'delete') {
 </script>
 
 <template>
-  <PageCard flush>
-    <SectionHeader :title="title" :hint="String(fields.length)" :flush="false" size="sm">
+  <Card>
+    <CardHeader :title="title" :hint="String(fields.length)">
       <template v-if="$slots.actions" #actions><slot name="actions" /></template>
-    </SectionHeader>
-    <p v-if="!fields.length" class="t-empty t-inset">{{ empty }}</p>
+    </CardHeader>
+    <CardContent v-if="!fields.length"><p class="t-empty">{{ empty }}</p></CardContent>
     <ClassFieldRow
       v-for="(field, index) in fields"
       :key="field.key"
@@ -72,28 +71,20 @@ function onMenu(index: number, key: 'up' | 'down' | 'delete') {
       :usage="usageText(field)"
       @menu="(key) => onMenu(index, key)"
     />
-    <InteractiveRow last class="c-add" @activate="fields.push(emptyField())">
-      <template #leading>
-        <span class="c-add__plus"
-          ><Icon :size="16"><AddOutline /></Icon></span
-        >
-      </template>
-      <span class="t-line t-brand">Add field</span>
-    </InteractiveRow>
-  </PageCard>
+    <CardRows class="c-add">
+      <Row @activate="fields.push(emptyField())">
+        <template #leading>
+          <RowTile dashed><AddOutline /></RowTile>
+        </template>
+        <span class="t-line t-brand">Add field</span>
+      </Row>
+    </CardRows>
+  </Card>
 </template>
 
 <style scoped>
+/* The field editors end with the add row under a line, as each field sits under its own. */
 .c-add {
   border-top: 1px solid var(--color-border);
-}
-.c-add__plus {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 1px dashed var(--color-brand);
-  border-radius: 9px;
-  color: var(--color-brand);
 }
 </style>
