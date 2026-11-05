@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { NIcon } from 'naive-ui'
+import { Icon } from '@inator/ui-kit/v2'
 import { AddOutline, ChevronForwardOutline } from '@vicons/ionicons5'
 import {
   ActionButton,
@@ -78,7 +78,7 @@ onMounted(load)
       <template #actions>
         <ResponsivePageAction label="Add place" :floating-hidden="adding" @click="adding = true">
           <template #icon
-            ><n-icon><AddOutline /></n-icon></template
+            ><Icon><AddOutline /></Icon></template
           >
         </ResponsivePageAction>
       </template>
@@ -125,7 +125,7 @@ onMounted(load)
           }}</span></span
         >
         <template #trailing>
-          <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
+          <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
         </template>
       </InteractiveRow>
     </PageCard>

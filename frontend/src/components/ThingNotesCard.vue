@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { NIcon } from 'naive-ui'
 import { CreateOutline, PricetagOutline } from '@vicons/ionicons5'
 import { ToneChip } from '@inator/ui-kit'
-import { Card, CardAction, CardContent, CardEmpty, CardHeader } from '@inator/ui-kit/v2'
+import { Card, CardAction, CardContent, CardEmpty, CardHeader, Icon } from '@inator/ui-kit/v2'
 import type { Thing } from '../api/contracts'
 import type { ThingFormFocus } from '../lib/thingForm'
 import { useEditMode } from '../lib/editMode'
@@ -30,7 +29,7 @@ const has = computed(() => !!props.thing.notes || props.thing.tags.length > 0)
       <div v-if="edit || thing.tags.length" class="t-tags">
         <ToneChip v-for="tag in thing.tags" :key="tag" compact>
           <template #leading
-            ><n-icon :size="12"><PricetagOutline /></n-icon></template
+            ><Icon :size="12"><PricetagOutline /></Icon></template
           >
           {{ tag }}
         </ToneChip>

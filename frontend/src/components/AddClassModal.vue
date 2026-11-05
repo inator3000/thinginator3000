@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { NIcon } from 'naive-ui'
 import { AddOutline } from '@vicons/ionicons5'
 import { InlineNotice, InteractiveRow, ToneChip } from '@inator/ui-kit'
-import { Loading, Modal, SearchInput } from '@inator/ui-kit/v2'
+import { Icon, Loading, Modal, SearchInput } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { BuiltinBlock, Thing, ThingClass } from '../api/contracts'
@@ -111,7 +110,7 @@ async function apply(cls: ThingClass) {
         <InteractiveRow last @activate="router.push('/classes/new')">
           <template #leading>
             <span class="a-plus"
-              ><n-icon :size="16"><AddOutline /></n-icon></span
+              ><Icon :size="16"><AddOutline /></Icon></span
             >
           </template>
           <span class="t-line t-brand">New class</span>

@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { NIcon } from 'naive-ui'
 import { CreateOutline, ShieldCheckmarkOutline, WarningOutline } from '@vicons/ionicons5'
-import { Card, CardAction, CardContent, CardHeader } from '@inator/ui-kit/v2'
+import { Card, CardAction, CardContent, CardHeader, Icon } from '@inator/ui-kit/v2'
 import type { Thing } from '../api/contracts'
 import type { ThingFormFocus } from '../lib/thingForm'
 import {
@@ -64,9 +63,9 @@ const focus = computed(() => purchaseFocusFor(props.thing))
         </template>
       </dl>
       <div v-if="warranty" class="t-warranty" :class="`t-warranty--${warranty.tone}`">
-        <n-icon :size="15">
+        <Icon :size="15">
           <component :is="warranty.tone === 'success' ? ShieldCheckmarkOutline : WarningOutline" />
-        </n-icon>
+        </Icon>
         <span>{{ warranty.text }}</span>
       </div>
     </CardContent>

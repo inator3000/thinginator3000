@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { type Component, ref } from 'vue'
-import { NIcon } from 'naive-ui'
+import { Icon } from '@inator/ui-kit/v2'
 import { ActionMenu, SoftButton, useMediaQuery, CardAction } from '@inator/ui-kit'
 import {
   AddOutline,
@@ -69,7 +69,7 @@ const icons: Record<EventKind, Component> = {
       :class="[`t-timeline__item--${event.kind}`, { 't-timeline__item--deletable': deletable }]"
     >
       <span class="t-timeline__dot">
-        <n-icon :size="13"><component :is="icons[event.kind]" /></n-icon>
+        <Icon :size="13"><component :is="icons[event.kind]" /></Icon>
       </span>
       <div class="t-timeline__body">
         <button
@@ -80,8 +80,8 @@ const icons: Record<EventKind, Component> = {
           @click="toggle(event.id)"
         >
           <span class="t-timeline__title">{{ event.title }}</span>
-          <n-icon class="t-timeline__chevron" :size="14" aria-hidden="true"
-            ><ChevronDownOutline /></n-icon
+          <Icon class="t-timeline__chevron" :size="14" aria-hidden="true"
+            ><ChevronDownOutline /></Icon
           >
         </button>
         <span v-else class="t-timeline__title">{{ event.title }}</span>
@@ -111,7 +111,7 @@ const icons: Record<EventKind, Component> = {
           <template #trigger="{ ariaLabel }">
             <SoftButton size="tiny" variant="quiet" icon-only :aria-label="ariaLabel">
               <template #icon
-                ><n-icon :size="17"><EllipsisVerticalOutline /></n-icon></template
+                ><Icon :size="17"><EllipsisVerticalOutline /></Icon></template
               >
             </SoftButton>
           </template>

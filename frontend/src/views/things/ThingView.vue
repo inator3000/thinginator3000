@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useMessage } from 'naive-ui'
+import { useToast } from '@inator/ui-kit/v2'
 import { AddOutline } from '@vicons/ionicons5'
 import {
   CardAction,
@@ -186,7 +186,7 @@ async function dropIntoSlot(field: ThingField & { slot: SlotState }, dragged: Dr
   try {
     await api.moveThing(dragged.id, thing.value.id, field.id)
   } catch (error) {
-    message.error(requestFailureMessage(error, `${dragged.name} could not go into ${field.name}`))
+    toast.error(requestFailureMessage(error, `${dragged.name} could not go into ${field.name}`))
     return
   }
   await refresh()
@@ -196,7 +196,7 @@ async function dropInside(dragged: DraggedThing) {
   try {
     await api.setSlot(dragged.id, null)
   } catch (error) {
-    message.error(requestFailureMessage(error, `${dragged.name} could not leave its slot`))
+    toast.error(requestFailureMessage(error, `${dragged.name} could not leave its slot`))
     return
   }
   await refresh()
@@ -213,7 +213,7 @@ function openLimits(classId: string) {
 // Files dragged onto the page or an image pasted into it: each goes where it fits.
 const photosCard = useTemplateRef<InstanceType<typeof ThingPhotos>>('photosCard')
 const documentsCard = useTemplateRef<InstanceType<typeof ThingDocuments>>('documentsCard')
-const message = useMessage()
+const toast = useToast()
 const loaded = () => !!thing.value
 const drop = usePageFileDrop(loaded, (files, target) => {
   const routed = routeDrop(files, target)
@@ -221,7 +221,7 @@ const drop = usePageFileDrop(loaded, (files, target) => {
   if (!routed.documents.length) return
   void documentsCard.value?.addFiles(routed.documents).then((added) => {
     // Said of what went in; the card says what did not.
-    if (target !== 'documents' && added.length) message.info(notPhotosText(added))
+    if (target !== 'documents' && added.length) toast.info(notPhotosText(added))
   })
 })
 usePastedImages(loaded, (files) => photosCard.value?.addFiles(files))

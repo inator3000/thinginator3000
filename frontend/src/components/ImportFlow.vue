@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 // The progress bar stays naive's: v2 has no counterpart yet.
-import { NProgress } from 'naive-ui'
 import { FileDropzone, InlineNotice, MetricCard, MetricGrid, usePolling } from '@inator/ui-kit'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
-import { Button, ComboBox, Field, ModalFooter, SegmentedPicker } from '@inator/ui-kit/v2'
+import { Button, ComboBox, Field, ModalFooter, Progress, SegmentedPicker } from '@inator/ui-kit/v2'
 import { api } from '../api/client'
 import type { ConflictPolicy, ThingImport } from '../api/contracts'
 import { currencyChoices as currencyChoicesFor } from '../lib/currency'
@@ -436,13 +435,7 @@ const builtinChanges = computed(() =>
         {{ job.status === 'queued' ? 'Starting…' : 'Importing…' }}
         <span class="t-mono">{{ job.done }} of {{ job.total }}</span>
       </p>
-      <n-progress
-        type="line"
-        :percentage="progressPercent(job)"
-        :show-indicator="false"
-        :height="8"
-        processing
-      />
+      <Progress :value="progressPercent(job)" :height="8" active label="Import progress" />
       <p class="t-import__note">
         {{
           countsText(

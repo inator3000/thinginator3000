@@ -3,7 +3,8 @@
 // before leaving the Things list does not follow to the next page; the class
 // editor shows the class in the address, not one that answered late.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { NDialogProvider } from 'naive-ui'
+import { clearToasts, Toaster } from '@inator/ui-kit/v2'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
@@ -76,6 +77,7 @@ afterEach(() => {
   vi.clearAllMocks()
   wrapper?.unmount()
   wrapper = undefined
+  clearToasts()
   document.body.innerHTML = ''
 })
 
@@ -105,9 +107,8 @@ function openDialogText() {
 function mountWithRouter(router: ReturnType<typeof createRouter>) {
   wrapper = mount(
     {
-      components: { NDialogProvider, NMessageProvider },
-      template:
-        '<n-message-provider><n-dialog-provider><router-view /></n-dialog-provider></n-message-provider>',
+      components: { NDialogProvider, Toaster },
+      template: '<n-dialog-provider><router-view /><Toaster /></n-dialog-provider>',
     },
     { attachTo: document.body, global: { plugins: [router, createPinia()] } },
   )
@@ -129,15 +130,13 @@ describe('the Fill dialog', () => {
     )
     const host = defineComponent({
       setup: () => () =>
-        h(NMessageProvider, () =>
-          h(FillSlotModal, {
-            show: show.value,
-            'onUpdate:show': (value: boolean) => (show.value = value),
-            thing: { id: 'eva', name: 'eva-02' },
-            field: field.value,
-            className: 'Server',
-          }),
-        ),
+        h(FillSlotModal, {
+          show: show.value,
+          'onUpdate:show': (value: boolean) => (show.value = value),
+          thing: { id: 'eva', name: 'eva-02' },
+          field: field.value,
+          className: 'Server',
+        }),
     })
     wrapper = mount(host, { attachTo: document.body })
     show.value = true

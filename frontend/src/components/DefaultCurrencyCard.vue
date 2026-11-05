@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useMessage } from 'naive-ui'
 import { SettingsSection } from '@inator/ui-kit'
-import { ComboBox, Field } from '@inator/ui-kit/v2'
+import { ComboBox, Field, useToast } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { currencyChoices } from '../lib/currency'
 import { useSettingsStore } from '../stores/settings'
@@ -10,7 +9,7 @@ import { useSettingsStore } from '../stores/settings'
 // Settings → Currency: what a price that names no currency is in. Nothing
 // is converted; prices already recorded keep their own currency.
 const settings = useSettingsStore()
-const message = useMessage()
+const toast = useToast()
 const saving = ref(false)
 const failure = ref('')
 const options = computed(() => currencyChoices(settings.defaultCurrency))
@@ -23,7 +22,7 @@ async function pick(value: string | string[] | null) {
   failure.value = ''
   try {
     await settings.saveDefaultCurrency(value)
-    message.success(`New prices are in ${value} unless you pick another`)
+    toast.success(`New prices are in ${value} unless you pick another`)
   } catch (error) {
     failure.value = requestFailureMessage(error, 'The default currency could not be saved')
   } finally {

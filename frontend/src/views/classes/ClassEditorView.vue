@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NIcon, useMessage } from 'naive-ui'
+import { Icon, useToast } from '@inator/ui-kit/v2'
 import { ChevronForwardOutline } from '@vicons/ionicons5'
 import {
   ActionButton,
@@ -152,7 +152,7 @@ async function loadMembers(id: string) {
   }
 }
 
-const message = useMessage()
+const toast = useToast()
 // Which class the editor is on: another class or leaving the page starts a
 // new one, and a save or delete still on its way belongs to the old one (its
 // answer goes nowhere, its busy state does not follow).
@@ -255,7 +255,7 @@ async function save() {
   } catch (error) {
     if (movedOn()) {
       // The editor is gone, and with it the edits: say so where the user is.
-      message.warning(
+      toast.warning(
         target ? `The changes to ${name} could not be saved.` : `${name} could not be created.`,
       )
       return
@@ -282,7 +282,7 @@ async function removeClass() {
     await router.replace('/classes')
   } catch (error) {
     if (movedOn()) {
-      message.warning(`${name} could not be deleted.`)
+      toast.warning(`${name} could not be deleted.`)
       return
     }
     deleteFailure.value = requestFailureMessage(error, 'The class could not be deleted')
@@ -422,7 +422,7 @@ useDiscardGuard({
                     missing
                   </ToneChip>
                   <ToneChip v-else tone="success" compact>complete</ToneChip>
-                  <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
+                  <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
                 </span>
               </template>
             </InteractiveRow>

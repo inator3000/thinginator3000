@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AppScaffold, createInatorTheme, InlineNotice, menuItem, navIcons } from '@inator/ui-kit'
+import { Toaster } from '@inator/ui-kit/v2'
 import '@inator/ui-kit/style/core.css'
 import { useAuthStore } from './stores/auth'
 
@@ -49,6 +50,7 @@ async function onMenuSelect(key: string) {
       {{ auth.sessionError }}
     </InlineNotice>
     <router-view />
+    <Toaster />
   </AppScaffold>
 </template>
 

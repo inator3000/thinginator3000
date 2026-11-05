@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { NIcon } from 'naive-ui'
+import { Icon } from '@inator/ui-kit/v2'
 import { AddOutline, ChevronForwardOutline } from '@vicons/ionicons5'
 import {
   ActionButton,
@@ -72,7 +72,7 @@ onMounted(load)
         <ToggleField v-model="showBuiltin" label="Show built-in" size="small" class="c-builtin" />
         <ResponsivePageAction label="New class" @click="router.push('/classes/new')">
           <template #icon
-            ><n-icon><AddOutline /></n-icon></template
+            ><Icon><AddOutline /></Icon></template
           >
         </ResponsivePageAction>
       </template>
@@ -109,7 +109,7 @@ onMounted(load)
                   usedBy(cls)
                 }}</span
               >
-              <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
+              <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
             </span>
           </template>
         </InteractiveRow>
@@ -143,7 +143,7 @@ onMounted(load)
                   usedBy(cls)
                 }}</span
               >
-              <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
+              <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
             </span>
           </template>
         </InteractiveRow>

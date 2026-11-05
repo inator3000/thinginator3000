@@ -2,7 +2,7 @@
 // What a Thing's contents cost, as a header chip; the breakdown is the kit's
 // InfoTip: hover or keyboard focus opens it, and a tap where there is no hover.
 import { computed } from 'vue'
-import { NIcon } from 'naive-ui'
+import { Icon } from '@inator/ui-kit/v2'
 import { CubeOutline } from '@vicons/ionicons5'
 import { InfoTip, ToneChip } from '@inator/ui-kit'
 import type { ContentsValue } from '../api/contracts'
@@ -19,7 +19,7 @@ const note = computed(() => unpricedText(props.value.unpriced))
     <template #trigger>
       <ToneChip compact class="t-value-chip">
         <template #leading
-          ><n-icon :size="12"><CubeOutline /></n-icon></template
+          ><Icon :size="12"><CubeOutline /></Icon></template
         >
         <span class="t-num t-value-chip__money">{{ moneyText(value.total) }}</span>
         inside
@@ -43,7 +43,7 @@ const note = computed(() => unpricedText(props.value.unpriced))
   </InfoTip>
   <ToneChip v-else compact class="t-value-chip t-value-chip--unpriced">
     <template #leading
-      ><n-icon :size="12"><CubeOutline /></n-icon></template
+      ><Icon :size="12"><CubeOutline /></Icon></template
     >
     {{ value.unpriced }}
     inside without price

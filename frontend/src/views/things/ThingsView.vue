@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NIcon } from 'naive-ui'
 import { AddOutline, EllipsisVerticalOutline } from '@vicons/ionicons5'
 import {
   ActionButton,
@@ -21,7 +20,7 @@ import {
   FilterToolbar,
   useCursorPager,
 } from '@inator/ui-kit'
-import { ComboBox, Select, type SelectOption } from '@inator/ui-kit/v2'
+import { ComboBox, Icon, Select, type SelectOption } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Thing, ThingStatus, ThingSummary } from '../../api/contracts'
@@ -199,7 +198,7 @@ onMounted(() => {
           <template #trigger="{ ariaLabel }">
             <SoftButton icon-only :aria-label="ariaLabel">
               <template #icon
-                ><n-icon><EllipsisVerticalOutline /></n-icon></template
+                ><Icon><EllipsisVerticalOutline /></Icon></template
               >
             </SoftButton>
           </template>
@@ -215,14 +214,14 @@ onMounted(() => {
           <template #trigger="{ ariaLabel }">
             <SoftButton icon-only :aria-label="ariaLabel">
               <template #icon
-                ><n-icon><EllipsisVerticalOutline /></n-icon></template
+                ><Icon><EllipsisVerticalOutline /></Icon></template
               >
             </SoftButton>
           </template>
         </ActionMenu>
         <ResponsivePageAction label="Add thing" :floating-hidden="adding" @click="adding = true">
           <template #icon
-            ><n-icon><AddOutline /></n-icon></template
+            ><Icon><AddOutline /></Icon></template
           >
         </ResponsivePageAction>
       </template>

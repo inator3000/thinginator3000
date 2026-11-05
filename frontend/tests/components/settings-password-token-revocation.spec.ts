@@ -13,9 +13,9 @@ const mocks = vi.hoisted(() => {
   return { fetcher, success: vi.fn(), error: vi.fn(), warning: vi.fn() }
 })
 
-vi.mock('naive-ui', async (original) => ({
-  ...(await original<typeof import('naive-ui')>()),
-  useMessage: () => ({ success: mocks.success, error: mocks.error, warning: mocks.warning }),
+vi.mock('@inator/ui-kit/v2', async (original) => ({
+  ...(await original<typeof import('@inator/ui-kit/v2')>()),
+  useToast: () => ({ success: mocks.success, error: mocks.error, warning: mocks.warning }),
 }))
 
 import { setTokensFromResponse, type User } from '../../src/api/client'

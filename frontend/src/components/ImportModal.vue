@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch, type Component } from 'vue'
-import { NIcon } from 'naive-ui'
 import { ArchiveOutline, ChevronForwardOutline, CubeOutline } from '@vicons/ionicons5'
 import { InteractiveRow, PageCard } from '@inator/ui-kit'
-import { Modal } from '@inator/ui-kit/v2'
+import { Icon, Modal } from '@inator/ui-kit/v2'
 import { api } from '../api/client'
 import ImportFlow from './ImportFlow.vue'
 import '../styles/things.css'
@@ -77,12 +76,12 @@ watch(
         @activate="source = item.key"
       >
         <template #leading>
-          <n-icon :size="24" class="t-brand"><component :is="item.icon" /></n-icon>
+          <Icon :size="24" class="t-brand"><component :is="item.icon" /></Icon>
         </template>
         <span class="t-line t-strong">{{ item.title }}</span>
         <span class="t-meta">{{ item.description }}</span>
         <template #trailing>
-          <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
+          <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
         </template>
       </InteractiveRow>
     </PageCard>

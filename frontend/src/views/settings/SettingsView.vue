@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
-import { useMessage } from 'naive-ui'
+import { useToast } from '@inator/ui-kit/v2'
 import {
   AccountSettingsCard,
   CreateTokenModal,
@@ -27,7 +27,7 @@ import DefaultCurrencyCard from '../../components/DefaultCurrencyCard.vue'
 import { useAuthStore } from '../../stores/auth'
 
 const auth = useAuthStore()
-const message = useMessage()
+const toast = useToast()
 const baseUrl = window.location.origin
 
 const tokenManager = useTokenManager({
@@ -90,20 +90,20 @@ const passwordChange = usePasswordChange({ api: transport })
 async function createToken(payload: TokenCreatePayload) {
   const result = await tokenManager.create(payload)
   if (result.status === 'failed') {
-    message.error(tokenManager.createError.value || 'Token creation failed')
+    toast.error(tokenManager.createError.value || 'Token creation failed')
   } else if (result.status === 'applied' && result.refresh.status === 'failed') {
-    message.warning('Token created, but the token list could not be refreshed.')
+    toast.warning('Token created, but the token list could not be refreshed.')
   }
 }
 
 async function revokeToken() {
   const result = await tokenManager.revoke()
   if (result.status === 'failed') {
-    message.error(tokenManager.revokeError.value || 'Token revocation failed')
+    toast.error(tokenManager.revokeError.value || 'Token revocation failed')
   } else if (result.status === 'applied') {
-    message.success('Token revoked')
+    toast.success('Token revoked')
     if (result.refresh.status === 'failed') {
-      message.warning('Token revoked, but the token list could not be refreshed.')
+      toast.warning('Token revoked, but the token list could not be refreshed.')
     }
   }
 }
@@ -111,20 +111,20 @@ async function revokeToken() {
 async function createInvite(payload: { note: string; expiresIn: string }) {
   const result = await inviteManager.create(payload)
   if (result.status === 'failed') {
-    message.error(inviteManager.createError.value || 'Invite generation failed')
+    toast.error(inviteManager.createError.value || 'Invite generation failed')
   } else if (result.status === 'applied' && result.refresh.status === 'failed') {
-    message.warning('Invite generated, but the invite list could not be refreshed.')
+    toast.warning('Invite generated, but the invite list could not be refreshed.')
   }
 }
 
 async function revokeInvite() {
   const result = await inviteManager.revoke()
   if (result.status === 'failed') {
-    message.error(inviteManager.revokeError.value || 'Invite revocation failed')
+    toast.error(inviteManager.revokeError.value || 'Invite revocation failed')
   } else if (result.status === 'applied') {
-    message.success('Invite revoked')
+    toast.success('Invite revoked')
     if (result.refresh.status === 'failed') {
-      message.warning('Invite revoked, but the invite list could not be refreshed.')
+      toast.warning('Invite revoked, but the invite list could not be refreshed.')
     }
   }
 }
@@ -150,7 +150,7 @@ onMounted(() => {
           offer-token-revocation
           @changed="
             ({ revokedApiTokens }) =>
-              message.success(
+              toast.success(
                 revokedApiTokens
                   ? 'Password changed. Other devices were signed out and API tokens revoked.'
                   : 'Password changed. Other devices were signed out.',
@@ -175,8 +175,8 @@ onMounted(() => {
       :base-url="baseUrl"
       @generate="inviteManager.openCreate"
       @revoke="inviteManager.openRevoke"
-      @copy-code="() => message.success('Invite code copied')"
-      @copy-link="() => message.success('Invite link copied')"
+      @copy-code="() => toast.success('Invite code copied')"
+      @copy-link="() => toast.success('Invite link copied')"
     />
 
     <InlineNotice v-if="tokensError" tone="error">

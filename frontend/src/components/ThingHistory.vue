@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, useId, watch } from 'vue'
-import { useMessage } from 'naive-ui'
 import {
   AutoLoadMore,
   type CursorPager,
@@ -9,7 +8,7 @@ import {
   useConfirmAction,
   useStoredChoice,
 } from '@inator/ui-kit'
-import { Card, CardHeader, Toggle } from '@inator/ui-kit/v2'
+import { Card, CardHeader, Toggle, useToast } from '@inator/ui-kit/v2'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { ThingEvent } from '../api/contracts'
@@ -22,7 +21,7 @@ import ThingTimeline from './ThingTimeline.vue'
 const props = defineProps<{ thingId: string; pager: CursorPager<ThingEvent> }>()
 
 const confirmAction = useConfirmAction()
-const message = useMessage()
+const toast = useToast()
 
 // The last few entries are enough most days; the rest are one tap away, and a
 // new Thing on the page starts folded again.
@@ -108,7 +107,7 @@ async function remove(id: string) {
     // Not found: someone else deleted it already, which is what was asked.
     if (isNotFoundFailure(error)) return
     setDeleted(row.ids, false)
-    message.error(requestFailureMessage(error, 'The history entry could not be deleted'))
+    toast.error(requestFailureMessage(error, 'The history entry could not be deleted'))
   }
 }
 </script>

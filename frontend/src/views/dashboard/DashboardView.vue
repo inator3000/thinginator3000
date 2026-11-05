@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { NIcon } from 'naive-ui'
+import { Icon } from '@inator/ui-kit/v2'
 import {
   AddOutline,
   ArrowForwardOutline,
@@ -116,7 +116,7 @@ onMounted(load)
       <template #actions>
         <ResponsivePageAction label="Add thing" :floating-hidden="adding" @click="adding = true">
           <template #icon
-            ><n-icon><AddOutline /></n-icon></template
+            ><Icon><AddOutline /></Icon></template
           >
         </ResponsivePageAction>
       </template>
@@ -217,7 +217,7 @@ onMounted(load)
                     <span class="t-mono t-muted t-row__trailing">{{
                       place.descendants_count
                     }}</span>
-                    <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
+                    <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
                   </span>
                 </template>
               </InteractiveRow>
@@ -256,7 +256,7 @@ onMounted(load)
                 size="sm"
               >
                 <template #actions>
-                  <n-icon :size="16" class="t-muted"><ShieldCheckmarkOutline /></n-icon>
+                  <Icon :size="16" class="t-muted"><ShieldCheckmarkOutline /></Icon>
                 </template>
               </SectionHeader>
               <InteractiveRow
@@ -298,7 +298,7 @@ onMounted(load)
                 size="sm"
               >
                 <template #actions>
-                  <n-icon :size="16" class="t-muted"><BuildOutline /></n-icon>
+                  <Icon :size="16" class="t-muted"><BuildOutline /></Icon>
                 </template>
               </SectionHeader>
               <InteractiveRow
@@ -348,7 +348,7 @@ onMounted(load)
                   <span class="t-brand">{{ attentionText(thing) }}</span>
                 </span>
                 <template #trailing>
-                  <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
+                  <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
                 </template>
               </InteractiveRow>
               <p v-if="!board.needs_attention.length" class="t-empty t-inset">

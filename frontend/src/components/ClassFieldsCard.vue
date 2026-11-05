@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NIcon } from 'naive-ui'
+import { Icon } from '@inator/ui-kit/v2'
 import { AddOutline } from '@vicons/ionicons5'
 import { InteractiveRow, PageCard, SectionHeader } from '@inator/ui-kit'
 import type { FieldType, ThingClass } from '../api/contracts'
@@ -75,7 +75,7 @@ function onMenu(index: number, key: 'up' | 'down' | 'delete') {
     <InteractiveRow last class="c-add" @activate="fields.push(emptyField())">
       <template #leading>
         <span class="c-add__plus"
-          ><n-icon :size="16"><AddOutline /></n-icon></span
+          ><Icon :size="16"><AddOutline /></Icon></span
         >
       </template>
       <span class="t-line t-brand">Add field</span>

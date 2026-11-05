@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { NIcon } from 'naive-ui'
+import { Icon } from '@inator/ui-kit/v2'
 import { ArrowUpOutline } from '@vicons/ionicons5'
 import { InlineNotice, InteractiveRow, LoadingState, SearchInput, ToneChip } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
@@ -123,7 +123,7 @@ function pick(id: string | null, path: ThingRef[]) {
       <InteractiveRow :disabled="current === null || busy" @activate="pick(null, [])">
         <template #leading>
           <span class="t-place-picker__top"
-            ><n-icon :size="16"><ArrowUpOutline /></n-icon></span
+            ><Icon :size="16"><ArrowUpOutline /></Icon></span
           ></template
         >
         <span class="t-line t-strong">Top level</span>

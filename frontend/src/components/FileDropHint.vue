@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NIcon } from 'naive-ui'
+import { Icon } from '@inator/ui-kit/v2'
 import { CloudUploadOutline } from '@vicons/ionicons5'
 
 // Laid over a card while files are dragged over the page: the card takes them,
@@ -15,7 +15,7 @@ defineProps<{ label: string; hover: boolean; full?: boolean }>()
     aria-hidden="true"
   >
     <span class="t-drop-hint__label"
-      ><n-icon :size="16"><CloudUploadOutline /></n-icon>{{ label }}</span
+      ><Icon :size="16"><CloudUploadOutline /></Icon>{{ label }}</span
     >
   </div>
 </template>

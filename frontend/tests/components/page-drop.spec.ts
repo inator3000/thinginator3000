@@ -4,7 +4,8 @@
 // nudged with the mouse) is no upload. An image pasted on the page becomes a
 // photo, unless the paste goes into text or a dialog is open.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { NDialogProvider } from 'naive-ui'
+import { clearToasts, Toaster } from '@inator/ui-kit/v2'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
@@ -120,6 +121,7 @@ afterEach(() => {
   clearImageCache()
   vi.clearAllMocks()
   vi.useRealTimers()
+  clearToasts()
   document.body.innerHTML = ''
 })
 
@@ -152,9 +154,8 @@ async function openLamp({
   await router.push(`/things/${LAMP}`)
   wrapper = mount(
     {
-      components: { NDialogProvider, NMessageProvider },
-      template:
-        '<n-message-provider><n-dialog-provider><router-view /></n-dialog-provider></n-message-provider>',
+      components: { NDialogProvider, Toaster },
+      template: '<n-dialog-provider><router-view /><Toaster /></n-dialog-provider>',
     },
     {
       attachTo: document.body,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NIcon } from 'naive-ui'
+import { Icon } from '@inator/ui-kit/v2'
 import { LockClosedOutline } from '@vicons/ionicons5'
 import {
   ActionButton,
@@ -181,7 +181,7 @@ useDiscardGuard({
                       <span>{{ TYPE_LABELS[field.type] ?? field.type }}</span>
                       <template v-if="!field.hideable">
                         <span class="b-lock">
-                          <n-icon :size="12"><LockClosedOutline /></n-icon>
+                          <Icon :size="12"><LockClosedOutline /></Icon>
                           {{ LOCKED_REASON[field.key] ?? 'Always shown' }}
                         </span>
                       </template>

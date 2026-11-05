@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { NIcon } from 'naive-ui'
 import { ChevronForwardOutline } from '@vicons/ionicons5'
 import { ToneChip } from '@inator/ui-kit'
-import { Row } from '@inator/ui-kit/v2'
+import { Icon, Row } from '@inator/ui-kit/v2'
 import type { ThingSummary } from '../api/contracts'
 import { useThingDrag } from '../lib/thingDrag'
 import { insideText, STATUS_LABELS, thingSubtitle } from '../lib/things'
@@ -81,7 +80,7 @@ const metaText = computed(() => (showsPath.value ? '' : sub.value))
         <span v-else-if="thing.children_count" class="t-mono t-muted t-row__trailing">
           {{ insideText(thing.children_count) }}
         </span>
-        <n-icon :size="16" class="t-dim"><ChevronForwardOutline /></n-icon>
+        <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
       </span>
     </template>
   </Row>

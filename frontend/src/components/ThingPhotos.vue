@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
-import { NIcon } from 'naive-ui'
 import {
   AddOutline,
   CameraOutline,
@@ -20,7 +19,7 @@ import {
   type PhotoViewerAction,
   type PhotoViewerItem,
 } from '@inator/ui-kit'
-import { Card, CardAction, CardContent, CardEmpty, CardHeader } from '@inator/ui-kit/v2'
+import { Card, CardAction, CardContent, CardEmpty, CardHeader, Icon } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
@@ -310,7 +309,7 @@ async function download(photo: Photo) {
           compact
         >
           <template #leading
-            ><n-icon :size="12"><StarOutline /></n-icon></template
+            ><Icon :size="12"><StarOutline /></Icon></template
           >
           Cover
         </ToneChip>

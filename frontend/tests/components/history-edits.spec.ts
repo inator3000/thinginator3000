@@ -3,8 +3,9 @@
 // card that says how many are hidden instead of looking empty.
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
-import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { NDialogProvider } from 'naive-ui'
 import { useCursorPager } from '@inator/ui-kit'
+import { clearToasts, Toaster } from '@inator/ui-kit/v2'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ThingEvent } from '../../src/api/contracts'
 import { historyRows } from '../../src/lib/history'
@@ -194,6 +195,7 @@ describe('the History card', () => {
   afterEach(() => {
     wrapper?.unmount()
     wrapper = undefined
+    clearToasts()
     document.body.innerHTML = ''
     localStorage.clear()
   })
@@ -209,7 +211,7 @@ describe('the History card', () => {
         return () => h(ThingHistory, { thingId: LAMP, pager })
       },
     })
-    wrapper = mount(() => h(NMessageProvider, () => h(NDialogProvider, () => h(Host))), {
+    wrapper = mount(() => h(NDialogProvider, () => [h(Host), h(Toaster)]), {
       attachTo: document.body,
       global: { stubs: { transition: false } },
     })

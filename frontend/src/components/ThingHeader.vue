@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import { NIcon } from 'naive-ui'
 import {
   ChevronForwardOutline,
   CreateOutline,
@@ -17,7 +16,7 @@ import {
   ToneChip,
   useMediaQuery,
 } from '@inator/ui-kit'
-import { Toggle } from '@inator/ui-kit/v2'
+import { Icon, Toggle } from '@inator/ui-kit/v2'
 import type { Thing } from '../api/contracts'
 import { hasContentsValue } from '../lib/contentsValue'
 import { STATUS_LABELS, STATUS_TONES } from '../lib/things'
@@ -45,15 +44,15 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
       <div class="t-head__meta">
         <!-- The path is where it lives; a top-level Thing has none to show. -->
         <nav v-if="thing.path.length" class="t-head__path" aria-label="Where it lives">
-          <n-icon :size="14" class="t-head__pin"><LocationOutline /></n-icon>
+          <Icon :size="14" class="t-head__pin"><LocationOutline /></Icon>
           <!-- Each chevron stays with the crumb before it, so a wrapped line never starts with one. -->
           <span v-for="(step, index) in thing.path" :key="step.id" class="t-head__step">
             <RouterLink :to="`/things/${step.id}`" class="t-head__crumb">{{
               step.name
             }}</RouterLink>
-            <n-icon v-if="index < thing.path.length - 1" :size="12" class="t-dim">
+            <Icon v-if="index < thing.path.length - 1" :size="12" class="t-dim">
               <ChevronForwardOutline />
-            </n-icon>
+            </Icon>
           </span>
         </nav>
         <div class="t-head__chips">

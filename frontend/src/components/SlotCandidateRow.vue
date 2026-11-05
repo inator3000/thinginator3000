@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NIcon } from 'naive-ui'
+import { Icon } from '@inator/ui-kit/v2'
 import { CheckmarkCircle, EllipseOutline } from '@vicons/ionicons5'
 import { InteractiveRow, ToneChip } from '@inator/ui-kit'
 import type { SlotCandidate } from '../api/contracts'
@@ -34,10 +34,10 @@ function movesOut(): boolean {
       <ToneChip v-if="movesOut()" tone="warning" compact>will move</ToneChip>
     </span>
     <template #trailing>
-      <n-icon :size="20" :class="picked ? 't-brand' : 't-dim'">
+      <Icon :size="20" :class="picked ? 't-brand' : 't-dim'">
         <CheckmarkCircle v-if="picked" />
         <EllipseOutline v-else />
-      </n-icon>
+      </Icon>
     </template>
   </InteractiveRow>
 </template>
