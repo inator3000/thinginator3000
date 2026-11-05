@@ -65,7 +65,7 @@ async function open(path: string) {
 }
 
 async function rename(value: string) {
-  const field = [...document.querySelectorAll('.inator-form-field')].find((node) =>
+  const field = [...document.querySelectorAll('.ik-field')].find((node) =>
     node.textContent?.trim().startsWith('Name'),
   )
   const input = field?.querySelector('input')

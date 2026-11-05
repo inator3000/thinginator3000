@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NIcon, NSelect } from 'naive-ui'
+import { NIcon } from 'naive-ui'
 import { AddOutline, EllipsisVerticalOutline } from '@vicons/ionicons5'
 import {
   ActionButton,
@@ -21,6 +21,7 @@ import {
   FilterToolbar,
   useCursorPager,
 } from '@inator/ui-kit'
+import { ComboBox, Select, type SelectOption } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Thing, ThingStatus, ThingSummary } from '../../api/contracts'
@@ -73,7 +74,7 @@ function pageAction(key: string | number) {
 }
 const filtersOpen = ref(false)
 
-const statusOptions = [
+const statusOptions: SelectOption<'' | ThingStatus>[] = [
   { value: '', label: 'Any status' },
   { value: 'owned', label: 'Owned' },
   { value: 'wanted', label: 'Wanted' },
@@ -81,6 +82,10 @@ const statusOptions = [
 ]
 const placeOptions = ref<{ value: string; label: string }[]>([{ value: '', label: 'Everywhere' }])
 const tagOptions = ref<{ value: string; label: string }[]>([{ value: '', label: 'Any tag' }])
+/** A ComboBox hands over one value, several, or nothing; a filter keeps one, '' for all. */
+function pickedValue(value: string | string[] | null): string {
+  return typeof value === 'string' ? value : ''
+}
 
 const activeFilters = computed(() => [status.value, place.value, tag.value].filter(Boolean).length)
 
@@ -235,13 +240,28 @@ onMounted(() => {
           @reset="resetFilters"
         >
           <FilterField label="Status">
-            <n-select v-model:value="status" :options="statusOptions" />
+            <Select
+              :model-value="status"
+              :options="statusOptions"
+              aria-label="Status"
+              @update:model-value="status = $event ?? ''"
+            />
           </FilterField>
           <FilterField label="Place">
-            <n-select v-model:value="place" :options="placeOptions" filterable />
+            <ComboBox
+              :model-value="place"
+              :options="placeOptions"
+              aria-label="Place"
+              @update:model-value="place = pickedValue($event)"
+            />
           </FilterField>
           <FilterField label="Tag">
-            <n-select v-model:value="tag" :options="tagOptions" filterable />
+            <ComboBox
+              :model-value="tag"
+              :options="tagOptions"
+              aria-label="Tag"
+              @update:model-value="tag = pickedValue($event)"
+            />
           </FilterField>
           <template #trailing>
             <SortControls :sort="sort" class="t-sort--inline" />

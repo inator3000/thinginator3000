@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, useId, watch } from 'vue'
-import { NSwitch, useMessage } from 'naive-ui'
+import { useMessage } from 'naive-ui'
 import {
   AutoLoadMore,
   type CursorPager,
@@ -9,7 +9,7 @@ import {
   useConfirmAction,
   useStoredChoice,
 } from '@inator/ui-kit'
-import { Card, CardHeader } from '@inator/ui-kit/v2'
+import { Card, CardHeader, Toggle } from '@inator/ui-kit/v2'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { ThingEvent } from '../api/contracts'
@@ -121,7 +121,7 @@ async function remove(id: string) {
           <span :id="editsLabel" class="t-history__edits-label" @click="showEdits = !showEdits"
             >Show edits</span
           >
-          <n-switch v-model:value="showEdits" size="small" :aria-labelledby="editsLabel" />
+          <Toggle v-model="showEdits" :aria-labelledby="editsLabel" />
         </span>
       </template>
     </CardHeader>

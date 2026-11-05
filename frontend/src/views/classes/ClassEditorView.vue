@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NIcon, NInput, useMessage } from 'naive-ui'
+import { NIcon, useMessage } from 'naive-ui'
 import { ChevronForwardOutline } from '@vicons/ionicons5'
 import {
   ActionButton,
   ActionMenu,
   EmptyState,
-  FormField,
-  FormStack,
   InlineNotice,
   InteractiveRow,
   LoadingState,
@@ -20,7 +18,15 @@ import {
   ToneChip,
   useDiscardGuard,
 } from '@inator/ui-kit'
-import { Button, Modal, ModalFooter } from '@inator/ui-kit/v2'
+import {
+  Button,
+  Field,
+  FormStack,
+  Modal,
+  ModalFooter,
+  TextArea,
+  TextInput,
+} from '@inator/ui-kit/v2'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { ThingClass, ThingSummary } from '../../api/contracts'
@@ -359,23 +365,22 @@ useDiscardGuard({
 
           <PageCard>
             <FormStack>
-              <FormField label="Name" :error="errors.name" surface>
-                <n-input
-                  v-model:value="draft.name"
+              <Field label="Name" :error="errors.name">
+                <TextInput
+                  v-model="draft.name"
                   maxlength="120"
                   placeholder="Server, Phone, Memory module…"
-                  :status="errors.name ? 'error' : undefined"
                 />
-              </FormField>
-              <FormField label="Description" optional surface>
-                <n-input
-                  v-model:value="draft.description"
-                  type="textarea"
-                  :autosize="{ minRows: 2, maxRows: 8 }"
+              </Field>
+              <Field label="Description" optional>
+                <TextArea
+                  v-model="draft.description"
+                  :min-rows="2"
+                  :max-rows="8"
                   maxlength="2000"
                   placeholder="What things of this class are"
                 />
-              </FormField>
+              </Field>
             </FormStack>
           </PageCard>
 

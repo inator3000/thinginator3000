@@ -1,8 +1,9 @@
 // How the Things list is sorted: the toolbar's two controls, what the list
 // then asks the API for, the address, and what is remembered between visits.
 import { FilterToolbar, SegmentedPicker, SelectChip } from '@inator/ui-kit'
+import { ComboBox } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider, NMessageProvider, NSelect } from 'naive-ui'
+import { NDialogProvider, NMessageProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -356,9 +357,61 @@ describe('sorting by warranty', () => {
     view.findComponent(FilterToolbar).vm.$emit('update:showFilters', true)
     await flushPromises()
     const tagOptions = view
-      .findAllComponents(NSelect)
+      .findAllComponents(ComboBox)
       .flatMap((select) => select.props('options') as { value: string }[])
     expect(tagOptions.map((option) => option.value)).toContain('Light')
+  })
+})
+
+describe('the detailed filters', () => {
+  /** Picks the row of a native select by what it says, as a user would. */
+  async function choose(select: HTMLSelectElement | null, label: string) {
+    const row = select && [...select.options].find((option) => option.text === label)
+    if (!select || !row) throw new Error(`no option ${label}`)
+    select.value = row.value
+    select.dispatchEvent(new Event('change'))
+    await flushPromises()
+  }
+
+  it('asks for the status picked, and for any status again', async () => {
+    const { router, view } = await open('/things')
+    view.findComponent(FilterToolbar).vm.$emit('update:showFilters', true)
+    await flushPromises()
+    // The filters open in the kit's popover, on the body.
+    const status = () =>
+      document.body.querySelector<HTMLSelectElement>('select[aria-label="Status"]')
+    await choose(status(), 'Owned')
+    expect(lastAsked()).toMatchObject({ status: ['owned'] })
+    expect(router.currentRoute.value.query).toMatchObject({ status: 'owned' })
+
+    await choose(status(), 'Any status')
+    expect(lastAsked()?.status).toBeUndefined()
+    expect(router.currentRoute.value.query).not.toHaveProperty('status')
+  })
+
+  it('narrows the tags to what is typed, and lets any tag through again', async () => {
+    api.tags.mockResolvedValue([{ name: 'Light' }, { name: 'Lamp' }, { name: 'Tool' }])
+    const { router, view } = await open('/things')
+    view.findComponent(FilterToolbar).vm.$emit('update:showFilters', true)
+    await flushPromises()
+    const tag = view
+      .findAllComponents(ComboBox)
+      .find((node) => node.find('input').attributes('aria-label') === 'Tag')
+    if (!tag) throw new Error('no Tag picker')
+    const rows = () => tag.findAll('.ik-combo__option').map((row) => row.text())
+    expect(rows()).toEqual(['Any tag', 'Light', 'Lamp', 'Tool'])
+    await tag.find('input').setValue('la')
+    expect(rows()).toEqual(['Lamp'])
+    await tag.find('.ik-combo__option').trigger('click')
+    await flushPromises()
+    expect(lastAsked()).toMatchObject({ tag: 'Lamp' })
+    expect(router.currentRoute.value.query).toMatchObject({ tag: 'Lamp' })
+
+    await tag.find('input').setValue('')
+    await tag.find('.ik-combo__option').trigger('click')
+    await flushPromises()
+    expect(lastAsked()?.tag).toBeUndefined()
+    expect(router.currentRoute.value.query).not.toHaveProperty('tag')
   })
 })
 

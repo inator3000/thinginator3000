@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import { NIcon, NSwitch } from 'naive-ui'
+import { NIcon } from 'naive-ui'
 import {
   ChevronForwardOutline,
   CreateOutline,
@@ -17,6 +17,7 @@ import {
   ToneChip,
   useMediaQuery,
 } from '@inator/ui-kit'
+import { Toggle } from '@inator/ui-kit/v2'
 import type { Thing } from '../api/contracts'
 import { hasContentsValue } from '../lib/contentsValue'
 import { STATUS_LABELS, STATUS_TONES } from '../lib/things'
@@ -93,7 +94,7 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
       <div class="t-head__actions">
         <span class="t-head__mode">
           <span class="t-head__mode-label" @click="edit = !edit">Edit mode</span>
-          <n-switch v-model:value="edit" size="small" aria-label="Edit mode" />
+          <Toggle v-model="edit" aria-label="Edit mode" />
         </span>
         <CardAction page label="Move to…" :icon="EnterOutline" @click="emit('move')" />
         <CardAction page label="Edit" :icon="CreateOutline" @click="emit('edit')" />
