@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch, type Component } from 'vue'
 import { ArchiveOutline, ChevronForwardOutline, CubeOutline } from '@vicons/ionicons5'
-import { InteractiveRow, PageCard } from '@inator/ui-kit'
-import { Icon, Modal } from '@inator/ui-kit/v2'
+import { Card, CardRows, Icon, Modal, Row } from '@inator/ui-kit/v2'
 import { api } from '../api/client'
 import ImportFlow from './ImportFlow.vue'
 import '../styles/things.css'
@@ -67,24 +66,20 @@ watch(
 
 <template>
   <Modal v-model:show="show" :title="title" size="medium" :busy="busy">
-    <PageCard v-if="!source && !checking" flush role="list" aria-label="Import types">
-      <InteractiveRow
-        v-for="(item, index) in SOURCES"
-        :key="item.key"
-        role="listitem"
-        :last="index === SOURCES.length - 1"
-        @activate="source = item.key"
-      >
-        <template #leading>
-          <Icon :size="24" class="t-brand"><component :is="item.icon" /></Icon>
-        </template>
-        <span class="t-line t-strong">{{ item.title }}</span>
-        <span class="t-meta">{{ item.description }}</span>
-        <template #trailing>
-          <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
-        </template>
-      </InteractiveRow>
-    </PageCard>
+    <Card v-if="!source && !checking">
+      <CardRows role="list" aria-label="Import types">
+        <Row v-for="item in SOURCES" :key="item.key" role="listitem" @activate="source = item.key">
+          <template #leading>
+            <Icon :size="24" class="t-brand"><component :is="item.icon" /></Icon>
+          </template>
+          <span class="t-line t-strong">{{ item.title }}</span>
+          <span class="t-meta">{{ item.description }}</span>
+          <template #trailing>
+            <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
+          </template>
+        </Row>
+      </CardRows>
+    </Card>
     <ImportFlow
       v-else-if="source"
       :source="source"

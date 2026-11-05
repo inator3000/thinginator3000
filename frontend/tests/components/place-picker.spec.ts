@@ -94,7 +94,7 @@ function mountIn(render: () => ReturnType<typeof h>) {
     global: { stubs: { transition: false } },
   })
 }
-const rows = () => [...document.body.querySelectorAll('.inator-interactive-row')]
+const rows = () => [...document.body.querySelectorAll('.ik-row')]
 const names = () => rows().map((row) => row.querySelector('.t-strong')?.textContent)
 const rowNamed = (text: string) => rows().find((row) => row.textContent?.includes(text))
 // The row's button: a disabled one (where it is now) takes no click.
@@ -134,7 +134,7 @@ describe('the picker', () => {
       'Кімната',
     ])
     const indents = rows().map((row) =>
-      (row as HTMLElement).style.getPropertyValue('--inator-interactive-row-indent'),
+      (row as HTMLElement).style.getPropertyValue('--ik-row-indent'),
     )
     expect(indents).toEqual(['0px', '0px', '22px', '44px', '0px'])
     expect(rowNamed('Стійка')?.textContent).toContain('here now')
