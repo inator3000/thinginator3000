@@ -75,4 +75,9 @@ const has = computed(() => !!props.thing.notes || props.thing.tags.length > 0)
   font-weight: 600;
   cursor: pointer;
 }
+/* Pressed: the quiet tint the kit's SoftButton shows, since the tap highlight
+   is gone (ui-kit 1.24.1) and the button has no hover of its own. */
+.t-tags__add:active:not(:disabled) {
+  background: rgba(255, 255, 255, 0.075);
+}
 </style>

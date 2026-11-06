@@ -301,6 +301,11 @@ function freeText(field: SlotField): string {
   font-weight: 600;
   cursor: pointer;
 }
+/* Pressed: the quiet tint the kit's SoftButton shows, since the tap highlight
+   is gone (ui-kit 1.24.1) and the button has no hover of its own. */
+.c-slot__add:active:not(:disabled) {
+  background: rgba(255, 255, 255, 0.075);
+}
 /* A Thing dragged about the page: every slot that can take it shows a faint
    tint on its row, the one it is over a stronger one; the row's end says
    what a drop does. */
