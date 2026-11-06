@@ -18,9 +18,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@inator/ui-kit": "1.22.1",
+    "@inator/ui-kit": "1.23.0",
     "@vicons/ionicons5": "^0.13.0",
-    "naive-ui": "^2.44.1",
     "pinia": "^3.0.4",
     "vue": "^3.5.43",
     "vue-router": "^4.6.4"
