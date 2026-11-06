@@ -101,7 +101,7 @@
    the card's inset, under the header strip by the header-to-body gap, as the
    kit's own list cards place their empty state. */
 .t-inset {
-  padding: var(--inator-page-card-content-gap, 14px) var(--ik-card-inset, 20px);
+  padding: var(--inator-page-card-content-gap, 14px) var(--inator-page-card-padding, 20px);
 }
 /* two columns on desktop: content + a 340px side column */
 .t-cols {
