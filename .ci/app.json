@@ -34,5 +34,8 @@
   },
   "smoke": {
     "require_config": true
+  },
+  "candidate_image": {
+    "dockerfile": "Dockerfile.dev"
   }
 }
