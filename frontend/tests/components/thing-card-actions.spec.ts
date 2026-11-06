@@ -1,7 +1,7 @@
 // A card's pencil (and an empty card's text) opens the one Thing form at that
 // card's part: the field it is about has focus, so typing goes there at once.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -88,9 +88,8 @@ async function openLamp() {
   wrapper = mount(
     {
       // AppScaffold gives the real page these: its confirms and toasts need them.
-      components: { NDialogProvider, NMessageProvider },
-      template:
-        '<n-message-provider><n-dialog-provider><router-view /></n-dialog-provider></n-message-provider>',
+      components: { NDialogProvider },
+      template: '<n-dialog-provider><router-view /></n-dialog-provider>',
     },
     {
       attachTo: document.body,

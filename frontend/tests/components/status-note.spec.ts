@@ -2,7 +2,7 @@
 // "Mark as …", what they send, and the note under the History row.
 import { SegmentedPicker } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { NDialogProvider } from 'naive-ui'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
@@ -197,9 +197,8 @@ describe('Mark as … from the page menu', () => {
     await router.push(`/things/${LAMP}`)
     wrapper = mount(
       {
-        components: { NDialogProvider, NMessageProvider },
-        template:
-          '<n-message-provider><n-dialog-provider><router-view /></n-dialog-provider></n-message-provider>',
+        components: { NDialogProvider },
+        template: '<n-dialog-provider><router-view /></n-dialog-provider>',
       },
       { attachTo: document.body, global: { plugins: [router, createPinia()] } },
     )
@@ -263,9 +262,8 @@ describe('a change of status the page moved on from', () => {
     await router.push(`/things/${LAMP}`)
     wrapper = mount(
       {
-        components: { NDialogProvider, NMessageProvider },
-        template:
-          '<n-message-provider><n-dialog-provider><router-view /></n-dialog-provider></n-message-provider>',
+        components: { NDialogProvider },
+        template: '<n-dialog-provider><router-view /></n-dialog-provider>',
       },
       { attachTo: document.body, global: { plugins: [router, createPinia()] } },
     )

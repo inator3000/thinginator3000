@@ -3,7 +3,7 @@
 // switch brings them all back; a Thing with nothing but a name opens in edit
 // mode, and the next Thing the page shows starts in view mode again.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
@@ -98,9 +98,8 @@ async function open(things: Record<string, ReturnType<typeof thing>>, id: string
   await router.push(`/things/${id}`)
   wrapper = mount(
     {
-      components: { NDialogProvider, NMessageProvider },
-      template:
-        '<n-message-provider><n-dialog-provider><router-view /></n-dialog-provider></n-message-provider>',
+      components: { NDialogProvider },
+      template: '<n-dialog-provider><router-view /></n-dialog-provider>',
     },
     {
       attachTo: document.body,

@@ -3,7 +3,7 @@
 // good save keeps the Thing on screen (audit C1). A late answer for a Thing the
 // page has left never replaces the one it shows (audit C8).
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -99,9 +99,8 @@ async function open(id: string) {
   await router.push(`/things/${id}`)
   wrapper = mount(
     {
-      components: { NDialogProvider, NMessageProvider },
-      template:
-        '<n-message-provider><n-dialog-provider><router-view /></n-dialog-provider></n-message-provider>',
+      components: { NDialogProvider },
+      template: '<n-dialog-provider><router-view /></n-dialog-provider>',
     },
     { attachTo: document.body, global: { plugins: [router, createPinia()] } },
   )

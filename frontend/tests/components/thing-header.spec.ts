@@ -1,7 +1,7 @@
 // The Thing page header: the name first, then where it lives as links back up
 // the path, and no thumbnail (the Photos card right below shows the photo).
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -95,9 +95,8 @@ async function open(path: Path, overrides: Record<string, unknown> = {}) {
   await router.push(`/things/${JACKET}`)
   wrapper = mount(
     {
-      components: { NDialogProvider, NMessageProvider },
-      template:
-        '<n-message-provider><n-dialog-provider><router-view /></n-dialog-provider></n-message-provider>',
+      components: { NDialogProvider },
+      template: '<n-dialog-provider><router-view /></n-dialog-provider>',
     },
     { attachTo: document.body, global: { plugins: [router, createPinia()] } },
   )
