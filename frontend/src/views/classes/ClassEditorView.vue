@@ -1,31 +1,33 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Icon, useToast } from '@inator/ui-kit/v2'
 import { ChevronForwardOutline } from '@vicons/ionicons5'
 import {
-  ActionButton,
   ActionMenu,
   EmptyState,
   InlineNotice,
-  InteractiveRow,
-  LoadingState,
   PageCard,
   PageHeader,
   PageShell,
-  SectionHeader,
-  SoftButton,
   ToneChip,
   useDiscardGuard,
 } from '@inator/ui-kit'
 import {
   Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardRows,
   Field,
   FormStack,
+  Icon,
+  Loading,
   Modal,
   ModalFooter,
+  Row,
   TextArea,
   TextInput,
+  useToast,
 } from '@inator/ui-kit/v2'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
@@ -302,14 +304,14 @@ useDiscardGuard({
 
 <template>
   <PageShell :padding-bottom="48">
-    <LoadingState v-if="loading && !original && classId" label="Loading…" />
+    <Loading v-if="loading && !original && classId" label="Loading…" />
     <PageCard v-else-if="classId && !original">
       <EmptyState
         :title="missing ? 'This class is gone' : 'Something went wrong'"
         :description="missing ? 'It was deleted, or it was never here.' : failure"
       >
         <template #actions>
-          <SoftButton @click="router.push('/classes')">All classes</SoftButton>
+          <Button @click="router.push('/classes')">All classes</Button>
         </template>
       </EmptyState>
     </PageCard>
@@ -317,9 +319,14 @@ useDiscardGuard({
     <template v-else>
       <PageHeader eyebrow="Class" :title="draft.name.trim() || 'New class'" :subtitle="subtitle">
         <template #actions>
-          <ActionButton :loading="saving" :disabled="!!classId && !dirty" @click="requestSave">
+          <Button
+            variant="primary"
+            :loading="saving"
+            :disabled="!!classId && !dirty"
+            @click="requestSave"
+          >
             {{ classId ? 'Save changes' : 'Create class' }}
-          </ActionButton>
+          </Button>
           <ActionMenu
             v-if="original"
             :options="[{ key: 'delete', label: 'Delete class…' }]"
@@ -333,35 +340,37 @@ useDiscardGuard({
       <InlineNotice v-if="staleSave" tone="warning" class="c-gap">
         {{ staleSave }}
         <template #action>
-          <SoftButton size="tiny" @click="load">Show saved version</SoftButton>
+          <Button size="small" @click="load">Show saved version</Button>
         </template>
       </InlineNotice>
 
       <div class="t-cols">
         <div class="t-stack">
-          <PageCard v-if="!classId">
-            <SectionHeader title="Start from" hint="a starting point you can change" size="sm" />
-            <div class="inator-page-card__body c-templates">
-              <button
-                v-for="item in CLASS_TEMPLATES"
-                :key="item.name"
-                type="button"
-                class="c-template"
-                :class="{ 'c-template--on': template === item.name }"
-                @click="useTemplate(item.name)"
-              >
-                {{ item.name }}
-              </button>
-              <button
-                type="button"
-                class="c-template"
-                :class="{ 'c-template--on': template === '' }"
-                @click="useTemplate('')"
-              >
-                Blank
-              </button>
-            </div>
-          </PageCard>
+          <Card v-if="!classId">
+            <CardHeader title="Start from" hint="a starting point you can change" />
+            <CardContent>
+              <div class="c-templates">
+                <button
+                  v-for="item in CLASS_TEMPLATES"
+                  :key="item.name"
+                  type="button"
+                  class="c-template"
+                  :class="{ 'c-template--on': template === item.name }"
+                  @click="useTemplate(item.name)"
+                >
+                  {{ item.name }}
+                </button>
+                <button
+                  type="button"
+                  class="c-template"
+                  :class="{ 'c-template--on': template === '' }"
+                  @click="useTemplate('')"
+                >
+                  Blank
+                </button>
+              </div>
+            </CardContent>
+          </Card>
 
           <PageCard>
             <FormStack>
@@ -400,36 +409,32 @@ useDiscardGuard({
             of that class are offered first, anything else still fits, with a warning. A thing can
             set its own required and max ("this board has 4 DIMM").
           </InlineNotice>
-          <PageCard v-if="original" flush>
-            <SectionHeader
-              title="Things with this class"
-              :hint="String(membersTotal)"
-              :flush="false"
-              size="sm"
-            />
-            <InteractiveRow
-              v-for="(thing, index) in members"
-              :key="thing.id"
-              :last="index === members.length - 1"
-              @activate="router.push(`/things/${thing.id}`)"
-            >
-              <template #leading><ThingAvatar :name="thing.name" :size="28" /></template>
-              <span class="t-line t-strong">{{ thing.name }}</span>
-              <template #trailing>
-                <span class="t-trail">
-                  <ToneChip v-if="thing.missing_required.length" tone="brand" compact>
-                    {{ thing.missing_required.length }}
-                    missing
-                  </ToneChip>
-                  <ToneChip v-else tone="success" compact>complete</ToneChip>
-                  <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
-                </span>
-              </template>
-            </InteractiveRow>
-            <p v-if="!members.length" class="t-empty t-inset">
-              No thing has this class yet. Add it from a thing's page.
-            </p>
-          </PageCard>
+          <Card v-if="original">
+            <CardHeader title="Things with this class" :hint="String(membersTotal)" />
+            <CardRows v-if="members.length">
+              <Row
+                v-for="thing in members"
+                :key="thing.id"
+                @activate="router.push(`/things/${thing.id}`)"
+              >
+                <template #leading><ThingAvatar :name="thing.name" :size="28" /></template>
+                <span class="t-line t-strong">{{ thing.name }}</span>
+                <template #trailing>
+                  <span class="t-trail">
+                    <ToneChip v-if="thing.missing_required.length" tone="brand" compact>
+                      {{ thing.missing_required.length }}
+                      missing
+                    </ToneChip>
+                    <ToneChip v-else tone="success" compact>complete</ToneChip>
+                    <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
+                  </span>
+                </template>
+              </Row>
+            </CardRows>
+            <CardContent v-else>
+              <p class="t-empty">No thing has this class yet. Add it from a thing's page.</p>
+            </CardContent>
+          </Card>
         </div>
       </div>
 
