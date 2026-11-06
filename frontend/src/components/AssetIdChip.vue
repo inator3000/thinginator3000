@@ -39,7 +39,7 @@ async function copy() {
   background: transparent;
   color: var(--color-text);
   font: inherit;
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--ik-font-mono);
   font-size: 12px;
   line-height: 20px;
   cursor: pointer;
