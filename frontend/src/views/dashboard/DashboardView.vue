@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Icon } from '@inator/ui-kit/v2'
+import { Card, CardContent, CardHeader, CardRows, Icon, Loading, Row } from '@inator/ui-kit/v2'
 import {
   AddOutline,
   ArrowForwardOutline,
@@ -14,8 +14,6 @@ import {
   ResponsivePageAction,
   EmptyState,
   InlineNotice,
-  InteractiveRow,
-  LoadingState,
   localDateKey,
   MetricCard,
   MetricGrid,
@@ -23,8 +21,8 @@ import {
   PageShell,
   RankedBarRow,
   SearchInput,
-  SectionHeader,
   ToneChip,
+  // The root one: it is a link with `to`; the v2 CardAction is a button only.
   CardAction,
 } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
@@ -134,7 +132,7 @@ onMounted(load)
       </PageCard>
 
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
-      <LoadingState v-if="loading" label="Loading…" />
+      <Loading v-if="loading" label="Loading…" />
 
       <template v-else-if="board">
         <MetricGrid :columns="4" :mobile-columns="2">
@@ -163,16 +161,13 @@ onMounted(load)
 
         <div v-else class="t-cols">
           <div class="t-stack">
-            <PageCard>
-              <SectionHeader title="Recently added" size="sm">
+            <Card>
+              <CardHeader title="Recently added">
                 <template #actions>
                   <CardAction label="All things" :icon="ArrowForwardOutline" to="/things" />
                 </template>
-              </SectionHeader>
-              <div
-                v-if="board.recently_added.length"
-                class="inator-page-card__body t-tiles t-dash__recent"
-              >
+              </CardHeader>
+              <CardContent v-if="board.recently_added.length" class="t-tiles t-dash__recent">
                 <ThingTile
                   v-for="thing in board.recently_added"
                   :key="thing.id"
@@ -180,57 +175,53 @@ onMounted(load)
                   meta="path"
                   :badge="thing.status === 'owned' ? addedBadge(thing.created_at) : ''"
                 />
-              </div>
-              <div v-else class="inator-page-card__body">
+              </CardContent>
+              <CardContent v-else>
                 <p class="t-empty">Only places so far.</p>
-              </div>
-            </PageCard>
+              </CardContent>
+            </Card>
 
-            <PageCard flush>
-              <SectionHeader
-                title="Places"
-                :hint="`${places.length} top level`"
-                :flush="false"
-                size="sm"
-              >
+            <Card>
+              <CardHeader title="Places" :hint="`${places.length} top level`">
                 <template #actions>
                   <CardAction label="All places" :icon="ArrowForwardOutline" to="/places" />
                 </template>
-              </SectionHeader>
-              <InteractiveRow
-                v-for="(place, index) in places"
-                :key="place.id"
-                :last="index === places.length - 1"
-                @activate="router.push(`/things/${place.id}`)"
-              >
-                <template #leading
-                  ><ThingAvatar :name="place.name" :cover="place.cover" place /></template
+              </CardHeader>
+              <CardRows v-if="places.length">
+                <Row
+                  v-for="place in places"
+                  :key="place.id"
+                  @activate="router.push(`/things/${place.id}`)"
                 >
-                <span class="t-line t-strong">{{ place.name }}</span>
-                <span class="t-meta">
-                  <span class="t-line">{{
-                    place.preview.length ? place.preview.join(' · ') : 'empty'
-                  }}</span>
-                </span>
-                <template #trailing>
-                  <span class="t-trail">
-                    <span class="t-mono t-muted t-row__trailing">{{
-                      place.descendants_count
+                  <template #leading
+                    ><ThingAvatar :name="place.name" :cover="place.cover" place /></template
+                  >
+                  <span class="t-line t-strong">{{ place.name }}</span>
+                  <span class="t-meta">
+                    <span class="t-line">{{
+                      place.preview.length ? place.preview.join(' · ') : 'empty'
                     }}</span>
-                    <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
                   </span>
-                </template>
-              </InteractiveRow>
-              <p v-if="!places.length" class="t-empty t-inset"
-                >No places yet: add a room or a box to sort things into.</p
-              >
-            </PageCard>
+                  <template #trailing>
+                    <span class="t-trail">
+                      <span class="t-mono t-muted t-row__trailing">{{
+                        place.descendants_count
+                      }}</span>
+                      <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
+                    </span>
+                  </template>
+                </Row>
+              </CardRows>
+              <CardContent v-else>
+                <p class="t-empty">No places yet: add a room or a box to sort things into.</p>
+              </CardContent>
+            </Card>
           </div>
 
           <div class="t-stack">
-            <PageCard v-if="board.paid_by_currency.length">
-              <SectionHeader title="What it cost" :hint="pricedText" size="sm" />
-              <div class="inator-page-card__body t-dash__paid">
+            <Card v-if="board.paid_by_currency.length">
+              <CardHeader title="What it cost" :hint="pricedText" />
+              <CardContent class="t-dash__paid">
                 <p class="t-dash__paid-total t-num">
                   <span
                     v-for="row in board.paid_by_currency"
@@ -245,123 +236,114 @@ onMounted(load)
                 <p v-if="board.paid_by_currency.length > 1" class="t-empty">
                   One total per currency: prices are never converted.
                 </p>
-              </div>
-            </PageCard>
+              </CardContent>
+            </Card>
 
-            <PageCard flush>
-              <SectionHeader
+            <Card>
+              <CardHeader
                 title="Warranties ending"
                 :hint="expired ? `${expired} expired` : 'next 60 days'"
-                :flush="false"
-                size="sm"
               >
-                <template #actions>
-                  <Icon :size="16" class="t-muted"><ShieldCheckmarkOutline /></Icon>
-                </template>
-              </SectionHeader>
-              <InteractiveRow
-                v-for="(item, index) in board.warranties_ending"
-                :key="item.thing.id"
-                :last="index === board.warranties_ending.length - 1"
-                @activate="router.push(`/things/${item.thing.id}`)"
-              >
-                <template #leading
-                  ><ThingAvatar :name="item.thing.name" :cover="item.thing.cover" /></template
+                <template #icon><ShieldCheckmarkOutline /></template>
+              </CardHeader>
+              <CardRows v-if="board.warranties_ending.length">
+                <Row
+                  v-for="item in board.warranties_ending"
+                  :key="item.thing.id"
+                  @activate="router.push(`/things/${item.thing.id}`)"
                 >
-                <span class="t-line t-strong">{{ item.thing.name }}</span>
-                <span class="t-meta">
-                  <span class="t-line">until {{ formatDate(item.thing.warranty_until) }}</span>
-                </span>
-                <template #trailing>
-                  <ToneChip
-                    :tone="warrantyState(item.thing.warranty_until)?.tone ?? 'neutral'"
-                    compact
+                  <template #leading
+                    ><ThingAvatar :name="item.thing.name" :cover="item.thing.cover" /></template
                   >
-                    {{ warrantyChip(item.days_left) }}
-                  </ToneChip>
-                </template>
-              </InteractiveRow>
-              <p v-if="!board.warranties_ending.length" class="t-empty t-inset">
-                Nothing ends in the next 60 days.
-              </p>
-            </PageCard>
+                  <span class="t-line t-strong">{{ item.thing.name }}</span>
+                  <span class="t-meta">
+                    <span class="t-line">until {{ formatDate(item.thing.warranty_until) }}</span>
+                  </span>
+                  <template #trailing>
+                    <ToneChip
+                      :tone="warrantyState(item.thing.warranty_until)?.tone ?? 'neutral'"
+                      compact
+                    >
+                      {{ warrantyChip(item.days_left) }}
+                    </ToneChip>
+                  </template>
+                </Row>
+              </CardRows>
+              <CardContent v-else>
+                <p class="t-empty">Nothing ends in the next 60 days.</p>
+              </CardContent>
+            </Card>
 
-            <PageCard v-if="board.maintenance_due.length" flush>
-              <SectionHeader
+            <Card v-if="board.maintenance_due.length">
+              <CardHeader
                 title="Maintenance due"
                 :hint="
                   board.maintenance_overdue_count
                     ? `${board.maintenance_overdue_count} overdue`
                     : 'next 30 days'
                 "
-                :flush="false"
-                size="sm"
               >
-                <template #actions>
-                  <Icon :size="16" class="t-muted"><BuildOutline /></Icon>
-                </template>
-              </SectionHeader>
-              <InteractiveRow
-                v-for="(item, index) in board.maintenance_due"
-                :key="item.id"
-                :last="index === board.maintenance_due.length - 1"
-                @activate="router.push(`/things/${item.thing.id}`)"
-              >
-                <template #leading
-                  ><ThingAvatar :name="item.thing.name" :cover="item.thing.cover" /></template
+                <template #icon><BuildOutline /></template>
+              </CardHeader>
+              <CardRows>
+                <Row
+                  v-for="item in board.maintenance_due"
+                  :key="item.id"
+                  @activate="router.push(`/things/${item.thing.id}`)"
                 >
-                <span class="t-strong t-clamp-2">{{ item.title }}</span>
-                <span class="t-meta">
-                  <span class="t-line">{{ dueMeta(item) }}</span>
-                </span>
-                <template #trailing>
-                  <ToneChip :tone="dueChip(item.scheduled_on).tone" compact>
-                    {{ dueChip(item.scheduled_on).text }}
-                  </ToneChip>
-                </template>
-              </InteractiveRow>
-              <p
-                v-if="board.maintenance_due_count > board.maintenance_due.length"
-                class="t-empty t-inset"
-              >
-                {{ board.maintenance_due_count - board.maintenance_due.length }}
-                more due: see their things.
-              </p>
-            </PageCard>
+                  <template #leading
+                    ><ThingAvatar :name="item.thing.name" :cover="item.thing.cover" /></template
+                  >
+                  <span class="t-strong t-clamp-2">{{ item.title }}</span>
+                  <span class="t-meta">
+                    <span class="t-line">{{ dueMeta(item) }}</span>
+                  </span>
+                  <template #trailing>
+                    <ToneChip :tone="dueChip(item.scheduled_on).tone" compact>
+                      {{ dueChip(item.scheduled_on).text }}
+                    </ToneChip>
+                  </template>
+                </Row>
+              </CardRows>
+              <CardContent v-if="board.maintenance_due_count > board.maintenance_due.length">
+                <p class="t-empty">
+                  {{ board.maintenance_due_count - board.maintenance_due.length }}
+                  more due: see their things.
+                </p>
+              </CardContent>
+            </Card>
 
-            <PageCard flush>
-              <SectionHeader
-                title="Needs attention"
-                :hint="String(board.needs_attention_count)"
-                :flush="false"
-                size="sm"
-              />
-              <InteractiveRow
-                v-for="(thing, index) in board.needs_attention"
-                :key="thing.id"
-                :last="index === board.needs_attention.length - 1"
-                @activate="router.push(`/things/${thing.id}`)"
-              >
-                <span class="t-line">
-                  <span class="t-strong">{{ thing.name }}</span>
-                  <span class="t-dim"> · </span>
-                  <span class="t-brand">{{ attentionText(thing) }}</span>
-                </span>
-                <template #trailing>
-                  <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
-                </template>
-              </InteractiveRow>
-              <p v-if="!board.needs_attention.length" class="t-empty t-inset">
-                {{
-                  board.classes.length
-                    ? 'Every thing has what its classes require.'
-                    : 'Classes say what a thing needs (a Server needs a PSU).'
-                }}
-              </p>
-            </PageCard>
+            <Card>
+              <CardHeader title="Needs attention" :hint="String(board.needs_attention_count)" />
+              <CardRows v-if="board.needs_attention.length">
+                <Row
+                  v-for="thing in board.needs_attention"
+                  :key="thing.id"
+                  @activate="router.push(`/things/${thing.id}`)"
+                >
+                  <span class="t-line">
+                    <span class="t-strong">{{ thing.name }}</span>
+                    <span class="t-dim"> · </span>
+                    <span class="t-brand">{{ attentionText(thing) }}</span>
+                  </span>
+                  <template #trailing>
+                    <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
+                  </template>
+                </Row>
+              </CardRows>
+              <CardContent v-else>
+                <p class="t-empty">
+                  {{
+                    board.classes.length
+                      ? 'Every thing has what its classes require.'
+                      : 'Classes say what a thing needs (a Server needs a PSU).'
+                  }}
+                </p>
+              </CardContent>
+            </Card>
 
-            <PageCard>
-              <SectionHeader title="Classes" :hint="String(board.classes.length)" size="sm">
+            <Card>
+              <CardHeader title="Classes" :hint="String(board.classes.length)">
                 <template #actions>
                   <CardAction
                     v-if="board.classes.length"
@@ -371,8 +353,8 @@ onMounted(load)
                   />
                   <CardAction v-else label="New class" :icon="AddOutline" to="/classes/new" />
                 </template>
-              </SectionHeader>
-              <div v-if="board.classes.length" class="inator-page-card__body t-dash__classes">
+              </CardHeader>
+              <CardContent v-if="board.classes.length" class="t-dash__classes">
                 <RankedBarRow
                   v-for="cls in board.classes.slice(0, 6)"
                   :key="cls.id"
@@ -380,13 +362,13 @@ onMounted(load)
                   :value="cls.things_count"
                   :max="board.classes[0]?.things_count || 1"
                 />
-              </div>
-              <div v-else class="inator-page-card__body">
+              </CardContent>
+              <CardContent v-else>
                 <p class="t-empty">
                   No classes yet: templates like Server or Phone give things fields and slots.
                 </p>
-              </div>
-            </PageCard>
+              </CardContent>
+            </Card>
           </div>
         </div>
       </template>
