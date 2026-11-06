@@ -10,7 +10,6 @@ import {
 import {
   ActionMenu,
   CardAction,
-  CopyButton,
   INATOR_MOBILE_BREAKPOINT,
   PageHeader,
   ToneChip,
@@ -22,6 +21,7 @@ import { hasContentsValue } from '../lib/contentsValue'
 import { STATUS_LABELS, STATUS_TONES } from '../lib/things'
 import { thingMenu } from '../lib/thingSpecs'
 import { useSettingsStore } from '../stores/settings'
+import AssetIdChip from './AssetIdChip.vue'
 import ContentsValueChip from './ContentsValueChip.vue'
 
 // The Thing page's header: name, where it lives, its chips, and the actions.
@@ -56,14 +56,7 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
           </span>
         </nav>
         <div class="t-head__chips">
-          <CopyButton
-            v-if="thing.asset_label"
-            :value="thing.asset_label"
-            label="Asset ID"
-            mono
-            size="tiny"
-            class="t-head__asset"
-          />
+          <AssetIdChip v-if="thing.asset_label" :label="thing.asset_label" />
           <ToneChip :tone="STATUS_TONES[thing.status]" dot compact>{{
             STATUS_LABELS[thing.status]
           }}</ToneChip>
@@ -157,14 +150,6 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-/* The label's number as a chip; a tap copies it. */
-.t-head__asset {
-  height: 22px;
-  padding: 0 8px;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  font-size: 12px;
 }
 .t-head__slot {
   display: flex;

@@ -154,7 +154,7 @@ function setType(type: FieldType | null) {
 .c-field {
   display: grid;
   gap: 10px;
-  padding: 14px var(--inator-page-card-padding, 20px);
+  padding: 14px var(--ik-card-inset, 20px);
   border-top: 1px solid var(--color-border);
 }
 .c-field--error {

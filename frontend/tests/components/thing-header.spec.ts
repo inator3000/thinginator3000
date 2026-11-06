@@ -109,6 +109,16 @@ async function open(path: Path, overrides: Record<string, unknown> = {}) {
 const where = (header: Element) => header.querySelector('nav[aria-label="Where it lives"]')
 
 describe('the Thing page header', () => {
+  it('shows the asset label as a chip that copies it, with no naive provider on the page', async () => {
+    const header = await open([{ id: KITCHEN, name: 'Kitchen', is_place: true }], {
+      asset_label: '000-005',
+    })
+    const chip = header.querySelector<HTMLButtonElement>(
+      'button[aria-label="Copy Asset ID: 000-005"]',
+    )
+    expect(chip?.textContent?.trim()).toBe('000-005')
+  })
+
   it('reads the name first, then where it lives as links up the path', async () => {
     const header = await open([
       { id: KITCHEN, name: 'Kitchen', is_place: true },
