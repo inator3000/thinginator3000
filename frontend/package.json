@@ -33,6 +33,7 @@
     "@vue/tsconfig": "^0.9.0",
     "happy-dom": "21.0.4",
     "knip": "6.41.0",
+    "naive-ui": "^2.44.1",
     "openapi-typescript": "7.13.0",
     "tailwindcss": "^4.0.0",
     "typescript": "5.9.3",

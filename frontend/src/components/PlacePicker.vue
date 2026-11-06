@@ -119,13 +119,9 @@ function pick(id: string | null, path: ThingRef[]) {
     <InlineNotice v-if="failure || loadFailure" tone="error">{{
       failure || loadFailure
     }}</InlineNotice>
-    <!-- One group to pick from: where it is now is the one checked, and no choice. -->
+    <!-- One group to pick from; where it is now says so with the chip and takes no pick. -->
     <ListSection>
-      <Row
-        :disabled="current === null || busy"
-        :selected="current === null"
-        @activate="pick(null, [])"
-      >
+      <Row :disabled="current === null || busy" @activate="pick(null, [])">
         <template #leading>
           <span class="t-place-picker__top"
             ><Icon :size="16"><ArrowUpOutline /></Icon></span
@@ -142,7 +138,6 @@ function pick(id: string | null, path: ThingRef[]) {
           v-for="item in results"
           :key="item.id"
           :disabled="item.id === current || busy"
-          :selected="item.id === current"
           @activate="pick(item.id, [...item.path, { id: item.id, name: item.name, is_place: item.is_place }])"
         >
           <template #leading>
@@ -164,7 +159,6 @@ function pick(id: string | null, path: ThingRef[]) {
           :key="row.id"
           :indent="row.depth"
           :disabled="row.id === current || busy"
-          :selected="row.id === current"
           @activate="pick(row.id, [...row.path, { id: row.id, name: row.name, is_place: true }])"
         >
           <template #leading>

@@ -3,7 +3,7 @@
 // row at the end, and a heading that still counts them all.
 import { SelectChip } from '@inator/ui-kit'
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { NDialogProvider } from 'naive-ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -134,7 +134,7 @@ async function open(id = SHELF) {
           : null
     },
   })
-  wrapper = mount(() => h(NMessageProvider, () => h(NDialogProvider, () => h(Host))), {
+  wrapper = mount(() => h(NDialogProvider, () => h(Host)), {
     attachTo: document.body,
     global: { plugins: [router], stubs: { transition: false } },
   })

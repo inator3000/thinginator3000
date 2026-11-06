@@ -1,7 +1,7 @@
 // The Places list says how much each place holds: the direct things, then the
 // total at any depth when there is more below, then what it all cost.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -48,9 +48,8 @@ async function rowTexts() {
   await router.push('/places')
   wrapper = mount(
     {
-      components: { NDialogProvider, NMessageProvider },
-      template:
-        '<n-message-provider><n-dialog-provider><router-view /></n-dialog-provider></n-message-provider>',
+      components: { NDialogProvider },
+      template: '<n-dialog-provider><router-view /></n-dialog-provider>',
     },
     { attachTo: document.body, global: { plugins: [router, createPinia()] } },
   )

@@ -1,6 +1,5 @@
 // ⋮ → Export…: what the modal asks for, what it saves, and who is offered it.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NMessageProvider } from 'naive-ui'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
@@ -49,13 +48,10 @@ function open(props: { thing?: Thing }) {
   wrapper = mount(
     defineComponent({
       setup: () => () =>
-        h(NMessageProvider, null, {
-          default: () =>
-            h(ExportModal, {
-              ...props,
-              show: show.value,
-              'onUpdate:show': (value: boolean) => (show.value = value),
-            }),
+        h(ExportModal, {
+          ...props,
+          show: show.value,
+          'onUpdate:show': (value: boolean) => (show.value = value),
         }),
     }),
     { attachTo: document.body },

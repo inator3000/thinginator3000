@@ -2,7 +2,7 @@
 // shows it in a growing text area, so a line break can be typed and seen, and
 // saving sends it with its line breaks.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -61,9 +61,8 @@ async function open() {
   await router.push(`/classes/${SERVER}`)
   wrapper = mount(
     {
-      components: { NDialogProvider, NMessageProvider },
-      template:
-        '<n-message-provider><n-dialog-provider><router-view /></n-dialog-provider></n-message-provider>',
+      components: { NDialogProvider },
+      template: '<n-dialog-provider><router-view /></n-dialog-provider>',
     },
     {
       attachTo: document.body,

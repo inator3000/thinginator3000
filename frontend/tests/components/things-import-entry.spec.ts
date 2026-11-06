@@ -1,7 +1,7 @@
 // Things → ⋮ → Import…: only the workspace's owners get it, and an import the
 // dialog follows to its end refreshes the list and its place/tag filters.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -47,9 +47,8 @@ async function openThings(role: 'owner' | 'editor' | 'viewer') {
   await router.push('/things')
   wrapper = mount(
     {
-      components: { NDialogProvider, NMessageProvider },
-      template:
-        '<n-message-provider><n-dialog-provider><router-view /></n-dialog-provider></n-message-provider>',
+      components: { NDialogProvider },
+      template: '<n-dialog-provider><router-view /></n-dialog-provider>',
     },
     { attachTo: document.body, global: { plugins: [router, createPinia()] } },
   )

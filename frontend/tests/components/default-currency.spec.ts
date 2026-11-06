@@ -1,7 +1,6 @@
 // Settings → Currency: owners pick the workspace's default currency; editors
 // and viewers see it but get no picker that would only answer 403.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NMessageProvider } from 'naive-ui'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
@@ -33,7 +32,7 @@ async function open(role: 'owner' | 'editor' | 'viewer') {
     workspaces: [{ id: 'w1', name: 'Home', kind: 'shared', role }],
     default_workspace_id: 'w1',
   })
-  const host = defineComponent({ render: () => h(NMessageProvider, () => h(DefaultCurrencyCard)) })
+  const host = defineComponent({ render: () => h(DefaultCurrencyCard) })
   wrapper = mount(host, { attachTo: document.body })
   await flushPromises()
   return wrapper.findAllComponents({ name: 'ComboBox' })[0]

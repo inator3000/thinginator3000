@@ -2,7 +2,7 @@
 // C5): leaving the page, opening another class's editor in the same page, and
 // a reload or a closed tab; not when nothing was changed.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
@@ -56,7 +56,7 @@ async function open(path: string) {
   await router.push(path)
   wrapper = mount(
     {
-      render: () => h(NMessageProvider, null, () => h(NDialogProvider, null, () => h(RouterView))),
+      render: () => h(NDialogProvider, null, () => h(RouterView)),
     },
     { attachTo: document.body, global: { plugins: [router, createPinia()] } },
   )

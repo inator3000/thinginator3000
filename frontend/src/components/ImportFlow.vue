@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-// The progress bar stays naive's: v2 has no counterpart yet.
 import { FileDropzone, InlineNotice, MetricCard, MetricGrid, usePolling } from '@inator/ui-kit'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { Button, ComboBox, Field, ModalFooter, Progress, SegmentedPicker } from '@inator/ui-kit/v2'

@@ -3,7 +3,7 @@
 import { FilterToolbar, SelectChip } from '@inator/ui-kit'
 import { ComboBox, SegmentedPicker } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -108,9 +108,8 @@ async function open(url = '/things') {
   await router.push(url)
   wrapper = mount(
     {
-      components: { NDialogProvider, NMessageProvider },
-      template:
-        '<n-message-provider><n-dialog-provider><router-view /></n-dialog-provider></n-message-provider>',
+      components: { NDialogProvider },
+      template: '<n-dialog-provider><router-view /></n-dialog-provider>',
     },
     { global: { plugins: [router, createPinia()] } },
   )
