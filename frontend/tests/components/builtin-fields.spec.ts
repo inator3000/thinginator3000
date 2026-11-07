@@ -320,17 +320,21 @@ describe('the Edit form', () => {
 })
 
 describe('the built-in class page', () => {
-  const switchOf = (name: string) =>
-    [...document.body.querySelectorAll('.inator-toggle-field')]
-      .find((node) => node.querySelector('.inator-toggle-field__label')?.textContent === name)
-      ?.querySelector<HTMLElement>('[role="switch"]')
+  // The switch named by its label, as a user finds it.
+  const switchOf = (name: string) => {
+    const label = [...document.body.querySelectorAll('label')].find(
+      (node) => node.textContent?.trim() === name,
+    )
+    const control = label && document.getElementById(label.htmlFor)
+    return control?.getAttribute('role') === 'switch' ? control : undefined
+  }
 
   it('hides a field and adds one in one save', async () => {
     api.updateBuiltinClass.mockImplementation(async () => details)
     await open('/classes/built-in/details')
     expect(button('Save changes')?.hasAttribute('disabled')).toBe(true)
     // Quantity counts: it cannot be switched off.
-    expect(switchOf('Quantity')?.className).toContain('disabled')
+    expect(switchOf('Quantity')?.hasAttribute('disabled')).toBe(true)
     expect(document.body.textContent).toContain('Always shown: counts use it')
     await click(switchOf('Quantity'))
 

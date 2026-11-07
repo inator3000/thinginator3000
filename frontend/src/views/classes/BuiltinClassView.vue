@@ -1,21 +1,23 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Icon } from '@inator/ui-kit/v2'
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  FormStack,
+  Icon,
+  Loading,
+  ToggleField,
+} from '@inator/ui-kit/v2'
 import { LockClosedOutline } from '@vicons/ionicons5'
 import {
-  ActionButton,
   EmptyState,
-  FormStack,
   InlineNotice,
-  LoadingState,
   PageCard,
   PageHeader,
   PageShell,
-  SectionHeader,
-  SoftButton,
-  ToggleField,
-  ToneChip,
   useDiscardGuard,
 } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
@@ -136,14 +138,14 @@ useDiscardGuard({
 
 <template>
   <PageShell :padding-bottom="48">
-    <LoadingState v-if="loading" label="Loading…" />
+    <Loading v-if="loading" label="Loading…" />
     <PageCard v-else-if="!cls">
       <EmptyState
         :title="failure ? 'Something went wrong' : 'No such class'"
         :description="failure || 'There is no built-in class by that name.'"
       >
         <template #actions>
-          <SoftButton @click="router.push('/classes')">All classes</SoftButton>
+          <Button @click="router.push('/classes')">All classes</Button>
         </template>
       </EmptyState>
     </PageCard>
@@ -151,9 +153,9 @@ useDiscardGuard({
     <template v-else>
       <PageHeader eyebrow="Class" :title="cls.name" :subtitle="subtitle">
         <template #actions>
-          <ActionButton :loading="saving" :disabled="!dirty" @click="requestSave">
+          <Button variant="primary" :loading="saving" :disabled="!dirty" @click="requestSave">
             Save changes
-          </ActionButton>
+          </Button>
         </template>
       </PageHeader>
 
@@ -161,11 +163,9 @@ useDiscardGuard({
 
       <div class="t-cols">
         <div class="t-stack">
-          <PageCard>
-            <SectionHeader title="Built-in fields" :hint="`${shownCount} shown`" size="sm">
-              <template #actions><ToneChip compact>Built-in</ToneChip></template>
-            </SectionHeader>
-            <div class="inator-page-card__body">
+          <Card>
+            <CardHeader title="Built-in fields" :hint="`${shownCount} shown`" badge="Built-in" />
+            <CardContent>
               <FormStack :gap="8">
                 <ToggleField
                   v-for="field in cls.fields"
@@ -173,7 +173,6 @@ useDiscardGuard({
                   :label="field.name"
                   :model-value="field.hideable ? !draft.hidden.includes(field.key) : true"
                   :disabled="!field.hideable"
-                  size="small"
                   @update:model-value="(shown) => setShown(field.key, shown)"
                 >
                   <template #description>
@@ -190,8 +189,8 @@ useDiscardGuard({
                   </template>
                 </ToggleField>
               </FormStack>
-            </div>
-          </PageCard>
+            </CardContent>
+          </Card>
 
           <ClassFieldsCard
             v-model:fields="draft.fields"
