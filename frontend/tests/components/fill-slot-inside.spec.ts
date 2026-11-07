@@ -130,4 +130,20 @@ describe('what is inside already, in the fill-slot sheet', () => {
     await open()
     expect(groups().map((group) => group.group)).toEqual(['accepted', 'others'])
   })
+
+  it('says so in a group with nothing to pick, with no empty list above the line', async () => {
+    api.slotCandidates.mockResolvedValue({ ...found, accepted: [], others: [] })
+    await open()
+    const accepted = document.body.querySelector('[data-group="accepted"]')
+    const others = document.body.querySelector('[data-group="others"]')
+    expect(accepted?.textContent).toContain('No Memory module yet. Add a new one.')
+    expect(others?.textContent).toContain('Nothing else matches.')
+    expect(accepted?.querySelector('.ik-card__rows')).toBeNull()
+    expect(others?.querySelector('.ik-card__rows')).toBeNull()
+    expect(groups()).toEqual([
+      { group: 'inside', names: ['Loose DIMM', 'Cable'] },
+      { group: 'accepted', names: [] },
+      { group: 'others', names: [] },
+    ])
+  })
 })
