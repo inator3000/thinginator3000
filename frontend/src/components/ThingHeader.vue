@@ -7,15 +7,8 @@ import {
   EnterOutline,
   LocationOutline,
 } from '@vicons/ionicons5'
-import {
-  ActionMenu,
-  CardAction,
-  INATOR_MOBILE_BREAKPOINT,
-  PageHeader,
-  ToneChip,
-  useMediaQuery,
-} from '@inator/ui-kit'
-import { Icon, Toggle } from '@inator/ui-kit/v2'
+import { ActionMenu, PageHeader, ToneChip } from '@inator/ui-kit'
+import { Button, IK_MOBILE_BREAKPOINT, Icon, Toggle, useMediaQuery } from '@inator/ui-kit/v2'
 import type { Thing } from '../api/contracts'
 import { hasContentsValue } from '../lib/contentsValue'
 import { STATUS_LABELS, STATUS_TONES } from '../lib/things'
@@ -31,7 +24,7 @@ const emit = defineEmits<{ move: []; edit: []; menu: [key: string | number] }>()
 // The page's edit mode: the cards' pencils, empty fields and empty cards show while it is on.
 const edit = defineModel<boolean>('edit', { default: false })
 
-const isPhone = useMediaQuery(`(max-width: ${INATOR_MOBILE_BREAKPOINT}px)`)
+const isPhone = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
 const actionsSlot = computed(() => (isPhone.value ? 'mobile-actions' : 'actions'))
 const settings = useSettingsStore()
 const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
@@ -88,8 +81,13 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
           <span class="t-head__mode-label" @click="edit = !edit">Edit mode</span>
           <Toggle v-model="edit" aria-label="Edit mode" />
         </span>
-        <CardAction page label="Move to…" :icon="EnterOutline" @click="emit('move')" />
-        <CardAction page label="Edit" :icon="CreateOutline" @click="emit('edit')" />
+        <!-- Icon buttons of the ⋮'s size and look beside it; the browser's own tooltip names them. -->
+        <Button icon-only aria-label="Move to…" title="Move to…" @click="emit('move')">
+          <template #icon><EnterOutline /></template>
+        </Button>
+        <Button icon-only aria-label="Edit" title="Edit" @click="emit('edit')">
+          <template #icon><CreateOutline /></template>
+        </Button>
         <ActionMenu :options="menu" aria-label="Thing actions" @select="emit('menu', $event)" />
       </div>
     </template>
