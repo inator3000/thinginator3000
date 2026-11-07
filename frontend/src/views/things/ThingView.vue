@@ -1,18 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useToast } from '@inator/ui-kit/v2'
+import { Button, CardAction, Loading, useToast } from '@inator/ui-kit/v2'
 import { AddOutline } from '@vicons/ionicons5'
-import {
-  CardAction,
-  EmptyState,
-  InlineNotice,
-  LoadingState,
-  PageCard,
-  PageShell,
-  SectionHeader,
-  SoftButton,
-} from '@inator/ui-kit'
+import { EmptyState, InlineNotice, PageCard, PageShell, SectionHeader } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { AppliedClass, SlotState, ThingField, ThingStatus } from '../../api/contracts'
@@ -240,14 +231,14 @@ function afterDelete() {
 
 <template>
   <PageShell :padding-bottom="48">
-    <LoadingState v-if="loader.loading.value && !thing" label="Loading…" />
+    <Loading v-if="loader.loading.value && !thing" label="Loading…" />
     <PageCard v-else-if="!thing">
       <EmptyState
         :title="missing ? 'This thing is gone' : 'Something went wrong'"
         :description="missing ? 'It was deleted, or it was never here.' : (loader.error.value ?? '')"
       >
         <template #actions>
-          <SoftButton @click="router.push('/things')">All things</SoftButton>
+          <Button @click="router.push('/things')">All things</Button>
         </template>
       </EmptyState>
     </PageCard>
@@ -291,12 +282,9 @@ function afterDelete() {
             >
               <template #actions>
                 <ViewToggle v-if="slottedCount" v-model="view" />
-                <CardAction
-                  v-if="editMode"
-                  label="Add class"
-                  :icon="AddOutline"
-                  @click="addingClass = true"
-                />
+                <CardAction v-if="editMode" label="Add class" @click="addingClass = true">
+                  <AddOutline />
+                </CardAction>
               </template>
             </SectionHeader>
             <ClassBlock
