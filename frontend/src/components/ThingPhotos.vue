@@ -8,18 +8,25 @@ import {
   TrashOutline,
 } from '@vicons/ionicons5'
 import {
-  INATOR_MOBILE_BREAKPOINT,
   InlineNotice,
-  LoadingState,
   PHOTO_ACCEPT,
   PhotoViewer,
   ToneChip,
-  useMediaQuery,
   useScopedLoader,
   type PhotoViewerAction,
   type PhotoViewerItem,
 } from '@inator/ui-kit'
-import { Card, CardAction, CardContent, CardEmpty, CardHeader, Icon } from '@inator/ui-kit/v2'
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardEmpty,
+  CardHeader,
+  IK_MOBILE_BREAKPOINT,
+  Icon,
+  Loading,
+  useMediaQuery,
+} from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
@@ -41,7 +48,7 @@ const emit = defineEmits<{ changed: [] }>()
 
 // In view mode the card shows photos and nothing else: no add, no card without any.
 const edit = useEditMode()
-const isMobile = useMediaQuery(`(max-width: ${INATOR_MOBILE_BREAKPOINT}px)`)
+const isMobile = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
 const photos = ref<Photo[]>([])
 const limit = ref(20)
 const uploading = ref('')
@@ -264,7 +271,7 @@ async function download(photo: Photo) {
       {{ uploading || 'No photos yet · add one' }}
     </CardEmpty>
     <CardContent v-else>
-      <LoadingState v-if="loader.loading.value && !photos.length" size="compact" />
+      <Loading v-if="loader.loading.value && !photos.length" compact />
       <InlineNotice v-else-if="loader.error.value" tone="error">{{
         loader.error.value
       }}</InlineNotice>
