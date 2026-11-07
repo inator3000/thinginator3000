@@ -16,6 +16,7 @@ import {
   Button,
   Card,
   CardContent,
+  CardEmpty,
   CardHeader,
   CardRows,
   Field,
@@ -431,9 +432,9 @@ useDiscardGuard({
                 </template>
               </Row>
             </CardRows>
-            <CardContent v-else>
-              <p class="t-empty">No thing has this class yet. Add it from a thing's page.</p>
-            </CardContent>
+            <CardEmpty v-else :interactive="false">
+              No thing has this class yet. Add it from a thing's page.
+            </CardEmpty>
           </Card>
         </div>
       </div>

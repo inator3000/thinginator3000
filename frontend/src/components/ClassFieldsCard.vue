@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { AddOutline } from '@vicons/ionicons5'
-import { Card, CardContent, CardHeader, CardRows, Row, RowTile } from '@inator/ui-kit/v2'
+import { Card, CardEmpty, CardHeader, CardRows, Row, RowTile } from '@inator/ui-kit/v2'
 import type { FieldType, ThingClass } from '../api/contracts'
 import { emptyField, type FieldDraft } from '../lib/classes'
 import ClassFieldRow from './ClassFieldRow.vue'
@@ -57,7 +57,7 @@ function onMenu(index: number, key: 'up' | 'down' | 'delete') {
     <CardHeader :title="title" :hint="String(fields.length)">
       <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     </CardHeader>
-    <CardContent v-if="!fields.length"><p class="t-empty">{{ empty }}</p></CardContent>
+    <CardEmpty v-if="!fields.length" :interactive="false">{{ empty }}</CardEmpty>
     <ClassFieldRow
       v-for="(field, index) in fields"
       :key="field.key"

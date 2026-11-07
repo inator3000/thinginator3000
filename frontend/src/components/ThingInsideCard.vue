@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { AddOutline, EyeOffOutline, EyeOutline } from '@vicons/ionicons5'
 import { AutoLoadMore, InlineNotice, type CursorPager } from '@inator/ui-kit'
-import { Card, CardContent, CardHeader, CardRows, Row, RowTile } from '@inator/ui-kit/v2'
+import { Card, CardContent, CardEmpty, CardHeader, CardRows, Row, RowTile } from '@inator/ui-kit/v2'
 import type { Thing, ThingSummary } from '../api/contracts'
 import { useEditMode } from '../lib/editMode'
 import { type DraggedThing, dropZone, useThingDrag } from '../lib/thingDrag'
@@ -117,9 +117,12 @@ const goneText = computed(() => (showGone.value ? 'Hide gone' : `Show ${props.go
         </span>
       </Row>
     </CardRows>
-    <CardContent v-else-if="!children.length && !goneCount && pager.loaded.value">
-      <p class="t-empty">Nothing inside yet</p>
-    </CardContent>
+    <CardEmpty
+      v-else-if="!children.length && !goneCount && pager.loaded.value"
+      :interactive="false"
+    >
+      Nothing inside yet
+    </CardEmpty>
   </Card>
 </template>
 

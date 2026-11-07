@@ -1,7 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Card, CardContent, CardHeader, CardRows, Icon, Loading, Row } from '@inator/ui-kit/v2'
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardEmpty,
+  CardHeader,
+  CardRows,
+  Icon,
+  Loading,
+  Row,
+} from '@inator/ui-kit/v2'
 import {
   AddOutline,
   ArrowForwardOutline,
@@ -22,8 +32,6 @@ import {
   RankedBarRow,
   SearchInput,
   ToneChip,
-  // The root one: it is a link with `to`; the v2 CardAction is a button only.
-  CardAction,
 } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
@@ -164,7 +172,7 @@ onMounted(load)
             <Card>
               <CardHeader title="Recently added">
                 <template #actions>
-                  <CardAction label="All things" :icon="ArrowForwardOutline" to="/things" />
+                  <CardAction label="All things" to="/things"><ArrowForwardOutline /></CardAction>
                 </template>
               </CardHeader>
               <CardContent v-if="board.recently_added.length" class="t-tiles t-dash__recent">
@@ -176,15 +184,13 @@ onMounted(load)
                   :badge="thing.status === 'owned' ? addedBadge(thing.created_at) : ''"
                 />
               </CardContent>
-              <CardContent v-else>
-                <p class="t-empty">Only places so far.</p>
-              </CardContent>
+              <CardEmpty v-else :interactive="false">Only places so far.</CardEmpty>
             </Card>
 
             <Card>
               <CardHeader title="Places" :hint="`${places.length} top level`">
                 <template #actions>
-                  <CardAction label="All places" :icon="ArrowForwardOutline" to="/places" />
+                  <CardAction label="All places" to="/places"><ArrowForwardOutline /></CardAction>
                 </template>
               </CardHeader>
               <CardRows v-if="places.length">
@@ -212,9 +218,9 @@ onMounted(load)
                   </template>
                 </Row>
               </CardRows>
-              <CardContent v-else>
-                <p class="t-empty">No places yet: add a room or a box to sort things into.</p>
-              </CardContent>
+              <CardEmpty v-else :interactive="false">
+                No places yet: add a room or a box to sort things into.
+              </CardEmpty>
             </Card>
           </div>
 
@@ -269,9 +275,7 @@ onMounted(load)
                   </template>
                 </Row>
               </CardRows>
-              <CardContent v-else>
-                <p class="t-empty">Nothing ends in the next 60 days.</p>
-              </CardContent>
+              <CardEmpty v-else :interactive="false">Nothing ends in the next 60 days.</CardEmpty>
             </Card>
 
             <Card v-if="board.maintenance_due.length">
@@ -331,27 +335,22 @@ onMounted(load)
                   </template>
                 </Row>
               </CardRows>
-              <CardContent v-else>
-                <p class="t-empty">
-                  {{
-                    board.classes.length
-                      ? 'Every thing has what its classes require.'
-                      : 'Classes say what a thing needs (a Server needs a PSU).'
-                  }}
-                </p>
-              </CardContent>
+              <CardEmpty v-else :interactive="false">
+                {{
+                  board.classes.length
+                    ? 'Every thing has what its classes require.'
+                    : 'Classes say what a thing needs (a Server needs a PSU).'
+                }}
+              </CardEmpty>
             </Card>
 
             <Card>
               <CardHeader title="Classes" :hint="String(board.classes.length)">
                 <template #actions>
-                  <CardAction
-                    v-if="board.classes.length"
-                    label="All classes"
-                    :icon="ArrowForwardOutline"
-                    to="/classes"
-                  />
-                  <CardAction v-else label="New class" :icon="AddOutline" to="/classes/new" />
+                  <CardAction v-if="board.classes.length" label="All classes" to="/classes">
+                    <ArrowForwardOutline />
+                  </CardAction>
+                  <CardAction v-else label="New class" to="/classes/new"><AddOutline /></CardAction>
                 </template>
               </CardHeader>
               <CardContent v-if="board.classes.length" class="t-dash__classes">
@@ -363,11 +362,9 @@ onMounted(load)
                   :max="board.classes[0]?.things_count || 1"
                 />
               </CardContent>
-              <CardContent v-else>
-                <p class="t-empty">
-                  No classes yet: templates like Server or Phone give things fields and slots.
-                </p>
-              </CardContent>
+              <CardEmpty v-else :interactive="false">
+                No classes yet: templates like Server or Phone give things fields and slots.
+              </CardEmpty>
             </Card>
           </div>
         </div>
