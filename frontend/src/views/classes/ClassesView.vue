@@ -1,19 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Icon } from '@inator/ui-kit/v2'
+import { Button, Card, CardRows, Icon, Loading, Row, ToggleField } from '@inator/ui-kit/v2'
 import { AddOutline, ChevronForwardOutline } from '@vicons/ionicons5'
 import {
-  ActionButton,
   EmptyState,
   InlineNotice,
-  InteractiveRow,
-  LoadingState,
   PageCard,
   PageHeader,
   PageShell,
   ResponsivePageAction,
-  ToggleField,
   ToneChip,
   useStoredChoice,
 } from '@inator/ui-kit'
@@ -69,7 +65,7 @@ onMounted(load)
       "
     >
       <template #actions>
-        <ToggleField v-model="showBuiltin" label="Show built-in" size="small" class="c-builtin" />
+        <ToggleField v-model="showBuiltin" label="Show built-in" class="c-builtin" />
         <ResponsivePageAction label="New class" @click="router.push('/classes/new')">
           <template #icon
             ><Icon><AddOutline /></Icon></template
@@ -79,75 +75,73 @@ onMounted(load)
     </PageHeader>
 
     <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
-    <LoadingState v-if="loading && !builtins.length" label="Loading classes…" />
+    <Loading v-if="loading && !builtins.length" label="Loading classes…" />
     <template v-else>
-      <PageCard v-if="showBuiltin && builtins.length" flush class="c-list">
-        <InteractiveRow
-          v-for="(cls, index) in builtins"
-          :key="cls.key"
-          :last="index === builtins.length - 1"
-          @activate="router.push(`/classes/built-in/${cls.key}`)"
-        >
-          <template #leading><ThingAvatar :name="cls.name" /></template>
-          <span class="c-list__name">
-            <span class="t-line t-strong">{{ cls.name }}</span>
-            <ToneChip compact>Built-in</ToneChip>
-          </span>
-          <span class="t-meta"
-            ><span class="t-line">{{
-              [...cls.fields.filter((field) => !field.hidden), ...cls.custom_fields]
-                .map((field) => field.name)
-                .join(', ')
-            }}</span></span
+      <Card v-if="showBuiltin && builtins.length" class="c-list">
+        <CardRows>
+          <Row
+            v-for="cls in builtins"
+            :key="cls.key"
+            @activate="router.push(`/classes/built-in/${cls.key}`)"
           >
-          <template #trailing>
-            <span class="t-trail">
-              <span
-                class="t-mono t-row__trailing"
-                :class="cls.things_count ? 't-muted' : 't-dim'"
-                >{{
-                  usedBy(cls)
-                }}</span
-              >
-              <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
+            <template #leading><ThingAvatar :name="cls.name" /></template>
+            <span class="c-list__name">
+              <span class="t-line t-strong">{{ cls.name }}</span>
+              <ToneChip compact>Built-in</ToneChip>
             </span>
-          </template>
-        </InteractiveRow>
-      </PageCard>
+            <span class="t-meta"
+              ><span class="t-line">{{
+                [...cls.fields.filter((field) => !field.hidden), ...cls.custom_fields]
+                  .map((field) => field.name)
+                  .join(', ')
+              }}</span></span
+            >
+            <template #trailing>
+              <span class="t-trail">
+                <span
+                  class="t-mono t-row__trailing"
+                  :class="cls.things_count ? 't-muted' : 't-dim'"
+                  >{{
+                    usedBy(cls)
+                  }}</span
+                >
+                <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
+              </span>
+            </template>
+          </Row>
+        </CardRows>
+      </Card>
       <PageCard v-if="!classes.length && !failure">
         <EmptyState
           title="No classes of your own yet"
           description="A class is a template: a Server has a CPU, RAM and a PSU, a Display a size. Give a thing a class and its fields and slots appear on its page."
         >
           <template #actions>
-            <ActionButton @click="router.push('/classes/new')">New class</ActionButton>
+            <Button variant="primary" @click="router.push('/classes/new')">New class</Button>
           </template>
         </EmptyState>
       </PageCard>
-      <PageCard v-else-if="classes.length" flush>
-        <InteractiveRow
-          v-for="(cls, index) in classes"
-          :key="cls.id"
-          :last="index === classes.length - 1"
-          @activate="router.push(`/classes/${cls.id}`)"
-        >
-          <template #leading><ThingAvatar :name="cls.name" /></template>
-          <span class="t-line t-strong">{{ cls.name }}</span>
-          <span class="t-meta"><span class="t-line">{{ classSummary(cls) }}</span></span>
-          <template #trailing>
-            <span class="t-trail">
-              <span
-                class="t-mono t-row__trailing"
-                :class="cls.things_count ? 't-muted' : 't-dim'"
-                >{{
-                  usedBy(cls)
-                }}</span
-              >
-              <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
-            </span>
-          </template>
-        </InteractiveRow>
-      </PageCard>
+      <Card v-else-if="classes.length">
+        <CardRows>
+          <Row v-for="cls in classes" :key="cls.id" @activate="router.push(`/classes/${cls.id}`)">
+            <template #leading><ThingAvatar :name="cls.name" /></template>
+            <span class="t-line t-strong">{{ cls.name }}</span>
+            <span class="t-meta"><span class="t-line">{{ classSummary(cls) }}</span></span>
+            <template #trailing>
+              <span class="t-trail">
+                <span
+                  class="t-mono t-row__trailing"
+                  :class="cls.things_count ? 't-muted' : 't-dim'"
+                  >{{
+                    usedBy(cls)
+                  }}</span
+                >
+                <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
+              </span>
+            </template>
+          </Row>
+        </CardRows>
+      </Card>
     </template>
   </PageShell>
 </template>

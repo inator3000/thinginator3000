@@ -310,9 +310,7 @@ describe('the Add class picker', () => {
 
 describe('the Classes page', () => {
   const rows = () =>
-    [...document.body.querySelectorAll('.inator-interactive-row')].map(
-      (row) => row.textContent ?? '',
-    )
+    [...document.body.querySelectorAll('.ik-row')].map((row) => row.textContent ?? '')
 
   beforeEach(() => localStorage.clear())
 
@@ -340,9 +338,7 @@ describe('the Classes page', () => {
     api.classes.mockResolvedValue({ items: [server] })
     api.builtinClasses.mockResolvedValue({ items: builtins })
     await open('/classes')
-    const rows = [...document.body.querySelectorAll('.inator-interactive-row')].map(
-      (row) => row.textContent ?? '',
-    )
+    const rows = [...document.body.querySelectorAll('.ik-row')].map((row) => row.textContent ?? '')
     expect(rows.map((row) => row.includes('Built-in'))).toEqual([true, true, false])
     expect(rows[0]).toContain('Details')
     expect(rows[0]).toContain('12 things')
