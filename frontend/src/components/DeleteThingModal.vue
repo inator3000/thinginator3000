@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { InlineNotice } from '@inator/ui-kit'
-import { Button, FormStack, Modal, ModalFooter, Radio, RadioGroup } from '@inator/ui-kit/v2'
+import {
+  Button,
+  FormStack,
+  InlineNotice,
+  Modal,
+  ModalFooter,
+  Radio,
+  RadioGroup,
+} from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { ChildrenPolicy, Thing } from '../api/contracts'

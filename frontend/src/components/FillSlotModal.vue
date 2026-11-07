@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { InlineNotice } from '@inator/ui-kit'
 import {
   Button,
   Field,
   FormStack,
+  InlineNotice,
   ListSection,
   Loading,
   Modal,

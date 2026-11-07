@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { InlineNotice } from '@inator/ui-kit'
-import { Button, Field, FormStack, Modal, ModalFooter, TextInput } from '@inator/ui-kit/v2'
+import {
+  Button,
+  Field,
+  FormStack,
+  InlineNotice,
+  Modal,
+  ModalFooter,
+  TextInput,
+} from '@inator/ui-kit/v2'
 import type { ThingStatus } from '../api/contracts'
 import { STATUS_LABELS, STATUS_NOTE_MAX, statusNotePlaceholder } from '../lib/things'
 

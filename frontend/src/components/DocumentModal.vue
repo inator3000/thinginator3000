@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { FileDropzone, InlineNotice } from '@inator/ui-kit'
+import { FileDropzone } from '@inator/ui-kit'
 import {
   Button,
   Field,
   FormStack,
+  InlineNotice,
   Modal,
   ModalFooter,
   SegmentedPicker,

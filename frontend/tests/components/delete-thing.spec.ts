@@ -139,7 +139,7 @@ describe('the Delete dialog', () => {
     subtree.dispatchEvent(new Event('change', { bubbles: true }))
     await flushPromises()
     await pressDelete()
-    expect(document.body.querySelector('.inator-inline-notice--error')).not.toBeNull()
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain('offline')
 
     show.value = false
     await flushPromises()
@@ -148,7 +148,7 @@ describe('the Delete dialog', () => {
 
     expect(choice('Move them to Shelf').checked).toBe(true)
     expect(choice('Delete them too').checked).toBe(false)
-    expect(document.body.querySelector('.inator-inline-notice--error')).toBeNull()
+    expect(document.body.querySelector('[role="alert"]')).toBeNull()
     await pressDelete()
     expect(api.deleteThing).toHaveBeenLastCalledWith(BOX, 'move_to_parent')
   })
@@ -159,8 +159,8 @@ describe('the Delete dialog', () => {
     await pressDelete()
     expect(deleted).not.toHaveBeenCalled()
     expect(show.value).toBe(true)
-    const notice = document.body.querySelector('.inator-inline-notice--error')
-    expect(notice?.getAttribute('role')).toBe('alert')
+    // The failure is announced: the notice is the dialog's one alert, with the error's words.
+    const notice = document.body.querySelector('[role="alert"]')
     expect(notice?.textContent).toContain('offline')
   })
 })

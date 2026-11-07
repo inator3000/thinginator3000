@@ -1,8 +1,17 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { AddOutline, EyeOffOutline, EyeOutline } from '@vicons/ionicons5'
-import { AutoLoadMore, InlineNotice, type CursorPager } from '@inator/ui-kit'
-import { Card, CardContent, CardEmpty, CardHeader, CardRows, Row, RowTile } from '@inator/ui-kit/v2'
+import { AutoLoadMore, type CursorPager } from '@inator/ui-kit'
+import {
+  Card,
+  CardContent,
+  CardEmpty,
+  CardHeader,
+  CardRows,
+  InlineNotice,
+  Row,
+  RowTile,
+} from '@inator/ui-kit/v2'
 import type { Thing, ThingSummary } from '../api/contracts'
 import { useEditMode } from '../lib/editMode'
 import { type DraggedThing, dropZone, useThingDrag } from '../lib/thingDrag'

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { InlineNotice } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import {
   Button,
@@ -9,6 +8,7 @@ import {
   Field,
   FormGrid,
   FormStack,
+  InlineNotice,
   Modal,
   ModalFooter,
   SegmentedPicker,

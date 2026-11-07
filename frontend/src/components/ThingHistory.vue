@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, useId, watch } from 'vue'
-import { AutoLoadMore, type CursorPager, InlineNotice, useStoredChoice } from '@inator/ui-kit'
-import { Card, CardHeader, ConfirmDialog, Loading, Toggle, useToast } from '@inator/ui-kit/v2'
+import { AutoLoadMore, type CursorPager, useStoredChoice } from '@inator/ui-kit'
+import {
+  Card,
+  CardHeader,
+  ConfirmDialog,
+  InlineNotice,
+  Loading,
+  Toggle,
+  useToast,
+} from '@inator/ui-kit/v2'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { ThingEvent } from '../api/contracts'

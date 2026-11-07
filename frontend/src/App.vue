@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { AppScaffold, createInatorTheme, InlineNotice, menuItem, navIcons } from '@inator/ui-kit'
+import { InlineNotice } from '@inator/ui-kit/v2'
+import { AppScaffold, createInatorTheme, menuItem, navIcons } from '@inator/ui-kit'
 import '@inator/ui-kit/style/core.css'
 import { useAuthStore } from './stores/auth'
 

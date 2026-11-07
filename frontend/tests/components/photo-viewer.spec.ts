@@ -154,7 +154,7 @@ describe("a Thing's photo viewer", () => {
         b.getAttribute('aria-label'),
       ),
     ).toEqual(['Open EVA-00, photo 1', 'Open EVA-00, photo 2'])
-    expect(card.querySelector('[role="alert"], .inator-inline-notice')?.textContent).toMatch(
+    expect(card.querySelector('[role="alert"]')?.textContent).toMatch(
       /could not be reloaded|offline/,
     )
   })

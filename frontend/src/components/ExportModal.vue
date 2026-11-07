@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { InlineNotice } from '@inator/ui-kit'
-import { Button, FormStack, Modal, ModalFooter, ToggleField } from '@inator/ui-kit/v2'
+import { Button, FormStack, InlineNotice, Modal, ModalFooter, ToggleField } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'

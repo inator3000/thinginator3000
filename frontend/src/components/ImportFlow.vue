@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { FileDropzone, InlineNotice, MetricCard, MetricGrid, usePolling } from '@inator/ui-kit'
+import { FileDropzone, MetricCard, MetricGrid, usePolling } from '@inator/ui-kit'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
-import { Button, ComboBox, Field, ModalFooter, Progress, SegmentedPicker } from '@inator/ui-kit/v2'
+import {
+  Button,
+  ComboBox,
+  Field,
+  InlineNotice,
+  ModalFooter,
+  Progress,
+  SegmentedPicker,
+} from '@inator/ui-kit/v2'
 import { api } from '../api/client'
 import type { ConflictPolicy, ThingImport } from '../api/contracts'
 import { currencyChoices as currencyChoicesFor } from '../lib/currency'
@@ -471,7 +479,7 @@ const builtinChanges = computed(() =>
             {{ warningText(warning) }}
           </li>
         </ul>
-        <template v-if="runWarnings.length > WARNINGS_SHOWN" #action>
+        <template v-if="runWarnings.length > WARNINGS_SHOWN" #actions>
           <Button size="small" @click="showAllWarnings = !showAllWarnings">
             {{ showAllWarnings ? 'Show fewer' : `Show all ${runWarnings.length}` }}
           </Button>

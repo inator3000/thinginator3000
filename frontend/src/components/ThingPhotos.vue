@@ -8,7 +8,6 @@ import {
   TrashOutline,
 } from '@vicons/ionicons5'
 import {
-  InlineNotice,
   PHOTO_ACCEPT,
   PhotoViewer,
   ToneChip,
@@ -22,8 +21,9 @@ import {
   CardContent,
   CardEmpty,
   CardHeader,
-  IK_MOBILE_BREAKPOINT,
   Icon,
+  IK_MOBILE_BREAKPOINT,
+  InlineNotice,
   Loading,
   useMediaQuery,
 } from '@inator/ui-kit/v2'

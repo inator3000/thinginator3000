@@ -1,8 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { InlineNotice } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
-import { Button, Field, FormStack, Modal, ModalFooter, NumberInput } from '@inator/ui-kit/v2'
+import {
+  Button,
+  Field,
+  FormStack,
+  InlineNotice,
+  Modal,
+  ModalFooter,
+  NumberInput,
+} from '@inator/ui-kit/v2'
 import { api } from '../api/client'
 import type { AppliedClass, SlotState, Thing, ThingField } from '../api/contracts'
 import { slotPreview } from '../lib/classes'

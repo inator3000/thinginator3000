@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
-import { InlineNotice } from '@inator/ui-kit'
 import {
   Button,
   ComboBox,
   Field,
   FormStack,
+  InlineNotice,
   Modal,
   ModalFooter,
   SegmentedPicker,
