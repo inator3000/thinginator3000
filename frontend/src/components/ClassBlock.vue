@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { AddOutline, CreateOutline } from '@vicons/ionicons5'
-import { ToneChip } from '@inator/ui-kit'
 import {
   Card,
   CardAction,
@@ -10,6 +9,7 @@ import {
   CardRows,
   Row,
   RowTile,
+  ToneChip,
 } from '@inator/ui-kit/v2'
 import type { AppliedClass, SlotState, ThingField } from '../api/contracts'
 import { slotCount, slotGroups, valueText } from '../lib/classes'

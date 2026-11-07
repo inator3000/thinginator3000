@@ -10,7 +10,6 @@ import {
 import {
   PHOTO_ACCEPT,
   PhotoViewer,
-  ToneChip,
   useScopedLoader,
   type PhotoViewerAction,
   type PhotoViewerItem,
@@ -25,6 +24,7 @@ import {
   IK_MOBILE_BREAKPOINT,
   InlineNotice,
   Loading,
+  ToneChip,
   useMediaQuery,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'

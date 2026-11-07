@@ -2,8 +2,16 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { AddOutline } from '@vicons/ionicons5'
-import { ToneChip } from '@inator/ui-kit'
-import { CardRows, Icon, InlineNotice, Loading, Modal, Row, SearchInput } from '@inator/ui-kit/v2'
+import {
+  CardRows,
+  Icon,
+  InlineNotice,
+  Loading,
+  Modal,
+  Row,
+  SearchInput,
+  ToneChip,
+} from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { BuiltinBlock, Thing, ThingClass } from '../api/contracts'

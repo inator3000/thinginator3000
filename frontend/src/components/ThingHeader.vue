@@ -7,8 +7,15 @@ import {
   EnterOutline,
   LocationOutline,
 } from '@vicons/ionicons5'
-import { ActionMenu, PageHeader, ToneChip } from '@inator/ui-kit'
-import { Button, IK_MOBILE_BREAKPOINT, Icon, Toggle, useMediaQuery } from '@inator/ui-kit/v2'
+import { ActionMenu, PageHeader } from '@inator/ui-kit'
+import {
+  Button,
+  Icon,
+  IK_MOBILE_BREAKPOINT,
+  Toggle,
+  ToneChip,
+  useMediaQuery,
+} from '@inator/ui-kit/v2'
 import type { Thing } from '../api/contracts'
 import { hasContentsValue } from '../lib/contentsValue'
 import { STATUS_LABELS, STATUS_TONES } from '../lib/things'

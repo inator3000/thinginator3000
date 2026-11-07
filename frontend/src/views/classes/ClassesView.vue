@@ -10,6 +10,7 @@ import {
   Loading,
   Row,
   ToggleField,
+  ToneChip,
 } from '@inator/ui-kit/v2'
 import { AddOutline, ChevronForwardOutline } from '@vicons/ionicons5'
 import {
@@ -18,7 +19,6 @@ import {
   PageHeader,
   PageShell,
   ResponsivePageAction,
-  ToneChip,
   useStoredChoice,
 } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'

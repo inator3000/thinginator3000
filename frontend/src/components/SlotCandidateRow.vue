@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { Row } from '@inator/ui-kit/v2'
-import { ToneChip } from '@inator/ui-kit'
+import { Row, ToneChip } from '@inator/ui-kit/v2'
 import type { SlotCandidate } from '../api/contracts'
 import ThingAvatar from './ThingAvatar.vue'
 import ThingPath from './ThingPath.vue'

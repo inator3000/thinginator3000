@@ -1,8 +1,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { ArrowUpOutline } from '@vicons/ionicons5'
-import { ToneChip } from '@inator/ui-kit'
-import { Icon, InlineNotice, ListSection, Loading, Row, SearchInput } from '@inator/ui-kit/v2'
+import {
+  Icon,
+  InlineNotice,
+  ListSection,
+  Loading,
+  Row,
+  SearchInput,
+  ToneChip,
+} from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { PlaceNode, ThingRef, ThingSummary } from '../api/contracts'

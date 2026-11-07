@@ -1,8 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { CreateOutline, PricetagOutline } from '@vicons/ionicons5'
-import { ToneChip } from '@inator/ui-kit'
-import { Card, CardAction, CardContent, CardEmpty, CardHeader, Icon } from '@inator/ui-kit/v2'
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardEmpty,
+  CardHeader,
+  Icon,
+  ToneChip,
+} from '@inator/ui-kit/v2'
 import type { Thing } from '../api/contracts'
 import type { ThingFormFocus } from '../lib/thingForm'
 import { useEditMode } from '../lib/editMode'

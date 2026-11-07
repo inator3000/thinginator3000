@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { AddOutline, DocumentTextOutline, ImageOutline, ReaderOutline } from '@vicons/ionicons5'
-import { ActionMenu, ToneChip, useScopedLoader } from '@inator/ui-kit'
+import { ActionMenu, useScopedLoader } from '@inator/ui-kit'
 import {
   Card,
   CardAction,
@@ -13,6 +13,7 @@ import {
   Loading,
   Row,
   RowTile,
+  ToneChip,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'

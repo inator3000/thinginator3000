@@ -8,7 +8,6 @@ import {
   PageCard,
   PageHeader,
   PageShell,
-  ToneChip,
   useDiscardGuard,
 } from '@inator/ui-kit'
 import {
@@ -28,6 +27,7 @@ import {
   Row,
   TextArea,
   TextInput,
+  ToneChip,
   useToast,
 } from '@inator/ui-kit/v2'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'

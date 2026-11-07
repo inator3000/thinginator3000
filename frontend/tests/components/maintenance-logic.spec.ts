@@ -7,6 +7,7 @@ import {
   draftBody,
   draftChanged,
   draftErrors,
+  dueChip,
   dueState,
   entryMeta,
   maintenanceDraft,
@@ -54,6 +55,15 @@ describe('dueState', () => {
   it('says nothing for a done entry or one planned without a day', () => {
     expect(dueState({ ...planned, done_on: '2026-11-01' }, TODAY)).toBeNull()
     expect(dueState({ ...planned, scheduled_on: null }, TODAY)).toBeNull()
+  })
+})
+
+describe('dueChip', () => {
+  it('is red once the day has passed, amber today and until it comes', () => {
+    expect(dueChip('2026-10-29', TODAY)).toEqual({ text: 'overdue 4 days', tone: 'danger' })
+    expect(dueChip('2026-11-01', TODAY)).toEqual({ text: 'overdue 1 day', tone: 'danger' })
+    expect(dueChip('2026-11-02', TODAY)).toEqual({ text: 'today', tone: 'warning' })
+    expect(dueChip('2026-11-06', TODAY)).toEqual({ text: 'in 4 days', tone: 'warning' })
   })
 })
 

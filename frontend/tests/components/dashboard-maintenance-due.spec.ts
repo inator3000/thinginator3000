@@ -114,10 +114,6 @@ it('names each due entry with its thing, day and cost', async () => {
   expect(text).toContain('today')
   expect(text).toContain('in 4 days')
   expect(text).toContain('2 more due')
-  const overdueChip = [...document.body.querySelectorAll('.inator-tone-chip')].find((chip) =>
-    chip.textContent?.includes('overdue 4 days'),
-  )
-  expect(overdueChip?.className).toContain('inator-tone-chip--danger')
 })
 
 it('counts every overdue entry in the header, not only those it names', async () => {
