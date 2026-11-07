@@ -2,8 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { AddOutline } from '@vicons/ionicons5'
-import { InlineNotice, InteractiveRow, ToneChip } from '@inator/ui-kit'
-import { Icon, Loading, Modal, SearchInput } from '@inator/ui-kit/v2'
+import { InlineNotice, ToneChip } from '@inator/ui-kit'
+import { CardRows, Icon, Loading, Modal, Row, SearchInput } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { BuiltinBlock, Thing, ThingClass } from '../api/contracts'
@@ -83,8 +83,8 @@ async function apply(cls: ThingClass) {
       <SearchInput v-model="query" placeholder="Search classes…" aria-label="Search classes" />
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
       <Loading v-if="loading && !classes.length" compact label="Loading…" />
-      <div class="t-modal-bleed">
-        <InteractiveRow
+      <CardRows class="t-modal-bleed">
+        <Row
           v-for="block in builtins"
           :key="block"
           :disabled="!!busy"
@@ -96,18 +96,13 @@ async function apply(cls: ThingClass) {
             <ToneChip compact>Built-in</ToneChip>
           </span>
           <span class="t-meta"><span class="t-line">{{ builtinSummary(thing, block) }}</span></span>
-        </InteractiveRow>
-        <InteractiveRow
-          v-for="cls in offered"
-          :key="cls.id"
-          :disabled="!!busy"
-          @activate="apply(cls)"
-        >
+        </Row>
+        <Row v-for="cls in offered" :key="cls.id" :disabled="!!busy" @activate="apply(cls)">
           <template #leading><ThingAvatar :name="cls.name" /></template>
           <span class="t-line t-strong">{{ cls.name }}</span>
           <span class="t-meta"><span class="t-line">{{ classSummary(cls) }}</span></span>
-        </InteractiveRow>
-        <InteractiveRow last @activate="router.push('/classes/new')">
+        </Row>
+        <Row @activate="router.push('/classes/new')">
           <template #leading>
             <span class="a-plus"
               ><Icon :size="16"><AddOutline /></Icon></span
@@ -119,8 +114,8 @@ async function apply(cls: ThingClass) {
               classes.length ? 'A template of your own' : 'No classes yet: start from a template'
             }}</span></span
           >
-        </InteractiveRow>
-      </div>
+        </Row>
+      </CardRows>
     </div>
   </Modal>
 </template>
