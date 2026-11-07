@@ -1,16 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  ActionButton,
-  EmptyState,
-  InlineNotice,
-  LoadingState,
-  PageCard,
-  PageHeader,
-  PageShell,
-  SoftButton,
-} from '@inator/ui-kit'
+import { Button, Loading } from '@inator/ui-kit/v2'
+import { EmptyState, InlineNotice, PageCard, PageHeader, PageShell } from '@inator/ui-kit'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Thing } from '../../api/contracts'
@@ -56,7 +48,7 @@ watch(written, () => void resolve(), { immediate: true })
 
 <template>
   <PageShell>
-    <LoadingState v-if="state === 'loading'" :label="`Looking up ${label}…`" />
+    <Loading v-if="state === 'loading'" :label="`Looking up ${label}…`" />
     <template v-else>
       <PageHeader :title="`Asset ${label}`" />
       <PageCard>
@@ -67,7 +59,7 @@ watch(written, () => void resolve(), { immediate: true })
           description="Asset numbers look like 000-123."
         >
           <template #actions>
-            <ActionButton to="/things">All things</ActionButton>
+            <Button variant="primary" to="/things">All things</Button>
           </template>
         </EmptyState>
         <EmptyState
@@ -76,12 +68,14 @@ watch(written, () => void resolve(), { immediate: true })
           description="The label may belong to something not added here yet."
         >
           <template #actions>
-            <SoftButton to="/things">All things</SoftButton>
-            <ActionButton @click="creating = true">Create a thing with this number</ActionButton>
+            <Button to="/things">All things</Button>
+            <Button variant="primary" @click="creating = true"
+              >Create a thing with this number</Button
+            >
           </template>
         </EmptyState>
         <div v-if="state === 'failed'" class="t-asset__retry">
-          <SoftButton @click="resolve">Try again</SoftButton>
+          <Button @click="resolve">Try again</Button>
         </div>
       </PageCard>
     </template>
