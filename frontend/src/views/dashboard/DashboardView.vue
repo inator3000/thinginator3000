@@ -11,6 +11,7 @@ import {
   Icon,
   Loading,
   Row,
+  SearchInput,
 } from '@inator/ui-kit/v2'
 import {
   AddOutline,
@@ -30,7 +31,6 @@ import {
   PageCard,
   PageShell,
   RankedBarRow,
-  SearchInput,
   ToneChip,
 } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
