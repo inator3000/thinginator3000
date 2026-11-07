@@ -1,20 +1,24 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Icon } from '@inator/ui-kit/v2'
+import {
+  Button,
+  Card,
+  CardRows,
+  IK_MOBILE_BREAKPOINT,
+  Icon,
+  Loading,
+  Row,
+  useMediaQuery,
+} from '@inator/ui-kit/v2'
 import { AddOutline, ChevronForwardOutline } from '@vicons/ionicons5'
 import {
-  ActionButton,
   EmptyState,
-  INATOR_MOBILE_BREAKPOINT,
   InlineNotice,
-  InteractiveRow,
-  LoadingState,
   PageCard,
   PageHeader,
   PageShell,
   ResponsivePageAction,
-  useMediaQuery,
 } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
@@ -31,7 +35,7 @@ const loading = ref(true)
 const failure = ref('')
 const adding = ref(false)
 // A phone row has no room for the value after the counts: it gets a line.
-const isPhone = useMediaQuery(`(max-width: ${INATOR_MOBILE_BREAKPOINT}px)`)
+const isPhone = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
 
 // The tree comes parents first, so a node's depth is its parent's plus one.
 const rows = computed(() => {
@@ -85,50 +89,51 @@ onMounted(load)
     </PageHeader>
 
     <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
-    <LoadingState v-if="loading && !nodes.length" label="Loading places…" />
+    <Loading v-if="loading && !nodes.length" label="Loading places…" />
     <PageCard v-else-if="!nodes.length && !failure">
       <EmptyState
         title="No places yet"
         description="A room, a shelf, a box: anything that holds things. Places can hold places."
       >
         <template #actions>
-          <ActionButton @click="adding = true">Add place</ActionButton>
+          <Button variant="primary" @click="adding = true">Add place</Button>
         </template>
       </EmptyState>
     </PageCard>
-    <PageCard v-else flush>
-      <InteractiveRow
-        v-for="(node, index) in rows"
-        :key="node.id"
-        :indent="node.level"
-        :last="index === rows.length - 1"
-        class="t-place-row"
-        :class="{ 't-place-row--top': node.level === 0 && index > 0 }"
-        @activate="router.push(`/things/${node.id}`)"
-      >
-        <template #leading><ThingAvatar :name="node.name" :cover="node.cover" place /></template>
-        <span class="t-line" :class="node.level === 0 ? 't-strong' : ''">{{ node.name }}</span>
-        <span class="t-meta"
-          ><span class="t-line"
-            >{{ countText(node)
-            }}<template v-if="!isPhone && node.contents_value.total.length">
-              ·
-              <span class="t-num t-place-value">{{
-                moneyText(node.contents_value.total)
-              }}</span></template
+    <Card v-else>
+      <CardRows>
+        <Row
+          v-for="(node, index) in rows"
+          :key="node.id"
+          :indent="node.level"
+          class="t-place-row"
+          :class="{ 't-place-row--top': node.level === 0 && index > 0 }"
+          @activate="router.push(`/things/${node.id}`)"
+        >
+          <template #leading><ThingAvatar :name="node.name" :cover="node.cover" place /></template>
+          <span class="t-line" :class="node.level === 0 ? 't-strong' : ''">{{ node.name }}</span>
+          <span class="t-meta"
+            ><span class="t-line"
+              >{{ countText(node)
+              }}<template v-if="!isPhone && node.contents_value.total.length">
+                ·
+                <span class="t-num t-place-value">{{
+                  moneyText(node.contents_value.total)
+                }}</span></template
+              ></span
             ></span
-          ></span
-        >
-        <span v-if="isPhone && node.contents_value.total.length" class="t-meta"
-          ><span class="t-line t-num t-place-value">{{
-            moneyText(node.contents_value.total)
-          }}</span></span
-        >
-        <template #trailing>
-          <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
-        </template>
-      </InteractiveRow>
-    </PageCard>
+          >
+          <span v-if="isPhone && node.contents_value.total.length" class="t-meta"
+            ><span class="t-line t-num t-place-value">{{
+              moneyText(node.contents_value.total)
+            }}</span></span
+          >
+          <template #trailing>
+            <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
+          </template>
+        </Row>
+      </CardRows>
+    </Card>
 
     <ThingFormModal v-model:show="adding" :initial="{ is_place: true }" @saved="added" />
   </PageShell>
@@ -139,6 +144,8 @@ onMounted(load)
   font-weight: 500;
   color: inherit;
 }
+/* The kit draws no line between rows; one top-level place and what it holds
+   is a group, so the next top-level row starts under a line. */
 .t-place-row--top {
   border-top: 1px solid var(--color-border);
 }
