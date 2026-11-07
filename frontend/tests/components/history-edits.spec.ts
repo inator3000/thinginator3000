@@ -3,7 +3,6 @@
 // card that says how many are hidden instead of looking empty.
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
-import { NDialogProvider } from 'naive-ui'
 import { useCursorPager } from '@inator/ui-kit'
 import { clearToasts, Toaster } from '@inator/ui-kit/v2'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -211,7 +210,7 @@ describe('the History card', () => {
         return () => h(ThingHistory, { thingId: LAMP, pager })
       },
     })
-    wrapper = mount(() => h(NDialogProvider, () => [h(Host), h(Toaster)]), {
+    wrapper = mount(() => [h(Host), h(Toaster)], {
       attachTo: document.body,
       global: { stubs: { transition: false } },
     })
@@ -220,6 +219,11 @@ describe('the History card', () => {
 
   const rows = () => [...document.body.querySelectorAll('.t-timeline__item')]
   const card = () => document.body.textContent ?? ''
+  /** The open confirmation's answer that reads `label`. */
+  const answer = (label: string) =>
+    [...(document.body.querySelector('dialog[open]')?.querySelectorAll('button') ?? [])].find(
+      (button) => button.textContent?.trim() === label,
+    )
   const hint = () => document.body.querySelector('.ik-card__hint')?.textContent ?? ''
   // The switch by its accessible name: the visible label it points at.
   const edits = () => {
@@ -324,7 +328,7 @@ describe('the History card', () => {
     await open(entries)
 
     await press(rows()[0]?.querySelector('[aria-label="Delete entry"]'))
-    await press(document.body.querySelector('.inator-confirm-dialog__confirm'))
+    await press(answer('Delete'))
 
     // The server takes the rest of the save with it.
     expect(api.deleteThingEvent.mock.calls).toEqual([[LAMP, entries[0]?.id]])
@@ -342,7 +346,7 @@ describe('the History card', () => {
     await open(entries)
 
     await press(rows()[0]?.querySelector('[aria-label="Delete entry"]'))
-    await press(document.body.querySelector('.inator-confirm-dialog__confirm'))
+    await press(answer('Delete'))
 
     await vi.waitFor(() => expect(card()).toContain('Service unavailable'))
     expect(rows()).toHaveLength(1)

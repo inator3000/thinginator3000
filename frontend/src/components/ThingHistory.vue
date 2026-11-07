@@ -1,18 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, useId, watch } from 'vue'
-import {
-  AutoLoadMore,
-  type CursorPager,
-  InlineNotice,
-  LoadingState,
-  useConfirmAction,
-  useStoredChoice,
-} from '@inator/ui-kit'
-import { Card, CardHeader, Toggle, useToast } from '@inator/ui-kit/v2'
+import { AutoLoadMore, type CursorPager, InlineNotice, useStoredChoice } from '@inator/ui-kit'
+import { Card, CardHeader, ConfirmDialog, Loading, Toggle, useToast } from '@inator/ui-kit/v2'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { ThingEvent } from '../api/contracts'
-import { historyRows } from '../lib/history'
+import { type HistoryRows, historyRows } from '../lib/history'
 import { whenText } from '../lib/things'
 import ThingTimeline from './ThingTimeline.vue'
 
@@ -20,7 +13,6 @@ import ThingTimeline from './ThingTimeline.vue'
 // history after its own changes); this card shows it and deletes entries.
 const props = defineProps<{ thingId: string; pager: CursorPager<ThingEvent> }>()
 
-const confirmAction = useConfirmAction()
 const toast = useToast()
 
 // The last few entries are enough most days; the rest are one tap away, and a
@@ -41,11 +33,16 @@ const showEdits = computed({
 // Entries deleted here leave the list at once; a failed delete brings the
 // entry back where it was. The pager's own pages stay as loaded.
 const deleted = shallowRef<ReadonlySet<string>>(new Set())
+// The entry a delete is asked about; the question closes with the Thing it was asked on.
+const asked = shallowRef<HistoryRows['rows'][number] | null>(null)
+const confirming = ref(false)
 watch(
   () => props.thingId,
   () => {
     deleted.value = new Set()
     expanded.value = false
+    asked.value = null
+    confirming.value = false
   },
 )
 
@@ -89,16 +86,17 @@ function setDeleted(ids: readonly string[], gone: boolean) {
   deleted.value = next
 }
 
-async function remove(id: string) {
+function remove(id: string) {
   const row = listed.value.rows.find((item) => item.id === id)
   if (!row) return
-  const confirmed = await confirmAction({
-    title: 'Delete this history entry?',
-    content: "The thing itself won't change.",
-    confirmLabel: 'Delete',
-    tone: 'danger',
-  })
-  if (!confirmed) return
+  asked.value = row
+  confirming.value = true
+}
+
+async function removeConfirmed() {
+  const row = asked.value
+  asked.value = null
+  if (!row) return
   // One request: the server deletes a save's entries together, those on a page not loaded yet too.
   setDeleted(row.ids, true)
   try {
@@ -129,7 +127,7 @@ async function remove(id: string) {
         pager.loadError.value
       }}</InlineNotice>
       <ThingTimeline v-if="timeline.length" :events="shown" deletable @delete="remove" />
-      <LoadingState v-else-if="pager.loading.value" size="compact" />
+      <Loading v-else-if="pager.loading.value" compact />
       <p
         v-else-if="pager.loaded.value && !pager.hasMore.value && listed.hiddenEdits"
         class="t-history__empty"
@@ -150,6 +148,15 @@ async function remove(id: string) {
       </button>
       <AutoLoadMore v-else :pager="pager" />
     </div>
+    <ConfirmDialog
+      v-model:show="confirming"
+      title="Delete this history entry?"
+      content="The thing itself won't change."
+      confirm-label="Delete"
+      tone="danger"
+      @confirm="removeConfirmed"
+      @cancel="asked = null"
+    />
   </Card>
 </template>
 

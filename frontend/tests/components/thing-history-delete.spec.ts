@@ -3,7 +3,6 @@
 // gone (deleted from another tab) stays gone without an error.
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
-import { NDialogProvider } from 'naive-ui'
 import { useCursorPager } from '@inator/ui-kit'
 import { ApiError } from '@inator/ui-kit/api'
 import { clearToasts, Toaster } from '@inator/ui-kit/v2'
@@ -61,7 +60,7 @@ async function openHistory() {
       return () => h(ThingHistory, { thingId: LAMP, pager })
     },
   })
-  wrapper = mount(() => h(NDialogProvider, () => [h(Host), h(Toaster)]), {
+  wrapper = mount(() => [h(Host), h(Toaster)], {
     attachTo: document.body,
     global: { stubs: { transition: false } },
   })
@@ -71,6 +70,11 @@ async function openHistory() {
 
 const rows = () => [...document.body.querySelectorAll('.t-timeline__item')]
 const hint = () => document.body.querySelector('.ik-card__header')?.textContent ?? ''
+/** The open confirmation's answer that reads `label`. */
+const answer = (label: string) =>
+  [...(document.body.querySelector('dialog[open]')?.querySelectorAll('button') ?? [])].find(
+    (button) => button.textContent?.trim() === label,
+  )
 
 async function press(element: Element | null | undefined) {
   if (!(element instanceof HTMLElement)) throw new Error('no such control')
@@ -83,7 +87,7 @@ async function deleteFirst() {
   await press(rows()[0]?.querySelector('[aria-label="Delete entry"]'))
   expect(document.body.textContent).toContain('Delete this history entry?')
   expect(document.body.textContent).toContain("The thing itself won't change.")
-  await press(document.body.querySelector('.inator-confirm-dialog__confirm'))
+  await press(answer('Delete'))
 }
 
 describe('deleting a history entry', () => {
@@ -103,7 +107,7 @@ describe('deleting a history entry', () => {
   it('keeps the row when the dialog is cancelled', async () => {
     await openHistory()
     await press(rows()[0]?.querySelector('[aria-label="Delete entry"]'))
-    await press(document.body.querySelector('.inator-confirm-dialog__cancel'))
+    await press(answer('Cancel'))
 
     expect(api.deleteThingEvent).not.toHaveBeenCalled()
     expect(rows()).toHaveLength(2)
