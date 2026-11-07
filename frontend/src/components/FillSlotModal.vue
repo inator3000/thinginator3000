@@ -229,14 +229,18 @@ async function install() {
             :note="`${field.name} accepts this class`"
             data-group="accepted"
           >
-            <SlotCandidateRow
-              v-for="candidate in found.accepted"
-              :key="candidate.thing.id"
-              :candidate="candidate"
-              :picked="picked?.thing.id === candidate.thing.id"
-              @pick="pick(candidate, true)"
-            />
-            <template v-if="!found.accepted.length" #empty>
+            <!-- The rows slot only when there are rows: the kit frames the slot
+                 itself, and an empty list in it would still take its 4px. -->
+            <template v-if="found.accepted.length" #default>
+              <SlotCandidateRow
+                v-for="candidate in found.accepted"
+                :key="candidate.thing.id"
+                :candidate="candidate"
+                :picked="picked?.thing.id === candidate.thing.id"
+                @pick="pick(candidate, true)"
+              />
+            </template>
+            <template v-else #empty>
               No {{ accepts.name }} {{ query.trim() ? 'matches' : 'yet' }}. Add a new one.
             </template>
           </ListSection>
@@ -246,14 +250,16 @@ async function install() {
             :note="accepts ? 'allowed, with a warning' : ''"
             data-group="others"
           >
-            <SlotCandidateRow
-              v-for="candidate in found.others"
-              :key="candidate.thing.id"
-              :candidate="candidate"
-              :picked="picked?.thing.id === candidate.thing.id"
-              @pick="pick(candidate, !accepts)"
-            />
-            <template v-if="!found.others.length" #empty>Nothing else matches.</template>
+            <template v-if="found.others.length" #default>
+              <SlotCandidateRow
+                v-for="candidate in found.others"
+                :key="candidate.thing.id"
+                :candidate="candidate"
+                :picked="picked?.thing.id === candidate.thing.id"
+                @pick="pick(candidate, !accepts)"
+              />
+            </template>
+            <template v-else #empty>Nothing else matches.</template>
           </ListSection>
         </template>
       </template>
