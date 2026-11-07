@@ -8,18 +8,12 @@ import {
   CardHeader,
   FormStack,
   Icon,
+  InlineNotice,
   Loading,
   ToggleField,
 } from '@inator/ui-kit/v2'
 import { LockClosedOutline } from '@vicons/ionicons5'
-import {
-  EmptyState,
-  InlineNotice,
-  PageCard,
-  PageHeader,
-  PageShell,
-  useDiscardGuard,
-} from '@inator/ui-kit'
+import { EmptyState, PageCard, PageHeader, PageShell, useDiscardGuard } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import { LEAVE_PROMPT } from '../../lib/classes'

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Button, CardAction, Loading, useToast } from '@inator/ui-kit/v2'
+import { Button, CardAction, InlineNotice, Loading, useToast } from '@inator/ui-kit/v2'
 import { AddOutline } from '@vicons/ionicons5'
-import { EmptyState, InlineNotice, PageCard, PageShell, SectionHeader } from '@inator/ui-kit'
+import { EmptyState, PageCard, PageShell, SectionHeader } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { AppliedClass, SlotState, ThingField, ThingStatus } from '../../api/contracts'

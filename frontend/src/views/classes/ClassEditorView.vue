@@ -5,7 +5,6 @@ import { ChevronForwardOutline } from '@vicons/ionicons5'
 import {
   ActionMenu,
   EmptyState,
-  InlineNotice,
   PageCard,
   PageHeader,
   PageShell,
@@ -22,6 +21,7 @@ import {
   Field,
   FormStack,
   Icon,
+  InlineNotice,
   Loading,
   Modal,
   ModalFooter,
@@ -340,7 +340,7 @@ useDiscardGuard({
       <InlineNotice v-if="failure" tone="error" class="c-gap">{{ failure }}</InlineNotice>
       <InlineNotice v-if="staleSave" tone="warning" class="c-gap">
         {{ staleSave }}
-        <template #action>
+        <template #actions>
           <Button size="small" @click="load">Show saved version</Button>
         </template>
       </InlineNotice>

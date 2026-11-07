@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Button, Loading } from '@inator/ui-kit/v2'
-import { EmptyState, InlineNotice, PageCard, PageHeader, PageShell } from '@inator/ui-kit'
+import { Button, InlineNotice, Loading } from '@inator/ui-kit/v2'
+import { EmptyState, PageCard, PageHeader, PageShell } from '@inator/ui-kit'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Thing } from '../../api/contracts'

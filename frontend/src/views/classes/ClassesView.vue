@@ -1,11 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Button, Card, CardRows, Icon, Loading, Row, ToggleField } from '@inator/ui-kit/v2'
+import {
+  Button,
+  Card,
+  CardRows,
+  Icon,
+  InlineNotice,
+  Loading,
+  Row,
+  ToggleField,
+} from '@inator/ui-kit/v2'
 import { AddOutline, ChevronForwardOutline } from '@vicons/ionicons5'
 import {
   EmptyState,
-  InlineNotice,
   PageCard,
   PageHeader,
   PageShell,

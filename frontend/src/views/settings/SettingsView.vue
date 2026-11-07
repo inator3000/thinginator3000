@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
-import { useToast } from '@inator/ui-kit/v2'
+import { Button, InlineNotice, useToast } from '@inator/ui-kit/v2'
 import {
   AccountSettingsCard,
   CreateTokenModal,
   GenerateInviteModal,
-  InlineNotice,
   InviteList,
   InviteRevealModal,
   PageHeader,
@@ -13,7 +12,6 @@ import {
   PasswordChangeButton,
   RevokeInviteModal,
   RevokeTokenModal,
-  SoftButton,
   TokenList,
   TokenRevealModal,
   requestFailureMessage,
@@ -181,19 +179,15 @@ onMounted(() => {
 
     <InlineNotice v-if="tokensError" tone="error">
       {{ tokensError }}
-      <template #action>
-        <SoftButton size="tiny" :disabled="tokensLoading" @click="tokenManager.load">
-          Retry
-        </SoftButton>
+      <template #actions>
+        <Button size="small" :disabled="tokensLoading" @click="tokenManager.load"> Retry </Button>
       </template>
     </InlineNotice>
 
     <InlineNotice v-if="invitesError" tone="error">
       {{ invitesError }}
-      <template #action>
-        <SoftButton size="tiny" :disabled="invitesLoading" @click="inviteManager.load">
-          Retry
-        </SoftButton>
+      <template #actions>
+        <Button size="small" :disabled="invitesLoading" @click="inviteManager.load"> Retry </Button>
       </template>
     </InlineNotice>
 

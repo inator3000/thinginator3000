@@ -5,21 +5,15 @@ import {
   Button,
   Card,
   CardRows,
-  IK_MOBILE_BREAKPOINT,
   Icon,
+  IK_MOBILE_BREAKPOINT,
+  InlineNotice,
   Loading,
   Row,
   useMediaQuery,
 } from '@inator/ui-kit/v2'
 import { AddOutline, ChevronForwardOutline } from '@vicons/ionicons5'
-import {
-  EmptyState,
-  InlineNotice,
-  PageCard,
-  PageHeader,
-  PageShell,
-  ResponsivePageAction,
-} from '@inator/ui-kit'
+import { EmptyState, PageCard, PageHeader, PageShell, ResponsivePageAction } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { PlaceNode, Thing } from '../../api/contracts'
