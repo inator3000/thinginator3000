@@ -3,24 +3,31 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AddOutline, EllipsisVerticalOutline } from '@vicons/ionicons5'
 import {
-  ActionButton,
   ActionMenu,
   type ActionMenuOption,
   AutoLoadMore,
   EmptyState,
   firstQueryValue,
   InlineNotice,
-  LoadingState,
   PageCard,
   PageHeader,
   PageShell,
   ResponsivePageAction,
-  SoftButton,
   FilterField,
   FilterToolbar,
   useCursorPager,
 } from '@inator/ui-kit'
-import { ComboBox, Icon, Select, type SelectOption } from '@inator/ui-kit/v2'
+import {
+  Button,
+  Card,
+  CardContent,
+  CardRows,
+  ComboBox,
+  Icon,
+  Loading,
+  Select,
+  type SelectOption,
+} from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Thing, ThingStatus, ThingSummary } from '../../api/contracts'
@@ -196,11 +203,11 @@ onMounted(() => {
           @select="pageAction"
         >
           <template #trigger="{ ariaLabel }">
-            <SoftButton icon-only :aria-label="ariaLabel">
+            <Button icon-only :aria-label="ariaLabel">
               <template #icon
                 ><Icon><EllipsisVerticalOutline /></Icon></template
               >
-            </SoftButton>
+            </Button>
           </template>
         </ActionMenu>
       </template>
@@ -212,11 +219,11 @@ onMounted(() => {
           @select="pageAction"
         >
           <template #trigger="{ ariaLabel }">
-            <SoftButton icon-only :aria-label="ariaLabel">
+            <Button icon-only :aria-label="ariaLabel">
               <template #icon
                 ><Icon><EllipsisVerticalOutline /></Icon></template
               >
-            </SoftButton>
+            </Button>
           </template>
         </ActionMenu>
         <ResponsivePageAction label="Add thing" :floating-hidden="adding" @click="adding = true">
@@ -273,7 +280,7 @@ onMounted(() => {
 
       <InlineNotice v-if="loadError" tone="error">{{ loadError }}</InlineNotice>
 
-      <LoadingState v-if="loading && !items.length" label="Loading things…" />
+      <Loading v-if="loading && !items.length" label="Loading things…" />
       <PageCard v-else-if="!items.length && !loadError">
         <EmptyState
           v-if="filtered"
@@ -287,31 +294,34 @@ onMounted(() => {
           description="Add the first one: a room, a box, or anything you own."
         >
           <template #actions>
-            <ActionButton @click="adding = true">Add thing</ActionButton>
+            <Button variant="primary" @click="adding = true">Add thing</Button>
           </template>
         </EmptyState>
       </PageCard>
-      <PageCard v-else-if="view === 'rows'" flush>
-        <ThingRow
-          v-for="(thing, index) in items"
-          :key="thing.id"
-          :thing="thing"
-          meta="path"
-          :figure="figure(thing)"
-          :last="index === items.length - 1"
-        />
-      </PageCard>
-      <PageCard v-else>
-        <div class="t-tiles">
-          <ThingTile
+      <Card v-else-if="view === 'rows'">
+        <CardRows>
+          <ThingRow
             v-for="thing in items"
             :key="thing.id"
             :thing="thing"
             meta="path"
             :figure="figure(thing)"
           />
-        </div>
-      </PageCard>
+        </CardRows>
+      </Card>
+      <Card v-else>
+        <CardContent>
+          <div class="t-tiles">
+            <ThingTile
+              v-for="thing in items"
+              :key="thing.id"
+              :thing="thing"
+              meta="path"
+              :figure="figure(thing)"
+            />
+          </div>
+        </CardContent>
+      </Card>
       <AutoLoadMore :pager="pager" />
     </div>
 
