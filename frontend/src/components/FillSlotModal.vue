@@ -5,6 +5,7 @@ import {
   Button,
   Field,
   FormStack,
+  ListSection,
   Loading,
   Modal,
   ModalFooter,
@@ -206,61 +207,54 @@ async function install() {
         <template v-if="found">
           <!-- Loose inside the Thing already: the usual case on an older record,
                whose parts were put inside before it had slots. Only the slot changes. -->
-          <section v-if="found.inside.length" class="f-group" data-group="inside">
-            <header class="f-group__head">
-              <span class="f-group__title">Already inside</span>
-              <span class="f-group__count t-mono">{{ found.inside.length }}</span>
-              <span class="f-group__note t-dim">stays where it is, goes into the slot</span>
-            </header>
-            <div class="f-list">
-              <SlotCandidateRow
-                v-for="(candidate, index) in found.inside"
-                :key="candidate.thing.id"
-                :candidate="candidate"
-                :picked="picked?.thing.id === candidate.thing.id"
-                :last="index === found.inside.length - 1"
-                @pick="pick(candidate, isAccepted(candidate))"
-              />
-            </div>
-          </section>
-          <section v-if="accepts" class="f-group" data-group="accepted">
-            <header class="f-group__head">
-              <span class="f-group__title">{{ pluralName(accepts.name) }}</span>
-              <span class="f-group__count t-mono">{{ found.accepted.length }}</span>
-              <span class="f-group__note t-dim">{{ field.name }} accepts this class</span>
-            </header>
-            <div class="f-list">
-              <SlotCandidateRow
-                v-for="(candidate, index) in found.accepted"
-                :key="candidate.thing.id"
-                :candidate="candidate"
-                :picked="picked?.thing.id === candidate.thing.id"
-                :last="index === found.accepted.length - 1"
-                @pick="pick(candidate, true)"
-              />
-              <p v-if="!found.accepted.length" class="t-empty f-none">
-                No {{ accepts.name }} {{ query.trim() ? 'matches' : 'yet' }}. Add a new one.
-              </p>
-            </div>
-          </section>
-          <section class="f-group" data-group="others">
-            <header class="f-group__head">
-              <span class="f-group__title">{{ accepts ? 'Other things' : 'Things' }}</span>
-              <span class="f-group__count t-mono">{{ found.others.length }}</span>
-              <span v-if="accepts" class="f-group__note t-dim">allowed, with a warning</span>
-            </header>
-            <div class="f-list">
-              <SlotCandidateRow
-                v-for="(candidate, index) in found.others"
-                :key="candidate.thing.id"
-                :candidate="candidate"
-                :picked="picked?.thing.id === candidate.thing.id"
-                :last="index === found.others.length - 1"
-                @pick="pick(candidate, !accepts)"
-              />
-              <p v-if="!found.others.length" class="t-empty f-none">Nothing else matches.</p>
-            </div>
-          </section>
+          <ListSection
+            v-if="found.inside.length"
+            title="Already inside"
+            :count="found.inside.length"
+            note="stays where it is, goes into the slot"
+            data-group="inside"
+          >
+            <SlotCandidateRow
+              v-for="candidate in found.inside"
+              :key="candidate.thing.id"
+              :candidate="candidate"
+              :picked="picked?.thing.id === candidate.thing.id"
+              @pick="pick(candidate, isAccepted(candidate))"
+            />
+          </ListSection>
+          <ListSection
+            v-if="accepts"
+            :title="pluralName(accepts.name)"
+            :count="found.accepted.length"
+            :note="`${field.name} accepts this class`"
+            data-group="accepted"
+          >
+            <SlotCandidateRow
+              v-for="candidate in found.accepted"
+              :key="candidate.thing.id"
+              :candidate="candidate"
+              :picked="picked?.thing.id === candidate.thing.id"
+              @pick="pick(candidate, true)"
+            />
+            <template v-if="!found.accepted.length" #empty>
+              No {{ accepts.name }} {{ query.trim() ? 'matches' : 'yet' }}. Add a new one.
+            </template>
+          </ListSection>
+          <ListSection
+            :title="accepts ? 'Other things' : 'Things'"
+            :count="found.others.length"
+            :note="accepts ? 'allowed, with a warning' : ''"
+            data-group="others"
+          >
+            <SlotCandidateRow
+              v-for="candidate in found.others"
+              :key="candidate.thing.id"
+              :candidate="candidate"
+              :picked="picked?.thing.id === candidate.thing.id"
+              @pick="pick(candidate, !accepts)"
+            />
+            <template v-if="!found.others.length" #empty>Nothing else matches.</template>
+          </ListSection>
         </template>
       </template>
 
@@ -313,40 +307,6 @@ async function install() {
 .f-sheet__sub {
   margin: 0;
   font-size: 13.5px;
-}
-.f-group {
-  display: grid;
-  gap: 6px;
-}
-.f-group__head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-}
-.f-group__title {
-  color: var(--color-text-strong);
-  font-size: 14.5px;
-  font-weight: 600;
-}
-.f-group__count {
-  color: var(--color-text-dim);
-  font-size: 12.5px;
-}
-.f-group__note {
-  margin-left: auto;
-  overflow: hidden;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.f-list {
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-}
-.f-none {
-  padding: 12px 16px;
 }
 .f-values {
   display: grid;
