@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Button, InlineNotice, Loading } from '@inator/ui-kit/v2'
-import { EmptyState, PageCard, PageHeader, PageShell } from '@inator/ui-kit'
+import { Button, Card, CardContent, EmptyState, InlineNotice, Loading } from '@inator/ui-kit/v2'
+import { PageHeader, PageShell } from '@inator/ui-kit'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Thing } from '../../api/contracts'
@@ -51,8 +51,13 @@ watch(written, () => void resolve(), { immediate: true })
     <Loading v-if="state === 'loading'" :label="`Looking up ${label}…`" />
     <template v-else>
       <PageHeader :title="`Asset ${label}`" />
-      <PageCard>
-        <InlineNotice v-if="state === 'failed'" tone="error">{{ failure }}</InlineNotice>
+      <Card>
+        <CardContent v-if="state === 'failed'">
+          <InlineNotice tone="error">{{ failure }}</InlineNotice>
+          <div class="t-asset__retry">
+            <Button @click="resolve">Try again</Button>
+          </div>
+        </CardContent>
         <EmptyState
           v-else-if="assetId === null"
           :title="`${label} is not an asset number`"
@@ -74,10 +79,7 @@ watch(written, () => void resolve(), { immediate: true })
             >
           </template>
         </EmptyState>
-        <div v-if="state === 'failed'" class="t-asset__retry">
-          <Button @click="resolve">Try again</Button>
-        </div>
-      </PageCard>
+      </Card>
     </template>
     <ThingFormModal v-model:show="creating" :initial="{ asset: label }" @saved="created" />
   </PageShell>

@@ -1,9 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Button, CardAction, InlineNotice, Loading, useToast } from '@inator/ui-kit/v2'
+import {
+  Button,
+  Card,
+  CardAction,
+  EmptyState,
+  InlineNotice,
+  Loading,
+  useToast,
+} from '@inator/ui-kit/v2'
 import { AddOutline } from '@vicons/ionicons5'
-import { EmptyState, PageCard, PageShell, SectionHeader } from '@inator/ui-kit'
+import { PageShell, SectionHeader } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { AppliedClass, SlotState, ThingField, ThingStatus } from '../../api/contracts'
@@ -232,7 +240,7 @@ function afterDelete() {
 <template>
   <PageShell :padding-bottom="48">
     <Loading v-if="loader.loading.value && !thing" label="Loading…" />
-    <PageCard v-else-if="!thing">
+    <Card v-else-if="!thing">
       <EmptyState
         :title="missing ? 'This thing is gone' : 'Something went wrong'"
         :description="missing ? 'It was deleted, or it was never here.' : (loader.error.value ?? '')"
@@ -241,7 +249,7 @@ function afterDelete() {
           <Button @click="router.push('/things')">All things</Button>
         </template>
       </EmptyState>
-    </PageCard>
+    </Card>
 
     <template v-else>
       <ThingHeader

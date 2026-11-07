@@ -2,14 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ChevronForwardOutline } from '@vicons/ionicons5'
-import {
-  ActionMenu,
-  EmptyState,
-  PageCard,
-  PageHeader,
-  PageShell,
-  useDiscardGuard,
-} from '@inator/ui-kit'
+import { ActionMenu, PageCard, PageHeader, PageShell, useDiscardGuard } from '@inator/ui-kit'
 import {
   Button,
   Card,
@@ -17,6 +10,7 @@ import {
   CardEmpty,
   CardHeader,
   CardRows,
+  EmptyState,
   Field,
   FormStack,
   Icon,
@@ -306,7 +300,7 @@ useDiscardGuard({
 <template>
   <PageShell :padding-bottom="48">
     <Loading v-if="loading && !original && classId" label="Loading…" />
-    <PageCard v-else-if="classId && !original">
+    <Card v-else-if="classId && !original">
       <EmptyState
         :title="missing ? 'This class is gone' : 'Something went wrong'"
         :description="missing ? 'It was deleted, or it was never here.' : failure"
@@ -315,7 +309,7 @@ useDiscardGuard({
           <Button @click="router.push('/classes')">All classes</Button>
         </template>
       </EmptyState>
-    </PageCard>
+    </Card>
 
     <template v-else>
       <PageHeader eyebrow="Class" :title="draft.name.trim() || 'New class'" :subtitle="subtitle">

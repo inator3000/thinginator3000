@@ -6,7 +6,6 @@ import {
   ActionMenu,
   type ActionMenuOption,
   AutoLoadMore,
-  EmptyState,
   firstQueryValue,
   PageCard,
   PageHeader,
@@ -22,6 +21,7 @@ import {
   CardContent,
   CardRows,
   ComboBox,
+  EmptyState,
   Icon,
   InlineNotice,
   Loading,
@@ -281,12 +281,12 @@ onMounted(() => {
       <InlineNotice v-if="loadError" tone="error">{{ loadError }}</InlineNotice>
 
       <Loading v-if="loading && !items.length" label="Loading things…" />
-      <PageCard v-else-if="!items.length && !loadError">
+      <Card v-else-if="!items.length && !loadError">
         <EmptyState
           v-if="filtered"
           title="Nothing matches"
           description="Try another word, or clear a filter."
-          size="compact"
+          compact
         />
         <EmptyState
           v-else
@@ -297,7 +297,7 @@ onMounted(() => {
             <Button variant="primary" @click="adding = true">Add thing</Button>
           </template>
         </EmptyState>
-      </PageCard>
+      </Card>
       <Card v-else-if="view === 'rows'">
         <CardRows>
           <ThingRow

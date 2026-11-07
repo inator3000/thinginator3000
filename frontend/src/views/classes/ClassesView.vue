@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   CardRows,
+  EmptyState,
   Icon,
   InlineNotice,
   Loading,
@@ -13,14 +14,7 @@ import {
   ToneChip,
 } from '@inator/ui-kit/v2'
 import { AddOutline, ChevronForwardOutline } from '@vicons/ionicons5'
-import {
-  EmptyState,
-  PageCard,
-  PageHeader,
-  PageShell,
-  ResponsivePageAction,
-  useStoredChoice,
-} from '@inator/ui-kit'
+import { PageHeader, PageShell, ResponsivePageAction, useStoredChoice } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { BuiltinClass, ThingClass } from '../../api/contracts'
@@ -119,7 +113,7 @@ onMounted(load)
           </Row>
         </CardRows>
       </Card>
-      <PageCard v-if="!classes.length && !failure">
+      <Card v-if="!classes.length && !failure">
         <EmptyState
           title="No classes of your own yet"
           description="A class is a template: a Server has a CPU, RAM and a PSU, a Display a size. Give a thing a class and its fields and slots appear on its page."
@@ -128,7 +122,7 @@ onMounted(load)
             <Button variant="primary" @click="router.push('/classes/new')">New class</Button>
           </template>
         </EmptyState>
-      </PageCard>
+      </Card>
       <Card v-else-if="classes.length">
         <CardRows>
           <Row v-for="cls in classes" :key="cls.id" @activate="router.push(`/classes/${cls.id}`)">

@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   CardRows,
+  EmptyState,
   Icon,
   IK_MOBILE_BREAKPOINT,
   InlineNotice,
@@ -13,7 +14,7 @@ import {
   useMediaQuery,
 } from '@inator/ui-kit/v2'
 import { AddOutline, ChevronForwardOutline } from '@vicons/ionicons5'
-import { EmptyState, PageCard, PageHeader, PageShell, ResponsivePageAction } from '@inator/ui-kit'
+import { PageHeader, PageShell, ResponsivePageAction } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { PlaceNode, Thing } from '../../api/contracts'
@@ -84,7 +85,7 @@ onMounted(load)
 
     <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
     <Loading v-if="loading && !nodes.length" label="Loading places…" />
-    <PageCard v-else-if="!nodes.length && !failure">
+    <Card v-else-if="!nodes.length && !failure">
       <EmptyState
         title="No places yet"
         description="A room, a shelf, a box: anything that holds things. Places can hold places."
@@ -93,7 +94,7 @@ onMounted(load)
           <Button variant="primary" @click="adding = true">Add place</Button>
         </template>
       </EmptyState>
-    </PageCard>
+    </Card>
     <Card v-else>
       <CardRows>
         <Row

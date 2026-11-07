@@ -6,6 +6,7 @@ import {
   Card,
   CardContent,
   CardHeader,
+  EmptyState,
   FormStack,
   Icon,
   InlineNotice,
@@ -13,7 +14,7 @@ import {
   ToggleField,
 } from '@inator/ui-kit/v2'
 import { LockClosedOutline } from '@vicons/ionicons5'
-import { EmptyState, PageCard, PageHeader, PageShell, useDiscardGuard } from '@inator/ui-kit'
+import { PageHeader, PageShell, useDiscardGuard } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import { LEAVE_PROMPT } from '../../lib/classes'
@@ -133,7 +134,7 @@ useDiscardGuard({
 <template>
   <PageShell :padding-bottom="48">
     <Loading v-if="loading" label="Loading…" />
-    <PageCard v-else-if="!cls">
+    <Card v-else-if="!cls">
       <EmptyState
         :title="failure ? 'Something went wrong' : 'No such class'"
         :description="failure || 'There is no built-in class by that name.'"
@@ -142,7 +143,7 @@ useDiscardGuard({
           <Button @click="router.push('/classes')">All classes</Button>
         </template>
       </EmptyState>
-    </PageCard>
+    </Card>
 
     <template v-else>
       <PageHeader eyebrow="Class" :title="cls.name" :subtitle="subtitle">

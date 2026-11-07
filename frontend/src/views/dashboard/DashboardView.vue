@@ -8,6 +8,7 @@ import {
   CardEmpty,
   CardHeader,
   CardRows,
+  EmptyState,
   Icon,
   InlineNotice,
   Loading,
@@ -25,7 +26,6 @@ import {
 import {
   DashboardHeader,
   ResponsivePageAction,
-  EmptyState,
   localDateKey,
   MetricCard,
   MetricGrid,
@@ -160,12 +160,12 @@ onMounted(load)
           </MetricCard>
         </MetricGrid>
 
-        <PageCard v-if="!board.things && !board.places">
+        <Card v-if="!board.things && !board.places">
           <EmptyState
             title="No things yet"
             description="Start with a place (Garage, Office) and put things inside it, or add a thing on its own."
           />
-        </PageCard>
+        </Card>
 
         <div v-else class="t-cols">
           <div class="t-stack">
