@@ -258,11 +258,11 @@ function freeText(field: SlotField): string {
    text a step under it, as at the card's own edges); between slots the rows
    run on as one list, in the cards view too (a slot's tiles draw no line). */
 .ik-card__content.c-block__values {
-  padding-bottom: var(--ik-card-step, 14px);
+  padding-bottom: var(--ik-card-step);
 }
 .c-block__values + .c-slot {
   border-top: 1px solid var(--color-border);
-  padding-top: 4px;
+  padding-top: calc(var(--ik-card-step) / 2);
 }
 /* A slot's row keeps one height whatever its end holds (a hint comes and goes
    with a drag): its text size is the row's, so the end's line is the line's. */
@@ -346,17 +346,17 @@ function freeText(field: SlotField): string {
   font-size: 12.5px;
 }
 /* The empty slots' tiles under a line too, the step on each side of it:
-   whatever comes before ends a step above it (a row's own 10px and 4 more,
-   a content's or the "more" line's own step). */
+   whatever comes before ends a step above it (a row's own half step and
+   another half, a content's or the "more" line's own step). */
 .c-slot:has(+ .c-block__quiet),
 .c-slot__placeholders:has(+ .c-block__quiet) {
-  padding-bottom: 4px;
+  padding-bottom: calc(var(--ik-card-step) / 2);
 }
 .c-slot__more:has(+ .c-block__quiet) {
-  margin-bottom: var(--ik-card-step, 14px);
+  margin-bottom: var(--ik-card-step);
 }
 .ik-card__content.c-block__quiet {
   border-top: 1px solid var(--color-border);
-  padding-top: var(--ik-card-step, 14px);
+  padding-top: var(--ik-card-step);
 }
 </style>
