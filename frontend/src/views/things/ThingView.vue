@@ -266,7 +266,7 @@ function afterDelete() {
       }}</InlineNotice>
       <InlineNotice v-if="duplicateError" tone="error">{{ duplicateError }}</InlineNotice>
       <InlineNotice v-if="refreshFailure" tone="warning">{{ refreshFailure }}</InlineNotice>
-      <InlineNotice v-if="thing.missing_required.length" tone="warning" class="t-attention">
+      <InlineNotice v-if="thing.missing_required.length" tone="warning">
         Required but missing: {{ thing.missing_required.join(', ') }}.
       </InlineNotice>
 
@@ -394,9 +394,6 @@ function afterDelete() {
     grid-row: 2;
     grid-column: 2;
   }
-}
-.t-attention {
-  margin-bottom: var(--ik-card-step);
 }
 .t-parts {
   display: grid;

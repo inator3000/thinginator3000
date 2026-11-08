@@ -156,7 +156,7 @@ useDiscardGuard({
         </template>
       </PageHeader>
 
-      <InlineNotice v-if="saveFailure" tone="error" class="b-gap">{{ saveFailure }}</InlineNotice>
+      <InlineNotice v-if="saveFailure" tone="error">{{ saveFailure }}</InlineNotice>
 
       <div class="t-cols">
         <div class="t-stack">
@@ -221,9 +221,6 @@ useDiscardGuard({
 </template>
 
 <style scoped>
-.b-gap {
-  margin-bottom: var(--ik-card-step);
-}
 .b-desc {
   display: inline-flex;
   flex-wrap: wrap;

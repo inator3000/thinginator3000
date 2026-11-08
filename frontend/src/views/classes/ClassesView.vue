@@ -82,7 +82,7 @@ onMounted(load)
     <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
     <Loading v-if="loading && !builtins.length" label="Loading classes…" />
     <template v-else>
-      <Card v-if="showBuiltin && builtins.length" class="c-list">
+      <Card v-if="showBuiltin && builtins.length">
         <CardRows>
           <Row
             v-for="cls in builtins"
@@ -152,9 +152,6 @@ onMounted(load)
 </template>
 
 <style scoped>
-.c-list {
-  margin-bottom: var(--ik-card-step);
-}
 .c-list__name {
   display: flex;
   flex-wrap: wrap;
