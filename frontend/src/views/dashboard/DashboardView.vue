@@ -8,10 +8,13 @@ import {
   CardEmpty,
   CardHeader,
   CardRows,
+  DashboardHeader,
   EmptyState,
   Icon,
   InlineNotice,
   Loading,
+  PageAction,
+  PageShell,
   Row,
   SearchInput,
   ToneChip,
@@ -23,16 +26,7 @@ import {
   ChevronForwardOutline,
   ShieldCheckmarkOutline,
 } from '@vicons/ionicons5'
-import {
-  DashboardHeader,
-  ResponsivePageAction,
-  localDateKey,
-  MetricCard,
-  MetricGrid,
-  PageCard,
-  PageShell,
-  RankedBarRow,
-} from '@inator/ui-kit'
+import { localDateKey, MetricCard, MetricGrid, PageCard, RankedBarRow } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Dashboard, PlaceSummary, Thing } from '../../api/contracts'
@@ -117,14 +111,14 @@ onMounted(load)
 </script>
 
 <template>
-  <PageShell :padding-bottom="96">
+  <PageShell>
     <DashboardHeader :username="auth.user?.username ?? ''">
       <template #actions>
-        <ResponsivePageAction label="Add thing" :floating-hidden="adding" @click="adding = true">
+        <PageAction label="Add thing" @click="adding = true">
           <template #icon
             ><Icon><AddOutline /></Icon></template
           >
-        </ResponsivePageAction>
+        </PageAction>
       </template>
     </DashboardHeader>
 

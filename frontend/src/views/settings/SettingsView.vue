@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
-import { Button, InlineNotice, useToast } from '@inator/ui-kit/v2'
+import { Button, InlineNotice, PageHeader, PageShell, useToast } from '@inator/ui-kit/v2'
 import {
   AccountSettingsCard,
   CreateTokenModal,
   GenerateInviteModal,
   InviteList,
   InviteRevealModal,
-  PageHeader,
-  PageShell,
   PasswordChangeButton,
   RevokeInviteModal,
   RevokeTokenModal,
@@ -134,7 +132,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <PageShell :padding-bottom="80">
+  <PageShell>
     <PageHeader title="Settings" />
     <AccountSettingsCard
       :username="auth.user?.username || 'Account'"

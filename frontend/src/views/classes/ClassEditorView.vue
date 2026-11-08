@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ChevronForwardOutline } from '@vicons/ionicons5'
-import { ActionMenu, PageCard, PageHeader, PageShell, useDiscardGuard } from '@inator/ui-kit'
+import { ActionMenu, PageCard, useDiscardGuard } from '@inator/ui-kit'
 import {
   Button,
   Card,
@@ -18,6 +18,8 @@ import {
   Loading,
   Modal,
   ModalFooter,
+  PageHeader,
+  PageShell,
   Row,
   TextArea,
   TextInput,
@@ -298,7 +300,7 @@ useDiscardGuard({
 </script>
 
 <template>
-  <PageShell :padding-bottom="48">
+  <PageShell>
     <Loading v-if="loading && !original && classId" label="Loading…" />
     <Card v-else-if="classId && !original">
       <EmptyState
@@ -312,7 +314,7 @@ useDiscardGuard({
     </Card>
 
     <template v-else>
-      <PageHeader eyebrow="Class" :title="draft.name.trim() || 'New class'" :subtitle="subtitle">
+      <PageHeader eyebrow="Class" :title="draft.name.trim() || 'New class'" :description="subtitle">
         <template #actions>
           <Button
             variant="primary"

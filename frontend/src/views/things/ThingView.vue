@@ -8,10 +8,11 @@ import {
   EmptyState,
   InlineNotice,
   Loading,
+  PageShell,
   useToast,
 } from '@inator/ui-kit/v2'
 import { AddOutline } from '@vicons/ionicons5'
-import { PageShell, SectionHeader } from '@inator/ui-kit'
+import { SectionHeader } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { AppliedClass, SlotState, ThingField, ThingStatus } from '../../api/contracts'
@@ -238,7 +239,7 @@ function afterDelete() {
 </script>
 
 <template>
-  <PageShell :padding-bottom="48">
+  <PageShell>
     <Loading v-if="loader.loading.value && !thing" label="Loading…" />
     <Card v-else-if="!thing">
       <EmptyState
@@ -395,7 +396,7 @@ function afterDelete() {
   }
 }
 .t-attention {
-  margin-bottom: var(--inator-page-section-gap, 16px);
+  margin-bottom: var(--ik-card-step);
 }
 .t-parts {
   display: grid;

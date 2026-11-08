@@ -8,9 +8,6 @@ import {
   AutoLoadMore,
   firstQueryValue,
   PageCard,
-  PageHeader,
-  PageShell,
-  ResponsivePageAction,
   FilterField,
   FilterToolbar,
   useCursorPager,
@@ -23,10 +20,15 @@ import {
   ComboBox,
   EmptyState,
   Icon,
+  IK_MOBILE_BREAKPOINT,
   InlineNotice,
   Loading,
+  PageAction,
+  PageHeader,
+  PageShell,
   Select,
   type SelectOption,
+  useMediaQuery,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
@@ -47,6 +49,7 @@ import '../../styles/things.css'
 const route = useRoute()
 const router = useRouter()
 const view = useThingView()
+const isPhone = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
 const sort = useThingSort()
 const figure = (thing: ThingSummary) => sortFigure(sort.field.value, thing)
 
@@ -192,26 +195,11 @@ onMounted(() => {
 </script>
 
 <template>
-  <PageShell :padding-bottom="96">
-    <PageHeader title="Things" :subtitle="subtitle">
-      <template #mobile-actions>
-        <ViewToggle v-model="view" />
-        <ActionMenu
-          v-if="pageMenu.length"
-          :options="pageMenu"
-          aria-label="More actions"
-          @select="pageAction"
-        >
-          <template #trigger="{ ariaLabel }">
-            <Button icon-only :aria-label="ariaLabel">
-              <template #icon
-                ><Icon><EllipsisVerticalOutline /></Icon></template
-              >
-            </Button>
-          </template>
-        </ActionMenu>
-      </template>
+  <PageShell>
+    <PageHeader title="Things" :description="subtitle">
       <template #actions>
+        <!-- A desktop has the toggle in the toolbar; a phone's toolbar has no room for it. -->
+        <ViewToggle v-if="isPhone" v-model="view" />
         <ActionMenu
           v-if="pageMenu.length"
           :options="pageMenu"
@@ -226,11 +214,11 @@ onMounted(() => {
             </Button>
           </template>
         </ActionMenu>
-        <ResponsivePageAction label="Add thing" :floating-hidden="adding" @click="adding = true">
+        <PageAction label="Add thing" @click="adding = true">
           <template #icon
             ><Icon><AddOutline /></Icon></template
           >
-        </ResponsivePageAction>
+        </PageAction>
       </template>
     </PageHeader>
 

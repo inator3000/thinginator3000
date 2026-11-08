@@ -55,7 +55,7 @@
 }
 .t-stack {
   display: grid;
-  gap: var(--inator-page-section-gap, 16px);
+  gap: var(--ik-card-step);
   min-width: 0;
   align-content: start;
 }
@@ -100,7 +100,7 @@
 /* two columns on desktop: content + a 340px side column */
 .t-cols {
   display: grid;
-  gap: var(--inator-page-section-gap, 16px);
+  gap: var(--ik-card-step);
   min-width: 0;
 }
 .t-cols > * {

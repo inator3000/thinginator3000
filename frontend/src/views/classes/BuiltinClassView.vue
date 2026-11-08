@@ -11,10 +11,12 @@ import {
   Icon,
   InlineNotice,
   Loading,
+  PageHeader,
+  PageShell,
   ToggleField,
 } from '@inator/ui-kit/v2'
 import { LockClosedOutline } from '@vicons/ionicons5'
-import { PageHeader, PageShell, useDiscardGuard } from '@inator/ui-kit'
+import { useDiscardGuard } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import { LEAVE_PROMPT } from '../../lib/classes'
@@ -132,7 +134,7 @@ useDiscardGuard({
 </script>
 
 <template>
-  <PageShell :padding-bottom="48">
+  <PageShell>
     <Loading v-if="loading" label="Loading…" />
     <Card v-else-if="!cls">
       <EmptyState
@@ -146,7 +148,7 @@ useDiscardGuard({
     </Card>
 
     <template v-else>
-      <PageHeader eyebrow="Class" :title="cls.name" :subtitle="subtitle">
+      <PageHeader eyebrow="Class" :title="cls.name" :description="subtitle">
         <template #actions>
           <Button variant="primary" :loading="saving" :disabled="!dirty" @click="requestSave">
             Save changes
@@ -220,7 +222,7 @@ useDiscardGuard({
 
 <style scoped>
 .b-gap {
-  margin-bottom: var(--inator-page-section-gap, 16px);
+  margin-bottom: var(--ik-card-step);
 }
 .b-desc {
   display: inline-flex;

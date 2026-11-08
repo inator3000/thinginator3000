@@ -10,11 +10,13 @@ import {
   IK_MOBILE_BREAKPOINT,
   InlineNotice,
   Loading,
+  PageAction,
+  PageHeader,
+  PageShell,
   Row,
   useMediaQuery,
 } from '@inator/ui-kit/v2'
 import { AddOutline, ChevronForwardOutline } from '@vicons/ionicons5'
-import { PageHeader, PageShell, ResponsivePageAction } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { PlaceNode, Thing } from '../../api/contracts'
@@ -69,17 +71,17 @@ onMounted(load)
 </script>
 
 <template>
-  <PageShell :padding-bottom="96">
+  <PageShell>
     <PageHeader
       title="Places"
-      :subtitle="nodes.length ? `${nodes.length} places · ${topLevel} top level` : ''"
+      :description="nodes.length ? `${nodes.length} places · ${topLevel} top level` : ''"
     >
       <template #actions>
-        <ResponsivePageAction label="Add place" :floating-hidden="adding" @click="adding = true">
+        <PageAction label="Add place" @click="adding = true">
           <template #icon
             ><Icon><AddOutline /></Icon></template
           >
-        </ResponsivePageAction>
+        </PageAction>
       </template>
     </PageHeader>
 

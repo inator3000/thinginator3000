@@ -9,12 +9,15 @@ import {
   Icon,
   InlineNotice,
   Loading,
+  PageAction,
+  PageHeader,
+  PageShell,
   Row,
   ToggleField,
   ToneChip,
 } from '@inator/ui-kit/v2'
 import { AddOutline, ChevronForwardOutline } from '@vicons/ionicons5'
-import { PageHeader, PageShell, ResponsivePageAction, useStoredChoice } from '@inator/ui-kit'
+import { useStoredChoice } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { BuiltinClass, ThingClass } from '../../api/contracts'
@@ -57,10 +60,10 @@ onMounted(load)
 </script>
 
 <template>
-  <PageShell :padding-bottom="96">
+  <PageShell>
     <PageHeader
       title="Classes"
-      :subtitle="
+      :description="
         classes.length
           ? `${classes.length} custom ${classes.length === 1 ? 'class' : 'classes'}`
           : ''
@@ -68,11 +71,11 @@ onMounted(load)
     >
       <template #actions>
         <ToggleField v-model="showBuiltin" label="Show built-in" class="c-builtin" />
-        <ResponsivePageAction label="New class" @click="router.push('/classes/new')">
+        <PageAction label="New class" to="/classes/new">
           <template #icon
             ><Icon><AddOutline /></Icon></template
           >
-        </ResponsivePageAction>
+        </PageAction>
       </template>
     </PageHeader>
 
@@ -150,7 +153,7 @@ onMounted(load)
 
 <style scoped>
 .c-list {
-  margin-bottom: var(--inator-page-section-gap, 16px);
+  margin-bottom: var(--ik-card-step);
 }
 .c-list__name {
   display: flex;

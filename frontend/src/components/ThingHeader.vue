@@ -7,15 +7,8 @@ import {
   EnterOutline,
   LocationOutline,
 } from '@vicons/ionicons5'
-import { ActionMenu, PageHeader } from '@inator/ui-kit'
-import {
-  Button,
-  Icon,
-  IK_MOBILE_BREAKPOINT,
-  Toggle,
-  ToneChip,
-  useMediaQuery,
-} from '@inator/ui-kit/v2'
+import { ActionMenu } from '@inator/ui-kit'
+import { Button, Icon, PageHeader, Toggle, ToneChip } from '@inator/ui-kit/v2'
 import type { Thing } from '../api/contracts'
 import { hasContentsValue } from '../lib/contentsValue'
 import { STATUS_LABELS, STATUS_TONES } from '../lib/things'
@@ -31,8 +24,6 @@ const emit = defineEmits<{ move: []; edit: []; menu: [key: string | number] }>()
 // The page's edit mode: the cards' pencils, empty fields and empty cards show while it is on.
 const edit = defineModel<boolean>('edit', { default: false })
 
-const isPhone = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
-const actionsSlot = computed(() => (isPhone.value ? 'mobile-actions' : 'actions'))
 const settings = useSettingsStore()
 const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
 </script>
@@ -81,8 +72,8 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
         </p>
       </div>
     </template>
-    <!-- On a phone the kit puts these on the title's row; rendered once, in one slot. -->
-    <template #[actionsSlot]>
+    <!-- On the title's line; under the name when they need more than its 45%. -->
+    <template #actions>
       <div class="t-head__actions">
         <span class="t-head__mode">
           <span class="t-head__mode-label" @click="edit = !edit">Edit mode</span>
@@ -102,13 +93,6 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
 </template>
 
 <style scoped>
-/* The actions stay on the title's row: PageHeader centres them on its whole copy
-   block, which here runs up to four lines (kit gap, ui-kit #113). */
-@media (min-width: 768px) {
-  .t-head.ak-page-header {
-    align-items: flex-start;
-  }
-}
 .t-head__meta {
   display: grid;
   flex-basis: 100%;
