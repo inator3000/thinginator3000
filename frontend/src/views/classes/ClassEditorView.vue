@@ -333,8 +333,8 @@ useDiscardGuard({
         </template>
       </PageHeader>
 
-      <InlineNotice v-if="failure" tone="error" class="c-gap">{{ failure }}</InlineNotice>
-      <InlineNotice v-if="staleSave" tone="warning" class="c-gap">
+      <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+      <InlineNotice v-if="staleSave" tone="warning">
         {{ staleSave }}
         <template #actions>
           <Button size="small" @click="load">Show saved version</Button>
@@ -472,9 +472,6 @@ useDiscardGuard({
 </template>
 
 <style scoped>
-.c-gap {
-  margin-bottom: 12px;
-}
 .c-templates {
   display: flex;
   flex-wrap: wrap;
