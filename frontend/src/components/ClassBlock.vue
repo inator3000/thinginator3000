@@ -341,7 +341,7 @@ function freeText(field: SlotField): string {
   text-transform: uppercase;
 }
 .c-slot__more {
-  margin: 0 var(--ik-card-inset, 20px) 10px;
+  margin: 0 var(--ik-card-inset) calc(var(--ik-card-step) / 2);
   color: var(--color-brand);
   font-size: 12.5px;
 }
