@@ -81,6 +81,22 @@ describe('the Photos card', () => {
     expect(document.body.textContent).not.toMatch(/\+\d/)
   })
 
+  it("loads every thumbnail through the API's transport, which carries the credentials", async () => {
+    // An <img src> cannot send them: a tile asking for the URL as it is would stay blank.
+    const { photos } = await card(2)
+    expect(transport.request).toHaveBeenCalledTimes(2)
+    for (const index of [0, 1]) {
+      expect(transport.request).toHaveBeenCalledWith(
+        `/things/${THING}/photos/${photo(index).id}/thumbnail`,
+        expect.objectContaining({ responseType: 'blob' }),
+      )
+    }
+    const sources = photos.map((b) => b.querySelector('img')?.getAttribute('src'))
+    expect(sources).toHaveLength(2)
+    for (const src of sources) expect(src).toMatch(/^blob:photo-\d+$/)
+    expect(new Set(sources).size).toBe(2)
+  })
+
   it('is titled Photos like the other cards, with nothing else in its header', async () => {
     await card(3)
     const header = document.body.querySelector('.t-photos-card .ik-card__header')
