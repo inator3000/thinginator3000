@@ -119,6 +119,12 @@ const server = {
   unpriced: 2,
 }
 const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim()
+/** What the header says, without its closed ⋮ menu's rows ("Add inside" is an action, not a value). */
+function said(header: Element) {
+  const copy = header.cloneNode(true) as Element
+  for (const menu of copy.querySelectorAll('[role="menu"]')) menu.remove()
+  return copy.textContent ?? ''
+}
 // The priced chip is a button (the tip's trigger) around the chip; the unpriced one is the chip.
 const chip = (header: Element) =>
   header.querySelector('.t-value-chip-trigger') ?? header.querySelector('.t-value-chip')
@@ -232,7 +238,7 @@ describe('the contents value chip', () => {
       },
     })
     expect(chip(header)).toBeNull()
-    expect(header.textContent).not.toContain('inside')
+    expect(said(header)).not.toContain('inside')
   })
 
   it('says how many inside have no price when none has one', async () => {

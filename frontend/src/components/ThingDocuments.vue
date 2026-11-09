@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { AddOutline, DocumentTextOutline, ImageOutline, ReaderOutline } from '@vicons/ionicons5'
-import { ActionMenu, useScopedLoader } from '@inator/ui-kit'
+import { useScopedLoader } from '@inator/ui-kit'
 import {
+  ActionMenu,
   Card,
   CardAction,
   CardContent,

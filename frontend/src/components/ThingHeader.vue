@@ -7,8 +7,7 @@ import {
   EnterOutline,
   LocationOutline,
 } from '@vicons/ionicons5'
-import { ActionMenu } from '@inator/ui-kit'
-import { Button, Icon, PageHeader, Toggle, ToneChip } from '@inator/ui-kit/v2'
+import { ActionMenu, Button, Icon, PageHeader, Toggle, ToneChip } from '@inator/ui-kit/v2'
 import type { Thing } from '../api/contracts'
 import { hasContentsValue } from '../lib/contentsValue'
 import { STATUS_LABELS, STATUS_TONES } from '../lib/things'

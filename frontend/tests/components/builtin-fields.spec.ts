@@ -362,9 +362,12 @@ describe('the built-in class page', () => {
     expect(api.updateBuiltinClass).not.toHaveBeenCalled()
 
     await rename(1, 'Firmware')
-    await click(document.body.querySelector('[aria-label="Field actions"]'))
+    const trigger = document.body.querySelector('[aria-label="Field actions"]')
+    await click(trigger)
+    // The menu this button controls: every field row has one.
+    const menu = document.getElementById(trigger?.getAttribute('aria-controls') ?? '')
     await click(
-      [...document.body.querySelectorAll('.n-dropdown-option-body')].find(
+      [...(menu?.querySelectorAll('[role="menuitem"]') ?? [])].find(
         (option) => option.textContent?.trim() === 'Delete field',
       ),
     )

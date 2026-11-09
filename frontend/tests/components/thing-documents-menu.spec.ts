@@ -73,8 +73,11 @@ const menuTrigger = () => document.body.querySelector('[aria-label="Lamp manual.
 
 /** Opens the row's ⋮ menu and picks the item whose text starts with `label`. */
 async function choose(label: string) {
-  await press(menuTrigger())
-  const item = [...document.body.querySelectorAll('.n-dropdown-option-body')].find((option) =>
+  const trigger = menuTrigger()
+  await press(trigger)
+  // The menu the button controls, not another row's.
+  const menu = document.getElementById(trigger?.getAttribute('aria-controls') ?? '')
+  const item = [...(menu?.querySelectorAll('[role="menuitem"]') ?? [])].find((option) =>
     option.textContent?.trim().startsWith(label),
   )
   await press(item)

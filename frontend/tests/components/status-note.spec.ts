@@ -111,8 +111,9 @@ async function type(label: string, value: string) {
   await flushPromises()
 }
 
+/** Presses the button with these words: the dialog's, not the closed ⋮ menu's row of the same name. */
 async function click(label: string) {
-  const button = [...document.body.querySelectorAll('button')].find(
+  const button = [...document.body.querySelectorAll('button:not([role="menuitem"])')].find(
     (node) => node.textContent?.trim() === label,
   )
   if (!button) throw new Error(`no ${label} button`)

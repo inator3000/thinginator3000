@@ -88,16 +88,24 @@ async function press(element: Element | null | undefined) {
   await flushPromises()
 }
 
+/** Opens the entry's ⋮ menu and returns its rows, the ones the button controls. */
+async function openMenu(title: string) {
+  const trigger = document.body.querySelector(`[aria-label="${title} actions"]`)
+  await press(trigger)
+  const menu = document.getElementById(trigger?.getAttribute('aria-controls') ?? '')
+  return [...(menu?.querySelectorAll('[role="menuitem"]') ?? [])]
+}
+
 async function choose(title: string, label: string) {
-  await press(document.body.querySelector(`[aria-label="${title} actions"]`))
-  const item = [...document.body.querySelectorAll('.n-dropdown-option-body')].find((option) =>
+  const item = (await openMenu(title)).find((option) =>
     option.textContent?.trim().startsWith(label),
   )
   await press(item)
 }
 
+/** The button with these words on it; not a closed ⋮ menu's row, which is in the DOM too. */
 function button(label: string) {
-  return [...document.body.querySelectorAll('button')].find(
+  return [...document.body.querySelectorAll('button:not([role="menuitem"])')].find(
     (candidate) => candidate.textContent?.trim() === label,
   )
 }
@@ -130,10 +138,7 @@ it('marks a planned entry done today', async () => {
 
 it('offers no "Mark done" on an entry already done', async () => {
   await openCard()
-  await press(document.body.querySelector('[aria-label="Чистка пальника actions"]'))
-  const labels = [...document.body.querySelectorAll('.n-dropdown-option-body')].map((option) =>
-    option.textContent?.trim(),
-  )
+  const labels = (await openMenu('Чистка пальника')).map((option) => option.textContent?.trim())
   expect(labels).toEqual(['Edit', 'Delete'])
 })
 

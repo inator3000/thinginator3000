@@ -174,8 +174,11 @@ const headings = () =>
   )
 
 async function choose(menu: string, label: string) {
-  await press(byLabel(menu))
-  const item = [...document.body.querySelectorAll('.n-dropdown-option-body')].find((option) =>
+  const trigger = byLabel(menu)
+  await press(trigger)
+  // The menu the button controls, not another's.
+  const list = document.getElementById(trigger?.getAttribute('aria-controls') ?? '')
+  const item = [...(list?.querySelectorAll('[role="menuitem"]') ?? [])].find((option) =>
     option.textContent?.trim().startsWith(label),
   )
   await press(item)

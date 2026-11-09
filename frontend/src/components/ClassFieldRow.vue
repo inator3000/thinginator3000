@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ActionMenu } from '@inator/ui-kit'
-import { ComboBox, Field, NumberInput, Select, TextInput, ToggleField } from '@inator/ui-kit/v2'
+import {
+  ActionMenu,
+  ComboBox,
+  Field,
+  NumberInput,
+  Select,
+  TextInput,
+  ToggleField,
+} from '@inator/ui-kit/v2'
 import type { FieldType } from '../api/contracts'
 import { FIELD_TYPE_LABELS, type FieldDraft, slotPreview } from '../lib/classes'
 

@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { type Component, ref } from 'vue'
-import { ActionMenu } from '@inator/ui-kit'
-import { Button, CardAction, Icon, useMediaQuery } from '@inator/ui-kit/v2'
+import { ActionMenu, CardAction, Icon, useMediaQuery } from '@inator/ui-kit/v2'
 import {
   AddOutline,
   BuildOutline,
   CameraOutline,
   ChevronDownOutline,
   CreateOutline,
-  EllipsisVerticalOutline,
   ExtensionPuzzleOutline,
   DocumentTextOutline,
   FlagOutline,
@@ -103,14 +101,10 @@ const icons: Record<EventKind, Component> = {
           v-else
           :options="rowMenu"
           :aria-label="`${event.title} actions`"
+          variant="quiet"
+          size="small"
           @select="emit('delete', event.id)"
-        >
-          <template #trigger="{ ariaLabel }">
-            <Button size="small" variant="quiet" icon-only :aria-label="ariaLabel">
-              <template #icon><EllipsisVerticalOutline /></template>
-            </Button>
-          </template>
-        </ActionMenu>
+        />
       </span>
     </li>
   </ol>
