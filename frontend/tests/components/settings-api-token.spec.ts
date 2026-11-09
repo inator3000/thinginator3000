@@ -53,8 +53,9 @@ function tokenCreates(): Request[] {
     .filter((request) => request.method === 'POST' && request.url.endsWith('/api/tokens'))
 }
 
+/** The open dialog: the kit's v2 modal is a native `<dialog>` on the top layer. */
 function dialog(): HTMLElement {
-  const found = document.body.querySelector<HTMLElement>('[role="dialog"]')
+  const found = document.body.querySelector<HTMLElement>('dialog[open]')
   if (!found) throw new Error('no dialog is open')
   return found
 }

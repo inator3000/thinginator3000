@@ -52,8 +52,9 @@ function passwordRequests(): Request[] {
     .filter((request) => endpoint(request.url) === '/auth/password')
 }
 
+/** The open dialog, if any: the kit's v2 modal is a native `<dialog>` on the top layer. */
 function dialog(): HTMLElement | null {
-  return document.body.querySelector<HTMLElement>('[role="dialog"]')
+  return document.body.querySelector<HTMLElement>('dialog[open]')
 }
 
 function button(label: string, scope: ParentNode = document.body): HTMLButtonElement {
@@ -114,7 +115,8 @@ describe('Settings password change', () => {
     wrapper = mount(SettingsView, { attachTo: document.body })
     await flushPromises()
 
-    expect(document.body.querySelector('input[type="password"]')).toBeNull()
+    // Nothing asks for a password until the user opens the dialog.
+    expect(dialog()).toBeNull()
     await changePassword('old-password', 'new-password-1')
 
     const [sent, ...more] = passwordRequests()
@@ -126,7 +128,8 @@ describe('Settings password change', () => {
       current_password: 'old-password',
       new_password: 'new-password-1',
     })
-    expect(dialog()).toBeNull()
+    // The dialog is gone once its leave transition is over.
+    await vi.waitFor(() => expect(dialog()).toBeNull())
     expect(mocks.success).toHaveBeenCalledWith('Password changed. Other devices were signed out.')
   })
 

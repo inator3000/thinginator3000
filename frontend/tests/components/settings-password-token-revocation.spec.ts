@@ -53,8 +53,20 @@ function passwordRequests(): Request[] {
     .filter((request) => endpoint(request.url) === '/auth/password')
 }
 
+/** The open dialog, if any: the kit's v2 modal is a native `<dialog>` on the top layer. */
 function dialog(): HTMLElement | null {
-  return document.body.querySelector<HTMLElement>('[role="dialog"]')
+  return document.body.querySelector<HTMLElement>('dialog[open]')
+}
+
+/** The dialog's switch labelled `label`, found the way a user finds it: by its words. */
+function switchLabelled(label: string): HTMLInputElement | null {
+  const words = [...(dialog()?.querySelectorAll('label') ?? [])].find(
+    (candidate) => candidate.textContent?.trim() === label,
+  )
+  const control = words?.htmlFor ? document.getElementById(words.htmlFor) : null
+  return control instanceof HTMLInputElement && control.getAttribute('role') === 'switch'
+    ? control
+    : null
 }
 
 function button(label: string, scope: ParentNode = document.body): HTMLButtonElement {
@@ -107,7 +119,7 @@ describe('Settings password change ending API tokens', () => {
 
     button('Change password', accountCard()).click()
     await flushPromises()
-    const option = dialog()?.querySelector<HTMLInputElement>('input[name="revoke-api-tokens"]')
+    const option = switchLabelled('Also revoke all API tokens')
     if (!option) throw new Error('the password dialog offers no API token revocation')
     option.click()
     await flushPromises()

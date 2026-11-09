@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { SettingsSection } from '@inator/ui-kit'
-import { ComboBox, Field, useToast } from '@inator/ui-kit/v2'
+import { ComboBox, Field, SettingsSection, useToast } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { currencyChoices } from '../lib/currency'
 import { useSettingsStore } from '../stores/settings'
@@ -39,7 +38,7 @@ onMounted(() => {
 <template>
   <SettingsSection
     title="Currency"
-    subtitle="New things, imports and maintenance costs use it when no currency is given. Prices are never converted."
+    description="New things, imports and maintenance costs use it when no currency is given. Prices are never converted."
     padded
     :busy="saving"
   >

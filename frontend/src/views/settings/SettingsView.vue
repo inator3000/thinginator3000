@@ -1,23 +1,22 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
-import { Button, InlineNotice, PageHeader, PageShell, useToast } from '@inator/ui-kit/v2'
 import {
   AccountSettingsCard,
-  CreateTokenModal,
-  GenerateInviteModal,
-  InviteList,
-  InviteRevealModal,
+  InviteSettingsPanel,
+  PageHeader,
+  PageShell,
   PasswordChangeButton,
-  RevokeInviteModal,
-  RevokeTokenModal,
-  TokenList,
-  TokenRevealModal,
+  TokenSettingsPanel,
   requestFailureMessage,
   useInviteManager,
   usePasswordChange,
+  useToast,
   useTokenManager,
-  type TokenCreatePayload,
-} from '@inator/ui-kit'
+  type InviteSettingsCreateResult,
+  type InviteSettingsRevokeResult,
+  type TokenSettingsCreateResult,
+  type TokenSettingsRevokeResult,
+} from '@inator/ui-kit/v2'
 import { kit, transport } from '../../api/client'
 import DefaultCurrencyCard from '../../components/DefaultCurrencyCard.vue'
 import { useAuthStore } from '../../stores/auth'
@@ -44,16 +43,6 @@ const tokenManager = useTokenManager({
           : 'Token revocation failed',
     ),
 })
-const {
-  tokens,
-  loading: tokensLoading,
-  loadError: tokensError,
-  createOpen: tokenCreateOpen,
-  creating: tokenCreateLoading,
-  reveal: tokenReveal,
-  revokeTarget: tokenRevoking,
-  revoking: tokenRevokeLoading,
-} = tokenManager
 
 const inviteManager = useInviteManager({
   ...kit.invites,
@@ -67,24 +56,15 @@ const inviteManager = useInviteManager({
           : 'Invite revocation failed',
     ),
 })
-const {
-  invites,
-  loading: invitesLoading,
-  loadError: invitesError,
-  createOpen: inviteCreateOpen,
-  creating: inviteCreateLoading,
-  reveal: inviteReveal,
-  revokeTarget: inviteRevoking,
-  revoking: inviteRevokeLoading,
-} = inviteManager
 
 // The kit owns POST /auth/password: it signs out every other browser session.
 // API tokens survive unless the user ticks the dialog's "Also revoke all API
 // tokens" (backend kit >= 0.16 honours it).
 const passwordChange = usePasswordChange({ api: transport })
 
-async function createToken(payload: TokenCreatePayload) {
-  const result = await tokenManager.create(payload)
+// The panels own the list → create → reveal → revoke wiring and the recovery
+// surfaces (Try again, Retry); the toasts stay here with the product's words.
+function tokenCreated(result: TokenSettingsCreateResult) {
   if (result.status === 'failed') {
     toast.error(tokenManager.createError.value || 'Token creation failed')
   } else if (result.status === 'applied' && result.refresh.status === 'failed') {
@@ -92,8 +72,7 @@ async function createToken(payload: TokenCreatePayload) {
   }
 }
 
-async function revokeToken() {
-  const result = await tokenManager.revoke()
+function tokenRevoked(result: TokenSettingsRevokeResult) {
   if (result.status === 'failed') {
     toast.error(tokenManager.revokeError.value || 'Token revocation failed')
   } else if (result.status === 'applied') {
@@ -104,8 +83,7 @@ async function revokeToken() {
   }
 }
 
-async function createInvite(payload: { note: string; expiresIn: string }) {
-  const result = await inviteManager.create(payload)
+function inviteCreated(result: InviteSettingsCreateResult) {
   if (result.status === 'failed') {
     toast.error(inviteManager.createError.value || 'Invite generation failed')
   } else if (result.status === 'applied' && result.refresh.status === 'failed') {
@@ -113,8 +91,7 @@ async function createInvite(payload: { note: string; expiresIn: string }) {
   }
 }
 
-async function revokeInvite() {
-  const result = await inviteManager.revoke()
+function inviteRevoked(result: InviteSettingsRevokeResult) {
   if (result.status === 'failed') {
     toast.error(inviteManager.revokeError.value || 'Invite revocation failed')
   } else if (result.status === 'applied') {
@@ -156,84 +133,23 @@ onMounted(() => {
       </template>
     </AccountSettingsCard>
 
-    <DefaultCurrencyCard />
-
-    <TokenList
-      :tokens="tokens"
-      :loading="tokensLoading"
-      @create="tokenManager.openCreate"
-      @revoke="tokenManager.openRevoke"
-    />
-
-    <InviteList
-      :invites="invites"
-      :loading="invitesLoading"
-      :base-url="baseUrl"
-      @generate="inviteManager.openCreate"
-      @revoke="inviteManager.openRevoke"
-      @copy-code="() => toast.success('Invite code copied')"
-      @copy-link="() => toast.success('Invite link copied')"
-    />
-
-    <InlineNotice v-if="tokensError" tone="error">
-      {{ tokensError }}
-      <template #actions>
-        <Button size="small" :disabled="tokensLoading" @click="tokenManager.load"> Retry </Button>
-      </template>
-    </InlineNotice>
-
-    <InlineNotice v-if="invitesError" tone="error">
-      {{ invitesError }}
-      <template #actions>
-        <Button size="small" :disabled="invitesLoading" @click="inviteManager.load"> Retry </Button>
-      </template>
-    </InlineNotice>
-
-    <CreateTokenModal
-      v-if="tokenCreateOpen"
+    <TokenSettingsPanel
+      :manager="tokenManager"
       require-current-password
-      :loading="tokenCreateLoading"
-      @close="tokenManager.closeCreate"
-      @submit="createToken"
+      @created="tokenCreated"
+      @revoked="tokenRevoked"
     />
 
-    <TokenRevealModal
-      v-if="tokenReveal"
-      :token="tokenReveal.token"
-      :meta="tokenReveal.meta"
-      @close="tokenManager.closeReveal"
-    />
-
-    <RevokeTokenModal
-      v-if="tokenRevoking"
-      :token="tokenRevoking"
-      :loading="tokenRevokeLoading"
-      @close="tokenManager.closeRevoke"
-      @confirm="revokeToken"
-    />
-
-    <GenerateInviteModal
-      v-if="inviteCreateOpen"
-      :loading="inviteCreateLoading"
-      default-expiry="30d"
-      @close="inviteManager.closeCreate"
-      @submit="createInvite"
-    />
-
-    <InviteRevealModal
-      v-if="inviteReveal"
-      :code="inviteReveal.code"
-      :meta="inviteReveal.meta"
+    <!-- The list toasts "Invite code copied" / "Invite link copied" itself. -->
+    <InviteSettingsPanel
+      :manager="inviteManager"
       :base-url="baseUrl"
-      @close="inviteManager.closeReveal"
+      default-expiry="30d"
+      @created="inviteCreated"
+      @revoked="inviteRevoked"
     />
 
-    <RevokeInviteModal
-      v-if="inviteRevoking"
-      :invite="inviteRevoking"
-      :loading="inviteRevokeLoading"
-      @close="inviteManager.closeRevoke"
-      @confirm="revokeInvite"
-    />
+    <!-- The app's own section after the shared ones (kit docs/settings.md). -->
+    <DefaultCurrencyCard />
   </PageShell>
 </template>

@@ -2,10 +2,11 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// When the tokens or the invites fail to load, Settings shows the failure as
-// a notice with a Retry button beside the words, and Retry asks again. The
-// real API client runs; only the network under it is replaced, so the words
-// are the kit's for a 5xx ("The service is temporarily unavailable…").
+// When the tokens or the invites fail to load and there is nothing to show,
+// Settings says so in that list's place, with the kit's words for a 5xx ("The
+// service is temporarily unavailable…") and a Try again that asks again; the
+// other list is untouched. The real API client runs; only the network under
+// it is replaced.
 const mocks = vi.hoisted(() => {
   const fetcher = vi.fn()
   globalThis.fetch = (...args) => fetcher(...args)
@@ -43,19 +44,24 @@ function listRequests(path: string): Request[] {
     .filter((request) => request.method === 'GET' && new URL(request.url).pathname.endsWith(path))
 }
 
-function alerts(): HTMLElement[] {
-  return [...document.body.querySelectorAll<HTMLElement>('[role="alert"]')]
-}
-
-function alertWith(words: string): HTMLElement | undefined {
-  return alerts().find((notice) => notice.textContent?.includes(words))
-}
-
-function retryIn(notice: HTMLElement | undefined): HTMLButtonElement {
-  const found = [...(notice?.querySelectorAll('button') ?? [])].find(
-    (candidate) => candidate.textContent?.trim() === 'Retry',
+/** The heading of the list named `title`, or of the failure that stands in its place. */
+function heading(title: string): HTMLElement | undefined {
+  return [...document.body.querySelectorAll<HTMLElement>('h1, h2, h3, h4, p')].find(
+    (candidate) => candidate.textContent?.trim() === title,
   )
-  if (!found) throw new Error('no Retry button in the notice')
+}
+
+/** The words a failure stands in the list's place with, if it does. */
+function failure(title: string): HTMLElement | undefined {
+  const found = heading(`Couldn’t load ${title}`)
+  return found?.closest<HTMLElement>('.ik-card') ?? undefined
+}
+
+function tryAgainIn(block: HTMLElement | undefined): HTMLButtonElement {
+  const found = [...(block?.querySelectorAll('button') ?? [])].find(
+    (candidate) => candidate.textContent?.trim() === 'Try again',
+  )
+  if (!found) throw new Error('no Try again button in the failure')
   return found
 }
 
@@ -88,40 +94,46 @@ describe('Settings: a list that fails to load', () => {
     wrapper = null
   })
 
-  it('says the tokens failed, with a Retry that asks again', async () => {
+  it('says the tokens failed, with a Try again that asks again', async () => {
     failingList('/tokens', 1)
     wrapper = mount(SettingsView, { attachTo: document.body })
     await flushPromises()
 
-    // One notice: the invites loaded, only the tokens failed.
-    expect(alerts()).toHaveLength(1)
-    const notice = alertWith('temporarily unavailable')
-    expect(notice).toBeDefined()
+    // The tokens' place says so; the invites loaded and show their list.
+    const block = failure('API tokens')
+    expect(block?.textContent).toContain('temporarily unavailable')
+    expect(heading('API tokens')).toBeUndefined()
+    expect(heading('Invites')).toBeDefined()
+    expect(failure('invites')).toBeUndefined()
     expect(listRequests('/tokens')).toHaveLength(1)
 
-    retryIn(notice).click()
+    tryAgainIn(block).click()
     await flushPromises()
 
     expect(listRequests('/tokens')).toHaveLength(2)
     expect(listRequests('/invites')).toHaveLength(1)
-    expect(alerts()).toHaveLength(0)
+    expect(failure('API tokens')).toBeUndefined()
+    expect(heading('API tokens')).toBeDefined()
   })
 
-  it('says the invites failed, with a Retry that asks again', async () => {
+  it('says the invites failed, with a Try again that asks again', async () => {
     failingList('/invites', 1)
     wrapper = mount(SettingsView, { attachTo: document.body })
     await flushPromises()
 
-    expect(alerts()).toHaveLength(1)
-    const notice = alertWith('temporarily unavailable')
-    expect(notice).toBeDefined()
+    const block = failure('invites')
+    expect(block?.textContent).toContain('temporarily unavailable')
+    expect(heading('Invites')).toBeUndefined()
+    expect(heading('API tokens')).toBeDefined()
+    expect(failure('API tokens')).toBeUndefined()
     expect(listRequests('/invites')).toHaveLength(1)
 
-    retryIn(notice).click()
+    tryAgainIn(block).click()
     await flushPromises()
 
     expect(listRequests('/invites')).toHaveLength(2)
     expect(listRequests('/tokens')).toHaveLength(1)
-    expect(alerts()).toHaveLength(0)
+    expect(failure('invites')).toBeUndefined()
+    expect(heading('Invites')).toBeDefined()
   })
 })
