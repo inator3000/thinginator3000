@@ -133,9 +133,11 @@ onMounted(() => {
       </template>
     </AccountSettingsCard>
 
+    <!-- notice-tone: a reload failure stays red, as the app's own notice was. -->
     <TokenSettingsPanel
       :manager="tokenManager"
       require-current-password
+      notice-tone="error"
       @created="tokenCreated"
       @revoked="tokenRevoked"
     />
@@ -145,6 +147,7 @@ onMounted(() => {
       :manager="inviteManager"
       :base-url="baseUrl"
       default-expiry="30d"
+      notice-tone="error"
       @created="inviteCreated"
       @revoked="inviteRevoked"
     />
