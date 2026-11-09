@@ -2,8 +2,9 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ChevronForwardOutline } from '@vicons/ionicons5'
-import { ActionMenu, PageCard, useDiscardGuard } from '@inator/ui-kit'
+import { PageCard, useDiscardGuard } from '@inator/ui-kit'
 import {
+  ActionMenu,
   Button,
   Card,
   CardContent,

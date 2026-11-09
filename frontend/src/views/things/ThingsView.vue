@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { AddOutline, EllipsisVerticalOutline } from '@vicons/ionicons5'
+import { AddOutline } from '@vicons/ionicons5'
 import {
-  ActionMenu,
-  type ActionMenuOption,
   AutoLoadMore,
   firstQueryValue,
   PageCard,
@@ -13,6 +11,8 @@ import {
   useCursorPager,
 } from '@inator/ui-kit'
 import {
+  ActionMenu,
+  type ActionMenuOption,
   Button,
   Card,
   CardContent,
@@ -205,15 +205,7 @@ onMounted(() => {
           :options="pageMenu"
           aria-label="More actions"
           @select="pageAction"
-        >
-          <template #trigger="{ ariaLabel }">
-            <Button icon-only :aria-label="ariaLabel">
-              <template #icon
-                ><Icon><EllipsisVerticalOutline /></Icon></template
-              >
-            </Button>
-          </template>
-        </ActionMenu>
+        />
         <PageAction label="Add thing" @click="adding = true">
           <template #icon
             ><Icon><AddOutline /></Icon></template
