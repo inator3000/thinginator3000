@@ -1,7 +1,7 @@
 // The Things page's header says each thing once: the count under the title,
 // one "Add thing" (a button in the row on a desktop, a floating one on a
-// phone, never both), and the rows-or-cards toggle in the header only on a
-// phone, whose filter toolbar has no room for it.
+// phone, never both), and no rows-or-cards toggle of its own: the toolbar
+// holds the one toggle on every width.
 import { flushPromises, mount } from '@vue/test-utils'
 import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
@@ -118,12 +118,12 @@ describe('the Things header', () => {
     expect(header().querySelector('[aria-label="Rows or cards"]')).toBeNull()
   })
 
-  it('on a phone: one Add thing, floating outside the header, and the toggle in the header', async () => {
+  it('on a phone: one Add thing, floating outside the header, the toggle left to the toolbar', async () => {
     phone()
     await open()
     const add = named(document.body, 'Add thing')
     expect(add).toHaveLength(1)
     expect(header().contains(add[0] ?? null)).toBe(false)
-    expect(header().querySelectorAll('[aria-label="Rows or cards"]')).toHaveLength(1)
+    expect(header().querySelector('[aria-label="Rows or cards"]')).toBeNull()
   })
 })

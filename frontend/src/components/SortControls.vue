@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ArrowDownOutline, ArrowUpOutline } from '@vicons/ionicons5'
-import { SelectChip } from '@inator/ui-kit'
-import { SegmentedPicker } from '@inator/ui-kit/v2'
+import { SegmentedPicker, SelectChip } from '@inator/ui-kit/v2'
 import { computed } from 'vue'
 import type { StoredSort, ThingSortDirection, ThingSortField } from '../lib/view'
 

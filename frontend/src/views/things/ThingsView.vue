@@ -2,25 +2,20 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AddOutline } from '@vicons/ionicons5'
-import {
-  AutoLoadMore,
-  firstQueryValue,
-  PageCard,
-  FilterField,
-  FilterToolbar,
-  useCursorPager,
-} from '@inator/ui-kit'
+import { firstQueryValue, PageCard, useCursorPager } from '@inator/ui-kit'
 import {
   ActionMenu,
   type ActionMenuOption,
+  AutoLoadMore,
   Button,
   Card,
   CardContent,
   CardRows,
   ComboBox,
   EmptyState,
+  FilterField,
+  FilterToolbar,
   Icon,
-  IK_MOBILE_BREAKPOINT,
   InlineNotice,
   Loading,
   PageAction,
@@ -28,7 +23,6 @@ import {
   PageShell,
   Select,
   type SelectOption,
-  useMediaQuery,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
@@ -49,7 +43,6 @@ import '../../styles/things.css'
 const route = useRoute()
 const router = useRouter()
 const view = useThingView()
-const isPhone = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
 const sort = useThingSort()
 const figure = (thing: ThingSummary) => sortFigure(sort.field.value, thing)
 
@@ -198,8 +191,6 @@ onMounted(() => {
   <PageShell>
     <PageHeader title="Things" :description="subtitle">
       <template #actions>
-        <!-- A desktop has the toggle in the toolbar; a phone's toolbar has no room for it. -->
-        <ViewToggle v-if="isPhone" v-model="view" />
         <ActionMenu
           v-if="pageMenu.length"
           :options="pageMenu"
@@ -221,7 +212,6 @@ onMounted(() => {
           v-model:show-filters="filtersOpen"
           search-placeholder="Search things…"
           search-aria-label="Search things"
-          :search-input-props="{ enterkeyhint: 'search', autocomplete: 'off' }"
           :active-count="activeFilters"
           @reset="resetFilters"
         >
@@ -250,12 +240,13 @@ onMounted(() => {
             />
           </FilterField>
           <template #trailing>
-            <SortControls :sort="sort" class="t-sort--inline" />
-            <ViewToggle v-model="view" />
+            <!-- One group that wraps: on a phone's line the two do not fit side by side. -->
+            <div class="t-toolbar-controls">
+              <SortControls :sort="sort" />
+              <ViewToggle v-model="view" />
+            </div>
           </template>
         </FilterToolbar>
-        <!-- Too narrow for one row (a phone, whose toolbar has no trailing part at all). -->
-        <SortControls :sort="sort" class="t-sort--below" />
       </PageCard>
 
       <InlineNotice v-if="loadError" tone="error">{{ loadError }}</InlineNotice>

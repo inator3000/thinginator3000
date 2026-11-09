@@ -127,10 +127,15 @@ function said(header: Element) {
 }
 // The priced chip is a button (the tip's trigger) around the chip; the unpriced one is the chip.
 const chip = (header: Element) =>
-  header.querySelector('.t-value-chip-trigger') ?? header.querySelector('.t-value-chip')
+  header.querySelector('.t-value-chip-trigger button') ?? header.querySelector('.t-value-chip')
 
+/** The breakdown a screen reader is told of: the tip the open trigger describes (its rows
+ * stay in the DOM while it is closed, as every v2 popover's). */
 function tipLines() {
-  const tip = document.body.querySelector('.t-value-tip')
+  const button = document.body.querySelector('.t-value-chip-trigger button')
+  const id =
+    button?.getAttribute('aria-expanded') === 'true' && button.getAttribute('aria-describedby')
+  const tip = id ? document.getElementById(id)?.querySelector('.t-value-tip') : null
   return [...(tip?.querySelectorAll('dt') ?? [])].map(
     (dt) => `${text(dt)}: ${text(dt.nextElementSibling)}`,
   )
@@ -142,8 +147,9 @@ async function breakdown(header: Element) {
   return tipLines()
 }
 
-/** A real pointer sequence: naive's click-outside listens to mousedown/mouseup. */
+/** A real pointer sequence: the kit's outside-press listens to pointerdown, the chip to click. */
 async function tap(target: Element) {
+  target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
   target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, detail: 1 }))
   target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, detail: 1 }))
   target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { AddOutline, EyeOffOutline, EyeOutline } from '@vicons/ionicons5'
-import { AutoLoadMore, type CursorPager } from '@inator/ui-kit'
+import type { CursorPager } from '@inator/ui-kit'
 import {
+  AutoLoadMore,
   Card,
   CardContent,
   CardEmpty,

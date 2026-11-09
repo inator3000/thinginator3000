@@ -1,7 +1,6 @@
 // How the Things list is sorted: the toolbar's two controls, what the list
 // then asks the API for, the address, and what is remembered between visits.
-import { FilterToolbar, SelectChip } from '@inator/ui-kit'
-import { ComboBox, SegmentedPicker } from '@inator/ui-kit/v2'
+import { ComboBox, FilterToolbar, SegmentedPicker, SelectChip } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
@@ -376,9 +375,9 @@ describe('the detailed filters', () => {
     const { router, view } = await open('/things')
     view.findComponent(FilterToolbar).vm.$emit('update:showFilters', true)
     await flushPromises()
-    // The filters open in the kit's popover, on the body.
+    // The filters are in the kit's panel, a popover of the page's own tree (not on the body).
     const status = () =>
-      document.body.querySelector<HTMLSelectElement>('select[aria-label="Status"]')
+      (view.element as Element).querySelector<HTMLSelectElement>('select[aria-label="Status"]')
     await choose(status(), 'Owned')
     expect(lastAsked()).toMatchObject({ status: ['owned'] })
     expect(router.currentRoute.value.query).toMatchObject({ status: 'owned' })

@@ -250,6 +250,17 @@ button.t-spec:hover {
   gap: 6px;
 }
 
+/* The toolbar's trailing part: the sort and the view toggle on one line where
+   they fit, the toggle under the sort on a phone (the kit's line does not wrap). */
+.t-toolbar-controls {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
 .t-sort {
   display: flex;
   flex: none;
@@ -259,21 +270,8 @@ button.t-spec:hover {
 .t-sort__caption {
   font-size: 12.5px;
 }
-.t-sort--below {
-  display: none;
-  margin-top: 10px;
-}
 .t-sort .inator-segmented-picker {
   width: auto;
-}
-/* Inline below this, the search would be cut to under its placeholder. */
-@media (max-width: 1040px) {
-  .t-sort--inline {
-    display: none;
-  }
-  .t-sort--below {
-    display: flex;
-  }
 }
 /* A total leaves the name its room; the whole of it is in the title and on the Thing's page. */
 @media (max-width: 767px) {

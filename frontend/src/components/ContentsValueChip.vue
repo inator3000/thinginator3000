@@ -2,9 +2,8 @@
 // What a Thing's contents cost, as a header chip; the breakdown is the kit's
 // InfoTip: hover or keyboard focus opens it, and a tap where there is no hover.
 import { computed } from 'vue'
-import { Icon, ToneChip } from '@inator/ui-kit/v2'
+import { Icon, InfoTip, ToneChip } from '@inator/ui-kit/v2'
 import { CubeOutline } from '@vicons/ionicons5'
-import { InfoTip } from '@inator/ui-kit'
 import type { ContentsValue } from '../api/contracts'
 import { moneyText, unpricedText } from '../lib/contentsValue'
 

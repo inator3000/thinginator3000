@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, useId, watch } from 'vue'
-import { AutoLoadMore, type CursorPager, useStoredChoice } from '@inator/ui-kit'
+import { type CursorPager, useStoredChoice } from '@inator/ui-kit'
 import {
+  AutoLoadMore,
   Card,
   CardHeader,
   ConfirmDialog,
