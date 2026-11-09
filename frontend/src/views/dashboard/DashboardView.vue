@@ -13,8 +13,11 @@ import {
   Icon,
   InlineNotice,
   Loading,
+  MetricCard,
+  MetricGrid,
   PageAction,
   PageShell,
+  RankedBarRow,
   Row,
   SearchInput,
   ToneChip,
@@ -26,7 +29,7 @@ import {
   ChevronForwardOutline,
   ShieldCheckmarkOutline,
 } from '@vicons/ionicons5'
-import { localDateKey, MetricCard, MetricGrid, PageCard, RankedBarRow } from '@inator/ui-kit'
+import { localDateKey, PageCard } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Dashboard, PlaceSummary, Thing } from '../../api/contracts'
@@ -137,7 +140,7 @@ onMounted(load)
       <Loading v-if="loading" label="Loading…" />
 
       <template v-else-if="board">
-        <MetricGrid :columns="4" :mobile-columns="2">
+        <MetricGrid :columns="4">
           <MetricCard label="Things" :value="board.things" compact>
             <template #meta>{{
               board.added_last_7_days ? `+${board.added_last_7_days} this week` : 'none new this week'
@@ -347,13 +350,14 @@ onMounted(load)
                   <CardAction v-else label="New class" to="/classes/new"><AddOutline /></CardAction>
                 </template>
               </CardHeader>
-              <CardContent v-if="board.classes.length" class="t-dash__classes">
+              <CardContent v-if="board.classes.length">
                 <RankedBarRow
                   v-for="cls in board.classes.slice(0, 6)"
                   :key="cls.id"
                   :label="cls.name"
                   :value="cls.things_count"
                   :max="board.classes[0]?.things_count || 1"
+                  :to="`/classes/${cls.id}`"
                 />
               </CardContent>
               <CardEmpty v-else :interactive="false">
@@ -388,10 +392,6 @@ onMounted(load)
   content: ' · ';
   color: var(--color-text-muted);
   font-weight: 400;
-}
-.t-dash__classes {
-  display: grid;
-  gap: 10px;
 }
 .t-dash__recent {
   grid-template-columns: repeat(3, minmax(0, 1fr));

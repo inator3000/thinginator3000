@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { FileDropzone, MetricCard, MetricGrid, usePolling } from '@inator/ui-kit'
+import { FileDropzone, usePolling } from '@inator/ui-kit'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import {
   Button,
   ComboBox,
   Field,
   InlineNotice,
+  MetricCard,
+  MetricGrid,
   ModalFooter,
   Progress,
   SegmentedPicker,
@@ -336,7 +338,7 @@ const builtinChanges = computed(() =>
         <span class="t-import__file-name">{{ job.file_name }}</span>
         <span class="t-mono">{{ sizeText(job.size_bytes) }}</span>
       </p>
-      <MetricGrid :columns="3" :mobile-columns="2">
+      <MetricGrid :columns="3">
         <MetricCard
           v-for="metric in metrics"
           :key="metric.label"
