@@ -257,7 +257,7 @@ button.t-spec:hover {
   flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 10px;
+  gap: 10px 8px;
   min-width: 0;
 }
 
@@ -269,9 +269,6 @@ button.t-spec:hover {
 }
 .t-sort__caption {
   font-size: 12.5px;
-}
-.t-sort .inator-segmented-picker {
-  width: auto;
 }
 /* A total leaves the name its room; the whole of it is in the title and on the Thing's page. */
 @media (max-width: 767px) {
