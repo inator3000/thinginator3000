@@ -7,13 +7,7 @@ import {
   StarOutline,
   TrashOutline,
 } from '@vicons/ionicons5'
-import {
-  PHOTO_ACCEPT,
-  PhotoViewer,
-  useScopedLoader,
-  type PhotoViewerAction,
-  type PhotoViewerItem,
-} from '@inator/ui-kit'
+import { useScopedLoader } from '@inator/ui-kit'
 import {
   Card,
   CardAction,
@@ -24,6 +18,10 @@ import {
   IK_MOBILE_BREAKPOINT,
   InlineNotice,
   Loading,
+  PHOTO_ACCEPT,
+  PhotoViewer,
+  type PhotoViewerAction,
+  type PhotoViewerItem,
   ToneChip,
   useMediaQuery,
 } from '@inator/ui-kit/v2'

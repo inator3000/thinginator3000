@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { EntityAvatar, useAuthedImage } from '@inator/ui-kit'
+import { EntityAvatar, useAuthedImage } from '@inator/ui-kit/v2'
 import type { ThingCover } from '../api/contracts'
 import { images } from '../lib/files'
 

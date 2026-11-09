@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
 import { ChevronBackOutline, ChevronForwardOutline } from '@vicons/ionicons5'
-import { CardAction, useMediaQuery } from '@inator/ui-kit/v2'
+import { CardAction, PhotoThumb, useMediaQuery } from '@inator/ui-kit/v2'
 import type { Photo } from '../api/contracts'
+import { images } from '../lib/files'
 import { usePhotoStrip } from '../lib/photoStrip'
 import { photoLabel } from '../lib/photos'
-import PhotoThumb from './PhotoThumb.vue'
 
 // The photos are one framed square that scrolls sideways, a photo per view,
 // the cover first (Misaka 18160): swipe on a phone, the arrows at the edges
@@ -39,12 +39,16 @@ defineExpose({ showEnd })
 
 <template>
   <div class="t-strip">
+    <!-- The kit's tile, the whole photo over a blurred copy of itself, loaded
+         with the API's credentials; the frame below squares it. -->
     <div ref="scroller" class="t-strip__scroller" @scroll.passive="measure">
       <PhotoThumb
         v-for="(photo, index) in photos"
         :key="photo.id"
-        :photo="photo"
+        :url="photo.thumbnail_url"
+        :images="images"
         :label="photoLabel(thingName, index + 1)"
+        whole
         @open="emit('open', photo)"
       />
     </div>

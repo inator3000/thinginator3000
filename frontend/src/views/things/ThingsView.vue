@@ -239,12 +239,11 @@ onMounted(() => {
               @update:model-value="tag = pickedValue($event)"
             />
           </FilterField>
+          <!-- The kit's trailing group wraps on its own: the toggle goes under
+               the sort where a phone's line has no room for both. -->
           <template #trailing>
-            <!-- One group that wraps: on a phone's line the two do not fit side by side. -->
-            <div class="t-toolbar-controls">
-              <SortControls :sort="sort" />
-              <ViewToggle v-model="view" />
-            </div>
+            <SortControls :sort="sort" />
+            <ViewToggle v-model="view" />
           </template>
         </FilterToolbar>
       </PageCard>

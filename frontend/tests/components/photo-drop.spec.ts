@@ -98,7 +98,8 @@ describe('the Add document dialog', () => {
       attachTo: document.body,
     })
     await flushPromises()
-    return document.body.querySelector('.ak-file-dropzone')!
+    // The kit's drop target: the dashed box the files land on.
+    return document.body.querySelector('.ik-dropzone__target')!
   }
 
   it('takes no file from a drag that started in the page', async () => {

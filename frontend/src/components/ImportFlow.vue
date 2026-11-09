@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { FileDropzone, usePolling } from '@inator/ui-kit'
+import { usePolling } from '@inator/ui-kit'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import {
   Button,
   ComboBox,
   Field,
+  FileDropzone,
   InlineNotice,
   MetricCard,
   MetricGrid,

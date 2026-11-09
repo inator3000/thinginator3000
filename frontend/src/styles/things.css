@@ -250,17 +250,6 @@ button.t-spec:hover {
   gap: 6px;
 }
 
-/* The toolbar's trailing part: the sort and the view toggle on one line where
-   they fit, the toggle under the sort on a phone (the kit's line does not wrap). */
-.t-toolbar-controls {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 8px;
-  min-width: 0;
-}
-
 .t-sort {
   display: flex;
   flex: none;

@@ -71,19 +71,23 @@ async function openPhoto(index: number) {
     .querySelectorAll<HTMLButtonElement>('.t-photos-card button[aria-label^="Open "]')
     [index].click()
   await flushPromises()
-  return document.body.querySelector<HTMLElement>('[role="dialog"]')!
+  return viewerDialog()
 }
 
-// test-utils stubs the transitions: a closed viewer stays in the DOM, hidden.
-function viewerShown() {
-  const viewer = document.body.querySelector<HTMLElement>('.inator-photo-viewer')
-  return !!viewer && viewer.style.display !== 'none'
+// The kit's viewer is a native <dialog>, in the DOM whether open or not.
+const viewerDialog = () => document.body.querySelector<HTMLDialogElement>('dialog.ik-photo-viewer')!
+// The dialogs' leave transition (220 ms): a closed dialog is gone from the top
+// layer only then, and a confirmation on its way out takes no new question.
+const settled = () => new Promise((resolve) => setTimeout(resolve, 300))
+async function viewerOpen() {
+  await settled()
+  return viewerDialog().open
 }
 const action = (viewer: HTMLElement, label: string) =>
   viewer.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)
 // The newest one: a cancelled confirmation may still be leaving.
 const confirmation = () =>
-  [...document.body.querySelectorAll<HTMLElement>('.inator-confirm-dialog')].at(-1) ?? null
+  [...document.body.querySelectorAll<HTMLElement>('dialog.ik-confirm')].at(-1) ?? null
 function press(box: HTMLElement | null, label: string) {
   const target = [...(box?.querySelectorAll('button') ?? [])].find(
     (node) => node.textContent?.trim() === label,
@@ -95,7 +99,8 @@ function press(box: HTMLElement | null, label: string) {
 describe("a Thing's photo viewer", () => {
   it('shows the photo tapped full screen with its file name, size and weight', async () => {
     const viewer = await openPhoto(1)
-    expect(viewer.getAttribute('aria-modal')).toBe('true')
+    expect(viewer.open).toBe(true)
+    expect(viewer.getAttribute('aria-label')).toBe('Photos of EVA-00')
     expect(viewer.textContent).toContain('IMG_1.jpg')
     expect(viewer.textContent).toContain('1200×900 · 1,000 B')
     expect(viewer.textContent).toMatch(/2\s*\/\s*3/)
@@ -127,16 +132,32 @@ describe("a Thing's photo viewer", () => {
     await flushPromises()
     expect(api.deletePhoto).not.toHaveBeenCalled()
 
+    await settled()
     api.photos.mockResolvedValue({ items: [photo(0), photo(1)], limit: 20 })
     action(viewer, 'Delete')!.click()
     await flushPromises()
+    // Asked again, the question takes its answer once it is fully in.
+    await settled()
     press(confirmation(), 'Delete')
     await flushPromises()
     expect(api.deletePhoto).toHaveBeenCalledExactlyOnceWith(THING, photo(2).id)
-    expect(viewerShown()).toBe(false)
+    expect(await viewerOpen()).toBe(false)
     expect(
       document.body.querySelectorAll('.t-photos-card button[aria-label^="Open "]'),
     ).toHaveLength(2)
+  })
+
+  it('closes on Escape, as any dialog, and leaves the photos as they are', async () => {
+    const viewer = await openPhoto(1)
+    // happy-dom raises no `cancel` on Escape itself: the event as the browser sends it.
+    viewer.dispatchEvent(new Event('cancel', { cancelable: true }))
+    await flushPromises()
+    expect(await viewerOpen()).toBe(false)
+    expect(api.deletePhoto).not.toHaveBeenCalled()
+    expect(api.setCover).not.toHaveBeenCalled()
+    expect(
+      document.body.querySelectorAll('.t-photos-card button[aria-label^="Open "]'),
+    ).toHaveLength(3)
   })
 
   it('drops a deleted photo and says so on the card when the reload fails', async () => {
@@ -147,7 +168,7 @@ describe("a Thing's photo viewer", () => {
     press(confirmation(), 'Delete')
     await flushPromises()
     expect(api.deletePhoto).toHaveBeenCalledExactlyOnceWith(THING, photo(1).id)
-    expect(viewerShown()).toBe(false)
+    expect(await viewerOpen()).toBe(false)
     const card = document.body.querySelector('.t-photos-card')!
     expect(
       [...card.querySelectorAll('button[aria-label^="Open "]')].map((b) =>
@@ -169,10 +190,11 @@ describe("a Thing's photo viewer", () => {
     const card = document.body.querySelector('.t-photos-card')!
     expect(card.textContent).toMatch(/could not be reloaded|offline/)
 
+    await settled()
     api.photos.mockResolvedValue({ items: [photo(0)], limit: 20 })
     card.querySelectorAll<HTMLButtonElement>('button[aria-label^="Open "]')[1].click()
     await flushPromises()
-    viewer = document.body.querySelector<HTMLElement>('.inator-photo-viewer')!
+    viewer = viewerDialog()
     action(viewer, 'Delete')!.click()
     await flushPromises()
     press(confirmation(), 'Delete')
@@ -194,7 +216,7 @@ describe("a Thing's photo viewer", () => {
     api.setCover.mockResolvedValue({ items: [photo(2, true), photo(0, false)] })
     card.querySelectorAll<HTMLButtonElement>('button[aria-label^="Open "]')[1].click()
     await flushPromises()
-    const again = document.body.querySelector<HTMLElement>('.inator-photo-viewer')!
+    const again = viewerDialog()
     action(again, 'Set as cover')!.click()
     await flushPromises()
     expect(api.setCover).toHaveBeenCalledExactlyOnceWith(THING, photo(2).id)
@@ -208,19 +230,21 @@ describe("a Thing's photo viewer", () => {
     await flushPromises()
     press(confirmation(), 'Delete')
     await flushPromises()
-    expect(viewerShown()).toBe(true)
+    expect(await viewerOpen()).toBe(true)
     expect(viewer.textContent).toMatch(/could not be deleted|offline/)
     expect(
       document.body.querySelectorAll('.t-photos-card button[aria-label^="Open "]'),
     ).toHaveLength(3)
 
+    await settled()
     api.photos.mockResolvedValue({ items: [photo(0), photo(2)], limit: 20 })
     action(viewer, 'Delete')!.click()
     await flushPromises()
+    await settled()
     press(confirmation(), 'Delete')
     await flushPromises()
     expect(api.deletePhoto).toHaveBeenCalledTimes(2)
-    expect(viewerShown()).toBe(false)
+    expect(await viewerOpen()).toBe(false)
   })
 
   it("downloads the photo's original under its file name", async () => {

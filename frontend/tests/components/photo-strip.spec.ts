@@ -107,7 +107,9 @@ describe('the Photos card', () => {
     const { photos } = await card(5)
     photos[3].click()
     await flushPromises()
-    const dialog = document.body.querySelector('[role="dialog"]')!
+    // The kit's viewer is a native <dialog>, shown modal over the page.
+    const dialog = document.body.querySelector<HTMLDialogElement>('dialog.ik-photo-viewer')!
+    expect(dialog.open).toBe(true)
     expect(dialog.textContent).toContain('IMG_3.jpg')
     expect(dialog.querySelector('[aria-label="Set as cover"]')).toBeTruthy()
     expect(dialog.querySelector('[aria-label="Delete"]')).toBeTruthy()

@@ -1,4 +1,4 @@
-import type { PhotoViewerItem } from '@inator/ui-kit'
+import type { PhotoViewerItem } from '@inator/ui-kit/v2'
 import type { Photo } from '../api/contracts'
 import { sizeText } from './files'
 
