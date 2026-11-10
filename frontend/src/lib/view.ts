@@ -1,4 +1,5 @@
-import { firstQueryValue, useStoredChoice } from '@inator/ui-kit'
+import { useStoredChoice } from '@inator/ui-kit'
+import { firstQueryValue } from '@inator/ui-kit/v2'
 import { computed, ref, watch } from 'vue'
 import { type LocationQuery, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import type { ThingSummary } from '../api/contracts'

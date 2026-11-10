@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AddOutline } from '@vicons/ionicons5'
-import { firstQueryValue, PageCard, useCursorPager } from '@inator/ui-kit'
+import { PageCard, useCursorPager } from '@inator/ui-kit'
 import {
   ActionMenu,
   type ActionMenuOption,
@@ -15,6 +15,7 @@ import {
   EmptyState,
   FilterField,
   FilterToolbar,
+  firstQueryValue,
   Icon,
   InlineNotice,
   Loading,

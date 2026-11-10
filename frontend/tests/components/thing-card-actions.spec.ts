@@ -1,10 +1,9 @@
 // A card's pencil (and an empty card's text) opens the one Thing form at that
 // card's part: the field it is about has focus, so typing goes there at once.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
 const LAMP = '019f0000-0000-7000-8000-0000000000b1'
 const lamp = {
@@ -85,19 +84,11 @@ async function openLamp() {
     ],
   })
   await router.push(`/things/${LAMP}`)
-  wrapper = mount(
-    {
-      // AppScaffold gives the real page these: its confirms and toasts need them.
-      components: { NDialogProvider },
-      template: '<n-dialog-provider><router-view /></n-dialog-provider>',
-    },
-    {
-      attachTo: document.body,
-      // naive's focus trap finds the dialog as the element after its sentinel: a
-      // stubbed transition would put its own element there.
-      global: { plugins: [router, createPinia()], stubs: { transition: false } },
-    },
-  )
+  // As the app's frame mounts it: no naive provider around the page.
+  wrapper = mount(RouterView, {
+    attachTo: document.body,
+    global: { plugins: [router, createPinia()] },
+  })
   await flushPromises()
   expect(document.body.textContent).toContain('Lamp')
 }
