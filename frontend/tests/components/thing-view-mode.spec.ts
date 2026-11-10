@@ -292,6 +292,29 @@ describe('the Thing page in view mode', () => {
     expect(photosCard().textContent).toContain('Uploading')
   })
 
+  it('shows no Parts & slots and no block for a class with no fields or slots', async () => {
+    const plain = { id: 'c-plain', name: 'Plain', description: '', fields: [] }
+    await open(
+      {
+        [LAMP]: thing({
+          classes: [{ id: plain.id, name: plain.name }],
+          applied_classes: [plain],
+        }),
+      },
+      LAMP,
+    )
+    for (const edit of [false, true]) {
+      if (edit) {
+        modeSwitch().click()
+        await flushPromises()
+      }
+      expect(document.body.textContent).not.toContain('Parts & slots')
+      expect(cardTitles()).not.toContain('Plain')
+    }
+    // Its chip in the header still says the Thing has it.
+    expect(document.body.querySelector('.t-head__chips')?.textContent).toContain('Plain')
+  })
+
   it('shows only the recorded values of a class block, its empty and add rows in edit mode', async () => {
     await open(
       {

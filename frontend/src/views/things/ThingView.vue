@@ -97,6 +97,11 @@ const statusBusy = ref(false)
 let statusAsk = 0
 
 const slottedCount = computed(() => (thing.value ? installedCount(thing.value) : 0))
+// A class with no fields and no slots has nothing to show: no block, and no
+// "Parts & slots" over nothing. Its chip in the header still says it is there.
+const classBlocks = computed(
+  () => thing.value?.applied_classes.filter((block) => block.fields.length) ?? [],
+)
 
 // Edit mode stays as the user left it, on this Thing and the next (view mode at first).
 const editMode = useEditModeChoice()
@@ -283,7 +288,7 @@ function afterDelete() {
         <div class="t-stack t-cols__main">
           <ThingDetailsCard v-if="thing.details_shown" :thing="thing" @edit="edit" />
 
-          <div v-if="thing.applied_classes.length" class="t-parts">
+          <div v-if="classBlocks.length" class="t-parts">
             <SectionHeader
               title="Parts & slots"
               :hint="slottedCount ? `${slottedCount} installed` : ''"
@@ -297,7 +302,7 @@ function afterDelete() {
               </template>
             </SectionHeader>
             <ClassBlock
-              v-for="block in thing.applied_classes"
+              v-for="block in classBlocks"
               :key="block.id"
               :block="block"
               :view="view"
@@ -397,9 +402,6 @@ function afterDelete() {
   .t-cols__side {
     grid-row: 2;
     grid-column: 2;
-  }
-  .t-cols--single {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 /* No side column: a photo card still loading (and showing nothing yet) does not open one. */

@@ -224,6 +224,36 @@ describe('the edit form', () => {
     expect(api.updateThing).not.toHaveBeenCalled()
   })
 
+  it('draws no block for a class with no fields and no slots', async () => {
+    await openForm(lamp)
+    // Display carries nothing to fill in here: no empty block under its name.
+    expect(document.body.querySelector('[data-section="class:c-display"]')).toBeNull()
+
+    // The same class with its fields (the workspace's list) has its block.
+    await openForm({
+      ...lamp,
+      applied_classes: [
+        {
+          ...display,
+          description: null,
+          fields: [
+            {
+              id: 'f-size',
+              name: 'Size',
+              type: 'number',
+              unit: '″',
+              required: true,
+              value: null,
+              missing: true,
+              slot: null,
+            },
+          ],
+        },
+      ],
+    })
+    expect(document.body.querySelector('[data-section="class:c-display"]')).not.toBeNull()
+  })
+
   it('swaps a class in one request, and a failed Save sends the same again', async () => {
     // Display is swapped for Phone: the server removes one and applies the other together.
     api.updateThing.mockRejectedValueOnce(new Error('Phone is busy')).mockResolvedValueOnce({

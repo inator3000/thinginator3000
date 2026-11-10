@@ -182,9 +182,10 @@ const { flashing, focusField } = useFormFocus(form, () => props.focus, show)
           @undo="removed.details = false"
         />
 
+        <!-- A class with no fields and no slots has nothing to fill in: no empty block. -->
         <template v-for="block in formClasses" :key="block.id">
           <ThingFormClassBlock
-            v-if="kept(block) || block.applied"
+            v-if="(kept(block) || block.applied) && (block.fields.length || block.slots.length)"
             :block="block"
             :values="fieldValues"
             :kept="kept(block)"

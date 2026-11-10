@@ -111,6 +111,10 @@
     grid-template-columns: minmax(0, 1fr) 340px;
     align-items: start;
   }
+  /* Nothing for the side column: the main one takes the width. */
+  .t-cols--single {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* key/value list: purchase, warranty. */
