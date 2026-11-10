@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, useId, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import {
   AutoLoadMore,
   Card,
@@ -8,13 +8,12 @@ import {
   type CursorPager,
   InlineNotice,
   Loading,
-  Toggle,
-  useStoredChoice,
   useToast,
 } from '@inator/ui-kit/v2'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { ThingEvent } from '../api/contracts'
+import { useEditMode } from '../lib/editMode'
 import { type HistoryRows, historyRows } from '../lib/history'
 import { whenText } from '../lib/things'
 import ThingTimeline from './ThingTimeline.vue'
@@ -30,15 +29,9 @@ const toast = useToast()
 const FOLDED = 5
 const expanded = ref(false)
 
-// Field edits are hidden until asked for, a choice this browser remembers for every Thing.
-const editsChoice = useStoredChoice('thinginator.history.edits', ['hidden', 'shown'], 'hidden')
-const editsLabel = useId()
-const showEdits = computed({
-  get: () => editsChoice.value === 'shown',
-  set: (shown: boolean) => {
-    editsChoice.value = shown ? 'shown' : 'hidden'
-  },
-})
+// Field edits are the page's edit mode's: they show while it is on, and
+// outside it the card only counts them.
+const showEdits = useEditMode()
 
 // Entries deleted here leave the list at once; a failed delete brings the
 // entry back where it was. The pager's own pages stay as loaded.
@@ -83,7 +76,6 @@ const hint = computed(() => {
   // Nothing but hidden edits: the card itself says so.
   if (!count && hidden) return ''
   const shown = `${count} ${count === 1 ? 'event' : 'events'}`
-  // Short: on a phone the hint shares the header with the switch.
   return hidden ? `${shown} · ${hidden} hidden` : shown
 })
 
@@ -122,16 +114,7 @@ async function removeConfirmed() {
 
 <template>
   <Card>
-    <CardHeader title="History" :hint="hint">
-      <template #actions>
-        <span class="t-history__edits">
-          <span :id="editsLabel" class="t-history__edits-label" @click="showEdits = !showEdits"
-            >Show edits</span
-          >
-          <Toggle v-model="showEdits" :aria-labelledby="editsLabel" />
-        </span>
-      </template>
-    </CardHeader>
+    <CardHeader title="History" :hint="hint" />
     <div class="t-history">
       <InlineNotice v-if="pager.loadError.value" tone="error">{{
         pager.loadError.value
@@ -185,18 +168,5 @@ async function removeConfirmed() {
   width: auto;
   margin: 2px 0 6px 38px;
   font-size: 12.5px;
-}
-/* A header switch: its label beside it, quieter than the title. */
-.t-history__edits {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.t-history__edits-label {
-  color: var(--color-text-muted);
-  font-size: 13px;
-  white-space: nowrap;
-  cursor: pointer;
-  user-select: none;
 }
 </style>

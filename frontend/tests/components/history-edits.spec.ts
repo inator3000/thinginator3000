@@ -1,11 +1,12 @@
 // History's field edits: one row per save, worded by what the value became,
-// hidden until "Show edits" is on (a choice the browser remembers), and a
-// card that says how many are hidden instead of looking empty.
+// shown while the page is in edit mode and hidden outside it, and a card that
+// says how many are hidden instead of looking empty.
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 import { clearToasts, Toaster, useCursorPager } from '@inator/ui-kit/v2'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ThingEvent } from '../../src/api/contracts'
+import { provideEditMode } from '../../src/lib/editMode'
 import { historyRows } from '../../src/lib/history'
 import { describeEvent } from '../../src/lib/things'
 
@@ -198,10 +199,15 @@ describe('the History card', () => {
     localStorage.clear()
   })
 
-  async function open(entries: ThingEvent[]) {
+  // The page's edit mode, as the Thing page provides it to its cards.
+  const editMode = ref(false)
+
+  async function open(entries: ThingEvent[], edit = true) {
     wrapper?.unmount()
+    editMode.value = edit
     const Host = defineComponent({
       setup() {
+        provideEditMode(editMode)
         const pager = useCursorPager<ThingEvent>({
           fetchPage: async () => ({ items: entries, next_cursor: null, has_more: false }),
         })
@@ -224,41 +230,29 @@ describe('the History card', () => {
       (button) => button.textContent?.trim() === label,
     )
   const hint = () => document.body.querySelector('.ik-card__hint')?.textContent ?? ''
-  // The switch by its accessible name: the visible label it points at.
-  const edits = () => {
-    const toggle = [...document.body.querySelectorAll('[role="switch"]')].find((element) => {
-      const ids = element.getAttribute('aria-labelledby')?.split(/\s+/) ?? []
-      const name = ids.map((id) => document.getElementById(id)?.textContent?.trim()).join(' ')
-      return name === 'Show edits'
-    })
-    if (!(toggle instanceof HTMLElement)) throw new Error('no switch named Show edits')
-    return toggle
-  }
-  const editsLabel = () =>
-    document.getElementById(edits().getAttribute('aria-labelledby') ?? '') ?? undefined
-
   async function press(element: Element | null | undefined) {
     if (!(element instanceof HTMLElement)) throw new Error('no such control')
     element.click()
     await flushPromises()
   }
 
-  it('hides field edits at first, says how many when nothing else is left, and remembers', async () => {
+  it('hides field edits outside edit mode, says how many when nothing else is left', async () => {
     const entries = [
       updated({ model: { from: null, to: 'X' } }, SAVE_A),
       classValues([{ field: 'Mount', from: null, to: 'E' }], SAVE_A),
       updated({ vendor: { from: null, to: 'Y' } }),
     ]
-    await open(entries)
+    await open(entries, false)
 
     expect(rows()).toHaveLength(0)
     expect(card()).toContain('2 edits hidden')
     expect(hint()).not.toContain('0 events')
     expect(card()).not.toContain('No entries left')
-    expect(card()).toContain('Show edits')
-    expect(edits().getAttribute('aria-checked')).toBe('false')
+    // No switch of its own: the page's edit mode decides.
+    expect(document.body.querySelector('[role="switch"]')).toBeNull()
 
-    await press(edits())
+    editMode.value = true
+    await flushPromises()
     expect(rows().map((row) => row.querySelector('.t-timeline__title')?.textContent)).toEqual([
       'Edited 2 fields',
       'Set shop: Y',
@@ -266,32 +260,27 @@ describe('the History card', () => {
     expect(card()).not.toContain('edits hidden')
     expect(hint()).toContain('2 events')
 
-    // Another visit, another Thing: the switch stays on.
-    await open(entries)
-    expect(edits().getAttribute('aria-checked')).toBe('true')
-    expect(rows()).toHaveLength(2)
-
-    // And off again, as it is left: the label beside it turns it too.
-    await press(editsLabel())
-    expect(edits().getAttribute('aria-checked')).toBe('false')
+    editMode.value = false
+    await flushPromises()
     expect(rows()).toHaveLength(0)
-    await open(entries)
-    expect(edits().getAttribute('aria-checked')).toBe('false')
+    expect(card()).toContain('2 edits hidden')
   })
 
   it('counts the hidden edits next to the entries shown', async () => {
-    await open([
-      updated({ model: { from: null, to: 'X' } }, SAVE_A),
-      entry('created', {}),
-      updated({ vendor: { from: null, to: 'Y' } }),
-    ])
+    await open(
+      [
+        updated({ model: { from: null, to: 'X' } }, SAVE_A),
+        entry('created', {}),
+        updated({ vendor: { from: null, to: 'Y' } }),
+      ],
+      false,
+    )
 
     expect(rows()).toHaveLength(1)
     expect(hint()).toBe('1 event · 2 hidden')
   })
 
   it("opens a save's row to its lines", async () => {
-    localStorage.setItem('thinginator.history.edits', 'shown')
     await open([
       updated(
         { manufacturer: { from: 'DELONGHI', to: null }, model: { from: null, to: 'ECAM' } },
@@ -317,7 +306,6 @@ describe('the History card', () => {
   })
 
   it("deletes a save's row with one request", async () => {
-    localStorage.setItem('thinginator.history.edits', 'shown')
     const entries = [
       classValues([{ field: 'Mount', from: null, to: 'E' }], SAVE_A),
       updated({ model: { from: null, to: 'X' } }, SAVE_A),
@@ -336,7 +324,6 @@ describe('the History card', () => {
   })
 
   it("brings a save's row back whole when the delete fails", async () => {
-    localStorage.setItem('thinginator.history.edits', 'shown')
     const entries = [
       classValues([{ field: 'Mount', from: null, to: 'E' }], SAVE_A),
       updated({ model: { from: null, to: 'X' } }, SAVE_A),

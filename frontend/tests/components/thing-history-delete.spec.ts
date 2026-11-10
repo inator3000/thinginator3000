@@ -37,8 +37,6 @@ let wrapper: ReturnType<typeof mount> | undefined
 
 beforeEach(() => {
   api.deleteThingEvent.mockReset()
-  // The entries are field edits, which History hides until asked for.
-  localStorage.setItem('thinginator.history.edits', 'shown')
 })
 
 afterEach(() => {
