@@ -1,4 +1,4 @@
-import { parseLocalDate } from '@inator/ui-kit/v2'
+import { localDateKey, parseLocalDate } from '@inator/ui-kit/v2'
 import type { PlaceNode, ThingEvent, ThingRef, ThingStatus, ThingSummary } from '../api/contracts'
 import { assetLabel } from './assetIds'
 import { formatMoney, lineTotal } from './currency'
@@ -288,8 +288,18 @@ export function editView(lines: FieldLine[]): EventView {
   }
 }
 
+/** When a row with a UUIDv7 id was written: the id's first 48 bits are its
+ * Unix time in milliseconds, set by the server as it writes the row. */
+function writtenAt(id: string): Date | null {
+  const hex = id.replace(/-/g, '')
+  if (!/^[0-9a-f]{32}$/i.test(hex) || hex[12] !== '7') return null
+  return new Date(Number.parseInt(hex.slice(0, 12), 16))
+}
+
+type DescribedEvent = Pick<ThingEvent, 'event_type' | 'payload'> & { id?: string }
+
 /** A history row: what happened, in a title and one detail line. */
-export function describeEvent(event: Pick<ThingEvent, 'event_type' | 'payload'>): EventView {
+export function describeEvent(event: DescribedEvent): EventView {
   try {
     return describeKnownEvent(event)
   } catch {
@@ -298,7 +308,7 @@ export function describeEvent(event: Pick<ThingEvent, 'event_type' | 'payload'>)
   }
 }
 
-function describeKnownEvent(event: Pick<ThingEvent, 'event_type' | 'payload'>): EventView {
+function describeKnownEvent(event: DescribedEvent): EventView {
   const payload = event.payload as Record<string, unknown>
   switch (event.event_type) {
     case 'imported': {
@@ -314,10 +324,21 @@ function describeKnownEvent(event: Pick<ThingEvent, 'event_type' | 'payload'>): 
       const slot = payload.slot as Ref
       const where = parent ? `in ${parent.name}` : ''
       const asset = typeof payload.asset_id === 'number' ? assetLabel(payload.asset_id) : ''
-      const verb = payload.source === 'homebox' ? 'Imported from Homebox' : 'Added'
+      if (payload.source === 'homebox') {
+        // The entry stands on the day Homebox made the item; the day it came
+        // here is the day the import wrote the entry, which its id holds.
+        const imported = event.id ? writtenAt(event.id) : null
+        return {
+          kind: 'created',
+          title: asset ? `Created in Homebox as ${asset}` : 'Created in Homebox',
+          meta: [imported && `Imported ${formatDate(localDateKey(imported))}`, where]
+            .filter(Boolean)
+            .join(' · '),
+        }
+      }
       return {
         kind: 'created',
-        title: asset ? `${verb} as ${asset}` : verb,
+        title: asset ? `Added as ${asset}` : 'Added',
         meta: slot ? `${where} · into ${slot.name}` : where,
       }
     }

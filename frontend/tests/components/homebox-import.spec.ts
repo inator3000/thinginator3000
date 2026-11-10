@@ -4,7 +4,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ThingImport } from '../../src/api/contracts'
+import type { ThingEvent, ThingImport } from '../../src/api/contracts'
 
 const api = vi.hoisted(() => ({
   imports: vi.fn(),
@@ -24,7 +24,8 @@ import { ApiError } from '@inator/ui-kit/api'
 import ImportFlow from '../../src/components/ImportFlow.vue'
 import ImportModal from '../../src/components/ImportModal.vue'
 import { countsText, progressPercent } from '../../src/lib/imports'
-import { describeEvent } from '../../src/lib/things'
+import { describeEvent, whenText } from '../../src/lib/things'
+import { historyRows } from '../../src/lib/history'
 
 const ID = '019f0000-0000-7000-8000-0000000000a1'
 const emptyResult = {
@@ -380,6 +381,39 @@ describe('the import dialog', () => {
   })
 })
 
+// A Thing from Homebox keeps the day Homebox made it, and says the day it came here.
+describe('an imported Thing in the history', () => {
+  // The import wrote the entry on 10 Nov 2026: the server's UUIDv7 id holds that time.
+  const written = Date.UTC(2026, 10, 10, 9, 15).toString(16).padStart(12, '0')
+  const entry: ThingEvent = {
+    id: `${written.slice(0, 8)}-${written.slice(8)}-7000-8000-000000000001`,
+    thing_id: '019f0000-0000-7000-8000-0000000000b1',
+    event_type: 'created',
+    payload: { asset_id: 7, source: 'homebox', parent: { id: 'p', name: 'Garage' } },
+    save_id: null,
+    created_at: '2024-10-15T08:00:00Z',
+    created_by_id: null,
+  }
+
+  it('says when it was created in Homebox and when it was imported', () => {
+    const [row] = historyRows([entry], false).rows
+    expect(row?.title).toBe('Created in Homebox as 000-007')
+    expect(row?.meta).toBe('Imported 10 Nov 2026 · in Garage')
+    // The row stands on the day Homebox made it.
+    expect(whenText(row?.at ?? '', new Date(2026, 10, 10, 12))).toBe('15 Oct 2024')
+  })
+
+  it('says only what it knows of an entry whose id holds no time', () => {
+    const view = describeEvent({ ...entry, id: 'not-a-uuid' })
+    expect(view.title).toBe('Created in Homebox as 000-007')
+    expect(view.meta).toBe('in Garage')
+  })
+
+  it('leaves a Thing added here as it was', () => {
+    expect(describeEvent({ ...entry, payload: { asset_id: 7 } }).title).toBe('Added as 000-007')
+  })
+})
+
 describe('import texts', () => {
   it('names only what is there', () => {
     expect(countsText({ places: 1, things: 0, photos: 12 }, ['places', 'things', 'photos'])).toBe(
@@ -393,7 +427,7 @@ describe('import texts', () => {
   it('tells imported Things and their maintenance in the history', () => {
     expect(
       describeEvent({ event_type: 'created', payload: { asset_id: 7, source: 'homebox' } }).title,
-    ).toBe('Imported from Homebox as 000-007')
+    ).toBe('Created in Homebox as 000-007')
     expect(
       describeEvent({
         event_type: 'maintenance',
