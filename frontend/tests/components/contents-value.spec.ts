@@ -2,7 +2,6 @@
 // total per currency, the breakdown on hover, focus or tap, nothing when it
 // holds nothing.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -97,8 +96,7 @@ async function open(path: Path, overrides: Record<string, unknown> = {}) {
   await router.push(`/things/${JACKET}`)
   wrapper = mount(
     {
-      components: { NDialogProvider },
-      template: '<n-dialog-provider><router-view /></n-dialog-provider>',
+      template: '<router-view />',
     },
     { attachTo: document.body, global: { plugins: [router, createPinia()] } },
   )

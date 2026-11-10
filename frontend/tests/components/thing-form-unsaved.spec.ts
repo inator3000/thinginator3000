@@ -2,7 +2,6 @@
 // the dim area, a swipe of the sheet or Cancel ask "Discard changes?" once
 // something was changed, and close at once when nothing was.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
@@ -73,13 +72,11 @@ async function openForm(thing: Record<string, unknown> | null) {
   show.value = false
   const Host = defineComponent({
     setup: () => () =>
-      h(NDialogProvider, null, () =>
-        h(ThingFormModal, {
-          show: show.value,
-          thing,
-          'onUpdate:show': (value: boolean) => (show.value = value),
-        }),
-      ),
+      h(ThingFormModal, {
+        show: show.value,
+        thing,
+        'onUpdate:show': (value: boolean) => (show.value = value),
+      }),
   })
   wrapper = mount(Host, { attachTo: document.body })
   show.value = true

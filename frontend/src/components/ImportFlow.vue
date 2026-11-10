@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { usePolling } from '@inator/ui-kit'
-import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import {
   Button,
   ComboBox,
@@ -13,7 +11,9 @@ import {
   ModalFooter,
   Progress,
   SegmentedPicker,
+  usePolling,
 } from '@inator/ui-kit/v2'
+import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { ConflictPolicy, ThingImport } from '../api/contracts'
 import { currencyChoices as currencyChoicesFor } from '../lib/currency'

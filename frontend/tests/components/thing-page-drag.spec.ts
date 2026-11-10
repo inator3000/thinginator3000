@@ -2,7 +2,6 @@
 // dropped on a slot moves the Thing into it; a slot's row dropped on the
 // Inside card takes it out of its slot. The rows drag only in edit mode.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -175,8 +174,7 @@ async function open(view: 'rows' | 'cards' = 'rows') {
   document.body.append(pane)
   wrapper = mount(
     {
-      components: { NDialogProvider },
-      template: '<n-dialog-provider><router-view /></n-dialog-provider>',
+      template: '<router-view />',
     },
     { attachTo: pane, global: { plugins: [router, createPinia()] } },
   )

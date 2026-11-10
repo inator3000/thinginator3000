@@ -3,7 +3,6 @@
 // slots, and finding them again in a search is no fun. Installing one only
 // sets its slot, through the same move as any pick.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 
@@ -67,15 +66,13 @@ async function open() {
   show.value = false
   const Host = defineComponent({
     setup: () => () =>
-      h(NDialogProvider, null, () =>
-        h(FillSlotModal, {
-          show: show.value,
-          thing,
-          field,
-          className: 'Server',
-          'onUpdate:show': (value: boolean) => (show.value = value),
-        }),
-      ),
+      h(FillSlotModal, {
+        show: show.value,
+        thing,
+        field,
+        className: 'Server',
+        'onUpdate:show': (value: boolean) => (show.value = value),
+      }),
   })
   wrapper = mount(Host, { attachTo: document.body })
   show.value = true

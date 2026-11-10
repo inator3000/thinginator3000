@@ -9,10 +9,10 @@ import {
   InlineNotice,
   Loading,
   PageShell,
+  SectionHeader,
   useToast,
 } from '@inator/ui-kit/v2'
 import { AddOutline } from '@vicons/ionicons5'
-import { SectionHeader } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { AppliedClass, SlotState, ThingField, ThingStatus } from '../../api/contracts'

@@ -3,7 +3,6 @@
 // phone, never both), and no rows-or-cards toggle of its own: the toolbar
 // holds the one toggle on every width.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -90,8 +89,7 @@ async function open() {
   await router.push('/things')
   wrapper = mount(
     {
-      components: { NDialogProvider },
-      template: '<n-dialog-provider><router-view /></n-dialog-provider>',
+      template: '<router-view />',
     },
     { global: { plugins: [router, createPinia()] }, attachTo: document.body },
   )

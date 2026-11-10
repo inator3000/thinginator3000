@@ -1,7 +1,6 @@
 // The fill-slot sheet's "New thing" form asks before it throws a typed new
 // Thing away (Rei r1 on #61); picking an existing Thing loses nothing.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 
@@ -40,15 +39,13 @@ async function open() {
   show.value = false
   const Host = defineComponent({
     setup: () => () =>
-      h(NDialogProvider, null, () =>
-        h(FillSlotModal, {
-          show: show.value,
-          thing,
-          field,
-          className: 'Server',
-          'onUpdate:show': (value: boolean) => (show.value = value),
-        }),
-      ),
+      h(FillSlotModal, {
+        show: show.value,
+        thing,
+        field,
+        className: 'Server',
+        'onUpdate:show': (value: boolean) => (show.value = value),
+      }),
   })
   wrapper = mount(Host, { attachTo: document.body })
   show.value = true

@@ -4,7 +4,6 @@
 // every overdue one, not only those named, on that same calendar; more than it names are counted
 // below; nothing due, no card.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -81,8 +80,7 @@ async function pageText() {
   await router.push('/')
   wrapper = mount(
     {
-      components: { NDialogProvider },
-      template: '<n-dialog-provider><router-view /></n-dialog-provider>',
+      template: '<router-view />',
     },
     { attachTo: document.body, global: { plugins: [router, createPinia()] } },
   )

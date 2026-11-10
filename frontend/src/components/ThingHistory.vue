@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, useId, watch } from 'vue'
-import { type CursorPager, useStoredChoice } from '@inator/ui-kit'
 import {
   AutoLoadMore,
   Card,
   CardHeader,
   ConfirmDialog,
+  type CursorPager,
   InlineNotice,
   Loading,
   Toggle,
+  useStoredChoice,
   useToast,
 } from '@inator/ui-kit/v2'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'

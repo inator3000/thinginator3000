@@ -2,7 +2,6 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ChevronForwardOutline } from '@vicons/ionicons5'
-import { PageCard } from '@inator/ui-kit'
 import {
   ActionMenu,
   Button,
@@ -371,26 +370,28 @@ useDiscardGuard({
             </CardContent>
           </Card>
 
-          <PageCard>
-            <FormStack>
-              <Field label="Name" :error="errors.name">
-                <TextInput
-                  v-model="draft.name"
-                  maxlength="120"
-                  placeholder="Server, Phone, Memory module…"
-                />
-              </Field>
-              <Field label="Description" optional>
-                <TextArea
-                  v-model="draft.description"
-                  :min-rows="2"
-                  :max-rows="8"
-                  maxlength="2000"
-                  placeholder="What things of this class are"
-                />
-              </Field>
-            </FormStack>
-          </PageCard>
+          <Card>
+            <CardContent padding="even">
+              <FormStack>
+                <Field label="Name" :error="errors.name">
+                  <TextInput
+                    v-model="draft.name"
+                    maxlength="120"
+                    placeholder="Server, Phone, Memory module…"
+                  />
+                </Field>
+                <Field label="Description" optional>
+                  <TextArea
+                    v-model="draft.description"
+                    :min-rows="2"
+                    :max-rows="8"
+                    maxlength="2000"
+                    placeholder="What things of this class are"
+                  />
+                </Field>
+              </FormStack>
+            </CardContent>
+          </Card>
 
           <ClassFieldsCard
             v-model:fields="draft.fields"

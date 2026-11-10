@@ -3,7 +3,6 @@
 // built-in fields, gone from both (their values stay); and the built-in
 // class page that edits them.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -159,8 +158,7 @@ async function open(path: string, thing: Record<string, unknown> = camera) {
   await router.push(path)
   wrapper = mount(
     {
-      components: { NDialogProvider },
-      template: '<n-dialog-provider><router-view /></n-dialog-provider>',
+      template: '<router-view />',
     },
     {
       attachTo: document.body,

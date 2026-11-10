@@ -4,7 +4,6 @@
 // and a second toggle in the header for a phone, whose toolbar hid its
 // trailing part; a screen reader and a keyboard met both copies.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -91,8 +90,7 @@ async function open() {
   await router.push('/things')
   wrapper = mount(
     {
-      components: { NDialogProvider },
-      template: '<n-dialog-provider><router-view /></n-dialog-provider>',
+      template: '<router-view />',
     },
     { global: { plugins: [router, createPinia()] }, attachTo: document.body },
   )

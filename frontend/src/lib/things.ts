@@ -1,4 +1,4 @@
-import { parseLocalDate } from '@inator/ui-kit'
+import { parseLocalDate } from '@inator/ui-kit/v2'
 import type { PlaceNode, ThingEvent, ThingRef, ThingStatus, ThingSummary } from '../api/contracts'
 import { assetLabel } from './assetIds'
 import { formatMoney, lineTotal } from './currency'

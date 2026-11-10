@@ -2,7 +2,6 @@
 // header says what was spent, "Mark done" opens the form on today's date, an
 // empty card is one "Add maintenance" row, and a delete asks once more.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { MaintenanceEntry } from '../../src/api/contracts'
@@ -72,10 +71,8 @@ afterEach(() => {
 async function openCard() {
   wrapper = mount(
     {
-      components: { NDialogProvider, ThingMaintenance },
-      template: `<n-dialog-provider>
-        <ThingMaintenance thing-id="${BOILER}" />
-      </n-dialog-provider>`,
+      components: { ThingMaintenance },
+      template: `<ThingMaintenance thing-id="${BOILER}" />`,
     },
     { attachTo: document.body, global: { stubs: { transition: false } } },
   )

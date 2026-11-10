@@ -1,7 +1,6 @@
 // A document row downloads the file when the row is clicked; its ⋮ menu is a
 // separate control: opening it, renaming or deleting never downloads.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ThingDocument } from '../../src/api/contracts'
 
@@ -52,10 +51,8 @@ afterEach(() => {
 async function openDocuments() {
   wrapper = mount(
     {
-      components: { NDialogProvider, ThingDocuments },
-      template: `<n-dialog-provider>
-        <ThingDocuments thing-id="${LAMP}" />
-      </n-dialog-provider>`,
+      components: { ThingDocuments },
+      template: `<ThingDocuments thing-id="${LAMP}" />`,
     },
     { attachTo: document.body, global: { stubs: { transition: false } } },
   )

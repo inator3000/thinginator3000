@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { AddOutline, EyeOffOutline, EyeOutline } from '@vicons/ionicons5'
-import type { CursorPager } from '@inator/ui-kit'
 import {
   AutoLoadMore,
   Card,
@@ -9,6 +8,7 @@ import {
   CardEmpty,
   CardHeader,
   CardRows,
+  type CursorPager,
   InlineNotice,
   Row,
   RowTile,

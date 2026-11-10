@@ -2,7 +2,6 @@
 // then asks the API for, the address, and what is remembered between visits.
 import { ComboBox, FilterToolbar, SegmentedPicker, SelectChip } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -107,8 +106,7 @@ async function open(url = '/things') {
   await router.push(url)
   wrapper = mount(
     {
-      components: { NDialogProvider },
-      template: '<n-dialog-provider><router-view /></n-dialog-provider>',
+      template: '<router-view />',
     },
     { global: { plugins: [router, createPinia()] } },
   )

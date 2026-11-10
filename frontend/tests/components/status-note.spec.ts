@@ -2,7 +2,6 @@
 // "Mark as …", what they send, and the note under the History row.
 import { SegmentedPicker } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
@@ -128,13 +127,11 @@ describe('the Edit form', () => {
     show.value = false
     const Host = defineComponent({
       setup: () => () =>
-        h(NDialogProvider, null, () =>
-          h(ThingFormModal, {
-            show: show.value,
-            thing,
-            'onUpdate:show': (value: boolean) => (show.value = value),
-          }),
-        ),
+        h(ThingFormModal, {
+          show: show.value,
+          thing,
+          'onUpdate:show': (value: boolean) => (show.value = value),
+        }),
     })
     wrapper = mount(Host, { attachTo: document.body })
     show.value = true
@@ -198,8 +195,7 @@ describe('Mark as … from the page menu', () => {
     await router.push(`/things/${LAMP}`)
     wrapper = mount(
       {
-        components: { NDialogProvider },
-        template: '<n-dialog-provider><router-view /></n-dialog-provider>',
+        template: '<router-view />',
       },
       { attachTo: document.body, global: { plugins: [router, createPinia()] } },
     )
@@ -263,8 +259,7 @@ describe('a change of status the page moved on from', () => {
     await router.push(`/things/${LAMP}`)
     wrapper = mount(
       {
-        components: { NDialogProvider },
-        template: '<n-dialog-provider><router-view /></n-dialog-provider>',
+        template: '<router-view />',
       },
       { attachTo: document.body, global: { plugins: [router, createPinia()] } },
     )

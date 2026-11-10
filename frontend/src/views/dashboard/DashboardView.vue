@@ -13,6 +13,7 @@ import {
   Icon,
   InlineNotice,
   Loading,
+  localDateKey,
   MetricCard,
   MetricGrid,
   PageAction,
@@ -29,7 +30,6 @@ import {
   ChevronForwardOutline,
   ShieldCheckmarkOutline,
 } from '@vicons/ionicons5'
-import { localDateKey, PageCard } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Dashboard, PlaceSummary, Thing } from '../../api/contracts'
@@ -126,15 +126,17 @@ onMounted(load)
     </DashboardHeader>
 
     <div class="t-stack">
-      <PageCard compact>
-        <form role="search" @submit.prevent="search">
-          <SearchInput
-            v-model="query"
-            placeholder="Find a thing by name, model or serial…"
-            aria-label="Find a thing"
-          />
-        </form>
-      </PageCard>
+      <Card>
+        <CardContent padding="compact">
+          <form role="search" @submit.prevent="search">
+            <SearchInput
+              v-model="query"
+              placeholder="Find a thing by name, model or serial…"
+              aria-label="Find a thing"
+            />
+          </form>
+        </CardContent>
+      </Card>
 
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
       <Loading v-if="loading" label="Loading…" />

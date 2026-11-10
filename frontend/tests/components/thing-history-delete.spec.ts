@@ -3,9 +3,8 @@
 // gone (deleted from another tab) stays gone without an error.
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
-import { useCursorPager } from '@inator/ui-kit'
 import { ApiError } from '@inator/ui-kit/api'
-import { clearToasts, Toaster } from '@inator/ui-kit/v2'
+import { clearToasts, Toaster, useCursorPager } from '@inator/ui-kit/v2'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ThingEvent } from '../../src/api/contracts'
 

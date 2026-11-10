@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { AddOutline, BuildOutline, CheckmarkCircleOutline } from '@vicons/ionicons5'
-import { useScopedLoader } from '@inator/ui-kit'
 import {
   ActionMenu,
   Card,
@@ -15,6 +14,7 @@ import {
   Row,
   RowTile,
   ToneChip,
+  useScopedLoader,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'

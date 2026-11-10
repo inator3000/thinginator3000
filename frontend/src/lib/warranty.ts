@@ -1,4 +1,4 @@
-import { localDateKey, parseLocalDate } from '@inator/ui-kit'
+import { localDateKey, parseLocalDate } from '@inator/ui-kit/v2'
 
 /** `years` calendar years after the day `key` (`YYYY-MM-DD`); 29 Feb lands on 28 Feb. */
 export function yearsAfter(key: string, years: number): string | null {

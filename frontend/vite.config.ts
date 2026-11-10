@@ -42,25 +42,21 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
-            // ui-kit 0.9.0 ships a module per file: the kit and naive-ui
-            // modules the first page loads statically go into one chunk
-            // each; what only a lazy view uses stays with that view. The kit
-            // stylesheet stays in the entry's one CSS file.
+            // ui-kit ships a module per file: the kit modules the first page
+            // loads statically go into one chunk; what only a lazy view uses
+            // stays with that view. The kit stylesheet stays in the entry's
+            // one CSS file.
             initialGroup(
               'ui-kit-shell',
               /node_modules[\\/]@inator[\\/]ui-kit[\\/](?!.*\.css$)/,
               60,
             ),
-            initialGroup('naive-ui-shell', /node_modules[\\/]naive-ui[\\/]/, 50),
             { name: 'icons', test: /node_modules[\\/]@vicons[\\/]/, priority: 40 },
-            { name: 'dates', test: /node_modules[\\/]date-fns[\\/]/, priority: 40 },
-            { name: 'lodash', test: /node_modules[\\/]lodash-es[\\/]/, priority: 40 },
-            // naive-ui and the UI kit stay out of `vendor`: grouped there, every
-            // naive component a lazy view imports joined the initial load; the
-            // shell groups above take only what the first page loads statically.
+            // The UI kit stays out of `vendor`: grouped there, every kit
+            // component a lazy view imports would join the initial load.
             {
               name: 'vendor',
-              test: /node_modules[\\/](?!naive-ui[\\/]|@inator[\\/]ui-kit[\\/])/,
+              test: /node_modules[\\/](?!@inator[\\/]ui-kit[\\/])/,
               priority: 10,
             },
           ],

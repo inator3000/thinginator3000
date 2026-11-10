@@ -3,7 +3,6 @@
 // could not link), its rail a meter named by the class and valued by the
 // count against the top class's count.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -58,8 +57,7 @@ async function open() {
   await router.push('/')
   wrapper = mount(
     {
-      components: { NDialogProvider },
-      template: '<n-dialog-provider><router-view /></n-dialog-provider>',
+      template: '<router-view />',
     },
     { attachTo: document.body, global: { plugins: [router, createPinia()] } },
   )

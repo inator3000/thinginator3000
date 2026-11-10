@@ -2,7 +2,6 @@
 // places as places (not as things) and shows them, not the "No things yet"
 // welcome meant for an empty workspace.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -58,8 +57,7 @@ async function pageText() {
   await router.push('/')
   wrapper = mount(
     {
-      components: { NDialogProvider },
-      template: '<n-dialog-provider><router-view /></n-dialog-provider>',
+      template: '<router-view />',
     },
     { attachTo: document.body, global: { plugins: [router, createPinia()] } },
   )

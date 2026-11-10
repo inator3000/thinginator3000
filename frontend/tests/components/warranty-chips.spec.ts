@@ -2,7 +2,6 @@
 // or from today (and the form says so) without one; none where the workspace
 // leaves the warranty out.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { afterEach, describe, expect, it } from 'vitest'
 import { h, reactive } from 'vue'
 import ThingFormPurchase from '../../src/components/ThingFormPurchase.vue'
@@ -66,18 +65,16 @@ describe('the chips in the form', () => {
     const draft = reactive({ ...emptyDraft(), purchased_at: bought })
     wrapper = mount(
       () =>
-        h(NDialogProvider, () =>
-          h(ThingFormPurchase, {
-            draft,
-            values: {},
-            fields: [],
-            shows: shown,
-            errors: {},
-            currencyChoices: [],
-            removed: false,
-            lit: false,
-          }),
-        ),
+        h(ThingFormPurchase, {
+          draft,
+          values: {},
+          fields: [],
+          shows: shown,
+          errors: {},
+          currencyChoices: [],
+          removed: false,
+          lit: false,
+        }),
       { attachTo: document.body },
     )
     return draft

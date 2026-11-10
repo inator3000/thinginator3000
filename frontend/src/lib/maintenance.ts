@@ -1,4 +1,4 @@
-import { localDateKey } from '@inator/ui-kit'
+import { localDateKey } from '@inator/ui-kit/v2'
 import type { MaintenanceEntry, MaintenanceSpent } from '../api/contracts'
 import { formatMoney } from './currency'
 import { daysUntil, formatDate } from './things'

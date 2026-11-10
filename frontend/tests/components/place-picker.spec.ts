@@ -2,7 +2,6 @@
 // the place tree, or a search over every Thing with its whole path; never the
 // Thing itself nor anything inside it.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 import { Modal } from '@inator/ui-kit/v2'
@@ -89,7 +88,7 @@ afterEach(() => {
 })
 
 function mountIn(render: () => ReturnType<typeof h>) {
-  wrapper = mount(() => h(NDialogProvider, render), {
+  wrapper = mount(() => render(), {
     attachTo: document.body,
     global: { stubs: { transition: false } },
   })

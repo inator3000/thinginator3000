@@ -2,7 +2,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AddOutline } from '@vicons/ionicons5'
-import { PageCard, useCursorPager } from '@inator/ui-kit'
 import {
   ActionMenu,
   type ActionMenuOption,
@@ -24,6 +23,7 @@ import {
   PageShell,
   Select,
   type SelectOption,
+  useCursorPager,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
@@ -207,47 +207,49 @@ onMounted(() => {
     </PageHeader>
 
     <div class="t-stack">
-      <PageCard compact>
-        <FilterToolbar
-          v-model:search="query"
-          v-model:show-filters="filtersOpen"
-          search-placeholder="Search things…"
-          search-aria-label="Search things"
-          :active-count="activeFilters"
-          @reset="resetFilters"
-        >
-          <FilterField label="Status">
-            <Select
-              :model-value="status"
-              :options="statusOptions"
-              aria-label="Status"
-              @update:model-value="status = $event ?? ''"
-            />
-          </FilterField>
-          <FilterField label="Place">
-            <ComboBox
-              :model-value="place"
-              :options="placeOptions"
-              aria-label="Place"
-              @update:model-value="place = pickedValue($event)"
-            />
-          </FilterField>
-          <FilterField label="Tag">
-            <ComboBox
-              :model-value="tag"
-              :options="tagOptions"
-              aria-label="Tag"
-              @update:model-value="tag = pickedValue($event)"
-            />
-          </FilterField>
-          <!-- The kit's trailing group wraps on its own: the toggle goes under
+      <Card>
+        <CardContent padding="compact">
+          <FilterToolbar
+            v-model:search="query"
+            v-model:show-filters="filtersOpen"
+            search-placeholder="Search things…"
+            search-aria-label="Search things"
+            :active-count="activeFilters"
+            @reset="resetFilters"
+          >
+            <FilterField label="Status">
+              <Select
+                :model-value="status"
+                :options="statusOptions"
+                aria-label="Status"
+                @update:model-value="status = $event ?? ''"
+              />
+            </FilterField>
+            <FilterField label="Place">
+              <ComboBox
+                :model-value="place"
+                :options="placeOptions"
+                aria-label="Place"
+                @update:model-value="place = pickedValue($event)"
+              />
+            </FilterField>
+            <FilterField label="Tag">
+              <ComboBox
+                :model-value="tag"
+                :options="tagOptions"
+                aria-label="Tag"
+                @update:model-value="tag = pickedValue($event)"
+              />
+            </FilterField>
+            <!-- The kit's trailing group wraps on its own: the toggle goes under
                the sort where a phone's line has no room for both. -->
-          <template #trailing>
-            <SortControls :sort="sort" />
-            <ViewToggle v-model="view" />
-          </template>
-        </FilterToolbar>
-      </PageCard>
+            <template #trailing>
+              <SortControls :sort="sort" />
+              <ViewToggle v-model="view" />
+            </template>
+          </FilterToolbar>
+        </CardContent>
+      </Card>
 
       <InlineNotice v-if="loadError" tone="error">{{ loadError }}</InlineNotice>
 
