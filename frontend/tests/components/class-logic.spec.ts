@@ -77,6 +77,19 @@ describe('the class editor', () => {
     expect(accepts.Storage).toBeNull()
   })
 
+  it('starts a Server and a Desktop PC with motherboard, PSU and case slots', () => {
+    for (const name of ['Server', 'Desktop PC']) {
+      const template = CLASS_TEMPLATES.find((item) => item.name === name)
+      if (!template) throw new Error(`no ${name} template`)
+      const slots = draftFromTemplate(template, []).fields.filter((field) => field.type === 'item')
+      const byName = Object.fromEntries(slots.map((field) => [field.name, [field.min, field.max]]))
+      // One board, needed; one case at most, optional; a PSU, needed.
+      expect(byName.Motherboard).toEqual([1, 1])
+      expect(byName.Case).toEqual([0, 1])
+      expect(byName.PSU?.[0]).toBe(1)
+    }
+  })
+
   it('says what a Thing sees of a slot', () => {
     expect(slotPreview(1, null)).toBe('1 required slot, unlimited')
     expect(slotPreview(0, 2)).toBe('optional, up to 2')
