@@ -33,6 +33,8 @@ function onDragStart(event: DragEvent) {
   if (props.draggable) drag?.start(event, props.thing)
 }
 const away = computed(() => props.thing.status !== 'owned')
+// Wanted is a wishlist: its chip says so, and only what is gone fades.
+const gone = computed(() => props.thing.status === 'gone')
 const sub = computed(() => thingSubtitle(props.thing))
 // The path when asked for, or when there is nothing else to say.
 const showsPath = computed(
@@ -55,11 +57,11 @@ const metaText = computed(() => (showsPath.value ? '' : sub.value))
         :name="thing.name"
         :place="thing.is_place"
         :cover="thing.cover"
-        :dim="away"
+        :dim="gone"
         class="t-row__thumb"
       />
     </template>
-    <span class="t-line" :class="away ? 't-muted' : 't-strong'">{{ thing.name }}</span>
+    <span class="t-line" :class="gone ? 't-muted' : 't-strong'">{{ thing.name }}</span>
     <span v-if="away || showsPath || metaText || flag || thing.asset_label" class="t-meta">
       <ToneChip v-if="away" :tone="thing.status === 'wanted' ? 'warning' : 'neutral'" compact>
         {{ STATUS_LABELS[thing.status].toLowerCase() }}

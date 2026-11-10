@@ -28,6 +28,7 @@ const drag = useThingDrag()
 function onDragStart(event: DragEvent) {
   if (props.draggable) drag?.start(event, props.thing, event.currentTarget as Element | null)
 }
+// Wanted is a wishlist, as bright as what is owned; only what is gone fades.
 const wanted = computed(() => props.thing.status === 'wanted')
 const gone = computed(() => props.thing.status === 'gone')
 const badgeText = computed(
@@ -59,15 +60,9 @@ const metaText = computed(() => sub.value || 'Top level')
         alt=""
         draggable="false"
         class="t-tile__photo"
-        :class="{ 't-tile__photo--dim': wanted || gone }"
+        :class="{ 't-tile__photo--dim': gone }"
       >
-      <ThingAvatar
-        v-else
-        :name="thing.name"
-        :place="thing.is_place"
-        :dim="wanted || gone"
-        :size="52"
-      />
+      <ThingAvatar v-else :name="thing.name" :place="thing.is_place" :dim="gone" :size="52" />
       <span
         v-if="badgeText"
         class="t-tile__badge"
@@ -181,7 +176,6 @@ const metaText = computed(() => sub.value || 'Top level')
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.t-tile--wanted .t-tile__name,
 .t-tile--gone .t-tile__name {
   color: var(--color-text-muted);
 }
