@@ -1,7 +1,8 @@
 // The Thing form's state: the draft and everything around it (place, classes,
 // field values, blocks taken off), what it offers in its pickers, whether it
-// holds a change, and the one request Save sends.
+// holds a change, and the one request Save sends (a new Thing's photos follow it).
 import { computed, ref, watch, type Ref } from 'vue'
+import { useToast } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { BuiltinBlock, Thing, ThingClass, ThingRef } from '../api/contracts'
@@ -24,6 +25,7 @@ import {
   type FormClass,
   type BlockField,
 } from './thingFormBlocks'
+import { uploadEach } from './uploads'
 import { useSettingsStore } from '../stores/settings'
 
 export type ThingFormSource = {
@@ -57,6 +59,10 @@ export function useThingFormState(
   const fieldValues = ref<Record<string, string>>({})
   // The label a new Thing gets when the field is left empty.
   const nextAsset = ref('')
+  // A new Thing's photos, sent one by one once it exists; how far that got.
+  const photos = ref<File[]>([])
+  const photoProgress = ref('')
+  const toast = useToast()
 
   const editing = computed(() => !!source.thing)
   const errors = computed(() => (touched.value ? formErrors(draft.value, removed.value) : {}))
@@ -148,6 +154,7 @@ export function useThingFormState(
       // As Save sees them: a field typed into and emptied again is no change.
       savedValues(fieldValues.value),
       removed.value,
+      photos.value.map((file) => [file.name, file.size]),
     ])
   }
   const opened = ref('')
@@ -182,6 +189,8 @@ export function useThingFormState(
     hiddenColumns.value = thing ? [...thing.hidden_fields] : []
     fieldValues.value = openingValues(thing)
     removed.value = { details: false, purchase: false }
+    photos.value = []
+    photoProgress.value = ''
     opened.value = snapshot()
     nextAsset.value = ''
     void loadChoices()
@@ -219,6 +228,7 @@ export function useThingFormState(
           class_ids: classIds.value,
           field_values: values.filter((value) => value.value !== null),
         })
+        await addPhotos(saved)
       }
       onSaved(saved)
     } catch (error) {
@@ -228,7 +238,29 @@ export function useThingFormState(
     }
   }
 
+  // The Thing exists by now: a photo that does not go in is said, never a
+  // reason to lose the Thing or to send it again. Its page takes it later.
+  async function addPhotos(thing: Thing) {
+    if (!photos.value.length) return
+    const { problems } = await uploadEach(
+      photos.value,
+      photos.value.length,
+      'photo',
+      (file) => api.uploadPhoto(thing.id, file),
+      (text) => (photoProgress.value = text),
+    )
+    if (!problems.length) return
+    const count = problems.length
+    toast.warning(
+      `${thing.name} was added, but ${count === 1 ? 'a photo' : `${count} photos`} did not go in (${problems.join('; ')}). Add ${count === 1 ? 'it' : 'them'} again on its page.`,
+      // Read after the page has moved on to the new Thing: it stays until closed.
+      { duration: 0 },
+    )
+  }
+
   return {
+    photos,
+    photoProgress,
     draft,
     currencyChoices,
     parentId,

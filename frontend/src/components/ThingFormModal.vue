@@ -4,10 +4,12 @@ import {
   Button,
   ComboBox,
   Field,
+  FileDropzone,
   FormStack,
   InlineNotice,
   Modal,
   ModalFooter,
+  PHOTO_ACCEPT,
   SegmentedPicker,
   TextInput,
   ToggleField,
@@ -44,6 +46,8 @@ const emit = defineEmits<{
 }>()
 
 const {
+  photos,
+  photoProgress,
   draft,
   currencyChoices,
   parentId,
@@ -173,6 +177,20 @@ async function submit() {
             label="It is a place"
             description="A room, shelf or box: it shows under Places."
           />
+          <!-- A new Thing's photos go in right after it is added; the first is its cover. -->
+          <Field v-if="!editing" label="Photos" optional group>
+            <FileDropzone
+              v-model="photos"
+              :accept="PHOTO_ACCEPT"
+              multiple
+              title="Drop or choose photos"
+              active-title="Drop photos here"
+              more-title="Add more photos"
+              hint="JPEG, PNG, WebP or AVIF"
+              remove-label="Remove"
+            />
+            <p v-if="photoProgress" class="t-form__progress" role="status">{{ photoProgress }}</p>
+          </Field>
         </FormStack>
 
         <ThingFormDetails
@@ -234,6 +252,11 @@ async function submit() {
 </template>
 
 <style scoped>
+.t-form__progress {
+  margin: 6px 0 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
 .t-form__name {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 11rem;

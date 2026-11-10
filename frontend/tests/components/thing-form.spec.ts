@@ -50,6 +50,7 @@ const api = vi.hoisted(() => ({
   })),
   nextAssetId: vi.fn(async () => ({ asset_id: 7, asset_label: '000-007' })),
   createThing: vi.fn(async (body: Record<string, unknown>) => ({ id: 't1', ...body })),
+  uploadPhoto: vi.fn(),
   updateThing: vi.fn(),
   removeClass: vi.fn(),
   applyClass: vi.fn(),
@@ -59,6 +60,8 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
+import { clearToasts, Toaster } from '@inator/ui-kit/v2'
+import { h } from 'vue'
 import ThingFormModal from '../../src/components/ThingFormModal.vue'
 
 let wrapper: ReturnType<typeof mount> | undefined
@@ -173,6 +176,77 @@ describe('the add form', () => {
       class_ids: ['c-display'],
       field_values: [{ field_id: 'f-size', value: '27' }],
     })
+  })
+})
+
+describe('photos on a new thing', () => {
+  afterEach(() => clearToasts())
+
+  const photo = (name: string) => new File(['jpeg bytes'], name, { type: 'image/jpeg' })
+  async function pick(files: File[]) {
+    const input = document.body.querySelector<HTMLInputElement>('.ik-field input[type="file"]')
+    if (!input) throw new Error('no photo input')
+    Object.defineProperty(input, 'files', { value: files, configurable: true })
+    input.dispatchEvent(new Event('change'))
+    await flushPromises()
+  }
+
+  it('adds the thing, then sends its photos to it, the first first', async () => {
+    api.uploadPhoto.mockResolvedValue({})
+    await openForm()
+    await type(inputNear('Name'), 'Lamp')
+    await pick([photo('front.jpg'), photo('back.jpg')])
+    expect(document.body.textContent).toContain('front.jpg')
+
+    await save()
+
+    expect(api.createThing).toHaveBeenCalledOnce()
+    expect(api.uploadPhoto.mock.calls.map(([id, file]) => [id, (file as File).name])).toEqual([
+      ['t1', 'front.jpg'],
+      ['t1', 'back.jpg'],
+    ])
+    expect(wrapper?.emitted('saved')).toHaveLength(1)
+  })
+
+  it('keeps the thing when a photo fails, and says which one', async () => {
+    const toasts = mount(() => h(Toaster), { attachTo: document.body })
+    api.uploadPhoto
+      .mockRejectedValueOnce(new Error('HEIC is not supported'))
+      .mockResolvedValueOnce({})
+    await openForm()
+    await type(inputNear('Name'), 'Lamp')
+    await pick([photo('bad.jpg'), photo('good.jpg')])
+
+    await save()
+
+    // Added once and handed to the page, which opens it; the photo that failed is said.
+    expect(api.createThing).toHaveBeenCalledOnce()
+    expect(api.uploadPhoto).toHaveBeenCalledTimes(2)
+    expect(wrapper?.emitted('saved')).toHaveLength(1)
+    expect(document.body.textContent).toContain('Lamp was added, but a photo did not go in')
+    expect(document.body.textContent).toMatch(
+      /did not go in \(bad\.jpg: [^)]*HEIC is not supported\)/,
+    )
+    expect(document.body.textContent).not.toContain('good.jpg:')
+    toasts.unmount()
+  })
+
+  it('has no photos in the edit form', async () => {
+    await openForm({
+      id: 't-lamp',
+      name: 'Lamp',
+      applied_classes: [],
+      builtin_fields: { details: [], purchase: [] },
+      hidden_fields: [],
+      tags: [],
+      status: 'owned',
+      quantity: 1,
+      details_shown: true,
+      purchase_shown: true,
+      classes: [],
+      path: [],
+    })
+    expect(document.body.querySelector('input[type="file"]')).toBeNull()
   })
 })
 
@@ -351,7 +425,7 @@ describe('the form sections', () => {
   it('reads like the Thing page cards: the identity fields first, untitled', async () => {
     await openForm()
     expect(sections()).toEqual({
-      '': ['Name', 'Asset ID', 'Where it lives', 'Classes', 'Status'],
+      '': ['Name', 'Asset ID', 'Where it lives', 'Classes', 'Status', 'Photos'],
       Details: ['Manufacturer', 'Model', 'Serial number', 'Quantity'],
       'Purchase & warranty': ['Bought on', 'Shop', 'Price', 'Currency', 'Warranty until'],
       'Notes & tags': ['Notes', 'Tags'],
