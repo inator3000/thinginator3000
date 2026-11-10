@@ -26,6 +26,7 @@ import type {
 import { pluralName } from '../lib/classes'
 import { revealInvalid } from '../lib/formFocus'
 import { pathText } from '../lib/things'
+import ClassFieldInput from './ClassFieldInput.vue'
 import SlotCandidateRow from './SlotCandidateRow.vue'
 
 const props = defineProps<{
@@ -282,19 +283,13 @@ async function install() {
           It becomes a <strong>{{ accepted.name }}</strong>{{ valueFields.length ? ':' : '.' }}
         </p>
         <div v-if="valueFields.length" class="f-values">
-          <Field
+          <!-- The Thing form's own inputs: a link field is a url input that says a bad address. -->
+          <ClassFieldInput
             v-for="valueField in valueFields"
             :key="valueField.id"
-            :label="valueField.unit ? `${valueField.name} (${valueField.unit})` : valueField.name"
-            :optional="!valueField.required"
-          >
-            <TextInput
-              v-model="values[valueField.id]"
-              :inputmode="valueField.type === 'number' ? 'decimal' : 'text'"
-              :placeholder="valueField.type === 'number' ? '0' : ''"
-              maxlength="2000"
-            />
-          </Field>
+            v-model="values[valueField.id]"
+            :field="valueField"
+          />
         </div>
       </FormStack>
 
