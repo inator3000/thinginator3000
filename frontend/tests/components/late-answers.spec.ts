@@ -3,7 +3,6 @@
 // before leaving the Things list does not follow to the next page; the class
 // editor shows the class in the address, not one that answered late.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { clearToasts, Toaster } from '@inator/ui-kit/v2'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -73,6 +72,7 @@ const empty = { items: [], next_cursor: null, has_more: false, total: 0 }
 let wrapper: ReturnType<typeof mount> | undefined
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   vi.useRealTimers()
   vi.clearAllMocks()
   wrapper?.unmount()
@@ -104,11 +104,22 @@ function openDialogText() {
     .join('\n')
 }
 
+/**
+ * The class editor's leave question, answered `answer`: the app's frame gives
+ * no naive dialog provider, so the kit's guard asks with the browser's confirm().
+ */
+function answerLeave(answer: boolean) {
+  const confirm = vi.fn((_message?: string) => answer)
+  vi.stubGlobal('confirm', confirm)
+  return () => confirm.mock.calls.map(([message]) => String(message).split('\n')[0])
+}
+
 function mountWithRouter(router: ReturnType<typeof createRouter>) {
+  // As the app's frame mounts a page: no naive provider around it.
   wrapper = mount(
     {
-      components: { NDialogProvider, Toaster },
-      template: '<n-dialog-provider><router-view /><Toaster /></n-dialog-provider>',
+      components: { Toaster },
+      template: '<router-view /><Toaster />',
     },
     { attachTo: document.body, global: { plugins: [router, createPinia()] } },
   )
@@ -270,12 +281,15 @@ describe('the class editor with unsaved changes', () => {
     await flushPromises()
     const name = wrapper!.findAll('input').find((input) => input.element.value === 'Processor')
     await name!.setValue('Processor (renamed)')
+    const asked = answerLeave(false)
 
     void router.push(`/classes/${PSU}`)
     await flushPromises()
 
-    expect(document.body.textContent).toContain('Leave without saving?')
+    expect(asked()).toEqual(['Leave without saving?'])
     expect(router.currentRoute.value.params.id).toBe(CPU)
+    const values = [...document.body.querySelectorAll('input')].map((input) => input.value)
+    expect(values).toContain('Processor (renamed)')
   })
 })
 
@@ -299,14 +313,11 @@ describe('the class editor after "Leave"', () => {
     await flushPromises()
     const name = wrapper!.findAll('input').find((input) => input.element.value === 'Processor')
     await name!.setValue('Processor (renamed)')
+    const asked = answerLeave(true)
 
     void router.push(`/classes/${PSU}`)
     await flushPromises()
-    const leave = [...document.body.querySelectorAll('button')].find(
-      (button) => button.textContent?.trim() === 'Leave',
-    )
-    leave!.click()
-    await flushPromises()
+    expect(asked()).toEqual(['Leave without saving?'])
     expect(router.currentRoute.value.params.id).toBe(PSU)
     const values = () => [...document.body.querySelectorAll('input')].map((input) => input.value)
     expect(values()).not.toContain('Processor (renamed)')
@@ -319,6 +330,7 @@ describe('the class editor after "Leave"', () => {
     await new Promise((done) => setTimeout(done, 20))
     await flushPromises()
     // Back did not stop to ask about the edits already discarded.
+    expect(asked()).toHaveLength(1)
     expect(router.currentRoute.value.params.id).toBe(CPU)
     expect(values()).toContain('Processor')
     expect(values()).not.toContain('Processor (renamed)')
@@ -479,11 +491,12 @@ describe('the class editor saving', () => {
     await flushPromises()
     const second = wrapper!.findAll('input').find((input) => input.element.value === 'Power supply')
     await second!.setValue('Power supply 750W')
+    const asked = answerLeave(false)
 
     void router.push('/things')
     await flushPromises()
 
-    expect(document.body.textContent).toContain('Leave without saving?')
+    expect(asked()).toEqual(['Leave without saving?'])
     expect(router.currentRoute.value.params.id).toBe(PSU)
   })
 

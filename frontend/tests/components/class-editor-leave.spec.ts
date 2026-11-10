@@ -2,7 +2,6 @@
 // C5): leaving the page, opening another class's editor in the same page, and
 // a reload or a closed tab; not when nothing was changed.
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider } from 'naive-ui'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
@@ -37,6 +36,7 @@ import ClassEditorView from '../../src/views/classes/ClassEditorView.vue'
 let wrapper: ReturnType<typeof mount> | undefined
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   wrapper?.unmount()
   wrapper = undefined
   document.body.innerHTML = ''
@@ -54,12 +54,11 @@ async function open(path: string) {
     ],
   })
   await router.push(path)
-  wrapper = mount(
-    {
-      render: () => h(NDialogProvider, null, () => h(RouterView)),
-    },
-    { attachTo: document.body, global: { plugins: [router, createPinia()] } },
-  )
+  // As the app's frame mounts a page: no naive provider around it.
+  wrapper = mount(RouterView, {
+    attachTo: document.body,
+    global: { plugins: [router, createPinia()] },
+  })
   await flushPromises()
   return router
 }
@@ -80,18 +79,18 @@ async function go(router: ReturnType<typeof createRouter>, path: string) {
   await flushPromises()
 }
 
-async function answer(label: string) {
-  // The newest question: an answered one may still be leaving.
-  const button = [...document.querySelectorAll('.inator-confirm-dialog button')].findLast(
-    (node) => node.textContent?.trim() === label,
-  ) as HTMLButtonElement | undefined
-  if (!button) throw new Error(`no ${label} button`)
-  button.click()
-  await flushPromises()
+/**
+ * Answers the next leave question: the app's frame gives no naive dialog
+ * provider, so the kit's guard asks with the browser's confirm().
+ */
+function answerLeave(leave: boolean) {
+  const confirm = vi.fn((_message?: string) => leave)
+  vi.stubGlobal('confirm', confirm)
+  return confirm
 }
 
-const question = () =>
-  document.querySelector('.inator-confirm-dialog__title')?.textContent?.trim() ?? null
+const questions = (confirm: ReturnType<typeof answerLeave>) =>
+  confirm.mock.calls.map(([message]) => String(message).split('\n')[0])
 
 function unloadCancelled() {
   const event = new Event('beforeunload', { cancelable: true })
@@ -102,22 +101,36 @@ function unloadCancelled() {
 describe('unsaved changes in the class editor', () => {
   it('leaves without a question when nothing was changed', async () => {
     const router = await open('/classes/c-lens')
+    const confirm = answerLeave(false)
     await go(router, '/things')
-    expect(question()).toBeNull()
+    expect(confirm).not.toHaveBeenCalled()
     expect(router.currentRoute.value.path).toBe('/things')
   })
 
   it('asks before opening another class in the same page; Keep editing stays, Leave goes', async () => {
     const router = await open('/classes/c-lens')
     await rename('Lens, prime')
+    const keep = answerLeave(false)
     await go(router, '/classes/c-tripod')
-    expect(question()).toBe('Leave without saving?')
-    await answer('Keep editing')
+    expect(questions(keep)).toEqual(['Leave without saving?'])
     expect(router.currentRoute.value.path).toBe('/classes/c-lens')
+    expect([...document.querySelectorAll('input')].map((input) => input.value)).toContain(
+      'Lens, prime',
+    )
 
+    const leave = answerLeave(true)
     await go(router, '/classes/c-tripod')
-    await answer('Leave')
+    expect(questions(leave)).toEqual(['Leave without saving?'])
     expect(router.currentRoute.value.path).toBe('/classes/c-tripod')
+  })
+
+  it('asks before a nav link leaves the page', async () => {
+    const router = await open('/classes/c-lens')
+    await rename('Lens, prime')
+    const keep = answerLeave(false)
+    await go(router, '/things')
+    expect(questions(keep)).toEqual(['Leave without saving?'])
+    expect(router.currentRoute.value.path).toBe('/classes/c-lens')
   })
 
   it('asks the browser before a reload or a closed tab only while there are changes', async () => {
