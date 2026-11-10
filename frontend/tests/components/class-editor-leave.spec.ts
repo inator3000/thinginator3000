@@ -1,6 +1,7 @@
 // The class editor asks before its unsaved changes are left behind (audit
 // C5): leaving the page, opening another class's editor in the same page, and
-// a reload or a closed tab; not when nothing was changed.
+// a reload or a closed tab; not when nothing was changed. The built-in class
+// page asks the same question.
 import { flushPromises, mount } from '@vue/test-utils'
 import { ConfirmHost } from '@inator/ui-kit/v2'
 import { createPinia } from 'pinia'
@@ -23,7 +24,18 @@ function cls(id: string, name: string) {
 const lens = cls('c-lens', 'Lens')
 const tripod = cls('c-tripod', 'Tripod')
 
+const details = {
+  key: 'details',
+  name: 'Details',
+  things_count: 0,
+  fields: [
+    { key: 'manufacturer', name: 'Manufacturer', type: 'text', hideable: true, hidden: false },
+  ],
+  custom_fields: [],
+}
+
 const api = vi.hoisted(() => ({
+  builtinClasses: vi.fn(),
   classes: vi.fn(),
   getClass: vi.fn(),
   listThings: vi.fn(async () => ({ items: [], total: 0, limit: 12, offset: 0 })),
@@ -33,6 +45,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
+import BuiltinClassView from '../../src/views/classes/BuiltinClassView.vue'
 import ClassEditorView from '../../src/views/classes/ClassEditorView.vue'
 
 let wrapper: ReturnType<typeof mount> | undefined
@@ -49,9 +62,11 @@ afterEach(() => {
 async function open(path: string) {
   api.classes.mockResolvedValue({ items: [lens, tripod] })
   api.getClass.mockImplementation(async (id: string) => (id === tripod.id ? tripod : lens))
+  api.builtinClasses.mockResolvedValue({ items: [details] })
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
+      { path: '/classes/built-in/:block', component: BuiltinClassView },
       { path: '/classes/:id', component: ClassEditorView },
       { path: '/:rest(.*)*', component: { render: () => h('p', 'elsewhere') } },
     ],
@@ -128,5 +143,23 @@ describe('unsaved changes in the class editor', () => {
     expect(unloadCancelled()).toBe(false)
     await rename('Lens, prime')
     expect(unloadCancelled()).toBe(true)
+  })
+
+  it('the built-in class page asks too, with the same question', async () => {
+    const router = await open('/classes/built-in/details')
+    const toggle = document.querySelector<HTMLElement>('.ik-toggle-field [role="switch"]')
+    if (!toggle) throw new Error('no Manufacturer switch')
+    toggle.click()
+    await flushPromises()
+
+    const keep = answerLeave(false)
+    await go(router, '/things')
+    expect(keep()).toEqual(['Leave without saving?'])
+    expect(router.currentRoute.value.path).toBe('/classes/built-in/details')
+
+    const leave = answerLeave(true)
+    await go(router, '/things')
+    expect(leave()).toEqual(['Leave without saving?'])
+    expect(router.currentRoute.value.path).toBe('/things')
   })
 })
