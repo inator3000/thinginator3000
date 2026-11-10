@@ -17,6 +17,7 @@ import {
   thingWarranty,
 } from '../../src/lib/thingSpecs'
 import { placePathOptions } from '../../src/lib/things'
+import type { ActionMenuOption } from '@inator/ui-kit/v2'
 
 function thing(overrides: Partial<Thing> = {}): Thing {
   return {
@@ -193,24 +194,39 @@ describe('the Inside card', () => {
 })
 
 describe('the page menu', () => {
-  it('offers every status but the current one', () => {
+  // What the ⋯ menu can choose: rows and the rows under "Mark as…".
+  const keys = (options: ActionMenuOption[]): string[] =>
+    options.flatMap((option) =>
+      'type' in option ? [] : [option.key as string, ...keys(option.children ?? [])],
+    )
+
+  it('offers every status but the current one, under one "Mark as…" row', () => {
     for (const status of ['owned', 'wanted', 'gone'] as const) {
-      const offered = thingMenu(thing({ status }))
-        .map((item) => item.key)
-        .filter((key) => key.startsWith('status:'))
-      expect(offered).toEqual(
+      const menu = thingMenu(thing({ status }))
+      const markAs = menu.find((option) => !('type' in option) && option.key === 'status')
+      expect(
+        markAs && 'children' in markAs ? markAs.children?.map((c) => 'key' in c && c.key) : null,
+      ).toEqual(
         ['owned', 'wanted', 'gone'].filter((other) => other !== status).map((s) => `status:${s}`),
       )
     }
-    expect(thingMenu(thing()).map((item) => item.key)).toEqual([
+    expect(keys(thingMenu(thing()))).toEqual([
       'move',
       'inside',
       'class',
       'duplicate',
+      'status',
       'status:wanted',
       'status:gone',
       'delete',
     ])
+  })
+
+  it('sets Delete apart from the rows above it', () => {
+    const menu = thingMenu(thing(), true)
+    const last = menu.at(-1)
+    expect(last && 'key' in last && last.key).toBe('delete')
+    expect(menu.at(-2)).toMatchObject({ type: 'divider' })
   })
 })
 

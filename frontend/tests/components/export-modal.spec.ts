@@ -126,8 +126,8 @@ describe('ExportModal', () => {
 describe('the ⋮ menu of a Thing', () => {
   it('offers Export… only to who may export', () => {
     const owned = { status: 'owned' } as Thing
-    expect(thingMenu(owned, true).map((item) => item.key)).toContain('export')
-    expect(thingMenu(owned, false).map((item) => item.key)).not.toContain('export')
+    expect(thingMenu(owned, true).map((item) => 'key' in item && item.key)).toContain('export')
+    expect(thingMenu(owned, false).map((item) => 'key' in item && item.key)).not.toContain('export')
   })
 })
 

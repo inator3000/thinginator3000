@@ -1,6 +1,7 @@
 // What the Thing page's cards show of a Thing: the filled specs, the empty
 // ones folded away, the purchase line, the warranty, what is inside and
 // the page menu. Pure, so each rule is tested without mounting the page.
+import type { ActionMenuOption } from '@inator/ui-kit/v2'
 import type { Thing, ThingField, ThingStatus } from '../api/contracts'
 import { isHidden } from './builtin'
 import { valueText } from './classes'
@@ -129,20 +130,19 @@ export function showsInside(thing: Thing): boolean {
 }
 
 /** The page's ⋯ menu: the moves, then every status but the current one, then Delete. */
-export function thingMenu(thing: Thing, canExport = false): { key: string; label: string }[] {
+export function thingMenu(thing: Thing, canExport = false): ActionMenuOption[] {
+  // One "Mark as…" row; the statuses other than the current one inside it.
   const status = (['owned', 'wanted', 'gone'] as ThingStatus[])
     .filter((value) => value !== thing.status)
-    .map((value) => ({
-      key: `status:${value}`,
-      label: `Mark as ${STATUS_LABELS[value].toLowerCase()}`,
-    }))
+    .map((value) => ({ key: `status:${value}`, label: STATUS_LABELS[value] }))
   return [
     { key: 'move', label: 'Move to…' },
     { key: 'inside', label: 'Add inside' },
     { key: 'class', label: 'Add class' },
     { key: 'duplicate', label: 'Duplicate' },
-    ...status,
+    { key: 'status', label: 'Mark as…', children: status },
     ...(canExport ? [{ key: 'export', label: 'Export…' }] : []),
+    { type: 'divider', key: 'before-delete' },
     { key: 'delete', label: 'Delete' },
   ]
 }
