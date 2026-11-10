@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { SignUpPage } from '@inator/ui-kit'
+import { SignUpPage } from '@inator/ui-kit/v2'
 import ThingBackdrop from '../../components/auth/ThingBackdrop.vue'
 import { useAuthStore } from '../../stores/auth'
 
@@ -9,7 +9,7 @@ const auth = useAuthStore()
 <template>
   <SignUpPage
     logo-name="Thing"
-    tagline="Start keeping track of your things."
+    description="Start keeping track of your things."
     :register="
       (details) =>
         auth.register({

@@ -10,13 +10,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 const mocks = vi.hoisted(() => {
   const fetcher = vi.fn()
   globalThis.fetch = (...args) => fetcher(...args)
-  return { fetcher, success: vi.fn(), error: vi.fn(), warning: vi.fn() }
+  return { fetcher }
 })
-
-vi.mock('naive-ui', async (original) => ({
-  ...(await original<typeof import('naive-ui')>()),
-  useMessage: () => ({ success: mocks.success, error: mocks.error, warning: mocks.warning }),
-}))
 
 import RegisterView from '../../src/views/auth/RegisterView.vue'
 
@@ -111,6 +106,15 @@ describe('registration refused by the shared invite budget', () => {
 
     await submitRegistration()
 
-    expect(document.body.textContent).toContain(DEAD_INVITE)
+    const invite = [...document.body.querySelectorAll('input')].find(
+      (input) => input.value === 'WI-7HX9-AS3K-M2QD',
+    )
+    if (!invite) throw new Error('no invite field')
+    const description = (invite.getAttribute('aria-describedby') ?? '')
+      .split(/\s+/)
+      .map((id) => document.getElementById(id)?.textContent?.trim())
+      .join(' ')
+    expect(description).toContain(DEAD_INVITE)
+    expect(invite.getAttribute('aria-invalid')).toBe('true')
   })
 })

@@ -1,8 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { NMessageProvider } from 'naive-ui'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
 // Misaka 2026-10-25 (19711 «login backgroud», 19726 «Cook і Thing можеш теж робити»): the sign-in
@@ -32,10 +30,7 @@ async function open(path: string): Promise<void> {
     ],
   })
   await router.push(path)
-  wrapper = mount(
-    { render: () => h(NMessageProvider, null, () => h(RouterView)) },
-    { attachTo: document.body, global: { plugins: [router] } },
-  )
+  wrapper = mount(RouterView, { attachTo: document.body, global: { plugins: [router] } })
   await flushPromises()
 }
 
