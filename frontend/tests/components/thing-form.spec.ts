@@ -176,6 +176,30 @@ describe('the add form', () => {
   })
 })
 
+describe('a Save the form refuses', () => {
+  it('scrolls to the first marked field and focuses it', async () => {
+    const scrolled: Element[] = []
+    vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      scrolled.push(this)
+    })
+    await openForm()
+    await type(inputNear('Name'), 'Lamp')
+    // Far down the form, under Purchase & warranty.
+    await type(inputNear('Price'), 'abc')
+    scrolled.length = 0
+
+    await save()
+
+    expect(api.createThing).not.toHaveBeenCalled()
+    const marked = document.body.querySelector('.ik-field--invalid')!
+    expect(marked.textContent).toContain('Price')
+    expect(scrolled).toEqual([marked])
+    expect(document.activeElement).toBe(inputNear('Price'))
+  })
+})
+
 describe('the edit form', () => {
   const display = { id: 'c-display', name: 'Display' }
   const phone = { id: 'c-phone', name: 'Phone' }

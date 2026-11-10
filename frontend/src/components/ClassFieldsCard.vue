@@ -1,6 +1,15 @@
 <script setup lang="ts">
-import { AddOutline } from '@vicons/ionicons5'
-import { Card, CardEmpty, CardHeader, CardRows, Row, RowTile } from '@inator/ui-kit/v2'
+import { AddOutline, InformationCircleOutline } from '@vicons/ionicons5'
+import {
+  Card,
+  CardEmpty,
+  CardHeader,
+  CardRows,
+  Icon,
+  InfoTip,
+  Row,
+  RowTile,
+} from '@inator/ui-kit/v2'
 import type { FieldType, ThingClass } from '../api/contracts'
 import { emptyField, type FieldDraft } from '../lib/classes'
 import ClassFieldRow from './ClassFieldRow.vue'
@@ -18,8 +27,10 @@ const props = withDefaults(
     /** The fields as saved: their counts of values and slotted Things. */
     stored?: readonly StoredField[]
     acceptsOptions?: { label: string; value: string }[]
+    /** How the fields work, behind an ⓘ beside the title. */
+    tip?: string
   }>(),
-  { title: 'Fields', types: undefined, stored: () => [], acceptsOptions: () => [] },
+  { title: 'Fields', types: undefined, stored: () => [], acceptsOptions: () => [], tip: '' },
 )
 const fields = defineModel<FieldDraft[]>('fields', { required: true })
 
@@ -55,6 +66,15 @@ function onMenu(index: number, key: 'up' | 'down' | 'delete') {
 <template>
   <Card>
     <CardHeader :title="title" :hint="String(fields.length)">
+      <template v-if="tip" #title>
+        {{ title }}
+        <InfoTip class="c-tip" :aria-label="`About ${title.toLowerCase()}`">
+          <template #trigger>
+            <Icon :size="16"><InformationCircleOutline /></Icon>
+          </template>
+          {{ tip }}
+        </InfoTip>
+      </template>
       <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     </CardHeader>
     <CardEmpty v-if="!fields.length" :interactive="false">{{ empty }}</CardEmpty>
@@ -83,8 +103,17 @@ function onMenu(index: number, key: 'up' | 'down' | 'delete') {
 </template>
 
 <style scoped>
-/* The field editors end with the add row under a line, as each field sits under its own. */
+/* The field editors end with the add row under a line, as each field sits
+   under its own; its text a step under the line (the row's own half step and
+   another half), as at the card's edges. */
 .c-add {
   border-top: 1px solid var(--color-border);
+  padding-top: calc(var(--ik-card-step) / 2);
+}
+/* The ⓘ beside the title, in the title's line and quieter than it. */
+.c-tip {
+  margin-left: 4px;
+  color: var(--color-text-muted);
+  vertical-align: -2px;
 }
 </style>

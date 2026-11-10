@@ -13,7 +13,7 @@ import {
   ToggleField,
 } from '@inator/ui-kit/v2'
 import type { Thing, ThingRef, ThingStatus } from '../api/contracts'
-import { useFormFocus } from '../lib/formFocus'
+import { revealInvalid, useFormFocus } from '../lib/formFocus'
 import { STATUS_LABELS, STATUS_NOTE_MAX, statusNotePlaceholder } from '../lib/things'
 import type { ThingDraft, ThingFormFocus } from '../lib/thingForm'
 import { useThingFormState } from '../lib/thingFormState'
@@ -105,6 +105,12 @@ const rendered = computed(() => show.value || leaving.value)
 
 const form = useTemplateRef<HTMLFormElement>('form')
 const { flashing, focusField } = useFormFocus(form, () => props.focus, show)
+
+// A Save the form refused shows why: the first field it marked, scrolled to and focused.
+async function submit() {
+  await save()
+  if (Object.keys(errors.value).length) void revealInvalid(form.value)
+}
 </script>
 
 <template>
@@ -117,7 +123,7 @@ const { flashing, focusField } = useFormFocus(form, () => props.focus, show)
     @after-enter="focusField"
     @after-leave="leaving = false"
   >
-    <form v-if="rendered" ref="form" class="t-form" @submit.prevent="save">
+    <form v-if="rendered" ref="form" class="t-form" @submit.prevent="submit">
       <FormStack :gap="16">
         <FormStack>
           <div class="t-form__name">
@@ -219,7 +225,7 @@ const { flashing, focusField } = useFormFocus(form, () => props.focus, show)
     <template #footer="{ requestClose }">
       <ModalFooter>
         <Button :disabled="saving" @click="requestClose">Cancel</Button>
-        <Button variant="primary" :loading="saving" @click="save">{{
+        <Button variant="primary" :loading="saving" @click="submit">{{
           editing ? 'Save' : 'Add thing'
         }}</Button>
       </ModalFooter>

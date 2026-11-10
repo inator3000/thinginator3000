@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Button,
@@ -20,6 +20,7 @@ import { LockClosedOutline } from '@vicons/ionicons5'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import { LEAVE_PROMPT } from '../../lib/classes'
+import { revealInvalid } from '../../lib/formFocus'
 import type { BuiltinClass } from '../../api/contracts'
 import ClassFieldsCard from '../../components/ClassFieldsCard.vue'
 import RemoveFieldsModal from '../../components/RemoveFieldsModal.vue'
@@ -90,9 +91,15 @@ function setShown(key: string, shown: boolean) {
   draft.value.hidden = shown ? hidden : [...hidden, key]
 }
 
+const form = useTemplateRef<HTMLElement>('form')
+
 function requestSave() {
   touched.value = true
-  if (!cls.value || Object.keys(builtinDraftErrors(cls.value, draft.value)).length) return
+  if (!cls.value) return
+  if (Object.keys(builtinDraftErrors(cls.value, draft.value)).length) {
+    void revealInvalid(form.value)
+    return
+  }
   if (removedInUse.value.length) confirmingSave.value = true
   else void save()
 }
@@ -158,7 +165,7 @@ useDiscardGuard({
 
       <InlineNotice v-if="saveFailure" tone="error">{{ saveFailure }}</InlineNotice>
 
-      <div class="t-cols">
+      <div ref="form" class="t-cols">
         <div class="t-stack">
           <Card>
             <CardHeader title="Built-in fields" :hint="`${shownCount} shown`" badge="Built-in" />

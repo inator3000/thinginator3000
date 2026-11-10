@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import {
   Button,
   Field,
@@ -24,6 +24,7 @@ import type {
   ThingField,
 } from '../api/contracts'
 import { pluralName } from '../lib/classes'
+import { revealInvalid } from '../lib/formFocus'
 import { pathText } from '../lib/things'
 import SlotCandidateRow from './SlotCandidateRow.vue'
 
@@ -137,6 +138,8 @@ function isAccepted(candidate: SlotCandidate): boolean {
   return !accepts.value || candidate.thing.classes.some((cls) => cls.id === accepts.value?.id)
 }
 
+const newForm = useTemplateRef<InstanceType<typeof FormStack>>('newForm')
+
 async function install() {
   if (!props.field) return
   failure.value = ''
@@ -150,7 +153,10 @@ async function install() {
       }
       await api.moveThing(picked.value.thing.id, props.thing.id, props.field.id)
     } else {
-      if (!name.value.trim()) return
+      if (!name.value.trim()) {
+        void revealInvalid(newForm.value?.$el as HTMLElement | undefined)
+        return
+      }
       await api.createThing({
         name: name.value.trim(),
         parent_id: props.thing.id,
@@ -264,7 +270,7 @@ async function install() {
         </template>
       </template>
 
-      <FormStack v-else>
+      <FormStack v-else ref="newForm">
         <Field label="Name" :error="touched && !name.trim() ? 'Give it a name' : ''">
           <TextInput
             v-model="name"

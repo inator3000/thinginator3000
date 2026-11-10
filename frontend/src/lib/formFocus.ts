@@ -1,6 +1,6 @@
 // A form a card's pencil opens at one field: the field's section comes into
 // view and lights for a moment, and the field takes focus.
-import { ref, watch, type Ref } from 'vue'
+import { nextTick, ref, watch, type Ref } from 'vue'
 
 export function useFormFocus(
   form: Readonly<Ref<HTMLElement | null>>,
@@ -39,4 +39,18 @@ export function useFormFocus(
   })
 
   return { flashing, focusField }
+}
+
+/** After a Save the form refused: the first field it marked comes into view,
+ * its label and its error with it, and takes focus, so a field out of sight
+ * does not leave Save looking dead. */
+export async function revealInvalid(root: ParentNode | null | undefined) {
+  // The errors render on the next tick of the Save that asked for them.
+  await nextTick()
+  const field = root?.querySelector<HTMLElement>('.ik-field--invalid')
+  if (!field) return
+  field.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  field
+    .querySelector<HTMLElement>('input, textarea, select, button, [tabindex]')
+    ?.focus({ preventScroll: true })
 }

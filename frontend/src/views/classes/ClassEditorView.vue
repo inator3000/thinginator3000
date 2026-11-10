@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ChevronForwardOutline } from '@vicons/ionicons5'
 import {
@@ -42,7 +42,15 @@ import {
   draftFromTemplate,
   LEAVE_PROMPT,
 } from '../../lib/classes'
+import { revealInvalid } from '../../lib/formFocus'
 import '../../styles/things.css'
+
+// How an item field (a slot) works, behind the ⓘ beside Fields.
+const SLOTS_TIP =
+  'An item field is a slot for other things. Only required slots draw placeholders on a ' +
+  'thing’s page; optional empty ones fold into one “Not recorded” line. Accepts is a soft ' +
+  'rule: things of that class are offered first, anything else still fits, with a warning. ' +
+  'A thing can set its own required and max (“this board has 4 DIMM”).'
 
 const route = useRoute()
 const router = useRouter()
@@ -211,9 +219,14 @@ function useTemplate(name: string) {
     : { name: '', description: '', fields: [] }
 }
 
+const form = useTemplateRef<HTMLElement>('form')
+
 function requestSave() {
   touched.value = true
-  if (Object.keys(classDraftErrors(draft.value)).length) return
+  if (Object.keys(classDraftErrors(draft.value)).length) {
+    void revealInvalid(form.value)
+    return
+  }
   if (removedInUse.value.length) confirmingSave.value = true
   else void save()
 }
@@ -342,7 +355,8 @@ useDiscardGuard({
         </template>
       </InlineNotice>
 
-      <div class="t-cols">
+      <!-- A new class has nothing for the side column yet: the form takes the width. -->
+      <div ref="form" class="t-cols" :class="{ 't-cols--single': !original }">
         <div class="t-stack">
           <Card v-if="!classId">
             <CardHeader title="Start from" hint="a starting point you can change" />
@@ -398,18 +412,13 @@ useDiscardGuard({
             :errors="errors"
             :stored="original?.fields"
             :accepts-options="acceptsOptions"
+            :tip="SLOTS_TIP"
             empty="No fields yet. Text and number fields hold a value; an item slot holds other things (a Server's RAM)."
           />
         </div>
 
-        <div class="t-stack">
-          <InlineNotice tone="info">
-            Only <strong>required</strong> slots draw placeholders on a thing's page; optional empty
-            ones fold into one "Not recorded" line. <strong>Accepts</strong> is a soft rule: things
-            of that class are offered first, anything else still fits, with a warning. A thing can
-            set its own required and max ("this board has 4 DIMM").
-          </InlineNotice>
-          <Card v-if="original">
+        <div v-if="original" class="t-stack">
+          <Card>
             <CardHeader title="Things with this class" :hint="String(membersTotal)" />
             <CardRows v-if="members.length">
               <Row
