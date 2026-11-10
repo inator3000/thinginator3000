@@ -13,6 +13,7 @@ import {
 } from '../lib/thingSpecs'
 import { useEditMode } from '../lib/editMode'
 import { useSideCard } from '../lib/sideColumn'
+import { agoText } from '../lib/things'
 
 // The Purchase & warranty card: in edit mode every field, the empty ones as a
 // "tap to set"; in view mode only what is recorded, and no card without
@@ -25,6 +26,8 @@ const shown = computed(() => shownSpecs(purchaseFields(props.thing), edit.value)
 const lineTotalText = computed(() => lineTotalParts(props.thing))
 const warranty = computed(() => thingWarranty(props.thing))
 const focus = computed(() => purchaseFocusFor(props.thing))
+// The day it was bought, then how long ago, quieter: "15 Oct 2024 · 2y ago".
+const boughtAgo = computed(() => agoText(props.thing.purchased_at))
 const shownCard = computed(() => edit.value || !!shown.value.length || !!warranty.value)
 useSideCard(() => shownCard.value)
 </script>
@@ -59,6 +62,10 @@ useSideCard(() => shownCard.value)
               {{ lineTotalText.total }}
             </template>
           </dd>
+          <dd v-else-if="spec.focus === 'purchased_at'">
+            {{ spec.value
+            }}<span v-if="boughtAgo" class="t-muted t-bought-ago"> · {{ boughtAgo }}</span>
+          </dd>
           <dd v-else-if="spec.focus === 'warranty_until'">
             <span class="t-muted">until</span> {{ spec.value }}
           </dd>
@@ -76,6 +83,9 @@ useSideCard(() => shownCard.value)
 </template>
 
 <style scoped>
+.t-bought-ago {
+  font-weight: 400;
+}
 .t-warranty {
   display: inline-flex;
   align-items: center;

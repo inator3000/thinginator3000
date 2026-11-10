@@ -42,6 +42,23 @@ export function formatDate(value: string | null | undefined): string {
   return day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+/** How long ago an ISO day was, short: "today", "3d ago", "5mo ago", "2y ago";
+ * whole days, then whole calendar months, then whole years. Nothing for a day
+ * still to come or one that cannot be read. */
+export function agoText(value: string | null | undefined, today: Date = new Date()): string {
+  if (!value) return ''
+  const day = parseLocalDate(value.slice(0, 10))
+  if (!day) return ''
+  const days = -daysUntil(value, today)
+  if (days < 0) return ''
+  if (days === 0) return 'today'
+  let months = (today.getFullYear() - day.getFullYear()) * 12 + today.getMonth() - day.getMonth()
+  if (today.getDate() < day.getDate()) months -= 1
+  if (months < 1) return `${days}d ago`
+  if (months < 12) return `${months}mo ago`
+  return `${Math.floor(months / 12)}y ago`
+}
+
 /** Whole local days from `today` to the ISO date; negative once it has passed. */
 export function daysUntil(value: string, today: Date = new Date()): number {
   const day = parseLocalDate(value.slice(0, 10))
