@@ -285,7 +285,10 @@ describe('the form sections', () => {
         heading = node.textContent?.trim() ?? ''
         continue
       }
-      const label = node.firstChild?.textContent?.trim() ?? ''
+      // The caption's own words, without the "optional" or hint beside it.
+      const caption = node.cloneNode(true) as Element
+      for (const meta of caption.querySelectorAll('.ik-field__meta')) meta.remove()
+      const label = caption.textContent?.trim() ?? ''
       groups[heading] = [...(groups[heading] ?? []), label]
     }
     return groups
