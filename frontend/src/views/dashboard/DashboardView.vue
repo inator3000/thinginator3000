@@ -397,7 +397,9 @@ onMounted(load)
 }
 /* Tiles of about 170px, as many as fit and five a row at most (three were too
    big); of the ten the server sends, only whole rows show: three rows of two
-   on a phone, two rows of three, four or five above. */
+   on a phone, two rows of three, four or five above. n tiles fit from
+   n·170 + (n−1)·14 px (the tile's 170px and the 14px column gap of `.t-tiles`):
+   4 from 722px, 5 from 906px. Change either and these two follow. */
 .t-dash__recent {
   container-type: inline-size;
   grid-template-columns: repeat(auto-fill, minmax(max(170px, calc((100% - 4 * 14px) / 5)), 1fr));

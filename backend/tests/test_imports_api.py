@@ -13,6 +13,7 @@ import io
 import json
 import zipfile
 from collections.abc import Iterator
+from datetime import datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
@@ -242,6 +243,11 @@ async def test_an_export_becomes_places_and_things_with_their_details(
     history = await alice.ok("GET", f"/api/things/{drill_out['id']}/events")
     by_type = {event["event_type"]: event for event in history["items"]}
     assert by_type["created"]["payload"]["source"] == "homebox"
+    # The entry stands on Homebox's day; the day it came here is in the payload.
+    imported_at = datetime.fromisoformat(by_type["created"]["payload"]["imported_at"])
+    assert abs(utc_now() - imported_at) < timedelta(minutes=5)
+    created_at = datetime.fromisoformat(by_type["created"]["created_at"])
+    assert created_at < imported_at - timedelta(days=1)
     assert by_type["created"]["payload"]["parent"] == {
         "id": shelf_out["id"],
         "name": "Shelf",

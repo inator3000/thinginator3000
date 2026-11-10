@@ -51,6 +51,7 @@ const api = vi.hoisted(() => ({
   nextAssetId: vi.fn(async () => ({ asset_id: 7, asset_label: '000-007' })),
   createThing: vi.fn(async (body: Record<string, unknown>) => ({ id: 't1', ...body })),
   uploadPhoto: vi.fn(),
+  photos: vi.fn(async () => ({ items: [], limit: 20 })),
   updateThing: vi.fn(),
   removeClass: vi.fn(),
   applyClass: vi.fn(),
@@ -228,6 +229,22 @@ describe('photos on a new thing', () => {
       /did not go in \(bad\.jpg: [^)]*HEIC is not supported\)/,
     )
     expect(document.body.textContent).not.toContain('good.jpg:')
+    toasts.unmount()
+  })
+
+  it('sends only as many as the thing has room for, and says so once', async () => {
+    const toasts = mount(() => h(Toaster), { attachTo: document.body })
+    api.photos.mockResolvedValue({ items: [], limit: 2 })
+    api.uploadPhoto.mockResolvedValue({})
+    await openForm()
+    await type(inputNear('Name'), 'Lamp')
+    await pick([photo('a.jpg'), photo('b.jpg'), photo('c.jpg')])
+
+    await save()
+
+    expect(api.uploadPhoto).toHaveBeenCalledTimes(2)
+    expect(document.body.textContent).toContain('Only 2 more photos fit.')
+    expect(wrapper?.emitted('saved')).toHaveLength(1)
     toasts.unmount()
   })
 

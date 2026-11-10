@@ -403,6 +403,29 @@ describe('an imported Thing in the history', () => {
     expect(whenText(row?.at ?? '', new Date(2026, 10, 10, 12))).toBe('15 Oct 2024')
   })
 
+  it('takes the day it came here from the entry, when the import wrote it there', () => {
+    const [row] = historyRows(
+      [{ ...entry, payload: { ...entry.payload, imported_at: '2026-03-02T08:00:00+00:00' } }],
+      false,
+    ).rows
+    expect(row?.meta).toBe('Imported 2 Mar 2026 · in Garage')
+  })
+
+  // An import of a Thinginator export (a restore) writes the whole history
+  // again: the ids then hold the day of the restore, not of the Homebox import.
+  it('reads no day from the ids of a history an export import wrote again', () => {
+    const restored: ThingEvent = {
+      ...entry,
+      id: '019f0000-0000-7000-8000-000000000009',
+      event_type: 'imported',
+      payload: { source: 'thinginator' },
+      created_at: '2026-11-11T08:00:00Z',
+    }
+    const rows = historyRows([restored, entry], false).rows
+    expect(rows[1]?.title).toBe('Created in Homebox as 000-007')
+    expect(rows[1]?.meta).toBe('in Garage')
+  })
+
   it('says only what it knows of an entry whose id holds no time', () => {
     const view = describeEvent({ ...entry, id: 'not-a-uuid' })
     expect(view.title).toBe('Created in Homebox as 000-007')

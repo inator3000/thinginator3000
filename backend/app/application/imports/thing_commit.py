@@ -251,7 +251,9 @@ async def _add_history(
     documents: int,
     created_at: datetime,
 ) -> None:
-    """The ``created`` event."""
+    """The ``created`` event. It stands on Homebox's own creation day;
+    ``imported_at`` keeps the day it came here, which an export and its
+    import carry along with the payload."""
 
     workspace_id = thing.workspace_id
     parent = await db.get(Thing, thing.parent_id) if thing.parent_id is not None else None
@@ -266,6 +268,7 @@ async def _add_history(
             "parent": presenters.ref(parent),
             "tags": tags,
             "source": homebox.SOURCE,
+            "imported_at": utc_now().isoformat(),
             "photos": photos,
             "documents": documents,
         },

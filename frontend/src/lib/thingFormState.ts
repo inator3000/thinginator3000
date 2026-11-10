@@ -242,9 +242,15 @@ export function useThingFormState(
   // reason to lose the Thing or to send it again. Its page takes it later.
   async function addPhotos(thing: Thing) {
     if (!photos.value.length) return
+    // As many as the workspace lets a Thing have, as its Photos card counts
+    // them: the rest are one "Only 20 more photos fit." rather than a refusal each.
+    const room = await api.photos(thing.id).then(
+      (loaded) => loaded.limit - loaded.items.length,
+      () => photos.value.length,
+    )
     const { problems } = await uploadEach(
       photos.value,
-      photos.value.length,
+      room,
       'photo',
       (file) => api.uploadPhoto(thing.id, file),
       (text) => (photoProgress.value = text),

@@ -289,26 +289,42 @@ export function editView(lines: FieldLine[]): EventView {
 }
 
 /** When a row with a UUIDv7 id was written: the id's first 48 bits are its
- * Unix time in milliseconds, set by the server as it writes the row. */
+ * Unix time in milliseconds, set by the server as it writes the row. A
+ * history replayed by an import of a Thinginator export was written again
+ * then, so there it is not the day of anything the row says. */
 function writtenAt(id: string): Date | null {
   const hex = id.replace(/-/g, '')
   if (!/^[0-9a-f]{32}$/i.test(hex) || hex[12] !== '7') return null
   return new Date(Number.parseInt(hex.slice(0, 12), 16))
 }
 
+function dayOf(value: unknown): Date | null {
+  if (typeof value !== 'string') return null
+  const at = new Date(value)
+  return Number.isNaN(at.getTime()) ? null : at
+}
+
 type DescribedEvent = Pick<ThingEvent, 'event_type' | 'payload'> & { id?: string }
+type DescribeOptions = {
+  /** The entries' ids hold the time each was first written: no import of an
+   * export has replayed this history. Without that, an id says nothing. */
+  idsAreWriteTimes?: boolean
+}
 
 /** A history row: what happened, in a title and one detail line. */
-export function describeEvent(event: DescribedEvent): EventView {
+export function describeEvent(event: DescribedEvent, options: DescribeOptions = {}): EventView {
   try {
-    return describeKnownEvent(event)
+    return describeKnownEvent(event, options)
   } catch {
     // An imported history entry may hold anything: the rest of the page still reads.
     return { kind: 'edited', title: 'Changed', meta: '' }
   }
 }
 
-function describeKnownEvent(event: DescribedEvent): EventView {
+function describeKnownEvent(
+  event: DescribedEvent,
+  { idsAreWriteTimes = false }: DescribeOptions,
+): EventView {
   const payload = event.payload as Record<string, unknown>
   switch (event.event_type) {
     case 'imported': {
@@ -326,8 +342,11 @@ function describeKnownEvent(event: DescribedEvent): EventView {
       const asset = typeof payload.asset_id === 'number' ? assetLabel(payload.asset_id) : ''
       if (payload.source === 'homebox') {
         // The entry stands on the day Homebox made the item; the day it came
-        // here is the day the import wrote the entry, which its id holds.
-        const imported = event.id ? writtenAt(event.id) : null
+        // here is in the payload. An import made before the payload had it
+        // wrote the entry that day, so the id holds it, unless an import of
+        // an export has written the history again since.
+        const imported =
+          dayOf(payload.imported_at) ?? (idsAreWriteTimes && event.id ? writtenAt(event.id) : null)
         return {
           kind: 'created',
           title: asset ? `Created in Homebox as ${asset}` : 'Created in Homebox',

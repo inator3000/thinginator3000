@@ -37,6 +37,9 @@ export function historyRows(events: readonly ThingEvent[], showEdits: boolean): 
   }
   const rows: HistoryRow[] = []
   let hiddenEdits = 0
+  // Newest first: once the oldest entries are in, so is an import that
+  // replayed them (its own `imported` entry is newer than all of them).
+  const idsAreWriteTimes = !events.some((event) => event.event_type === 'imported')
   for (const group of order) {
     const [first] = group as [ThingEvent, ...ThingEvent[]]
     if (isFieldEdit(first) && !showEdits) {
@@ -45,7 +48,7 @@ export function historyRows(events: readonly ThingEvent[], showEdits: boolean): 
     }
     const base = { id: first.id, ids: group.map((event) => event.id), at: first.created_at }
     if (!isFieldEdit(first)) {
-      rows.push({ ...base, ...describeEvent(first), lines: [] })
+      rows.push({ ...base, ...describeEvent(first, { idsAreWriteTimes }), lines: [] })
       continue
     }
     // Oldest first within the save, as it was written.
