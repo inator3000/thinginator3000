@@ -14,9 +14,9 @@ import {
   PageHeader,
   PageShell,
   ToggleField,
+  useDiscardGuard,
 } from '@inator/ui-kit/v2'
 import { LockClosedOutline } from '@vicons/ionicons5'
-import { useDiscardGuard } from '@inator/ui-kit'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import { LEAVE_PROMPT } from '../../lib/classes'

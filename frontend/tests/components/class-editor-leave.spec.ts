@@ -2,10 +2,12 @@
 // C5): leaving the page, opening another class's editor in the same page, and
 // a reload or a closed tab; not when nothing was changed.
 import { flushPromises, mount } from '@vue/test-utils'
+import { ConfirmHost } from '@inator/ui-kit/v2'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+import { answerLeave, stopAnswering } from './leave-question'
 
 function cls(id: string, name: string) {
   return {
@@ -36,6 +38,7 @@ import ClassEditorView from '../../src/views/classes/ClassEditorView.vue'
 let wrapper: ReturnType<typeof mount> | undefined
 
 afterEach(() => {
+  stopAnswering()
   vi.unstubAllGlobals()
   wrapper?.unmount()
   wrapper = undefined
@@ -54,11 +57,11 @@ async function open(path: string) {
     ],
   })
   await router.push(path)
-  // As the app's frame mounts a page: no naive provider around it.
-  wrapper = mount(RouterView, {
-    attachTo: document.body,
-    global: { plugins: [router, createPinia()] },
-  })
+  // As the app's frame mounts a page: AppScaffold's ConfirmHost beside it, no naive provider.
+  wrapper = mount(
+    { render: () => [h(RouterView), h(ConfirmHost)] },
+    { attachTo: document.body, global: { plugins: [router, createPinia()] } },
+  )
   await flushPromises()
   return router
 }
@@ -79,19 +82,6 @@ async function go(router: ReturnType<typeof createRouter>, path: string) {
   await flushPromises()
 }
 
-/**
- * Answers the next leave question: the app's frame gives no naive dialog
- * provider, so the kit's guard asks with the browser's confirm().
- */
-function answerLeave(leave: boolean) {
-  const confirm = vi.fn((_message?: string) => leave)
-  vi.stubGlobal('confirm', confirm)
-  return confirm
-}
-
-const questions = (confirm: ReturnType<typeof answerLeave>) =>
-  confirm.mock.calls.map(([message]) => String(message).split('\n')[0])
-
 function unloadCancelled() {
   const event = new Event('beforeunload', { cancelable: true })
   window.dispatchEvent(event)
@@ -101,9 +91,9 @@ function unloadCancelled() {
 describe('unsaved changes in the class editor', () => {
   it('leaves without a question when nothing was changed', async () => {
     const router = await open('/classes/c-lens')
-    const confirm = answerLeave(false)
+    const asked = answerLeave(false)
     await go(router, '/things')
-    expect(confirm).not.toHaveBeenCalled()
+    expect(asked()).toEqual([])
     expect(router.currentRoute.value.path).toBe('/things')
   })
 
@@ -112,7 +102,7 @@ describe('unsaved changes in the class editor', () => {
     await rename('Lens, prime')
     const keep = answerLeave(false)
     await go(router, '/classes/c-tripod')
-    expect(questions(keep)).toEqual(['Leave without saving?'])
+    expect(keep()).toEqual(['Leave without saving?'])
     expect(router.currentRoute.value.path).toBe('/classes/c-lens')
     expect([...document.querySelectorAll('input')].map((input) => input.value)).toContain(
       'Lens, prime',
@@ -120,7 +110,7 @@ describe('unsaved changes in the class editor', () => {
 
     const leave = answerLeave(true)
     await go(router, '/classes/c-tripod')
-    expect(questions(leave)).toEqual(['Leave without saving?'])
+    expect(leave()).toEqual(['Leave without saving?'])
     expect(router.currentRoute.value.path).toBe('/classes/c-tripod')
   })
 
@@ -129,7 +119,7 @@ describe('unsaved changes in the class editor', () => {
     await rename('Lens, prime')
     const keep = answerLeave(false)
     await go(router, '/things')
-    expect(questions(keep)).toEqual(['Leave without saving?'])
+    expect(keep()).toEqual(['Leave without saving?'])
     expect(router.currentRoute.value.path).toBe('/classes/c-lens')
   })
 

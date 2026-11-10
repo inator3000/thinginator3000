@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ChevronForwardOutline } from '@vicons/ionicons5'
-import { PageCard, useDiscardGuard } from '@inator/ui-kit'
+import { PageCard } from '@inator/ui-kit'
 import {
   ActionMenu,
   Button,
@@ -25,6 +25,7 @@ import {
   TextArea,
   TextInput,
   ToneChip,
+  useDiscardGuard,
   useToast,
 } from '@inator/ui-kit/v2'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'

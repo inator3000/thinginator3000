@@ -3,11 +3,12 @@
 // before leaving the Things list does not follow to the next page; the class
 // editor shows the class in the address, not one that answered late.
 import { flushPromises, mount } from '@vue/test-utils'
-import { clearToasts, Toaster } from '@inator/ui-kit/v2'
+import { clearToasts, ConfirmHost, Toaster } from '@inator/ui-kit/v2'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { answerLeave, stopAnswering } from './leave-question'
 
 const api = vi.hoisted(() => ({
   getClass: vi.fn(),
@@ -72,6 +73,7 @@ const empty = { items: [], next_cursor: null, has_more: false, total: 0 }
 let wrapper: ReturnType<typeof mount> | undefined
 
 afterEach(() => {
+  stopAnswering()
   vi.unstubAllGlobals()
   vi.useRealTimers()
   vi.clearAllMocks()
@@ -104,22 +106,12 @@ function openDialogText() {
     .join('\n')
 }
 
-/**
- * The class editor's leave question, answered `answer`: the app's frame gives
- * no naive dialog provider, so the kit's guard asks with the browser's confirm().
- */
-function answerLeave(answer: boolean) {
-  const confirm = vi.fn((_message?: string) => answer)
-  vi.stubGlobal('confirm', confirm)
-  return () => confirm.mock.calls.map(([message]) => String(message).split('\n')[0])
-}
-
 function mountWithRouter(router: ReturnType<typeof createRouter>) {
-  // As the app's frame mounts a page: no naive provider around it.
+  // As the app's frame mounts a page: AppScaffold's Toaster and ConfirmHost, no naive provider.
   wrapper = mount(
     {
-      components: { Toaster },
-      template: '<router-view /><Toaster />',
+      components: { ConfirmHost, Toaster },
+      template: '<router-view /><Toaster /><ConfirmHost />',
     },
     { attachTo: document.body, global: { plugins: [router, createPinia()] } },
   )
