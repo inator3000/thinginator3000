@@ -21,6 +21,7 @@ from pydantic import AfterValidator, BeforeValidator, Field, field_validator, mo
 from app.contracts.asset_ids import MAX_ASSET_ID, parse_asset_id
 from app.contracts.classes import ClassFieldOut, ClassRefOut, FieldType
 from app.contracts.files import ThingCoverOut
+from app.contracts.links import OptionalLink
 
 
 class ThingStatus(StrEnum):
@@ -141,8 +142,9 @@ FieldValue = Annotated[str, bounded_string(max_length=2000, single_line=True)]
 
 
 class FieldValueIn(StrictRequestModel):
-    """A value of a ``text`` or ``number`` field of one of the Thing's classes;
-    numbers as text (``"32"``, ``"2.5"``); ``null`` or blank empties it."""
+    """A value of a ``text``, ``number`` or ``url`` field of one of the Thing's
+    classes; numbers as text (``"32"``, ``"2.5"``), a ``url`` an ``http://`` or
+    ``https://`` address; ``null`` or blank empties it."""
 
     field_id: UUID
     value: Annotated[FieldValue | None, BeforeValidator(_blank_to_none)]
@@ -164,7 +166,7 @@ FieldValues = Annotated[
 # set them as well.
 BUILTIN_COLUMNS = {
     "details_shown": ("manufacturer", "model", "serial_number", "quantity"),
-    "purchase_shown": ("purchased_at", "price", "currency", "vendor", "warranty_until"),
+    "purchase_shown": ("purchased_at", "price", "currency", "vendor", "link", "warranty_until"),
 }
 
 
@@ -183,6 +185,8 @@ class _ThingFields(StrictRequestModel):
     price: Price | None = None
     currency: CurrencyCode | None = None
     vendor: OptionalText200 = None
+    # Where it was bought online: an ``http://`` or ``https://`` address.
+    link: OptionalLink = None
     warranty_until: BoundedDate | None = None
 
 
@@ -378,7 +382,7 @@ class ThingFieldOut(StrictResponseModel):
     type: FieldType
     unit: str | None
     required: bool
-    # ``text`` and ``number`` fields; numbers as text.
+    # ``text``, ``number`` and ``url`` fields; numbers as text.
     value: str | None
     # A required field left empty, or a slot short of its minimum.
     missing: bool
@@ -396,7 +400,7 @@ class BuiltinFieldOut(StrictResponseModel):
     # The Thing's own field: ``quantity``, ``price``…
     key: str
     name: str
-    # ``text``, ``number``, ``date`` or ``money`` (a price with its currency).
+    # ``text``, ``number``, ``url``, ``date`` or ``money`` (a price with its currency).
     type: str
     # Quantity and price drive totals and counts: they always show.
     hideable: bool
@@ -411,7 +415,7 @@ class BuiltinClassOut(StrictResponseModel):
     key: BuiltinBlock
     name: str
     fields: list[BuiltinFieldOut]
-    # Fields the workspace added, like a class's (text and number only).
+    # Fields the workspace added, like a class's (text, number and url only).
     custom_fields: list[ClassFieldOut]
     # Things that show it.
     things_count: int
@@ -479,6 +483,7 @@ class ThingOut(ThingSummaryOut):
     purchase_shown: bool
     serial_number: str | None
     vendor: str | None
+    link: str | None
     descendants_count: int
     contents_value: ContentsValueOut
     applied_classes: list[AppliedClassOut]

@@ -28,6 +28,7 @@ const BUILTIN_PARTS: Record<BuiltinBlock, readonly (readonly [string, string])[]
     ['purchased_at', 'bought on'],
     ['price', 'price'],
     ['vendor', 'shop'],
+    ['link', 'link'],
     ['warranty_until', 'warranty'],
   ],
 }
@@ -58,7 +59,7 @@ export function hiddenBuiltins(thing: Shown): BuiltinBlock[] {
 /** The columns each one holds; the currency goes with the price. */
 const BLOCK_COLUMNS = {
   details: ['manufacturer', 'model', 'serial_number', 'quantity'],
-  purchase: ['purchased_at', 'price', 'currency', 'vendor', 'warranty_until'],
+  purchase: ['purchased_at', 'price', 'currency', 'vendor', 'link', 'warranty_until'],
 } as const satisfies Record<BuiltinBlock, readonly string[]>
 
 /** `count values cleared`, or nothing for none. */
@@ -73,7 +74,7 @@ export function clearedText(draft: ThingDraft, block: BuiltinBlock, custom = 0):
   const values =
     block === 'details'
       ? [draft.manufacturer, draft.model, draft.serial_number]
-      : [draft.purchased_at, draft.price, draft.vendor, draft.warranty_until]
+      : [draft.purchased_at, draft.price, draft.vendor, draft.link, draft.warranty_until]
   const parts = [clearedValues(values.filter((value) => value?.trim()).length + custom)]
   if (block === 'details' && draft.quantity !== 1) parts.push('quantity → 1')
   return parts.filter(Boolean).join(' · ')
@@ -95,11 +96,20 @@ export function withoutBlocks<T extends object>(
 
 /** A new Thing's form shows Purchase & warranty; a new place's only with something already in it. */
 export function purchaseShownOnCreate(
-  draft: Pick<ThingDraft, 'is_place' | 'purchased_at' | 'price' | 'vendor' | 'warranty_until'>,
+  draft: Pick<
+    ThingDraft,
+    'is_place' | 'purchased_at' | 'price' | 'vendor' | 'link' | 'warranty_until'
+  >,
 ): boolean {
   return (
     !draft.is_place ||
-    !!(draft.purchased_at || draft.price.trim() || draft.vendor.trim() || draft.warranty_until)
+    !!(
+      draft.purchased_at ||
+      draft.price.trim() ||
+      draft.vendor.trim() ||
+      draft.link.trim() ||
+      draft.warranty_until
+    )
   )
 }
 
@@ -123,7 +133,7 @@ export function builtinPayload(cls: BuiltinClass, draft: BuiltinDraft): BuiltinC
       (field): BuiltinFieldInput => ({
         ...(field.id ? { id: field.id } : {}),
         name: field.name.trim(),
-        type: field.type === 'number' ? 'number' : 'text',
+        type: field.type === 'item' ? 'text' : field.type,
         unit: field.type === 'number' ? field.unit.trim() || null : null,
         required: field.required,
       }),

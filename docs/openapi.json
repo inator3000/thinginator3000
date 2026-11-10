@@ -148,7 +148,7 @@
       },
       "BuiltinClassIn": {
         "additionalProperties": false,
-        "description": "A built-in class as the workspace has it; ``PUT`` replaces both lists.\n\n``hidden_fields``: its own fields (``serial_number``…) the workspace's\npages leave out; their values stay, and come back with the field.\nQuantity and price (with its currency) cannot be hidden. ``fields``: the\ncustom fields Things showing the block fill, like a class's (``text`` and\n``number`` only: a built-in class has no slots).",
+        "description": "A built-in class as the workspace has it; ``PUT`` replaces both lists.\n\n``hidden_fields``: its own fields (``serial_number``…) the workspace's\npages leave out; their values stay, and come back with the field.\nQuantity and price (with its currency) cannot be hidden. ``fields``: the\ncustom fields Things showing the block fill, like a class's (``text``,\n``number`` and ``url`` only: a built-in class has no slots).",
         "properties": {
           "fields": {
             "items": {
@@ -316,7 +316,8 @@
       "BuiltinFieldType": {
         "enum": [
           "text",
-          "number"
+          "number",
+          "url"
         ],
         "title": "BuiltinFieldType",
         "type": "string"
@@ -1000,6 +1001,7 @@
         "enum": [
           "text",
           "number",
+          "url",
           "item"
         ],
         "title": "FieldType",
@@ -1007,7 +1009,7 @@
       },
       "FieldValueIn": {
         "additionalProperties": false,
-        "description": "A value of a ``text`` or ``number`` field of one of the Thing's classes;\nnumbers as text (``\"32\"``, ``\"2.5\"``); ``null`` or blank empties it.",
+        "description": "A value of a ``text``, ``number`` or ``url`` field of one of the Thing's\nclasses; numbers as text (``\"32\"``, ``\"2.5\"``), a ``url`` an ``http://`` or\n``https://`` address; ``null`` or blank empties it.",
         "properties": {
           "field_id": {
             "format": "uuid",
@@ -2988,6 +2990,18 @@
             "title": "Is Place",
             "type": "boolean"
           },
+          "link": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
           "manufacturer": {
             "anyOf": [
               {
@@ -3295,6 +3309,17 @@
             "title": "Is Place",
             "type": "boolean"
           },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
           "manufacturer": {
             "anyOf": [
               {
@@ -3496,6 +3521,7 @@
           "purchase_shown",
           "serial_number",
           "vendor",
+          "link",
           "descendants_count",
           "contents_value",
           "applied_classes",
@@ -3626,6 +3652,18 @@
               }
             ],
             "title": "Is Place"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
           },
           "manufacturer": {
             "anyOf": [

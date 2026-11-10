@@ -84,6 +84,7 @@ PURCHASE = Block(
         Field("purchased_at", "Bought on", "date"),
         Field("price", "Price", "money", hideable=False),
         Field("vendor", "Shop", "text"),
+        Field("link", "Link", "url"),
         Field("warranty_until", "Warranty until", "date"),
     ),
     # The currency belongs to the price: it is not a value of its own.
@@ -92,6 +93,7 @@ PURCHASE = Block(
         "price": None,
         "currency": None,
         "vendor": None,
+        "link": None,
         "warranty_until": None,
     },
 )

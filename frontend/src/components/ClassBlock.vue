@@ -18,6 +18,7 @@ import { type DraggedThing, dropZone, useThingDrag } from '../lib/thingDrag'
 import type { ThingFormFocus } from '../lib/thingForm'
 import type { ThingView } from '../lib/view'
 import ThingRow from './ThingRow.vue'
+import LinkValue from './LinkValue.vue'
 import ThingTile from './ThingTile.vue'
 
 type SlotField = ThingField & { slot: SlotState }
@@ -123,7 +124,10 @@ function freeText(field: SlotField): string {
         <template v-for="field in shownValues" :key="field.id">
           <div v-if="field.value !== null" class="t-spec">
             <span class="t-spec__label">{{ field.name }}</span>
-            <span class="t-spec__value">{{ valueText(field) }}</span>
+            <span class="t-spec__value"
+              ><LinkValue v-if="field.type === 'url'" :url="field.value" />
+              <template v-else>{{ valueText(field) }}</template></span
+            >
           </div>
           <button
             v-else

@@ -1151,8 +1151,8 @@ export interface components {
          *     ``hidden_fields``: its own fields (``serial_number``…) the workspace's
          *     pages leave out; their values stay, and come back with the field.
          *     Quantity and price (with its currency) cannot be hidden. ``fields``: the
-         *     custom fields Things showing the block fill, like a class's (``text`` and
-         *     ``number`` only: a built-in class has no slots).
+         *     custom fields Things showing the block fill, like a class's (``text``,
+         *     ``number`` and ``url`` only: a built-in class has no slots).
          */
         BuiltinClassIn: {
             /** Fields */
@@ -1216,7 +1216,7 @@ export interface components {
          * BuiltinFieldType
          * @enum {string}
          */
-        BuiltinFieldType: "text" | "number";
+        BuiltinFieldType: "text" | "number" | "url";
         /**
          * BuiltinValuesOut
          * @description A Thing's values of the custom fields of each built-in class, whether it
@@ -1472,11 +1472,12 @@ export interface components {
          * FieldType
          * @enum {string}
          */
-        FieldType: "text" | "number" | "item";
+        FieldType: "text" | "number" | "url" | "item";
         /**
          * FieldValueIn
-         * @description A value of a ``text`` or ``number`` field of one of the Thing's classes;
-         *     numbers as text (``"32"``, ``"2.5"``); ``null`` or blank empties it.
+         * @description A value of a ``text``, ``number`` or ``url`` field of one of the Thing's
+         *     classes; numbers as text (``"32"``, ``"2.5"``), a ``url`` an ``http://`` or
+         *     ``https://`` address; ``null`` or blank empties it.
          */
         FieldValueIn: {
             /**
@@ -2134,6 +2135,8 @@ export interface components {
              * @default false
              */
             is_place?: boolean;
+            /** Link */
+            link?: string | null;
             /** Manufacturer */
             manufacturer?: string | null;
             /** Model */
@@ -2216,6 +2219,8 @@ export interface components {
             id: string;
             /** Is Place */
             is_place: boolean;
+            /** Link */
+            link: string | null;
             /** Manufacturer */
             manufacturer: string | null;
             /** Missing Required */
@@ -2296,6 +2301,8 @@ export interface components {
             field_values?: components["schemas"]["FieldValueIn"][] | null;
             /** Is Place */
             is_place?: boolean | null;
+            /** Link */
+            link?: string | null;
             /** Manufacturer */
             manufacturer?: string | null;
             /** Model */

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { type Component, ref } from 'vue'
-import { ActionMenu, CardAction, Icon, useMediaQuery } from '@inator/ui-kit/v2'
+import { CardAction, Icon, useMediaQuery } from '@inator/ui-kit/v2'
 import {
   AddOutline,
   BuildOutline,
@@ -32,10 +32,11 @@ defineProps<{
 }>()
 const emit = defineEmits<{ delete: [id: string] }>()
 
-// With a mouse the bin shows on the row under the pointer (or holding focus);
-// a touch screen has no hover, so each row keeps a quiet ⋮ menu instead.
+// The bin takes the time's place at the row's end. With a mouse it shows on
+// the row under the pointer (or holding focus) and the time comes back as
+// the pointer leaves; a touch screen has no hover, so a deletable row shows
+// the bin and no time (the parent offers deleting there in edit mode only).
 const hover = useMediaQuery('(hover: hover)')
-const rowMenu = [{ key: 'delete', label: 'Delete entry' }]
 
 // The entries opened to their lines; none is open at first.
 const opened = ref<ReadonlySet<string>>(new Set())
@@ -64,7 +65,10 @@ const icons: Record<EventKind, Component> = {
       v-for="event in events"
       :key="event.id"
       class="t-timeline__item"
-      :class="[`t-timeline__item--${event.kind}`, { 't-timeline__item--deletable': deletable }]"
+      :class="[
+        `t-timeline__item--${event.kind}`,
+        { 't-timeline__item--swap': deletable && hover },
+      ]"
     >
       <span class="t-timeline__dot">
         <Icon :size="13"><component :is="icons[event.kind]" /></Icon>
@@ -92,19 +96,13 @@ const icons: Record<EventKind, Component> = {
           </li>
         </ul>
       </div>
-      <span class="t-timeline__when t-mono">{{ event.when }}</span>
-      <span v-if="deletable" class="t-timeline__action">
-        <CardAction v-if="hover" label="Delete entry" @click="emit('delete', event.id)">
-          <TrashOutline />
-        </CardAction>
-        <ActionMenu
-          v-else
-          :options="rowMenu"
-          :aria-label="`${event.title} actions`"
-          variant="quiet"
-          size="small"
-          @select="emit('delete', event.id)"
-        />
+      <span class="t-timeline__end">
+        <span v-if="!deletable || hover" class="t-timeline__when t-mono">{{ event.when }}</span>
+        <span v-if="deletable" class="t-timeline__action">
+          <CardAction label="Delete entry" @click="emit('delete', event.id)">
+            <TrashOutline />
+          </CardAction>
+        </span>
       </span>
     </li>
   </ol>
@@ -213,23 +211,42 @@ const icons: Record<EventKind, Component> = {
   font-size: 11.5px;
   white-space: nowrap;
 }
-.t-timeline__item--deletable {
-  grid-template-columns: 26px minmax(0, 1fr) auto auto;
+/* The time and the bin share one cell at the row's end, the bin at the right
+   edge; the cell is as wide as the wider of the two, so nothing jumps when
+   they swap. */
+.t-timeline__end {
+  display: grid;
+  align-items: center;
+  justify-items: end;
+}
+.t-timeline__end > * {
+  grid-area: 1 / 1;
 }
 .t-timeline__action {
   display: flex;
   align-items: center;
-  margin-left: -6px;
+  /* The 28px button's glyph, not its frame, on the card's inset. */
+  margin-right: -6px;
 }
-/* The bin keeps its place while hidden, so the time does not jump under the pointer. */
-@media (hover: hover) {
-  .t-timeline__action {
-    opacity: 0;
-    transition: opacity 120ms ease;
-  }
-  .t-timeline__item:hover .t-timeline__action,
-  .t-timeline__item:focus-within .t-timeline__action {
-    opacity: 1;
+.t-timeline__item--swap .t-timeline__action {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.t-timeline__item--swap .t-timeline__when {
+  transition: opacity 120ms ease;
+}
+.t-timeline__item--swap:hover .t-timeline__action,
+.t-timeline__item--swap:focus-within .t-timeline__action {
+  opacity: 1;
+}
+.t-timeline__item--swap:hover .t-timeline__when,
+.t-timeline__item--swap:focus-within .t-timeline__when {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-timeline__item--swap .t-timeline__action,
+  .t-timeline__item--swap .t-timeline__when {
+    transition: none;
   }
 }
 /* A disclosure row the kit does not have yet (the Thing page's "+ N empty

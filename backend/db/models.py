@@ -231,6 +231,8 @@ class Thing(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, B
     price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     vendor: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # Where it was bought online (``app.contracts.links``).
+    link: Mapped[str | None] = mapped_column(String(2000), nullable=True)
     warranty_until: Mapped[date | None] = mapped_column(Date, nullable=True)
     # The built-in classes (``app.application.things.builtin``) the Thing shows.
     details_shown: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
@@ -334,7 +336,7 @@ class ThingEvent(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMix
     )
 
 
-FIELD_TYPES = ("text", "number", "item")
+FIELD_TYPES = ("text", "number", "url", "item")
 BUILTIN_KEYS = ("details", "purchase")
 
 
@@ -401,7 +403,7 @@ class ThingClass(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMix
 
 
 class ClassField(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, Base):
-    """One field of a class: ``text`` or ``number`` (a value per Thing), or
+    """One field of a class: ``text``, ``number`` or ``url`` (a value per Thing), or
     ``item`` (a slot the Thing's children fill, ``min_count`` of them required
     and at most ``max_count``, ``NULL`` = no limit)."""
 
@@ -467,7 +469,7 @@ class ThingClassLink(WorkspaceOwnedMixin, Base):
 
 
 class ThingFieldValue(WorkspaceOwnedMixin, Base):
-    """A Thing's value of a ``text`` or ``number`` field; no row = empty."""
+    """A Thing's value of a ``text``, ``number`` or ``url`` field; no row = empty."""
 
     __tablename__ = "thing_field_values"
     __table_args__ = (

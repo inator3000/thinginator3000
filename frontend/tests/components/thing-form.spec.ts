@@ -52,6 +52,8 @@ const api = vi.hoisted(() => ({
   createThing: vi.fn(async (body: Record<string, unknown>) => ({ id: 't1', ...body })),
   uploadPhoto: vi.fn(),
   photos: vi.fn(async () => ({ items: [], limit: 20 })),
+  uploadDocument: vi.fn(),
+  documents: vi.fn(async () => ({ items: [], limit: 50 })),
   updateThing: vi.fn(),
   removeClass: vi.fn(),
   applyClass: vi.fn(),
@@ -267,6 +269,121 @@ describe('photos on a new thing', () => {
   })
 })
 
+describe('documents on a new thing', () => {
+  afterEach(() => clearToasts())
+
+  const pdf = (name: string) => new File(['%PDF-1.7'], name, { type: 'application/pdf' })
+  const addDocuments = () =>
+    [...document.body.querySelectorAll('button')].find(
+      (node) => node.textContent?.trim() === '+ Add documents',
+    )
+  async function openDocuments() {
+    addDocuments()?.click()
+    await flushPromises()
+  }
+  async function pickDocuments(files: File[]) {
+    const field = [...document.body.querySelectorAll('.ik-field')].find((node) =>
+      node.textContent?.trim().startsWith('Documents'),
+    )
+    const input = field?.querySelector<HTMLInputElement>('input[type="file"]')
+    if (!input) throw new Error('no documents input')
+    Object.defineProperty(input, 'files', { value: files, configurable: true })
+    input.dispatchEvent(new Event('change'))
+    await flushPromises()
+  }
+
+  it('offers a quiet entry under the photos that opens the documents input', async () => {
+    await openForm()
+    // Folded at first: one text button, no second file input.
+    expect(addDocuments()).toBeDefined()
+    expect(document.body.querySelectorAll('input[type="file"]')).toHaveLength(1)
+
+    await openDocuments()
+
+    expect(addDocuments()).toBeUndefined()
+    expect(document.body.querySelectorAll('input[type="file"]')).toHaveLength(2)
+    // Focus goes on to the input's own button, not lost with the entry.
+    expect(document.activeElement?.closest('.ik-field')?.textContent).toContain('Documents')
+  })
+
+  it('adds the thing, then its photos, then its documents', async () => {
+    api.uploadPhoto.mockResolvedValue({})
+    api.uploadDocument.mockResolvedValue({})
+    await openForm()
+    await type(inputNear('Name'), 'Kettle')
+    await openDocuments()
+    await pickDocuments([pdf('manual.pdf'), pdf('receipt.pdf')])
+
+    await save()
+
+    expect(api.createThing).toHaveBeenCalledOnce()
+    expect(api.uploadDocument.mock.calls.map(([id, file]) => [id, (file as File).name])).toEqual([
+      ['t1', 'manual.pdf'],
+      ['t1', 'receipt.pdf'],
+    ])
+    expect(wrapper?.emitted('saved')).toHaveLength(1)
+  })
+
+  it('keeps the thing when a document fails, and says which one', async () => {
+    const toasts = mount(() => h(Toaster), { attachTo: document.body })
+    api.uploadDocument
+      .mockRejectedValueOnce(new Error('Not a PDF, image or text'))
+      .mockResolvedValueOnce({})
+    await openForm()
+    await type(inputNear('Name'), 'Kettle')
+    await openDocuments()
+    await pickDocuments([pdf('bad.pdf'), pdf('good.pdf')])
+
+    await save()
+
+    expect(api.createThing).toHaveBeenCalledOnce()
+    expect(api.uploadDocument).toHaveBeenCalledTimes(2)
+    expect(wrapper?.emitted('saved')).toHaveLength(1)
+    expect(document.body.textContent).toContain('Kettle was added, but a document did not go in')
+    expect(document.body.textContent).toMatch(/\(bad\.pdf: [^)]*Not a PDF, image or text\)/)
+    toasts.unmount()
+  })
+
+  it('sends only as many as the thing has room for, and says so once', async () => {
+    const toasts = mount(() => h(Toaster), { attachTo: document.body })
+    api.documents.mockResolvedValue({ items: [], limit: 1 })
+    api.uploadDocument.mockResolvedValue({})
+    await openForm()
+    await type(inputNear('Name'), 'Kettle')
+    await openDocuments()
+    await pickDocuments([pdf('a.pdf'), pdf('b.pdf')])
+
+    await save()
+
+    expect(api.uploadDocument).toHaveBeenCalledOnce()
+    expect(document.body.textContent).toContain('Only 1 more document fits.')
+    expect(wrapper?.emitted('saved')).toHaveLength(1)
+    toasts.unmount()
+  })
+})
+
+describe('the Link field', () => {
+  it('sends where it was bought online, and refuses what is no web address', async () => {
+    await openForm()
+    await type(inputNear('Name'), 'Kettle')
+    const link = inputNear('Link')
+    expect(link?.type).toBe('url')
+
+    await type(link, 'javascript:alert(1)')
+    await save()
+    expect(api.createThing).not.toHaveBeenCalled()
+    expect(document.body.querySelector('.ik-field--invalid')?.textContent).toContain(
+      'An address starting with http:// or https://',
+    )
+
+    await type(link, ' https://rozetka.com.ua/kettle/p123/ ')
+    await save()
+    expect(api.createThing.mock.calls[0]?.[0]).toMatchObject({
+      link: 'https://rozetka.com.ua/kettle/p123/',
+    })
+  })
+})
+
 describe('a Save the form refuses', () => {
   it('scrolls to the first marked field and focuses it', async () => {
     const scrolled: Element[] = []
@@ -444,7 +561,7 @@ describe('the form sections', () => {
     expect(sections()).toEqual({
       '': ['Name', 'Asset ID', 'Where it lives', 'Classes', 'Status', 'Photos'],
       Details: ['Manufacturer', 'Model', 'Serial number', 'Quantity'],
-      'Purchase & warranty': ['Bought on', 'Shop', 'Price', 'Currency', 'Warranty until'],
+      'Purchase & warranty': ['Bought on', 'Shop', 'Link', 'Price', 'Currency', 'Warranty until'],
       'Notes & tags': ['Notes', 'Tags'],
     })
   })

@@ -1,5 +1,12 @@
 import type { ThingEvent } from '../api/contracts'
-import { describeEvent, type EventView, editView, fieldEditLines, isFieldEdit } from './things'
+import {
+  describeEvent,
+  type EventView,
+  editView,
+  fieldEditLines,
+  isEdit,
+  isFieldEdit,
+} from './things'
 
 /** A row of the History card: one entry, or the field edits of one save. */
 type HistoryRow = EventView & {
@@ -18,8 +25,8 @@ export type HistoryRows = { rows: HistoryRow[]; hiddenEdits: number }
 /**
  * History's rows, newest first as the entries come. Field edits written by one
  * save (one `save_id`) are one row where the newest of them stands; an entry
- * without one is a row of its own. With `showEdits` off the field-edit rows are
- * left out and counted.
+ * without one is a row of its own. With `showEdits` off the edit rows (field
+ * edits, photos' and documents' entries) are left out and counted.
  */
 export function historyRows(events: readonly ThingEvent[], showEdits: boolean): HistoryRows {
   const order: ThingEvent[][] = []
@@ -42,7 +49,7 @@ export function historyRows(events: readonly ThingEvent[], showEdits: boolean): 
   const idsAreWriteTimes = !events.some((event) => event.event_type === 'imported')
   for (const group of order) {
     const [first] = group as [ThingEvent, ...ThingEvent[]]
-    if (isFieldEdit(first) && !showEdits) {
+    if (isEdit(first) && !showEdits) {
       hiddenEdits += 1
       continue
     }

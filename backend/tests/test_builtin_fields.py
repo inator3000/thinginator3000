@@ -262,6 +262,7 @@ async def test_quantity_price_and_currency_cannot_be_hidden(api_database) -> Non
         "purchased_at": True,
         "price": False,
         "vendor": True,
+        "link": True,
         "warranty_until": True,
     }
 

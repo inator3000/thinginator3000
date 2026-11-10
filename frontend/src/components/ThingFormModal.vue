@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import {
   Button,
   ComboBox,
@@ -15,6 +15,7 @@ import {
   ToggleField,
 } from '@inator/ui-kit/v2'
 import type { Thing, ThingRef, ThingStatus } from '../api/contracts'
+import { DOCUMENT_ACCEPT } from '../lib/files'
 import { revealInvalid, useFormFocus } from '../lib/formFocus'
 import { STATUS_LABELS, STATUS_NOTE_MAX, statusNotePlaceholder } from '../lib/things'
 import type { ThingDraft, ThingFormFocus } from '../lib/thingForm'
@@ -48,6 +49,8 @@ const emit = defineEmits<{
 const {
   photos,
   photoProgress,
+  documents,
+  documentProgress,
   draft,
   currencyChoices,
   parentId,
@@ -106,6 +109,20 @@ watch(show, (open, before) => {
   if (!open && before) leaving.value = true
 })
 const rendered = computed(() => show.value || leaving.value)
+
+// Documents are rarer than photos: a quiet "+ Add documents" under the photos
+// opens their input, and each opening of the form starts with it folded.
+const documentsOpen = ref(false)
+watch(show, (open) => {
+  if (open) documentsOpen.value = false
+})
+const documentsField = useTemplateRef<HTMLElement>('documentsField')
+// The button goes as the input comes: focus moves on to the input's own button.
+async function openDocuments() {
+  documentsOpen.value = true
+  await nextTick()
+  documentsField.value?.querySelector<HTMLElement>('button, input:not([type="file"])')?.focus()
+}
 
 const form = useTemplateRef<HTMLFormElement>('form')
 const { flashing, focusField } = useFormFocus(form, () => props.focus, show)
@@ -191,6 +208,29 @@ async function submit() {
             />
             <p v-if="photoProgress" class="t-form__progress" role="status">{{ photoProgress }}</p>
           </Field>
+          <!-- Documents go in after the photos, the same way. -->
+          <template v-if="!editing">
+            <div v-if="documentsOpen" ref="documentsField">
+              <Field label="Documents" optional group>
+                <FileDropzone
+                  v-model="documents"
+                  :accept="DOCUMENT_ACCEPT"
+                  multiple
+                  title="Drop or choose documents"
+                  active-title="Drop documents here"
+                  more-title="Add more documents"
+                  hint="PDF, photo or text · up to 25 MB each"
+                  remove-label="Remove"
+                />
+                <p v-if="documentProgress" class="t-form__progress" role="status">
+                  {{ documentProgress }}
+                </p>
+              </Field>
+            </div>
+            <button v-else type="button" class="t-form__more" @click="openDocuments">
+              + Add documents
+            </button>
+          </template>
         </FormStack>
 
         <ThingFormDetails
@@ -252,6 +292,26 @@ async function submit() {
 </template>
 
 <style scoped>
+/* Low-key, under the photos: a text button in the muted ink, not a field. */
+.t-form__more {
+  align-self: flex-start;
+  margin: -4px 0 0;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.t-form__more:hover {
+  color: var(--color-text);
+}
+.t-form__more:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-brand) 45%, transparent);
+  outline-offset: 2px;
+}
 .t-form__progress {
   margin: 6px 0 0;
   color: var(--color-text-muted);

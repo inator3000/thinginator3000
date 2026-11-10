@@ -142,8 +142,21 @@ onMounted(load)
   color: inherit;
 }
 /* The kit draws no line between rows; one top-level place and what it holds
-   is a group, so the next top-level row starts under a line. */
+   is a group, so the next top-level row starts under a line. The line sits
+   in a gap of its own, 6px clear of the rows above and below, so a hovered
+   or selected row's underlay never touches it; the rows keep their height.
+   The kit's underlay is the row's ::before, the line its ::after. */
 .t-place-row--top {
-  border-top: 1px solid var(--color-border);
+  margin-top: 13px;
+}
+.t-place-row--top::after {
+  position: absolute;
+  top: -7px;
+  right: var(--ik-row-underlay-inset, 0px);
+  left: var(--ik-row-underlay-inset, 0px);
+  height: 1px;
+  background: var(--color-border);
+  content: '';
+  pointer-events: none;
 }
 </style>

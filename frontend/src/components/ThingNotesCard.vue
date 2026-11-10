@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
 import { CreateOutline, PricetagOutline } from '@vicons/ionicons5'
 import {
   Card,
@@ -16,7 +17,8 @@ import { useEditMode } from '../lib/editMode'
 import { useSideCard } from '../lib/sideColumn'
 
 // The Notes & tags card; in edit mode each empty part offers to add it, in
-// view mode there is no card without notes or tags.
+// view mode there is no card without notes or tags. A tag opens Things
+// filtered by it (an address to share, the Things page's own tag filter).
 const props = defineProps<{ thing: Thing }>()
 const emit = defineEmits<{ edit: [focus: ThingFormFocus] }>()
 const edit = useEditMode()
@@ -36,12 +38,20 @@ useSideCard(() => edit.value || has.value)
     <CardContent v-if="thing.notes || thing.tags.length || !edit">
       <p v-if="thing.notes" class="t-notes">{{ thing.notes }}</p>
       <div v-if="edit || thing.tags.length" class="t-tags">
-        <ToneChip v-for="tag in thing.tags" :key="tag" compact>
-          <template #leading
-            ><Icon :size="12"><PricetagOutline /></Icon></template
-          >
-          {{ tag }}
-        </ToneChip>
+        <RouterLink
+          v-for="tag in thing.tags"
+          :key="tag"
+          :to="{ path: '/things', query: { tag } }"
+          class="t-tag-link"
+          :aria-label="`Things tagged ${tag}`"
+        >
+          <ToneChip compact>
+            <template #leading
+              ><Icon :size="12"><PricetagOutline /></Icon></template
+            >
+            {{ tag }}
+          </ToneChip>
+        </RouterLink>
         <button v-if="edit" type="button" class="t-tags__add" @click="emit('edit', 'tags')"
           >+ tag</button
         >
@@ -69,6 +79,24 @@ useSideCard(() => edit.value || has.value)
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+.t-tag-link {
+  display: inline-flex;
+  max-width: 100%;
+  border-radius: 999px;
+  color: inherit;
+  text-decoration: none;
+}
+.t-tag-link .ik-chip {
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+.t-tag-link:hover .ik-chip {
+  filter: brightness(1.25);
+}
+.t-tag-link:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
 }
 .t-tags__add {
   display: inline-flex;

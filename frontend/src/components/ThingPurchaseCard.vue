@@ -14,6 +14,7 @@ import {
 import { useEditMode } from '../lib/editMode'
 import { useSideCard } from '../lib/sideColumn'
 import { agoText } from '../lib/things'
+import LinkValue from './LinkValue.vue'
 
 // The Purchase & warranty card: in edit mode every field, the empty ones as a
 // "tap to set"; in view mode only what is recorded, and no card without
@@ -66,6 +67,7 @@ useSideCard(() => shownCard.value)
             {{ spec.value
             }}<span v-if="boughtAgo" class="t-muted t-bought-ago"> · {{ boughtAgo }}</span>
           </dd>
+          <dd v-else-if="spec.link" class="t-kv__link"><LinkValue :url="spec.value" /></dd>
           <dd v-else-if="spec.focus === 'warranty_until'">
             <span class="t-muted">until</span> {{ spec.value }}
           </dd>
@@ -83,6 +85,9 @@ useSideCard(() => shownCard.value)
 </template>
 
 <style scoped>
+.t-kv__link {
+  min-width: 0;
+}
 .t-bought-ago {
   font-weight: 400;
 }

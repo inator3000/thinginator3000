@@ -49,6 +49,7 @@ _RECORDED_FIELDS = (
     "price",
     "currency",
     "vendor",
+    "link",
     "warranty_until",
 )
 

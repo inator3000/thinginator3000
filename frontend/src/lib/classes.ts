@@ -18,6 +18,7 @@ export const LEAVE_PROMPT = {
 export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   text: 'Text',
   number: 'Number',
+  url: 'Link',
   item: 'Item slot',
 }
 

@@ -200,7 +200,7 @@ useDiscardGuard({
             v-model:fields="draft.fields"
             title="Custom fields"
             :errors="errors"
-            :types="['text', 'number']"
+            :types="['text', 'number', 'url']"
             :stored="cls.custom_fields"
             :empty="`Fields of your own, after the built-in ones: every thing that shows ${cls.name} gets them.`"
           />

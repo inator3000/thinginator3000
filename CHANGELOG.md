@@ -23,7 +23,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
 - **Finding things.** Search matches a name, maker, model, serial number or
   label number in any case and any alphabet («кабель» finds «Кабель USB-C»,
   «strasse» finds «Straße»). The Things list filters by status, place and tag
-  and shows rows or cards. Where a Thing lives is its path from the top; on a
+  (a tag on a Thing's page opens it filtered by that tag) and shows rows or
+  cards. Where a Thing lives is its path from the top; on a
   narrow screen the outer places give way first and the nearest one stays
   readable («Кварт… › Коробка 3»), the whole path on hover.
 - **A Thing's page:** details, what is inside, where it lives (Move), purchase
@@ -56,8 +57,12 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   (a required field empty, a slot short of its minimum); classes; what it all
   cost, one total per currency.
 - **Classes and slots.** A class (Server, Phone, Camera; starter templates
-  included) gives its Things text, number and item fields, and a description
-  of several lines. Item fields are slots the Things inside fill (a server's
+  included) gives its Things text, number, link and item fields, and a
+  description of several lines. A link field (`url`) takes an `http://` or
+  `https://` address of at most 2000 characters (422 `thing.invalid_url`
+  naming the field otherwise) and opens in a new tab; export and import keep
+  it, and an import leaves out a link that is no such address (migration
+  `0016_url_fields`). Item fields are slots the Things inside fill (a server's
   RAM or PSU), with a required minimum, an optional maximum the server
   enforces, an accepted class (a soft rule: anything else is flagged) and
   limits per Thing. A Thing carries several classes; adding, filling and
@@ -65,15 +70,18 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   from the Thing's page (accepted Things first; "will move" when one is taken
   out of somewhere else).
 - **Built-in classes.** Details (manufacturer, model, serial number,
-  quantity) and Purchase & warranty (bought on, price, shop, warranty) work
-  like classes: a Thing can drop either, and a workspace can hide their
+  quantity) and Purchase & warranty (bought on, price, shop, link, warranty)
+  work like classes (the link, `link` on a Thing, is where it was bought
+  online: an `http(s)` address, as a link field takes): a Thing can drop either, and a workspace can hide their
   fields (quantity and price stay) or add fields of its own. Under "Warranty
   until", +1y / +2y / +3y count calendar years from "Bought on" (29 February
   lands on 28 February), or from today without it.
 - **Photos and documents.** Up to 20 photos per Thing, the first is its cover
   in lists, cards, places and the dashboard; a full-screen viewer with zoom,
   paging and the file's details. Documents (PDF, image or text, up to 50 per
-  Thing) with a name and a kind (manual, receipt, warranty card…). Photos
+  Thing) with a name and a kind (manual, receipt, warranty card…). The Add
+  form takes photos and documents; they go in once the Thing exists, and one
+  that fails is named while the Thing stays. Photos
   and thumbnails are cached by the browser for good (they never change under
   their address); documents are never cached, so a deleted one does not stay
   on a shared device.
@@ -93,8 +101,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
 - **History** of what happened to each Thing: created, changed (which
   fields), moved, status, classes and slots, files, maintenance added, done,
   changed or removed, imports. Any member who can edit can delete an entry.
-  Field edits stay hidden until "Show edits" is on (each browser remembers
-  it); the fields one Save changed are one entry, «Edited 3 fields», that
+  Edits (field edits, and the entries of photos and documents) show in edit
+  mode only and are counted outside it; the fields one Save changed are one entry, «Edited 3 fields», that
   opens to a line per field («Set maker: DELONGHI», «Cleared maker (was
   DELONGHI)»). Entries written by one save share `save_id` on
   `GET /things/{id}/events` (migration `0015_event_saves`; older entries have

@@ -289,6 +289,8 @@ class Entity:
     photos: list[Attachment] = field(default_factory=list)
     documents: list[Attachment] = field(default_factory=list)
     maintenance: list[Maintenance] = field(default_factory=list)
+    # Purchase & warranty's Link; Homebox has none.
+    link: str | None = None
     # What makes ``ref`` unique among everything ever imported into a workspace.
     ref_prefix: str = "homebox"
     # Without an asset id: gets the next free one. A source whose Things may

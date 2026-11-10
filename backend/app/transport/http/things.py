@@ -112,6 +112,7 @@ async def list_things(
         errors.SLOT_FULL,
         errors.FIELD_NOT_APPLICABLE,
         errors.INVALID_NUMBER,
+        errors.INVALID_URL,
     ),
 )
 async def create_thing(

@@ -1,4 +1,4 @@
-"""A Thing's values of its classes' text and number fields.
+"""A Thing's values of its classes' text, number and url fields.
 
 Every change writes the Thing's history in the same transaction, under the
 workspace's tree lock (see ``tree.lock_tree``).
@@ -17,6 +17,7 @@ from app.application.classes import state
 from app.application.things import presenters, tree
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing, reloaded_thing
+from app.contracts.links import web_link
 from app.contracts.things import FieldValueIn, ThingOut
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import ClassField, ThingFieldValue, utc_now
@@ -57,6 +58,10 @@ async def write_values(
         if text is not None and item.field_type == "number":
             number = _parse_number(item, text)
             text = state.number_text(number)
+        elif text is not None and item.field_type == "url":
+            text = web_link(text)
+            if text is None:
+                raise errors.invalid_url(item.name)
         if text == old:
             continue
         current = classes.values.get(item.id)
@@ -70,7 +75,7 @@ async def write_values(
             db.add(current)
             classes.values[item.id] = current
         if text is not None:
-            current.text_value = text if item.field_type == "text" else None
+            current.text_value = text if item.field_type != "number" else None
             current.number_value = number
         changes.append(
             {"class": presenters.class_ref(cls), "field": item.name, "from": old, "to": text}

@@ -198,7 +198,7 @@ describe('the Purchase & warranty card', () => {
     await open(thing())
     const purchase = card('Purchase & warranty')!
     expect(text(purchase)).toMatch(
-      /Bought tap to set Price tap to set Shop tap to set Warranty tap to set/,
+      /Bought tap to set Price tap to set Shop tap to set Link tap to set Warranty tap to set/,
     )
     expect(purchase.querySelector('button[aria-label="Shop: tap to set"]')).not.toBeNull()
   })
@@ -214,7 +214,7 @@ describe('the Purchase & warranty card', () => {
     )
     const purchase = card('Purchase & warranty')!
     expect(text(purchase.querySelector('dl')!)).toMatch(
-      /^Price €25 Receipt required tap to set Bought tap to set Shop tap to set Warranty tap to set$/,
+      /^Price €25 Receipt required tap to set Bought tap to set Shop tap to set Link tap to set Warranty tap to set$/,
     )
   })
 

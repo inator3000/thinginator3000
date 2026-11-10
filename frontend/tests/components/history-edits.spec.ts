@@ -152,8 +152,6 @@ describe('History rows', () => {
       entry('moved', { from: null, to: { id: 'p', name: 'Гараж' } }),
       entry('status_changed', { from: 'owned', to: 'gone', note: 'Віддав братові' }),
       entry('maintenance_added', { maintenance: { title: 'Descale' }, done_on: '2026-10-01' }),
-      entry('photo_added', { photo: { id: 'f', name: 'front.jpg' } }),
-      entry('document_added', { document: { id: 'd', name: 'manual.pdf' }, kind: 'manual' }),
       entry('class_applied', { class: { id: 'c', name: 'Coffee machine' } }),
       entry('class_removed', { class: { id: 'c', name: 'Coffee machine' } }),
       entry('duplicated', { from: { id: 'x', name: 'Lamp' } }),
@@ -172,6 +170,39 @@ describe('History rows', () => {
 
     expect(rows.map((row) => row.id)).toEqual(kept.map((event) => event.id))
     expect(hiddenEdits).toBe(3)
+  })
+
+  it("counts a photo's and a document's entries as edits", () => {
+    const files = [
+      entry('photo_added', { photo: { id: 'f', name: 'front.jpg' }, cover: true }),
+      entry('photo_added', { photo: { id: 'g', name: 'back.jpg' } }),
+      entry('cover_changed', { from: null, to: { id: 'g', name: 'back.jpg' } }),
+      entry('photo_removed', { photo: { id: 'f', name: 'front.jpg' } }),
+      entry('document_added', { document: { id: 'd', name: 'manual.pdf' }, kind: 'manual' }),
+      entry('document_updated', { document: { id: 'd', name: 'Manual' } }),
+      entry('document_removed', { document: { id: 'd', name: 'Manual' } }),
+    ]
+    const created = entry('created', {})
+    const events = [...files, created]
+
+    // Outside edit mode only the creation shows; the seven are counted like field edits.
+    const viewing = historyRows(events, false)
+    expect(viewing.rows.map((row) => row.id)).toEqual([created.id])
+    expect(viewing.hiddenEdits).toBe(7)
+
+    // In edit mode each is a row of its own, as written.
+    const editing = historyRows(events, true)
+    expect(editing.rows.map((row) => row.title)).toEqual([
+      'Photo added as the cover',
+      'Photo added',
+      'Cover changed',
+      'Photo removed',
+      'Manual added',
+      'Document changed',
+      'Document removed',
+      'Added',
+    ])
+    expect(editing.hiddenEdits).toBe(0)
   })
 })
 

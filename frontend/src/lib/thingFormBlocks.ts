@@ -123,6 +123,7 @@ export function formErrors(
   if (removed.purchase) {
     delete found.price
     delete found.currency
+    delete found.link
   }
   return found
 }

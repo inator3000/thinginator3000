@@ -6,6 +6,7 @@ import type { Thing } from '../api/contracts'
 import type { ThingFormFocus } from '../lib/thingForm'
 import { detailSpecs, firstFocus, shownSpecs } from '../lib/thingSpecs'
 import { useEditMode } from '../lib/editMode'
+import LinkValue from './LinkValue.vue'
 
 // The Details card: tiles, one per field. In edit mode every field, the empty
 // ones as a dashed "tap to set"; in view mode only the filled ones, and no
@@ -32,7 +33,10 @@ const shown = computed(() => shownSpecs(specs.value, edit.value))
         <template v-for="spec in shown" :key="spec.focus">
           <div v-if="spec.value" class="t-spec">
             <span class="t-spec__label">{{ spec.label }}</span>
-            <span class="t-spec__value">{{ spec.value }}</span>
+            <span class="t-spec__value"
+              ><LinkValue v-if="spec.link" :url="spec.value" />
+              <template v-else>{{ spec.value }}</template></span
+            >
           </div>
           <button
             v-else

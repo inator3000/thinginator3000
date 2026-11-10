@@ -2,11 +2,12 @@
 // comes back (with an error message) when the server refuses; one already
 // gone (deleted from another tab) stays gone without an error.
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 import { ApiError } from '@inator/ui-kit/api'
 import { clearToasts, Toaster, useCursorPager } from '@inator/ui-kit/v2'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ThingEvent } from '../../src/api/contracts'
+import { provideEditMode } from '../../src/lib/editMode'
 
 const LAMP = '019f0000-0000-7000-8000-0000000000b1'
 
@@ -47,11 +48,12 @@ afterEach(() => {
   localStorage.clear()
 })
 
-async function openHistory() {
+async function openHistory(edit?: boolean, items: ThingEvent[] = entries) {
   const Host = defineComponent({
     setup() {
+      if (edit !== undefined) provideEditMode(ref(edit))
       const pager = useCursorPager<ThingEvent>({
-        fetchPage: async () => ({ items: entries, next_cursor: null, has_more: false }),
+        fetchPage: async () => ({ items, next_cursor: null, has_more: false }),
       })
       void pager.reset()
       return () => h(ThingHistory, { thingId: LAMP, pager })
@@ -149,5 +151,64 @@ describe('deleting a history entry', () => {
     expect(rows()).toHaveLength(1)
     expect(hint()).toContain('1 event')
     expect(document.body.textContent).not.toContain('not found')
+  })
+})
+
+describe('where the bin stands', () => {
+  // Entries that show outside edit mode too: changes of status.
+  const statuses = [
+    { ...entries[0], event_type: 'status_changed', payload: { from: 'owned', to: 'gone' } },
+    { ...entries[1], event_type: 'status_changed', payload: { from: 'wanted', to: 'owned' } },
+  ] as ThingEvent[]
+  /** A touch screen: no pointer that hovers. */
+  function touchScreen() {
+    const real = window.matchMedia.bind(window)
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) =>
+      query.includes('hover')
+        ? Object.create(real(query), {
+            matches: { value: false },
+            addEventListener: { value: () => {} },
+            removeEventListener: { value: () => {} },
+          })
+        : real(query),
+    )
+  }
+  const end = (row: Element | undefined) => row?.querySelector('.t-timeline__end')
+  const bin = (row: Element | undefined) => row?.querySelector('[aria-label="Delete entry"]')
+  const time = (row: Element | undefined) => row?.querySelector('.t-timeline__when')
+
+  it("with a mouse, shares the time's place at the end of each row", async () => {
+    await openHistory(false, statuses)
+    for (const row of rows()) {
+      // Both in the one cell at the row's end; hover or focus swaps them.
+      expect(end(row)?.contains(time(row) ?? null)).toBe(true)
+      expect(end(row)?.contains(bin(row) ?? null)).toBe(true)
+    }
+    // No ⋮ menu beside it.
+    expect(document.body.querySelector('.t-timeline [aria-haspopup]')).toBeNull()
+  })
+
+  it('on a touch screen, keeps the time outside edit mode, with nothing to delete', async () => {
+    touchScreen()
+    await openHistory(false, statuses)
+    for (const row of rows()) {
+      expect(time(row)?.textContent).toBeTruthy()
+      expect(bin(row)).toBeNull()
+    }
+    expect(document.body.querySelector('.t-timeline [aria-haspopup]')).toBeNull()
+  })
+
+  it('on a touch screen in edit mode, shows the bin in place of the time', async () => {
+    touchScreen()
+    api.deleteThingEvent.mockResolvedValue(undefined)
+    await openHistory(true, statuses)
+    for (const row of rows()) {
+      expect(time(row)).toBeNull()
+      expect(end(row)?.contains(bin(row) ?? null)).toBe(true)
+    }
+
+    await deleteFirst()
+
+    expect(api.deleteThingEvent).toHaveBeenCalledWith(LAMP, statuses[0].id)
   })
 })

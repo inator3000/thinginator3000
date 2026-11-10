@@ -452,6 +452,7 @@ async def add_thing(
         price=entity.price,
         currency=entity.currency,
         vendor=entity.vendor,
+        link=entity.link,
         warranty_until=entity.warranty_until,
         details_shown=entity.details_shown,
         purchase_shown=entity.purchase_shown,

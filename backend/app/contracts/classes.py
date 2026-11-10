@@ -20,6 +20,8 @@ from pydantic import BeforeValidator, Field, field_validator, model_validator
 class FieldType(StrEnum):
     TEXT = "text"
     NUMBER = "number"
+    # A web address (``http``/``https``): the page links to it.
+    URL = "url"
     # A slot: other Things (children of the Thing) fill it.
     ITEM = "item"
 
@@ -59,7 +61,7 @@ class ClassFieldIn(StrictRequestModel):
     type: FieldType
     # ``number`` only: GB, Hz, ″, W.
     unit: OptionalUnit = None
-    # ``text`` and ``number``: an empty value makes the Thing need attention
+    # ``text``, ``number`` and ``url``: an empty value makes the Thing need attention
     # (saving is never refused).
     required: bool = False
     # ``item`` only: how many Things the slot needs, and at most holds (``null`` = no limit).
@@ -79,7 +81,7 @@ class ClassFieldIn(StrictRequestModel):
         else:
             if self.min or self.max is not None or self.accepts_class_id is not None:
                 raise ValueError("only item fields have min, max and accepts_class_id")
-            if self.type is FieldType.TEXT and self.unit is not None:
+            if self.type is not FieldType.NUMBER and self.unit is not None:
                 raise ValueError("only number fields have a unit")
         return self
 
@@ -116,6 +118,7 @@ BuiltinColumn = Annotated[str, bounded_string(min_length=1, max_length=32, singl
 class BuiltinFieldType(StrEnum):
     TEXT = "text"
     NUMBER = "number"
+    URL = "url"
 
 
 class BuiltinFieldIn(StrictRequestModel):
@@ -129,7 +132,7 @@ class BuiltinFieldIn(StrictRequestModel):
 
     @model_validator(mode="after")
     def _unit_of_numbers(self) -> BuiltinFieldIn:
-        if self.type is BuiltinFieldType.TEXT and self.unit is not None:
+        if self.type is not BuiltinFieldType.NUMBER and self.unit is not None:
             raise ValueError("only number fields have a unit")
         return self
 
@@ -149,8 +152,8 @@ class BuiltinClassIn(StrictRequestModel):
     ``hidden_fields``: its own fields (``serial_number``…) the workspace's
     pages leave out; their values stay, and come back with the field.
     Quantity and price (with its currency) cannot be hidden. ``fields``: the
-    custom fields Things showing the block fill, like a class's (``text`` and
-    ``number`` only: a built-in class has no slots)."""
+    custom fields Things showing the block fill, like a class's (``text``,
+    ``number`` and ``url`` only: a built-in class has no slots)."""
 
     hidden_fields: Annotated[list[BuiltinColumn], bounded_collection(max_length=16)] = Field(
         default_factory=list

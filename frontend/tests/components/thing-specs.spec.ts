@@ -126,6 +126,7 @@ describe('the Purchase & warranty card', () => {
         purchased_at: '2024-03-02',
         price: '1299.00',
         currency: 'USD',
+        link: 'https://example.com/p/1',
         hidden_fields: ['vendor'],
         builtin_fields: { details: [], purchase: [field('Receipt', 'R-17')] },
       }),
@@ -133,11 +134,18 @@ describe('the Purchase & warranty card', () => {
     expect(fields.map((spec) => [spec.label, spec.value, spec.focus])).toEqual([
       ['Bought', '2 Mar 2024', 'purchased_at'],
       ['Price', '$1,299', 'price'],
+      ['Link', 'https://example.com/p/1', 'link'],
       ['Warranty', null, 'warranty_until'],
       ['Receipt', 'R-17', expect.stringMatching(/^field:/)],
     ])
     // Nothing recorded: every field is empty, so view mode shows none of them.
-    expect(purchaseFields(thing()).map((spec) => spec.value)).toEqual([null, null, null, null])
+    expect(purchaseFields(thing()).map((spec) => spec.value)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+    ])
     expect(shownSpecs(purchaseFields(thing()), false)).toEqual([])
   })
 

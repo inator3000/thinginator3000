@@ -75,6 +75,8 @@ function pageAction(key: string | number) {
   if (key === 'import') importing.value = true
   else if (key === 'export') exporting.value = true
 }
+// Opened from an address that filters (a tag on a Thing's page, a shared
+// link): the filters show what is applied, and where to clear it.
 const filtersOpen = ref(false)
 
 const statusOptions: SelectOption<'' | ThingStatus>[] = [
@@ -91,6 +93,7 @@ function pickedValue(value: string | string[] | null): string {
 }
 
 const activeFilters = computed(() => [status.value, place.value, tag.value].filter(Boolean).length)
+filtersOpen.value = activeFilters.value > 0
 
 function resetFilters() {
   status.value = ''

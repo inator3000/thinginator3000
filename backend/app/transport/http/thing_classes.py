@@ -114,7 +114,10 @@ async def remove_builtin_class(
     "/things/{thing_id}/fields",
     response_model=ThingOut,
     responses=error_responses(
-        errors.THING_NOT_FOUND, errors.FIELD_NOT_APPLICABLE, errors.INVALID_NUMBER
+        errors.THING_NOT_FOUND,
+        errors.FIELD_NOT_APPLICABLE,
+        errors.INVALID_NUMBER,
+        errors.INVALID_URL,
     ),
 )
 async def set_field_values(

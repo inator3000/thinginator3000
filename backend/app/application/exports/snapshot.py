@@ -376,6 +376,7 @@ class _Writer:
                     "price": thing.price,
                     "currency": thing.currency,
                     "vendor": thing.vendor,
+                    "link": thing.link,
                     "warranty_until": thing.warranty_until,
                     "asset_id": thing.asset_id,
                     "created_at": thing.created_at.isoformat(),

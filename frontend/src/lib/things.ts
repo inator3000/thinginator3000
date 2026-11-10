@@ -31,6 +31,7 @@ const FIELD_LABELS: Record<string, string> = {
   price: 'price',
   currency: 'currency',
   vendor: 'shop',
+  link: 'link',
   warranty_until: 'warranty',
 }
 
@@ -240,9 +241,26 @@ function changeLine(
   return { ...line, title: `Changed ${label}`, meta: `${shown(from)} → ${shown(to)}` }
 }
 
-/** Whether a history entry is a field edit, which History may hide and groups by save. */
+/** Whether a history entry is a field edit, which History groups by save. */
 export function isFieldEdit(event: Pick<ThingEvent, 'event_type'>): boolean {
   return event.event_type === 'updated' || event.event_type === 'fields_changed'
+}
+
+// The photos' and documents' bookkeeping: what the Photos and Documents cards
+// show already, an edit of the Thing like a field's.
+const FILE_EVENTS: ReadonlySet<string> = new Set([
+  'photo_added',
+  'photo_removed',
+  'cover_changed',
+  'document_added',
+  'document_updated',
+  'document_removed',
+])
+
+/** Whether a history entry is an edit: a field edit or a photo's or document's
+ * entry. History shows edits only in edit mode, and counts them outside it. */
+export function isEdit(event: Pick<ThingEvent, 'event_type'>): boolean {
+  return isFieldEdit(event) || FILE_EVENTS.has(event.event_type)
 }
 
 /**

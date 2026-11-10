@@ -83,6 +83,7 @@ CLASS_NOT_APPLIED = "thing.class_not_applied"
 BUILTIN_NOT_SHOWN = "thing.builtin_not_shown"
 FIELD_NOT_APPLICABLE = "thing.field_not_applicable"
 INVALID_NUMBER = "thing.invalid_number"
+INVALID_URL = "thing.invalid_url"
 SLOT_NOT_IN_CLASS = "thing.slot_not_in_class"
 SLOT_FULL = "thing.slot_full"
 SLOT_MAX_BELOW_COUNT = "thing.slot_max_below_count"
@@ -157,6 +158,14 @@ def field_not_applicable() -> InvalidInputError:
 def invalid_number(field: str) -> InvalidInputError:
     return InvalidInputError(
         INVALID_NUMBER, "The value of a number field must be a number", params={"field": field}
+    )
+
+
+def invalid_url(field: str) -> InvalidInputError:
+    return InvalidInputError(
+        INVALID_URL,
+        "The value of a link field must be an http:// or https:// address",
+        params={"field": field},
     )
 
 

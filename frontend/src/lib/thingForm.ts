@@ -1,5 +1,6 @@
 import type { Thing, ThingInput, ThingPatch, ThingStatus } from '../api/contracts'
 import { assetLabel, parseAssetId } from './assetIds'
+import { linkError } from './links'
 
 export type ThingDraft = {
   name: string
@@ -18,6 +19,8 @@ export type ThingDraft = {
   price: string
   currency: string
   vendor: string
+  /** Where it was bought online: an http(s) address. */
+  link: string
   warranty_until: string | null
   tags: string[]
   notes: string
@@ -37,6 +40,7 @@ export type ThingFormFocus =
       | 'purchased_at'
       | 'price'
       | 'vendor'
+      | 'link'
       | 'warranty_until'
       | 'tags'
       | 'notes'
@@ -63,6 +67,7 @@ export function emptyDraft(
     price: '',
     currency: defaultCurrency,
     vendor: '',
+    link: '',
     warranty_until: null,
     tags: [],
     notes: '',
@@ -86,6 +91,7 @@ export function draftFrom(thing: Thing, defaultCurrency: string): ThingDraft {
     price: thing.price ?? '',
     currency: thing.currency ?? defaultCurrency,
     vendor: thing.vendor ?? '',
+    link: thing.link ?? '',
     warranty_until: thing.warranty_until ?? null,
     tags: [...thing.tags],
     notes: thing.notes ?? '',
@@ -105,6 +111,8 @@ export function draftErrors(draft: ThingDraft): Partial<Record<keyof ThingDraft,
   const price = draft.price.trim()
   if (price && !PRICE.test(price)) errors.price = 'A price like 149.99'
   if (price && !/^[A-Za-z]{3}$/.test(draft.currency.trim())) errors.currency = 'Pick a currency'
+  const link = linkError(draft.link)
+  if (link) errors.link = link
   return errors
 }
 
@@ -126,6 +134,7 @@ function fields(draft: ThingDraft) {
     price: price ? price.replace(',', '.') : null,
     currency: price ? draft.currency.trim().toUpperCase() : null,
     vendor: text(draft.vendor),
+    link: text(draft.link),
     warranty_until: draft.warranty_until || null,
     notes: text(draft.notes),
     tags: draft.tags.map((tag) => tag.trim()).filter(Boolean),

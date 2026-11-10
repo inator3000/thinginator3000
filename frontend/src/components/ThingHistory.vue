@@ -8,6 +8,7 @@ import {
   type CursorPager,
   InlineNotice,
   Loading,
+  useMediaQuery,
   useToast,
 } from '@inator/ui-kit/v2'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
@@ -29,9 +30,13 @@ const toast = useToast()
 const FOLDED = 5
 const expanded = ref(false)
 
-// Field edits are the page's edit mode's: they show while it is on, and
-// outside it the card only counts them.
+// Edits (fields, photos, documents) are the page's edit mode's: they show
+// while it is on, and outside it the card only counts them.
 const showEdits = useEditMode()
+// With a mouse an entry's bin shows on hover in either mode; a touch screen
+// has no hover, so there the bin stands in the time's place in edit mode only.
+const hover = useMediaQuery('(hover: hover)')
+const deletable = computed(() => hover.value || showEdits.value)
 
 // Entries deleted here leave the list at once; a failed delete brings the
 // entry back where it was. The pager's own pages stay as loaded.
@@ -119,7 +124,12 @@ async function removeConfirmed() {
       <InlineNotice v-if="pager.loadError.value" tone="error">{{
         pager.loadError.value
       }}</InlineNotice>
-      <ThingTimeline v-if="timeline.length" :events="shown" deletable @delete="remove" />
+      <ThingTimeline
+        v-if="timeline.length"
+        :events="shown"
+        :deletable="deletable"
+        @delete="remove"
+      />
       <Loading v-else-if="pager.loading.value" compact />
       <p
         v-else-if="pager.loaded.value && !pager.hasMore.value && listed.hiddenEdits"

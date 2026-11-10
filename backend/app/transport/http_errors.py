@@ -48,6 +48,7 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.BUILTIN_FIELD_NAME_TAKEN: _unprocessable(),
     errors.FIELD_NOT_APPLICABLE: _unprocessable(),
     errors.INVALID_NUMBER: _unprocessable(),
+    errors.INVALID_URL: _unprocessable(),
     errors.SLOT_NOT_IN_CLASS: _unprocessable(),
     errors.SLOT_FULL: application_error_http_spec(ErrorKind.CONFLICT),
     errors.SLOT_MAX_BELOW_COUNT: application_error_http_spec(ErrorKind.CONFLICT),

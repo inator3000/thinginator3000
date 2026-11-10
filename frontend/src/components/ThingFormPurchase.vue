@@ -1,14 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import {
-  Button,
-  ComboBox,
-  DateInput,
-  Field,
-  FormGrid,
-  FormSection,
-  TextInput,
-} from '@inator/ui-kit/v2'
+import { ComboBox, DateInput, Field, FormGrid, FormSection, TextInput } from '@inator/ui-kit/v2'
 import { clearedText } from '../lib/builtin'
 import type { CurrencyChoice } from '../lib/currency'
 import type { ThingDraft } from '../lib/thingForm'
@@ -24,7 +16,7 @@ const props = defineProps<{
   /** The workspace's custom fields of Purchase & warranty. */
   fields: BlockField[]
   shows: (column: string) => boolean
-  errors: { price?: string; currency?: string }
+  errors: { price?: string; currency?: string; link?: string }
   currencyChoices: CurrencyChoice[]
   removed: boolean
   lit: boolean
@@ -59,6 +51,15 @@ const cleared = computed(() =>
       <Field v-if="shows('vendor')" label="Shop" optional data-focus="vendor">
         <TextInput v-model="draft.vendor" maxlength="200" placeholder="Where you bought it" />
       </Field>
+      <Field v-if="shows('link')" label="Link" optional :error="errors.link" data-focus="link">
+        <TextInput
+          v-model="draft.link"
+          type="url"
+          inputmode="url"
+          maxlength="2000"
+          placeholder="https://… where you bought it online"
+        />
+      </Field>
       <Field label="Price" optional :error="errors.price" data-focus="price">
         <TextInput v-model="draft.price" inputmode="decimal" placeholder="0.00" />
       </Field>
@@ -80,17 +81,19 @@ const cleared = computed(() =>
       >
         <DateInput v-model="draft.warranty_until" clearable placeholder="Pick a date" />
         <span class="t-warranty-chips">
-          <Button
+          <!-- Neutral chips, not buttons in a frame: a quick pick beside the date.
+               The kit has no chip that is a control (its ToneChip is a label). -->
+          <button
             v-for="choice in warranty.choices"
             :key="choice.years"
-            size="small"
+            type="button"
+            class="t-warranty-chip"
             :aria-label="`${choice.label}: warranty for ${choice.years} ${choice.years === 1 ? 'year' : 'years'}`"
             :aria-pressed="draft.warranty_until === choice.until"
             @click="draft.warranty_until = choice.until"
-            >{{
-              choice.label
-            }}</Button
           >
+            {{ choice.label }}
+          </button>
           <span v-if="warranty.fromToday" class="t-warranty-chips__hint">{{
             shows('purchased_at') ? 'counted from today: no Bought on date' : 'counted from today'
           }}</span>
@@ -112,6 +115,45 @@ const cleared = computed(() =>
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+.t-warranty-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text-strong) 8%, transparent);
+  color: var(--color-text);
+  font: inherit;
+  font-family: var(--ik-font-mono, inherit);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+.t-warranty-chip:hover {
+  background: color-mix(in srgb, var(--color-text-strong) 14%, transparent);
+  color: var(--color-text-strong);
+}
+.t-warranty-chip:active {
+  background: color-mix(in srgb, var(--color-text-strong) 18%, transparent);
+}
+.t-warranty-chip:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+/* The date it set: the chip in the brand's tint. */
+.t-warranty-chip[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-brand) 18%, transparent);
+  color: var(--color-brand);
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-warranty-chip {
+    transition: none;
+  }
 }
 .t-warranty-chips__hint {
   color: var(--color-text-muted);

@@ -198,6 +198,7 @@ async def test_builtin_classes_list_their_fields_and_count_the_things_showing_th
         ("purchased_at", "date"),
         ("price", "money"),
         ("vendor", "text"),
+        ("link", "url"),
         ("warranty_until", "date"),
     ]
     assert [f["name"] for f in items[0]["fields"]] == [

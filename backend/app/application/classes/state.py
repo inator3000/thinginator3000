@@ -225,7 +225,7 @@ def needs_attention_clause(workspace_id: UUID):
         .where(
             link.workspace_id == workspace_id,
             link.thing_id == Thing.id,
-            item.field_type.in_(("text", "number")),
+            item.field_type.in_(("text", "number", "url")),
             item.required.is_(True),
             ~exists(
                 select(1)

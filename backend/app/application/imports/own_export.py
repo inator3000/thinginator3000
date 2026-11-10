@@ -43,6 +43,7 @@ from app.application.imports.reading import (
 from app.application.things.builtin import BLOCKS
 from app.application.things.field_values import MAX_NUMBER
 from app.contracts.asset_ids import MAX_ASSET_ID
+from app.contracts.links import web_link
 from app.contracts.maintenance import MAINTENANCE_MAX
 from app.contracts.things import (
     NAME_MAX_LENGTH,
@@ -323,7 +324,7 @@ def _read_builtin(raw: Any, seen: set[str], left: _Left) -> dict[str, OwnBuiltin
                 for column in (hidden if isinstance(hidden, list) else [])
                 if isinstance(column, str) and column in hideable
             ],
-            fields=_read_fields(section.get("fields"), seen, left, ("text", "number")),
+            fields=_read_fields(section.get("fields"), seen, left, ("text", "number", "url")),
         )
     return out
 
@@ -500,13 +501,25 @@ def _read_values(rows: Any, fields: dict[str, OwnField], left: _Left) -> list[Ow
                 continue
             values.append(OwnValue(item.ref, number_text(number), number))
         else:
-            text = short_text(raw.get("text"), VALUE_MAX, left.cut, left.joined)
+            # A link that is not an http(s) address is left out, never cut:
+            # half an address leads somewhere else.
+            text = (
+                _link(raw.get("text"))
+                if item.type == "url"
+                else short_text(raw.get("text"), VALUE_MAX, left.cut, left.joined)
+            )
             if not text:
                 left.values += 1
                 continue
             values.append(OwnValue(item.ref, text))
         seen.add(item.ref)
     return values
+
+
+def _link(value: Any) -> str | None:
+    """A Thing's Link as the export has it, if it is still an http(s) address."""
+
+    return web_link(value) if isinstance(value, str) else None
 
 
 def _number(value: Any) -> Decimal | None:
@@ -638,6 +651,7 @@ def _read_thing(
         purchased_at=day_of(raw.get("purchased_at")),
         price=price,
         vendor=short_text(raw.get("vendor"), TEXT_MAX_LENGTH, cut, joined),
+        link=_link(raw.get("link")),
         warranty_until=day_of(raw.get("warranty_until")),
         asset_id=asset_id,
         created_at=instant_of(raw.get("created_at")),
@@ -669,6 +683,7 @@ def _read_thing(
             ("model", entity.model),
             ("serial_number", entity.serial_number),
             ("vendor", entity.vendor),
+            ("link", entity.link),
             ("purchased_at", entity.purchased_at),
             ("warranty_until", entity.warranty_until),
             ("asset_id", entity.asset_id),

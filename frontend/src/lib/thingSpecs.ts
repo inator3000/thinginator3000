@@ -14,6 +14,8 @@ export type Spec = {
   value: string | null
   focus: ThingFormFocus
   required?: boolean
+  /** The value is a web address: the card links to it. */
+  link?: boolean
 }
 
 /** What the workspace shows of a built-in field: hidden ones leave the page, their values stay. */
@@ -25,6 +27,7 @@ const customSpecs = (fields: ThingField[]): Spec[] =>
     value: field.value === null ? null : valueText(field),
     focus: `field:${field.id}`,
     required: field.required,
+    link: field.type === 'url',
   }))
 
 /** The Details card's fields, filled or not: the shown built-in ones, then the custom ones. */
@@ -87,6 +90,7 @@ export function purchaseFields(thing: Thing): Spec[] {
     { label: 'Bought', value: formatDate(thing.purchased_at) || null, focus: 'purchased_at' },
     { label: 'Price', value: formatMoney(thing.price, thing.currency) || null, focus: 'price' },
     { label: 'Shop', value: thing.vendor, focus: 'vendor' },
+    { label: 'Link', value: thing.link ?? null, focus: 'link', link: true },
     { label: 'Warranty', value: formatDate(thing.warranty_until) || null, focus: 'warranty_until' },
   ]
   return [...columns.filter((spec) => columnShown(thing, spec.focus)), ...purchaseSpecs(thing)]
@@ -129,7 +133,8 @@ export function showsInside(thing: Thing): boolean {
   return thing.is_place || looseCount(thing) > 0
 }
 
-/** The page's ⋯ menu: the moves, then every status but the current one, then Delete. */
+/** The page's ⋯ menu: the moves, a "Mark as…" submenu of the other statuses,
+ * Export… when allowed, a divider, then Delete. */
 export function thingMenu(thing: Thing, canExport = false): ActionMenuOption[] {
   // One "Mark as…" row; the statuses other than the current one inside it.
   const status = (['owned', 'wanted', 'gone'] as ThingStatus[])

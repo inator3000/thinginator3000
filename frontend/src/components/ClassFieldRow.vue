@@ -28,7 +28,7 @@ const props = withDefaults(
   }>(),
   {
     error: '',
-    types: () => ['text', 'number', 'item'],
+    types: () => ['text', 'number', 'url', 'item'],
     typeLocked: false,
     acceptsOptions: () => [],
     usage: '',
