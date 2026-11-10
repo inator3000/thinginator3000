@@ -1,7 +1,7 @@
 // The Thing page opens in view mode: what is recorded and nothing else — no
 // card pencils, no empty fields, no empty cards. The header's "Edit mode"
-// switch brings them all back; a Thing with nothing but a name opens in edit
-// mode, and the next Thing the page shows starts in view mode again.
+// switch brings them all back, and stays as it is left: on the next Thing and
+// on the next visit, a Thing with nothing but a name included.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -78,6 +78,7 @@ afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
   document.body.innerHTML = ''
+  localStorage.clear()
 })
 
 async function open(things: Record<string, ReturnType<typeof thing>>, id: string) {
@@ -209,16 +210,31 @@ describe('the Thing page in view mode', () => {
     expect(byLabel('Add a document')).not.toBeNull()
   })
 
-  it('opens a Thing with nothing but a name in edit mode, and the next one in view mode', async () => {
+  it('keeps edit mode as it is left, on the next Thing and the next visit', async () => {
     const bare = thing({ id: BARE, name: 'New box', manufacturer: null })
-    await open({ [LAMP]: thing(), [BARE]: bare }, BARE)
-    expect(modeSwitch().getAttribute('aria-checked')).toBe('true')
-    expect(byLabel('Edit details')).not.toBeNull()
+    const things = { [LAMP]: thing(), [BARE]: bare }
+    // A Thing with nothing but a name opens as the switch was left: off at first.
+    await open(things, BARE)
+    expect(modeSwitch().getAttribute('aria-checked')).toBe('false')
+    expect(byLabel('Edit details')).toBeNull()
+
+    modeSwitch().click()
+    await flushPromises()
     await router.push(`/things/${LAMP}`)
     await flushPromises()
     expect(document.body.textContent).toContain('IKEA')
+    expect(modeSwitch().getAttribute('aria-checked')).toBe('true')
+    expect(byLabel('Edit details')).not.toBeNull()
+
+    // Another visit: the page opens in edit mode, until it is turned off.
+    wrapper?.unmount()
+    await open(things, LAMP)
+    expect(modeSwitch().getAttribute('aria-checked')).toBe('true')
+    modeSwitch().click()
+    await flushPromises()
+    wrapper?.unmount()
+    await open(things, BARE)
     expect(modeSwitch().getAttribute('aria-checked')).toBe('false')
-    expect(byLabel('Edit details')).toBeNull()
   })
 
   // A paste lands on the page in view mode too: the Photos card, hidden with

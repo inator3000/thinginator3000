@@ -67,6 +67,7 @@ afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
   document.body.innerHTML = ''
+  localStorage.clear()
 })
 
 async function openLamp() {
@@ -84,6 +85,8 @@ async function openLamp() {
     ],
   })
   await router.push(`/things/${LAMP}`)
+  // The pencils and the empty fields are edit mode's: the page opens in it, as last left.
+  localStorage.setItem('thinginator.editMode', 'on')
   // As the app's frame mounts it: no naive provider around the page.
   wrapper = mount(RouterView, {
     attachTo: document.body,

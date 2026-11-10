@@ -117,6 +117,7 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
+  localStorage.clear()
   clearImageCache()
   vi.clearAllMocks()
   vi.useRealTimers()
@@ -151,6 +152,8 @@ async function openLamp({
     ],
   })
   await router.push(`/things/${LAMP}`)
+  // The cards' add buttons are edit mode's: the page opens in it, as last left.
+  localStorage.setItem('thinginator.editMode', 'on')
   wrapper = mount(
     {
       components: { Toaster },

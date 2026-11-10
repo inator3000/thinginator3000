@@ -1,5 +1,5 @@
-import { inject, type InjectionKey, type Ref, provide, ref } from 'vue'
-import type { Thing } from '../api/contracts'
+import { computed, inject, type InjectionKey, type Ref, provide, ref } from 'vue'
+import { useStoredChoice } from '@inator/ui-kit/v2'
 
 // The Thing page reads most of the time and is edited now and then: in view
 // mode a card shows what is recorded and nothing else (no pencil, no empty
@@ -15,23 +15,14 @@ export function useEditMode(): Ref<boolean> {
   return inject(KEY, null) ?? ref(true)
 }
 
-/** A Thing with nothing recorded but its name: a view mode would show an empty page, so it opens in edit mode. */
-export function isBare(thing: Thing): boolean {
-  const fields = [...thing.builtin_fields.details, ...thing.builtin_fields.purchase]
-  return (
-    !thing.manufacturer &&
-    !thing.model &&
-    !thing.serial_number &&
-    thing.quantity <= 1 &&
-    !thing.purchased_at &&
-    !thing.price &&
-    !thing.vendor &&
-    !thing.warranty_until &&
-    !thing.notes &&
-    !thing.tags.length &&
-    fields.every((field) => field.value === null) &&
-    !thing.applied_classes.length &&
-    !(thing.photos_count ?? 0) &&
-    !(thing.documents_count ?? 0)
-  )
+/** The "Edit mode" switch as the user left it: one choice for every page that
+ * has the switch, kept by this browser across pages and visits. Off at first. */
+export function useEditModeChoice(): Ref<boolean> {
+  const choice = useStoredChoice('thinginator.editMode', ['off', 'on'], 'off')
+  return computed({
+    get: () => choice.value === 'on',
+    set: (on: boolean) => {
+      choice.value = on ? 'on' : 'off'
+    },
+  })
 }

@@ -43,7 +43,7 @@ import {
   usePastedImages,
 } from '../../lib/pageDrop'
 import type { ThingFormFocus } from '../../lib/thingForm'
-import { isBare, provideEditMode } from '../../lib/editMode'
+import { provideEditMode, useEditModeChoice } from '../../lib/editMode'
 import { type DraggedThing, provideThingDrag } from '../../lib/thingDrag'
 import { useThingPage } from '../../lib/thingPage'
 import { installedCount, showsInside } from '../../lib/thingSpecs'
@@ -97,19 +97,12 @@ let statusAsk = 0
 
 const slottedCount = computed(() => (thing.value ? installedCount(thing.value) : 0))
 
-// View mode by default; a Thing with nothing recorded but its name opens in
-// edit mode, and the next Thing the page shows starts over.
-const editMode = ref(false)
+// Edit mode stays as the user left it, on this Thing and the next (view mode at first).
+const editMode = useEditModeChoice()
 provideEditMode(editMode)
 // A Thing dragged from Inside into a slot, or out of a slot: the cards do the
 // asking, the page does the move.
 provideThingDrag()
-watch(
-  () => thing.value?.id,
-  () => {
-    editMode.value = !!thing.value && isBare(thing.value)
-  },
-)
 
 function edit(focus: ThingFormFocus | null = null) {
   editFocus.value = focus
