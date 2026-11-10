@@ -259,6 +259,39 @@ describe('the Thing page in view mode', () => {
     expect(photosCard().textContent).toContain('shot.png')
   })
 
+  // Nothing to show on the right: no empty side column, the main one takes the width.
+  it('draws no side column when nothing on the right shows, and brings it back in edit mode', async () => {
+    const cols = () => document.body.querySelector<HTMLElement>('.t-cols')!
+    const side = () => document.body.querySelector<HTMLElement>('.t-cols__side')!
+    await open({ [LAMP]: thing() }, LAMP)
+    expect(cols().classList).toContain('t-cols--single')
+    expect(side().style.display).toBe('none')
+
+    modeSwitch().click()
+    await flushPromises()
+    expect(cols().classList).not.toContain('t-cols--single')
+    expect(side().style.display).not.toBe('none')
+  })
+
+  it('keeps the side column for what is recorded there, and for a pasted photo', async () => {
+    const cols = () => document.body.querySelector<HTMLElement>('.t-cols')!
+    await open({ [LAMP]: thing({ vendor: 'Rozetka' }) }, LAMP)
+    expect(cols().classList).not.toContain('t-cols--single')
+
+    wrapper?.unmount()
+    await open({ [LAMP]: thing({ photos_count: 2 }) }, LAMP)
+    expect(cols().classList).not.toContain('t-cols--single')
+
+    wrapper?.unmount()
+    api.uploadPhoto.mockImplementation(() => new Promise(() => {}))
+    await open({ [LAMP]: thing() }, LAMP)
+    expect(cols().classList).toContain('t-cols--single')
+    pasteOn(document.body, [image()])
+    await flushPromises()
+    expect(cols().classList).not.toContain('t-cols--single')
+    expect(photosCard().textContent).toContain('Uploading')
+  })
+
   it('shows only the recorded values of a class block, its empty and add rows in edit mode', async () => {
     await open(
       {

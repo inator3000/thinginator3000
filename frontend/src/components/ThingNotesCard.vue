@@ -13,6 +13,7 @@ import {
 import type { Thing } from '../api/contracts'
 import type { ThingFormFocus } from '../lib/thingForm'
 import { useEditMode } from '../lib/editMode'
+import { useSideCard } from '../lib/sideColumn'
 
 // The Notes & tags card; in edit mode each empty part offers to add it, in
 // view mode there is no card without notes or tags.
@@ -20,6 +21,7 @@ const props = defineProps<{ thing: Thing }>()
 const emit = defineEmits<{ edit: [focus: ThingFormFocus] }>()
 const edit = useEditMode()
 const has = computed(() => !!props.thing.notes || props.thing.tags.length > 0)
+useSideCard(() => edit.value || has.value)
 </script>
 
 <template>

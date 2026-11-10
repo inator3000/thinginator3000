@@ -30,6 +30,7 @@ import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
 import type { Photo } from '../api/contracts'
 import { useEditMode } from '../lib/editMode'
+import { useSideCard } from '../lib/sideColumn'
 import { images } from '../lib/files'
 import { photoViewerItems } from '../lib/photos'
 import { uploadEach } from '../lib/uploads'
@@ -75,6 +76,22 @@ const full = computed(() => photos.value.length >= limit.value)
 // No photos: the card is one line that adds the first.
 const none = computed(
   () => !photos.value.length && !loader.error.value && !(loader.loading.value && !uploading.value),
+)
+// Hidden in view mode without photos; shown while one is on its way or has
+// failed, which can happen in view mode (a paste), so the upload and its
+// error are never silent.
+const shown = computed(
+  () =>
+    edit.value ||
+    !none.value ||
+    !!uploading.value ||
+    !!problems.value.length ||
+    !!reloadError.value,
+)
+// For the page's side column, a first load that has found nothing yet is no photo.
+useSideCard(
+  () => shown.value && !(loader.loading.value && !photos.value.length && !uploading.value),
+  'photo',
 )
 
 const strip = useTemplateRef<InstanceType<typeof PhotoStrip>>('strip')
@@ -221,14 +238,8 @@ async function download(photo: Photo) {
 </script>
 
 <template>
-  <!-- Kept mounted while hidden: a photo dropped on the page still lands here;
-       and shown while one is on its way or has failed, which can happen in
-       view mode (a paste), so the upload and its error are never silent. -->
-  <Card
-    v-show="edit || !none || uploading || problems.length || reloadError"
-    class="t-photos-card t-drop-zone"
-    data-drop="photos"
-  >
+  <!-- Kept mounted while hidden: a photo dropped on the page still lands here. -->
+  <Card v-show="shown" class="t-photos-card t-drop-zone" data-drop="photos">
     <input
       ref="picker"
       type="file"

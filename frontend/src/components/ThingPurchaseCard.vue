@@ -12,6 +12,7 @@ import {
   thingWarranty,
 } from '../lib/thingSpecs'
 import { useEditMode } from '../lib/editMode'
+import { useSideCard } from '../lib/sideColumn'
 
 // The Purchase & warranty card: in edit mode every field, the empty ones as a
 // "tap to set"; in view mode only what is recorded, and no card without
@@ -24,10 +25,12 @@ const shown = computed(() => shownSpecs(purchaseFields(props.thing), edit.value)
 const lineTotalText = computed(() => lineTotalParts(props.thing))
 const warranty = computed(() => thingWarranty(props.thing))
 const focus = computed(() => purchaseFocusFor(props.thing))
+const shownCard = computed(() => edit.value || !!shown.value.length || !!warranty.value)
+useSideCard(() => shownCard.value)
 </script>
 
 <template>
-  <Card v-if="edit || shown.length || warranty">
+  <Card v-if="shownCard">
     <CardHeader title="Purchase & warranty">
       <template v-if="edit" #actions>
         <CardAction label="Edit purchase & warranty" @click="emit('edit', focus)">

@@ -44,6 +44,7 @@ import {
 } from '../../lib/pageDrop'
 import type { ThingFormFocus } from '../../lib/thingForm'
 import { provideEditMode, useEditModeChoice } from '../../lib/editMode'
+import { provideSideColumn } from '../../lib/sideColumn'
 import { type DraggedThing, provideThingDrag } from '../../lib/thingDrag'
 import { useThingPage } from '../../lib/thingPage'
 import { installedCount, showsInside } from '../../lib/thingSpecs'
@@ -103,6 +104,12 @@ provideEditMode(editMode)
 // A Thing dragged from Inside into a slot, or out of a slot: the cards do the
 // asking, the page does the move.
 provideThingDrag()
+// With nothing to show on the right (view mode, nothing recorded there) the
+// page draws no side column. The photos and documents the Thing says it has
+// count before their cards have loaded them, so the column does not come in late.
+const side = provideSideColumn()
+const photoShown = computed(() => side.photo.value || !!thing.value?.photos_count)
+const stackShown = computed(() => side.stack.value || !!thing.value?.documents_count)
 
 function edit(focus: ThingFormFocus | null = null) {
   editFocus.value = focus
@@ -263,7 +270,7 @@ function afterDelete() {
         Required but missing: {{ thing.missing_required.join(', ') }}.
       </InlineNotice>
 
-      <div class="t-cols t-cols--photo">
+      <div class="t-cols t-cols--photo" :class="{ 't-cols--single': !photoShown && !stackShown }">
         <ThingPhotos
           ref="photosCard"
           class="t-cols__photo"
@@ -315,7 +322,7 @@ function afterDelete() {
           <ThingHistory :thing-id="thingId" :pager="history" />
         </div>
 
-        <div class="t-stack t-cols__side">
+        <div v-show="stackShown" class="t-stack t-cols__side">
           <ThingPurchaseCard v-if="thing.purchase_shown" :thing="thing" @edit="edit" />
           <ThingNotesCard :thing="thing" @edit="edit" />
           <ThingDocuments
@@ -370,14 +377,18 @@ function afterDelete() {
 
 <style scoped>
 /* The photo opens the page on a phone and tops the side column on a desktop,
-   above Purchase & warranty (Misaka 18160); the main column spans both rows. */
+   above Purchase & warranty (Misaka 18160); the main column spans both rows.
+   The step under the photo is its own margin, not the rows' gap: without a
+   photo the side column starts level with the main one. */
 @media (min-width: 1024px) {
   .t-cols--photo {
     grid-template-rows: auto 1fr;
+    row-gap: 0;
   }
   .t-cols__photo {
     grid-row: 1;
     grid-column: 2;
+    margin-bottom: var(--ik-card-step);
   }
   .t-cols__main {
     grid-row: 1 / span 2;
@@ -387,6 +398,13 @@ function afterDelete() {
     grid-row: 2;
     grid-column: 2;
   }
+  .t-cols--single {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* No side column: a photo card still loading (and showing nothing yet) does not open one. */
+.t-cols--single > .t-cols__photo {
+  display: none;
 }
 .t-parts {
   display: grid;

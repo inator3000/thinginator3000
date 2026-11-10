@@ -21,6 +21,7 @@ import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
 import type { ThingDocument } from '../api/contracts'
 import { useEditMode } from '../lib/editMode'
+import { useSideCard } from '../lib/sideColumn'
 import { documentIcon, sizeText } from '../lib/files'
 import { DOCUMENT_KIND_LABELS, formatDate } from '../lib/things'
 import { uploadEach } from '../lib/uploads'
@@ -139,23 +140,24 @@ async function onMenu(document: ThingDocument, key: string | number) {
     }
   }
 }
+
+// Without documents the card hides in view mode, unless it has something to say.
+const answered = computed(
+  () =>
+    edit.value ||
+    !!documents.value.length ||
+    !!loader.error.value ||
+    !!uploading.value ||
+    !!problems.value.length ||
+    !!actionError.value,
+)
+// The page's side column waits for the first load: a spinner alone opens none.
+useSideCard(() => answered.value)
 </script>
 
 <template>
   <!-- Kept mounted while hidden: a file dropped on the page still lands here. -->
-  <Card
-    v-show="
-      edit ||
-      documents.length ||
-      loader.loading.value ||
-      loader.error.value ||
-      uploading ||
-      problems.length ||
-      actionError
-    "
-    class="t-drop-zone"
-    data-drop="documents"
-  >
+  <Card v-show="answered || loader.loading.value" class="t-drop-zone" data-drop="documents">
     <CardHeader title="Documents" :hint="documents.length ? String(documents.length) : ''">
       <template v-if="edit" #actions>
         <CardAction label="Add a document" :disabled="full" @click="add"><AddOutline /></CardAction>

@@ -20,6 +20,7 @@ import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { MaintenanceEntry, MaintenanceSpent } from '../api/contracts'
 import { useEditMode } from '../lib/editMode'
+import { useSideCard } from '../lib/sideColumn'
 import { dueState, entryMeta, spentText } from '../lib/maintenance'
 import MaintenanceModal from './MaintenanceModal.vue'
 
@@ -53,6 +54,9 @@ const loader = useScopedLoader({
   },
   errorMessage: (error) => requestFailureMessage(error, 'Maintenance could not be loaded'),
 })
+
+// The page's side column waits for the first load: a spinner alone opens none.
+useSideCard(() => edit.value || !!entries.value.length || !!loader.error.value)
 
 const hint = computed(
   () => spentText(spent.value) || (entries.value.length ? String(entries.value.length) : ''),
