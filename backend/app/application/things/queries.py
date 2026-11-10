@@ -125,6 +125,8 @@ WARRANTY_AHEAD_DAYS = 60
 WARRANTY_BEHIND_DAYS = 30
 MAINTENANCE_AHEAD_DAYS = 30
 MAINTENANCE_DUE_SHOWN = 8
+# Two rows of the dashboard's tiles at five a row; the page shows whole rows of them.
+RECENTLY_ADDED_SHOWN = 10
 
 
 def _cursor_values(order: _Order, cursor: str, query: dict) -> tuple:
@@ -531,7 +533,7 @@ async def dashboard(
         select(Thing)
         .where(in_workspace, not_place)
         .order_by(Thing.created_at.desc(), Thing.id.desc()),
-        6,
+        RECENTLY_ADDED_SHOWN,
     )
     # A workspace that hides "Warranty until" sees no warranty anywhere.
     warranty_hidden = "warranty_until" in await class_state.hidden_columns(db, workspace_id)

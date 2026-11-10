@@ -395,8 +395,22 @@ onMounted(load)
   color: var(--color-text-muted);
   font-weight: 400;
 }
+/* Tiles of about 170px, as many as fit and five a row at most (three were too
+   big); of the ten the server sends, only whole rows show: three rows of two
+   on a phone, two rows of three, four or five above. */
 .t-dash__recent {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  container-type: inline-size;
+  grid-template-columns: repeat(auto-fill, minmax(max(170px, calc((100% - 4 * 14px) / 5)), 1fr));
+}
+@container (width < 722px) {
+  .t-dash__recent > :nth-child(n + 7) {
+    display: none;
+  }
+}
+@container (722px <= width < 906px) {
+  .t-dash__recent > :nth-child(n + 9) {
+    display: none;
+  }
 }
 @media (max-width: 767px) {
   .t-dash__recent {
