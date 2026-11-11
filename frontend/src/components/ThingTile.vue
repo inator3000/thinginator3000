@@ -102,6 +102,12 @@ const metaText = computed(() => sub.value || 'Top level')
   border-color: var(--color-brand);
   outline: none;
 }
+/* The keyboard's ring, not a clicked tile's: the kit keeps
+   `data-inator-modality` on <html> and turns outline rings off after a
+   pointer; this one is a border. */
+:root[data-inator-modality='pointer'] .t-tile:focus-visible:not(:hover) {
+  border-color: var(--color-border);
+}
 .t-tile--wanted,
 .t-tile--gone {
   border-style: dashed;
