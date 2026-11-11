@@ -219,6 +219,7 @@ async function submit() {
                   :accept="DOCUMENT_ACCEPT"
                   multiple
                   title="Drop or choose documents"
+                  phone-title="Choose documents"
                   active-title="Drop documents here"
                   more-title="Add more documents"
                   hint="PDF, photo or text · up to 25 MB each"

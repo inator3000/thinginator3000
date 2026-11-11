@@ -318,6 +318,7 @@ const builtinChanges = computed(() =>
         v-model="files"
         accept=".zip,application/zip"
         title="Choose the export ZIP or drop it here"
+        phone-title="Choose the export ZIP"
         :hint="
           own
             ? 'In another Thinginator: ⋮ → Export… · up to 1 GB'
