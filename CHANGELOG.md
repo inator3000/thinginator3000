@@ -178,9 +178,9 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
 - ci-kit 2a51bbb1: the deploy's image retention removes this app's expired
   images from the deploy host. It never removed one before: Docker refuses
   to remove by ID an image with several references, and the refusal was
-  ignored. It keeps the current, last-ready and previous images, any image a
-  container uses, and the five most recently tagged; the first deploy clears
-  the backlog.
+  ignored. It keeps the five most recently tagged images, counting among
+  them the current, last-ready and previous images and any image a container
+  uses, which stay whatever their age; the first deploy clears the backlog.
 
 ### API
 
