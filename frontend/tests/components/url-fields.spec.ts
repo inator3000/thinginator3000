@@ -1,6 +1,7 @@
 // Link fields: Purchase & warranty's Link and a class's `url` field show as a
-// link that opens in a new tab without handing the app's window over, the
-// host always in sight; only an http(s) address becomes a link.
+// link that opens in a new tab without handing the app's window over: the
+// site alone ("amazon.de", no `www.`) and an arrow, the whole address on
+// hover; only an http(s) address becomes a link.
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { h } from 'vue'
@@ -16,7 +17,7 @@ afterEach(() => {
   wrapper = undefined
 })
 
-const LONG = `https://shop.example.com/catalog/kitchen/kettles/${'very-long-slug-'.repeat(12)}?ref=x`
+const LONG = `https://www.amazon.de/catalog/kitchen/kettles/${'very-long-slug-'.repeat(12)}?ref=x`
 
 function purchased(link: string | null): Thing {
   return {
@@ -41,8 +42,9 @@ describe('the Link on the Purchase & warranty card', () => {
     const link = linkTo(wrapper.element, LONG)
     expect(link?.getAttribute('target')).toBe('_blank')
     expect(link?.getAttribute('rel')?.split(' ').sort()).toEqual(['noopener', 'noreferrer'])
-    // The host on its own, so a cut keeps it; the whole address on hover.
-    expect(link?.querySelector('.t-link__host')?.textContent).toBe('shop.example.com')
+    // The site alone, no `www.` and no path, and the arrow; the whole address on hover.
+    expect(link?.textContent?.trim()).toBe('amazon.de')
+    expect(link?.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
     expect(link?.getAttribute('title')).toBe(LONG)
   })
 
@@ -85,7 +87,10 @@ describe("a url field's value", () => {
     wrapper = mount(() => h(ThingDetailsCard, { thing }))
     const link = linkTo(wrapper.element, 'http://example.com/manual.pdf')
     expect(link?.getAttribute('target')).toBe('_blank')
-    expect(link?.textContent).toBe('example.com/manual.pdf')
+    expect(link?.getAttribute('rel')?.split(' ')).toContain('noopener')
+    expect(link?.textContent?.trim()).toBe('example.com')
+    expect(link?.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    expect(link?.getAttribute('title')).toBe('http://example.com/manual.pdf')
   })
 })
 

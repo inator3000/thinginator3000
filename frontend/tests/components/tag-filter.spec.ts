@@ -1,5 +1,8 @@
 // A tag on a Thing's page opens Things filtered by it: the address names the
 // tag (it can be shared), the list asks for that tag, and the filter shows it.
+// The Filters panel stays closed (on a phone it is a sheet over the results
+// the tag was for); the Filters button counts the tag, and opens the panel
+// on it.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -82,8 +85,13 @@ describe('a tag on the Thing page', () => {
     expect(router.currentRoute.value.query.tag).toBe('Б/у')
     expect(api.listThings).toHaveBeenCalled()
     expect(api.listThings.mock.calls.at(-1)?.[0]).toMatchObject({ tag: 'Б/у' })
-    // The filters are open on the tag picked, where it can be cleared.
-    const toggle = document.body.querySelector('button[aria-expanded]')
+    // The panel does not open by itself; the Filters button counts the tag.
+    const toggle = document.body.querySelector<HTMLButtonElement>('.ik-filter-toolbar__button')
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false')
+    expect(toggle?.querySelector('.ik-filter-toolbar__count')?.textContent?.trim()).toBe('1')
+    // Opened from the button, it shows the tag picked, where it can be cleared.
+    toggle?.click()
+    await flushPromises()
     expect(toggle?.getAttribute('aria-expanded')).toBe('true')
     const filter = wrapper
       ?.findAllComponents({ name: 'ComboBox' })

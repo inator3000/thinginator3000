@@ -2,8 +2,8 @@
 // takes only http(s) addresses; the page checks again before it makes one a
 // link, so an address that came some other way is shown as text, never run.
 
-/** The address split for a narrow line: the host stays whole, the rest may be cut. */
-export type LinkParts = { href: string; host: string; rest: string }
+/** An address the page may open: `href` for the link, `site` for its words (the host, no `www.`). */
+export type LinkParts = { href: string; site: string }
 
 /** `url` as a link the page may open, or null when it is no http(s) address. */
 export function linkParts(url: string | null | undefined): LinkParts | null {
@@ -15,8 +15,7 @@ export function linkParts(url: string | null | undefined): LinkParts | null {
     return null
   }
   if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname) return null
-  const rest = `${parsed.pathname === '/' ? '' : parsed.pathname}${parsed.search}${parsed.hash}`
-  return { href: parsed.href, host: parsed.host, rest }
+  return { href: parsed.href, site: parsed.hostname.replace(/^www\./, '') }
 }
 
 /** What a link field's input refuses before Save: the server's rule, said early. */

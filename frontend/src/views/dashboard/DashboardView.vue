@@ -104,10 +104,12 @@ function attentionText(thing: { missing_required: string[] }) {
   return rest.length ? `${first} +${rest.length} missing` : `${first} missing`
 }
 
-// "5 owned things with a price"
+// How many owned Things the totals add up: those with a price (each in one
+// currency, so the per-currency counts add). Said as such: "199 owned
+// things" read as every owned thing.
 const pricedText = computed(() => {
   const count = (board.value?.paid_by_currency ?? []).reduce((sum, row) => sum + row.things, 0)
-  return count === 1 ? '1 owned thing' : `${count} owned things`
+  return count === 1 ? '1 thing with a price' : `${count} things with a price`
 })
 
 onMounted(load)
