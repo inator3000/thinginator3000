@@ -175,6 +175,13 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   control characters (422 naming the field); notes and a class's description
   keep their lines; a NUL in any text field of a request body answers 422.
 
+- ci-kit 2a51bbb1: the deploy's image retention removes this app's expired
+  images from the deploy host. It never removed one before: Docker refuses
+  to remove by ID an image with several references, and the refusal was
+  ignored. It keeps the current, last-ready and previous images, any image a
+  container uses, and the five most recently tagged; the first deploy clears
+  the backlog.
+
 ### API
 
 All routes are under `/api`, documented in `docs/openapi.json`; API tokens go
