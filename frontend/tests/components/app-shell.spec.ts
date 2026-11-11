@@ -4,7 +4,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, onBeforeRouteLeave } from 'vue-router'
 import App from '../../src/App.vue'
 import type { User } from '../../src/api/client'
 import { useAuthStore } from '../../src/stores/auth'
@@ -38,14 +38,25 @@ function signIn(workspaces: Workspace[] = []) {
 
 const page = { template: '<p>page</p>' }
 
+// A page with unsaved edits whose leave question was answered "Keep editing".
+const kept = {
+  template: '<p>editing</p>',
+  setup() {
+    onBeforeRouteLeave(() => false)
+  },
+}
+
 async function openAt(path: string, workspaces: Workspace[] = []) {
   signIn(workspaces)
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: ['/', '/things', '/things/:id', '/places', '/classes', '/settings'].map((one) => ({
-      path: one,
-      component: page,
-    })),
+    routes: [
+      ...['/', '/things', '/things/:id', '/places', '/classes', '/settings'].map((one) => ({
+        path: one,
+        component: page,
+      })),
+      { path: '/classes/new', component: kept },
+    ],
   })
   await router.push(path)
   wrapper = mount(App, { attachTo: document.body, global: { plugins: [router] } })
@@ -128,6 +139,12 @@ describe('the app frame', () => {
       expect(items().some((item) => item.textContent?.trim() === 'Sign out')).toBe(true)
     })
 
+    // The chosen workspace is kept for the tab: each test starts in the default one.
+    afterEach(() => {
+      vi.restoreAllMocks()
+      sessionStorage.clear()
+    })
+
     it('switches the workspace and starts over on the Dashboard', async () => {
       const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
       await openAt('/things', [home, office])
@@ -147,6 +164,20 @@ describe('the app frame', () => {
       await flushPromises()
       expect(useAuthStore().activeWorkspaceId).toBe(office.id)
       expect(assign).toHaveBeenCalledWith('/')
+    })
+
+    it('keeps the workspace when the open page is not left', async () => {
+      const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
+      const router = await openAt('/classes/new', [home, office])
+      block()?.click()
+      await flushPromises()
+      items()
+        .filter((item) => item.getAttribute('role') === 'menuitemradio')[1]
+        ?.click()
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/classes/new')
+      expect(useAuthStore().activeWorkspaceId).toBe(home.id)
+      expect(assign).not.toHaveBeenCalled()
     })
   })
 })

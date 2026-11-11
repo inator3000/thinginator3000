@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 'vue-router'
 import { AppScaffold, InlineNotice, menuItem, navIcons } from '@inator/ui-kit/v2'
 import '@inator/ui-kit/style/core.css'
 import { useAuthStore } from './stores/auth'
 
 const route = useRoute()
+const router = useRouter()
 const auth = useAuthStore()
 
 const isPublic = computed(() => !!route.meta.public)
@@ -26,7 +27,10 @@ const workspaces = computed(() =>
   (auth.user?.workspaces ?? []).map((one) => ({ id: String(one.id), name: one.name })),
 )
 // The pages and stores hold the old workspace's data, so a switch starts over on the Dashboard.
-function selectWorkspace(id: string | number) {
+// The open page's leave question comes first: kept edits stay in the workspace they belong to.
+async function selectWorkspace(id: string | number) {
+  const failure = await router.push('/')
+  if (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) return
   auth.setActiveWorkspace(String(id))
   window.location.assign('/')
 }
