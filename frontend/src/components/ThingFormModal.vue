@@ -201,6 +201,8 @@ async function submit() {
               :accept="PHOTO_ACCEPT"
               multiple
               title="Drop or choose photos"
+              phone-title="Choose photos"
+              camera
               active-title="Drop photos here"
               more-title="Add more photos"
               hint="JPEG, PNG, WebP or AVIF"
