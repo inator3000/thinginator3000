@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   checks:
-    uses: inator3000/ci-kit/.gitea/workflows/app-ci.yml@43abce6a6a88b9865c606a4392e610f154e786b1
+    uses: inator3000/ci-kit/.gitea/workflows/app-ci.yml@97e4f47e292ab7b2a543b2f4ee3b700b258dbe1b
     with:
       commit-sha: ${{ gitea.event.pull_request.head.sha || gitea.sha }}
     secrets:
