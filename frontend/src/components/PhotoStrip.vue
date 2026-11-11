@@ -39,8 +39,8 @@ defineExpose({ showEnd })
 
 <template>
   <div class="t-strip">
-    <!-- The kit's tile, the whole photo over a blurred copy of itself, loaded
-         with the API's credentials; the frame below squares it. -->
+    <!-- The kit's tile, the whole photo on the card's surface, loaded with
+         the API's credentials; the frame below squares it. -->
     <div ref="scroller" class="t-strip__scroller" @scroll.passive="measure">
       <PhotoThumb
         v-for="(photo, index) in photos"
@@ -48,7 +48,6 @@ defineExpose({ showEnd })
         :url="photo.thumbnail_url"
         :images="images"
         :label="photoLabel(thingName, index + 1)"
-        whole
         @open="emit('open', photo)"
       />
     </div>
@@ -83,7 +82,7 @@ defineExpose({ showEnd })
 <style scoped>
 /* One framed square, a photo per view: the card body's width (the right
    column on a desktop, the page on a phone), never taller than 480 px. The
-   frame is the same inset surface the page's other thumbnails sit on. */
+   tiles fill it, so its ground is theirs: the card's surface. */
 .t-strip {
   position: relative;
 }
@@ -95,7 +94,6 @@ defineExpose({ showEnd })
   scrollbar-width: none;
   border: 1px solid var(--color-border);
   border-radius: 10px;
-  background: var(--color-surface-inset);
 }
 .t-strip__scroller::-webkit-scrollbar {
   display: none;
