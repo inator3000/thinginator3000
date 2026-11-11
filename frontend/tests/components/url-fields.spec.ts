@@ -1,7 +1,7 @@
 // Link fields: Purchase & warranty's Link and a class's `url` field show as a
 // link that opens in a new tab without handing the app's window over: the
-// site alone ("amazon.de", no `www.`) and an arrow, the whole address on
-// hover; only an http(s) address becomes a link.
+// site alone ("amazon.de", no `www.`) and an arrow named "opens in a new
+// tab", the whole address on hover; only an http(s) address becomes a link.
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { h } from 'vue'
@@ -44,7 +44,9 @@ describe('the Link on the Purchase & warranty card', () => {
     expect(link?.getAttribute('rel')?.split(' ').sort()).toEqual(['noopener', 'noreferrer'])
     // The site alone, no `www.` and no path, and the arrow; the whole address on hover.
     expect(link?.textContent?.trim()).toBe('amazon.de')
-    expect(link?.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    expect(link?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
+      'opens in a new tab',
+    )
     expect(link?.getAttribute('title')).toBe(LONG)
   })
 
@@ -89,7 +91,9 @@ describe("a url field's value", () => {
     expect(link?.getAttribute('target')).toBe('_blank')
     expect(link?.getAttribute('rel')?.split(' ')).toContain('noopener')
     expect(link?.textContent?.trim()).toBe('example.com')
-    expect(link?.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    expect(link?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
+      'opens in a new tab',
+    )
     expect(link?.getAttribute('title')).toBe('http://example.com/manual.pdf')
   })
 })

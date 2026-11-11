@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { Icon } from '@inator/ui-kit/v2'
 import { linkParts } from '../lib/links'
 
 // A link field's value on the Thing page: the site alone ("amazon.de", no
-// `www.`) and an arrow saying it leaves the app, the whole address on
-// hover; it opens in a new tab. Anything but an http(s) address is shown
-// as text.
+// `www.`) and an arrow saying it leaves the app (named "opens in a new tab"
+// for a screen reader), the whole address on hover; it opens in a new tab.
+// Anything but an http(s) address is shown as text.
 const props = defineProps<{ url: string }>()
 const parts = computed(() => linkParts(props.url))
 </script>
@@ -19,19 +20,17 @@ const parts = computed(() => linkParts(props.url))
     rel="noopener noreferrer"
     :title="url"
     ><span class="t-link__site">{{ parts.site }}</span
-    ><svg
-      class="t-link__arrow"
-      viewBox="0 0 16 16"
-      width="12"
-      height="12"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M5 11 11 5M6 5h5v5" /></svg
+    ><Icon label="opens in a new tab"
+      ><svg
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M5 11 11 5M6 5h5v5" /></svg
+      ></Icon
     ></a
   >
   <span v-else class="t-link--text">{{ url }}</span>
@@ -56,15 +55,12 @@ const parts = computed(() => linkParts(props.url))
   outline: 2px solid var(--color-brand);
   outline-offset: 2px;
 }
-/* Only a site wider than the line is cut; the arrow stays. */
+/* Only a site wider than the line is cut; the arrow (an Icon, never shrunk) stays. */
 .t-link__site {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.t-link__arrow {
-  flex: none;
 }
 .t-link--text {
   overflow-wrap: anywhere;
