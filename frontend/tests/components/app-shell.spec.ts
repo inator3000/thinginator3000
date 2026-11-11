@@ -18,7 +18,9 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-function signIn() {
+type Workspace = { id: string; name: string; role: string }
+
+function signIn(workspaces: Workspace[] = []) {
   setActivePinia(createPinia())
   // The shell's version footer asks the server too; nothing else is mocked here.
   vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
@@ -29,15 +31,15 @@ function signIn() {
     avatar_url: null,
     locale: 'en',
     is_admin: false,
-    workspaces: [],
-    default_workspace_id: null,
+    workspaces,
+    default_workspace_id: workspaces[0]?.id ?? null,
   } as unknown as User)
 }
 
 const page = { template: '<p>page</p>' }
 
-async function openAt(path: string) {
-  signIn()
+async function openAt(path: string, workspaces: Workspace[] = []) {
+  signIn(workspaces)
   const router = createRouter({
     history: createMemoryHistory(),
     routes: ['/', '/things', '/things/:id', '/places', '/classes', '/settings'].map((one) => ({
@@ -68,7 +70,6 @@ describe('the app frame', () => {
       Things: '/things',
       Places: '/places',
       Classes: '/classes',
-      Settings: '/settings',
     })
   })
 
@@ -105,5 +106,47 @@ describe('the app frame', () => {
     )
     expect(home?.getAttribute('href')).toBe('/')
     expect(router.currentRoute.value.path).toBe('/no/such/page')
+  })
+
+  describe('the account menu', () => {
+    const home = { id: '019f0000-0000-7000-8000-0000000000a1', name: 'Home', role: 'owner' }
+    const office = { id: '019f0000-0000-7000-8000-0000000000a2', name: 'Office', role: 'editor' }
+    const block = () =>
+      document.body.querySelector<HTMLButtonElement>('[aria-haspopup="menu"][aria-expanded]')
+    const items = () => [
+      ...document.body.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]'),
+    ]
+
+    it('names the active workspace and the user, and holds Settings and Sign out', async () => {
+      await openAt('/', [home, office])
+      expect(block()?.textContent).toContain('Home')
+      expect(block()?.textContent).toContain('x')
+      block()?.click()
+      await flushPromises()
+      const settings = items().find((item) => item.textContent?.trim() === 'Settings')
+      expect(settings?.closest('a')?.getAttribute('href')).toBe('/settings')
+      expect(items().some((item) => item.textContent?.trim() === 'Sign out')).toBe(true)
+    })
+
+    it('switches the workspace and starts over on the Dashboard', async () => {
+      const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
+      await openAt('/things', [home, office])
+      block()?.click()
+      await flushPromises()
+      const radios = items().filter((item) => item.getAttribute('role') === 'menuitemradio')
+      // Each row leads with the workspace's initial, then its name.
+      const rows = radios.map((item) => [
+        item.textContent?.trim().slice(1),
+        item.getAttribute('aria-checked'),
+      ])
+      expect(rows).toEqual([
+        ['Home', 'true'],
+        ['Office', 'false'],
+      ])
+      radios[1]?.click()
+      await flushPromises()
+      expect(useAuthStore().activeWorkspaceId).toBe(office.id)
+      expect(assign).toHaveBeenCalledWith('/')
+    })
   })
 })

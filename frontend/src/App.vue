@@ -20,6 +20,16 @@ const bottomNav = [
   menuItem('Settings', '/settings', navIcons.settings),
   menuItem('Sign out', '__logout', navIcons.logout),
 ]
+// The account block at the sidebar's foot: the user, and the workspaces to switch between.
+const account = computed(() => (auth.user ? { name: auth.user.username } : undefined))
+const workspaces = computed(() =>
+  (auth.user?.workspaces ?? []).map((one) => ({ id: String(one.id), name: one.name })),
+)
+// The pages and stores hold the old workspace's data, so a switch starts over on the Dashboard.
+function selectWorkspace(id: string | number) {
+  auth.setActiveWorkspace(String(id))
+  window.location.assign('/')
+}
 const brandColors = { primary: '#ff7a1a', primaryHover: '#ff9a4d', primaryPressed: '#e85d04' }
 </script>
 
@@ -30,6 +40,10 @@ const brandColors = { primary: '#ff7a1a', primaryHover: '#ff9a4d', primaryPresse
     :nav="nav"
     :bottom-nav="bottomNav"
     :sign-out="auth.logout"
+    :account="account"
+    :workspaces="workspaces"
+    :active-workspace="auth.activeWorkspaceId ?? undefined"
+    @select-workspace="selectWorkspace"
     brand-name="Thing"
     :brand-colors="brandColors"
   >
