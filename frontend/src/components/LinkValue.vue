@@ -23,13 +23,13 @@ const parts = computed(() => linkParts(props.url))
     ><Icon label="opens in a new tab"
       ><svg
         viewBox="0 0 16 16"
-        fill="none"
         stroke="currentColor"
         stroke-width="1.8"
         stroke-linecap="round"
         stroke-linejoin="round"
       >
-        <path d="M5 11 11 5M6 5h5v5" /></svg
+        <!-- On the path: the Icon's svg rule fills its svg, and the arrow's head is an open stroke. -->
+        <path d="M5 11 11 5M6 5h5v5" fill="none" /></svg
       ></Icon
     ></a
   >
