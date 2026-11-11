@@ -166,6 +166,19 @@ describe('the app frame', () => {
       expect(assign).toHaveBeenCalledWith('/')
     })
 
+    it('switches from the Dashboard too, where going home is no move at all', async () => {
+      const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
+      await openAt('/', [home, office])
+      block()?.click()
+      await flushPromises()
+      items()
+        .filter((item) => item.getAttribute('role') === 'menuitemradio')[1]
+        ?.click()
+      await flushPromises()
+      expect(useAuthStore().activeWorkspaceId).toBe(office.id)
+      expect(assign).toHaveBeenCalledWith('/')
+    })
+
     it('keeps the workspace when the open page is not left', async () => {
       const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
       const router = await openAt('/classes/new', [home, office])
