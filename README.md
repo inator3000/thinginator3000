@@ -378,6 +378,8 @@ npm ci
 npx biome ci .
 npm run typecheck
 npm test
+npx playwright install chromium   # once
+npm run test:e2e   # the specs that look at pixels, in Chromium
 CI_KIT_ROOT=/path/to/ci-kit npm run api:check
 npm run build
 npm audit

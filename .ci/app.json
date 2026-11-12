@@ -9,6 +9,7 @@
   },
   "node": {
     "version": "22.23.4",
+    "run_browser_tests": true,
     "run_frontend_tooling": true,
     "run_knip": true
   },
