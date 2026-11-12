@@ -187,6 +187,13 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   them the current, last-ready and previous images and any image a container
   uses, which stay whatever their age; the first deploy clears the backlog.
 
+- **Dependencies** (2026-11-12, before the move to Python 3.15 and Node 26):
+  pydantic 2.14.3, greenlet 3.5.6, uvloop 0.23.0, httptools 0.9.0,
+  FastAPI 0.162.2, SQLAlchemy 2.1.8, inator-backend-kit 1.9.0; in the
+  browser vue-router 5, pinia 4 and @inator/ui-kit 1.52.0 (ci-kit
+  40039053, tooling catalog revision 12: Vitest 5.1.0). Nothing an
+  operator sets changes.
+
 ### API
 
 All routes are under `/api`, documented in `docs/openapi.json`; API tokens go
@@ -218,6 +225,9 @@ in `X-API-Token` and reach one workspace.
   `/imports/{id}/start`.
 - `/dashboard?today=YYYY-MM-DD`: the caller's calendar day for overdue and
   days-left (without it, the server's UTC day).
+- Amounts sent as strings (`total`, `cost`, prices) are still checked as
+  decimals, but `docs/openapi.json` no longer gives them a `pattern`:
+  pydantic 2.14 stopped writing one.
 - `/places`, `/places/tree`, `/dashboard`, `/settings`, `/imports`,
   `/tokens`, `/invites`, `/workspaces`, `/health`, `/version` (and `/ready`,
   the readiness probe, outside the schema).
