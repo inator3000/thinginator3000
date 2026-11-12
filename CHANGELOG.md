@@ -174,8 +174,7 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
 - **Text rules:** names and other one-line fields refuse line breaks, tabs and
   control characters (422 naming the field); notes and a class's description
   keep their lines; a NUL in any text field of a request body answers 422.
-
-- ci-kit 2a51bbb1: the deploy's image retention removes this app's expired
+- **Image retention** (ci-kit 2a51bbb1): the deploy removes this app's expired
   images from the deploy host. It never removed one before: Docker refuses
   to remove by ID an image with several references, and the refusal was
   ignored. It keeps the five most recently tagged images, counting among
