@@ -77,7 +77,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   until", +1y / +2y / +3y count calendar years from "Bought on" (29 February
   lands on 28 February), or from today without it.
 - **Photos and documents.** Up to 20 photos per Thing, the first is its cover
-  in lists, cards, places and the dashboard; a full-screen viewer with zoom,
+  in lists, cards, places and the dashboard (a card shows it whole, never
+  cropped, a cut-out photo on the card's own surface); a full-screen viewer with zoom,
   paging and the file's details. Documents (PDF, image or text, up to 50 per
   Thing) with a name and a kind (manual, receipt, warranty card…). The Add
   form takes photos and documents; they go in once the Thing exists, and one

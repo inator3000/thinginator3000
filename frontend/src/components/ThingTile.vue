@@ -53,7 +53,7 @@ const metaText = computed(() => sub.value || 'Top level')
     @dragstart="onDragStart"
     @dragend="drag?.end()"
   >
-    <span class="t-tile__art">
+    <span class="t-tile__art" :class="{ 't-tile__art--photo': cover }">
       <img
         v-if="cover"
         :src="cover"
@@ -83,7 +83,11 @@ const metaText = computed(() => sub.value || 'Top level')
 </template>
 
 <style scoped>
+/* The tile is the card its cover sits on: the kit's photo tiles paint
+   `--ik-card-background` round a photo, so here that is the tile's own
+   surface. */
 .t-tile {
+  --ik-card-background: var(--color-surface-2);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -92,7 +96,7 @@ const metaText = computed(() => sub.value || 'Top level')
   padding: 8px;
   border: 1px solid var(--color-border);
   border-radius: 12px;
-  background: var(--color-surface-2);
+  background: var(--ik-card-background);
   color: inherit;
   text-decoration: none;
   transition: border-color 0.15s;
@@ -121,13 +125,19 @@ const metaText = computed(() => sub.value || 'Top level')
   border-radius: 9px;
   background: var(--color-surface-inset);
 }
+/* Never cropped (as the kit's `PhotoThumb`): the whole photo fitted inside
+   the square, on the tile's surface, so a cut-out (a transparent PNG) has no
+   box round it and a tall or wide photo keeps its ends. */
+.t-tile__art--photo {
+  background: var(--ik-card-background);
+}
 .t-tile__photo {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   border-radius: inherit;
-  object-fit: cover;
+  object-fit: contain;
   object-position: center;
 }
 .t-tile__photo--dim {
