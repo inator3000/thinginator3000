@@ -194,6 +194,11 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   40039053, tooling catalog revision 12: Vitest 5.1.0). Nothing an
   operator sets changes.
 
+- **Runtime** (2026-11-13): the image runs Python 3.15.2 (shared runtime
+  train r12, ci-kit 0bcbd681) and its frontend is built with Node 26.13.1;
+  @inator/ui-kit 1.52.1, whose logo sets the "3000" as the root's does.
+  Nothing an operator sets changes.
+
 ### API
 
 All routes are under `/api`, documented in `docs/openapi.json`; API tokens go
