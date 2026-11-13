@@ -90,6 +90,24 @@ async def test_a_personal_workspace_stays_with_its_owner(api_database) -> None:
     renamed = await alice.ok("PATCH", f"/api/workspaces/{personal}", {"name": "Home"})
     assert renamed["name"] == "Home"
 
+    # Shared with a second owner, it still stays with Alice: Bob, an owner too,
+    # can neither demote nor remove her.
+    bob = await member(api_database, "bob")
+    await joined(alice, bob, personal, "editor")
+    bob_id = (await bob.ok("GET", "/api/auth/me"))["id"]
+    await alice.ok("PATCH", f"/api/workspaces/{personal}/members/{bob_id}", {"role": "owner"})
+    for method, payload in (("PATCH", {"role": "editor"}), ("DELETE", None)):
+        status, body, _ = await bob.call(
+            method, f"/api/workspaces/{personal}/members/{me}", payload
+        )
+        assert (status, body["detail"]["code"]) == (409, "workspace.personal"), method
+    alice_row = [
+        one
+        for one in (await alice.ok("GET", f"/api/workspaces/{personal}"))["members"]
+        if one["you"]
+    ]
+    assert [(one["role"], one["personal_owner"]) for one in alice_row] == [("owner", True)]
+
 
 async def test_someone_elses_workspace_answers_as_one_that_never_existed(api_database) -> None:
     alice = await member(api_database, "alice")
@@ -183,16 +201,23 @@ async def test_owners_manage_and_the_last_owner_stays(api_database) -> None:
     alice_id = (await alice.ok("GET", "/api/auth/me"))["id"]
     bob_id = (await bob.ok("GET", "/api/auth/me"))["id"]
 
-    # An editor neither renames, invites nor changes roles.
+    pending = await alice.ok("POST", f"/api/workspaces/{space}/invites", {"note": "for carol"})
+
+    # An editor neither renames, invites, revokes an invite nor changes roles,
+    # and does not see the pending invites.
+    assert (await bob.ok("GET", f"/api/workspaces/{space}"))["invites"] == []
     for method, path, payload in (
         ("PATCH", f"/api/workspaces/{space}", {"name": "Bob's"}),
         ("POST", f"/api/workspaces/{space}/invites", {}),
+        ("DELETE", f"/api/workspaces/{space}/invites/{pending['id']}", None),
         ("PATCH", f"/api/workspaces/{space}/members/{alice_id}", {"role": "viewer"}),
         ("DELETE", f"/api/workspaces/{space}/members/{alice_id}", None),
         ("DELETE", f"/api/workspaces/{space}", {"confirm_name": "Workshop"}),
     ):
         status, body, _ = await bob.call(method, path, payload)
         assert (status, body["detail"]["code"]) == (403, "workspace.owner_required"), (method, path)
+    still = (await alice.ok("GET", f"/api/workspaces/{space}"))["invites"]
+    assert [one["id"] for one in still] == [pending["id"]]
 
     # The only owner cannot step down or leave.
     status, body, _ = await alice.call(

@@ -298,17 +298,17 @@ async def delete_workspace(
             raise errors.workspace_personal()
         if confirm_name != found.workspace.name:
             raise errors.workspace_confirm_mismatch()
-        busy = (
+        # The import rows locked, as `start_import` locks them to move a job
+        # from ready to queued: a start cannot commit between this check and
+        # the delete, whose cascade would take a queued job with it.
+        jobs = (
             await db.execute(
-                select(func.count())
-                .select_from(ThingImport)
-                .where(
-                    ThingImport.workspace_id == workspace_id,
-                    ThingImport.status.in_(("queued", "running")),
-                )
+                select(ThingImport.status)
+                .where(ThingImport.workspace_id == workspace_id)
+                .with_for_update()
             )
-        ).scalar_one()
-        if busy:
+        ).scalars()
+        if any(status in ("queued", "running") for status in jobs):
             raise errors.workspace_import_running()
         file_ids = list(
             (await db.execute(select(ThingFile.id).where(ThingFile.workspace_id == workspace_id)))

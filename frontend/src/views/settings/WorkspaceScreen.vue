@@ -212,8 +212,10 @@ const deleteReason = computed(() => {
 
 /** Out of the workspace: the app starts over in another one, or the list again. */
 async function gone() {
+  // Asked before the refresh: it moves the active workspace off the gone one.
+  const wasCurrent = current.value
   await auth.refreshMe()
-  if (current.value) {
+  if (wasCurrent) {
     const next = auth.user?.default_workspace_id ?? auth.user?.workspaces[0]?.id
     if (next) {
       await switchWorkspace(router, auth.setActiveWorkspace, String(next))
