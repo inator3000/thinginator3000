@@ -4659,7 +4659,7 @@ export interface operations {
     export_workspace_api_export_get: {
         parameters: {
             query?: {
-                /** @description History names a Thing that is not in the export as “another thing” or “another place”, never by its name. */
+                /** @description History names a Thing that is not in the export as “another thing” or “another place”, never by its name nor by its label number. */
                 hide_outside_names?: boolean;
             };
             header?: {
@@ -9431,7 +9431,7 @@ export interface operations {
             query?: {
                 /** @description With everything inside it. */
                 contents?: boolean;
-                /** @description History names a Thing that is not in the export as “another thing” or “another place”, never by its name. */
+                /** @description History names a Thing that is not in the export as “another thing” or “another place”, never by its name nor by its label number. */
                 hide_outside_names?: boolean;
             };
             header?: {

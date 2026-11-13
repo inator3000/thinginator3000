@@ -10271,13 +10271,13 @@
         "operationId": "export_workspace_api_export_get",
         "parameters": [
           {
-            "description": "History names a Thing that is not in the export as “another thing” or “another place”, never by its name.",
+            "description": "History names a Thing that is not in the export as “another thing” or “another place”, never by its name nor by its label number.",
             "in": "query",
             "name": "hide_outside_names",
             "required": false,
             "schema": {
               "default": false,
-              "description": "History names a Thing that is not in the export as “another thing” or “another place”, never by its name.",
+              "description": "History names a Thing that is not in the export as “another thing” or “another place”, never by its name nor by its label number.",
               "title": "Hide Outside Names",
               "type": "boolean"
             }
@@ -24274,13 +24274,13 @@
             }
           },
           {
-            "description": "History names a Thing that is not in the export as “another thing” or “another place”, never by its name.",
+            "description": "History names a Thing that is not in the export as “another thing” or “another place”, never by its name nor by its label number.",
             "in": "query",
             "name": "hide_outside_names",
             "required": false,
             "schema": {
               "default": false,
-              "description": "History names a Thing that is not in the export as “another thing” or “another place”, never by its name.",
+              "description": "History names a Thing that is not in the export as “another thing” or “another place”, never by its name nor by its label number.",
               "title": "Hide Outside Names",
               "type": "boolean"
             }

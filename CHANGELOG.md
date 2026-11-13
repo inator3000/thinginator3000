@@ -113,7 +113,7 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   tags, photos, documents, maintenance and history, carrying no ids, users
   or emails. "Hide names outside this export" (`hide_outside_names`) makes
   its history call a Thing it does not hold "another thing" or "another
-  place" instead of naming it.
+  place", never by its name nor its label number.
 - **Import of a Thinginator export.** Things → ⋮ → Import… → Thinginator
   export brings what ⋮ → Export… made, here or in another Thinginator: the tree,
   classes (the same class is used, one with other fields or units comes as

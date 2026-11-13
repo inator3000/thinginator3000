@@ -74,7 +74,7 @@ HideOutsideNames = Annotated[
     Query(
         description=(
             "History names a Thing that is not in the export as “another thing” or"
-            " “another place”, never by its name."
+            " “another place”, never by its name nor by its label number."
         )
     ),
 ]
