@@ -83,11 +83,6 @@ const PAD = 3
   overflow: visible;
   background: transparent;
 }
-/* The kit's tracking pushes the letters off centre at a fractional device
-   pixel ratio. Until ui-kit#215 is released; drop this with that repin. */
-.t-thumb--bare :deep(.ik-avatar__initials) {
-  letter-spacing: 0;
-}
 .t-thumb--dim > * {
   opacity: 0.55;
 }
