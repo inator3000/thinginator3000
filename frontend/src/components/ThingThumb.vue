@@ -5,8 +5,9 @@ import type { ThingCover } from '../api/contracts'
 import { images } from '../lib/files'
 
 // A Thing at the start of a row: its cover photo whole in a small square
-// frame, as on a card's tile, else its initials (a place in the brand tone)
-// in the same frame, so rows with and without a photo line up.
+// frame, as on a card's tile, else the kit's avatar with its initials (a
+// place in the brand tone) at the frame's full size and with no frame
+// behind it, so rows with and without a photo line up.
 const props = withDefaults(
   defineProps<{
     name: string
@@ -29,7 +30,7 @@ const PAD = 3
 <template>
   <span
     class="t-thumb"
-    :class="{ 't-thumb--dim': dim }"
+    :class="{ 't-thumb--dim': dim, 't-thumb--bare': !src || broken }"
     :style="{ '--t-thumb-size': `${size}px`, '--t-thumb-pad': `${PAD}px` }"
   >
     <img
@@ -45,7 +46,7 @@ const PAD = 3
       :name="name"
       shape="rounded"
       :tone="place ? 'brand' : 'neutral'"
-      :size="size - 2 * PAD"
+      :size="size"
     />
   </span>
 </template>
@@ -73,6 +74,15 @@ const PAD = 3
   border-radius: 3px;
   object-fit: contain;
   object-position: center;
+}
+/* No photo: the avatar is the whole box, its own fill and outline, with no
+   frame showing round its corners. Its letters without the kit's tracking,
+   which would push the pair off centre at a fractional device pixel ratio. */
+.t-thumb--bare {
+  background: transparent;
+}
+.t-thumb--bare :deep(.ik-avatar__initials) {
+  letter-spacing: 0;
 }
 .t-thumb--dim > * {
   opacity: 0.55;

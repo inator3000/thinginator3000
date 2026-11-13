@@ -3,9 +3,10 @@
 // view's tile does, never cropped into a round avatar: the frame is the
 // darker inset colour, the photo sits a little way in from its edge, and a
 // cut-out (a transparent PNG) sits on the frame's colour. A Thing without a
-// photo shows its initials in the same frame, so the rows line up, and the
-// row is as tall as it was with the kit's 36px avatar. Read off the pixels
-// Chromium paints.
+// photo, or with one the browser cannot show, starts its row with the kit's
+// avatar at the frame's full size and no frame round it, so the rows line up,
+// and the row is as tall as it was with the kit's 36px avatar. Read off the
+// pixels Chromium paints.
 import '@inator/ui-kit/style/core.css'
 import { Card, CardRows, EntityAvatar, Row } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -146,6 +147,7 @@ async function rows(things: ThingSummary[], photo?: Blob) {
   expect(els).toHaveLength(things.length)
   return {
     referenceHeight: reference.getBoundingClientRect().height,
+    reference: await pixels(reference),
     rows: await Promise.all(els.map(pixels)),
   }
 }
@@ -194,6 +196,9 @@ async function pixels(el: HTMLElement) {
   }
   /** The frame's colour, a pixel in from its left edge, half way down. */
   const frameEdge = () => at(frame.left + 1 * scale, frame.top + frame.height / 2)
+  /** The fill a few pixels in from the left edge, half way down: clear of
+   * the outline and of the letters. */
+  const fill = () => at(frame.left + 4 * scale, frame.top + frame.height / 2)
   /** The row's own surface, beside the frame on its right. */
   const surface = () => at(frame.left + frame.width + 4 * scale, frame.top + 2 * scale)
   return {
@@ -203,28 +208,33 @@ async function pixels(el: HTMLElement) {
     scale,
     extent,
     frameEdge,
+    fill,
     surface,
     height: box.height,
+    text: thumb.textContent?.trim(),
     style: getComputedStyle(thumb),
   }
 }
 
 describe("a Thing's row", () => {
-  it('shows a photo and initials in one frame: same box, corners, colour and row height', async () => {
-    const { referenceHeight, rows: found } = await rows(
-      [thing(true), thing(false)],
-      await whiteBackdrop(),
-    )
+  it('shows a photo in the frame, and without one the kit avatar in the same box and row height', async () => {
+    const {
+      referenceHeight,
+      reference,
+      rows: found,
+    } = await rows([thing(true), thing(false)], await whiteBackdrop())
     const [photo, bare] = found
     expect(photo.rel).toEqual(bare.rel)
     expect([photo.rel.width, photo.rel.height]).toEqual([SIZE, SIZE])
-    expect(photo.style.borderRadius).toBe(bare.style.borderRadius)
     expect(photo.style.borderRadius).not.toBe('50%')
-    expect(photo.style.backgroundColor).toBe(bare.style.backgroundColor)
-    expect(close(bare.frameEdge(), bare.surface(), 3), 'the frame stands off the row').toBe(false)
-    expect(close(photo.frameEdge(), bare.frameEdge(), 3), 'the frame colour round the photo').toBe(
-      true,
-    )
+    expect(close(photo.frameEdge(), photo.surface(), 3), 'the frame stands off the row').toBe(false)
+    // No photo: the avatar is the whole box, painted as the kit's own 36px
+    // one, with none of the darker frame round it.
+    for (const at of ['frameEdge', 'fill'] as const) {
+      expect(close(bare[at](), reference[at](), 3), `the avatar's ${at}`).toBe(true)
+      expect(close(bare[at](), photo.frameEdge(), 3), `no frame at the ${at}`).toBe(false)
+    }
+    expect(bare.text).toBe('KE')
     expect(photo.height).toBe(bare.height)
     expect(photo.height, 'as tall as a row with the 36px avatar').toBe(referenceHeight)
   })
@@ -278,25 +288,24 @@ describe("a Thing's row", () => {
     expect(red!.left).toBeLessThan(green!.left)
   })
 
-  it('shows the initials in the frame when the browser cannot show the cover', async () => {
-    const { rows: found } = await rows(
-      [thing(true), thing(false)],
-      new Blob(['not a picture'], { type: 'image/png' }),
-    )
+  it('shows the avatar, as a Thing without a photo, when the browser cannot show the cover', async () => {
+    await rows([thing(true), thing(false)], new Blob(['not a picture'], { type: 'image/png' }))
     // The broken photo's error comes after it was asked for.
     await new Promise((resolve) => setTimeout(resolve, 200))
-    const leads = [...document.querySelectorAll<HTMLElement>('.t-thing-row .ik-row__leading > *')]
-    expect(leads[0].querySelector('img'), 'no broken image is left').toBeNull()
-    expect(leads[0].textContent?.trim()).toBe(leads[1].textContent?.trim())
-    expect(leads[0].textContent?.trim()).not.toBe('')
-    expect(found[0].rel).toEqual(found[1].rel)
+    const els = [...document.querySelectorAll<HTMLElement>('.t-thing-row')]
+    expect(els[0].querySelector('img'), 'no broken image is left').toBeNull()
+    const [broken, bare] = await Promise.all(els.map(pixels))
+    expect(broken.text).toBe('KE')
+    expect(broken.rel).toEqual(bare.rel)
+    for (const at of ['frameEdge', 'fill'] as const)
+      expect(close(broken[at](), bare[at](), 3), `the avatar's ${at}`).toBe(true)
   })
 
-  it("shows a transparent cover on the frame's colour, as a row without a photo", async () => {
-    const { rows: found } = await rows([thing(true), thing(false)], await cutout())
-    const [cut, bare] = found
+  it("shows a transparent cover on the frame's colour", async () => {
+    const { rows: found } = await rows([thing(true)], await cutout())
+    const [cut] = found
     expect(cut.extent([MAGENTA]), 'the object is seen').not.toBeNull()
-    const inset = bare.frameEdge()
+    const inset = cut.frameEdge()
     expect(close(inset, cut.surface(), 3), 'the frame is not the row').toBe(false)
     // Between the frame's edge and the object the photo is transparent: the frame shows.
     const { frame, at } = cut

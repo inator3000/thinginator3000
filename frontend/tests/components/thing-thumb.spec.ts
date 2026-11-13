@@ -1,7 +1,8 @@
 // A Thing at the start of a row or a picker: its cover photo's thumbnail
 // when it has one, else its initials. Photos answer only with the API's
 // credentials, which an <img src> cannot send: the thumbnail is fetched
-// through the API's transport, and the initials stand in until it has arrived.
+// through the API's transport, and the initials stand in until it has arrived,
+// and for good when the browser cannot show it.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -65,6 +66,17 @@ describe("a Thing's thumbnail", () => {
     await flushPromises()
     const image = wrapper.get('img')
     expect(image.attributes('src')).toBe('blob:cover')
+    expect(image.attributes('alt')).toBe('')
     expect(wrapper.text()).toBe('')
+  })
+
+  it('goes back to the initials, named by the Thing, when the browser cannot show the photo', async () => {
+    wrapper = mount(ThingThumb, { props: { name: 'Server Shelf', cover } })
+    await flushPromises()
+    await wrapper.get('img').trigger('error')
+    expect(wrapper.find('img').exists()).toBe(false)
+    const avatar = wrapper.get('[role="img"]')
+    expect(avatar.attributes('aria-label')).toBe('Server Shelf')
+    expect(avatar.text()).toBe('SS')
   })
 })
