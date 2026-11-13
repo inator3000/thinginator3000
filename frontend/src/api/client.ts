@@ -231,8 +231,12 @@ export const api = {
   deleteImport: (id: string) => request<{ ok: boolean }>(`/imports/${id}`, { method: 'DELETE' }),
   /** The ZIP's response as it arrives: its headers name the file. */
   exportWorkspace: () => request<Response>('/export', { responseType: 'response' }),
-  exportThing: (id: string, contents: boolean) =>
-    request<Response>(`/things/${id}/export`, { query: { contents }, responseType: 'response' }),
+  /** `hideOutsideNames`: its history names no Thing the ZIP does not hold. */
+  exportThing: (id: string, contents: boolean, hideOutsideNames: boolean) =>
+    request<Response>(`/things/${id}/export`, {
+      query: { contents, hide_outside_names: hideOutsideNames },
+      responseType: 'response',
+    }),
   settings: (init: ApiRequestOptions = {}) => request<WorkspaceSettings>('/settings', init),
   updateSettings: (data: WorkspaceSettings) =>
     request<WorkspaceSettings>('/settings', { method: 'PUT', json: data }),

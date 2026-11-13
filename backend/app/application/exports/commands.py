@@ -52,9 +52,11 @@ async def prepare_export(
     db: AsyncSession,
     limits: ImportLimits,
     app_version: str,
+    hide_outside_names: bool = False,
 ) -> ExportSnapshot:
     """What the export holds, read and measured before its first byte; no
-    transaction stays open while it is sent."""
+    transaction stays open while it is sent. ``hide_outside_names``: its
+    history names no Thing it does not hold."""
 
     # No transaction, so no pooled connection, waits for the slot.
     await close_clean_read_transaction(db)
@@ -74,6 +76,7 @@ async def prepare_export(
             limits,
             app_version=app_version,
             default_currency=await default_currency(db, workspace.workspace_id),
+            hide_outside_names=hide_outside_names,
         )
         await close_clean_read_transaction(db)
         return snapshot

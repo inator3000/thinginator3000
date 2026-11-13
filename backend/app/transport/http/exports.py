@@ -69,6 +69,17 @@ class _ZipResponse(StreamingResponse):
             await self._chunks.aclose()
 
 
+HideOutsideNames = Annotated[
+    bool,
+    Query(
+        description=(
+            "History names a Thing that is not in the export as “another thing” or"
+            " “another place”, never by its name."
+        )
+    ),
+]
+
+
 def _response(snapshot: ExportSnapshot, store: FileStore) -> Response:
     return _ZipResponse(archive_chunks(snapshot, store), snapshot.file_name)
 
@@ -84,6 +95,7 @@ def _response(snapshot: ExportSnapshot, store: FileStore) -> Response:
 )
 async def export_workspace(
     request: Request,
+    hide_outside_names: HideOutsideNames = False,
     workspace: OperationContext = Depends(get_export_context),
     db: AsyncSession = Depends(get_db),
     store: FileStore = Depends(get_file_store),
@@ -91,7 +103,9 @@ async def export_workspace(
 ):
     """Every Thing of the workspace, with its classes, files and history."""
 
-    snapshot = await commands.prepare_export(None, True, workspace, db, limits, request.app.version)
+    snapshot = await commands.prepare_export(
+        None, True, workspace, db, limits, request.app.version, hide_outside_names
+    )
     return _response(snapshot, store)
 
 
@@ -108,6 +122,7 @@ async def export_thing(
     request: Request,
     thing_id: UUID,
     contents: Annotated[bool, Query(description="With everything inside it.")] = True,
+    hide_outside_names: HideOutsideNames = False,
     workspace: OperationContext = Depends(get_export_context),
     db: AsyncSession = Depends(get_db),
     store: FileStore = Depends(get_file_store),
@@ -117,6 +132,6 @@ async def export_thing(
     files and history."""
 
     snapshot = await commands.prepare_export(
-        thing_id, contents, workspace, db, limits, request.app.version
+        thing_id, contents, workspace, db, limits, request.app.version, hide_outside_names
     )
     return _response(snapshot, store)

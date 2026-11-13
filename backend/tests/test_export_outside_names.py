@@ -1,0 +1,111 @@
+"""An export may keep the names of Things it does not hold out of its history.
+
+By default history comes as it is; ``hide_outside_names`` names a Thing that is
+not in the archive by what it is. Its own Things keep their names, and the
+archive imports like any other.
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from tests.export_support import events_of, fetch_export, import_own, things_by_name
+from tests.things_support import Member, member
+
+pytestmark = pytest.mark.asyncio
+
+RACK = "Стійка в гаражі"
+SERVER = "Сервер «eva-02»"
+STICK = "DDR5 32 GB"
+
+
+async def _rack_server_stick(alice: Member) -> dict:
+    """A server in a place, with a stick in its slot: history names all three."""
+
+    box = await alice.ok(
+        "POST", "/api/classes", {"name": "Server", "fields": [{"name": "RAM", "type": "item"}]}
+    )
+    rack = await alice.thing(RACK, is_place=True)
+    server = await alice.thing(SERVER, parent_id=rack["id"], class_ids=[box["id"]])
+    stick = await alice.thing(STICK, parent_id=server["id"], slot_field_id=box["fields"][0]["id"])
+    return {"rack": rack, "server": server, "stick": stick}
+
+
+def _history_text(export, name: str) -> str:
+    return json.dumps(export.thing(name)["events"], ensure_ascii=False)
+
+
+async def test_history_names_things_outside_the_export_by_default(api_database) -> None:
+    alice = await member(api_database, "alice")
+    parts = await _rack_server_stick(alice)
+
+    alone = await fetch_export(alice, f"/api/things/{parts['server']['id']}/export?contents=false")
+
+    history = _history_text(alone, SERVER)
+    assert RACK in history and STICK in history
+
+
+async def test_hidden_names_leave_only_what_the_things_outside_were(api_database) -> None:
+    alice = await member(api_database, "alice")
+    parts = await _rack_server_stick(alice)
+
+    alone = await fetch_export(
+        alice,
+        f"/api/things/{parts['server']['id']}/export?contents=false&hide_outside_names=true",
+    )
+
+    everything = alone.document_text()
+    assert RACK not in everything and STICK not in everything
+    events = {event["type"]: event["payload"] for event in alone.thing(SERVER)["events"]}
+    assert events["created"]["parent"] == {"name": "another place", "is_place": True}
+    assert events["slot_filled"]["child"] == {"name": "another thing", "is_place": False}
+    assert alone.thing(SERVER)["name"] == SERVER
+
+
+async def test_things_in_the_export_keep_their_names_in_history(api_database) -> None:
+    alice = await member(api_database, "alice")
+    parts = await _rack_server_stick(alice)
+
+    export = await fetch_export(
+        alice, f"/api/things/{parts['server']['id']}/export?hide_outside_names=true"
+    )
+
+    events = {event["type"]: event["payload"] for event in export.thing(SERVER)["events"]}
+    assert events["slot_filled"]["child"]["name"] == STICK
+    assert events["created"]["parent"]["name"] == "another place"
+    created = next(e for e in export.thing(STICK)["events"] if e["type"] == "created")
+    assert created["payload"]["parent"]["name"] == SERVER
+    assert RACK not in export.document_text()
+
+
+async def test_a_whole_workspace_hides_only_things_no_longer_there(api_database) -> None:
+    alice = await member(api_database, "alice")
+    parts = await _rack_server_stick(alice)
+    await alice.ok("DELETE", f"/api/things/{parts['stick']['id']}")
+
+    export = await fetch_export(alice, "/api/export?hide_outside_names=true")
+
+    assert sorted(thing["name"] for thing in export.things) == [SERVER, RACK]
+    history = _history_text(export, SERVER)
+    assert RACK in history and STICK not in history
+
+
+async def test_an_export_with_hidden_names_imports_as_any_other(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    parts = await _rack_server_stick(alice)
+    alone = await fetch_export(
+        alice,
+        f"/api/things/{parts['server']['id']}/export?contents=false&hide_outside_names=true",
+    )
+
+    done = await import_own(api_database, bob, alone.raw)
+
+    assert done["status"] == "done" and done["result"]["warnings"] == [], done
+    after = await things_by_name(bob)
+    assert sorted(after) == [SERVER]
+    history = json.dumps(await events_of(bob, after[SERVER]), ensure_ascii=False)
+    assert "another place" in history and "another thing" in history
+    assert RACK not in history and STICK not in history

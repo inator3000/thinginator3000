@@ -98,6 +98,31 @@ def scrubbed(payload: Any) -> Any:
     return payload
 
 
+# What history says for a Thing it names that is not in the export, when its
+# names are asked to stay home.
+OUTSIDE_THING = "another thing"
+OUTSIDE_PLACE = "another place"
+
+
+def _thing_ref(value: dict) -> bool:
+    # How history names a Thing (``presenters.ref``); a file or a class has no ``is_place``.
+    return {"id", "name", "is_place"} <= value.keys()
+
+
+def outside_names_hidden(payload: Any, inside: frozenset[str]) -> Any:
+    """A history entry in which a Thing that is not ``inside`` (by id) is named
+    by what it is, never by its name. Run before ``scrubbed``: that drops the ids."""
+
+    if isinstance(payload, dict):
+        out = {key: outside_names_hidden(value, inside) for key, value in payload.items()}
+        if _thing_ref(payload) and str(payload["id"]) not in inside:
+            out["name"] = OUTSIDE_PLACE if payload["is_place"] else OUTSIDE_THING
+        return out
+    if isinstance(payload, list):
+        return [outside_names_hidden(value, inside) for value in payload]
+    return payload
+
+
 async def _ordered_ids(
     db: AsyncSession, workspace_id: UUID, root_id: UUID | None, with_contents: bool
 ) -> list[UUID]:
@@ -341,6 +366,13 @@ class _Writer:
     stored_bytes: int = 0
     # A save's history entries name it as ``s1``, ``s2``: its id stays here.
     saves: dict[UUID, str] = field(default_factory=dict)
+    # The ids of the exported Things, when history may name no other Thing.
+    inside: frozenset[str] | None = None
+
+    def _payload_out(self, payload: Any) -> Any:
+        if self.inside is not None:
+            payload = outside_names_hidden(payload, self.inside)
+        return scrubbed(payload)
 
     def _save_out(self, save_id: UUID | None) -> str | None:
         if save_id is None:
@@ -412,7 +444,7 @@ class _Writer:
                                 "save": self._save_out(row.save_id),
                             }
                         )
-                        | {"payload": scrubbed(row.payload)}
+                        | {"payload": self._payload_out(row.payload)}
                         for row in page.events.get(thing.id, [])
                     ],
                 }
@@ -448,8 +480,10 @@ async def read_snapshot(
     *,
     app_version: str,
     default_currency: str,
+    hide_outside_names: bool = False,
 ) -> ExportSnapshot:
-    """Everything an export holds, or ``export_too_large`` before anything is sent."""
+    """Everything an export holds, or ``export_too_large`` before anything is sent.
+    ``hide_outside_names``: history names no Thing the export does not hold."""
 
     ordered = await _ordered_ids(db, workspace_id, root_id, with_contents)
     if len(ordered) > limits.max_things:
@@ -457,7 +491,13 @@ async def read_snapshot(
     classes, builtin = await _classes_used(db, workspace_id, ordered)
     ids = _class_ids(classes, builtin)
     local_ids = {thing_id: f"t{number}" for number, thing_id in enumerate(ordered, 1)}
-    writer = _Writer(limits=limits, ids=ids, local_ids=local_ids, files=[])
+    writer = _Writer(
+        limits=limits,
+        ids=ids,
+        local_ids=local_ids,
+        files=[],
+        inside=frozenset(str(thing_id) for thing_id in ordered) if hide_outside_names else None,
+    )
     body = io.BytesIO()
     head = {"classes": _classes_out(classes, ids), "builtin": _builtin_out(builtin, ids)}
     body.write(_json(head)[:-1] + b',"things":[')

@@ -111,7 +111,9 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
 - **Export.** ⋮ → Export… on a Thing (with what it holds, or alone) or on the
   Things page (the whole workspace) downloads a ZIP with details, classes,
   tags, photos, documents, maintenance and history, carrying no ids, users
-  or emails.
+  or emails. "Hide names outside this export" (`hide_outside_names`) makes
+  its history call a Thing it does not hold "another thing" or "another
+  place" instead of naming it.
 - **Import of a Thinginator export.** Things → ⋮ → Import… → Thinginator
   export brings what ⋮ → Export… made, here or in another Thinginator: the tree,
   classes (the same class is used, one with other fields or units comes as

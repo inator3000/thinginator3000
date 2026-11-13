@@ -10271,6 +10271,18 @@
         "operationId": "export_workspace_api_export_get",
         "parameters": [
           {
+            "description": "History names a Thing that is not in the export as “another thing” or “another place”, never by its name.",
+            "in": "query",
+            "name": "hide_outside_names",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "History names a Thing that is not in the export as “another thing” or “another place”, never by its name.",
+              "title": "Hide Outside Names",
+              "type": "boolean"
+            }
+          },
+          {
             "in": "header",
             "name": "X-Workspace-ID",
             "required": false,
@@ -24258,6 +24270,18 @@
               "default": true,
               "description": "With everything inside it.",
               "title": "Contents",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "History names a Thing that is not in the export as “another thing” or “another place”, never by its name.",
+            "in": "query",
+            "name": "hide_outside_names",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "History names a Thing that is not in the export as “another thing” or “another place”, never by its name.",
+              "title": "Hide Outside Names",
               "type": "boolean"
             }
           },

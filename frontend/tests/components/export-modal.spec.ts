@@ -67,6 +67,16 @@ function button(label: string): HTMLButtonElement {
   return found
 }
 
+function toggle(label: string): HTMLElement {
+  // By its accessible name: the label it points at.
+  const found = [...document.querySelectorAll<HTMLElement>('[role="switch"]')].find(
+    (item) =>
+      document.getElementById(item.getAttribute('aria-labelledby') ?? '')?.textContent === label,
+  )
+  if (!found) throw new Error(`no switch ${label}`)
+  return found
+}
+
 describe('ExportModal', () => {
   it('saves the whole workspace under the name the server gives', async () => {
     api.exportWorkspace.mockResolvedValue(zipResponse('thinginator-export-2026-11-01.zip'))
@@ -88,12 +98,12 @@ describe('ExportModal', () => {
     await flushPromises()
 
     expect(document.body.textContent).toContain('It holds 3 things')
-    ;(document.querySelector('[role="switch"]') as HTMLElement).click()
+    toggle("Without what's inside").click()
     await flushPromises()
     button('Export').click()
     await flushPromises()
 
-    expect(api.exportThing).toHaveBeenCalledWith('thing-1', false)
+    expect(api.exportThing).toHaveBeenCalledWith('thing-1', false, false)
     expect(saved.mock.calls[0][1]).toBe('Сервер 2026-11-01.zip')
   })
 
@@ -106,7 +116,36 @@ describe('ExportModal', () => {
     button('Export').click()
     await flushPromises()
 
-    expect(api.exportThing).toHaveBeenCalledWith('thing-1', true)
+    expect(api.exportThing).toHaveBeenCalledWith('thing-1', true, false)
+  })
+
+  it('keeps the names outside the export in its history unless asked to hide them', async () => {
+    api.exportThing.mockResolvedValue(zipResponse('a.zip'))
+    open({ thing: thing(2) })
+    await flushPromises()
+
+    toggle('Hide names outside this export').click()
+    await flushPromises()
+    button('Export').click()
+    await flushPromises()
+
+    expect(api.exportThing).toHaveBeenCalledWith('thing-1', true, true)
+  })
+
+  it('opens again with the names kept', async () => {
+    api.exportThing.mockResolvedValue(zipResponse('a.zip'))
+    const show = open({ thing: thing(0) })
+    await flushPromises()
+    toggle('Hide names outside this export').click()
+    show.value = false
+    await flushPromises()
+    show.value = true
+    await flushPromises()
+
+    button('Export').click()
+    await flushPromises()
+
+    expect(api.exportThing).toHaveBeenCalledWith('thing-1', true, false)
   })
 
   it('stays open and says why when the server refuses', async () => {

@@ -13,6 +13,7 @@ const props = defineProps<{ thing?: Thing | null }>()
 const show = defineModel<boolean>('show', { required: true })
 
 const withoutInside = ref(false)
+const hideOutsideNames = ref(false)
 const busy = ref(false)
 const failure = ref('')
 
@@ -22,6 +23,7 @@ const inside = computed(() => props.thing?.descendants_count ?? 0)
 watch(show, (open) => {
   if (!open) return
   withoutInside.value = false
+  hideOutsideNames.value = false
   failure.value = ''
 })
 
@@ -30,7 +32,7 @@ async function start() {
   failure.value = ''
   try {
     const response = props.thing
-      ? await api.exportThing(props.thing.id, !withoutInside.value)
+      ? await api.exportThing(props.thing.id, !withoutInside.value, hideOutsideNames.value)
       : await api.exportWorkspace()
     const name = attachmentName(
       response.headers.get('content-disposition'),
@@ -59,6 +61,12 @@ async function start() {
         v-model="withoutInside"
         label="Without what's inside"
         :description="`It holds ${inside} ${inside === 1 ? 'thing' : 'things'}`"
+      />
+      <ToggleField
+        v-if="thing"
+        v-model="hideOutsideNames"
+        label="Hide names outside this export"
+        description="Its history says “another thing” or “another place” for what the ZIP leaves out"
       />
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
     </FormStack>

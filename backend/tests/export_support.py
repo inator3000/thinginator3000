@@ -29,6 +29,9 @@ class Export:
         assert len(match) == 1, (name, [thing["name"] for thing in self.things])
         return match[0]
 
+    def document_text(self) -> str:
+        return json.dumps(self.document, ensure_ascii=False)
+
     def class_named(self, name: str) -> dict:
         return next(row for row in self.document["classes"] if row["name"] == name)
 
