@@ -1,0 +1,186 @@
+// The search language in the browser: how a query is coloured, what is
+// suggested at the caret, the server's span in a string with emoji, and the
+// class selector's view of the query (docs/thing-query.md).
+import { describe, expect, it } from 'vitest'
+import {
+  codePointIndex,
+  queryClass,
+  queryProblem,
+  suggestions,
+  tokenize,
+  withQueryClass,
+} from '../../src/lib/thingQuery'
+
+/** The query's pieces as `kind:text`, spaces left out. */
+function colours(text: string): string[] {
+  return tokenize(text)
+    .filter((token) => token.kind !== 'space')
+    .map((token) => `${token.kind}:${text.slice(token.start, token.end)}`)
+}
+
+const vocabulary = {
+  classes: [
+    {
+      name: 'Server',
+      fields: [
+        { name: 'Motherboard', type: 'text' },
+        { name: 'GPU', type: 'item' },
+        { name: 'RAM GB', type: 'number' },
+      ],
+    },
+    { name: 'Memory module', fields: [{ name: 'Capacity', type: 'number' }] },
+  ],
+  tags: ['lab', 'Lab spares', 'kitchen'],
+  places: ['Garage', 'Rack 2'],
+}
+
+/** Suggestions with the caret at `‸`: their labels and the query each makes. */
+function offered(withCaret: string) {
+  const caret = withCaret.indexOf('‸')
+  const text = withCaret.replace('‸', '')
+  return suggestions(text, caret, vocabulary).map((item) => ({
+    label: item.label,
+    then: `${item.text.slice(0, item.caret)}‸${item.text.slice(item.caret)}`,
+  }))
+}
+
+describe('colours', () => {
+  it('tells keys, operators, values, words and logic apart', () => {
+    expect(colours('class:server !server.motherboard')).toEqual([
+      'key:class',
+      'op::',
+      'value:server',
+      'op:!',
+      'key:server',
+      'dot:.',
+      'key:motherboard',
+    ])
+    expect(colours('gpu.vram>=12 OR -(tag:a "rack 2")')).toEqual([
+      'key:gpu',
+      'dot:.',
+      'key:vram',
+      'op:>=',
+      'value:12',
+      'logic:OR',
+      'logic:-',
+      'logic:(',
+      'key:tag',
+      'op::',
+      'value:a',
+      'phrase:"rack 2"',
+      'logic:)',
+    ])
+    expect(colours('name:"rack 2" server.gpu:*')).toEqual([
+      'key:name',
+      'op::',
+      'value:"rack 2"',
+      'key:server',
+      'dot:.',
+      'key:gpu',
+      'op::',
+      'value:*',
+    ])
+  })
+
+  it('leaves plain words plain, as the server reads them', () => {
+    expect(colours('usb-c cable 12:30 or v1.2')).toEqual([
+      'text:usb-c',
+      'text:cable',
+      'text:12:30',
+      'text:or',
+      'text:v1.2',
+    ])
+  })
+
+  it('marks a quote that never closes', () => {
+    expect(colours('name:"rack 2')).toEqual(['key:name', 'op::', 'error:"rack 2'])
+    expect(colours('a "open')).toEqual(['text:a', 'error:"open'])
+  })
+
+  it('covers the whole query, spaces included', () => {
+    const text = '  class:server  (a OR b) '
+    const tokens = tokenize(text)
+    expect(tokens.map((token) => text.slice(token.start, token.end)).join('')).toBe(text)
+  })
+})
+
+describe('suggestions', () => {
+  it('offers keys and class names where a word starts, nothing for other words', () => {
+    expect(offered('st‸').map((item) => item.then)).toEqual(['status:‸'])
+    expect(offered('se‸').map((item) => item.label)).toEqual(['serial:', 'server.'])
+    expect(offered('mem‸')).toEqual([{ label: 'memory_module.', then: 'memory_module.‸' }])
+    expect(offered('cable‸')).toEqual([])
+    expect(offered('‸')).toEqual([])
+    expect(offered('"cla‸')).toEqual([])
+  })
+
+  it('offers the fields of a class after its dot, with : for all but numbers', () => {
+    expect(offered('server.‸').map((item) => item.then)).toEqual([
+      'server.motherboard:‸',
+      'server.gpu:‸',
+      'server.ram_gb‸',
+    ])
+    expect(offered('x Server.mo‸ y').map((item) => item.then)).toEqual(['x server.motherboard:‸ y'])
+    // After ! the field is the whole term.
+    expect(offered('!server.g‸').map((item) => item.then)).toEqual(['!server.gpu ‸'])
+    expect(offered('nothing.‸')).toEqual([])
+  })
+
+  it('offers values after class:, status:, tag: and place:, quoted where they need it', () => {
+    expect(offered('class:‸').map((item) => item.then)).toEqual([
+      'class:server ‸',
+      'class:memory_module ‸',
+    ])
+    expect(offered('status:w‸').map((item) => item.then)).toEqual(['status:wanted ‸'])
+    expect(offered('status:owned|g‸').map((item) => item.then)).toEqual(['status:owned|gone ‸'])
+    expect(offered('tag:la‸').map((item) => item.then)).toEqual(['tag:lab ‸', 'tag:"Lab spares" ‸'])
+    expect(offered('-place:r‸').map((item) => item.then)).toEqual(['-place:"Rack 2" ‸'])
+    expect(offered('server.gpu:‸').map((item) => item.then)).toEqual(['server.gpu:* ‸'])
+    // What is typed in full needs nothing more.
+    expect(offered('status:gone‸')).toEqual([])
+    expect(offered('server.ram_gb>=‸')).toEqual([])
+  })
+})
+
+describe('the server says where', () => {
+  it('turns its code points into string indices past emoji', () => {
+    const text = '🔌🔌 "open'
+    expect(codePointIndex(text, 3)).toBe(5)
+    const problem = queryProblem(text, {
+      detail: {
+        code: 'thing.query_invalid',
+        message: 'This quote is never closed',
+        params: { start: 3, end: 8 },
+      },
+    })
+    expect(problem && text.slice(problem.start, problem.end)).toBe('"open')
+    expect(queryProblem(text, { detail: { code: 'thing.sort_conflict', message: 'x' } })).toBeNull()
+  })
+})
+
+describe('the class selector', () => {
+  it('shows the one class the query is limited to at its top level', () => {
+    expect(queryClass('class:server !server.motherboard')).toBe('server')
+    expect(queryClass('cable class:"memory module"')).toBe('memory module')
+    expect(queryClass('cable')).toBeNull()
+    expect(queryClass('class:server OR class:switch')).toBeNull()
+    expect(queryClass('-class:server')).toBeNull()
+    expect(queryClass('(class:server a) b')).toBeNull()
+    expect(queryClass('class:server|switch')).toBeNull()
+    expect(queryClass('class:a class:b')).toBeNull()
+  })
+
+  it('writes class:x into the query and takes it out, the rest as typed', () => {
+    expect(withQueryClass('', 'server')).toBe('class:server')
+    expect(withQueryClass('asus  -tag:old', 'server')).toBe('class:server asus -tag:old')
+    expect(withQueryClass('asus class:switch !switch.ports', 'server')).toBe(
+      'class:server asus !switch.ports',
+    )
+    expect(withQueryClass('class:server asus', null)).toBe('asus')
+    expect(withQueryClass('asus', 'memory module')).toBe('class:"memory module" asus')
+    // A class inside a group or after - is part of the query's logic: left alone.
+    expect(withQueryClass('(class:a OR b) -class:c', 'server')).toBe(
+      'class:server (class:a OR b) -class:c',
+    )
+  })
+})

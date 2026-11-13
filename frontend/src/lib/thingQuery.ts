@@ -1,0 +1,412 @@
+// The Things search language in the browser: the pieces of a query for its
+// colours, and what to suggest at the caret. The server reads the query
+// (backend/app/application/thing_query); this only follows its rules for
+// words, keys and quotes closely enough to colour them, and the server's
+// 422 says where a query is wrong.
+
+export type TokenKind =
+  | 'space'
+  | 'text'
+  | 'phrase'
+  | 'key'
+  | 'dot'
+  | 'op'
+  | 'value'
+  | 'logic'
+  | 'error'
+
+/** A piece of the query; `start` and `end` are string (UTF-16) indices. */
+export interface QueryToken {
+  kind: TokenKind
+  start: number
+  end: number
+}
+
+export const QUERY_MAX_LENGTH = 500
+
+/** The keys of one part and what each searches. */
+export const QUERY_KEYS: readonly { key: string; detail: string }[] = [
+  { key: 'class', detail: 'Things of a class' },
+  { key: 'status', detail: 'owned, wanted or gone' },
+  { key: 'tag', detail: 'Things with a tag' },
+  { key: 'place', detail: 'Anywhere inside a place' },
+  { key: 'name', detail: 'Name has the text' },
+  { key: 'maker', detail: 'Manufacturer has the text' },
+  { key: 'model', detail: 'Model has the text' },
+  { key: 'serial', detail: 'Serial number has the text' },
+]
+const KEY_ALIASES = new Set(['manufacturer'])
+export const STATUSES = ['owned', 'wanted', 'gone'] as const
+
+// As the server: a name has a letter, and only letters, digits, _ and -.
+const NAME = String.raw`(?=[\p{L}\p{M}\p{N}_-]*[\p{L}\p{M}])[\p{L}\p{M}\p{N}_][\p{L}\p{M}\p{N}_-]*`
+const KEYED = new RegExp(`^(${NAME})(?:(\\.)(${NAME}))?(!=|>=|<=|:|=|<|>)`, 'u')
+const BANG_KEY = new RegExp(`^(${NAME})(?:(\\.)(${NAME}))?$`, 'u')
+
+function isSpace(char: string | undefined): boolean {
+  return char !== undefined && /\s/u.test(char)
+}
+
+function wordEnd(text: string, start: number): number {
+  let end = start
+  while (end < text.length && !isSpace(text[end]) && !'()"'.includes(text[end] as string)) end += 1
+  return end
+}
+
+/** Where the quote opened at `start` closes (past it), or -1 if it never does. */
+function quoteEnd(text: string, start: number): number {
+  let i = start + 1
+  while (i < text.length) {
+    if (text[i] === '\\' && (text[i + 1] === '"' || text[i + 1] === '\\')) i += 2
+    else if (text[i] === '"') return i + 1
+    else i += 1
+  }
+  return -1
+}
+
+function atTermStart(text: string, i: number): boolean {
+  return i === 0 || isSpace(text[i - 1]) || text[i - 1] === '(' || text[i - 1] === '-'
+}
+
+/** The query as consecutive pieces, spaces included, for its colours. */
+export function tokenize(text: string): QueryToken[] {
+  const out: QueryToken[] = []
+  const push = (kind: TokenKind, start: number, end: number) => {
+    if (end > start) out.push({ kind, start, end })
+  }
+  let i = 0
+  while (i < text.length) {
+    const char = text[i] as string
+    if (isSpace(char)) {
+      let end = i
+      while (end < text.length && isSpace(text[end])) end += 1
+      push('space', i, end)
+      i = end
+      continue
+    }
+    if (char === '(' || char === ')') {
+      push('logic', i, i + 1)
+      i += 1
+      continue
+    }
+    if (
+      char === '-' &&
+      atTermStart(text, i) &&
+      i + 1 < text.length &&
+      !isSpace(text[i + 1]) &&
+      text[i + 1] !== ')'
+    ) {
+      push('logic', i, i + 1)
+      i += 1
+      continue
+    }
+    if (char === '"') {
+      const end = quoteEnd(text, i)
+      if (end < 0) {
+        push('error', i, text.length)
+        break
+      }
+      push('phrase', i, end)
+      i = end
+      continue
+    }
+    const end = wordEnd(text, i)
+    const word = text.slice(i, end)
+    if (word === 'OR') {
+      push('logic', i, end)
+      i = end
+      continue
+    }
+    if (char === '!' && !word.startsWith('!=')) {
+      push('op', i, i + 1)
+      const key = BANG_KEY.exec(word.slice(1))
+      if (key) keyTokens(push, i + 1, key)
+      else push('error', i + 1, end)
+      i = end
+      continue
+    }
+    const keyed = KEYED.exec(word)
+    if (!keyed) {
+      push('text', i, end)
+      i = end
+      continue
+    }
+    keyTokens(push, i, keyed)
+    const opStart = i + keyed[0].length - (keyed[4] as string).length
+    push('op', opStart, i + keyed[0].length)
+    const valueStart = i + keyed[0].length
+    if (valueStart < end) {
+      push('value', valueStart, end)
+      i = end
+    } else if (text[valueStart] === '"') {
+      const close = quoteEnd(text, valueStart)
+      if (close < 0) {
+        push('error', valueStart, text.length)
+        break
+      }
+      push('value', valueStart, close)
+      i = close
+    } else {
+      i = end
+    }
+  }
+  return out
+}
+
+function keyTokens(
+  push: (kind: TokenKind, start: number, end: number) => void,
+  start: number,
+  match: RegExpExecArray,
+) {
+  const first = match[1] as string
+  push('key', start, start + first.length)
+  if (match[2]) {
+    push('dot', start + first.length, start + first.length + 1)
+    push('key', start + first.length + 1, start + first.length + 1 + (match[3] as string).length)
+  }
+}
+
+/** The server counts a span in code points; a string index counts UTF-16 units. */
+export function codePointIndex(text: string, codePoints: number): number {
+  let index = 0
+  for (let seen = 0; seen < codePoints && index < text.length; seen += 1) {
+    const code = text.codePointAt(index) as number
+    index += code > 0xffff ? 2 : 1
+  }
+  return index
+}
+
+export interface QueryProblem {
+  message: string
+  /** String indices into the query. */
+  start: number
+  end: number
+}
+
+/** The server's `thing.query_invalid` answer for `text`, or null for any other. */
+export function queryProblem(text: string, body: unknown): QueryProblem | null {
+  const detail = (body as { detail?: unknown } | null)?.detail as
+    | { code?: unknown; message?: unknown; params?: { start?: unknown; end?: unknown } }
+    | undefined
+  if (!detail || detail.code !== 'thing.query_invalid' || typeof detail.message !== 'string')
+    return null
+  const start = Number(detail.params?.start ?? 0)
+  const end = Number(detail.params?.end ?? start)
+  return {
+    message: detail.message,
+    start: codePointIndex(text, start),
+    end: codePointIndex(text, Math.max(end, start)),
+  }
+}
+
+// -- suggestions ------------------------------------------------------------
+
+export interface QueryVocabulary {
+  classes: { name: string; fields: { name: string; type: string; unit?: string | null }[] }[]
+  tags: string[]
+  places: string[]
+}
+
+export interface QuerySuggestion {
+  /** What the list shows. */
+  label: string
+  detail: string
+  /** The query and caret once it is taken. */
+  text: string
+  caret: number
+}
+
+/** How the query names a class or field: lower case, a space as `_`. */
+export function refName(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/gu, '_')
+}
+
+/** A value as the query writes it: quoted if it has a space, a quote or a parenthesis. */
+export function queryValue(value: string): string {
+  return /[\s"()\\]/u.test(value) || value === '' ? `"${value.replace(/[\\"]/gu, '\\$&')}"` : value
+}
+
+function insideQuote(text: string, caret: number): boolean {
+  let i = 0
+  while (i < caret) {
+    if (text[i] === '"') {
+      const end = quoteEnd(text, i)
+      if (end < 0 || end > caret) return true
+      i = end
+    } else i += 1
+  }
+  return false
+}
+
+const FIELD_DETAIL: Record<string, string> = {
+  text: 'text: field:value has it, = is it',
+  url: 'link: field:value has it',
+  number: 'number: > < >= <= = !=',
+  item: 'slot: :* filled, :name what fills it',
+}
+
+/** What to offer at `caret`: keys and class names at a word's start, a class's
+ * fields after `class.`, values after `class:`, `status:`, `tag:` and `place:`. */
+export function suggestions(
+  text: string,
+  caret: number,
+  vocabulary: QueryVocabulary,
+  limit = 8,
+): QuerySuggestion[] {
+  if (insideQuote(text, caret)) return []
+  let start = caret
+  while (start > 0 && !isSpace(text[start - 1]) && !'()'.includes(text[start - 1] as string))
+    start -= 1
+  let end = caret
+  while (end < text.length && !isSpace(text[end]) && !'()'.includes(text[end] as string)) end += 1
+  let word = text.slice(start, caret)
+  // A leading - or ! belongs to the term, not to the key.
+  while (word.startsWith('-')) {
+    start += 1
+    word = word.slice(1)
+  }
+  const bang = word.startsWith('!')
+  if (bang) {
+    start += 1
+    word = word.slice(1)
+  }
+  if (!word || word === 'OR') return []
+
+  const replace = (insert: string, label = insert, detail = '', tail = ''): QuerySuggestion => {
+    const before = text.slice(0, start)
+    const after = text.slice(end)
+    const spaced = tail === ' ' && after.startsWith(' ') ? '' : tail
+    return {
+      label,
+      detail,
+      text: `${before}${insert}${spaced}${after}`,
+      caret: before.length + insert.length + spaced.length,
+    }
+  }
+  const lower = word.toLowerCase()
+  const classes = vocabulary.classes.map((item) => ({ ...item, ref: refName(item.name) }))
+
+  const keyed = /^([^\s:<>=!.|]+)(?:\.([^\s:<>=!|]*))?(?:(!=|>=|<=|:|=|<|>)(.*))?$/u.exec(word)
+  if (!keyed) return []
+  const [, head = '', field, op, value] = keyed
+
+  if (op !== undefined && value !== undefined && !bang) {
+    // A value after key: complete the part after the last |.
+    const bar = value.lastIndexOf('|')
+    const valuePrefix = value.slice(bar + 1).toLowerCase()
+    const lead = `${word.slice(0, word.length - value.length)}${bar >= 0 ? value.slice(0, bar + 1) : ''}`
+    const offer = (values: string[], detail: string) =>
+      values
+        .filter((candidate) => candidate.toLowerCase().startsWith(valuePrefix))
+        .filter((candidate) => candidate.toLowerCase() !== valuePrefix)
+        .slice(0, limit)
+        .map((candidate) => replace(`${lead}${queryValue(candidate)}`, candidate, detail, ' '))
+    if (field !== undefined) {
+      const found = classes.find((item) => item.ref === head.toLowerCase())
+      const item = found?.fields.find(
+        (candidate) => refName(candidate.name) === field.toLowerCase(),
+      )
+      if (!item || op !== ':' || item.type === 'number') return []
+      return '*'.startsWith(valuePrefix) && valuePrefix === ''
+        ? [replace(`${lead}*`, '*', 'Filled: any value', ' ')]
+        : []
+    }
+    const key = head.toLowerCase()
+    if (key === 'class')
+      return offer(
+        classes.map((item) => item.ref),
+        'Class',
+      )
+    if (key === 'status') return offer([...STATUSES], 'Status')
+    if (key === 'tag') return offer(vocabulary.tags, 'Tag')
+    if (key === 'place') return offer(vocabulary.places, 'Place')
+    return []
+  }
+  if (op !== undefined) return []
+
+  if (field !== undefined) {
+    const found = classes.find((item) => item.ref === head.toLowerCase())
+    if (!found) return []
+    return found.fields
+      .filter((item) => refName(item.name).startsWith(field.toLowerCase()))
+      .slice(0, limit)
+      .map((item) => {
+        const ref = `${found.ref}.${refName(item.name)}`
+        // A number takes its own operator; the others start with :.
+        const suffix = bang || item.type === 'number' ? '' : ':'
+        return replace(
+          `${ref}${suffix}`,
+          ref,
+          FIELD_DETAIL[item.type] ?? item.type,
+          bang ? ' ' : '',
+        )
+      })
+  }
+
+  const keys = bang
+    ? []
+    : QUERY_KEYS.filter(({ key }) => key.startsWith(lower) && !KEY_ALIASES.has(key)).map(
+        ({ key, detail }) => replace(`${key}:`, `${key}:`, detail),
+      )
+  const ofClasses = classes
+    .filter((item) => item.ref.startsWith(lower))
+    .map((item) => replace(`${item.ref}.`, `${item.ref}.`, `Fields of ${item.name}`))
+  return [...keys, ...ofClasses].slice(0, limit)
+}
+
+interface ClassTerm {
+  ref: string
+  start: number
+  end: number
+}
+
+function unquote(value: string): string {
+  return value.startsWith('"') ? value.slice(1, -1).replace(/\\(.)/gu, '$1') : value
+}
+
+/** The `class:` terms that stand on their own at the top level: not in a
+ * group, not negated, not one side of an OR. */
+function topClassTerms(text: string): ClassTerm[] {
+  const tokens = tokenize(text).filter((token) => token.kind !== 'space')
+  const piece = (index: number) => {
+    const token = tokens[index]
+    return token ? text.slice(token.start, token.end) : ''
+  }
+  const out: ClassTerm[] = []
+  let depth = 0
+  tokens.forEach((token, index) => {
+    if (token.kind === 'logic' && piece(index) === '(') depth += 1
+    if (token.kind === 'logic' && piece(index) === ')') depth -= 1
+    if (depth !== 0 || token.kind !== 'key' || piece(index).toLowerCase() !== 'class') return
+    const op = tokens[index + 1]
+    const value = tokens[index + 2]
+    if (!op || op.kind !== 'op' || !value || value.kind !== 'value') return
+    if (![':', '='].includes(piece(index + 1))) return
+    const before = tokens[index - 1]
+    if (before && before.kind === 'logic' && before.end === token.start) return
+    if (piece(index - 1) === 'OR' || piece(index + 3) === 'OR') return
+    out.push({ ref: unquote(piece(index + 2)), start: token.start, end: value.end })
+  })
+  return out
+}
+
+/** The class the selector shows: the query's one top-level `class:` term
+ * naming one class, or null. */
+export function queryClass(text: string): string | null {
+  const terms = topClassTerms(text)
+  if (terms.length !== 1) return null
+  const ref = (terms[0] as ClassTerm).ref
+  return ref.includes('|') || ref === '*' ? null : ref
+}
+
+/** The query with its top-level `class:` terms replaced by `class:<ref>` at
+ * the front, or taken out for null; the rest stays as typed. */
+export function withQueryClass(text: string, ref: string | null): string {
+  let rest = text
+  for (const term of topClassTerms(text).reverse())
+    rest = `${rest.slice(0, term.start)}${rest.slice(term.end)}`
+  rest = rest.replace(/\s{2,}/gu, ' ').trim()
+  if (!ref) return rest
+  const term = `class:${queryValue(ref)}`
+  return rest ? `${term} ${rest}` : term
+}

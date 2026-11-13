@@ -1,0 +1,312 @@
+// The Things search as a query: the field colours what is typed, suggests
+// keys, classes, fields and values at the caret, says under itself what the
+// server could not read (keeping the list it had), keeps the query in the
+// address for a reload and the browser's back, and the Class filter writes
+// class:x into the query and shows the one it holds. Plain words still type
+// and search as before: no suggestion takes Enter unless the arrows chose it.
+import { ApiError } from '@inator/ui-kit/api'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+const api = vi.hoisted(() => ({
+  listThings: vi.fn(),
+  placeTree: vi.fn(),
+  tags: vi.fn(),
+  builtinClasses: vi.fn(),
+  classes: vi.fn(),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import ThingsView from '../../src/views/things/ThingsView.vue'
+
+const thing = (name: string) => ({
+  id: `019f0000-0000-7000-8000-${name.padStart(12, '0').slice(-12)}`,
+  parent_id: null,
+  name,
+  asset_id: null,
+  asset_label: null,
+  is_place: false,
+  status: 'owned',
+  quantity: 1,
+  manufacturer: null,
+  model: null,
+  purchased_at: null,
+  price: null,
+  currency: null,
+  warranty_until: null,
+  tags: [],
+  path: [],
+  children_count: 0,
+  slot_field_id: null,
+  classes: [],
+  missing_required: [],
+  hidden_fields: [],
+  cover: null,
+})
+
+const page = (...names: string[]) => ({
+  items: names.map(thing),
+  next_cursor: null,
+  has_more: false,
+  total: names.length,
+})
+
+function rejected(body: unknown) {
+  return new ApiError(new Response(null, { status: 422 }), 'invalid', body, 'GET')
+}
+
+let wrapper: ReturnType<typeof mount> | undefined
+
+beforeEach(() => {
+  localStorage.clear()
+  api.listThings.mockResolvedValue(page('eva-01', 'eva-02'))
+  api.placeTree.mockResolvedValue({
+    items: [{ id: '019f0000-0000-7000-8000-00000000aaaa', parent_id: null, name: 'Rack 2' }],
+  })
+  api.tags.mockResolvedValue([{ name: 'lab' }])
+  api.builtinClasses.mockResolvedValue({ items: [] })
+  api.classes.mockResolvedValue({
+    items: [
+      {
+        id: '019f0000-0000-7000-8000-0000000000c1',
+        name: 'Server',
+        fields: [
+          { id: 'f1', name: 'Motherboard', type: 'text' },
+          { id: 'f2', name: 'GPU', type: 'item' },
+        ],
+      },
+      { id: '019f0000-0000-7000-8000-0000000000c2', name: 'Memory module', fields: [] },
+    ],
+  })
+})
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+})
+
+async function openThings(path = '/things') {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/things', component: ThingsView },
+      { path: '/things/:id', component: { template: '<p>thing</p>' } },
+    ],
+  })
+  await router.push(path)
+  wrapper = mount(
+    { template: '<router-view />' },
+    { global: { plugins: [router, createPinia()] }, attachTo: document.body },
+  )
+  await flushPromises()
+  return router
+}
+
+const field = () =>
+  document.body.querySelector<HTMLInputElement>('input[aria-label="Search things"]')
+const mirror = () => document.body.querySelector<HTMLElement>('[data-testid="query-mirror"]')
+const options = () =>
+  [...document.body.querySelectorAll<HTMLElement>('.t-query__list [role="option"]')].map(
+    (row) => row.querySelector('.t-query__label')?.textContent,
+  )
+const debounce = () => new Promise((resolve) => setTimeout(resolve, 300))
+const lastQuery = () => api.listThings.mock.calls.at(-1)?.[0]?.q
+
+async function typeInto(text: string, caret = text.length) {
+  const input = field() as HTMLInputElement
+  input.focus()
+  input.value = text
+  input.setSelectionRange(caret, caret)
+  input.dispatchEvent(new Event('input'))
+  await flushPromises()
+}
+
+async function press(key: string) {
+  field()?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  await flushPromises()
+}
+
+/** The mirror's pieces as `kind:text`, the spaces left out. */
+function colours(): string[] {
+  return [...(mirror()?.querySelectorAll<HTMLElement>('.t-query__line > span') ?? [])]
+    .filter((span) => span.textContent?.trim())
+    .map((span) => {
+      const kind = [...span.classList].find(
+        (name) => name.startsWith('t-q-') && name !== 't-q-wrong',
+      )
+      const wrong = span.classList.contains('t-q-wrong') ? '!' : ''
+      return `${kind?.slice(4)}${wrong}:${span.textContent}`
+    })
+}
+
+describe('the search field', () => {
+  it('colours keys, operators and values under the text as typed', async () => {
+    await openThings()
+    await typeInto('class:server !server.motherboard cable')
+
+    expect(colours()).toEqual([
+      'key:class',
+      'op::',
+      'value:server',
+      'op:!',
+      'key:server',
+      'dot:.',
+      'key:motherboard',
+      'text:cable',
+    ])
+    // The copy is the same text, so it sits under the input's own.
+    expect(mirror()?.textContent).toBe(field()?.value)
+    expect(mirror()?.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it('suggests a class, then its fields, and takes one with the arrows and Enter', async () => {
+    await openThings()
+    await typeInto('ser')
+    expect(field()?.getAttribute('aria-expanded')).toBe('true')
+    expect(options()).toEqual(['serial:', 'server.'])
+
+    await press('ArrowDown')
+    await press('ArrowDown')
+    expect(field()?.getAttribute('aria-activedescendant')).toBeTruthy()
+    await press('Enter')
+    expect(field()?.value).toBe('server.')
+    expect(options()).toEqual(['server.motherboard', 'server.gpu'])
+
+    await press('Tab')
+    expect(field()?.value).toBe('server.motherboard:')
+    expect(field()?.selectionStart).toBe('server.motherboard:'.length)
+  })
+
+  it('suggests values after class: and status:', async () => {
+    await openThings()
+    await typeInto('class:')
+    expect(options()).toEqual(['server', 'memory_module'])
+    await typeInto('status:w')
+    expect(options()).toEqual(['wanted'])
+    await typeInto('place:r')
+    expect(options()).toEqual(['Rack 2'])
+  })
+
+  it('leaves plain words alone: Enter searches, Escape closes the list', async () => {
+    await openThings()
+    await typeInto('cable')
+    expect(options()).toEqual([])
+    expect(field()?.getAttribute('aria-expanded')).toBe('false')
+    await press('Enter')
+    expect(field()?.value).toBe('cable')
+    await debounce()
+    await flushPromises()
+    expect(lastQuery()).toBe('cable')
+
+    // A list is open, but nothing is chosen: Enter is the search's.
+    await typeInto('st')
+    expect(options()).toEqual(['status:'])
+    await press('Enter')
+    expect(field()?.value).toBe('st')
+    await press('Escape')
+    expect(options()).toEqual([])
+  })
+
+  it('says under itself what the server could not read and marks where, keeping the list', async () => {
+    await openThings()
+    expect(document.body.textContent).toContain('eva-01')
+    api.listThings.mockRejectedValueOnce(
+      rejected({
+        detail: {
+          code: 'thing.query_invalid',
+          message: 'There is no class "srv"',
+          params: { start: 6, end: 9 },
+        },
+      }),
+    )
+    await typeInto('class:srv')
+    await debounce()
+    await flushPromises()
+
+    const problem = document.body.querySelector('.t-query__problem')
+    expect(problem?.textContent).toBe('There is no class "srv"')
+    expect(field()?.getAttribute('aria-invalid')).toBe('true')
+    expect(field()?.getAttribute('aria-describedby')).toBe(problem?.id)
+    expect(colours()).toEqual(['key:class', 'op::', 'value!:srv'])
+    // Not a failure of the list: no notice over it, and what it showed stays.
+    expect(document.body.querySelector('.ik-inline-notice')).toBeNull()
+    expect(document.body.textContent).toContain('eva-01')
+
+    // Typing on puts the complaint away until the server answers again.
+    await typeInto('class:server')
+    expect(document.body.querySelector('.t-query__problem')).toBeNull()
+    await debounce()
+    await flushPromises()
+    expect(lastQuery()).toBe('class:server')
+    expect(document.body.querySelector('.t-query__problem')).toBeNull()
+  })
+
+  it('has a short syntax help', async () => {
+    await openThings()
+    const help = document.body.querySelector('[data-testid="query-help"]')
+    expect(help?.textContent).toContain('gpu.vram>=12')
+    expect(help?.textContent).toContain('!server.board')
+    expect(document.body.querySelector('button[aria-label="Search syntax"]')).not.toBeNull()
+  })
+})
+
+describe('the query in the address', () => {
+  it('comes from the address on arrival and goes back to it as typed', async () => {
+    const router = await openThings('/things?q=class%3Aserver%20!server.gpu')
+    expect(field()?.value).toBe('class:server !server.gpu')
+    expect(api.listThings.mock.calls[0]?.[0]?.q).toBe('class:server !server.gpu')
+
+    await typeInto('gpu.vram>=12')
+    await debounce()
+    await flushPromises()
+    expect(router.currentRoute.value.query.q).toBe('gpu.vram>=12')
+    expect(lastQuery()).toBe('gpu.vram>=12')
+  })
+
+  it('follows the browser back to an earlier query', async () => {
+    const router = await openThings('/things?q=tag%3Alab')
+    await router.push('/things?q=class%3Aserver')
+    await flushPromises()
+    expect(field()?.value).toBe('class:server')
+    router.back()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await flushPromises()
+    expect(router.currentRoute.value.query.q).toBe('tag:lab')
+    expect(field()?.value).toBe('tag:lab')
+    await debounce()
+    await flushPromises()
+    expect(lastQuery()).toBe('tag:lab')
+  })
+})
+
+describe('the Class filter', () => {
+  it('writes class:x into the query and shows the class the query names', async () => {
+    const router = await openThings('/things?q=asus')
+    const classPicker = () =>
+      document.body.querySelector<HTMLInputElement>('input[aria-label="Class"]')
+    expect(classPicker()).not.toBeNull()
+
+    const combo = wrapper
+      ?.findAllComponents({ name: 'ComboBox' })
+      .find((node) => node.find('input').attributes('aria-label') === 'Class')
+    combo?.vm.$emit('update:modelValue', 'memory_module')
+    await flushPromises()
+    expect(field()?.value).toBe('class:memory_module asus')
+    await debounce()
+    await flushPromises()
+    expect(router.currentRoute.value.query.q).toBe('class:memory_module asus')
+    expect(combo?.props('modelValue')).toBe('memory_module')
+
+    await typeInto('class:Server asus')
+    expect(combo?.props('modelValue')).toBe('server')
+    combo?.vm.$emit('update:modelValue', '')
+    await flushPromises()
+    expect(field()?.value).toBe('asus')
+  })
+})

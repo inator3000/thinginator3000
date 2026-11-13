@@ -1,0 +1,463 @@
+<script setup lang="ts">
+// The Things search: the kit's text input with the query coloured under its
+// (transparent) text, suggestions for keys, classes, fields and values at
+// the caret, a short syntax help, and the server's complaint about the query
+// under it with the part it is about underlined. Plain words type as in any
+// search field: suggestions open only where a key or a class name could
+// start, and Enter takes one only once the arrows have picked it.
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useId,
+  useTemplateRef,
+  watch,
+} from 'vue'
+import { HelpCircleOutline } from '@vicons/ionicons5'
+import { Icon, InfoTip, TextInput, useAnchoredPopover } from '@inator/ui-kit/v2'
+import {
+  QUERY_MAX_LENGTH,
+  type QueryProblem,
+  type QuerySuggestion,
+  type QueryVocabulary,
+  suggestions,
+  tokenize,
+} from '../lib/thingQuery'
+
+const props = withDefaults(
+  defineProps<{
+    vocabulary: QueryVocabulary
+    problem?: QueryProblem | null
+    placeholder?: string
+    ariaLabel?: string
+  }>(),
+  { problem: null, placeholder: 'Search things…', ariaLabel: 'Search things' },
+)
+const model = defineModel<string>({ default: '' })
+
+const listId = useId()
+const problemId = useId()
+const field = useTemplateRef<HTMLElement>('field')
+const mirror = useTemplateRef<HTMLElement>('mirror')
+const list = useTemplateRef<HTMLElement>('list')
+const caret = ref(0)
+const focused = ref(false)
+// Closed by Escape or a pick until the next keystroke.
+const dismissed = ref(false)
+const active = ref(-1)
+const scroll = ref(0)
+
+function inputElement(): HTMLInputElement | null {
+  return field.value?.querySelector('input') ?? null
+}
+
+interface Piece {
+  text: string
+  kind: string
+  wrong: boolean
+}
+
+/** The query in coloured pieces, the part the server complains about marked. */
+const pieces = computed<Piece[]>(() => {
+  const text = model.value
+  const cuts = new Set<number>([0, text.length])
+  const tokens = tokenize(text)
+  for (const token of tokens) {
+    cuts.add(token.start)
+    cuts.add(token.end)
+  }
+  const problem = props.problem
+  if (problem) {
+    cuts.add(Math.min(problem.start, text.length))
+    cuts.add(Math.min(problem.end, text.length))
+  }
+  const sorted = [...cuts].sort((a, b) => a - b)
+  const out: Piece[] = []
+  for (let i = 0; i + 1 < sorted.length; i += 1) {
+    const start = sorted[i] as number
+    const end = sorted[i + 1] as number
+    const token = tokens.find((item) => item.start <= start && end <= item.end)
+    out.push({
+      text: text.slice(start, end),
+      kind: token?.kind ?? 'text',
+      wrong: !!problem && start >= problem.start && end <= problem.end,
+    })
+  }
+  return out
+})
+
+const offered = computed<QuerySuggestion[]>(() =>
+  focused.value && !dismissed.value ? suggestions(model.value, caret.value, props.vocabulary) : [],
+)
+const open = computed(() => offered.value.length > 0)
+
+const popover = useAnchoredPopover({
+  anchor: () => field.value,
+  popover: list,
+  align: 'start',
+  minHeight: 80,
+  onDismiss: () => {
+    dismissed.value = true
+  },
+  inside: () => [field.value],
+})
+
+watch(open, async (now) => {
+  active.value = -1
+  await nextTick()
+  if (now && list.value && field.value) {
+    list.value.style.width = `${field.value.offsetWidth}px`
+    popover.show()
+  } else popover.hide()
+})
+watch(offered, async () => {
+  if (active.value >= offered.value.length) active.value = -1
+  await nextTick()
+  if (open.value) popover.place()
+})
+
+function syncCaret() {
+  const input = inputElement()
+  if (!input) return
+  caret.value = input.selectionStart ?? model.value.length
+  scroll.value = input.scrollLeft
+}
+
+function onInput() {
+  dismissed.value = false
+  void nextTick(syncCaret)
+}
+
+async function take(suggestion: QuerySuggestion) {
+  model.value = suggestion.text
+  active.value = -1
+  await nextTick()
+  const input = inputElement()
+  input?.focus()
+  input?.setSelectionRange(suggestion.caret, suggestion.caret)
+  syncCaret()
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && open.value) {
+    dismissed.value = true
+    event.preventDefault()
+    event.stopPropagation()
+    return
+  }
+  if (!open.value) {
+    if (event.key === 'ArrowDown' && dismissed.value) {
+      dismissed.value = false
+      event.preventDefault()
+    }
+    return
+  }
+  const count = offered.value.length
+  if (event.key === 'ArrowDown') {
+    active.value = (active.value + 1) % count
+    event.preventDefault()
+  } else if (event.key === 'ArrowUp') {
+    active.value = active.value <= 0 ? count - 1 : active.value - 1
+    event.preventDefault()
+  } else if (event.key === 'Enter' && active.value >= 0) {
+    event.preventDefault()
+    void take(offered.value[active.value] as QuerySuggestion)
+  } else if (event.key === 'Tab' && !event.shiftKey) {
+    event.preventDefault()
+    void take(offered.value[Math.max(active.value, 0)] as QuerySuggestion)
+  }
+}
+
+// The coloured copy sits exactly where the input draws its text.
+let resize: ResizeObserver | undefined
+function placeMirror() {
+  const input = inputElement()
+  const box = field.value
+  const copy = mirror.value
+  if (!input || !box || !copy) return
+  const style = getComputedStyle(input)
+  const inputBox = input.getBoundingClientRect()
+  const fieldBox = box.getBoundingClientRect()
+  const left = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.borderLeftWidth)
+  const right = Number.parseFloat(style.paddingRight) + Number.parseFloat(style.borderRightWidth)
+  copy.style.left = `${inputBox.left - fieldBox.left + left}px`
+  copy.style.top = `${inputBox.top - fieldBox.top}px`
+  copy.style.width = `${Math.max(0, inputBox.width - left - right)}px`
+  copy.style.height = `${inputBox.height}px`
+  // The shorthand first: it sets a line height of its own.
+  copy.style.font = style.font
+  copy.style.lineHeight = `${inputBox.height}px`
+  copy.style.letterSpacing = style.letterSpacing
+}
+
+onMounted(() => {
+  placeMirror()
+  const input = inputElement()
+  if (!input) return
+  input.addEventListener('scroll', syncCaret)
+  if (typeof ResizeObserver !== 'undefined') {
+    resize = new ResizeObserver(placeMirror)
+    resize.observe(input)
+  }
+})
+onBeforeUnmount(() => {
+  resize?.disconnect()
+  inputElement()?.removeEventListener('scroll', syncCaret)
+})
+watch(model, () => void nextTick(syncCaret))
+
+const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}` : undefined))
+</script>
+
+<template>
+  <div class="t-query">
+    <div
+      ref="field"
+      class="t-query__field"
+      :class="{ 't-query__field--wrong': !!problem }"
+      @focusin="focused = true"
+      @focusout="focused = false"
+    >
+      <TextInput
+        v-model="model"
+        type="search"
+        class="t-query__input"
+        :placeholder="placeholder"
+        :aria-label="ariaLabel"
+        :maxlength="QUERY_MAX_LENGTH"
+        clearable
+        inputmode="search"
+        autocomplete="off"
+        enterkeyhint="search"
+        spellcheck="false"
+        role="combobox"
+        aria-autocomplete="list"
+        :aria-expanded="open ? 'true' : 'false'"
+        :aria-controls="listId"
+        :aria-activedescendant="activeId"
+        :aria-invalid="problem ? 'true' : undefined"
+        :aria-describedby="problem ? problemId : undefined"
+        @input="onInput"
+        @keydown="onKeydown"
+        @click="syncCaret"
+        @keyup="syncCaret"
+        @select="syncCaret"
+      >
+        <template #prefix>
+          <svg viewBox="0 0 16 16">
+            <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+            <path
+              d="M10.5 10.5L14 14"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          </svg>
+        </template>
+      </TextInput>
+      <div ref="mirror" class="t-query__mirror" aria-hidden="true" data-testid="query-mirror">
+        <span class="t-query__line" :style="{ transform: `translateX(${-scroll}px)` }"
+          ><span
+            v-for="(piece, index) in pieces"
+            :key="index"
+            :class="[`t-q-${piece.kind}`, { 't-q-wrong': piece.wrong }]"
+            >{{
+              piece.text
+            }}</span
+          ></span
+        >
+      </div>
+      <InfoTip class="t-query__help" aria-label="Search syntax">
+        <template #trigger
+          ><Icon><HelpCircleOutline /></Icon></template
+        >
+        <div class="t-query__syntax" data-testid="query-help">
+          <p>Words find a name, maker, model, serial or field value. Space: all of them.</p>
+          <dl>
+            <dt>class:server</dt>
+            <dd>of a class (also status: tag: place: name:)</dd>
+            <dt>server.board:asus</dt>
+            <dd>field has it; = is exactly</dd>
+            <dt>gpu.vram&gt;=12</dt>
+            <dd>numbers: &gt; &lt; &gt;= &lt;= = !=</dd>
+            <dt>!server.board</dt>
+            <dd>field or slot empty; server.gpu:* filled</dd>
+            <dt>a OR b, ( )</dt>
+            <dd>either; group with parentheses</dd>
+            <dt>-tag:old</dt>
+            <dd>leave out; "rack 2" in quotes</dd>
+          </dl>
+        </div>
+      </InfoTip>
+    </div>
+    <p v-if="problem" :id="problemId" class="t-query__problem">{{ problem.message }}</p>
+    <ul
+      :id="listId"
+      ref="list"
+      class="ik-popup t-query__list"
+      popover="manual"
+      role="listbox"
+      :aria-label="`Suggestions for ${ariaLabel}`"
+    >
+      <li
+        v-for="(item, index) in offered"
+        :id="`${listId}-${index}`"
+        :key="item.label"
+        class="ik-popup__option t-query__option"
+        :class="{ 'ik-popup__option--active': index === active }"
+        role="option"
+        :aria-selected="index === active ? 'true' : 'false'"
+        @mousedown.prevent
+        @click="take(item)"
+      >
+        <span class="t-query__label">{{ item.label }}</span>
+        <span class="t-query__detail">{{ item.detail }}</span>
+      </li>
+    </ul>
+  </div>
+</template>
+
+<style>
+.t-query {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.t-query__field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.t-query__input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The input keeps its caret and selection; the coloured copy shows the text. */
+.t-query__input .ik-control__input {
+  color: transparent;
+  caret-color: var(--color-text-strong);
+}
+
+.t-query__input .ik-control__input::selection {
+  color: transparent;
+  background: color-mix(in srgb, var(--color-brand) 35%, transparent);
+}
+
+.t-query__input .ik-control__input::-webkit-search-decoration,
+.t-query__input .ik-control__input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.t-query__mirror {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+  white-space: pre;
+  color: var(--color-text-strong);
+}
+
+.t-query__line {
+  display: inline-block;
+}
+
+.t-q-key {
+  color: var(--color-info, #6cb6ff);
+}
+
+.t-q-dot {
+  color: var(--color-text-muted);
+}
+
+/* Colour only: a heavier or other face would move the text off the caret. */
+.t-q-op,
+.t-q-logic {
+  color: var(--color-brand);
+}
+
+.t-q-value,
+.t-q-phrase {
+  color: var(--color-success, #5fb98a);
+}
+
+.t-q-error,
+.t-q-wrong {
+  color: var(--color-danger, #e5484d);
+  text-decoration: underline wavy var(--color-danger, #e5484d);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+}
+
+.t-query__field--wrong .ik-control {
+  border-color: var(--color-danger, #e5484d);
+}
+
+.t-query__help {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.t-query__syntax p {
+  margin: 0 0 6px;
+}
+
+.t-query__syntax dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 8px;
+  margin: 0;
+}
+
+.t-query__syntax dt {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  color: var(--color-text-strong);
+  white-space: nowrap;
+}
+
+.t-query__syntax dd {
+  margin: 0;
+}
+
+.t-query__problem {
+  margin: 0;
+  color: var(--color-danger, #e5484d);
+  font-size: 12.5px;
+  line-height: 16px;
+}
+
+.t-query__list {
+  position: fixed;
+  inset: auto;
+  max-height: 320px;
+  list-style: none;
+}
+
+.t-query__option {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.t-query__label {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  white-space: nowrap;
+}
+
+.t-query__detail {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>

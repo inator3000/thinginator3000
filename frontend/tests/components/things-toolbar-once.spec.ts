@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   placeTree: vi.fn(),
   tags: vi.fn(),
   builtinClasses: vi.fn(),
+  classes: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()

@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   listThings: vi.fn(async () => ({ items: [], next_cursor: null, has_more: false })),
   placeTree: vi.fn(async () => ({ items: [] })),
   tags: vi.fn(async () => []),
+  classes: vi.fn(async () => ({ items: [] })),
   imports: vi.fn(async () => ({ items: [] })),
   settings: vi.fn(async () => ({ default_currency: 'EUR' })),
 }))

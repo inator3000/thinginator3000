@@ -25,17 +25,26 @@ import {
   type SelectOption,
   useCursorPager,
 } from '@inator/ui-kit/v2'
-import { requestFailureMessage } from '@inator/ui-kit/api'
+import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Thing, ThingStatus, ThingSummary } from '../../api/contracts'
 import ExportModal from '../../components/ExportModal.vue'
 import ImportModal from '../../components/ImportModal.vue'
 import SortControls from '../../components/SortControls.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
+import ThingQueryInput from '../../components/ThingQueryInput.vue'
 import ThingRow from '../../components/ThingRow.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
 import { hiddenColumns } from '../../lib/builtin'
+import {
+  type QueryProblem,
+  type QueryVocabulary,
+  queryClass,
+  queryProblem,
+  refName,
+  withQueryClass,
+} from '../../lib/thingQuery'
 import { placePathOptions } from '../../lib/things'
 import { sortFigure, useThingSort, useThingView } from '../../lib/view'
 import { useSettingsStore } from '../../stores/settings'
@@ -89,41 +98,86 @@ const statusOptions: SelectOption<'' | ThingStatus>[] = [
 ]
 const placeOptions = ref<{ value: string; label: string }[]>([{ value: '', label: 'Everywhere' }])
 const tagOptions = ref<{ value: string; label: string }[]>([{ value: '', label: 'Any tag' }])
+const vocabulary = ref<QueryVocabulary>({ classes: [], tags: [], places: [] })
+const classOptions = computed(() => [
+  { value: '', label: 'Any class' },
+  ...vocabulary.value.classes.map((item) => ({ value: refName(item.name), label: item.name })),
+])
+// The query is the one truth for the class: the selector shows its top-level
+// class:x and writes class:x into it.
+const queryClassRef = computed(() => {
+  const ref = queryClass(query.value)
+  return ref ? refName(ref) : ''
+})
+function pickClass(value: string) {
+  query.value = withQueryClass(query.value, value || null)
+}
+// The server's complaint about the query it was sent; shown while the field still holds it.
+const sentProblem = ref<(QueryProblem & { query: string }) | null>(null)
+const problem = computed<QueryProblem | null>(() => {
+  const found = sentProblem.value
+  if (!found || found.query !== query.value.trim()) return null
+  const lead = query.value.length - query.value.trimStart().length
+  return { message: found.message, start: found.start + lead, end: found.end + lead }
+})
+function problemOf(error: unknown, q: string): QueryProblem | null {
+  return isApiError(error) && error.status === 422 ? queryProblem(q, error.body) : null
+}
 /** A ComboBox hands over one value, several, or nothing; a filter keeps one, '' for all. */
 function pickedValue(value: string | string[] | null): string {
   return typeof value === 'string' ? value : ''
 }
 
-const activeFilters = computed(() => [status.value, place.value, tag.value].filter(Boolean).length)
+// The class counts once it names one of the workspace's classes.
+const knownClass = computed(() =>
+  classOptions.value.some((option) => option.value && option.value === queryClassRef.value),
+)
+const activeFilters = computed(
+  () => [status.value, place.value, tag.value, knownClass.value].filter(Boolean).length,
+)
 
 function resetFilters() {
   status.value = ''
   place.value = ''
   tag.value = ''
+  if (queryClassRef.value) pickClass('')
 }
 
 const filtered = computed(() => !!(query.value.trim() || status.value || place.value || tag.value))
 
 const pager = useCursorPager<ThingSummary>({
-  fetchPage: (cursor, { signal }) =>
-    api.listThings(
-      {
-        q: query.value.trim() || undefined,
-        status: status.value ? [status.value] : undefined,
-        within: place.value || undefined,
-        tag: tag.value || undefined,
-        sort: sort.field.value,
-        direction: sort.direction.value,
-        limit: 50,
-        cursor: cursor ?? undefined,
-      },
-      { signal },
-    ),
+  fetchPage: async (cursor, { signal }) => {
+    const q = query.value.trim()
+    try {
+      const page = await api.listThings(
+        {
+          q: q || undefined,
+          status: status.value ? [status.value] : undefined,
+          within: place.value || undefined,
+          tag: tag.value || undefined,
+          sort: sort.field.value,
+          direction: sort.direction.value,
+          limit: 50,
+          cursor: cursor ?? undefined,
+        },
+        { signal },
+      )
+      sentProblem.value = null
+      return page
+    } catch (error) {
+      const found = problemOf(error, q)
+      if (found) sentProblem.value = { ...found, query: q }
+      throw error
+    }
+  },
+  // A query the server cannot read is said under the field, not over the list.
   errorMessage: (error, phase) =>
-    requestFailureMessage(
-      error,
-      phase === 'reset' ? 'Things could not be loaded' : 'More things could not be loaded',
-    ),
+    isApiError(error) && error.status === 422 && sentProblem.value
+      ? ''
+      : requestFailureMessage(
+          error,
+          phase === 'reset' ? 'Things could not be loaded' : 'More things could not be loaded',
+        ),
 })
 const { items, loading, loadError, total, loaded } = pager
 
@@ -141,6 +195,11 @@ async function loadChoices() {
       { value: '', label: 'Any tag' },
       ...tags.map((item) => ({ value: item.name, label: item.name })),
     ]
+    vocabulary.value = {
+      ...vocabulary.value,
+      tags: tags.map((item) => item.name),
+      places: [...new Set(tree.items.map((item) => item.name))],
+    }
   } catch {
     // The filters keep their defaults; the list itself reports its own failure.
   }
@@ -153,6 +212,13 @@ watch(query, () => {
 })
 // Typed and tapped a row at once: the search must not land on the next page.
 onBeforeUnmount(() => clearTimeout(searchTimer))
+// Back or forward to another query of this page.
+watch(
+  () => firstQueryValue(route.query.q) ?? '',
+  (next) => {
+    if (route.path === '/things' && next !== query.value.trim()) query.value = next
+  },
+)
 watch([status, place, tag, sort.field, sort.direction], reload)
 
 // What an import brought shows at once, with its places and tags in the filters.
@@ -192,9 +258,23 @@ const countPending = computed(
   () => total.value === null && !loadError.value && (loading.value || !loaded.value),
 )
 
+// The classes the search suggests, on their own: the other filters do not wait for them.
+async function loadClasses() {
+  try {
+    const classes = await api.classes()
+    vocabulary.value = {
+      ...vocabulary.value,
+      classes: classes.items.map((item) => ({ name: item.name, fields: item.fields })),
+    }
+  } catch {
+    // The search suggests no class names; it still searches.
+  }
+}
+
 onMounted(() => {
   void pager.reset()
   void loadChoices()
+  void loadClasses()
 })
 </script>
 
@@ -223,13 +303,21 @@ onMounted(() => {
       <Card>
         <CardContent padding="compact">
           <FilterToolbar
-            v-model:search="query"
             v-model:show-filters="filtersOpen"
-            search-placeholder="Search things…"
-            search-aria-label="Search things"
             :active-count="activeFilters"
             @reset="resetFilters"
           >
+            <template #search>
+              <ThingQueryInput v-model="query" :vocabulary="vocabulary" :problem="problem" />
+            </template>
+            <FilterField label="Class">
+              <ComboBox
+                :model-value="queryClassRef"
+                :options="classOptions"
+                aria-label="Class"
+                @update:model-value="pickClass(pickedValue($event))"
+              />
+            </FilterField>
             <FilterField label="Status">
               <Select
                 :model-value="status"
