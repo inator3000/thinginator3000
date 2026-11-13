@@ -27,7 +27,8 @@ const shown = computed(() => shownSpecs(purchaseFields(props.thing), edit.value)
 const lineTotalText = computed(() => lineTotalParts(props.thing))
 const warranty = computed(() => thingWarranty(props.thing))
 const focus = computed(() => purchaseFocusFor(props.thing))
-// The day it was bought, then how long ago, quieter: "15 Oct 2024 · 2y ago".
+// How long ago, quieter, then the day it was bought: "2y ago · 15 Oct 2024",
+// as the warranty's row reads "until 20 Oct 2027".
 const boughtAgo = computed(() => agoText(props.thing.purchased_at))
 const shownCard = computed(() => edit.value || !!shown.value.length || !!warranty.value)
 useSideCard(() => shownCard.value)
@@ -64,8 +65,8 @@ useSideCard(() => shownCard.value)
             </template>
           </dd>
           <dd v-else-if="spec.focus === 'purchased_at'">
-            {{ spec.value
-            }}<span v-if="boughtAgo" class="t-muted t-bought-ago"> · {{ boughtAgo }}</span>
+            <span v-if="boughtAgo" class="t-muted t-bought-ago">{{ boughtAgo }} · </span>
+            {{ spec.value }}
           </dd>
           <dd v-else-if="spec.link" class="t-kv__link"><LinkValue :url="spec.value" /></dd>
           <dd v-else-if="spec.focus === 'warranty_until'">

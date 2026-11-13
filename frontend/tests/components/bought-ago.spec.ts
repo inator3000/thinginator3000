@@ -1,5 +1,6 @@
-// When a Thing was bought reads as the day and then how long ago, short and
-// quieter: "15 Oct 2024 · 2y ago". The warranty line keeps its own words.
+// When a Thing was bought reads as how long ago, short and quieter, and then
+// the day: "2y ago · 15 Oct 2024", the way the warranty's row puts its quiet
+// "until" before its day. The warranty line keeps its own words.
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
@@ -34,7 +35,7 @@ describe('the Purchase & warranty card', () => {
     vi.useRealTimers()
   })
 
-  it('shows the day it was bought, then how long ago', () => {
+  it('shows how long ago it was bought, then the day', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date(2026, 10, 10, 12))
     const thing = {
@@ -50,7 +51,7 @@ describe('the Purchase & warranty card', () => {
     const wrapper = mount(() => h(ThingPurchaseCard, { thing }))
     const bought = [...wrapper.findAll('dt')].find((dt) => dt.text() === 'Bought')
     expect(bought?.element.nextElementSibling?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      '15 Oct 2024 · 2y ago',
+      '2y ago · 15 Oct 2024',
     )
     expect(wrapper.find('.t-bought-ago').classes()).toContain('t-muted')
     wrapper.unmount()
