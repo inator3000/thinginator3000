@@ -125,7 +125,7 @@ const pager = useCursorPager<ThingSummary>({
       phase === 'reset' ? 'Things could not be loaded' : 'More things could not be loaded',
     ),
 })
-const { items, loading, loadError, total } = pager
+const { items, loading, loadError, total, loaded } = pager
 
 async function loadChoices() {
   try {
@@ -185,6 +185,12 @@ const subtitle = computed(() => {
   const count = `${total.value} ${total.value === 1 ? 'thing' : 'things'}`
   return filtered.value ? `${count} match` : count
 })
+// Until the count comes (on arrival, and while a new search or filter loads)
+// its line holds a placeholder of its height, so the filters under the
+// header stay where they are.
+const countPending = computed(
+  () => total.value === null && !loadError.value && (loading.value || !loaded.value),
+)
 
 onMounted(() => {
   void pager.reset()
@@ -195,6 +201,9 @@ onMounted(() => {
 <template>
   <PageShell>
     <PageHeader title="Things" :description="subtitle">
+      <template v-if="countPending" #description>
+        <span class="t-count-pending" aria-hidden="true" />
+      </template>
       <template #actions>
         <ActionMenu
           v-if="pageMenu.length"
@@ -307,3 +316,25 @@ onMounted(() => {
     <ExportModal v-if="canExport" v-model:show="exporting" />
   </PageShell>
 </template>
+
+<style scoped>
+.t-count-pending {
+  display: inline-block;
+  width: 5.5em;
+  height: 0.9em;
+  border-radius: 4px;
+  background: var(--color-surface-2);
+  vertical-align: middle;
+  animation: t-count-pending 1.2s ease-in-out infinite alternate;
+}
+@keyframes t-count-pending {
+  to {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-count-pending {
+    animation: none;
+  }
+}
+</style>
