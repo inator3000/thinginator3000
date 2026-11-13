@@ -33,7 +33,7 @@ defineProps<{
 const emit = defineEmits<{ delete: [id: string] }>()
 
 // The bin takes the time's place at the row's end. With a mouse it shows on
-// the row under the pointer (or holding focus) and the time comes back as
+// the row under the pointer (or holding keyboard focus) and the time comes back as
 // the pointer leaves; a touch screen has no hover, so a deletable row shows
 // the bin and no time (the parent offers deleting there in edit mode only).
 const hover = useMediaQuery('(hover: hover)')
@@ -235,13 +235,33 @@ const icons: Record<EventKind, Component> = {
 .t-timeline__item--swap .t-timeline__when {
   transition: opacity 120ms ease;
 }
+/* The bin shows on the row under the pointer, or holding keyboard focus
+   itself: not for focus on the entry's own toggle, which would look like the
+   bin had it. While a key has put focus on a bin, that is the only one shown,
+   whatever row the pointer rests on. */
 .t-timeline__item--swap:hover .t-timeline__action,
-.t-timeline__item--swap:focus-within .t-timeline__action {
+.t-timeline__item--swap:has(.t-timeline__action :focus-visible) .t-timeline__action {
   opacity: 1;
 }
 .t-timeline__item--swap:hover .t-timeline__when,
-.t-timeline__item--swap:focus-within .t-timeline__when {
+.t-timeline__item--swap:has(.t-timeline__action :focus-visible) .t-timeline__when {
   opacity: 0;
+}
+.t-timeline:has(.t-timeline__action :focus-visible)
+  .t-timeline__item--swap:hover:not(:has(.t-timeline__action :focus-visible))
+  .t-timeline__action {
+  opacity: 0;
+}
+.t-timeline:has(.t-timeline__action :focus-visible)
+  .t-timeline__item--swap:hover:not(:has(.t-timeline__action :focus-visible))
+  .t-timeline__when {
+  opacity: 1;
+}
+/* The ring the entry's toggle draws, not the kit's faint one: on a control
+   that was not there a moment ago it has to be seen at once. */
+.t-timeline__action :deep(.ik-action:focus-visible) {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 0;
 }
 @media (prefers-reduced-motion: reduce) {
   .t-timeline__item--swap .t-timeline__action,
