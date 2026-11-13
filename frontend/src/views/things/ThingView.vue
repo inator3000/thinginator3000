@@ -34,7 +34,6 @@ import ThingMaintenance from '../../components/ThingMaintenance.vue'
 import ThingNotesCard from '../../components/ThingNotesCard.vue'
 import ThingPhotos from '../../components/ThingPhotos.vue'
 import ThingPurchaseCard from '../../components/ThingPurchaseCard.vue'
-import ViewToggle from '../../components/ViewToggle.vue'
 import {
   type DropTarget,
   notPhotosText,
@@ -101,6 +100,21 @@ const slottedCount = computed(() => (thing.value ? installedCount(thing.value) :
 // "Parts & slots" over nothing. Its chip in the header still says it is there.
 const classBlocks = computed(
   () => thing.value?.applied_classes.filter((block) => block.fields.length) ?? [],
+)
+// One view and one sort for every list of Things on the page: a class's
+// slots and Inside. Their control sits on the first card that lists Things,
+// the first class whose slots hold some, else Inside; the sort shows once
+// some list has more than one Thing to order.
+const slotLists = computed(() =>
+  classBlocks.value.flatMap((block) =>
+    block.fields.flatMap((field) => (field.slot ? [{ block, things: field.slot.children }] : [])),
+  ),
+)
+const controlsBlock = computed(
+  () => slotLists.value.find((list) => list.things.length)?.block.id ?? null,
+)
+const sortable = computed(
+  () => slotLists.value.some((list) => list.things.length > 1) || inside.items.value.length > 1,
 )
 
 // Edit mode stays as the user left it, on this Thing and the next (view mode at first).
@@ -295,7 +309,6 @@ function afterDelete() {
               size="sm"
             >
               <template #actions>
-                <ViewToggle v-if="slottedCount" v-model="view" />
                 <CardAction v-if="editMode" label="Add class" @click="addingClass = true">
                   <AddOutline />
                 </CardAction>
@@ -304,8 +317,11 @@ function afterDelete() {
             <ClassBlock
               v-for="block in classBlocks"
               :key="block.id"
+              v-model:view="view"
               :block="block"
-              :view="view"
+              :sort="insideSort"
+              :controls="block.id === controlsBlock"
+              :sortable="sortable"
               @fill="(field) => openFill(block, field)"
               @edit="edit"
               @drop="dropIntoSlot"
@@ -320,6 +336,7 @@ function afterDelete() {
             :pager="inside"
             :sort="insideSort"
             :gone-count="goneInside"
+            :controls="!controlsBlock"
             @add="addingInside = true"
             @drop="dropInside"
           />

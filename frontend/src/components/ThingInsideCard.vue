@@ -26,15 +26,22 @@ import ViewToggle from './ViewToggle.vue'
 // The Inside card: the Things directly inside that are not in a slot, as rows
 // or cards in the order picked, the gone ones behind a row at the end, and a
 // row that adds one. The heading counts them all, gone ones too.
-// The add row is edit mode's; the gone row shows either way.
+// The add row is edit mode's; the gone row shows either way. The view and
+// sort it follows are the page's: their control is in its header unless a
+// class's slots list Things above it, whose card has it then.
 const edit = useEditMode()
-const props = defineProps<{
-  thing: Thing
-  pager: CursorPager<ThingSummary>
-  sort: StoredSort
-  /** The gone Things inside, listed or not. */
-  goneCount: number
-}>()
+const props = withDefaults(
+  defineProps<{
+    thing: Thing
+    pager: CursorPager<ThingSummary>
+    sort: StoredSort
+    /** The gone Things inside, listed or not. */
+    goneCount: number
+    /** The page's view and sort control is in this card's header. */
+    controls?: boolean
+  }>(),
+  { controls: true },
+)
 const emit = defineEmits<{
   add: []
   /** A Thing dragged here out of one of the slots: it stays inside, loose. */
@@ -75,15 +82,15 @@ const goneText = computed(() => (showGone.value ? 'Hide gone' : `Show ${props.go
       title="Inside"
       :hint="targeted ? 'drop here to take it out of its slot' : insideCountText(thing)"
     >
-      <template v-if="children.length" #actions>
-        <span class="t-inside__controls">
-          <SortControls v-if="sorted" :sort="sort" class="t-inside__sort--inline" />
+      <template v-if="controls && children.length" #actions>
+        <span class="t-list-controls">
+          <SortControls v-if="sorted" :sort="sort" class="t-list-sort--inline" />
           <ViewToggle v-model="view" />
         </span>
       </template>
     </CardHeader>
     <!-- Too narrow for the heading's row: the sort gets one of its own. -->
-    <div v-if="sorted" class="t-inside__sort--below">
+    <div v-if="controls && children.length && sorted" class="t-list-sort--below">
       <SortControls :sort="sort" />
     </div>
     <CardRows v-if="children.length && view === 'rows'">
@@ -143,24 +150,5 @@ const goneText = computed(() => (showGone.value ? 'Hide gone' : `Show ${props.go
 }
 .t-inside--over {
   outline: 2px solid var(--color-brand);
-}
-.t-inside__controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
-.t-inside__sort--below {
-  display: none;
-  padding: 10px var(--ik-card-inset, 20px) 0;
-}
-@media (max-width: 1023px) {
-  .t-inside__sort--inline {
-    display: none;
-  }
-  .t-inside__sort--below {
-    display: flex;
-  }
 }
 </style>

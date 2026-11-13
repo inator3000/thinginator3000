@@ -155,7 +155,9 @@ function dragEvent(type: string) {
 describe('a slot as a drop target', () => {
   it('takes a loose thing while it has room and says what a drop does; a full slot says it is full', async () => {
     const drops = vi.fn()
-    const drag = mountWithDrag(() => h(ClassBlock, { block, view: 'rows', onDrop: drops }))
+    const drag = mountWithDrag(() =>
+      h(ClassBlock, { block, view: 'rows', sort: useStoredSort('test.sort'), onDrop: drops }),
+    )
     drag.dragging.value = loose
     await nextTick()
     const [cpuZone, ramZone] = wrapper!.findAll('.c-slot')
@@ -183,7 +185,9 @@ describe('a slot as a drop target', () => {
 
   it('does not take the thing back into the slot it is in now, and says so', async () => {
     const drops = vi.fn()
-    const drag = mountWithDrag(() => h(ClassBlock, { block, view: 'rows', onDrop: drops }))
+    const drag = mountWithDrag(() =>
+      h(ClassBlock, { block, view: 'rows', sort: useStoredSort('test.sort'), onDrop: drops }),
+    )
     drag.dragging.value = kingston
     await nextTick()
     const ramZone = wrapper!.findAll('.c-slot')[1]
@@ -196,7 +200,9 @@ describe('a slot as a drop target', () => {
 
   it('takes it on an empty slot\'s tile too, which says so instead of "tap to add"', async () => {
     const drops = vi.fn()
-    const drag = mountWithDrag(() => h(ClassBlock, { block, view: 'rows', onDrop: drops }))
+    const drag = mountWithDrag(() =>
+      h(ClassBlock, { block, view: 'rows', sort: useStoredSort('test.sort'), onDrop: drops }),
+    )
     const tile = () =>
       wrapper!.findAll('button.t-spec').find((one) => one.text().includes('Storage'))!
     expect(tile().text()).toContain('tap to add')
@@ -215,7 +221,9 @@ describe('a slot as a drop target', () => {
   })
 
   it('offers "+ Add" again once the drag is over', async () => {
-    const drag = mountWithDrag(() => h(ClassBlock, { block, view: 'rows' }))
+    const drag = mountWithDrag(() =>
+      h(ClassBlock, { block, view: 'rows', sort: useStoredSort('test.sort') }),
+    )
     drag.dragging.value = loose
     await nextTick()
     expect(wrapper!.text()).not.toContain('+ Add')

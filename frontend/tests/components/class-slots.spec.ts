@@ -5,6 +5,7 @@ import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { AppliedClass, SlotState, ThingSummary } from '../../src/api/contracts'
+import { useStoredSort } from '../../src/lib/view'
 import ClassBlock from '../../src/components/ClassBlock.vue'
 
 const child = (name: string, n: number): ThingSummary =>
@@ -100,7 +101,10 @@ async function open(view: 'list' | 'cards', block: AppliedClass = server) {
     routes: [{ path: '/:any(.*)*', component: { template: '<div />' } }],
   })
   await router.push('/')
-  wrapper = mount(ClassBlock, { props: { block, view }, global: { plugins: [router] } })
+  wrapper = mount(ClassBlock, {
+    props: { block, view, sort: useStoredSort('test.sort') },
+    global: { plugins: [router] },
+  })
   return wrapper
 }
 
@@ -130,9 +134,10 @@ describe("a slot's row", () => {
   it('indents the things in it under the slot in the list view', async () => {
     const w = await open('list')
     const things = w.findAll('.c-slot .t-thing-row')
+    // Each slot's in the page's order, by name at first: Epyc before Xeon.
     expect(things.map((row) => row.text())).toEqual([
-      expect.stringContaining('Xeon'),
       expect.stringContaining('Epyc'),
+      expect.stringContaining('Xeon'),
       expect.stringContaining('Kingston'),
     ])
     for (const row of things) expect(row.attributes('style')).toContain('--ik-row-indent: 22px')

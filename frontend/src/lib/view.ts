@@ -2,6 +2,7 @@ import { firstQueryValue, useStoredChoice } from '@inator/ui-kit/v2'
 import { computed, ref, watch } from 'vue'
 import { type LocationQuery, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import type { ThingSummary } from '../api/contracts'
+import { lineTotal } from './currency'
 import { formatDate, thingTotal } from './things'
 
 export type ThingView = 'rows' | 'cards'
@@ -80,6 +81,62 @@ export function sortFigure(field: ThingSortField, thing: ThingSummary): string {
   if (field === 'price') return thingTotal(thing)
   if (field === 'warranty') return formatDate(thing.warranty_until)
   return ''
+}
+
+type SortKey = (string | bigint | number)[]
+
+/** A total in whole cents, as the server compares it whatever the currency; null without a price. */
+function totalCents(thing: Pick<ThingSummary, 'price' | 'quantity'>): bigint | null {
+  if (thing.price === null) return null
+  const total = lineTotal(thing.price, thing.quantity)
+  return total ? BigInt(total.replace('.', '')) : null
+}
+
+/**
+ * The sort keys the server orders `GET /things` by (`app/application/things/queries.py`),
+ * each with its direction: a Thing with no price or no warranty after all the others
+ * either way, then the value, then the id, so a list sorted here (a slot's Things,
+ * which come with the Thing) reads in the same order as one the server sorted (Inside).
+ */
+function sortKey(
+  field: ThingSortField,
+  direction: ThingSortDirection,
+  thing: ThingSummary,
+): { key: SortKey; directions: ThingSortDirection[] } {
+  if (field === 'added')
+    return { key: [thing.created_at, thing.id], directions: [direction, direction] }
+  if (field === 'price') {
+    const cents = totalCents(thing)
+    return {
+      key: [cents === null ? 1 : 0, cents ?? 0n, thing.id],
+      directions: ['asc', direction, direction],
+    }
+  }
+  if (field === 'warranty') {
+    return {
+      key: [thing.warranty_until === null ? 1 : 0, thing.warranty_until ?? '', thing.id],
+      directions: ['asc', direction, direction],
+    }
+  }
+  return { key: [thing.name.trim().toLowerCase(), thing.id], directions: [direction, direction] }
+}
+
+/** `things` in the order a list sorted by `field` and `direction` shows them. */
+export function sortThings<T extends ThingSummary>(
+  things: readonly T[],
+  field: ThingSortField,
+  direction: ThingSortDirection,
+): T[] {
+  const keyed = things.map((thing) => ({ thing, ...sortKey(field, direction, thing) }))
+  keyed.sort((a, b) => {
+    for (let i = 0; i < a.key.length; i++) {
+      if (a.key[i] === b.key[i]) continue
+      const before = a.key[i] < b.key[i] ? -1 : 1
+      return a.directions[i] === 'desc' ? -before : before
+    }
+    return 0
+  })
+  return keyed.map(({ thing }) => thing)
 }
 
 /** What SortControls changes. */

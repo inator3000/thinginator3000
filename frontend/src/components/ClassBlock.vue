@@ -16,17 +16,32 @@ import { slotCount, slotGroups, valueText } from '../lib/classes'
 import { useEditMode } from '../lib/editMode'
 import { type DraggedThing, dropZone, useThingDrag } from '../lib/thingDrag'
 import type { ThingFormFocus } from '../lib/thingForm'
-import type { ThingView } from '../lib/view'
+import { type StoredSort, sortFigure, sortThings, type ThingView } from '../lib/view'
 import ThingRow from './ThingRow.vue'
 import LinkValue from './LinkValue.vue'
+import SortControls from './SortControls.vue'
 import ThingTile from './ThingTile.vue'
+import ViewToggle from './ViewToggle.vue'
 
 type SlotField = ThingField & { slot: SlotState }
 
 // A class the Thing carries: a card like Details, its values as tiles and its
 // slots as rows. The pencil and an empty tile open the Thing form at the
-// class; the slots' own numbers are set from there too.
-const props = defineProps<{ block: AppliedClass; view: ThingView }>()
+// class; the slots' own numbers are set from there too. A slot's Things
+// follow the page's view and sort, as Inside's do, and show the same figure;
+// the first card that lists Things has the page's control for both.
+const props = withDefaults(
+  defineProps<{
+    block: AppliedClass
+    sort: StoredSort
+    /** The page's view and sort control is in this card's header. */
+    controls?: boolean
+    /** The control offers the sort: some list on the page has more than one Thing. */
+    sortable?: boolean
+  }>(),
+  { controls: false, sortable: false },
+)
+const view = defineModel<ThingView>('view', { required: true })
 // What is recorded always shows; the empty required values, the slots' add
 // rows and placeholders, and the not-recorded tiles are edit mode's.
 const edit = useEditMode()
@@ -99,6 +114,13 @@ function offClass(field: SlotField, id: string): string {
   return `not a ${field.slot.accepts_class.name}`
 }
 
+/** A slot's Things in the page's order. */
+function children(field: SlotField) {
+  return sortThings(field.slot.children, props.sort.field.value, props.sort.direction.value)
+}
+const figure = (child: SlotField['slot']['children'][number]) =>
+  sortFigure(props.sort.field.value, child)
+
 function freeText(field: SlotField): string {
   const free = field.slot.free
   return free === null ? '' : `${free} free`
@@ -112,12 +134,22 @@ function freeText(field: SlotField): string {
       :hint="missingCount ? '' : hint"
       :badge="missingCount ? `${missingCount} required missing` : ''"
     >
-      <template v-if="edit" #actions>
-        <CardAction :label="`Edit ${block.name}`" @click="emit('edit', blockFocus)">
+      <template v-if="edit || controls" #actions>
+        <span v-if="controls" class="t-list-controls t-list-sort--inline">
+          <SortControls v-if="sortable" :sort="sort" />
+          <ViewToggle v-model="view" />
+        </span>
+        <CardAction v-if="edit" :label="`Edit ${block.name}`" @click="emit('edit', blockFocus)">
           <CreateOutline />
         </CardAction>
       </template>
     </CardHeader>
+    <!-- Too narrow for the heading's row, which keeps the class's name whole:
+         the sort and the toggle get one of their own. -->
+    <div v-if="controls" class="t-list-sort--below c-block__controls">
+      <SortControls v-if="sortable" :sort="sort" />
+      <ViewToggle v-model="view" />
+    </div>
 
     <CardContent v-if="shownValues.length" class="c-block__values">
       <div class="t-specs">
@@ -181,10 +213,11 @@ function freeText(field: SlotField): string {
         </Row>
         <template v-if="view !== 'cards'">
           <ThingRow
-            v-for="child in field.slot.children"
+            v-for="child in children(field)"
             :key="child.id"
             :thing="child"
             :flag="offClass(field, child.id)"
+            :figure="figure(child)"
             :indent="1"
             :draggable="edit"
           />
@@ -193,10 +226,11 @@ function freeText(field: SlotField): string {
       <CardContent v-if="view === 'cards' && field.slot.children.length" v-bind="zone(field)">
         <div class="t-tiles">
           <ThingTile
-            v-for="child in field.slot.children"
+            v-for="child in children(field)"
             :key="child.id"
             :thing="child"
             :badge="offClass(field, child.id)"
+            :figure="figure(child)"
             :draggable="edit"
           />
         </div>
@@ -257,6 +291,12 @@ function freeText(field: SlotField): string {
 </template>
 
 <style scoped>
+.c-block__controls {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
 /* The slots follow the values, parted from them by a line with the card's
    step on each side of it (the tiles' edge a step above it, the first row's
    text a step under it, as at the card's own edges); between slots the rows
