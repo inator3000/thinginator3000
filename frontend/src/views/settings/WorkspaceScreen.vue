@@ -378,6 +378,7 @@ function openDelete() {
       </SettingsRow>
       <SettingsRow
         label="Warranty ends soon"
+        :layout="owner ? wideLayout : 'inline'"
         :description="
           owner
             ? 'A warranty turns amber and shows on the dashboard this many days before it ends.'
@@ -414,6 +415,7 @@ function openDelete() {
       </SettingsRow>
       <SettingsRow
         label="Keep ended warranties on the dashboard"
+        :layout="owner ? wideLayout : 'inline'"
         :description="
           owner
             ? 'How many days an ended warranty stays in Warranties ending.'
