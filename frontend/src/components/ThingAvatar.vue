@@ -1,27 +1,22 @@
 <script setup lang="ts">
-import { EntityAvatar, useAuthedImage } from '@inator/ui-kit/v2'
-import type { ThingCover } from '../api/contracts'
-import { images } from '../lib/files'
+import { EntityAvatar } from '@inator/ui-kit/v2'
 
-// The cover photo's thumbnail when the Thing has one, else its initials (a
-// place in the brand tone) until the photo has loaded.
-const props = withDefaults(
+// A class's or a Thing's initials (a place in the brand tone); a Thing's
+// photo goes in ThingThumb.
+withDefaults(
   defineProps<{
     name: string
     place?: boolean
     dim?: boolean
     size?: number
-    cover?: ThingCover | null
   }>(),
-  { place: false, dim: false, size: 36, cover: null },
+  { place: false, dim: false, size: 36 },
 )
-const src = useAuthedImage(images, () => props.cover?.thumbnail_url)
 </script>
 
 <template>
   <EntityAvatar
     :name="name"
-    :src="src"
     shape="rounded"
     :tone="place ? 'brand' : 'neutral'"
     :size="size"

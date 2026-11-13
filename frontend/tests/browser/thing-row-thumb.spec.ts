@@ -137,8 +137,9 @@ async function rows(things: ThingSummary[], photo?: Blob) {
   )
   wrapper = mount(Host, { attachTo: document.body, global: { plugins: [router] } })
   await flushPromises()
+  // A cover that is not a picture never decodes: the row is measured as it falls back.
   for (const img of wrapper.element.querySelectorAll<HTMLImageElement>('.ik-row__leading img'))
-    await img.decode()
+    await img.decode().catch(() => undefined)
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
   const reference = wrapper.element.querySelector<HTMLElement>('.reference-row')!
   const els = [...wrapper.element.querySelectorAll<HTMLElement>('.t-thing-row')]
@@ -275,6 +276,20 @@ describe("a Thing's row", () => {
     expect(photo.right - photo.left).toBeGreaterThan(frame.width - 10 * scale)
     expect((photo.bottom - photo.top) / (photo.right - photo.left)).toBeCloseTo(1 / 3, 1)
     expect(red!.left).toBeLessThan(green!.left)
+  })
+
+  it('shows the initials in the frame when the browser cannot show the cover', async () => {
+    const { rows: found } = await rows(
+      [thing(true), thing(false)],
+      new Blob(['not a picture'], { type: 'image/png' }),
+    )
+    // The broken photo's error comes after it was asked for.
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    const leads = [...document.querySelectorAll<HTMLElement>('.t-thing-row .ik-row__leading > *')]
+    expect(leads[0].querySelector('img'), 'no broken image is left').toBeNull()
+    expect(leads[0].textContent?.trim()).toBe(leads[1].textContent?.trim())
+    expect(leads[0].textContent?.trim()).not.toBe('')
+    expect(found[0].rel).toEqual(found[1].rel)
   })
 
   it("shows a transparent cover on the frame's colour, as a row without a photo", async () => {

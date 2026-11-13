@@ -1,4 +1,4 @@
-// A Thing's avatar in a row, a tile or a picker: its cover photo's thumbnail
+// A Thing at the start of a row or a picker: its cover photo's thumbnail
 // when it has one, else its initials. Photos answer only with the API's
 // credentials, which an <img src> cannot send: the thumbnail is fetched
 // through the API's transport, and the initials stand in until it has arrived.
@@ -16,7 +16,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, transport }
 })
 
-import ThingAvatar from '../../src/components/ThingAvatar.vue'
+import ThingThumb from '../../src/components/ThingThumb.vue'
 import { clearImageCache } from '../../src/lib/files'
 
 let wrapper: ReturnType<typeof mount> | undefined
@@ -40,9 +40,9 @@ const cover = {
   height: 900,
 }
 
-describe("a Thing's avatar", () => {
+describe("a Thing's thumbnail", () => {
   it('is the initials of a Thing without a cover, named by the Thing', () => {
-    wrapper = mount(ThingAvatar, { props: { name: 'Server Shelf' } })
+    wrapper = mount(ThingThumb, { props: { name: 'Server Shelf' } })
     const avatar = wrapper.get('[role="img"]')
     expect(avatar.attributes('aria-label')).toBe('Server Shelf')
     expect(avatar.text()).toBe('SS')
@@ -52,7 +52,7 @@ describe("a Thing's avatar", () => {
   it('shows the initials until the cover has come through the API, then the photo', async () => {
     let land: (blob: Blob) => void = () => {}
     transport.request.mockReturnValueOnce(new Promise((resolve) => (land = resolve)))
-    wrapper = mount(ThingAvatar, { props: { name: 'Server Shelf', cover } })
+    wrapper = mount(ThingThumb, { props: { name: 'Server Shelf', cover } })
     await flushPromises()
     expect(transport.request).toHaveBeenCalledExactlyOnceWith(
       `/things/${THING}/photos/${PHOTO}/thumbnail`,
