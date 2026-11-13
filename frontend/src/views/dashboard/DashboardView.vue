@@ -33,7 +33,7 @@ import {
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Dashboard, PlaceSummary, Thing } from '../../api/contracts'
-import ThingAvatar from '../../components/ThingAvatar.vue'
+import ThingThumb from '../../components/ThingThumb.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import { formatMoney } from '../../lib/currency'
@@ -201,7 +201,7 @@ onMounted(load)
                   @activate="router.push(`/things/${place.id}`)"
                 >
                   <template #leading
-                    ><ThingAvatar :name="place.name" :cover="place.cover" place /></template
+                    ><ThingThumb :name="place.name" :cover="place.cover" place /></template
                   >
                   <span class="t-line t-strong">{{ place.name }}</span>
                   <span class="t-meta">
@@ -260,7 +260,7 @@ onMounted(load)
                   @activate="router.push(`/things/${item.thing.id}`)"
                 >
                   <template #leading
-                    ><ThingAvatar :name="item.thing.name" :cover="item.thing.cover" /></template
+                    ><ThingThumb :name="item.thing.name" :cover="item.thing.cover" /></template
                   >
                   <span class="t-line t-strong">{{ item.thing.name }}</span>
                   <span class="t-meta">
@@ -297,7 +297,7 @@ onMounted(load)
                   @activate="router.push(`/things/${item.thing.id}`)"
                 >
                   <template #leading
-                    ><ThingAvatar :name="item.thing.name" :cover="item.thing.cover" /></template
+                    ><ThingThumb :name="item.thing.name" :cover="item.thing.cover" /></template
                   >
                   <span class="t-strong t-clamp-2">{{ item.title }}</span>
                   <span class="t-meta">

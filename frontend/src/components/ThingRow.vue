@@ -6,7 +6,7 @@ import { Icon, Row, ToneChip } from '@inator/ui-kit/v2'
 import type { ThingSummary } from '../api/contracts'
 import { useThingDrag } from '../lib/thingDrag'
 import { insideText, STATUS_LABELS, thingSubtitle } from '../lib/things'
-import ThingAvatar from './ThingAvatar.vue'
+import ThingThumb from './ThingThumb.vue'
 import ThingPath from './ThingPath.vue'
 
 const props = withDefaults(
@@ -53,7 +53,7 @@ const metaText = computed(() => (showsPath.value ? '' : sub.value))
     @activate="router.push(`/things/${thing.id}`)"
   >
     <template #leading>
-      <ThingAvatar
+      <ThingThumb
         :name="thing.name"
         :place="thing.is_place"
         :cover="thing.cover"

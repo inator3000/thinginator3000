@@ -20,7 +20,7 @@ import { AddOutline, ChevronForwardOutline } from '@vicons/ionicons5'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { PlaceNode, Thing } from '../../api/contracts'
-import ThingAvatar from '../../components/ThingAvatar.vue'
+import ThingThumb from '../../components/ThingThumb.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
 import { moneyText } from '../../lib/contentsValue'
 import { nestedText } from '../../lib/things'
@@ -107,7 +107,7 @@ onMounted(load)
           :class="{ 't-place-row--top': node.level === 0 && index > 0 }"
           @activate="router.push(`/things/${node.id}`)"
         >
-          <template #leading><ThingAvatar :name="node.name" :cover="node.cover" place /></template>
+          <template #leading><ThingThumb :name="node.name" :cover="node.cover" place /></template>
           <span class="t-line" :class="node.level === 0 ? 't-strong' : ''">{{ node.name }}</span>
           <span class="t-meta"
             ><span class="t-line"

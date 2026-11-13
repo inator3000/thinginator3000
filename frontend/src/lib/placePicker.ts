@@ -1,9 +1,15 @@
-import type { PlaceNode, ThingRef, ThingSummary } from '../api/contracts'
+import type { PlaceNode, ThingCover, ThingRef, ThingSummary } from '../api/contracts'
 
-type TreeNode = Pick<PlaceNode, 'id' | 'name' | 'parent_id'>
+type TreeNode = Pick<PlaceNode, 'id' | 'name' | 'parent_id'> & Partial<Pick<PlaceNode, 'cover'>>
 
 /** A place of the picker's tree, with how deep it sits and its path from the top. */
-export type PlaceRow = { id: string; name: string; depth: number; path: ThingRef[] }
+export type PlaceRow = {
+  id: string
+  name: string
+  depth: number
+  path: ThingRef[]
+  cover: ThingCover | null
+}
 
 /**
  * The places as a tree, each under its parent, siblings in the order they come
@@ -27,7 +33,13 @@ export function placeRows(
     for (const node of children.get(parent) ?? []) {
       if (blocked.has(node.id) || seen.has(node.id)) continue
       seen.add(node.id)
-      rows.push({ id: node.id, name: node.name, depth: path.length, path })
+      rows.push({
+        id: node.id,
+        name: node.name,
+        depth: path.length,
+        path,
+        cover: node.cover ?? null,
+      })
       walk(node.id, [...path, { id: node.id, name: node.name, is_place: true }])
     }
   }

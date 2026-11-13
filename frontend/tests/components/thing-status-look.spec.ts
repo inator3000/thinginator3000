@@ -51,7 +51,8 @@ function show(component: typeof ThingTile | typeof ThingRow, status: ThingStatus
   return wrapper.element.parentElement ?? wrapper.element
 }
 
-const faded = (root: Element) => !!root.querySelector('.t-avatar--dim, .t-tile__photo--dim')
+const faded = (root: Element) =>
+  !!root.querySelector('.t-avatar--dim, .t-thumb--dim, .t-tile__photo--dim')
 const muted = (root: Element) =>
   [...root.querySelectorAll('.t-muted, .t-tile__name')].some(
     (node) => node.textContent?.trim() === 'Steam Deck' && node.closest('.t-tile--gone, .t-muted'),

@@ -59,7 +59,18 @@ describe('the place tree', () => {
 
   it('puts a place whose parent it does not know at the top', () => {
     const rows = placeRows([{ id: 'box', parent_id: 'gone-place', name: 'Box' }])
-    expect(rows).toEqual([{ id: 'box', name: 'Box', depth: 0, path: [] }])
+    expect(rows).toEqual([{ id: 'box', name: 'Box', depth: 0, path: [], cover: null }])
+  })
+
+  it("carries a place's cover to its row, for the photo at its start", () => {
+    const cover = {
+      id: 'p',
+      thumbnail_url: '/api/things/box/photos/p/thumbnail',
+      width: 4,
+      height: 3,
+    }
+    const [row] = placeRows([{ id: 'box', parent_id: null, name: 'Box', cover }])
+    expect(row.cover).toEqual(cover)
   })
 })
 

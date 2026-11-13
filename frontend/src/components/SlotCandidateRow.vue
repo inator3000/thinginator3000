@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Row, ToneChip } from '@inator/ui-kit/v2'
 import type { SlotCandidate } from '../api/contracts'
-import ThingAvatar from './ThingAvatar.vue'
+import ThingThumb from './ThingThumb.vue'
 import ThingPath from './ThingPath.vue'
 
 // One Thing the fill sheet offers: its name, where it is, whether filling
@@ -23,7 +23,13 @@ function movesOut(): boolean {
 
 <template>
   <Row :selected="picked" @activate="emit('pick')">
-    <template #leading><ThingAvatar :name="candidate.thing.name" /></template>
+    <template #leading>
+      <ThingThumb
+        :name="candidate.thing.name"
+        :place="candidate.thing.is_place"
+        :cover="candidate.thing.cover"
+      />
+    </template>
     <span class="t-line t-strong">{{ candidate.thing.name }}</span>
     <span class="t-meta">
       <ThingPath v-if="candidate.thing.path.length" :path="candidate.thing.path" prefix="in" />

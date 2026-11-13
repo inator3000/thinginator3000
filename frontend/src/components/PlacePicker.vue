@@ -14,7 +14,7 @@ import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { PlaceNode, ThingRef, ThingSummary } from '../api/contracts'
 import { canHold, placeRows } from '../lib/placePicker'
-import ThingAvatar from './ThingAvatar.vue'
+import ThingThumb from './ThingThumb.vue'
 import ThingPath from './ThingPath.vue'
 
 // Where a Thing goes: the top level, the place tree, or any Thing or place
@@ -148,7 +148,7 @@ function pick(id: string | null, path: ThingRef[]) {
           @activate="pick(item.id, [...item.path, { id: item.id, name: item.name, is_place: item.is_place }])"
         >
           <template #leading>
-            <ThingAvatar :name="item.name" :place="item.is_place" />
+            <ThingThumb :name="item.name" :place="item.is_place" :cover="item.cover" />
           </template>
           <span class="t-line t-strong">{{ item.name }}</span>
           <span class="t-meta">
@@ -169,7 +169,7 @@ function pick(id: string | null, path: ThingRef[]) {
           @activate="pick(row.id, [...row.path, { id: row.id, name: row.name, is_place: true }])"
         >
           <template #leading>
-            <ThingAvatar :name="row.name" place />
+            <ThingThumb :name="row.name" :cover="row.cover" place />
           </template>
           <span class="t-line t-strong">{{ row.name }}</span>
           <template v-if="row.id === current" #trailing>

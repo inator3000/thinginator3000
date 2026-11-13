@@ -32,7 +32,7 @@ import { api } from '../../api/client'
 import type { ThingClass, ThingSummary } from '../../api/contracts'
 import ClassFieldsCard from '../../components/ClassFieldsCard.vue'
 import RemoveFieldsModal from '../../components/RemoveFieldsModal.vue'
-import ThingAvatar from '../../components/ThingAvatar.vue'
+import ThingThumb from '../../components/ThingThumb.vue'
 import {
   CLASS_TEMPLATES,
   type ClassDraft,
@@ -426,7 +426,14 @@ useDiscardGuard({
                 :key="thing.id"
                 @activate="router.push(`/things/${thing.id}`)"
               >
-                <template #leading><ThingAvatar :name="thing.name" :size="28" /></template>
+                <template #leading>
+                  <ThingThumb
+                    :name="thing.name"
+                    :place="thing.is_place"
+                    :cover="thing.cover"
+                    :size="28"
+                  />
+                </template>
                 <span class="t-line t-strong">{{ thing.name }}</span>
                 <template #trailing>
                   <span class="t-trail">
