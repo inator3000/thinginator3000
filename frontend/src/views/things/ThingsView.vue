@@ -251,16 +251,33 @@ function counted(count: number, matching: boolean): string {
   return matching ? `${words} match` : words
 }
 // The last count the server gave, held while it gives none for a query it
-// cannot read; arriving with such a query, the count of all of them.
+// cannot read; arriving with such a query, the count without the query (the
+// other filters kept). A change of those filters lets go of both: they
+// counted another set.
 const lastCount = ref<{ total: number; filtered: boolean } | null>(null)
-const unfilteredTotal = ref<number | null>(null)
+const queryFreeCount = ref<{ total: number; filtered: boolean } | null>(null)
+let queryFreeAsked = 0
 watch(total, (now) => {
   if (typeof now === 'number') lastCount.value = { total: now, filtered: filtered.value }
 })
+watch([status, place, tag], () => {
+  lastCount.value = null
+  queryFreeCount.value = null
+  queryFreeAsked += 1
+})
 watch(problem, async (now) => {
-  if (!now || lastCount.value || unfilteredTotal.value !== null) return
+  if (!now || lastCount.value || queryFreeCount.value) return
+  const asked = ++queryFreeAsked
+  const narrowed = !!(status.value || place.value || tag.value)
   try {
-    unfilteredTotal.value = (await api.listThings({ limit: 1 })).total ?? null
+    const page = await api.listThings({
+      status: status.value ? [status.value] : undefined,
+      within: place.value || undefined,
+      tag: tag.value || undefined,
+      limit: 1,
+    })
+    if (asked === queryFreeAsked && typeof page.total === 'number')
+      queryFreeCount.value = { total: page.total, filtered: narrowed }
   } catch {
     // The line stays, empty.
   }
@@ -268,8 +285,8 @@ watch(problem, async (now) => {
 const subtitle = computed(() => {
   if (typeof total.value === 'number') return counted(total.value, filtered.value)
   if (!problem.value) return ''
-  if (lastCount.value) return counted(lastCount.value.total, lastCount.value.filtered)
-  return unfilteredTotal.value === null ? '' : counted(unfilteredTotal.value, false)
+  const held = lastCount.value ?? queryFreeCount.value
+  return held ? counted(held.total, held.filtered) : ''
 })
 // Until the count comes (on arrival, and while a new search or filter loads)
 // its line holds a placeholder of its height, so the filters under the

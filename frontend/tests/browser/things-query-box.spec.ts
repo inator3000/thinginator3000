@@ -11,7 +11,7 @@ import { ApiError } from '@inator/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 const api = vi.hoisted(() => ({
@@ -285,4 +285,54 @@ it('holds the line when the list fails to load', async () => {
   await typeInto('box')
   await settle()
   expect(box(header())).toEqual(headerShown)
+})
+
+describe('the complaint as a tip, the field not in hand', () => {
+  /** The complaint the field is described by, as shown in the panel. */
+  const said = () => document.getElementById(search().getAttribute('aria-describedby') ?? '')
+  const showing = () =>
+    !!said()?.checkVisibility({ opacityProperty: false, visibilityProperty: true })
+
+  it('stays while the pointer crosses from the field onto it', async () => {
+    await openThings('/things?q=class%3A')
+    await settle()
+    expect(document.activeElement).not.toBe(search())
+    expect(showing()).toBe(false)
+
+    await userEvent.hover(control())
+    await frame()
+    expect(showing()).toBe(true)
+
+    await userEvent.hover(said()!, { timeout: 1000 })
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(showing()).toBe(true)
+
+    await userEvent.hover(header())
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(showing()).toBe(false)
+  })
+
+  it('goes away on Escape wherever focus is', async () => {
+    await openThings('/things?q=class%3A')
+    await settle()
+    await userEvent.hover(control())
+    await frame()
+    expect(showing()).toBe(true)
+    expect(document.activeElement).not.toBe(search())
+
+    await userEvent.keyboard('{Escape}')
+    await frame()
+    expect(showing()).toBe(false)
+  })
+})
+
+it('arriving with a query it cannot read and a filter, counts what the filter keeps', async () => {
+  await openThings('/things?q=class%3A&status=owned')
+  await settle()
+  expect(search().getAttribute('aria-invalid')).toBe('true')
+  const counting = api.listThings.mock.calls
+    .map(([params]) => params as { q?: string; status?: string[]; limit?: number })
+    .find((params) => !params.q)
+  expect(counting?.status).toEqual(['owned'])
+  expect(description()?.textContent?.trim()).toBe('7 things match')
 })

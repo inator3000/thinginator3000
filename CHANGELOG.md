@@ -36,7 +36,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   what it cannot read and says why in the same panel, under the
   suggestions, while the field is focused or pointed at, so neither the
   toolbar nor the header moves; the "N things" line keeps the last count
-  meanwhile (on arrival with such a query, the count of all things), and
+  meanwhile (on arrival with such a query, the count without it, the other
+  filters kept), and
   keeps its height while the list loads or fails. `GET /things?q=` answers such a query
   with 422 `thing.query_invalid` and the span (`params.start`, `params.end`,
   in code points) it is about. A query is at most 500 characters, 40 terms

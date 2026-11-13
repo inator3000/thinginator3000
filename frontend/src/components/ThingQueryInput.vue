@@ -49,7 +49,20 @@ const caret = ref(0)
 const focused = ref(false)
 // Closed by Escape or a pick until the next keystroke.
 const dismissed = ref(false)
+// The pointer on the field or on the panel; a moment's grace on leaving, so
+// it can cross the gap between them, as onto the kit's InfoTip.
 const hovered = ref(false)
+let leaving: ReturnType<typeof setTimeout> | undefined
+function pointerIn() {
+  clearTimeout(leaving)
+  hovered.value = true
+}
+function pointerOut() {
+  clearTimeout(leaving)
+  leaving = setTimeout(() => {
+    hovered.value = false
+  }, 200)
+}
 // The complaint put away by Escape or a press elsewhere, until the field is
 // come back to.
 const problemDismissed = ref(false)
@@ -104,6 +117,17 @@ const saying = computed(
   () => !!props.problem && (focused.value || hovered.value) && !problemDismissed.value,
 )
 const shown = computed(() => open.value || saying.value)
+
+// Escape puts the complaint away wherever focus is, as it closes an InfoTip;
+// in the field its own keydown does that.
+function onDocumentKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || field.value?.contains(event.target as Node | null)) return
+  problemDismissed.value = true
+}
+watch(saying, (now) => {
+  if (now) document.addEventListener('keydown', onDocumentKeydown, true)
+  else document.removeEventListener('keydown', onDocumentKeydown, true)
+})
 
 /** The input's own box, without the help beside it: what the panel lines up with. */
 function control(): HTMLElement | null {
@@ -245,6 +269,8 @@ onMounted(() => {
   }
 })
 onBeforeUnmount(() => {
+  clearTimeout(leaving)
+  document.removeEventListener('keydown', onDocumentKeydown, true)
   resize?.disconnect()
   inputElement()?.removeEventListener('scroll', syncCaret)
 })
@@ -266,8 +292,8 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
       :class="{ 't-query__field--wrong': !!problem }"
       @focusin="come"
       @focusout="focused = false"
-      @mouseenter="hovered = true"
-      @mouseleave="hovered = false"
+      @mouseenter="pointerIn"
+      @mouseleave="pointerOut"
     >
       <TextInput
         v-model="model"
@@ -344,7 +370,14 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
     </div>
     <!-- Spoken as it comes; the panel shows it only while the field is in hand. -->
     <span class="t-query__spoken" aria-live="polite">{{ problem?.message ?? '' }}</span>
-    <div ref="panel" class="ik-popup t-query__panel" popover="manual" data-testid="query-panel">
+    <div
+      ref="panel"
+      class="ik-popup t-query__panel"
+      popover="manual"
+      data-testid="query-panel"
+      @mouseenter="pointerIn"
+      @mouseleave="pointerOut"
+    >
       <ul
         v-show="open"
         :id="listId"
