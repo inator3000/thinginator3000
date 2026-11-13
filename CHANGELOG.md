@@ -194,7 +194,10 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   @inator/ui-kit 1.52.1, whose logo sets the "3000" as the root's does.
   CVE-2026-119170 (Python 3.14.10 only) does not affect 3.15.2: the image
   scan needs no exception for it, and the FIPS caveat of the 3.14.10 image
-  is gone. Nothing an operator sets changes.
+  is gone. The image no longer carries PyYAML, watchfiles and websockets:
+  the app depends on uvicorn with the two parts of its `standard` extra it
+  uses, uvloop and httptools (PyYAML has no wheel for 3.15 and was built
+  from source). Nothing an operator sets changes.
 
 ### API
 
