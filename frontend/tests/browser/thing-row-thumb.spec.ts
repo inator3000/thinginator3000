@@ -17,6 +17,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import type { ThingSummary } from '../../src/api/contracts'
 import { transport } from '../../src/api/client'
 import ThingRow from '../../src/components/ThingRow.vue'
+import ThingThumb from '../../src/components/ThingThumb.vue'
 import { clearImageCache } from '../../src/lib/files'
 
 type Rgb = [number, number, number]
@@ -152,8 +153,8 @@ async function rows(things: ThingSummary[], photo?: Blob) {
   }
 }
 
-/** A row's painted pixels, and the frame its photo goes in, in them. */
-async function pixels(el: HTMLElement) {
+/** The pixels Chromium paints for `el`, in device pixels. */
+async function capture(el: HTMLElement) {
   const base64 = await page.screenshot({ element: el, save: false })
   const blob = await (await fetch(`data:image/png;base64,${base64}`)).blob()
   const bitmap = await createImageBitmap(blob)
@@ -165,10 +166,16 @@ async function pixels(el: HTMLElement) {
     const i = (Math.round(y) * bitmap.width + Math.round(x)) * 4
     return [data[i], data[i + 1], data[i + 2]]
   }
+  return { at, width: bitmap.width, height: bitmap.height }
+}
+
+/** A row's painted pixels, and the frame its photo goes in, in them. */
+async function pixels(el: HTMLElement) {
+  const { at, width } = await capture(el)
   const box = el.getBoundingClientRect()
   // What starts the row: the frame, or before it the round avatar.
   const thumb = el.querySelector<HTMLElement>('.ik-row__leading > *')!
-  const scale = bitmap.width / box.width
+  const scale = width / box.width
   const r = thumb.getBoundingClientRect()
   const rel = { left: r.left - box.left, top: r.top - box.top, width: r.width, height: r.height }
   const frame = {
@@ -317,4 +324,48 @@ describe("a Thing's row", () => {
     ])
       expect(close(at(x, y), inset, 3), `the frame at ${Math.round(x)},${Math.round(y)}`).toBe(true)
   })
+})
+
+describe("a Thing's thumbnail without a photo", () => {
+  // The rows' 36px and the class editor's 28px, and a larger one: where the
+  // avatar's corners are tighter than the frame's 8px (28) and where they are
+  // rounder, by a sliver (36) and by more than a pixel (48).
+  it.each([36, 28, 48])(
+    "paints its corners as the kit's own %ipx avatar: no frame round them, no outline cut",
+    async (size) => {
+      const Host = defineComponent(
+        () => () =>
+          h(Card, null, () =>
+            h('div', { style: 'display: flex; gap: 12px; padding: 12px' }, [
+              h('span', { class: 'probe' }, h(ThingThumb, { name: 'Kettle', size })),
+              h(
+                'span',
+                { class: 'probe' },
+                h(EntityAvatar, { name: 'Kettle', shape: 'rounded', size }),
+              ),
+            ]),
+          ),
+      )
+      wrapper = mount(Host, { attachTo: document.body })
+      await flushPromises()
+      // A little of the card round each, so a frame wider than the avatar shows.
+      for (const el of wrapper.element.querySelectorAll<HTMLElement>('.probe'))
+        el.style.cssText = 'display: inline-grid; padding: 2px'
+      const [thumb, kit] = await Promise.all(
+        [...wrapper.element.querySelectorAll<HTMLElement>('.probe')].map(capture),
+      )
+      expect([thumb.width, thumb.height]).toEqual([kit.width, kit.height])
+      // The four corner squares, a third of the box each: clear of the letters.
+      const n = Math.round(kit.width / 3)
+      for (const [x0, y0] of [
+        [0, 0],
+        [kit.width - n, 0],
+        [0, kit.height - n],
+        [kit.width - n, kit.height - n],
+      ])
+        for (let y = y0; y < y0 + n; y++)
+          for (let x = x0; x < x0 + n; x++)
+            expect(close(thumb.at(x, y), kit.at(x, y), 3), `at ${x},${y}`).toBe(true)
+    },
+  )
 })

@@ -75,12 +75,16 @@ const PAD = 3
   object-fit: contain;
   object-position: center;
 }
-/* No photo: the avatar is the whole box, its own fill and outline, with no
-   frame showing round its corners. Its letters without the kit's tracking,
-   which would push the pair off centre at a fractional device pixel ratio. */
+/* No photo: the avatar is the whole box, painted as the kit paints it. The
+   frame's 8px corners neither show round the avatar's rounder ones (24% of
+   the size, above 33px) nor clip the outline off its tighter ones (7px, at
+   28px). */
 .t-thumb--bare {
+  overflow: visible;
   background: transparent;
 }
+/* The kit's tracking pushes the letters off centre at a fractional device
+   pixel ratio. Until ui-kit#215 is released; drop this with that repin. */
 .t-thumb--bare :deep(.ik-avatar__initials) {
   letter-spacing: 0;
 }
