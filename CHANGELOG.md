@@ -45,7 +45,9 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   first and the nearest one stays readable («Кварт… › Коробка 3»), the
   whole path on hover.
 - **A Thing's page:** details, what is inside, where it lives (Move), purchase
-  and warranty ("expires in N days"), notes and tags, photos, documents and
+  and warranty (its row reads "N days left", amber when it ends soon,
+  "expired N days ago" once over, and "until <day>" under it), notes and
+  tags, photos, documents and
   history. ⋮ → Duplicate makes a copy beside it, «<name> (copy)», with the
   next label number and everything recorded about it (details, purchase and
   warranty, notes, tags, classes and their values), but not its photos,

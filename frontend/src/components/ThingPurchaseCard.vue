@@ -69,18 +69,23 @@ useSideCard(() => shownCard.value)
             {{ spec.value }}
           </dd>
           <dd v-else-if="spec.link" class="t-kv__link"><LinkValue :url="spec.value" /></dd>
+          <dd v-else-if="spec.focus === 'warranty_until' && warranty" class="t-warranty">
+            <span class="t-warranty__left" :class="`t-warranty__left--${warranty.tone}`">
+              <Icon :size="14">
+                <component
+                  :is="warranty.tone === 'success' ? ShieldCheckmarkOutline : WarningOutline"
+                />
+              </Icon>
+              {{ warranty.text }}
+            </span>
+            <span class="t-muted t-warranty__until">until {{ spec.value }}</span>
+          </dd>
           <dd v-else-if="spec.focus === 'warranty_until'">
             <span class="t-muted">until</span> {{ spec.value }}
           </dd>
           <dd v-else>{{ spec.value }}</dd>
         </template>
       </dl>
-      <div v-if="warranty" class="t-warranty" :class="`t-warranty--${warranty.tone}`">
-        <Icon :size="15">
-          <component :is="warranty.tone === 'success' ? ShieldCheckmarkOutline : WarningOutline" />
-        </Icon>
-        <span>{{ warranty.text }}</span>
-      </div>
     </CardContent>
   </Card>
 </template>
@@ -92,26 +97,31 @@ useSideCard(() => shownCard.value)
 .t-bought-ago {
   font-weight: 400;
 }
+/* The warranty's row: how long is left in its tone, the day under it, quieter,
+   as the Bought row puts its quiet "1y ago" before the day. */
 .t-warranty {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  white-space: normal;
+}
+.t-warranty__left {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 12px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 12.5px;
+  gap: 5px;
   font-weight: 600;
 }
-.t-warranty--success {
-  background: rgba(91, 231, 169, 0.12);
-  color: var(--thing-ok);
+.t-warranty__left--success {
+  color: var(--color-success, var(--ik-tone-success-fallback));
 }
-.t-warranty--warning {
-  background: var(--thing-wanted-soft);
-  color: var(--thing-wanted);
+.t-warranty__left--warning {
+  color: var(--color-warning, var(--ik-tone-warning-fallback));
 }
-.t-warranty--neutral {
-  background: var(--color-surface-2);
+.t-warranty__left--neutral {
   color: var(--color-text-muted);
+}
+.t-warranty__until {
+  font-size: 12.5px;
+  font-weight: 400;
 }
 </style>
