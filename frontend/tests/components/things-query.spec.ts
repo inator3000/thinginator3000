@@ -209,6 +209,12 @@ describe('the search field', () => {
     expect(options()).toEqual(['status:'])
     await press('Enter')
     expect(field()?.value).toBe('st')
+    // Tab from a plain word leaves the field as it is.
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    field()?.dispatchEvent(tab)
+    await flushPromises()
+    expect(tab.defaultPrevented).toBe(false)
+    expect(field()?.value).toBe('st')
     await press('Escape')
     expect(options()).toEqual([])
   })

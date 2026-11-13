@@ -343,6 +343,8 @@ export function suggestions(
       })
   }
 
+  // One letter is any word yet: a key or a class is offered from the second.
+  if (word.length < 2) return []
   const keys = bang
     ? []
     : QUERY_KEYS.filter(({ key }) => key.startsWith(lower) && !KEY_ALIASES.has(key)).map(

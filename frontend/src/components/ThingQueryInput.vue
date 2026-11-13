@@ -4,7 +4,8 @@
 // the caret, a short syntax help, and the server's complaint about the query
 // under it with the part it is about underlined. Plain words type as in any
 // search field: suggestions open only where a key or a class name could
-// start, and Enter takes one only once the arrows have picked it.
+// start (two letters in), and Enter, or Tab on a plain word, takes one only
+// once the arrows have picked it.
 import {
   computed,
   nextTick,
@@ -140,6 +141,13 @@ async function take(suggestion: QuerySuggestion) {
   syncCaret()
 }
 
+/** Whether the word at the caret is already a field or a key's value (`server.`, `class:`). */
+function writingSyntax(): boolean {
+  const before = model.value.slice(0, caret.value)
+  const word = before.slice(before.search(/[^\s()]*$/u))
+  return /[.:<>=]/u.test(word)
+}
+
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && open.value) {
     dismissed.value = true
@@ -164,7 +172,8 @@ function onKeydown(event: KeyboardEvent) {
   } else if (event.key === 'Enter' && active.value >= 0) {
     event.preventDefault()
     void take(offered.value[active.value] as QuerySuggestion)
-  } else if (event.key === 'Tab' && !event.shiftKey) {
+  } else if (event.key === 'Tab' && !event.shiftKey && (active.value >= 0 || writingSyntax())) {
+    // Tab leaves the field from a plain word; it completes a key's value or a field.
     event.preventDefault()
     void take(offered.value[Math.max(active.value, 0)] as QuerySuggestion)
   }

@@ -110,6 +110,7 @@ describe('suggestions', () => {
     expect(offered('se‸').map((item) => item.label)).toEqual(['serial:', 'server.'])
     expect(offered('mem‸')).toEqual([{ label: 'memory_module.', then: 'memory_module.‸' }])
     expect(offered('cable‸')).toEqual([])
+    expect(offered('s‸')).toEqual([])
     expect(offered('‸')).toEqual([])
     expect(offered('"cla‸')).toEqual([])
   })
