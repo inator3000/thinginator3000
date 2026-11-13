@@ -1564,6 +1564,8 @@ export interface components {
             top_level_places: number;
             /** Warranties Ending */
             warranties_ending: components["schemas"]["WarrantyOut"][];
+            /** Warranty Soon Days */
+            warranty_soon_days: number;
         };
         /**
          * DocumentKind

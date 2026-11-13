@@ -635,6 +635,7 @@ async def dashboard(
             {"thing": by_id[thing.id], "days_left": (thing.warranty_until - today).days}
             for thing in warranties
         ],
+        "warranty_soon_days": soon,
         "maintenance_due": [
             {
                 "id": entry.id,

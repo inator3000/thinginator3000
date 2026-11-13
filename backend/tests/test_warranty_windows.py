@@ -49,10 +49,14 @@ async def test_the_dashboard_follows_the_workspaces_own_windows(api_database) ->
         await alice.thing(name, warranty_until=_day(offset))
     space = await personal_id(alice)
 
+    assert (await alice.ok("GET", "/api/dashboard"))["warranty_soon_days"] == 30
+
     await alice.ok(
         "PATCH", f"/api/workspaces/{space}", {"warranty_soon_days": 10, "warranty_ended_days": 0}
     )
     assert await _listed(alice) == [("Today", 0), ("In 10", 10)]
+    # The window the list was picked with comes with it.
+    assert (await alice.ok("GET", "/api/dashboard"))["warranty_soon_days"] == 10
 
     await alice.ok("PATCH", f"/api/workspaces/{space}", {"warranty_ended_days": 1})
     assert await _listed(alice) == [("Yesterday", -1), ("Today", 0), ("In 10", 10)]

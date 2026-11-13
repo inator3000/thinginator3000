@@ -331,12 +331,28 @@ describe('a workspace’s screen', () => {
       [`PATCH /api/workspaces/${office.id}`]: () =>
         Response.json({ detail: 'Pick 0 to 365 days' }, { status: 422 }),
     })
-    await fill(row('Warranty ends soon').querySelector<HTMLInputElement>('input'), '400')
+    await fill(row('Warranty ends soon').querySelector<HTMLInputElement>('input'), '45')
     button('Save', row('Warranty ends soon')).click()
     await flushPromises()
 
     expect(mocks.error).toHaveBeenCalledTimes(1)
     expect(mocks.success).not.toHaveBeenCalled()
+  })
+
+  it('saves at most 365 days when Enter sends more before the field clamps it', async () => {
+    await open(detail(), {
+      [`PATCH /api/workspaces/${office.id}`]: () => Response.json(office),
+    })
+    await fill(row('Warranty ends soon').querySelector<HTMLInputElement>('input'), '400')
+    // Enter in the field: the form submits without the field losing focus.
+    row('Warranty ends soon')
+      .querySelector('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+
+    const patch = sent().find((request) => request.method === 'PATCH')
+    expect(await patch?.json()).toEqual({ warranty_soon_days: 365 })
+    expect(mocks.error).not.toHaveBeenCalled()
   })
 
   it('deletes it only once its name is typed, and sends the name typed', async () => {

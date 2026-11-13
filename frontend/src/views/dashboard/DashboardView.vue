@@ -38,17 +38,12 @@ import ThingFormModal from '../../components/ThingFormModal.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import { formatMoney } from '../../lib/currency'
 import { dueChip } from '../../lib/maintenance'
-import { formatDate, warrantyState } from '../../lib/things'
+import { formatDate, WARRANTY_SOON_DAYS, warrantyState } from '../../lib/things'
 import { useAuthStore } from '../../stores/auth'
-import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
 
 const router = useRouter()
 const auth = useAuthStore()
-// The workspace's warranty windows: how far ahead "Warranties ending" looks,
-// and from when its chips are amber.
-const settings = useSettingsStore()
-void settings.load()
 
 const board = ref<Dashboard | null>(null)
 const places = ref<PlaceSummary[]>([])
@@ -97,10 +92,12 @@ function dueMeta(item: Dashboard['maintenance_due'][number]) {
   return [formatDate(item.scheduled_on), cost, item.thing.name].filter(Boolean).join(' · ')
 }
 
-/** The chip of a warranty row: the Thing page's wording, short. */
+// The workspace's "Warranty ends soon" that "Warranties ending" was picked
+// with: how far ahead it looks, and from when its chips are amber.
+const soonDays = computed(() => board.value?.warranty_soon_days ?? WARRANTY_SOON_DAYS)
 /** "next 30 days": how far ahead the list looks. */
 const warrantyWindow = computed(() => {
-  const days = settings.warrantySoonDays
+  const days = soonDays.value
   if (days === 0) return 'today'
   return days === 1 ? 'next day' : `next ${days} days`
 })
@@ -110,6 +107,7 @@ const noWarrantyText = computed(() =>
     : `Nothing ends in the ${warrantyWindow.value}.`,
 )
 
+/** The chip of a warranty row: the Thing page's wording, short. */
 function warrantyChip(days: number) {
   if (days < 0) return 'expired'
   if (days === 0) return 'today'
@@ -286,7 +284,7 @@ onMounted(load)
                   <template #trailing>
                     <ToneChip
                       :tone="
-                        warrantyState(item.thing.warranty_until, undefined, settings.warrantySoonDays)
+                        warrantyState(item.thing.warranty_until, undefined, soonDays)
                           ?.tone ?? 'neutral'
                       "
                       compact

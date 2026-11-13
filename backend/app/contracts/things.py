@@ -627,6 +627,9 @@ class DashboardOut(StrictResponseModel):
     # Owned Things whose warranty ends within the workspace's
     # ``warranty_soon_days`` or ended within its ``warranty_ended_days``.
     warranties_ending: list[WarrantyOut]
+    # The ``warranty_soon_days`` that list was picked with: how far ahead it
+    # looks, and from how many days left a warranty "ends soon".
+    warranty_soon_days: int
     # Planned maintenance of owned Things due within 30 days or overdue (however
     # long ago), the soonest first: the first few, and how many there are.
     maintenance_due: list[MaintenanceDueOut]

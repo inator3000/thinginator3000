@@ -142,8 +142,19 @@ function windowChanged(field: WarrantyWindow): boolean {
   return !!detail.value && days !== null && days !== detail.value[field]
 }
 
+/** The draft within 0..365 whole days, as the field itself makes it on blur. */
+function clampWindow(field: WarrantyWindow): number | null {
+  const draft = windowDraft(field)
+  if (draft === null) return null
+  const days = Math.min(WARRANTY_WINDOW_MAX, Math.max(0, Math.round(draft)))
+  if (field === 'warranty_soon_days') soonDays.value = days
+  else endedDays.value = days
+  return days
+}
+
 async function saveWindow(field: WarrantyWindow) {
-  const days = windowDraft(field)
+  // Enter submits without a blur: the field has not clamped what was typed yet.
+  const days = clampWindow(field)
   if (!detail.value || !owner.value || !windowChanged(field) || days === null) return
   if (savingWindow.value) return
   savingWindow.value = field

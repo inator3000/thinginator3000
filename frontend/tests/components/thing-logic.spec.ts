@@ -118,7 +118,7 @@ describe('list rows', () => {
 describe('warranty', () => {
   const today = new Date(2026, 9, 19)
 
-  it('is green with time left, amber within 60 days, grey once over', () => {
+  it('is green with time left, amber within 30 days by default, grey once over', () => {
     expect(warrantyState('2027-10-19', today)).toEqual({
       days: 365,
       text: '365 days left',

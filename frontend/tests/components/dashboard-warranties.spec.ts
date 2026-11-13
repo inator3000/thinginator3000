@@ -1,14 +1,14 @@
 // The dashboard's "Warranties ending": the server picks the Things by the
-// workspace's own windows; the page says how far ahead it looks and colours
-// each chip amber from the workspace's "Warranty ends soon" (30 days unless
-// changed), green further out, grey once ended.
+// workspace's own windows and says which "Warranty ends soon" it used (30 days
+// unless changed); the page says how far ahead it looks and colours each chip
+// amber within it, green further out, grey once ended.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { Dashboard, ThingSummary } from '../../src/api/contracts'
 
-const api = vi.hoisted(() => ({ dashboard: vi.fn(), places: vi.fn(), settings: vi.fn() }))
+const api = vi.hoisted(() => ({ dashboard: vi.fn(), places: vi.fn() }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
   return { ...real, api: { ...real.api, ...api } }
@@ -24,7 +24,7 @@ const thing = (name: string, warranty_until: string) =>
     warranty_until,
   }) as unknown as ThingSummary
 
-function board(ending: Dashboard['warranties_ending']): Dashboard {
+function board(ending: Dashboard['warranties_ending'], soonDays = 30): Dashboard {
   return {
     // A workspace with Things in it: an empty one shows its own welcome instead.
     things: 5,
@@ -34,6 +34,7 @@ function board(ending: Dashboard['warranties_ending']): Dashboard {
     added_last_7_days: 0,
     recently_added: [],
     warranties_ending: ending,
+    warranty_soon_days: soonDays,
     maintenance_due: [],
     maintenance_due_count: 0,
     maintenance_overdue_count: 0,
@@ -103,11 +104,6 @@ function chips(): [string, string][] {
 }
 
 it('is amber 30 days ahead and green from 31 in a workspace that keeps the defaults', async () => {
-  api.settings.mockResolvedValue({
-    default_currency: 'EUR',
-    warranty_soon_days: 30,
-    warranty_ended_days: 7,
-  })
   await open()
 
   expect(chips()).toEqual([
@@ -120,12 +116,9 @@ it('is amber 30 days ahead and green from 31 in a workspace that keeps the defau
 })
 
 it('follows the workspace’s own "Warranty ends soon" and says how far ahead it looks', async () => {
-  api.settings.mockResolvedValue({
-    default_currency: 'EUR',
-    warranty_soon_days: 45,
-    warranty_ended_days: 7,
-  })
-  api.dashboard.mockResolvedValue(board([{ thing: thing('in40', '2026-12-23'), days_left: 40 }]))
+  api.dashboard.mockResolvedValue(
+    board([{ thing: thing('in40', '2026-12-23'), days_left: 40 }], 45),
+  )
   await open()
 
   expect(chips()).toEqual([['in40', 'warning']])
@@ -133,12 +126,7 @@ it('follows the workspace’s own "Warranty ends soon" and says how far ahead it
 })
 
 it('says nothing ends within the workspace’s window when nothing does', async () => {
-  api.settings.mockResolvedValue({
-    default_currency: 'EUR',
-    warranty_soon_days: 14,
-    warranty_ended_days: 0,
-  })
-  api.dashboard.mockResolvedValue(board([]))
+  api.dashboard.mockResolvedValue(board([], 14))
   await open()
 
   expect(card().textContent).toContain('Nothing ends in the next 14 days.')

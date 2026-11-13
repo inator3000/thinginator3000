@@ -855,6 +855,10 @@
             },
             "title": "Warranties Ending",
             "type": "array"
+          },
+          "warranty_soon_days": {
+            "title": "Warranty Soon Days",
+            "type": "integer"
           }
         },
         "required": [
@@ -865,6 +869,7 @@
           "added_last_7_days",
           "recently_added",
           "warranties_ending",
+          "warranty_soon_days",
           "maintenance_due",
           "maintenance_due_count",
           "maintenance_overdue_count",
