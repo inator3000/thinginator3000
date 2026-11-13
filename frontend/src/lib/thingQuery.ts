@@ -4,16 +4,7 @@
 // words, keys and quotes closely enough to colour them, and the server's
 // 422 says where a query is wrong.
 
-export type TokenKind =
-  | 'space'
-  | 'text'
-  | 'phrase'
-  | 'key'
-  | 'dot'
-  | 'op'
-  | 'value'
-  | 'logic'
-  | 'error'
+type TokenKind = 'space' | 'text' | 'phrase' | 'key' | 'dot' | 'op' | 'value' | 'logic' | 'error'
 
 /** A piece of the query; `start` and `end` are string (UTF-16) indices. */
 export interface QueryToken {
@@ -25,7 +16,7 @@ export interface QueryToken {
 export const QUERY_MAX_LENGTH = 500
 
 /** The keys of one part and what each searches. */
-export const QUERY_KEYS: readonly { key: string; detail: string }[] = [
+const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'class', detail: 'Things of a class' },
   { key: 'status', detail: 'owned, wanted or gone' },
   { key: 'tag', detail: 'Things with a tag' },
@@ -36,7 +27,7 @@ export const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'serial', detail: 'Serial number has the text' },
 ]
 const KEY_ALIASES = new Set(['manufacturer'])
-export const STATUSES = ['owned', 'wanted', 'gone'] as const
+const STATUSES = ['owned', 'wanted', 'gone'] as const
 
 // As the server: a name has a letter, and only letters, digits, _ and -.
 const NAME = String.raw`(?=[\p{L}\p{M}\p{N}_-]*[\p{L}\p{M}])[\p{L}\p{M}\p{N}_][\p{L}\p{M}\p{N}_-]*`
@@ -222,7 +213,7 @@ export function refName(name: string): string {
 }
 
 /** A value as the query writes it: quoted if it has a space, a quote or a parenthesis. */
-export function queryValue(value: string): string {
+function queryValue(value: string): string {
   return /[\s"()\\]/u.test(value) || value === '' ? `"${value.replace(/[\\"]/gu, '\\$&')}"` : value
 }
 
