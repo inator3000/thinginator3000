@@ -31,8 +31,8 @@ const workspaces = computed(() =>
 )
 // Under the workspaces in the account menu. No "…": the menu's words name the place.
 const workspaceNav = [
-  menuItem('New workspace', 'new-workspace', null),
-  menuItem('Manage workspaces', '/settings/workspaces', null),
+  menuItem('New workspace', 'new-workspace', navIcons.newWorkspace),
+  menuItem('Manage workspaces', '/settings/workspaces', navIcons.workspaces),
 ]
 function selectWorkspace(id: string | number) {
   void switchWorkspace(router, auth.setActiveWorkspace, String(id))

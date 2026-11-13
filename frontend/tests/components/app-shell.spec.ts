@@ -212,6 +212,16 @@ describe('the app frame', () => {
       expect(labels.some((label) => label?.includes('…'))).toBe(false)
     })
 
+    it('draws a glyph before New workspace and Manage workspaces, as before Settings and Sign out', async () => {
+      await openAt('/', [home, office])
+      block()?.click()
+      await flushPromises()
+      for (const label of ['New workspace', 'Manage workspaces', 'Settings', 'Sign out']) {
+        const row = entry(label)?.closest('[role="menuitem"]')
+        expect(row?.querySelector('[aria-hidden="true"] svg'), label).not.toBeNull()
+      }
+    })
+
     it('opens Settings on the workspaces over the open page from Manage workspaces', async () => {
       const router = await openAt('/things', [home, office])
       block()?.click()
