@@ -48,11 +48,15 @@ import { type DraggedThing, provideThingDrag } from '../../lib/thingDrag'
 import { useThingPage } from '../../lib/thingPage'
 import { installedCount, showsInside } from '../../lib/thingSpecs'
 import { useThingView } from '../../lib/view'
+import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
 
 const route = useRoute()
 const router = useRouter()
 const view = useThingView()
+// The workspace's "Warranty ends soon" colours the warranty row.
+const settings = useSettingsStore()
+void settings.load()
 
 const thingId = computed(() => String(route.params.id ?? ''))
 const {
@@ -345,7 +349,12 @@ function afterDelete() {
         </div>
 
         <div v-show="stackShown" class="t-stack t-cols__side">
-          <ThingPurchaseCard v-if="thing.purchase_shown" :thing="thing" @edit="edit" />
+          <ThingPurchaseCard
+            v-if="thing.purchase_shown"
+            :thing="thing"
+            :soon-days="settings.warrantySoonDays"
+            @edit="edit"
+          />
           <ThingNotesCard :thing="thing" @edit="edit" />
           <ThingDocuments
             ref="documentsCard"

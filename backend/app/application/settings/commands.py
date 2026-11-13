@@ -1,4 +1,4 @@
-"""A workspace's settings: its default currency."""
+"""A workspace's settings: its default currency and warranty windows."""
 
 from __future__ import annotations
 
@@ -21,8 +21,20 @@ async def default_currency(db: AsyncSession, workspace_id: UUID) -> str:
     ).scalar_one()
 
 
+def _out(row: Workspace) -> WorkspaceSettingsOut:
+    return WorkspaceSettingsOut(
+        default_currency=row.default_currency,
+        warranty_soon_days=row.warranty_soon_days,
+        warranty_ended_days=row.warranty_ended_days,
+    )
+
+
 async def get_settings(workspace: OperationContext, db: AsyncSession) -> WorkspaceSettingsOut:
-    return WorkspaceSettingsOut(default_currency=await default_currency(db, workspace.workspace_id))
+    return _out(
+        (
+            await db.execute(select(Workspace).where(Workspace.id == workspace.workspace_id))
+        ).scalar_one()
+    )
 
 
 async def update_settings(
@@ -40,7 +52,11 @@ async def update_settings(
             )
         ).scalar_one()
         row.default_currency = payload.default_currency
+        if payload.warranty_soon_days is not None:
+            row.warranty_soon_days = payload.warranty_soon_days
+        if payload.warranty_ended_days is not None:
+            row.warranty_ended_days = payload.warranty_ended_days
         await db.flush()
-        result = WorkspaceSettingsOut(default_currency=row.default_currency)
+        result = _out(row)
         await uow.commit()
         return result

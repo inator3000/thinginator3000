@@ -93,7 +93,8 @@ async def update_workspace(
     user: Any = Depends(get_jwt_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Rename the workspace or set its default currency (its owners only)."""
+    """Rename the workspace, set its default currency or its warranty windows
+    (``warranty_soon_days``, ``warranty_ended_days``: 0..365; its owners only)."""
 
     return await commands.update(db, user, workspace_id, payload, mutation_uow_factory(db))
 

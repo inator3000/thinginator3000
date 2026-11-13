@@ -70,10 +70,17 @@ export function daysUntil(value: string, today: Date = new Date()): number {
 
 export type WarrantyState = { days: number; text: string; tone: 'success' | 'warning' | 'neutral' }
 
-/** How a warranty end reads: green with time left, amber within 60 days, grey once over. */
+/** A new workspace's "ends soon" window; each workspace may set its own in Settings. */
+export const WARRANTY_SOON_DAYS = 30
+
+/**
+ * How a warranty end reads: green with time left, amber within `soonDays`
+ * (the workspace's "ends soon"), grey once over.
+ */
 export function warrantyState(
   until: string | null | undefined,
   today?: Date,
+  soonDays: number = WARRANTY_SOON_DAYS,
 ): WarrantyState | null {
   if (!until) return null
   const days = daysUntil(until, today)
@@ -86,7 +93,7 @@ export function warrantyState(
   return {
     days,
     text: `${days} ${days === 1 ? 'day' : 'days'} left`,
-    tone: days <= 60 ? 'warning' : 'success',
+    tone: days <= soonDays ? 'warning' : 'success',
   }
 }
 

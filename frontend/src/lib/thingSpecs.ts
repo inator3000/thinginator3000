@@ -102,8 +102,10 @@ export function purchaseFocusFor(thing: Thing): ThingFormFocus {
 }
 
 /** The warranty line, if the workspace shows warranties and this one has an end. */
-export function thingWarranty(thing: Thing, today?: Date): WarrantyState | null {
-  return columnShown(thing, 'warranty_until') ? warrantyState(thing.warranty_until, today) : null
+export function thingWarranty(thing: Thing, today?: Date, soonDays?: number): WarrantyState | null {
+  return columnShown(thing, 'warranty_until')
+    ? warrantyState(thing.warranty_until, today, soonDays)
+    : null
 }
 
 /** Things installed in the Thing's slots. */

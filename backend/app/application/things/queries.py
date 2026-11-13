@@ -29,6 +29,7 @@ from db.models import (
     ThingEvent,
     ThingMaintenance,
     ThingTag,
+    Workspace,
     name_key,
 )
 
@@ -121,8 +122,6 @@ DEFAULT_DIRECTIONS = {
 EVENT_CURSOR = CursorCodec(
     namespace="thinginator.thing-events", sort="created_desc", key_types=(datetime, UUID)
 )
-WARRANTY_AHEAD_DAYS = 60
-WARRANTY_BEHIND_DAYS = 30
 MAINTENANCE_AHEAD_DAYS = 30
 MAINTENANCE_DUE_SHOWN = 8
 # Two rows of the dashboard's tiles at five a row; the page shows whole rows of them.
@@ -536,6 +535,14 @@ async def dashboard(
     )
     # A workspace that hides "Warranty until" sees no warranty anywhere.
     warranty_hidden = "warranty_until" in await class_state.hidden_columns(db, workspace_id)
+    # Its own windows: ending within ``soon`` days, or ended within ``ended``.
+    soon, ended = (
+        await db.execute(
+            select(Workspace.warranty_soon_days, Workspace.warranty_ended_days).where(
+                Workspace.id == workspace_id
+            )
+        )
+    ).one()
     warranties = (
         []
         if warranty_hidden
@@ -544,8 +551,8 @@ async def dashboard(
             .where(
                 in_workspace,
                 Thing.status == ThingStatus.OWNED.value,
-                Thing.warranty_until >= today - timedelta(days=WARRANTY_BEHIND_DAYS),
-                Thing.warranty_until <= today + timedelta(days=WARRANTY_AHEAD_DAYS),
+                Thing.warranty_until >= today - timedelta(days=ended),
+                Thing.warranty_until <= today + timedelta(days=soon),
             )
             .order_by(Thing.warranty_until, Thing.id),
             8,

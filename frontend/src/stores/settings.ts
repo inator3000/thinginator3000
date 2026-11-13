@@ -1,13 +1,19 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api, workspaceStore } from '../api/client'
+import { WARRANTY_SOON_DAYS } from '../lib/things'
 
 /** Until the workspace's own answers: what every workspace starts with. */
 const FALLBACK_CURRENCY = 'EUR'
+const FALLBACK_WARRANTY_ENDED_DAYS = 7
 
 // The active workspace's settings, read once per workspace.
 export const useSettingsStore = defineStore('settings', () => {
   const defaultCurrency = ref(FALLBACK_CURRENCY)
+  // A warranty "ends soon" this many days before its end; an ended one stays
+  // on the dashboard this many days after it.
+  const warrantySoonDays = ref(WARRANTY_SOON_DAYS)
+  const warrantyEndedDays = ref(FALLBACK_WARRANTY_ENDED_DAYS)
   const loadedFor = ref<string | null>(null)
   let pending: Promise<void> | null = null
 
@@ -23,6 +29,8 @@ export const useSettingsStore = defineStore('settings', () => {
       .settings()
       .then((settings) => {
         defaultCurrency.value = settings.default_currency
+        warrantySoonDays.value = settings.warranty_soon_days
+        warrantyEndedDays.value = settings.warranty_ended_days
         loadedFor.value = key
       })
       .catch(() => undefined)
@@ -55,5 +63,20 @@ export const useSettingsStore = defineStore('settings', () => {
     loadedFor.value = workspaceKey()
   }
 
-  return { defaultCurrency, load, isOwner, canEdit, adoptDefaultCurrency }
+  /** The active workspace's warranty windows as Settings → Workspaces just saved them. */
+  function adoptWarrantyWindows(soonDays: number, endedDays: number): void {
+    warrantySoonDays.value = soonDays
+    warrantyEndedDays.value = endedDays
+  }
+
+  return {
+    defaultCurrency,
+    warrantySoonDays,
+    warrantyEndedDays,
+    load,
+    isOwner,
+    canEdit,
+    adoptDefaultCurrency,
+    adoptWarrantyWindows,
+  }
 })

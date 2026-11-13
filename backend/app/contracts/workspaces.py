@@ -14,6 +14,7 @@ from app.contracts.things import CurrencyCode
 WORKSPACE_NAME_MAX_LENGTH = 80
 INVITE_NOTE_MAX_LENGTH = 128
 INVITE_DAYS_MAX = 30
+WARRANTY_WINDOW_DAYS_MAX = 365
 
 WorkspaceName = Annotated[
     str,
@@ -57,9 +58,15 @@ class WorkspaceCreateIn(StrictRequestModel):
     name: WorkspaceName
 
 
+# Days a warranty window reaches: before an end ("ends soon"), or after one.
+WarrantyWindowDays = Annotated[int, Field(ge=0, le=WARRANTY_WINDOW_DAYS_MAX)]
+
+
 class WorkspaceUpdateIn(StrictRequestModel):
     name: WorkspaceName | None = None
     default_currency: CurrencyCode | None = None
+    warranty_soon_days: WarrantyWindowDays | None = None
+    warranty_ended_days: WarrantyWindowDays | None = None
 
 
 class WorkspaceDeleteIn(StrictRequestModel):
@@ -123,6 +130,10 @@ class WorkspaceDetailOut(StrictResponseModel):
     kind: Literal["personal", "shared"]
     role: WorkspaceRoleName
     default_currency: str
+    # A warranty ends soon (amber, on the dashboard) this many days before its
+    # end; an ended one stays on the dashboard this many days after it.
+    warranty_soon_days: int
+    warranty_ended_days: int
     created_at: datetime | None
     contents: WorkspaceContentsOut
     members: list[WorkspaceMemberOut]

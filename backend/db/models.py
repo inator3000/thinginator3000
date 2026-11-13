@@ -72,6 +72,8 @@ class BrowserSession(UUIDv7BrowserSessionMixin, Base):
 
 # A workspace's default currency until its owner picks another.
 DEFAULT_CURRENCY = "EUR"
+WARRANTY_SOON_DAYS = 30
+WARRANTY_ENDED_DAYS = 7
 
 
 class Workspace(UUIDv7UserWorkspaceMixin, Base):
@@ -93,6 +95,14 @@ class Workspace(UUIDv7UserWorkspaceMixin, Base):
     # when they name no currency themselves.
     default_currency: Mapped[str] = mapped_column(
         String(3), default=DEFAULT_CURRENCY, server_default=DEFAULT_CURRENCY
+    )
+    # A warranty "ends soon" (amber, and on the dashboard) this many days
+    # before its end; an ended one stays on the dashboard this many days after.
+    warranty_soon_days: Mapped[int] = mapped_column(
+        Integer, default=WARRANTY_SOON_DAYS, server_default=str(WARRANTY_SOON_DAYS)
+    )
+    warranty_ended_days: Mapped[int] = mapped_column(
+        Integer, default=WARRANTY_ENDED_DAYS, server_default=str(WARRANTY_ENDED_DAYS)
     )
     memberships: Mapped[list[WorkspaceMembership]] = relationship(
         back_populates="workspace", cascade="all, delete-orphan"

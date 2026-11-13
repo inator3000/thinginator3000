@@ -63,6 +63,8 @@ function detail(over: Partial<WorkspaceDetail> = {}): WorkspaceDetail {
     kind: 'shared',
     role: 'owner',
     default_currency: 'EUR',
+    warranty_soon_days: 30,
+    warranty_ended_days: 7,
     created_at: '2026-10-01T10:00:00Z',
     contents: { things: 214, places: 12, classes: 9, photos: 30, documents: 2, file_bytes: 0 },
     members: [
@@ -290,6 +292,53 @@ describe('a workspace’s screen', () => {
     expect(wrapper?.findComponent(WorkspaceScreen).emitted('named')?.at(-1)).toEqual(['Workshop'])
   })
 
+  it('sets how early a warranty ends soon and how long an ended one stays, for its owner', async () => {
+    await open(detail(), {
+      [`PATCH /api/workspaces/${office.id}`]: () => Response.json(office),
+    })
+    const soon = () =>
+      row('Warranty ends soon').querySelector<HTMLInputElement>(
+        'input[aria-label="Warranty ends soon, days before"]',
+      )
+    const ended = () =>
+      row('Keep ended warranties on the dashboard').querySelector<HTMLInputElement>(
+        'input[aria-label="Keep ended warranties on the dashboard, days"]',
+      )
+    expect([soon()?.value, ended()?.value]).toEqual(['30', '7'])
+    expect(row('Warranty ends soon').textContent).toContain('days before')
+    // Nothing changed: nothing to save.
+    expect(row('Warranty ends soon').querySelector('button[type="submit"]')).toBeNull()
+
+    await fill(soon(), '14')
+    button('Save', row('Warranty ends soon')).click()
+    await flushPromises()
+    await fill(ended(), '0')
+    button('Save', row('Keep ended warranties on the dashboard')).click()
+    await flushPromises()
+
+    const patches = sent().filter((request) => request.method === 'PATCH')
+    expect(await Promise.all(patches.map((request) => request.json()))).toEqual([
+      { warranty_soon_days: 14 },
+      { warranty_ended_days: 0 },
+    ])
+    expect(mocks.success).toHaveBeenCalledTimes(2)
+    // Saved: the Save buttons go away again.
+    expect(row('Warranty ends soon').querySelector('button[type="submit"]')).toBeNull()
+  })
+
+  it('says why a warranty window was not saved', async () => {
+    await open(detail(), {
+      [`PATCH /api/workspaces/${office.id}`]: () =>
+        Response.json({ detail: 'Pick 0 to 365 days' }, { status: 422 }),
+    })
+    await fill(row('Warranty ends soon').querySelector<HTMLInputElement>('input'), '400')
+    button('Save', row('Warranty ends soon')).click()
+    await flushPromises()
+
+    expect(mocks.error).toHaveBeenCalledTimes(1)
+    expect(mocks.success).not.toHaveBeenCalled()
+  })
+
   it('deletes it only once its name is typed, and sends the name typed', async () => {
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
     const memory = await open(detail(), {
@@ -409,6 +458,11 @@ describe('a workspace’s screen', () => {
       }),
     )
     expect(document.body.querySelector('#t-workspace-name')).toBeNull()
+    // The warranty windows read as words, with no field to change them.
+    expect(row('Warranty ends soon').querySelector('input')).toBeNull()
+    expect(row('Warranty ends soon').textContent).toContain('30 days before')
+    expect(row('Keep ended warranties on the dashboard').querySelector('input')).toBeNull()
+    expect(row('Keep ended warranties on the dashboard').textContent).toContain('7 days')
     expect(document.body.textContent).not.toContain('Invite member')
     expect(row('misaka').querySelector('select, [role="combobox"]')).toBeNull()
     expect(row('Delete workspace').textContent).toContain('Only its owners can delete it.')

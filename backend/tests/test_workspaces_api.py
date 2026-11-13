@@ -277,9 +277,9 @@ async def test_rename_and_default_currency_are_the_workspaces_own(api_database) 
     detail = await alice.ok("GET", f"/api/workspaces/{workshop['id']}")
     assert detail["default_currency"] == "UAH"
     status, settings, _ = await call_in(alice, workshop["id"], "GET", "/api/settings")
-    assert (status, settings) == (200, {"default_currency": "UAH"})
+    assert (status, settings["default_currency"]) == (200, "UAH")
     status, settings, _ = await call_in(alice, await personal_id(alice), "GET", "/api/settings")
-    assert settings == {"default_currency": "EUR"}, "the other workspace keeps its own"
+    assert settings["default_currency"] == "EUR", "the other workspace keeps its own"
 
 
 async def test_deleting_a_workspace_takes_everything_in_it_and_needs_its_name(

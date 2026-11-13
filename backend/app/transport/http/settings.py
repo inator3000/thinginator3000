@@ -18,7 +18,8 @@ async def get_settings(
     workspace: OperationContext = Depends(get_settings_context),
     db: AsyncSession = Depends(get_db),
 ):
-    """The workspace's settings: ``default_currency`` (ISO 4217)."""
+    """The workspace's settings: ``default_currency`` (ISO 4217) and its
+    warranty windows (``warranty_soon_days``, ``warranty_ended_days``)."""
 
     return await commands.get_settings(workspace, db)
 

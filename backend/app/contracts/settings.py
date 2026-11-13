@@ -5,16 +5,24 @@ from __future__ import annotations
 from inator_backend_kit import StrictRequestModel, StrictResponseModel
 
 from app.contracts.things import CurrencyCode
+from app.contracts.workspaces import WarrantyWindowDays
 
 
 class WorkspaceSettingsOut(StrictResponseModel):
     # ISO 4217: new Things, maintenance costs and imports use it when they
     # name no currency. Prices are never converted between currencies.
     default_currency: str
+    # A warranty ends soon (amber, on the dashboard) this many days before its
+    # end; an ended one stays on the dashboard this many days after it.
+    warranty_soon_days: int
+    warranty_ended_days: int
 
 
 class WorkspaceSettingsIn(StrictRequestModel):
     default_currency: CurrencyCode
+    # Left out: unchanged.
+    warranty_soon_days: WarrantyWindowDays | None = None
+    warranty_ended_days: WarrantyWindowDays | None = None
 
 
 __all__ = ["WorkspaceSettingsIn", "WorkspaceSettingsOut"]

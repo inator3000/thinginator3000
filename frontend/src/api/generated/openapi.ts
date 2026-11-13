@@ -450,7 +450,8 @@ export interface paths {
         };
         /**
          * Get Settings
-         * @description The workspace's settings: ``default_currency`` (ISO 4217).
+         * @description The workspace's settings: ``default_currency`` (ISO 4217) and its
+         *     warranty windows (``warranty_soon_days``, ``warranty_ended_days``).
          */
         get: operations["get_settings_api_settings_get"];
         /**
@@ -1160,7 +1161,8 @@ export interface paths {
         head?: never;
         /**
          * Update Workspace
-         * @description Rename the workspace or set its default currency (its owners only).
+         * @description Rename the workspace, set its default currency or its warranty windows
+         *     (``warranty_soon_days``, ``warranty_ended_days``: 0..365; its owners only).
          */
         patch: operations["update_workspace_api_workspaces__workspace_id__patch"];
         trace?: never;
@@ -2733,6 +2735,10 @@ export interface components {
             /** Name */
             name: string;
             role: components["schemas"]["WorkspaceRoleName"];
+            /** Warranty Ended Days */
+            warranty_ended_days: number;
+            /** Warranty Soon Days */
+            warranty_soon_days: number;
         };
         /** WorkspaceInviteCreateIn */
         WorkspaceInviteCreateIn: {
@@ -2862,11 +2868,19 @@ export interface components {
         WorkspaceSettingsIn: {
             /** Default Currency */
             default_currency: string;
+            /** Warranty Ended Days */
+            warranty_ended_days?: number | null;
+            /** Warranty Soon Days */
+            warranty_soon_days?: number | null;
         };
         /** WorkspaceSettingsOut */
         WorkspaceSettingsOut: {
             /** Default Currency */
             default_currency: string;
+            /** Warranty Ended Days */
+            warranty_ended_days: number;
+            /** Warranty Soon Days */
+            warranty_soon_days: number;
         };
         /** WorkspaceSummaryOut */
         WorkspaceSummaryOut: {
@@ -2887,6 +2901,10 @@ export interface components {
             default_currency?: string | null;
             /** Name */
             name?: string | null;
+            /** Warranty Ended Days */
+            warranty_ended_days?: number | null;
+            /** Warranty Soon Days */
+            warranty_soon_days?: number | null;
         };
         /** _CreateTokenWithPasswordIn */
         _CreateTokenWithPasswordIn: {

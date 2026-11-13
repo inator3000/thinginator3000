@@ -129,11 +129,12 @@ async def test_the_readers_day_counts_overdue_in_the_header_and_the_rows(api_dat
 
 
 async def test_the_windows_reach_from_the_readers_day(api_database) -> None:
-    # Maintenance shows 30 days ahead; warranties 60 ahead and 30 behind: all
-    # from the reader's day, a day off the server's UTC one either way.
+    # Maintenance shows 30 days ahead; warranties (a new workspace's windows)
+    # 30 ahead and 7 behind: all from the reader's day, a day off the server's
+    # UTC one either way.
     alice = await member(api_database, "alice")
-    ahead = await alice.thing("Boiler", warranty_until=_day(61))
-    await alice.thing("Router", warranty_until=_day(-31))
+    ahead = await alice.thing("Boiler", warranty_until=_day(31))
+    await alice.thing("Router", warranty_until=_day(-8))
     for day in (31, 30):
         await alice.ok(
             "POST",
@@ -146,11 +147,11 @@ async def test_the_windows_reach_from_the_readers_day(api_database) -> None:
 
     assert [item["title"] for item in east["maintenance_due"]] == ["On day 30", "On day 31"]
     assert [(i["thing"]["name"], i["days_left"]) for i in east["warranties_ending"]] == [
-        ("Boiler", 60)
+        ("Boiler", 30)
     ]
     assert west["maintenance_due"] == []
     assert [(i["thing"]["name"], i["days_left"]) for i in west["warranties_ending"]] == [
-        ("Router", -30)
+        ("Router", -7)
     ]
 
 

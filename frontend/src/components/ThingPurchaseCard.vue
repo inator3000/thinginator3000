@@ -19,13 +19,14 @@ import LinkValue from './LinkValue.vue'
 // The Purchase & warranty card: in edit mode every field, the empty ones as a
 // "tap to set"; in view mode only what is recorded, and no card without
 // anything.
-const props = defineProps<{ thing: Thing }>()
+// `soonDays`: the workspace's "Warranty ends soon", from which the row is amber.
+const props = defineProps<{ thing: Thing; soonDays?: number }>()
 const emit = defineEmits<{ edit: [focus: ThingFormFocus] }>()
 
 const edit = useEditMode()
 const shown = computed(() => shownSpecs(purchaseFields(props.thing), edit.value))
 const lineTotalText = computed(() => lineTotalParts(props.thing))
-const warranty = computed(() => thingWarranty(props.thing))
+const warranty = computed(() => thingWarranty(props.thing, undefined, props.soonDays))
 const focus = computed(() => purchaseFocusFor(props.thing))
 // How long ago, quieter, then the day it was bought: "2y ago · 15 Oct 2024",
 // as the warranty's row reads "until 20 Oct 2027".

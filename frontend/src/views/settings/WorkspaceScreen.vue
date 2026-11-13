@@ -7,6 +7,7 @@ import {
   EntityAvatar,
   InlineNotice,
   Loading,
+  NumberInput,
   Select,
   SettingsDangerZone,
   SettingsGroup,
@@ -29,7 +30,8 @@ import { contentsSummary, ROLE_LABELS, ROLE_OPTIONS, switchWorkspace } from '../
 import { useAuthStore } from '../../stores/auth'
 import { useSettingsStore } from '../../stores/settings'
 
-// Settings → Workspaces → one workspace: its name and default currency, what
+// Settings → Workspaces → one workspace: its name, default currency and
+// warranty windows, what
 // is in it, its members and pending invites, and leaving or deleting it.
 // Owners change it; the others see it.
 const props = defineProps<{ id: string }>()
@@ -60,6 +62,8 @@ async function load() {
     const answer = await api.workspace(props.id)
     detail.value = answer
     name.value = answer.name
+    soonDays.value = answer.warranty_soon_days
+    endedDays.value = answer.warranty_ended_days
     emit('named', answer.name)
   } catch (error) {
     loadError.value = requestFailureMessage(error, 'The workspace could not be loaded')
@@ -119,6 +123,53 @@ async function pickCurrency(value: string | string[] | null) {
   } finally {
     savingCurrency.value = false
   }
+}
+
+// How many days before its end a warranty "ends soon" (amber, and on the
+// dashboard), and how many days after it an ended one stays on the dashboard.
+type WarrantyWindow = 'warranty_soon_days' | 'warranty_ended_days'
+const WARRANTY_WINDOW_MAX = 365
+const soonDays = ref<number | null>(null)
+const endedDays = ref<number | null>(null)
+const savingWindow = ref<WarrantyWindow | null>(null)
+
+function windowDraft(field: WarrantyWindow): number | null {
+  return field === 'warranty_soon_days' ? soonDays.value : endedDays.value
+}
+
+function windowChanged(field: WarrantyWindow): boolean {
+  const days = windowDraft(field)
+  return !!detail.value && days !== null && days !== detail.value[field]
+}
+
+async function saveWindow(field: WarrantyWindow) {
+  const days = windowDraft(field)
+  if (!detail.value || !owner.value || !windowChanged(field) || days === null) return
+  if (savingWindow.value) return
+  savingWindow.value = field
+  try {
+    await api.updateWorkspace(props.id, { [field]: days })
+    detail.value = { ...detail.value, [field]: days }
+    if (current.value) {
+      settings.adoptWarrantyWindows(
+        detail.value.warranty_soon_days,
+        detail.value.warranty_ended_days,
+      )
+    }
+    toast.success(
+      field === 'warranty_soon_days'
+        ? `Warranties now end soon ${days} ${days === 1 ? 'day' : 'days'} before`
+        : `Ended warranties now stay on the dashboard ${days} ${days === 1 ? 'day' : 'days'}`,
+    )
+  } catch (error) {
+    toast.error(requestFailureMessage(error, 'The warranty setting could not be saved'))
+  } finally {
+    savingWindow.value = null
+  }
+}
+
+function daysText(days: number, after = ''): string {
+  return `${days} ${days === 1 ? 'day' : 'days'}${after}`
 }
 
 const exporting = ref(false)
@@ -325,6 +376,76 @@ function openDelete() {
           @update:model-value="pickCurrency"
         />
       </SettingsRow>
+      <SettingsRow
+        label="Warranty ends soon"
+        :description="
+          owner
+            ? 'A warranty turns amber and shows on the dashboard this many days before it ends.'
+            : 'The workspace’s owners change it.'
+        "
+      >
+        <form
+          v-if="owner"
+          class="t-workspace-days"
+          @submit.prevent="saveWindow('warranty_soon_days')"
+        >
+          <NumberInput
+            v-model="soonDays"
+            :min="0"
+            :max="WARRANTY_WINDOW_MAX"
+            :precision="0"
+            suffix="days before"
+            :disabled="savingWindow === 'warranty_soon_days'"
+            aria-label="Warranty ends soon, days before"
+          />
+          <Button
+            v-if="windowChanged('warranty_soon_days')"
+            type="submit"
+            size="small"
+            variant="primary"
+            :loading="savingWindow === 'warranty_soon_days'"
+          >
+            Save
+          </Button>
+        </form>
+        <span v-else class="t-workspace-value">{{
+          daysText(detail.warranty_soon_days, ' before')
+        }}</span>
+      </SettingsRow>
+      <SettingsRow
+        label="Keep ended warranties on the dashboard"
+        :description="
+          owner
+            ? 'How many days an ended warranty stays in Warranties ending.'
+            : 'The workspace’s owners change it.'
+        "
+      >
+        <form
+          v-if="owner"
+          class="t-workspace-days"
+          @submit.prevent="saveWindow('warranty_ended_days')"
+        >
+          <NumberInput
+            v-model="endedDays"
+            :min="0"
+            :max="WARRANTY_WINDOW_MAX"
+            :precision="0"
+            suffix="days"
+            :disabled="savingWindow === 'warranty_ended_days'"
+            aria-label="Keep ended warranties on the dashboard, days"
+          />
+          <Button
+            v-if="windowChanged('warranty_ended_days')"
+            type="submit"
+            size="small"
+            variant="primary"
+            :loading="savingWindow === 'warranty_ended_days'"
+          >
+            Save
+          </Button>
+        </form>
+        <span v-else class="t-workspace-value">{{ daysText(detail.warranty_ended_days) }}</span>
+      </SettingsRow>
       <SettingsRow label="Contents">
         <template #meta>{{ summary }}</template>
         <Button v-if="canExport" size="small" @click="exporting = true">Export</Button>
@@ -443,6 +564,12 @@ function openDelete() {
   align-items: center;
   gap: 8px;
   width: min(280px, 100%);
+}
+.t-workspace-days {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(200px, 100%);
 }
 @media (max-width: 767px) {
   .t-workspace-name {

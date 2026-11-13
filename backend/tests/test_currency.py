@@ -31,16 +31,16 @@ async def test_a_new_workspace_prices_in_euro_until_its_owner_picks_another(
     api_database,
 ) -> None:
     alice = await member(api_database, "alice")
-    assert await alice.ok("GET", "/api/settings") == {"default_currency": "EUR"}
+    assert (await alice.ok("GET", "/api/settings"))["default_currency"] == "EUR"
 
     changed = await alice.ok("PUT", "/api/settings", {"default_currency": " uah "})
-    assert changed == {"default_currency": "UAH"}
-    assert await alice.ok("GET", "/api/settings") == {"default_currency": "UAH"}
+    assert changed["default_currency"] == "UAH"
+    assert (await alice.ok("GET", "/api/settings"))["default_currency"] == "UAH"
 
     for wrong in ("EURO", "E1R", "", None):
         status, body, _ = await alice.call("PUT", "/api/settings", {"default_currency": wrong})
         assert status == 422, (wrong, body)
-    assert await alice.ok("GET", "/api/settings") == {"default_currency": "UAH"}
+    assert (await alice.ok("GET", "/api/settings"))["default_currency"] == "UAH"
 
 
 async def test_a_price_without_a_currency_takes_the_workspace_default(api_database) -> None:
@@ -80,7 +80,7 @@ async def test_each_workspace_has_its_own_default(api_database) -> None:
     bob = await member(api_database, "bob")
     await alice.ok("PUT", "/api/settings", {"default_currency": "UAH"})
 
-    assert await bob.ok("GET", "/api/settings") == {"default_currency": "EUR"}
+    assert (await bob.ok("GET", "/api/settings"))["default_currency"] == "EUR"
     assert (await bob.thing("Bike", price="500"))["currency"] == "EUR"
 
     # Bob cannot read or change Alice's workspace's settings.
@@ -91,7 +91,7 @@ async def test_each_workspace_has_its_own_default(api_database) -> None:
             method, "/api/settings", payload=payload, headers=headers, client_host=bob.host
         )
         assert status in (403, 404), (method, status)
-    assert await alice.ok("GET", "/api/settings") == {"default_currency": "UAH"}
+    assert (await alice.ok("GET", "/api/settings"))["default_currency"] == "UAH"
 
 
 async def test_members_read_the_default_and_only_owners_change_it(api_database) -> None:
@@ -111,7 +111,7 @@ async def test_members_read_the_default_and_only_owners_change_it(api_database) 
     status, body, _ = await app_request(
         "GET", "/api/settings", headers=headers, client_host=bob.host
     )
-    assert (status, body) == (200, {"default_currency": "EUR"})
+    assert (status, body["default_currency"]) == (200, "EUR")
     status, body, _ = await app_request(
         "PUT",
         "/api/settings",

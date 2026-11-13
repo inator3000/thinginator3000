@@ -45,7 +45,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   first and the nearest one stays readable («Кварт… › Коробка 3»), the
   whole path on hover.
 - **A Thing's page:** details, what is inside, where it lives (Move), purchase
-  and warranty (its row reads "N days left", amber when it ends soon, "expired N
+  and warranty (its row reads "N days left", amber when it ends soon (30 days
+  before its end unless the workspace says otherwise), "expired N
   days ago" once over, and "until <day>" under it), notes and tags, photos,
   documents and history. ⋮ → Duplicate makes a copy beside it, «<name> (copy)»,
   with the next label number and everything recorded about it (details, purchase
@@ -70,7 +71,10 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   and at any depth, and what they cost.
 - **Dashboard:** how many Things (places are counted as places, not as
   Things), places, wanted and gone; recently added; places; warranties ending
-  in the next 60 days or ended in the last 30; maintenance due in the next 30
+  soon or ended lately (by default in the next 30 days or in the last 7; each
+  workspace sets both in Settings → Workspaces, "Warranty ends soon" and "Keep
+  ended warranties on the dashboard", 0–365 days: `warranty_soon_days`,
+  `warranty_ended_days` on `PATCH /workspaces/{id}` and `/settings`); maintenance due in the next 30
   days or overdue (owned Things; the card is hidden when nothing is due),
   counted on the reader's own calendar day, so just after local midnight the
   "N overdue" header and each row's "overdue 1 day" agree; Things that need attention
@@ -165,7 +169,7 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   workspaces" (layers), its words in line with Settings; Sign out stands
   apart under a line of its own. Settings → Workspaces has "New workspace" (a
   name, then the app starts over in it). A workspace's screen shows its
-  name and default currency, what is in it (with Export), its members and
+  name, default currency and warranty windows, what is in it (with Export), its members and
   their roles, and for its owners the pending invites. Owners rename it,
   change roles, remove members, invite (a link for someone with an account
   here, as editor or viewer, valid 1 to 30 days, shown once; they open it

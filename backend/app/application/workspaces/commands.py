@@ -4,7 +4,8 @@ invites.
 Who may do what (the conservative reading of the existing roles):
 
 - every member reads a workspace's name, contents and members;
-- its owners rename it, set its default currency, change roles, remove
+- its owners rename it, set its default currency and warranty windows,
+  change roles, remove
   members, make and revoke invites, and delete it;
 - any member leaves it (removes their own membership), except the last
   owner, and except the owner of a personal workspace, who also cannot be
@@ -234,6 +235,8 @@ async def detail(db: AsyncSession, user: Any, workspace_id: UUID) -> WorkspaceDe
         kind=workspace.kind,
         role=found.membership.role,
         default_currency=workspace.default_currency,
+        warranty_soon_days=workspace.warranty_soon_days,
+        warranty_ended_days=workspace.warranty_ended_days,
         created_at=_aware(workspace.created_at),
         contents=await _contents(db, workspace_id),
         members=members,
@@ -274,6 +277,10 @@ async def update(
             found.workspace.name = payload.name
         if payload.default_currency is not None:
             found.workspace.default_currency = payload.default_currency
+        if payload.warranty_soon_days is not None:
+            found.workspace.warranty_soon_days = payload.warranty_soon_days
+        if payload.warranty_ended_days is not None:
+            found.workspace.warranty_ended_days = payload.warranty_ended_days
         await db.flush()
         result = summary(found.workspace, found.membership)
         await uow.commit()

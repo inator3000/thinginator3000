@@ -4623,6 +4623,14 @@
           },
           "role": {
             "$ref": "#/components/schemas/WorkspaceRoleName"
+          },
+          "warranty_ended_days": {
+            "title": "Warranty Ended Days",
+            "type": "integer"
+          },
+          "warranty_soon_days": {
+            "title": "Warranty Soon Days",
+            "type": "integer"
           }
         },
         "required": [
@@ -4631,6 +4639,8 @@
           "kind",
           "role",
           "default_currency",
+          "warranty_soon_days",
+          "warranty_ended_days",
           "created_at",
           "contents",
           "members",
@@ -5003,6 +5013,32 @@
           "default_currency": {
             "title": "Default Currency",
             "type": "string"
+          },
+          "warranty_ended_days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warranty Ended Days"
+          },
+          "warranty_soon_days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warranty Soon Days"
           }
         },
         "required": [
@@ -5017,10 +5053,20 @@
           "default_currency": {
             "title": "Default Currency",
             "type": "string"
+          },
+          "warranty_ended_days": {
+            "title": "Warranty Ended Days",
+            "type": "integer"
+          },
+          "warranty_soon_days": {
+            "title": "Warranty Soon Days",
+            "type": "integer"
           }
         },
         "required": [
-          "default_currency"
+          "default_currency",
+          "warranty_soon_days",
+          "warranty_ended_days"
         ],
         "title": "WorkspaceSettingsOut",
         "type": "object"
@@ -5083,6 +5129,32 @@
               }
             ],
             "title": "Name"
+          },
+          "warranty_ended_days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warranty Ended Days"
+          },
+          "warranty_soon_days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warranty Soon Days"
           }
         },
         "title": "WorkspaceUpdateIn",
@@ -15418,7 +15490,7 @@
     },
     "/api/settings": {
       "get": {
-        "description": "The workspace's settings: ``default_currency`` (ISO 4217).",
+        "description": "The workspace's settings: ``default_currency`` (ISO 4217) and its\nwarranty windows (``warranty_soon_days``, ``warranty_ended_days``).",
         "operationId": "get_settings_api_settings_get",
         "parameters": [
           {
@@ -35614,7 +35686,7 @@
         ]
       },
       "patch": {
-        "description": "Rename the workspace or set its default currency (its owners only).",
+        "description": "Rename the workspace, set its default currency or its warranty windows\n(``warranty_soon_days``, ``warranty_ended_days``: 0..365; its owners only).",
         "operationId": "update_workspace_api_workspaces__workspace_id__patch",
         "parameters": [
           {
