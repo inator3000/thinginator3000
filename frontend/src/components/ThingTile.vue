@@ -3,8 +3,8 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ThingSummary } from '../api/contracts'
 import { useThingDrag } from '../lib/thingDrag'
-import { insideText, thingSubtitle } from '../lib/things'
-import { useAuthedImage } from '@inator/ui-kit/v2'
+import { insideText, makerModelText } from '../lib/things'
+import { ToneChip, useAuthedImage } from '@inator/ui-kit/v2'
 import { images } from '../lib/files'
 import ThingAvatar from './ThingAvatar.vue'
 import ThingPath from './ThingPath.vue'
@@ -36,8 +36,11 @@ const badgeText = computed(
     props.badge ||
     (wanted.value ? 'Wanted' : gone.value ? 'Gone' : insideText(props.thing.children_count)),
 )
+// How many, on the frame and never in place of the line under the name, so
+// it shows however the list is sorted.
+const quantityText = computed(() => (props.thing.quantity > 1 ? `×${props.thing.quantity}` : ''))
 const cover = useAuthedImage(images, () => props.thing.cover?.thumbnail_url)
-const sub = computed(() => thingSubtitle(props.thing))
+const sub = computed(() => makerModelText(props.thing))
 // The path when asked for, or when there is nothing else to say.
 const showsPath = computed(
   () => props.thing.path.length > 0 && (props.meta === 'path' || !sub.value),
@@ -63,15 +66,21 @@ const metaText = computed(() => sub.value || 'Top level')
         :class="{ 't-tile__photo--dim': gone }"
       >
       <ThingAvatar v-else :name="thing.name" :place="thing.is_place" :dim="gone" :size="52" />
-      <span
-        v-if="badgeText"
-        class="t-tile__badge"
-        :class="{ 't-tile__badge--wanted': wanted && !badge }"
-        >{{
+      <span v-if="badgeText" class="t-tile__chip t-tile__badge">
+        <ToneChip :tone="wanted && !badge ? 'warning' : 'neutral'" compact>{{
           badgeText
-        }}</span
+        }}</ToneChip>
+      </span>
+      <span
+        v-if="quantityText"
+        class="t-tile__chip t-tile__quantity"
+        :title="`Quantity: ${thing.quantity}`"
       >
-      <span v-if="thing.asset_label" class="t-mono t-tile__asset">{{ thing.asset_label }}</span>
+        <ToneChip compact>{{ quantityText }}</ToneChip>
+      </span>
+      <span v-if="thing.asset_label" class="t-tile__chip t-tile__asset">
+        <ToneChip compact>{{ thing.asset_label }}</ToneChip>
+      </span>
     </span>
     <span class="t-tile__body">
       <span class="t-tile__name">{{ thing.name }}</span>
@@ -137,36 +146,46 @@ const metaText = computed(() => sub.value || 'Top level')
 .t-tile__photo--dim {
   opacity: 0.55;
 }
-.t-tile__badge {
+/* The chips on the frame: the state top left, how many bottom left, the
+   asset ID bottom right. Each is the kit's chip on a near-black ground,
+   tinted with its tone (movieinator's poster chips), so it reads over a
+   white product photo as well as over the frame. A neutral chip's word is
+   the strong text colour: the muted grey is too dim on that ground. */
+.t-tile__chip {
   position: absolute;
+  display: flex;
+  min-width: 0;
+}
+.t-tile__badge {
   top: 7px;
   left: 7px;
   max-width: calc(100% - 14px);
-  overflow: hidden;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-surface-0) 72%, transparent);
-  color: var(--color-text-strong);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+.t-tile__quantity {
+  bottom: 7px;
+  left: 7px;
+  max-width: calc(40% - 10px);
 }
 .t-tile__asset {
-  position: absolute;
   right: 7px;
   bottom: 7px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--color-surface-0) 72%, transparent);
-  color: var(--color-text-muted);
-  font-size: 10.5px;
-  line-height: 1.4;
+  max-width: calc(60% - 10px);
 }
-.t-tile__badge--wanted {
-  background: rgba(245, 196, 81, 0.92);
-  color: #1a1202;
+.t-tile__chip :deep(.ik-chip) {
+  border-color: color-mix(in srgb, var(--ik-chip-ink) 48%, rgba(255, 255, 255, 0.16));
+  background: color-mix(in srgb, var(--ik-chip-ink) 16%, rgba(8, 9, 12, 0.84));
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(6px) saturate(120%);
+}
+.t-tile__chip :deep(.ik-chip--neutral) {
+  color: var(--color-text-strong);
+}
+.t-tile__chip :deep(.ik-chip__label) {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .t-tile__body {
   display: grid;

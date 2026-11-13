@@ -28,6 +28,24 @@ const WHITE: Rgb = [255, 255, 255]
 /** The gap, in CSS pixels, at least, between a photo and the frame's edge. */
 const PADDING = 6
 
+/** WCAG relative luminance, and the contrast ratio of two colours. */
+const luminance = (c: Rgb) => {
+  const [r, g, b] = c.map((v) => {
+    const s = v / 255
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+const contrast = (a: Rgb, b: Rgb) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+/** A computed `rgb(…)` colour (opaque) as numbers. */
+const rgb = (value: string): Rgb => {
+  const parts = value.match(/[\d.]+/g)!.map(Number)
+  expect(parts[3] ?? 1, `${value} is opaque`).toBe(1)
+  return [parts[0], parts[1], parts[2]]
+}
 const close = (a: Rgb, b: Rgb, slack = 10) => a.every((v, i) => Math.abs(v - b[i]) <= slack)
 const css = ([r, g, b]: Rgb) => `rgb(${r}, ${g}, ${b})`
 
@@ -262,6 +280,35 @@ describe("a Thing's tile in the card view", () => {
     expect(photo.right - photo.left).toBeGreaterThan(frame.width - 24 * scale)
     expect((photo.bottom - photo.top) / (photo.right - photo.left)).toBeCloseTo(1 / 3, 1)
     expect(red!.left).toBeLessThan(green!.left)
+  })
+
+  // The chips on the frame (Misaka: "Wanted" and the asset ID were
+  // translucent and read poorly over a white product photo) stand on a
+  // near-black ground of their own, so the word on each reads at 4.5:1 or
+  // better however white the photo under it is.
+  it('keeps the chips on a white photo dark and their words legible', async () => {
+    const extra = { status: 'wanted', quantity: 2, asset_label: '000-285' } as Partial<ThingSummary>
+    const [tile] = await tiles([thing(true, extra)], await whiteBackdrop())
+    const { at, scale, placed, extent } = tile
+    expect(extent([WHITE]), 'the white photo is seen').not.toBeNull()
+    const el = wrapper!.element.querySelector<HTMLElement>('.t-tile')!
+    for (const [selector, word] of [
+      ['.t-tile__badge', 'Wanted'],
+      ['.t-tile__quantity', '×2'],
+      ['.t-tile__asset', '000-285'],
+    ] as const) {
+      const holder = el.querySelector<HTMLElement>(selector)
+      expect(holder?.textContent?.trim(), selector).toBe(word)
+      const chip = placed(selector)!
+      // On the photo, not the frame's dark edge round it.
+      const photo = placed('.t-tile__photo')!
+      expect(chip.left + 3, `${word} is over the photo`).toBeGreaterThan(photo.left)
+      // The chip's ground, in its padding left of the word, half way down.
+      const ground = at((chip.left + 4) * scale, (chip.top + chip.height / 2) * scale)
+      expect(luminance(ground), `${word}'s ground is dark: ${ground}`).toBeLessThan(0.08)
+      const ink = rgb(getComputedStyle(holder!.firstElementChild ?? holder!).color)
+      expect(contrast(ink, ground), `${word}: ${ink} on ${ground}`).toBeGreaterThanOrEqual(4.5)
+    }
   })
 
   it("shows a transparent cover on the frame's colour, as a tile without a photo", async () => {
