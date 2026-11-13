@@ -175,11 +175,6 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
 - **Text rules:** names and other one-line fields refuse line breaks, tabs and
   control characters (422 naming the field); notes and a class's description
   keep their lines; a NUL in any text field of a request body answers 422.
-- **Image scan** (ci-kit e81354c9): until 2026-12-12 the deploy's image scan
-  accepts CVE-2026-119170 in the image's Python 3.14.10. It affects only
-  OpenSSL in FIPS mode, which the image does not use, and Python 3.14.11 with
-  the fix is not released yet; do not run the image with a FIPS-enabled
-  OpenSSL until it is.
 - **Image retention** (ci-kit 2a51bbb1): the deploy removes this app's expired
   images from the deploy host. It never removed one before: Docker refuses
   to remove by ID an image with several references, and the refusal was
@@ -197,7 +192,9 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
 - **Runtime** (2026-11-13): the image runs Python 3.15.2 (shared runtime
   train r12, ci-kit 0bcbd681) and its frontend is built with Node 26.13.1;
   @inator/ui-kit 1.52.1, whose logo sets the "3000" as the root's does.
-  Nothing an operator sets changes.
+  CVE-2026-119170 (Python 3.14.10 only) does not affect 3.15.2: the image
+  scan needs no exception for it, and the FIPS caveat of the 3.14.10 image
+  is gone. Nothing an operator sets changes.
 
 ### API
 
@@ -241,9 +238,9 @@ in `X-API-Token` and reach one workspace.
 
 - Pillow 13.0.0 (fixes for 9 advisories against 12.3.0) and certifi
   2026.10.19 (drops the emSign intermediates with compromised keys,
-  GHSA-6q48-6c7w-9gw2); the image runs Python 3.14.10 (CVE-2026-115557:
-  older CPython `ssl` trusts the compromised eMudhra intermediates) and is
-  built with uv 0.13.6 (GHSA-hq85-5cpj-mr62) and Node 22.23.4 (2026-10-21
-  security release).
+  GHSA-6q48-6c7w-9gw2); the image runs Python 3.15.2 (past
+  CVE-2026-115557: older CPython `ssl` trusts the compromised eMudhra
+  intermediates) and is built with uv 0.13.7 (past GHSA-hq85-5cpj-mr62) and
+  Node 26.13.1 (2026-11-10 security release).
 - Photos are decoded with backend-kit's guards (size and pixel limits);
   thumbnails carry no metadata. File downloads need the API's credentials.
