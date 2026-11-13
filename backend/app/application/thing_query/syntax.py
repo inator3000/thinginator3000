@@ -213,14 +213,18 @@ class _Parser:
     def _unary(self) -> Node:
         self._skip()
         start = self.pos
-        if self.text[start] == "-":
-            following = self.text[start + 1 : start + 2]
+        # A run of - is read in one go, not one call deep per dash: an odd run
+        # leaves out, an even one keeps, so no length of it nests the tree.
+        while self.text[self.pos] == "-":
+            following = self.text[self.pos + 1 : self.pos + 2]
             if not following or following.isspace() or following == ")":
-                raise QueryError("Put what to leave out right after -", start, start + 1)
+                raise QueryError("Put what to leave out right after -", self.pos, self.pos + 1)
             self.pos += 1
-            item = self._unary()
-            return Not(item, Span(start, item.span.end))
-        return self._primary()
+        dashes = self.pos - start
+        item = self._primary()
+        if dashes % 2 == 0:
+            return item
+        return Not(item, Span(start, item.span.end))
 
     def _primary(self) -> Node:
         start = self.pos

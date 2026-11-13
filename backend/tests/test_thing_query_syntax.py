@@ -63,7 +63,10 @@ def error(text: str) -> tuple[str, str]:
         ("-a", "(not a)"),
         ("-a OR b", "(or (not a) b)"),
         ("-(a OR b) c", "(and (not (or a b)) c)"),
-        ("--a", "(not (not a))"),
+        # A run of - is one negation when odd, none when even.
+        ("--a", "a"),
+        ("---a", "(not a)"),
+        ("-" * 400 + "a", "a"),
         ("usb-c", "usb-c"),
         ("-class:server", "(not [class : 'server'])"),
     ],

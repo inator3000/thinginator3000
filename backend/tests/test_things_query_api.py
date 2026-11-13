@@ -393,6 +393,12 @@ async def test_an_unreadable_query_answers_422_never_500(api_database) -> None:
     assert message == "A query is at most 500 characters"
     message, _at = await _invalid(alice, "(" * 9 + "a" + ")" * 9)
     assert message == "Parentheses nest at most 8 deep"
+    # A run of - is read, however long: an even one keeps, an odd one leaves out.
+    servers = ["eva-01", "eva-02", "eva-03", "eva-04", "eva-05"]
+    assert await _names(alice, "class:server " + "-" * 300 + "eva-01") == ["eva-01"]
+    assert await _names(alice, "class:server " + "-" * 301 + "eva-01") == servers[1:]
+    nested = "-(" * 8 + "-eva-01" + ")" * 8
+    assert await _names(alice, "class:server " + nested) == servers[1:]
 
     # Text that looks like SQL, LIKE or the language itself is only ever a value.
     for query in [

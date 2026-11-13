@@ -379,7 +379,7 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
 }
 
 .t-q-key {
-  color: var(--color-info, #6cb6ff);
+  color: var(--color-info, var(--ik-tone-info-fallback));
 }
 
 .t-q-dot {
@@ -394,19 +394,20 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
 
 .t-q-value,
 .t-q-phrase {
-  color: var(--color-success, #5fb98a);
+  color: var(--color-success, var(--ik-tone-success-fallback));
 }
 
 .t-q-error,
 .t-q-wrong {
-  color: var(--color-danger, #e5484d);
-  text-decoration: underline wavy var(--color-danger, #e5484d);
+  color: var(--color-danger, var(--color-error, var(--ik-tone-danger-fallback)));
+  text-decoration: underline wavy
+    var(--color-danger, var(--color-error, var(--ik-tone-danger-fallback)));
   text-decoration-skip-ink: none;
   text-underline-offset: 3px;
 }
 
 .t-query__field--wrong .ik-control {
-  border-color: var(--color-danger, #e5484d);
+  border-color: var(--color-danger, var(--color-error, var(--ik-tone-danger-fallback)));
 }
 
 .t-query__help {
@@ -437,7 +438,7 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
 
 .t-query__problem {
   margin: 0;
-  color: var(--color-danger, #e5484d);
+  color: var(--color-danger, var(--color-error, var(--ik-tone-danger-fallback)));
   font-size: 12.5px;
   line-height: 16px;
 }
