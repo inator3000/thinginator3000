@@ -1585,56 +1585,14 @@
         "title": "ImportWarningOut",
         "type": "object"
       },
-      "InviteCreateIn": {
-        "additionalProperties": false,
-        "properties": {
-          "expires_in_days": {
-            "default": 7,
-            "maximum": 30.0,
-            "minimum": 1.0,
-            "title": "Expires In Days",
-            "type": "integer"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "maxLength": 128,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          },
-          "role": {
-            "$ref": "#/components/schemas/InviteRole",
-            "default": "editor"
-          }
-        },
-        "title": "InviteCreateIn",
-        "type": "object"
-      },
-      "InviteCreatedOut": {
+      "InviteOut": {
         "additionalProperties": false,
         "properties": {
           "code": {
             "title": "Code",
             "type": "string"
           },
-          "created_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          },
-          "created_by": {
+          "created": {
             "anyOf": [
               {
                 "type": "string"
@@ -1643,18 +1601,24 @@
                 "type": "null"
               }
             ],
-            "title": "Created By"
+            "title": "Created"
           },
-          "expires_at": {
-            "format": "date-time",
-            "title": "Expires At",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
+          "expires": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires"
           },
           "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "redeemed_as": {
             "anyOf": [
               {
                 "type": "string"
@@ -1663,73 +1627,41 @@
                 "type": "null"
               }
             ],
-            "title": "Note"
+            "title": "Redeemed As"
           },
-          "role": {
-            "$ref": "#/components/schemas/InviteRole"
+          "redeemed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redeemed At"
+          },
+          "status": {
+            "enum": [
+              "unused",
+              "redeemed",
+              "expired",
+              "revoked"
+            ],
+            "title": "Status",
+            "type": "string"
           }
         },
         "required": [
-          "id",
-          "role",
+          "code",
           "note",
-          "created_at",
-          "expires_at",
-          "created_by",
-          "code"
+          "status",
+          "created",
+          "expires",
+          "redeemed_at",
+          "redeemed_as"
         ],
-        "title": "InviteCreatedOut",
+        "title": "InviteOut",
         "type": "object"
-      },
-      "InvitePreviewOut": {
-        "additionalProperties": false,
-        "properties": {
-          "already_member": {
-            "title": "Already Member",
-            "type": "boolean"
-          },
-          "expires_at": {
-            "format": "date-time",
-            "title": "Expires At",
-            "type": "string"
-          },
-          "invited_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Invited By"
-          },
-          "role": {
-            "$ref": "#/components/schemas/InviteRole"
-          },
-          "workspace_name": {
-            "title": "Workspace Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "workspace_name",
-          "role",
-          "invited_by",
-          "expires_at",
-          "already_member"
-        ],
-        "title": "InvitePreviewOut",
-        "type": "object"
-      },
-      "InviteRole": {
-        "description": "An invite makes an editor or a viewer; an owner promotes them after.",
-        "enum": [
-          "editor",
-          "viewer"
-        ],
-        "title": "InviteRole",
-        "type": "string"
       },
       "MaintenanceDeletedOut": {
         "additionalProperties": false,
@@ -2118,65 +2050,6 @@
           "entries"
         ],
         "title": "MaintenanceSpentOut",
-        "type": "object"
-      },
-      "MemberOut": {
-        "additionalProperties": false,
-        "properties": {
-          "joined_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Joined At"
-          },
-          "personal_owner": {
-            "title": "Personal Owner",
-            "type": "boolean"
-          },
-          "role": {
-            "$ref": "#/components/schemas/WorkspaceRoleName"
-          },
-          "user_id": {
-            "title": "User Id",
-            "type": "string"
-          },
-          "username": {
-            "title": "Username",
-            "type": "string"
-          },
-          "you": {
-            "title": "You",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "user_id",
-          "username",
-          "role",
-          "joined_at",
-          "you",
-          "personal_owner"
-        ],
-        "title": "MemberOut",
-        "type": "object"
-      },
-      "MemberRoleIn": {
-        "additionalProperties": false,
-        "properties": {
-          "role": {
-            "$ref": "#/components/schemas/WorkspaceRoleName"
-          }
-        },
-        "required": [
-          "role"
-        ],
-        "title": "MemberRoleIn",
         "type": "object"
       },
       "NextAssetIdOut": {
@@ -4709,7 +4582,7 @@
           },
           "invites": {
             "items": {
-              "$ref": "#/components/schemas/app__contracts__workspaces__InviteOut"
+              "$ref": "#/components/schemas/WorkspaceInviteOut"
             },
             "title": "Invites",
             "type": "array"
@@ -4739,7 +4612,7 @@
           },
           "members": {
             "items": {
-              "$ref": "#/components/schemas/MemberOut"
+              "$ref": "#/components/schemas/WorkspaceMemberOut"
             },
             "title": "Members",
             "type": "array"
@@ -4768,6 +4641,213 @@
         "title": "WorkspaceDetailOut",
         "type": "object"
       },
+      "WorkspaceInviteCreateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_in_days": {
+            "default": 7,
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Expires In Days",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "role": {
+            "$ref": "#/components/schemas/WorkspaceInviteRole",
+            "default": "editor"
+          }
+        },
+        "title": "WorkspaceInviteCreateIn",
+        "type": "object"
+      },
+      "WorkspaceInviteCreatedOut": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "role": {
+            "$ref": "#/components/schemas/WorkspaceInviteRole"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "note",
+          "created_at",
+          "expires_at",
+          "created_by",
+          "code"
+        ],
+        "title": "WorkspaceInviteCreatedOut",
+        "type": "object"
+      },
+      "WorkspaceInviteOut": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "role": {
+            "$ref": "#/components/schemas/WorkspaceInviteRole"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "note",
+          "created_at",
+          "expires_at",
+          "created_by"
+        ],
+        "title": "WorkspaceInviteOut",
+        "type": "object"
+      },
+      "WorkspaceInvitePreviewOut": {
+        "additionalProperties": false,
+        "properties": {
+          "already_member": {
+            "title": "Already Member",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "invited_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invited By"
+          },
+          "role": {
+            "$ref": "#/components/schemas/WorkspaceInviteRole"
+          },
+          "workspace_name": {
+            "title": "Workspace Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_name",
+          "role",
+          "invited_by",
+          "expires_at",
+          "already_member"
+        ],
+        "title": "WorkspaceInvitePreviewOut",
+        "type": "object"
+      },
+      "WorkspaceInviteRole": {
+        "description": "An invite makes an editor or a viewer; an owner promotes them after.",
+        "enum": [
+          "editor",
+          "viewer"
+        ],
+        "title": "WorkspaceInviteRole",
+        "type": "string"
+      },
       "WorkspaceListOut": {
         "properties": {
           "default_workspace_id": {
@@ -4795,6 +4875,65 @@
           "default_workspace_id"
         ],
         "title": "WorkspaceListOut",
+        "type": "object"
+      },
+      "WorkspaceMemberOut": {
+        "additionalProperties": false,
+        "properties": {
+          "joined_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Joined At"
+          },
+          "personal_owner": {
+            "title": "Personal Owner",
+            "type": "boolean"
+          },
+          "role": {
+            "$ref": "#/components/schemas/WorkspaceRoleName"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          },
+          "you": {
+            "title": "You",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "user_id",
+          "username",
+          "role",
+          "joined_at",
+          "you",
+          "personal_owner"
+        ],
+        "title": "WorkspaceMemberOut",
+        "type": "object"
+      },
+      "WorkspaceMemberRoleIn": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/WorkspaceRoleName"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "WorkspaceMemberRoleIn",
         "type": "object"
       },
       "WorkspaceOkOut": {
@@ -5072,145 +5211,6 @@
           "new_password"
         ],
         "title": "_PasswordChangeIn",
-        "type": "object"
-      },
-      "app__contracts__workspaces__InviteOut": {
-        "additionalProperties": false,
-        "properties": {
-          "created_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          },
-          "created_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created By"
-          },
-          "expires_at": {
-            "format": "date-time",
-            "title": "Expires At",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          },
-          "role": {
-            "$ref": "#/components/schemas/InviteRole"
-          }
-        },
-        "required": [
-          "id",
-          "role",
-          "note",
-          "created_at",
-          "expires_at",
-          "created_by"
-        ],
-        "title": "InviteOut",
-        "type": "object"
-      },
-      "inator_backend_kit__api_models__InviteOut": {
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "title": "Code",
-            "type": "string"
-          },
-          "created": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created"
-          },
-          "expires": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expires"
-          },
-          "note": {
-            "title": "Note",
-            "type": "string"
-          },
-          "redeemed_as": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Redeemed As"
-          },
-          "redeemed_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Redeemed At"
-          },
-          "status": {
-            "enum": [
-              "unused",
-              "redeemed",
-              "expired",
-              "revoked"
-            ],
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "note",
-          "status",
-          "created",
-          "expires",
-          "redeemed_at",
-          "redeemed_as"
-        ],
-        "title": "InviteOut",
         "type": "object"
       }
     },
@@ -14170,7 +14170,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/inator_backend_kit__api_models__InviteOut"
+                    "$ref": "#/components/schemas/InviteOut"
                   },
                   "title": "Response List Invites Api Invites Get",
                   "type": "array"
@@ -14289,7 +14289,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/inator_backend_kit__api_models__InviteOut"
+                  "$ref": "#/components/schemas/InviteOut"
                 }
               }
             },
@@ -34252,7 +34252,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvitePreviewOut"
+                  "$ref": "#/components/schemas/WorkspaceInvitePreviewOut"
                 }
               }
             },
@@ -35997,7 +35997,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/InviteCreateIn"
+                "$ref": "#/components/schemas/WorkspaceInviteCreateIn"
               }
             }
           },
@@ -36008,7 +36008,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InviteCreatedOut"
+                  "$ref": "#/components/schemas/WorkspaceInviteCreatedOut"
                 }
               }
             },
@@ -36935,7 +36935,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MemberRoleIn"
+                "$ref": "#/components/schemas/WorkspaceMemberRoleIn"
               }
             }
           },
@@ -36946,7 +36946,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MemberOut"
+                  "$ref": "#/components/schemas/WorkspaceMemberOut"
                 }
               }
             },

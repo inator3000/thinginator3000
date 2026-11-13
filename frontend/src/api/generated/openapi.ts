@@ -1829,58 +1829,26 @@ export interface components {
             /** Message */
             message: string;
         };
-        /** InviteCreateIn */
-        InviteCreateIn: {
-            /**
-             * Expires In Days
-             * @default 7
-             */
-            expires_in_days?: number;
-            /** Note */
-            note?: string | null;
-            /** @default editor */
-            role?: components["schemas"]["InviteRole"];
-        };
-        /** InviteCreatedOut */
-        InviteCreatedOut: {
+        /** InviteOut */
+        InviteOut: {
             /** Code */
             code: string;
-            /** Created At */
-            created_at: string | null;
-            /** Created By */
-            created_by: string | null;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-            /** Id */
-            id: string;
+            /** Created */
+            created: string | null;
+            /** Expires */
+            expires: string | null;
             /** Note */
-            note: string | null;
-            role: components["schemas"]["InviteRole"];
-        };
-        /** InvitePreviewOut */
-        InvitePreviewOut: {
-            /** Already Member */
-            already_member: boolean;
+            note: string;
+            /** Redeemed As */
+            redeemed_as: string | null;
+            /** Redeemed At */
+            redeemed_at: string | null;
             /**
-             * Expires At
-             * Format: date-time
+             * Status
+             * @enum {string}
              */
-            expires_at: string;
-            /** Invited By */
-            invited_by: string | null;
-            role: components["schemas"]["InviteRole"];
-            /** Workspace Name */
-            workspace_name: string;
+            status: "unused" | "redeemed" | "expired" | "revoked";
         };
-        /**
-         * InviteRole
-         * @description An invite makes an editor or a viewer; an owner promotes them after.
-         * @enum {string}
-         */
-        InviteRole: "editor" | "viewer";
         /** MaintenanceDeletedOut */
         MaintenanceDeletedOut: {
             /** Ok */
@@ -1997,24 +1965,6 @@ export interface components {
             entries: number;
             /** Total */
             total: string;
-        };
-        /** MemberOut */
-        MemberOut: {
-            /** Joined At */
-            joined_at: string | null;
-            /** Personal Owner */
-            personal_owner: boolean;
-            role: components["schemas"]["WorkspaceRoleName"];
-            /** User Id */
-            user_id: string;
-            /** Username */
-            username: string;
-            /** You */
-            you: boolean;
-        };
-        /** MemberRoleIn */
-        MemberRoleIn: {
-            role: components["schemas"]["WorkspaceRoleName"];
         };
         /** NextAssetIdOut */
         NextAssetIdOut: {
@@ -2770,7 +2720,7 @@ export interface components {
             /** Id */
             id: string;
             /** Invites */
-            invites: components["schemas"]["app__contracts__workspaces__InviteOut"][];
+            invites: components["schemas"]["WorkspaceInviteOut"][];
             /**
              * Kind
              * @enum {string}
@@ -2779,17 +2729,104 @@ export interface components {
             /** Leave Blocked */
             leave_blocked: ("personal" | "last_owner") | null;
             /** Members */
-            members: components["schemas"]["MemberOut"][];
+            members: components["schemas"]["WorkspaceMemberOut"][];
             /** Name */
             name: string;
             role: components["schemas"]["WorkspaceRoleName"];
         };
+        /** WorkspaceInviteCreateIn */
+        WorkspaceInviteCreateIn: {
+            /**
+             * Expires In Days
+             * @default 7
+             */
+            expires_in_days?: number;
+            /** Note */
+            note?: string | null;
+            /** @default editor */
+            role?: components["schemas"]["WorkspaceInviteRole"];
+        };
+        /** WorkspaceInviteCreatedOut */
+        WorkspaceInviteCreatedOut: {
+            /** Code */
+            code: string;
+            /** Created At */
+            created_at: string | null;
+            /** Created By */
+            created_by: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Id */
+            id: string;
+            /** Note */
+            note: string | null;
+            role: components["schemas"]["WorkspaceInviteRole"];
+        };
+        /** WorkspaceInviteOut */
+        WorkspaceInviteOut: {
+            /** Created At */
+            created_at: string | null;
+            /** Created By */
+            created_by: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Id */
+            id: string;
+            /** Note */
+            note: string | null;
+            role: components["schemas"]["WorkspaceInviteRole"];
+        };
+        /** WorkspaceInvitePreviewOut */
+        WorkspaceInvitePreviewOut: {
+            /** Already Member */
+            already_member: boolean;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Invited By */
+            invited_by: string | null;
+            role: components["schemas"]["WorkspaceInviteRole"];
+            /** Workspace Name */
+            workspace_name: string;
+        };
+        /**
+         * WorkspaceInviteRole
+         * @description An invite makes an editor or a viewer; an owner promotes them after.
+         * @enum {string}
+         */
+        WorkspaceInviteRole: "editor" | "viewer";
         /** WorkspaceListOut */
         WorkspaceListOut: {
             /** Default Workspace Id */
             default_workspace_id: string | null;
             /** Workspaces */
             workspaces: components["schemas"]["WorkspaceOut"][];
+        };
+        /** WorkspaceMemberOut */
+        WorkspaceMemberOut: {
+            /** Joined At */
+            joined_at: string | null;
+            /** Personal Owner */
+            personal_owner: boolean;
+            role: components["schemas"]["WorkspaceRoleName"];
+            /** User Id */
+            user_id: string;
+            /** Username */
+            username: string;
+            /** You */
+            you: boolean;
+        };
+        /** WorkspaceMemberRoleIn */
+        WorkspaceMemberRoleIn: {
+            role: components["schemas"]["WorkspaceRoleName"];
         };
         /** WorkspaceOkOut */
         WorkspaceOkOut: {
@@ -2896,43 +2933,6 @@ export interface components {
              * @default false
              */
             revoke_api_tokens?: boolean;
-        };
-        /** InviteOut */
-        app__contracts__workspaces__InviteOut: {
-            /** Created At */
-            created_at: string | null;
-            /** Created By */
-            created_by: string | null;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-            /** Id */
-            id: string;
-            /** Note */
-            note: string | null;
-            role: components["schemas"]["InviteRole"];
-        };
-        /** InviteOut */
-        inator_backend_kit__api_models__InviteOut: {
-            /** Code */
-            code: string;
-            /** Created */
-            created: string | null;
-            /** Expires */
-            expires: string | null;
-            /** Note */
-            note: string;
-            /** Redeemed As */
-            redeemed_as: string | null;
-            /** Redeemed At */
-            redeemed_at: string | null;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "unused" | "redeemed" | "expired" | "revoked";
         };
     };
     responses: never;
@@ -6132,7 +6132,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["inator_backend_kit__api_models__InviteOut"][];
+                    "application/json": components["schemas"]["InviteOut"][];
                 };
             };
             /** @description The access token is missing, invalid or expired, or its session has ended */
@@ -6187,7 +6187,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["inator_backend_kit__api_models__InviteOut"];
+                    "application/json": components["schemas"]["InviteOut"];
                 };
             };
             /** @description expires_in is not a lifetime this server accepts for an invite */
@@ -12965,7 +12965,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["InvitePreviewOut"];
+                    "application/json": components["schemas"]["WorkspaceInvitePreviewOut"];
                 };
             };
             /** @description The access token is missing, invalid or expired, or its session has ended */
@@ -13662,7 +13662,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["InviteCreateIn"];
+                "application/json": components["schemas"]["WorkspaceInviteCreateIn"];
             };
         };
         responses: {
@@ -13672,7 +13672,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["InviteCreatedOut"];
+                    "application/json": components["schemas"]["WorkspaceInviteCreatedOut"];
                 };
             };
             /** @description The access token is missing, invalid or expired, or its session has ended */
@@ -14017,7 +14017,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MemberRoleIn"];
+                "application/json": components["schemas"]["WorkspaceMemberRoleIn"];
             };
         };
         responses: {
@@ -14027,7 +14027,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MemberOut"];
+                    "application/json": components["schemas"]["WorkspaceMemberOut"];
                 };
             };
             /** @description The access token is missing, invalid or expired, or its session has ended */

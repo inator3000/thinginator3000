@@ -14,14 +14,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.application import errors
 from app.application.workspaces import commands
 from app.contracts.workspaces import (
-    InviteCreatedOut,
-    InviteCreateIn,
-    InvitePreviewOut,
-    MemberOut,
-    MemberRoleIn,
     WorkspaceCreateIn,
     WorkspaceDeleteIn,
     WorkspaceDetailOut,
+    WorkspaceInviteCreatedOut,
+    WorkspaceInviteCreateIn,
+    WorkspaceInvitePreviewOut,
+    WorkspaceMemberOut,
+    WorkspaceMemberRoleIn,
     WorkspaceSummaryOut,
     WorkspaceUpdateIn,
 )
@@ -130,7 +130,7 @@ async def delete_workspace(
 
 @router.patch(
     "/workspaces/{workspace_id}/members/{user_id}",
-    response_model=MemberOut,
+    response_model=WorkspaceMemberOut,
     tags=["workspaces"],
     responses=error_responses(
         NOT_FOUND,
@@ -143,7 +143,7 @@ async def delete_workspace(
 async def set_member_role(
     workspace_id: UUID,
     user_id: UUID,
-    payload: MemberRoleIn,
+    payload: WorkspaceMemberRoleIn,
     user: Any = Depends(get_jwt_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -181,14 +181,14 @@ async def remove_member(
 
 @router.post(
     "/workspaces/{workspace_id}/invites",
-    response_model=InviteCreatedOut,
+    response_model=WorkspaceInviteCreatedOut,
     status_code=201,
     tags=["workspaces"],
     responses=error_responses(NOT_FOUND, OWNER),
 )
 async def create_invite(
     workspace_id: UUID,
-    payload: InviteCreateIn,
+    payload: WorkspaceInviteCreateIn,
     user: Any = Depends(get_jwt_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -218,7 +218,7 @@ async def revoke_invite(
 
 @router.get(
     "/workspace-invites/{code}",
-    response_model=InvitePreviewOut,
+    response_model=WorkspaceInvitePreviewOut,
     tags=["workspaces"],
     responses=error_responses(errors.WORKSPACE_INVITE_NOT_FOUND),
 )

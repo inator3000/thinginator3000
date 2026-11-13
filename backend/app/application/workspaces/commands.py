@@ -33,13 +33,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.application import errors
 from app.application.files.cleanup import remove_stored
 from app.contracts.workspaces import (
-    InviteCreatedOut,
-    InviteCreateIn,
-    InviteOut,
-    InvitePreviewOut,
-    MemberOut,
     WorkspaceContentsOut,
     WorkspaceDetailOut,
+    WorkspaceInviteCreatedOut,
+    WorkspaceInviteCreateIn,
+    WorkspaceInviteOut,
+    WorkspaceInvitePreviewOut,
+    WorkspaceMemberOut,
     WorkspaceSummaryOut,
     WorkspaceUpdateIn,
 )
@@ -167,8 +167,8 @@ def _leave_blocked(found: Membership, owners: int, user: Any) -> str | None:
     return None
 
 
-def _invite_out(invite: WorkspaceInvite, creator: str | None) -> InviteOut:
-    return InviteOut(
+def _invite_out(invite: WorkspaceInvite, creator: str | None) -> WorkspaceInviteOut:
+    return WorkspaceInviteOut(
         id=str(invite.id),
         role=invite.role,
         note=invite.note,
@@ -191,7 +191,7 @@ async def detail(db: AsyncSession, user: Any, workspace_id: UUID) -> WorkspaceDe
     ).all()
     owners = sum(1 for membership, _name in member_rows if membership.role == OWNER)
     members = [
-        MemberOut(
+        WorkspaceMemberOut(
             user_id=str(membership.user_id),
             username=username,
             role=membership.role,
@@ -201,7 +201,7 @@ async def detail(db: AsyncSession, user: Any, workspace_id: UUID) -> WorkspaceDe
         )
         for membership, username in member_rows
     ]
-    invites: list[InviteOut] = []
+    invites: list[WorkspaceInviteOut] = []
     if found.is_owner:
         now = _now()
         rows = (
@@ -346,7 +346,7 @@ async def set_role(
     member_id: UUID,
     role: str,
     uow_factory: UnitOfWorkFactory,
-) -> MemberOut:
+) -> WorkspaceMemberOut:
     async with uow_factory() as uow:
         found = await _membership(db, user, workspace_id, for_update=True)
         _require_owner(found)
@@ -361,7 +361,7 @@ async def set_role(
         username = (
             await db.execute(select(User.username).where(User.id == member_id))
         ).scalar_one()
-        result = MemberOut(
+        result = WorkspaceMemberOut(
             user_id=str(member_id),
             username=username,
             role=target.role,
@@ -427,9 +427,9 @@ async def create_invite(
     db: AsyncSession,
     user: Any,
     workspace_id: UUID,
-    payload: InviteCreateIn,
+    payload: WorkspaceInviteCreateIn,
     uow_factory: UnitOfWorkFactory,
-) -> InviteCreatedOut:
+) -> WorkspaceInviteCreatedOut:
     async with uow_factory() as uow:
         found = await _membership(db, user, workspace_id)
         _require_owner(found)
@@ -445,7 +445,9 @@ async def create_invite(
         )
         db.add(invite)
         await db.flush()
-        result = InviteCreatedOut(**_invite_out(invite, user.username).model_dump(), code=code)
+        result = WorkspaceInviteCreatedOut(
+            **_invite_out(invite, user.username).model_dump(), code=code
+        )
         await uow.commit()
         return result
 
@@ -495,7 +497,7 @@ async def _pending_invite(
     return invite
 
 
-async def preview_invite(db: AsyncSession, user: Any, code: str) -> InvitePreviewOut:
+async def preview_invite(db: AsyncSession, user: Any, code: str) -> WorkspaceInvitePreviewOut:
     invite = await _pending_invite(db, code)
     workspace_name = (
         await db.execute(select(Workspace.name).where(Workspace.id == invite.workspace_id))
@@ -513,7 +515,7 @@ async def preview_invite(db: AsyncSession, user: Any, code: str) -> InvitePrevie
             )
         )
     ).scalar_one_or_none()
-    return InvitePreviewOut(
+    return WorkspaceInvitePreviewOut(
         workspace_name=workspace_name,
         role=invite.role,
         invited_by=inviter,

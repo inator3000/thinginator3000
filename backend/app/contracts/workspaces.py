@@ -46,7 +46,7 @@ class WorkspaceRoleName(StrEnum):
     VIEWER = "viewer"
 
 
-class InviteRole(StrEnum):
+class WorkspaceInviteRole(StrEnum):
     """An invite makes an editor or a viewer; an owner promotes them after."""
 
     EDITOR = "editor"
@@ -67,12 +67,12 @@ class WorkspaceDeleteIn(StrictRequestModel):
     confirm_name: str = Field(max_length=200)
 
 
-class MemberRoleIn(StrictRequestModel):
+class WorkspaceMemberRoleIn(StrictRequestModel):
     role: WorkspaceRoleName
 
 
-class InviteCreateIn(StrictRequestModel):
-    role: InviteRole = InviteRole.EDITOR
+class WorkspaceInviteCreateIn(StrictRequestModel):
+    role: WorkspaceInviteRole = WorkspaceInviteRole.EDITOR
     note: InviteNote = None
     expires_in_days: int = Field(default=7, ge=1, le=INVITE_DAYS_MAX)
 
@@ -93,7 +93,7 @@ class WorkspaceContentsOut(StrictResponseModel):
     file_bytes: int
 
 
-class MemberOut(StrictResponseModel):
+class WorkspaceMemberOut(StrictResponseModel):
     user_id: str
     username: str
     role: WorkspaceRoleName
@@ -103,16 +103,16 @@ class MemberOut(StrictResponseModel):
     personal_owner: bool
 
 
-class InviteOut(StrictResponseModel):
+class WorkspaceInviteOut(StrictResponseModel):
     id: str
-    role: InviteRole
+    role: WorkspaceInviteRole
     note: str | None
     created_at: datetime | None
     expires_at: datetime
     created_by: str | None
 
 
-class InviteCreatedOut(InviteOut):
+class WorkspaceInviteCreatedOut(WorkspaceInviteOut):
     # Shown once: only its hash is kept.
     code: str
 
@@ -125,35 +125,35 @@ class WorkspaceDetailOut(StrictResponseModel):
     default_currency: str
     created_at: datetime | None
     contents: WorkspaceContentsOut
-    members: list[MemberOut]
+    members: list[WorkspaceMemberOut]
     # The pending invites: an owner's view only (empty for the others).
-    invites: list[InviteOut]
+    invites: list[WorkspaceInviteOut]
     # Why the caller cannot leave ("personal", "last_owner"), or null.
     leave_blocked: Literal["personal", "last_owner"] | None
     # Why it cannot be deleted by the caller ("personal", "not_owner"), or null.
     delete_blocked: Literal["personal", "not_owner"] | None
 
 
-class InvitePreviewOut(StrictResponseModel):
+class WorkspaceInvitePreviewOut(StrictResponseModel):
     workspace_name: str
-    role: InviteRole
+    role: WorkspaceInviteRole
     invited_by: str | None
     expires_at: datetime
     already_member: bool
 
 
 __all__ = [
-    "InviteCreateIn",
-    "InviteCreatedOut",
-    "InviteOut",
-    "InvitePreviewOut",
-    "InviteRole",
-    "MemberOut",
-    "MemberRoleIn",
     "WorkspaceContentsOut",
     "WorkspaceCreateIn",
     "WorkspaceDeleteIn",
     "WorkspaceDetailOut",
+    "WorkspaceInviteCreateIn",
+    "WorkspaceInviteCreatedOut",
+    "WorkspaceInviteOut",
+    "WorkspaceInvitePreviewOut",
+    "WorkspaceInviteRole",
+    "WorkspaceMemberOut",
+    "WorkspaceMemberRoleIn",
     "WorkspaceRoleName",
     "WorkspaceSummaryOut",
     "WorkspaceUpdateIn",
