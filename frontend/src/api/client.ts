@@ -39,7 +39,15 @@ import type {
   ThingPage,
   ThingPatch,
   User,
+  WorkspaceDetail,
+  WorkspaceInviteCreated,
+  WorkspaceInviteInput,
+  WorkspaceInvitePreview,
+  WorkspaceMember,
+  WorkspacePatch,
+  WorkspaceRole,
   WorkspaceSettings,
+  WorkspaceSummary,
 } from './contracts'
 
 export type * from './contracts'
@@ -230,7 +238,12 @@ export const api = {
     request<ThingImport>(`/imports/${id}/start`, { method: 'POST', json: data }),
   deleteImport: (id: string) => request<{ ok: boolean }>(`/imports/${id}`, { method: 'DELETE' }),
   /** The ZIP's response as it arrives: its headers name the file. */
-  exportWorkspace: () => request<Response>('/export', { responseType: 'response' }),
+  /** The active workspace as a ZIP, or with `id` that one, whichever is active. */
+  exportWorkspace: (id?: string) =>
+    request<Response>('/export', {
+      responseType: 'response',
+      ...(id ? { workspace: false, headers: { 'X-Workspace-ID': id } } : {}),
+    }),
   /** `hideOutsideNames`: its history names no Thing the ZIP does not hold. */
   exportThing: (id: string, contents: boolean, hideOutsideNames: boolean) =>
     request<Response>(`/things/${id}/export`, {
@@ -238,8 +251,61 @@ export const api = {
       responseType: 'response',
     }),
   settings: (init: ApiRequestOptions = {}) => request<WorkspaceSettings>('/settings', init),
-  updateSettings: (data: WorkspaceSettings) =>
-    request<WorkspaceSettings>('/settings', { method: 'PUT', json: data }),
+  // The workspaces themselves: the one in the path, not the active one (no X-Workspace-ID).
+  createWorkspace: (name: string) =>
+    request<WorkspaceSummary>('/workspaces', {
+      method: 'POST',
+      json: { name },
+      workspace: false,
+    }),
+  workspace: (id: string, init: ApiRequestOptions = {}) =>
+    request<WorkspaceDetail>(`/workspaces/${id}`, { ...init, workspace: false }),
+  updateWorkspace: (id: string, data: WorkspacePatch) =>
+    request<WorkspaceSummary>(`/workspaces/${id}`, {
+      method: 'PATCH',
+      json: data,
+      workspace: false,
+    }),
+  /** `confirmName`: the workspace's name as the user typed it; the server compares. */
+  deleteWorkspace: (id: string, confirmName: string) =>
+    request<void>(`/workspaces/${id}`, {
+      method: 'DELETE',
+      json: { confirm_name: confirmName },
+      workspace: false,
+    }),
+  setMemberRole: (id: string, userId: string, role: WorkspaceRole) =>
+    request<WorkspaceMember>(`/workspaces/${id}/members/${userId}`, {
+      method: 'PATCH',
+      json: { role },
+      workspace: false,
+    }),
+  /** The user's own id leaves the workspace. */
+  removeMember: (id: string, userId: string) =>
+    request<void>(`/workspaces/${id}/members/${userId}`, {
+      method: 'DELETE',
+      workspace: false,
+    }),
+  createWorkspaceInvite: (id: string, data: WorkspaceInviteInput) =>
+    request<WorkspaceInviteCreated>(`/workspaces/${id}/invites`, {
+      method: 'POST',
+      json: data,
+      workspace: false,
+    }),
+  revokeWorkspaceInvite: (id: string, inviteId: string) =>
+    request<void>(`/workspaces/${id}/invites/${inviteId}`, {
+      method: 'DELETE',
+      workspace: false,
+    }),
+  workspaceInvite: (code: string, init: ApiRequestOptions = {}) =>
+    request<WorkspaceInvitePreview>(`/workspace-invites/${encodeURIComponent(code)}`, {
+      ...init,
+      workspace: false,
+    }),
+  acceptWorkspaceInvite: (code: string) =>
+    request<WorkspaceSummary>(`/workspace-invites/${encodeURIComponent(code)}/accept`, {
+      method: 'POST',
+      workspace: false,
+    }),
   /** A file URL the API handed out (`/api/things/…`), fetched with the API's credentials. */
   fileBlob: (url: string, init: ApiRequestOptions = {}) =>
     request<Blob>(url.startsWith(`${BASE}/`) ? url.slice(BASE.length) : url, {

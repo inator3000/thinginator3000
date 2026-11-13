@@ -17,7 +17,7 @@ vi.mock('@inator/ui-kit/v2', async (original) => ({
 
 import { setTokensFromResponse, type User } from '../../src/api/client'
 import { useAuthStore } from '../../src/stores/auth'
-import SettingsView from '../../src/views/settings/SettingsView.vue'
+import TokensSection from '../../src/views/settings/TokensSection.vue'
 
 const misaka: User = {
   id: '019f71aa-0000-7000-8000-000000000001',
@@ -112,7 +112,7 @@ describe('Settings API token creation', () => {
   })
 
   it('asks for the current password and sends nothing without it', async () => {
-    wrapper = mount(SettingsView, { attachTo: document.body })
+    wrapper = mount(TokensSection, { attachTo: document.body })
     await flushPromises()
 
     await openTokenDialog()
@@ -127,7 +127,7 @@ describe('Settings API token creation', () => {
   })
 
   it('sends the typed password as currentPassword', async () => {
-    wrapper = mount(SettingsView, { attachTo: document.body })
+    wrapper = mount(TokensSection, { attachTo: document.body })
     await flushPromises()
 
     await openTokenDialog()

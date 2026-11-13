@@ -20,7 +20,8 @@ vi.mock('@inator/ui-kit/v2', async (original) => ({
 
 import { setTokensFromResponse, type User } from '../../src/api/client'
 import { useAuthStore } from '../../src/stores/auth'
-import SettingsView from '../../src/views/settings/SettingsView.vue'
+import InvitesSection from '../../src/views/settings/InvitesSection.vue'
+import TokensSection from '../../src/views/settings/TokensSection.vue'
 
 const misaka: User = {
   id: '019f71aa-0000-7000-8000-000000000001',
@@ -96,44 +97,38 @@ describe('Settings: a list that fails to load', () => {
 
   it('says the tokens failed, with a Try again that asks again', async () => {
     failingList('/tokens', 1)
-    wrapper = mount(SettingsView, { attachTo: document.body })
+    wrapper = mount(TokensSection, { attachTo: document.body })
     await flushPromises()
 
-    // The tokens' place says so; the invites loaded and show their list.
+    // The tokens' place says so, in place of their list.
     const block = failure('API tokens')
     expect(block?.textContent).toContain('temporarily unavailable')
-    expect(heading('API tokens')).toBeUndefined()
-    expect(heading('Invites')).toBeDefined()
-    expect(failure('invites')).toBeUndefined()
+    expect(heading('Tokens in this workspace')).toBeUndefined()
     expect(listRequests('/tokens')).toHaveLength(1)
 
     tryAgainIn(block).click()
     await flushPromises()
 
     expect(listRequests('/tokens')).toHaveLength(2)
-    expect(listRequests('/invites')).toHaveLength(1)
     expect(failure('API tokens')).toBeUndefined()
-    expect(heading('API tokens')).toBeDefined()
+    expect(heading('Tokens in this workspace')).toBeDefined()
   })
 
   it('says the invites failed, with a Try again that asks again', async () => {
     failingList('/invites', 1)
-    wrapper = mount(SettingsView, { attachTo: document.body })
+    wrapper = mount(InvitesSection, { attachTo: document.body })
     await flushPromises()
 
     const block = failure('invites')
     expect(block?.textContent).toContain('temporarily unavailable')
-    expect(heading('Invites')).toBeUndefined()
-    expect(heading('API tokens')).toBeDefined()
-    expect(failure('API tokens')).toBeUndefined()
+    expect(heading('Invite codes')).toBeUndefined()
     expect(listRequests('/invites')).toHaveLength(1)
 
     tryAgainIn(block).click()
     await flushPromises()
 
     expect(listRequests('/invites')).toHaveLength(2)
-    expect(listRequests('/tokens')).toHaveLength(1)
     expect(failure('invites')).toBeUndefined()
-    expect(heading('Invites')).toBeDefined()
+    expect(heading('Invite codes')).toBeDefined()
   })
 })

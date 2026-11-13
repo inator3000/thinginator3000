@@ -112,3 +112,13 @@ export type ImportList = Component<'ImportListOut'>
 export type ConflictPolicy = Component<'ConflictPolicy'>
 export type ImportStart = JsonRequest<'/api/imports/{import_id}/start', 'post'>
 export type WorkspaceSettings = Component<'WorkspaceSettingsOut'>
+
+export type WorkspaceSummary = Component<'WorkspaceSummaryOut'>
+export type WorkspaceDetail = Component<'WorkspaceDetailOut'>
+export type WorkspaceMember = Component<'WorkspaceMemberOut'>
+export type WorkspaceRole = Component<'WorkspaceRoleName'>
+export type WorkspaceInviteCreated = Component<'WorkspaceInviteCreatedOut'>
+export type WorkspaceInviteInput = JsonRequest<'/api/workspaces/{workspace_id}/invites', 'post'>
+export type WorkspaceInvitePreview = Component<'WorkspaceInvitePreviewOut'>
+export type WorkspacePatch = JsonRequest<'/api/workspaces/{workspace_id}', 'patch'>
+export type WorkspaceContents = Component<'WorkspaceContentsOut'>

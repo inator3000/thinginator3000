@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 'vue-router'
-import { AppScaffold, InlineNotice, menuItem, navIcons } from '@inator/ui-kit/v2'
+import { useRoute, useRouter } from 'vue-router'
+import { AppScaffold, InlineNotice, menuItem, navIcons, PageRouterView } from '@inator/ui-kit/v2'
 import '@inator/ui-kit/style/core.css'
+import NewWorkspaceModal from './components/NewWorkspaceModal.vue'
+import { newWorkspaceOpen, switchWorkspace } from './lib/workspaces'
 import { useAuthStore } from './stores/auth'
+import AppSettings from './views/settings/AppSettings.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -26,13 +29,16 @@ const account = computed(() => (auth.user ? { name: auth.user.username } : undef
 const workspaces = computed(() =>
   (auth.user?.workspaces ?? []).map((one) => ({ id: String(one.id), name: one.name })),
 )
-// The pages and stores hold the old workspace's data, so a switch starts over on the Dashboard.
-// The open page's leave question comes first: kept edits stay in the workspace they belong to.
-async function selectWorkspace(id: string | number) {
-  const failure = await router.push('/')
-  if (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) return
-  auth.setActiveWorkspace(String(id))
-  window.location.assign('/')
+// Under the workspaces in the account menu. No "…": the menu's words name the place.
+const workspaceNav = [
+  menuItem('New workspace', 'new-workspace', null),
+  menuItem('Manage workspaces', '/settings/workspaces', null),
+]
+function selectWorkspace(id: string | number) {
+  void switchWorkspace(router, auth.setActiveWorkspace, String(id))
+}
+function select(key: string) {
+  if (key === 'new-workspace') newWorkspaceOpen.value = true
 }
 const brandColors = { primary: '#ff7a1a', primaryHover: '#ff9a4d', primaryPressed: '#e85d04' }
 </script>
@@ -47,7 +53,9 @@ const brandColors = { primary: '#ff7a1a', primaryHover: '#ff9a4d', primaryPresse
     :account="account"
     :workspaces="workspaces"
     :active-workspace="auth.activeWorkspaceId ?? undefined"
+    :workspace-nav="workspaceNav"
     @select-workspace="selectWorkspace"
+    @select="select"
     brand-name="Thing"
     :brand-colors="brandColors"
   >
@@ -55,7 +63,9 @@ const brandColors = { primary: '#ff7a1a', primaryHover: '#ff9a4d', primaryPresse
     <InlineNotice v-if="auth.sessionError" class="app-session-notice" tone="warning">
       {{ auth.sessionError }}
     </InlineNotice>
-    <router-view />
+    <PageRouterView />
+    <AppSettings />
+    <NewWorkspaceModal v-model:show="newWorkspaceOpen" />
   </AppScaffold>
 </template>
 

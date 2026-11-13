@@ -87,7 +87,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   and thumbnails are cached by the browser for good (they never change under
   their address); documents are never cached, so a deleted one does not stay
   on a shared device.
-- **Money.** Each workspace has a default currency (Settings → Currency; EUR
+- **Money.** Each workspace has a default currency (Settings → Workspaces →
+  the workspace; EUR
   until changed); a price keeps its currency and nothing is ever converted. A
   price is what one piece cost, as in Homebox: totals (the dashboard's "What
   it cost", what is inside a Thing or a place) add each owned Thing's price
@@ -135,6 +136,22 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   creates a bootstrap invite; `python -m inator_backend_kit.bootstrap_invite`
   prints it, README «Setup»), shared workspaces, password change, and API
   tokens for scripts.
+- **Settings is a dialog over the page** you are on (`/settings/<section>`, a
+  link to any screen of it works, Escape or × goes back to the page; on a
+  phone a sheet with the sections as a list): Account (profile, password),
+  Workspaces, API tokens (each says the workspace it acts in) and Invites
+  (codes to create an account here). The old `/settings` address opens it.
+- **Workspaces.** The account menu has "New workspace" (a name, then the app
+  starts over in it) and "Manage workspaces". A workspace's screen shows its
+  name and default currency, what is in it (with Export), its members and
+  their roles, and for its owners the pending invites. Owners rename it,
+  change roles, remove members, invite (a link for someone with an account
+  here, as editor or viewer, valid 1 to 30 days, shown once; they open it
+  signed in, `/join/<code>`) and delete it, after typing its name; a delete
+  takes its things, places, classes, photos and documents, and is refused
+  while an import into it runs. Any member leaves it, except its last owner. A personal
+  workspace cannot be deleted, and its owner can neither leave it nor be
+  removed or demoted.
 
 ### Running it yourself
 
@@ -229,6 +246,15 @@ in `X-API-Token` and reach one workspace.
 - Exports: `/export`, `/things/{id}/export` (`?contents=false`: alone).
 - Accounts: `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/me`,
   `/auth/password`, `/auth/logout`, `/auth/revoke-all`.
+- Workspaces (signed-in sessions only; an API token gets 401): `POST
+  /workspaces`; `GET`/`PATCH`/`DELETE /workspaces/{id}` (the detail with
+  `contents`, `members`, the owners' `invites`, `leave_blocked`,
+  `delete_blocked`; `PATCH` `name`, `default_currency`; `DELETE` with
+  `confirm_name`); `PATCH`/`DELETE /workspaces/{id}/members/{user_id}` (a role;
+  your own id leaves); `POST /workspaces/{id}/invites`, `DELETE
+  /workspaces/{id}/invites/{invite_id}`; `GET /workspace-invites/{code}` and
+  `POST /workspace-invites/{code}/accept`. A workspace you are not a member of
+  is 404.
 - `/imports/thinginator` next to `/imports/homebox`; `destination_id` on
   `/imports/{id}/start`.
 - `/dashboard?today=YYYY-MM-DD`: the caller's calendar day for overdue and

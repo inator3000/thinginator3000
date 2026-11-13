@@ -17,7 +17,7 @@ vi.mock('@inator/ui-kit/v2', async (original) => ({
 
 import { setTokensFromResponse, type User } from '../../src/api/client'
 import { useAuthStore } from '../../src/stores/auth'
-import SettingsView from '../../src/views/settings/SettingsView.vue'
+import AccountSection from '../../src/views/settings/AccountSection.vue'
 
 const misaka: User = {
   id: '019f71aa-0000-7000-8000-000000000001',
@@ -65,10 +65,13 @@ function button(label: string, scope: ParentNode = document.body): HTMLButtonEle
   return found
 }
 
+/** Settings → Account's Sign-in group, where the password is changed. */
 function accountCard(): HTMLElement {
-  const card = document.body.querySelector<HTMLElement>('section[aria-label="Account"]')
-  if (!card) throw new Error('the page has no account card')
-  return card
+  const group = [...document.body.querySelectorAll<HTMLElement>('section')].find((section) =>
+    section.textContent?.includes('Password'),
+  )
+  if (!group) throw new Error('the account screen has no Sign-in group')
+  return group
 }
 
 async function type(name: string, value: string) {
@@ -112,7 +115,7 @@ describe('Settings password change', () => {
   })
 
   it('changes the password from the account card through the app’s API client', async () => {
-    wrapper = mount(SettingsView, { attachTo: document.body })
+    wrapper = mount(AccountSection, { attachTo: document.body })
     await flushPromises()
 
     // Nothing asks for a password until the user opens the dialog.
@@ -144,7 +147,7 @@ describe('Settings password change', () => {
         },
         { status: 400 },
       )
-    wrapper = mount(SettingsView, { attachTo: document.body })
+    wrapper = mount(AccountSection, { attachTo: document.body })
     await flushPromises()
 
     await changePassword('wrong-password', 'new-password-1')

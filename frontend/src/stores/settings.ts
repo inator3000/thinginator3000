@@ -49,11 +49,11 @@ export const useSettingsStore = defineStore('settings', () => {
     )
   }
 
-  async function saveDefaultCurrency(code: string): Promise<void> {
-    const settings = await api.updateSettings({ default_currency: code })
-    defaultCurrency.value = settings.default_currency
+  /** The active workspace's default as Settings → Workspaces just saved it. */
+  function adoptDefaultCurrency(code: string): void {
+    defaultCurrency.value = code
     loadedFor.value = workspaceKey()
   }
 
-  return { defaultCurrency, load, isOwner, canEdit, saveDefaultCurrency }
+  return { defaultCurrency, load, isOwner, canEdit, adoptDefaultCurrency }
 })

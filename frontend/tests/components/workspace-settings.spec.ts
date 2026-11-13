@@ -1,0 +1,331 @@
+// Settings → Workspaces: a new workspace, and one workspace's screen as its
+// owner and as a viewer sees it. The real API client runs; only the network
+// under it is replaced, so the tests see the requests the app sends.
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+const mocks = vi.hoisted(() => {
+  const fetcher = vi.fn()
+  globalThis.fetch = (...args) => fetcher(...args)
+  return { fetcher, success: vi.fn(), error: vi.fn(), warning: vi.fn() }
+})
+
+vi.mock('@inator/ui-kit/v2', async (original) => ({
+  ...(await original<typeof import('@inator/ui-kit/v2')>()),
+  useToast: () => ({ success: mocks.success, error: mocks.error, warning: mocks.warning }),
+}))
+
+import { setTokensFromResponse, type User, type WorkspaceDetail } from '../../src/api/client'
+import NewWorkspaceModal from '../../src/components/NewWorkspaceModal.vue'
+import { useAuthStore } from '../../src/stores/auth'
+import WorkspaceScreen from '../../src/views/settings/WorkspaceScreen.vue'
+
+const home = {
+  id: '019f71aa-0000-7000-8000-0000000000a1',
+  name: 'Home',
+  kind: 'personal',
+  role: 'owner',
+}
+const office = {
+  id: '019f71aa-0000-7000-8000-0000000000a2',
+  name: 'Office',
+  kind: 'shared',
+  role: 'owner',
+}
+const garage = {
+  id: '019f71aa-0000-7000-8000-0000000000a3',
+  name: 'Garage',
+  kind: 'shared',
+  role: 'owner',
+}
+
+function user(workspaces: object[]): User {
+  return {
+    id: '019f71aa-0000-7000-8000-000000000001',
+    username: 'misaka',
+    email: null,
+    avatar_url: null,
+    locale: 'en',
+    is_admin: false,
+    workspaces,
+    default_workspace_id: home.id,
+  } as unknown as User
+}
+
+function detail(over: Partial<WorkspaceDetail> = {}): WorkspaceDetail {
+  return {
+    id: office.id,
+    name: 'Office',
+    kind: 'shared',
+    role: 'owner',
+    default_currency: 'EUR',
+    created_at: '2026-10-01T10:00:00Z',
+    contents: { things: 214, places: 12, classes: 9, photos: 30, documents: 2, file_bytes: 0 },
+    members: [
+      {
+        user_id: '019f71aa-0000-7000-8000-000000000001',
+        username: 'misaka',
+        role: 'owner',
+        joined_at: '2026-10-01T10:00:00Z',
+        you: true,
+        personal_owner: false,
+      },
+      {
+        user_id: '019f71aa-0000-7000-8000-000000000002',
+        username: 'asuka',
+        role: 'editor',
+        joined_at: '2026-10-02T10:00:00Z',
+        you: false,
+        personal_owner: false,
+      },
+    ],
+    invites: [],
+    leave_blocked: 'last_owner',
+    delete_blocked: null,
+    ...over,
+  }
+}
+
+function toRequest([input, init]: unknown[]): Request {
+  const url = input instanceof Request ? input.url : String(input)
+  return new Request(new URL(url, 'https://thing.example.test'), init as RequestInit)
+}
+
+const sent = () => mocks.fetcher.mock.calls.map(toRequest)
+const path = (request: Request) => new URL(request.url).pathname
+
+function answer(routes: Record<string, (request: Request) => Response>) {
+  mocks.fetcher.mockImplementation(async (input: unknown, init?: RequestInit) => {
+    const request = toRequest([input, init])
+    const route = routes[`${request.method} ${path(request)}`]
+    return route ? route(request) : new Response(null, { status: 404 })
+  })
+}
+
+function dialog(): HTMLElement {
+  const found = document.body.querySelector<HTMLElement>('dialog[open]')
+  if (!found) throw new Error('no dialog is open')
+  return found
+}
+
+function button(label: string, scope: ParentNode = document.body): HTMLButtonElement {
+  const found = [...scope.querySelectorAll('button')].find(
+    (candidate) => candidate.textContent?.trim() === label,
+  )
+  if (!found) throw new Error(`no ${label} button`)
+  return found
+}
+
+async function fill(field: HTMLInputElement | null | undefined, value: string) {
+  if (!field) throw new Error('no such field')
+  field.value = value
+  field.dispatchEvent(new Event('input'))
+  await flushPromises()
+}
+
+function row(label: string): HTMLElement {
+  const found = [...document.body.querySelectorAll<HTMLElement>('.ik-settings-row')].find((one) =>
+    one.querySelector('.ik-settings-row__label')?.textContent?.trim().startsWith(label),
+  )
+  if (!found) throw new Error(`no ${label} row`)
+  return found
+}
+
+let wrapper: ReturnType<typeof mount> | null = null
+
+function router() {
+  const memory = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: { template: '<p>home</p>' } },
+      { path: '/settings/:rest(.*)*', component: { template: '<p>settings</p>' } },
+    ],
+  })
+  return memory
+}
+
+beforeEach(() => {
+  document.body.innerHTML = ''
+  mocks.fetcher.mockReset()
+  setActivePinia(createPinia())
+  useAuthStore().applyUser(user([home, office]))
+  setTokensFromResponse({ access_token: 'this-tab-access-token' })
+})
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = null
+  vi.restoreAllMocks()
+  sessionStorage.clear()
+})
+
+describe('New workspace', () => {
+  it('makes the workspace and starts over in it', async () => {
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
+    answer({
+      'POST /api/workspaces': () => Response.json(garage, { status: 201 }),
+      'GET /api/auth/me': () => Response.json(user([home, office, garage])),
+    })
+    const memory = router()
+    await memory.push('/settings/workspaces')
+    wrapper = mount(NewWorkspaceModal, {
+      props: { show: true },
+      attachTo: document.body,
+      global: { plugins: [memory] },
+    })
+    await flushPromises()
+
+    expect(button('Create and switch', dialog()).disabled).toBe(true)
+    await fill(dialog().querySelector<HTMLInputElement>('input[aria-label="Name"]'), ' Garage ')
+    button('Create and switch', dialog()).click()
+    await flushPromises()
+
+    const create = sent().find((request) => request.method === 'POST')
+    expect(path(create!)).toBe('/api/workspaces')
+    expect(await create?.json()).toEqual({ name: 'Garage' })
+    expect(useAuthStore().activeWorkspaceId).toBe(garage.id)
+    expect(memory.currentRoute.value.path).toBe('/')
+    expect(assign).toHaveBeenCalledWith('/')
+  })
+
+  it('says why a workspace was not made and stays on the dialog', async () => {
+    answer({
+      'POST /api/workspaces': () =>
+        Response.json({ detail: 'The service is busy' }, { status: 503 }),
+    })
+    const memory = router()
+    await memory.push('/')
+    wrapper = mount(NewWorkspaceModal, {
+      props: { show: true },
+      attachTo: document.body,
+      global: { plugins: [memory] },
+    })
+    await flushPromises()
+    await fill(dialog().querySelector<HTMLInputElement>('input[aria-label="Name"]'), 'Garage')
+    button('Create and switch', dialog()).click()
+    await flushPromises()
+
+    expect(dialog().textContent).toContain('The service is temporarily unavailable')
+    expect(sent().some((request) => path(request) === '/api/auth/me')).toBe(false)
+    expect(useAuthStore().activeWorkspaceId).toBe(home.id)
+  })
+})
+
+describe('a workspace’s screen', () => {
+  async function open(
+    answerDetail: WorkspaceDetail,
+    more: Record<string, (r: Request) => Response> = {},
+  ) {
+    answer({
+      [`GET /api/workspaces/${office.id}`]: () => Response.json(answerDetail),
+      ...more,
+    })
+    const memory = router()
+    await memory.push(`/settings/workspaces/${office.id}`)
+    wrapper = mount(WorkspaceScreen, {
+      props: { id: office.id },
+      attachTo: document.body,
+      global: { plugins: [memory] },
+    })
+    await flushPromises()
+    return memory
+  }
+
+  it('shows an owner what is in it, its members, and why the only owner cannot leave', async () => {
+    await open(detail())
+    expect(row('Contents').textContent).toContain('214 things · 12 places · 9 classes')
+    expect(row('asuka').querySelector('select, [role="combobox"]')).not.toBeNull()
+    expect(row('misaka').textContent).toContain('(you)')
+    expect(row('Leave workspace').textContent).toContain('You are the only owner')
+    expect(button('Leave').disabled).toBe(true)
+    expect(button('Delete').disabled).toBe(false)
+    expect(button('Invite member')).toBeTruthy()
+  })
+
+  it('renames it for its owner', async () => {
+    await open(detail(), {
+      [`PATCH /api/workspaces/${office.id}`]: () => Response.json({ ...office, name: 'Workshop' }),
+      'GET /api/auth/me': () => Response.json(user([home, { ...office, name: 'Workshop' }])),
+    })
+    await fill(document.body.querySelector<HTMLInputElement>('#t-workspace-name'), 'Workshop')
+    button('Save').click()
+    await flushPromises()
+
+    const patch = sent().find((request) => request.method === 'PATCH')
+    expect(await patch?.json()).toEqual({ name: 'Workshop' })
+    expect(wrapper?.emitted('named')?.at(-1)).toEqual(['Workshop'])
+  })
+
+  it('deletes it only once its name is typed, and sends the name typed', async () => {
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
+    const memory = await open(detail(), {
+      [`DELETE /api/workspaces/${office.id}`]: () => Response.json({ ok: true }),
+      'GET /api/auth/me': () => Response.json(user([home])),
+    })
+    button('Delete').click()
+    await flushPromises()
+    const confirm = button('Delete workspace', dialog())
+    expect(confirm.disabled).toBe(true)
+    const typed = dialog().querySelector<HTMLInputElement>('input')
+    await fill(typed, 'office')
+    expect(button('Delete workspace', dialog()).disabled).toBe(true)
+    await fill(typed, 'Office')
+    button('Delete workspace', dialog()).click()
+    await flushPromises()
+
+    const removal = sent().find((request) => request.method === 'DELETE')
+    expect(path(removal!)).toBe(`/api/workspaces/${office.id}`)
+    expect(await removal?.json()).toEqual({ confirm_name: 'Office' })
+    // Office was not the active workspace: the list again, no new start.
+    expect(memory.currentRoute.value.path).toBe('/settings/workspaces')
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('makes an invite link an owner can copy', async () => {
+    await open(detail(), {
+      [`POST /api/workspaces/${office.id}/invites`]: () =>
+        Response.json(
+          {
+            id: '019f71aa-0000-7000-8000-0000000000c1',
+            role: 'editor',
+            note: null,
+            created_at: '2026-11-13T10:00:00Z',
+            expires_at: '2026-11-20T10:00:00Z',
+            created_by: 'misaka',
+            code: 'code-123',
+          },
+          { status: 201 },
+        ),
+    })
+    button('Invite member').click()
+    await flushPromises()
+    button('Create link', dialog()).click()
+    await flushPromises()
+
+    const create = sent().find((request) => request.method === 'POST')
+    expect(await create?.json()).toEqual({ role: 'editor', expires_in_days: 7, note: null })
+    const link = dialog().querySelector<HTMLInputElement>('input[aria-label="Invite link"]')
+    expect(link?.value).toBe(`${window.location.origin}/join/code-123`)
+  })
+
+  it('shows a viewer the workspace without the owner’s controls', async () => {
+    await open(
+      detail({
+        role: 'viewer',
+        leave_blocked: null,
+        delete_blocked: 'not_owner',
+        members: detail().members.map((one) => ({ ...one, you: !one.you })),
+      }),
+    )
+    expect(document.body.querySelector('#t-workspace-name')).toBeNull()
+    expect(document.body.textContent).not.toContain('Invite member')
+    expect(row('misaka').querySelector('select, [role="combobox"]')).toBeNull()
+    expect(row('Delete workspace').textContent).toContain('Only its owners can delete it.')
+    expect(button('Delete').disabled).toBe(true)
+    expect(button('Leave').disabled).toBe(false)
+    // A viewer exports nothing.
+    expect(document.body.textContent).not.toContain('Export')
+  })
+})

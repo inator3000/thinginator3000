@@ -7,9 +7,10 @@ import { api } from '../api/client'
 import type { Thing } from '../api/contracts'
 import { attachmentName } from '../lib/imports'
 
-// ⋮ → Export…: one Thing, or with none given the whole workspace, as a ZIP.
+// ⋮ → Export…: one Thing, or with none given the whole workspace (the active
+// one, or `workspace`'s from Settings → Workspaces), as a ZIP.
 // The browser collects the download while this stays open.
-const props = defineProps<{ thing?: Thing | null }>()
+const props = defineProps<{ thing?: Thing | null; workspace?: string }>()
 const show = defineModel<boolean>('show', { required: true })
 
 const withoutInside = ref(false)
@@ -33,7 +34,7 @@ async function start() {
   try {
     const response = props.thing
       ? await api.exportThing(props.thing.id, !withoutInside.value, hideOutsideNames.value)
-      : await api.exportWorkspace()
+      : await api.exportWorkspace(props.workspace)
     const name = attachmentName(
       response.headers.get('content-disposition'),
       'thinginator-export.zip',

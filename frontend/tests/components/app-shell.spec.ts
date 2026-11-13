@@ -1,10 +1,13 @@
 // The signed-in frame: every section is a link to its page, the open section is
 // the current one (a Thing's own page is under Things), and an address the app
-// does not know offers the way home.
+// does not know offers the way home. Settings is a dialog over the page, and
+// the account menu holds the workspaces with "New workspace" and "Manage
+// workspaces" under them.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, onBeforeRouteLeave } from 'vue-router'
+import { installModalRoutes, modalRoute } from '@inator/ui-kit/v2'
 import App from '../../src/App.vue'
 import type { User } from '../../src/api/client'
 import { useAuthStore } from '../../src/stores/auth'
@@ -51,13 +54,15 @@ async function openAt(path: string, workspaces: Workspace[] = []) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      ...['/', '/things', '/things/:id', '/places', '/classes', '/settings'].map((one) => ({
+      ...['/', '/things', '/things/:id', '/places', '/classes'].map((one) => ({
         path: one,
         component: page,
       })),
       { path: '/classes/new', component: kept },
+      modalRoute('/settings/:rest(.*)*', { fallback: '/' }),
     ],
   })
+  installModalRoutes(router)
   await router.push(path)
   wrapper = mount(App, { attachTo: document.body, global: { plugins: [router] } })
   await flushPromises()
@@ -192,5 +197,49 @@ describe('the app frame', () => {
       expect(useAuthStore().activeWorkspaceId).toBe(home.id)
       expect(assign).not.toHaveBeenCalled()
     })
+
+    const entry = (label: string) =>
+      items().find((item) => item.textContent?.trim() === label) ?? null
+    const dialog = () => document.body.querySelector<HTMLElement>('dialog[open]')
+
+    it('lists New workspace and Manage workspaces under the workspaces, without an ellipsis', async () => {
+      await openAt('/', [home, office])
+      block()?.click()
+      await flushPromises()
+      const labels = items().map((item) => item.textContent?.trim())
+      const after = labels.slice(labels.indexOf('New workspace'))
+      expect(after.slice(0, 2)).toEqual(['New workspace', 'Manage workspaces'])
+      expect(labels.some((label) => label?.includes('…'))).toBe(false)
+    })
+
+    it('opens Settings on the workspaces over the open page from Manage workspaces', async () => {
+      const router = await openAt('/things', [home, office])
+      block()?.click()
+      await flushPromises()
+      entry('Manage workspaces')?.closest('a')?.click()
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/settings/workspaces')
+      // The page stays under the dialog.
+      expect(document.body.textContent).toContain('page')
+      expect(dialog()?.textContent).toContain('Your workspaces')
+      expect(dialog()?.textContent).toContain('Office')
+    })
+
+    it('opens the New workspace dialog from New workspace', async () => {
+      await openAt('/things', [home, office])
+      block()?.click()
+      await flushPromises()
+      entry('New workspace')?.click()
+      await flushPromises()
+      expect(dialog()?.querySelector('h2')?.textContent).toBe('New workspace')
+      expect(dialog()?.querySelector('input[aria-label="Name"]')).not.toBeNull()
+    })
+  })
+
+  it('opens the old Settings address as the dialog over the Dashboard', async () => {
+    const router = await openAt('/settings')
+    expect(router.currentRoute.value.path).toBe('/settings')
+    expect(document.body.querySelector('dialog[open]')?.textContent).toContain('Account')
+    expect(document.body.textContent).toContain('page')
   })
 })
