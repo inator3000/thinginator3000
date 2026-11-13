@@ -39,6 +39,10 @@ from tests.homebox_support import entity, homebox_zip, run_queued_import, upload
 GLOBAL_TABLES = {
     "workspace_memberships": "kit auth: who belongs to a workspace, read before any scope",
     "api_tokens": "kit auth: a token names the workspace it was minted for",
+    "workspace_invites": (
+        "workspace management: an invite is found by its code from outside its workspace; "
+        "every route by workspace_id checks the caller's membership first"
+    ),
 }
 
 PUBLIC = urlsplit(os.environ["BROWSER_SESSION_PUBLIC_ORIGIN"])
@@ -160,7 +164,18 @@ async def _seed(
         token, label, homebox_zip([entity(f"{label} pending")]), f"{label} export.zip"
     )
     assert status == 201, export
+    me = await _send(client, "GET", "/api/auth/me")
+    (workspace,) = (await _send(client, "GET", "/api/workspaces"))["workspaces"]
+    invite = await _send(
+        client,
+        "POST",
+        f"/api/workspaces/{workspace['id']}/invites",
+        {"role": "viewer", "note": f"{label} invite"},
+    )
     return {
+        "workspace_id": workspace["id"],
+        "user_id": me["id"],
+        "invite_id": invite["id"],
         "thing_id": lamp["id"],
         "asset": lamp["asset_label"],
         "parent_id": shelf["id"],
@@ -248,9 +263,35 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
             client_b, token_b = await _member(database, "bob")
             foreign = await _seed(database, client_b, token_b, "bob", files_on="lamp", asset_id=900)
             own = await _seed(database, client_a, token_a, "alice", files_on="shelf", asset_id=901)
+            # The fresh rows below give A more workspaces: A names its own, as the app's client does.
+            client_a = _client(
+                {"authorization": f"Bearer {token_a}", "x-workspace-id": own["workspace_id"]}
+            )
+
+            async def fresh_own_ids(route: str) -> dict[str, str]:
+                # The two controls that take what they name away get rows of
+                # their own: a shared workspace of A's, one with a member to remove.
+                if route == "DELETE /api/workspaces/{workspace_id}":
+                    doomed = await _send(
+                        client_a, "POST", "/api/workspaces", {"name": "probe doomed"}
+                    )
+                    return {"workspace_id": doomed["id"]}
+                if route == "DELETE /api/workspaces/{workspace_id}/members/{user_id}":
+                    shared = await _send(
+                        client_a, "POST", "/api/workspaces", {"name": "probe shared"}
+                    )
+                    invite = await _send(
+                        client_a, "POST", f"/api/workspaces/{shared['id']}/invites", {}
+                    )
+                    carol, _token = await _member(database, f"carol-{uuid4().hex[:6]}")
+                    await _send(carol, "POST", f"/api/workspace-invites/{invite['code']}/accept")
+                    carol_id = (await _send(carol, "GET", "/api/auth/me"))["id"]
+                    return {"workspace_id": shared["id"], "user_id": carol_id}
+                return {}
 
             report = await run_cross_workspace_probes(
                 app.openapi(),
+                fresh_own_ids=fresh_own_ids,
                 client_a=client_a,
                 client_b=client_b,
                 foreign_ids={
@@ -268,6 +309,9 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "entry_id": foreign["entry_id"],
                     "import_id": foreign["import_id"],
                     "destination_id": foreign["parent_id"],
+                    "workspace_id": foreign["workspace_id"],
+                    "user_id": foreign["user_id"],
+                    "invite_id": foreign["invite_id"],
                 },
                 own_ids={
                     "thing_id": own["spare_id"],
@@ -284,6 +328,9 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "entry_id": own["entry_id"],
                     "import_id": own["import_id"],
                     "destination_id": own["parent_id"],
+                    "workspace_id": own["workspace_id"],
+                    "user_id": own["user_id"],
+                    "invite_id": own["invite_id"],
                 },
                 route_ids=_route_ids(foreign, own),
                 # An asset id is a number, not a uuid: one neither workspace has.
@@ -305,8 +352,19 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "bob manual",
                     "bob service",
                     "bob export",
+                    "bob invite",
                 ],
                 excluded={
+                    **{
+                        route: (
+                            "an invite code is the capability to join its workspace, by "
+                            "design; test_workspaces_api covers used, revoked and expired codes"
+                        )
+                        for route in (
+                            "GET /api/workspace-invites/{code}",
+                            "POST /api/workspace-invites/{code}/accept",
+                        )
+                    },
                     "DELETE /api/invites/{code}": (
                         "invite codes are installation-wide and admin-only, not workspace rows"
                     ),
@@ -331,6 +389,10 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     ),
                 },
                 bodies={
+                    "PATCH /api/workspaces/{workspace_id}": {"name": "probe workspace"},
+                    "DELETE /api/workspaces/{workspace_id}": {"confirm_name": "probe doomed"},
+                    "PATCH /api/workspaces/{workspace_id}/members/{user_id}": {"role": "owner"},
+                    "POST /api/workspaces/{workspace_id}/invites": {"role": "viewer"},
                     "POST /api/things": lambda ids: {
                         "name": "probe thing",
                         "parent_id": ids["parent_id"],
@@ -375,6 +437,8 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
             )
             report.assert_clean()
             assert set(report.excluded) == {
+                "GET /api/workspace-invites/{code}",
+                "POST /api/workspace-invites/{code}/accept",
                 "GET /api/things/{thing_id}/export",
                 "DELETE /api/invites/{code}",
                 "POST /api/things/{thing_id}/photos",

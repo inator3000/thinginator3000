@@ -118,6 +118,44 @@ class InviteCode(UUIDv7InviteCodeMixin, Base):
     __tablename__ = "invite_codes"
 
 
+WORKSPACE_INVITE_ROLES = ("editor", "viewer")
+
+
+class WorkspaceInvite(UUIDv7PrimaryKeyMixin, Base):
+    """A link that lets one existing account join a workspace, once.
+
+    Only the code's SHA-256 is kept: the link is shown once, to the owner
+    who makes it. It is pending until it is used, revoked or past
+    ``expires_at``. Looked up by its code from outside the workspace, so the
+    table is not workspace-scoped (``tests/test_workspace_isolation.py``).
+    """
+
+    __tablename__ = "workspace_invites"
+    __table_args__ = (
+        CheckConstraint(f"role IN {WORKSPACE_INVITE_ROLES!r}", name="ck_workspace_invites_role"),
+        Index("ix_workspace_invites_workspace_id", "workspace_id"),
+    )
+
+    workspace_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE")
+    )
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    role: Mapped[str] = mapped_column(String(16))
+    note: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_by_user_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), server_default=func.now()
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    used_by_user_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class ApiToken(UUIDv7ApiTokenMixin, Base):
     __tablename__ = "api_tokens"
     __table_args__ = (

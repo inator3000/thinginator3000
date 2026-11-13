@@ -6,6 +6,7 @@ from uuid import UUID
 
 from inator_backend_kit.errors import (
     ConflictError,
+    ForbiddenError,
     InvalidInputError,
     NotFoundError,
     UnavailableError,
@@ -376,3 +377,63 @@ def import_busy(retry_after_seconds: int) -> UnavailableError:
         "Another export is being read right now; upload this one again in a minute",
         params={"retry_after_seconds": retry_after_seconds},
     )
+
+
+WORKSPACE_NOT_FOUND = "workspace.not_found"
+WORKSPACE_OWNER_REQUIRED = "workspace.owner_required"
+WORKSPACE_PERSONAL = "workspace.personal"
+WORKSPACE_LAST_OWNER = "workspace.last_owner"
+WORKSPACE_CONFIRM_MISMATCH = "workspace.confirm_mismatch"
+WORKSPACE_IMPORT_RUNNING = "workspace.import_running"
+WORKSPACE_MEMBER_NOT_FOUND = "workspace.member_not_found"
+WORKSPACE_INVITE_NOT_FOUND = "workspace.invite_not_found"
+WORKSPACE_ALREADY_MEMBER = "workspace.already_member"
+
+
+def workspace_not_found() -> NotFoundError:
+    # A workspace the user is not a member of answers like one that never existed.
+    return NotFoundError(WORKSPACE_NOT_FOUND, "Workspace not found")
+
+
+def workspace_owner_required() -> ForbiddenError:
+    return ForbiddenError(WORKSPACE_OWNER_REQUIRED, "Only an owner of the workspace can do this")
+
+
+def workspace_personal() -> ConflictError:
+    return ConflictError(
+        WORKSPACE_PERSONAL,
+        "A personal workspace stays with its owner: it cannot be deleted or left",
+    )
+
+
+def workspace_last_owner() -> ConflictError:
+    return ConflictError(
+        WORKSPACE_LAST_OWNER,
+        "The workspace needs an owner: make someone else an owner first",
+    )
+
+
+def workspace_confirm_mismatch() -> InvalidInputError:
+    return InvalidInputError(
+        WORKSPACE_CONFIRM_MISMATCH, "Type the workspace's name exactly to delete it"
+    )
+
+
+def workspace_import_running() -> ConflictError:
+    return ConflictError(
+        WORKSPACE_IMPORT_RUNNING,
+        "An import is queued or running in this workspace; wait for it to finish",
+    )
+
+
+def workspace_member_not_found() -> NotFoundError:
+    return NotFoundError(WORKSPACE_MEMBER_NOT_FOUND, "Member not found")
+
+
+def workspace_invite_not_found() -> NotFoundError:
+    # Used, revoked, expired or never made: the same answer, so a code tells nothing.
+    return NotFoundError(WORKSPACE_INVITE_NOT_FOUND, "Invite not found or no longer valid")
+
+
+def workspace_already_member() -> ConflictError:
+    return ConflictError(WORKSPACE_ALREADY_MEMBER, "You are already a member of this workspace")

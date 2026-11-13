@@ -79,6 +79,15 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.IMPORT_BUSY: _busy(),
     errors.EXPORT_TOO_LARGE: application_error_http_spec(ErrorKind.INVALID_INPUT, status_code=413),
     errors.EXPORT_BUSY: _busy(),
+    errors.WORKSPACE_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
+    errors.WORKSPACE_OWNER_REQUIRED: application_error_http_spec(ErrorKind.FORBIDDEN),
+    errors.WORKSPACE_PERSONAL: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.WORKSPACE_LAST_OWNER: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.WORKSPACE_CONFIRM_MISMATCH: _unprocessable(),
+    errors.WORKSPACE_IMPORT_RUNNING: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.WORKSPACE_MEMBER_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
+    errors.WORKSPACE_INVITE_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
+    errors.WORKSPACE_ALREADY_MEMBER: application_error_http_spec(ErrorKind.CONFLICT),
     # The kit's DiskSpaceGuard raises it while the file store is below its reserve.
     INSUFFICIENT_STORAGE: application_error_http_spec(ErrorKind.INSUFFICIENT_STORAGE),
 }

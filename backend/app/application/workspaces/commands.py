@@ -1,0 +1,555 @@
+"""The user's workspaces: create, rename, delete; members, their roles and
+invites.
+
+Who may do what (the conservative reading of the existing roles):
+
+- every member reads a workspace's name, contents and members;
+- its owners rename it, set its default currency, change roles, remove
+  members, make and revoke invites, and delete it;
+- any member leaves it (removes their own membership), except the last
+  owner, and except the owner of a personal workspace, who also cannot be
+  removed or demoted: a personal workspace stays with its owner;
+- a personal workspace cannot be deleted;
+- an invite makes an editor or a viewer, never an owner, and is used once,
+  by an account that is already signed in.
+
+A workspace the user is not a member of answers 404, as one that never
+existed.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import secrets
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+import anyio
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.application import errors
+from app.application.files.cleanup import remove_stored
+from app.contracts.workspaces import (
+    InviteCreatedOut,
+    InviteCreateIn,
+    InviteOut,
+    InvitePreviewOut,
+    MemberOut,
+    WorkspaceContentsOut,
+    WorkspaceDetailOut,
+    WorkspaceSummaryOut,
+    WorkspaceUpdateIn,
+)
+from app.ports.files import FileStore
+from app.ports.imports import ImportArchives
+from app.ports.persistence import UnitOfWorkFactory
+from db.models import (
+    Thing,
+    ThingClass,
+    ThingFile,
+    ThingImport,
+    User,
+    Workspace,
+    WorkspaceInvite,
+    WorkspaceMembership,
+)
+
+OWNER = "owner"
+INVITE_CODE_BYTES = 24
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _hash_code(code: str) -> str:
+    return hashlib.sha256(code.encode()).hexdigest()
+
+
+def _aware(value: datetime | None) -> datetime | None:
+    # SQLite hands back naive datetimes; they were written in UTC.
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value
+
+
+@dataclass(frozen=True)
+class Membership:
+    workspace: Workspace
+    membership: WorkspaceMembership
+
+    @property
+    def is_owner(self) -> bool:
+        return self.membership.role == OWNER
+
+
+async def _membership(
+    db: AsyncSession, user: Any, workspace_id: UUID, *, for_update: bool = False
+) -> Membership:
+    statement = (
+        select(Workspace, WorkspaceMembership)
+        .join(WorkspaceMembership, WorkspaceMembership.workspace_id == Workspace.id)
+        .where(Workspace.id == workspace_id, WorkspaceMembership.user_id == user.id)
+    )
+    if for_update:
+        statement = statement.with_for_update()
+    row = (await db.execute(statement)).first()
+    if row is None:
+        raise errors.workspace_not_found()
+    return Membership(workspace=row[0], membership=row[1])
+
+
+def _require_owner(found: Membership) -> None:
+    if not found.is_owner:
+        raise errors.workspace_owner_required()
+
+
+def summary(workspace: Workspace, membership: WorkspaceMembership) -> WorkspaceSummaryOut:
+    return WorkspaceSummaryOut(
+        id=str(workspace.id), name=workspace.name, kind=workspace.kind, role=membership.role
+    )
+
+
+async def _owner_count(db: AsyncSession, workspace_id: UUID) -> int:
+    return (
+        await db.execute(
+            select(func.count())
+            .select_from(WorkspaceMembership)
+            .where(
+                WorkspaceMembership.workspace_id == workspace_id, WorkspaceMembership.role == OWNER
+            )
+        )
+    ).scalar_one()
+
+
+async def _contents(db: AsyncSession, workspace_id: UUID) -> WorkspaceContentsOut:
+    things = (
+        await db.execute(
+            select(Thing.is_place, func.count())
+            .where(Thing.workspace_id == workspace_id)
+            .group_by(Thing.is_place)
+        )
+    ).all()
+    counts = {bool(is_place): count for is_place, count in things}
+    classes = (
+        await db.execute(
+            select(func.count())
+            .select_from(ThingClass)
+            .where(ThingClass.workspace_id == workspace_id)
+        )
+    ).scalar_one()
+    files = (
+        await db.execute(
+            select(ThingFile.role, func.count(), func.coalesce(func.sum(ThingFile.size_bytes), 0))
+            .where(ThingFile.workspace_id == workspace_id)
+            .group_by(ThingFile.role)
+        )
+    ).all()
+    by_role = {role: (count, size) for role, count, size in files}
+    return WorkspaceContentsOut(
+        things=counts.get(False, 0),
+        places=counts.get(True, 0),
+        classes=classes,
+        photos=by_role.get("photo", (0, 0))[0],
+        documents=by_role.get("document", (0, 0))[0],
+        file_bytes=int(sum(size for _count, size in by_role.values())),
+    )
+
+
+def _leave_blocked(found: Membership, owners: int, user: Any) -> str | None:
+    if found.workspace.personal_owner_user_id == user.id:
+        return "personal"
+    if found.is_owner and owners <= 1:
+        return "last_owner"
+    return None
+
+
+def _invite_out(invite: WorkspaceInvite, creator: str | None) -> InviteOut:
+    return InviteOut(
+        id=str(invite.id),
+        role=invite.role,
+        note=invite.note,
+        created_at=_aware(invite.created_at),
+        expires_at=_aware(invite.expires_at),
+        created_by=creator,
+    )
+
+
+async def detail(db: AsyncSession, user: Any, workspace_id: UUID) -> WorkspaceDetailOut:
+    found = await _membership(db, user, workspace_id)
+    workspace = found.workspace
+    member_rows = (
+        await db.execute(
+            select(WorkspaceMembership, User.username)
+            .join(User, User.id == WorkspaceMembership.user_id)
+            .where(WorkspaceMembership.workspace_id == workspace_id)
+            .order_by(WorkspaceMembership.created_at.asc(), User.username.asc())
+        )
+    ).all()
+    owners = sum(1 for membership, _name in member_rows if membership.role == OWNER)
+    members = [
+        MemberOut(
+            user_id=str(membership.user_id),
+            username=username,
+            role=membership.role,
+            joined_at=_aware(membership.created_at),
+            you=membership.user_id == user.id,
+            personal_owner=membership.user_id == workspace.personal_owner_user_id,
+        )
+        for membership, username in member_rows
+    ]
+    invites: list[InviteOut] = []
+    if found.is_owner:
+        now = _now()
+        rows = (
+            await db.execute(
+                select(WorkspaceInvite, User.username)
+                .outerjoin(User, User.id == WorkspaceInvite.created_by_user_id)
+                .where(
+                    WorkspaceInvite.workspace_id == workspace_id,
+                    WorkspaceInvite.used_at.is_(None),
+                    WorkspaceInvite.revoked_at.is_(None),
+                )
+                .order_by(WorkspaceInvite.created_at.asc())
+            )
+        ).all()
+        invites = [
+            _invite_out(invite, creator)
+            for invite, creator in rows
+            if _aware(invite.expires_at) > now
+        ]
+    if workspace.kind == "personal":
+        delete_blocked = "personal"
+    elif not found.is_owner:
+        delete_blocked = "not_owner"
+    else:
+        delete_blocked = None
+    return WorkspaceDetailOut(
+        id=str(workspace.id),
+        name=workspace.name,
+        kind=workspace.kind,
+        role=found.membership.role,
+        default_currency=workspace.default_currency,
+        created_at=_aware(workspace.created_at),
+        contents=await _contents(db, workspace_id),
+        members=members,
+        invites=invites,
+        leave_blocked=_leave_blocked(found, owners, user),
+        delete_blocked=delete_blocked,
+    )
+
+
+async def create(
+    db: AsyncSession, user: Any, name: str, uow_factory: UnitOfWorkFactory
+) -> WorkspaceSummaryOut:
+    """A shared workspace with the user as its owner."""
+
+    async with uow_factory() as uow:
+        workspace = Workspace(name=name, kind="shared", personal_owner_user_id=None)
+        db.add(workspace)
+        await db.flush()
+        membership = WorkspaceMembership(workspace_id=workspace.id, user_id=user.id, role=OWNER)
+        db.add(membership)
+        await db.flush()
+        result = summary(workspace, membership)
+        await uow.commit()
+        return result
+
+
+async def update(
+    db: AsyncSession,
+    user: Any,
+    workspace_id: UUID,
+    payload: WorkspaceUpdateIn,
+    uow_factory: UnitOfWorkFactory,
+) -> WorkspaceSummaryOut:
+    async with uow_factory() as uow:
+        found = await _membership(db, user, workspace_id, for_update=True)
+        _require_owner(found)
+        if payload.name is not None:
+            found.workspace.name = payload.name
+        if payload.default_currency is not None:
+            found.workspace.default_currency = payload.default_currency
+        await db.flush()
+        result = summary(found.workspace, found.membership)
+        await uow.commit()
+        return result
+
+
+async def delete_workspace(
+    db: AsyncSession,
+    user: Any,
+    workspace_id: UUID,
+    confirm_name: str,
+    uow_factory: UnitOfWorkFactory,
+    store: FileStore,
+    archives: ImportArchives,
+) -> None:
+    """Deletes the workspace with everything in it, for every member; then
+    its files and import archives on disk, once the delete committed."""
+
+    async with uow_factory() as uow:
+        found = await _membership(db, user, workspace_id, for_update=True)
+        _require_owner(found)
+        if found.workspace.kind == "personal":
+            raise errors.workspace_personal()
+        if confirm_name != found.workspace.name:
+            raise errors.workspace_confirm_mismatch()
+        busy = (
+            await db.execute(
+                select(func.count())
+                .select_from(ThingImport)
+                .where(
+                    ThingImport.workspace_id == workspace_id,
+                    ThingImport.status.in_(("queued", "running")),
+                )
+            )
+        ).scalar_one()
+        if busy:
+            raise errors.workspace_import_running()
+        file_ids = list(
+            (await db.execute(select(ThingFile.id).where(ThingFile.workspace_id == workspace_id)))
+            .scalars()
+            .all()
+        )
+        import_ids = list(
+            (
+                await db.execute(
+                    select(ThingImport.id).where(ThingImport.workspace_id == workspace_id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        # The database takes the rest with it (every workspace-owned row
+        # cascades); users whose default it was get none (SET NULL).
+        await db.execute(delete(Workspace).where(Workspace.id == workspace_id))
+        await uow.commit()
+    await remove_stored(store, workspace_id, file_ids)
+    if import_ids:
+
+        def remove_archives() -> None:
+            for import_id in import_ids:
+                archives.remove(workspace_id, import_id)
+
+        with anyio.CancelScope(shield=True):
+            await anyio.to_thread.run_sync(remove_archives)
+
+
+async def set_role(
+    db: AsyncSession,
+    user: Any,
+    workspace_id: UUID,
+    member_id: UUID,
+    role: str,
+    uow_factory: UnitOfWorkFactory,
+) -> MemberOut:
+    async with uow_factory() as uow:
+        found = await _membership(db, user, workspace_id, for_update=True)
+        _require_owner(found)
+        target = await _member(db, workspace_id, member_id)
+        if target.role != role:
+            if member_id == found.workspace.personal_owner_user_id:
+                raise errors.workspace_personal()
+            if target.role == OWNER and await _owner_count(db, workspace_id) <= 1:
+                raise errors.workspace_last_owner()
+            target.role = role
+            await db.flush()
+        username = (
+            await db.execute(select(User.username).where(User.id == member_id))
+        ).scalar_one()
+        result = MemberOut(
+            user_id=str(member_id),
+            username=username,
+            role=target.role,
+            joined_at=_aware(target.created_at),
+            you=member_id == user.id,
+            personal_owner=member_id == found.workspace.personal_owner_user_id,
+        )
+        await uow.commit()
+        return result
+
+
+async def _member(db: AsyncSession, workspace_id: UUID, member_id: UUID) -> WorkspaceMembership:
+    target = (
+        await db.execute(
+            select(WorkspaceMembership)
+            .where(
+                WorkspaceMembership.workspace_id == workspace_id,
+                WorkspaceMembership.user_id == member_id,
+            )
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if target is None:
+        raise errors.workspace_member_not_found()
+    return target
+
+
+async def remove_member(
+    db: AsyncSession,
+    user: Any,
+    workspace_id: UUID,
+    member_id: UUID,
+    uow_factory: UnitOfWorkFactory,
+) -> None:
+    """An owner removes a member; a member removes themselves (leaves).
+    Their API tokens for the workspace go with the membership."""
+
+    async with uow_factory() as uow:
+        found = await _membership(db, user, workspace_id, for_update=True)
+        if member_id != user.id:
+            _require_owner(found)
+        target = await _member(db, workspace_id, member_id)
+        if member_id == found.workspace.personal_owner_user_id:
+            raise errors.workspace_personal()
+        if target.role == OWNER and await _owner_count(db, workspace_id) <= 1:
+            raise errors.workspace_last_owner()
+        await db.execute(
+            delete(WorkspaceMembership).where(
+                WorkspaceMembership.workspace_id == workspace_id,
+                WorkspaceMembership.user_id == member_id,
+            )
+        )
+        # The workspace was the member's default: they get their own back.
+        await db.execute(
+            User.__table__.update()
+            .where(User.id == member_id, User.default_workspace_id == workspace_id)
+            .values(default_workspace_id=None)
+        )
+        await uow.commit()
+
+
+async def create_invite(
+    db: AsyncSession,
+    user: Any,
+    workspace_id: UUID,
+    payload: InviteCreateIn,
+    uow_factory: UnitOfWorkFactory,
+) -> InviteCreatedOut:
+    async with uow_factory() as uow:
+        found = await _membership(db, user, workspace_id)
+        _require_owner(found)
+        code = secrets.token_urlsafe(INVITE_CODE_BYTES)
+        invite = WorkspaceInvite(
+            workspace_id=workspace_id,
+            code_hash=_hash_code(code),
+            role=payload.role.value,
+            note=payload.note,
+            created_by_user_id=user.id,
+            created_at=_now(),
+            expires_at=_now() + timedelta(days=payload.expires_in_days),
+        )
+        db.add(invite)
+        await db.flush()
+        result = InviteCreatedOut(**_invite_out(invite, user.username).model_dump(), code=code)
+        await uow.commit()
+        return result
+
+
+async def revoke_invite(
+    db: AsyncSession,
+    user: Any,
+    workspace_id: UUID,
+    invite_id: UUID,
+    uow_factory: UnitOfWorkFactory,
+) -> None:
+    async with uow_factory() as uow:
+        found = await _membership(db, user, workspace_id)
+        _require_owner(found)
+        invite = (
+            await db.execute(
+                select(WorkspaceInvite)
+                .where(
+                    WorkspaceInvite.id == invite_id,
+                    WorkspaceInvite.workspace_id == workspace_id,
+                    WorkspaceInvite.used_at.is_(None),
+                    WorkspaceInvite.revoked_at.is_(None),
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if invite is None:
+            raise errors.workspace_invite_not_found()
+        invite.revoked_at = _now()
+        await db.flush()
+        await uow.commit()
+
+
+async def _pending_invite(
+    db: AsyncSession, code: str, *, for_update: bool = False
+) -> WorkspaceInvite:
+    statement = select(WorkspaceInvite).where(
+        WorkspaceInvite.code_hash == _hash_code(code),
+        WorkspaceInvite.used_at.is_(None),
+        WorkspaceInvite.revoked_at.is_(None),
+    )
+    if for_update:
+        statement = statement.with_for_update()
+    invite = (await db.execute(statement)).scalar_one_or_none()
+    if invite is None or _aware(invite.expires_at) <= _now():
+        raise errors.workspace_invite_not_found()
+    return invite
+
+
+async def preview_invite(db: AsyncSession, user: Any, code: str) -> InvitePreviewOut:
+    invite = await _pending_invite(db, code)
+    workspace_name = (
+        await db.execute(select(Workspace.name).where(Workspace.id == invite.workspace_id))
+    ).scalar_one()
+    inviter = None
+    if invite.created_by_user_id is not None:
+        inviter = (
+            await db.execute(select(User.username).where(User.id == invite.created_by_user_id))
+        ).scalar_one_or_none()
+    member = (
+        await db.execute(
+            select(WorkspaceMembership.user_id).where(
+                WorkspaceMembership.workspace_id == invite.workspace_id,
+                WorkspaceMembership.user_id == user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    return InvitePreviewOut(
+        workspace_name=workspace_name,
+        role=invite.role,
+        invited_by=inviter,
+        expires_at=_aware(invite.expires_at),
+        already_member=member is not None,
+    )
+
+
+async def accept_invite(
+    db: AsyncSession, user: Any, code: str, uow_factory: UnitOfWorkFactory
+) -> WorkspaceSummaryOut:
+    """Joins the invite's workspace in its role; the invite is used up. A
+    member already in it keeps the invite unused."""
+
+    async with uow_factory() as uow:
+        invite = await _pending_invite(db, code, for_update=True)
+        existing = (
+            await db.execute(
+                select(WorkspaceMembership.user_id).where(
+                    WorkspaceMembership.workspace_id == invite.workspace_id,
+                    WorkspaceMembership.user_id == user.id,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            raise errors.workspace_already_member()
+        membership = WorkspaceMembership(
+            workspace_id=invite.workspace_id, user_id=user.id, role=invite.role
+        )
+        db.add(membership)
+        invite.used_at = _now()
+        invite.used_by_user_id = user.id
+        await db.flush()
+        workspace = (
+            await db.execute(select(Workspace).where(Workspace.id == invite.workspace_id))
+        ).scalar_one()
+        result = summary(workspace, membership)
+        await uow.commit()
+        return result

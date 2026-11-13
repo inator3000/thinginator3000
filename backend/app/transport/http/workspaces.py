@@ -1,5 +1,248 @@
-from inator_backend_kit import create_workspaces_router
+"""The user's workspaces: the kit's list, and their management (create,
+rename, delete; members, roles, invites). A browser session only: an API
+token acts inside one workspace and cannot manage workspaces."""
 
-from app.transport.dependencies import jwt_workspace_config
+from __future__ import annotations
 
-router = create_workspaces_router(jwt_workspace_config)
+from typing import Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends
+from inator_backend_kit import StrictResponseModel, create_workspaces_router
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.application import errors
+from app.application.workspaces import commands
+from app.contracts.workspaces import (
+    InviteCreatedOut,
+    InviteCreateIn,
+    InvitePreviewOut,
+    MemberOut,
+    MemberRoleIn,
+    WorkspaceCreateIn,
+    WorkspaceDeleteIn,
+    WorkspaceDetailOut,
+    WorkspaceSummaryOut,
+    WorkspaceUpdateIn,
+)
+from app.infrastructure.file_store import get_file_store
+from app.infrastructure.import_archives import get_import_archives
+from app.ports.files import FileStore
+from app.ports.imports import ImportArchives
+from app.transport.dependencies import (
+    get_db,
+    get_jwt_user,
+    jwt_workspace_config,
+    mutation_uow_factory,
+)
+from app.transport.http_errors import error_responses
+
+
+class WorkspaceOkOut(StrictResponseModel):
+    ok: bool
+
+
+router = APIRouter()
+router.include_router(create_workspaces_router(jwt_workspace_config))
+
+NOT_FOUND = errors.WORKSPACE_NOT_FOUND
+OWNER = errors.WORKSPACE_OWNER_REQUIRED
+
+
+@router.post(
+    "/workspaces",
+    response_model=WorkspaceSummaryOut,
+    status_code=201,
+    tags=["workspaces"],
+)
+async def create_workspace(
+    payload: WorkspaceCreateIn,
+    user: Any = Depends(get_jwt_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """A new shared workspace with the caller as its owner."""
+
+    return await commands.create(db, user, payload.name, mutation_uow_factory(db))
+
+
+@router.get(
+    "/workspaces/{workspace_id}",
+    response_model=WorkspaceDetailOut,
+    tags=["workspaces"],
+    responses=error_responses(NOT_FOUND),
+)
+async def get_workspace(
+    workspace_id: UUID,
+    user: Any = Depends(get_jwt_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """The workspace's name, contents and members (its pending invites for an owner)."""
+
+    return await commands.detail(db, user, workspace_id)
+
+
+@router.patch(
+    "/workspaces/{workspace_id}",
+    response_model=WorkspaceSummaryOut,
+    tags=["workspaces"],
+    responses=error_responses(NOT_FOUND, OWNER),
+)
+async def update_workspace(
+    workspace_id: UUID,
+    payload: WorkspaceUpdateIn,
+    user: Any = Depends(get_jwt_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Rename the workspace or set its default currency (its owners only)."""
+
+    return await commands.update(db, user, workspace_id, payload, mutation_uow_factory(db))
+
+
+@router.delete(
+    "/workspaces/{workspace_id}",
+    response_model=WorkspaceOkOut,
+    tags=["workspaces"],
+    responses=error_responses(
+        NOT_FOUND,
+        OWNER,
+        errors.WORKSPACE_PERSONAL,
+        errors.WORKSPACE_CONFIRM_MISMATCH,
+        errors.WORKSPACE_IMPORT_RUNNING,
+    ),
+)
+async def delete_workspace(
+    workspace_id: UUID,
+    payload: WorkspaceDeleteIn,
+    user: Any = Depends(get_jwt_user),
+    db: AsyncSession = Depends(get_db),
+    store: FileStore = Depends(get_file_store),
+    archives: ImportArchives = Depends(get_import_archives),
+):
+    """Delete the workspace and everything in it, for every member (its
+    owners only; not a personal workspace). ``confirm_name`` is its name,
+    typed by hand."""
+
+    await commands.delete_workspace(
+        db, user, workspace_id, payload.confirm_name, mutation_uow_factory(db), store, archives
+    )
+    return WorkspaceOkOut(ok=True)
+
+
+@router.patch(
+    "/workspaces/{workspace_id}/members/{user_id}",
+    response_model=MemberOut,
+    tags=["workspaces"],
+    responses=error_responses(
+        NOT_FOUND,
+        OWNER,
+        errors.WORKSPACE_MEMBER_NOT_FOUND,
+        errors.WORKSPACE_PERSONAL,
+        errors.WORKSPACE_LAST_OWNER,
+    ),
+)
+async def set_member_role(
+    workspace_id: UUID,
+    user_id: UUID,
+    payload: MemberRoleIn,
+    user: Any = Depends(get_jwt_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Change a member's role (its owners only). The last owner stays an owner."""
+
+    return await commands.set_role(
+        db, user, workspace_id, user_id, payload.role.value, mutation_uow_factory(db)
+    )
+
+
+@router.delete(
+    "/workspaces/{workspace_id}/members/{user_id}",
+    response_model=WorkspaceOkOut,
+    tags=["workspaces"],
+    responses=error_responses(
+        NOT_FOUND,
+        OWNER,
+        errors.WORKSPACE_MEMBER_NOT_FOUND,
+        errors.WORKSPACE_PERSONAL,
+        errors.WORKSPACE_LAST_OWNER,
+    ),
+)
+async def remove_member(
+    workspace_id: UUID,
+    user_id: UUID,
+    user: Any = Depends(get_jwt_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Remove a member (an owner), or leave (the caller's own id). The last
+    owner cannot leave; a personal workspace's owner neither."""
+
+    await commands.remove_member(db, user, workspace_id, user_id, mutation_uow_factory(db))
+    return WorkspaceOkOut(ok=True)
+
+
+@router.post(
+    "/workspaces/{workspace_id}/invites",
+    response_model=InviteCreatedOut,
+    status_code=201,
+    tags=["workspaces"],
+    responses=error_responses(NOT_FOUND, OWNER),
+)
+async def create_invite(
+    workspace_id: UUID,
+    payload: InviteCreateIn,
+    user: Any = Depends(get_jwt_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """A link for one account to join as an editor or a viewer (its owners
+    only). ``code`` is shown once."""
+
+    return await commands.create_invite(db, user, workspace_id, payload, mutation_uow_factory(db))
+
+
+@router.delete(
+    "/workspaces/{workspace_id}/invites/{invite_id}",
+    response_model=WorkspaceOkOut,
+    tags=["workspaces"],
+    responses=error_responses(NOT_FOUND, OWNER, errors.WORKSPACE_INVITE_NOT_FOUND),
+)
+async def revoke_invite(
+    workspace_id: UUID,
+    invite_id: UUID,
+    user: Any = Depends(get_jwt_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Revoke a pending invite (its owners only)."""
+
+    await commands.revoke_invite(db, user, workspace_id, invite_id, mutation_uow_factory(db))
+    return WorkspaceOkOut(ok=True)
+
+
+@router.get(
+    "/workspace-invites/{code}",
+    response_model=InvitePreviewOut,
+    tags=["workspaces"],
+    responses=error_responses(errors.WORKSPACE_INVITE_NOT_FOUND),
+)
+async def preview_invite(
+    code: str,
+    user: Any = Depends(get_jwt_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """What a pending invite is for: the workspace's name and the role."""
+
+    return await commands.preview_invite(db, user, code)
+
+
+@router.post(
+    "/workspace-invites/{code}/accept",
+    response_model=WorkspaceSummaryOut,
+    tags=["workspaces"],
+    responses=error_responses(errors.WORKSPACE_INVITE_NOT_FOUND, errors.WORKSPACE_ALREADY_MEMBER),
+)
+async def accept_invite(
+    code: str,
+    user: Any = Depends(get_jwt_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Join the invite's workspace; the invite is used up."""
+
+    return await commands.accept_invite(db, user, code, mutation_uow_factory(db))
