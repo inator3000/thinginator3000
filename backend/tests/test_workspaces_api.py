@@ -318,12 +318,24 @@ async def test_deleting_a_workspace_takes_everything_in_it_and_needs_its_name(
     )
     assert (status, body["detail"]["code"]) == (422, "workspace.confirm_mismatch")
 
-    # An import on its way into it keeps it.
+    # An import on its way into it keeps it; one whose last lease ran out
+    # (failed, as the imports API says) does not.
     async with api_database.session_factory() as db:
         job = ThingImport(
-            workspace_id=UUID(space), file_name="x.zip", size_bytes=1, status="queued"
+            workspace_id=UUID(space),
+            file_name="x.zip",
+            size_bytes=1,
+            status="queued",
+            available_at=datetime.now(UTC),
         )
-        db.add(job)
+        dead = ThingImport(
+            workspace_id=UUID(space),
+            file_name="y.zip",
+            size_bytes=1,
+            status="running",
+            available_at=None,
+        )
+        db.add_all([job, dead])
         await db.commit()
         job_id = job.id
     status, body, _ = await alice.call(

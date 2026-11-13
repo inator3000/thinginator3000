@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
 from app.application.files.cleanup import remove_stored
+from app.application.imports.preview import is_active
 from app.contracts.workspaces import (
     WorkspaceContentsOut,
     WorkspaceDetailOut,
@@ -300,15 +301,16 @@ async def delete_workspace(
             raise errors.workspace_confirm_mismatch()
         # The import rows locked, as `start_import` locks them to move a job
         # from ready to queued: a start cannot commit between this check and
-        # the delete, whose cascade would take a queued job with it.
+        # the delete, whose cascade would take a queued job with it. Active as
+        # the imports API says it: a job whose last lease ran out has failed.
         jobs = (
             await db.execute(
-                select(ThingImport.status)
+                select(ThingImport)
                 .where(ThingImport.workspace_id == workspace_id)
                 .with_for_update()
             )
         ).scalars()
-        if any(status in ("queued", "running") for status in jobs):
+        if any(is_active(job) for job in jobs):
             raise errors.workspace_import_running()
         file_ids = list(
             (await db.execute(select(ThingFile.id).where(ThingFile.workspace_id == workspace_id)))
