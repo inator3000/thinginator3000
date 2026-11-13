@@ -37,15 +37,23 @@ router = APIRouter(tags=["things"])
 @router.get(
     "/things",
     response_model=ThingPageOut,
-    responses=cursor_error_responses(error_responses(errors.FILTER_CONFLICT, errors.SORT_CONFLICT)),
+    responses=cursor_error_responses(
+        error_responses(errors.FILTER_CONFLICT, errors.SORT_CONFLICT, errors.QUERY_INVALID)
+    ),
 )
 async def list_things(
     q: str | None = Query(
         default=None,
-        max_length=200,
+        max_length=2000,
         description=(
-            "Matches name, manufacturer, model or serial number; an asset id "
-            "(000-001, 000001 or 1) also matches that asset"
+            "A search query (docs/thing-query.md). Plain words each match the name, "
+            "manufacturer, model, serial number, asset id (000-001, 000001 or 1) or a "
+            "class field's value; keys narrow it: class:server, status:owned|wanted, "
+            'tag:x, place:garage, name:"rack 2", server.motherboard:asus, '
+            "gpu.vram>=12, !server.motherboard (empty), server.gpu:* (filled). "
+            "Space is AND, OR binds tighter, parentheses group, a leading - negates. "
+            "At most 500 characters; an unreadable query answers 422 "
+            "thing.query_invalid with the span (start, end) it is about"
         ),
     ),
     parent_id: UUID | None = Query(

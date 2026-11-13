@@ -1,0 +1,389 @@
+"""A parsed query as one SQL condition on ``Thing``: every value a bound
+parameter, every subquery held to the workspace.
+
+Each condition is true or false, never NULL, so that ``-term`` keeps exactly
+the Things ``term`` leaves out.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal, InvalidOperation
+from uuid import UUID
+
+from sqlalchemy import ColumnElement, and_, func, literal, not_, or_, select, true
+from sqlalchemy.orm import aliased
+
+from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef
+from app.application.thing_query.syntax import (
+    All,
+    Any,
+    Condition,
+    Node,
+    Not,
+    QueryError,
+    Span,
+    Text,
+)
+from app.contracts.asset_ids import parse_asset_id
+from db.models import (
+    THING_STATUSES,
+    Tag,
+    Thing,
+    ThingClassLink,
+    ThingFieldValue,
+    ThingTag,
+    name_key,
+)
+
+MAX_NUMBER = Decimal("1e18")
+# Keys of one part, and what each is about.
+KEYS = {
+    "class": "class",
+    "status": "status",
+    "tag": "tag",
+    "place": "place",
+    "name": "name",
+    "maker": "manufacturer",
+    "manufacturer": "manufacturer",
+    "model": "model",
+    "serial": "serial_number",
+}
+# The text columns ``maker:``, ``model:`` and ``serial:`` read.
+_COLUMNS = {
+    "manufacturer": Thing.manufacturer,
+    "model": Thing.model,
+    "serial_number": Thing.serial_number,
+}
+_PLACE_WALK_DEPTH = 1000
+
+
+def like_pattern(text: str, *, anywhere: bool = True) -> str:
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%" if anywhere else escaped
+
+
+def _contains(column: ColumnElement, text: str) -> ColumnElement[bool]:
+    return func.coalesce(column, "").ilike(like_pattern(text), escape="\\")
+
+
+def _equals(column: ColumnElement, text: str) -> ColumnElement[bool]:
+    # ILIKE with no wildcard: equal in any case.
+    return func.coalesce(column, "").ilike(like_pattern(text, anywhere=False), escape="\\")
+
+
+def _non_blank(column: ColumnElement) -> ColumnElement[bool]:
+    return func.trim(func.coalesce(column, "")) != ""
+
+
+def number(text: str, unit: str | None = None) -> Decimal | None:
+    """``text`` as a number (``12``, ``-1.5``, ``1,5``), a trailing ``unit``
+    allowed (``12GB`` for a field in GB); ``None`` if it is not one."""
+
+    text = text.strip()
+    if unit and text.casefold().endswith(unit.casefold()):
+        text = text[: -len(unit)].strip()
+    try:
+        value = Decimal(text.replace(",", "."))
+    except InvalidOperation:
+        return None
+    if not value.is_finite() or abs(value) >= MAX_NUMBER:
+        return None
+    return value
+
+
+def _fail(message: str, span: Span) -> QueryError:
+    return QueryError(message, span.start, span.end)
+
+
+class _Compiler:
+    def __init__(self, catalog: Catalog, workspace_id: UUID) -> None:
+        self.catalog = catalog
+        self.workspace_id = workspace_id
+        self.walks = 0
+
+    def node(self, node: Node) -> ColumnElement[bool]:
+        if isinstance(node, All):
+            return and_(*(self.node(item) for item in node.items))
+        if isinstance(node, Any):
+            return or_(*(self.node(item) for item in node.items))
+        if isinstance(node, Not):
+            return not_(self.node(node.item))
+        if isinstance(node, Text):
+            return self.text(node)
+        return self.condition(node)
+
+    # -- free text ---------------------------------------------------------
+
+    def text(self, node: Text) -> ColumnElement[bool]:
+        """Name, maker, model, serial number, a class field's value, or the
+        asset id (``000-001``, ``000001`` or ``1``)."""
+
+        value = node.value.strip()
+        if not value:
+            return true()
+        matches: list[ColumnElement[bool]] = [
+            Thing.name_key.like(like_pattern(name_key(value)), escape="\\"),
+            *(_contains(column, value) for column in _COLUMNS.values()),
+            Thing.id.in_(
+                select(ThingFieldValue.thing_id).where(
+                    ThingFieldValue.workspace_id == self.workspace_id,
+                    ThingFieldValue.text_value.ilike(like_pattern(value), escape="\\"),
+                )
+            ),
+        ]
+        as_number = number(value)
+        if as_number is not None:
+            matches.append(
+                Thing.id.in_(
+                    select(ThingFieldValue.thing_id).where(
+                        ThingFieldValue.workspace_id == self.workspace_id,
+                        ThingFieldValue.number_value == as_number,
+                    )
+                )
+            )
+        asset_id = parse_asset_id(value)
+        if asset_id is not None:
+            matches.append(func.coalesce(Thing.asset_id, 0) == asset_id)
+        return or_(*matches)
+
+    # -- key op value ------------------------------------------------------
+
+    def condition(self, node: Condition) -> ColumnElement[bool]:
+        if len(node.key) == 2:
+            return self.field(node)
+        key = node.key[0].casefold()
+        about = KEYS.get(key)
+        if about is None:
+            raise _fail(
+                f'There is no key "{node.key[0]}". A class field is class.field; '
+                "to search for this text, put it in quotes",
+                node.key_spans[0],
+            )
+        if about == "class":
+            return self.of_class(node)
+        if about == "status":
+            return self.status(node)
+        if about == "tag":
+            return self.tag(node)
+        if about == "place":
+            return self.place(node)
+        if about == "name":
+            self._ops(node, (":", "="), "name")
+            value = name_key(node.value or "")
+            if node.op == ":":
+                return Thing.name_key.like(like_pattern(value), escape="\\")
+            return Thing.name_key == value
+        column = _COLUMNS[about]
+        self._ops(node, (":", "=", "filled", "empty"), key)
+        if node.op == "filled":
+            return _non_blank(column)
+        if node.op == "empty":
+            return not_(_non_blank(column))
+        assert node.value is not None
+        return _contains(column, node.value) if node.op == ":" else _equals(column, node.value)
+
+    def _ops(self, node: Condition, allowed: tuple[str, ...], what: str) -> None:
+        if node.op in allowed:
+            return
+        if node.op == "filled":
+            raise _fail(f"{what}:* is not a search: every Thing has one", node.span)
+        if node.op == "empty":
+            raise _fail(f"!{what} is not a search: every Thing has one", node.span)
+        shown = " or ".join(op for op in allowed if op not in ("filled", "empty"))
+        raise _fail(f"{what} is compared with {shown}, not {node.op}", node.span)
+
+    def _choices(self, node: Condition) -> list[tuple[str, Span]]:
+        """``a|b|c``: each value with its span."""
+
+        assert node.value is not None and node.value_span is not None
+        out = []
+        at = node.value_span.start
+        quoted = node.value_span.end - node.value_span.start != len(node.value)
+        if quoted:
+            return [(node.value, node.value_span)]
+        for part in node.value.split("|"):
+            out.append((part, Span(at, at + len(part))))
+            at += len(part) + 1
+        for part, span in out:
+            if not part.strip():
+                raise _fail(
+                    "Put a value on each side of |", Span(span.start, max(span.end, span.start + 1))
+                )
+        return out
+
+    def of_class(self, node: Condition) -> ColumnElement[bool]:
+        self._ops(node, (":", "=", "filled", "empty"), "class")
+        linked = select(ThingClassLink.thing_id).where(
+            ThingClassLink.workspace_id == self.workspace_id
+        )
+        if node.op in ("filled", "empty"):
+            has_any = Thing.id.in_(linked)
+            return has_any if node.op == "filled" else not_(has_any)
+        ids = []
+        for name, span in self._choices(node):
+            ids.append(self._class(name, span).id)
+        return Thing.id.in_(linked.where(ThingClassLink.class_id.in_(ids)))
+
+    def _class(self, name: str, span: Span) -> ClassRef:
+        found = self.catalog.find(name)
+        if found is None:
+            raise _fail(f'There is no class "{name}"', span)
+        return found
+
+    def status(self, node: Condition) -> ColumnElement[bool]:
+        self._ops(node, (":", "="), "status")
+        statuses = []
+        for value, span in self._choices(node):
+            status = value.strip().casefold()
+            if status not in THING_STATUSES:
+                raise _fail(f'A status is {", ".join(THING_STATUSES)}, not "{value}"', span)
+            statuses.append(status)
+        return Thing.status.in_(statuses)
+
+    def tag(self, node: Condition) -> ColumnElement[bool]:
+        self._ops(node, (":", "=", "filled", "empty"), "tag")
+        tagged = select(ThingTag.thing_id).where(ThingTag.workspace_id == self.workspace_id)
+        if node.op in ("filled", "empty"):
+            has_any = Thing.id.in_(tagged)
+            return has_any if node.op == "filled" else not_(has_any)
+        keys = [name_key(value) for value, _span in self._choices(node)]
+        return Thing.id.in_(
+            tagged.join(
+                Tag, (Tag.id == ThingTag.tag_id) & (Tag.workspace_id == ThingTag.workspace_id)
+            ).where(Tag.name_key.in_(keys))
+        )
+
+    def place(self, node: Condition) -> ColumnElement[bool]:
+        """Anywhere inside a place whose name has (``:``) or is (``=``) the value."""
+
+        self._ops(node, (":", "="), "place")
+        value = name_key(node.value or "")
+        named = (
+            Thing.name_key.like(like_pattern(value), escape="\\")
+            if node.op == ":"
+            else Thing.name_key == value
+        )
+        self.walks += 1
+        start = select(Thing.id.label("id"), literal(1).label("depth")).where(
+            Thing.workspace_id == self.workspace_id, Thing.is_place.is_(True), named
+        )
+        walk = start.cte(f"query_place_{self.walks}", recursive=True)
+        child = aliased(Thing)
+        walk = walk.union_all(
+            select(child.id, walk.c.depth + 1).where(
+                child.workspace_id == self.workspace_id,
+                child.parent_id == walk.c.id,
+                walk.c.depth < _PLACE_WALK_DEPTH,
+            )
+        )
+        inside = aliased(Thing)
+        return Thing.id.in_(
+            select(inside.id).where(
+                inside.workspace_id == self.workspace_id,
+                inside.parent_id.in_(select(walk.c.id)),
+            )
+        )
+
+    # -- class.field -------------------------------------------------------
+
+    def field(self, node: Condition) -> ColumnElement[bool]:
+        class_name, field_name = node.key
+        found = self._class(class_name, node.key_spans[0])
+        item = found.find_field(field_name)
+        if item is None:
+            raise _fail(f'{found.name} has no field "{field_name}"', node.key_spans[1])
+        has_class = Thing.id.in_(
+            select(ThingClassLink.thing_id).where(
+                ThingClassLink.workspace_id == self.workspace_id,
+                ThingClassLink.class_id == found.id,
+            )
+        )
+        if item.type == "item":
+            return and_(has_class, self.slot(node, found, item))
+        return and_(has_class, self.value(node, found, item))
+
+    def _with_value(self, item: FieldRef, *where: ColumnElement[bool]) -> ColumnElement[bool]:
+        return Thing.id.in_(
+            select(ThingFieldValue.thing_id).where(
+                ThingFieldValue.workspace_id == self.workspace_id,
+                ThingFieldValue.field_id == item.id,
+                *where,
+            )
+        )
+
+    def value(self, node: Condition, found: ClassRef, item: FieldRef) -> ColumnElement[bool]:
+        what = f"{found.name}.{item.name}"
+        filled = (
+            ThingFieldValue.number_value.is_not(None)
+            if item.type == "number"
+            else _non_blank(ThingFieldValue.text_value)
+        )
+        if node.op == "filled":
+            return self._with_value(item, filled)
+        if node.op == "empty":
+            return not_(self._with_value(item, filled))
+        assert node.value is not None and node.value_span is not None
+        if item.type == "number":
+            given = number(node.value, item.unit)
+            if given is None:
+                raise _fail(f"{what} is a number field: compare it with a number", node.value_span)
+            column = ThingFieldValue.number_value
+            compare = {
+                ":": column == given,
+                "=": column == given,
+                "!=": column != given,
+                "<": column < given,
+                "<=": column <= given,
+                ">": column > given,
+                ">=": column >= given,
+            }[node.op]
+            return self._with_value(item, column.is_not(None), compare)
+        if node.op in ("<", "<=", ">", ">="):
+            raise _fail(f"{what} is a text field: use : (has) or = (is), not {node.op}", node.span)
+        column = ThingFieldValue.text_value
+        if node.op == ":":
+            return self._with_value(item, _contains(column, node.value))
+        if node.op == "=":
+            return self._with_value(item, _equals(column, node.value))
+        return self._with_value(item, filled, not_(_equals(column, node.value)))
+
+    def slot(self, node: Condition, found: ClassRef, item: FieldRef) -> ColumnElement[bool]:
+        """A slot is filled by the Things inside that fill it; ``:`` and ``=``
+        match one of them by name."""
+
+        child = aliased(Thing)
+        filling = select(child.parent_id).where(
+            child.workspace_id == self.workspace_id,
+            child.slot_field_id == item.id,
+            child.parent_id.is_not(None),
+        )
+        if node.op == "filled":
+            return Thing.id.in_(filling)
+        if node.op == "empty":
+            return not_(Thing.id.in_(filling))
+        if node.op not in (":", "="):
+            raise _fail(
+                f"{found.name}.{item.name} is a slot: use :* (filled), !{node.key[0]}."
+                f"{node.key[1]} (empty) or : with a name",
+                node.span,
+            )
+        value = name_key(node.value or "")
+        named = (
+            child.name_key.like(like_pattern(value), escape="\\")
+            if node.op == ":"
+            else child.name_key == value
+        )
+        return Thing.id.in_(filling.where(named))
+
+
+def compile_query(node: Node | None, catalog: Catalog, workspace_id: UUID) -> ColumnElement[bool]:
+    """``node`` as a condition on ``Thing`` within ``workspace_id``; a query
+    with no terms matches every Thing. Raises ``QueryError`` for a name the
+    workspace does not have or an operator that does not fit."""
+
+    if node is None:
+        return true()
+    return _Compiler(catalog, workspace_id).node(node)
+
+
+__all__ = ["KEYS", "compile_query", "number"]

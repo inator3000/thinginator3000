@@ -10,16 +10,16 @@ from uuid import UUID
 from inator_backend_kit import workspace_owned_row_or_error
 from inator_backend_kit.context import OperationContext
 from inator_backend_kit.pagination import CursorCodec, CursorShapeMismatch, apply_keyset
-from sqlalchemy import ColumnElement, Numeric, Select, case, func, or_, select
+from sqlalchemy import ColumnElement, Numeric, Select, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.application import thing_query
 from app.application.classes import state as class_state
-from app.application.errors import filter_conflict, sort_conflict, thing_not_found
+from app.application.errors import filter_conflict, query_invalid, sort_conflict, thing_not_found
 from app.application.files import presenters as files
 from app.application.settings.commands import default_currency
 from app.application.things import presenters, tree, value
-from app.contracts.asset_ids import parse_asset_id
 from app.contracts.things import SortDirection, ThingOut, ThingSort, ThingStatus
 from db.models import (
     Tag,
@@ -218,12 +218,11 @@ async def list_things(
     workspace_id = workspace.workspace_id
     statement: Select = select(Thing).where(Thing.workspace_id == workspace_id)
     if q:
-        matches = text_matches(q, Thing.manufacturer, Thing.model, Thing.serial_number)
-        # ``000-001``, ``000001`` and ``1`` also find asset 1.
-        asset_id = parse_asset_id(q)
-        if asset_id is not None:
-            matches.append(Thing.asset_id == asset_id)
-        statement = statement.where(or_(*matches))
+        try:
+            matches = await thing_query.condition(db, workspace_id, q)
+        except thing_query.QueryError as error:
+            raise query_invalid(error.message, error.start, error.end) from None
+        statement = statement.where(matches)
     if parent_id is not None:
         statement = statement.where(Thing.parent_id == parent_id)
     if top_level:

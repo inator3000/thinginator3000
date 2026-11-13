@@ -1,0 +1,101 @@
+# Searching Things: the query language
+
+The search on the Things page, and `GET /api/things?q=`, read a small query
+language. The server parses it (`backend/app/application/thing_query`), so
+every list that takes a query means the same by it.
+
+## Words
+
+Plain words find a Thing whose name, maker, model, serial number or label
+number (`000-001`, `000001` or `1`) has them, in any case, or one of whose
+class fields (text, link or number) does. A number word also finds a number
+field equal to it (`24` finds a GPU with 24 GB). Each word must match,
+anywhere it can: `asus rog` finds a Thing made by Asus whose motherboard
+field says ROG. Quote a phrase to match it as one piece: `"rack 2"`.
+
+## Keys
+
+| Query | Finds |
+| --- | --- |
+| `class:server` | Things of the class Server |
+| `class:*`, `!class` | Things with any class, with none |
+| `status:owned`, `status:owned\|wanted` | Things of that status (owned, wanted, gone); `\|` is "either" |
+| `tag:lab`, `tag:*`, `!tag` | Things with the tag (whole name, any case), any tag, none |
+| `place:garage` | Things anywhere inside a place whose name has "garage"; `place=garage` for the whole name |
+| `name:rack`, `name="rack 2"` | Name has the text, name is the text |
+| `maker:`, `model:`, `serial:` | The same for those fields; `maker:*` filled, `!maker` empty |
+
+`class`, `status` and `tag` also take `a|b|c`.
+
+## Class fields
+
+A class field is `<class>.<field>`, in any case, a space in a name written as
+`_` (`memory_module.capacity` for the class "Memory module"). Naming a field
+limits the search to Things of its class.
+
+| Query | Finds | Field types |
+| --- | --- | --- |
+| `server.motherboard:asus` | the value has "asus", in any case | text, link |
+| `server.motherboard="ASUS ROG X670"` | the value is exactly that, in any case | text, link |
+| `server.motherboard!=asus` | filled, with another value | text, link, number |
+| `gpu.vram=12`, `gpu.vram:12` | the number equals 12 | number |
+| `gpu.vram>=12`, `>`, `<`, `<=` | compared as numbers; the field's unit may follow (`12GB`), a comma is a decimal point | number |
+| `server.motherboard:*` | filled | any |
+| `!server.motherboard` | empty: no value at all, or a blank one | any |
+| `server.gpu:*`, `!server.gpu` | a slot with something in it, an empty slot | slot |
+| `server.gpu:4090` | something in the slot whose name has "4090" (`=` for the whole name) | slot |
+
+`!=` keeps only Things whose field is filled: an empty field is not "another
+value". To keep the empty ones too (and Things of other classes), negate:
+`-server.motherboard=asus`.
+
+## Combining
+
+- A space between terms: all of them (`class:server !server.gpu`).
+- `OR`, upper case: either. It binds tighter than the space, so
+  `class:gpu OR class:server status:wanted` is wanted GPUs and servers.
+- Parentheses group: `(class:gpu status:wanted) OR server.gpu:*`.
+- A leading `-` leaves out what the term or group finds: `-tag:old`,
+  `-(a OR b)`.
+- Quotes keep spaces and the language's characters as text:
+  `server.motherboard:"ASUS (ROG)"`, `"12:30"`. Inside quotes `\"` is a
+  quote and `\\` a backslash.
+
+A word that only looks like a key stays text: a key has a letter in it, so
+`12:30` and `1:2` search for those characters. `foo:bar` with no key `foo`
+is a mistake (quote it to search for it).
+
+## Mistakes and limits
+
+A query the server cannot read answers 422:
+
+```json
+{"detail": {"code": "thing.query_invalid",
+            "message": "There is no class \"srv\"",
+            "params": {"start": 6, "end": 9}}}
+```
+
+`start` and `end` are the span of the query the message is about, counted in
+Unicode code points, end exclusive. A query is at most 500 characters,
+40 terms and 8 levels of parentheses. Class and field names resolve only
+within the workspace asked about, and every value reaches the database as a
+bound parameter.
+
+## For other lists (a table view, saved views, dashboard cards)
+
+`app.application.thing_query` is the one reader:
+
+```python
+from app.application import thing_query
+
+node = thing_query.parse(text)                       # QueryError(message, start, end)
+catalog = await thing_query.load_catalog(db, workspace_id)
+where = thing_query.compile_query(node, catalog, workspace_id)  # a condition on Thing
+statement = select(Thing).where(Thing.workspace_id == workspace_id, where)
+# or, in one step:
+where = await thing_query.condition(db, workspace_id, text)
+```
+
+`parse` needs no database, so a saved view can be checked when it is saved;
+`thing_query.referenced_fields(node, catalog)` lists the class fields a query
+names, in order (the columns a table of its results would show first).

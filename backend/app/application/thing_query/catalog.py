@@ -1,0 +1,81 @@
+"""The names a query may use: a workspace's classes and their fields, read
+once per query, so that a name resolves only within that workspace."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from db.models import ClassField, ThingClass, name_key
+
+_SPACES = re.compile(r"\s+")
+
+
+def ref_key(name: str) -> str:
+    """How a query names a class or field: any case, a space written as ``_``
+    (``memory_module`` for "Memory module")."""
+
+    return _SPACES.sub("_", name_key(name))
+
+
+@dataclass(frozen=True)
+class FieldRef:
+    id: UUID
+    name: str
+    # ``text``, ``number``, ``url`` or ``item`` (a slot).
+    type: str
+    unit: str | None
+
+
+@dataclass(frozen=True)
+class ClassRef:
+    id: UUID
+    name: str
+    # By ``ref_key``, in the class's field order.
+    fields: dict[str, FieldRef] = field(default_factory=dict)
+
+    def find_field(self, name: str) -> FieldRef | None:
+        return self.fields.get(ref_key(name))
+
+
+@dataclass(frozen=True)
+class Catalog:
+    # By ``ref_key``; built-in classes (Details, Purchase & warranty) are not named.
+    classes: dict[str, ClassRef] = field(default_factory=dict)
+
+    def find(self, name: str) -> ClassRef | None:
+        return self.classes.get(ref_key(name))
+
+
+async def load_catalog(db: AsyncSession, workspace_id: UUID) -> Catalog:
+    rows = (
+        await db.execute(
+            select(ThingClass, ClassField)
+            .outerjoin(
+                ClassField,
+                (ClassField.class_id == ThingClass.id)
+                & (ClassField.workspace_id == ThingClass.workspace_id),
+            )
+            .where(ThingClass.workspace_id == workspace_id, ThingClass.builtin_key.is_(None))
+            .order_by(ThingClass.name_key, ThingClass.id, ClassField.position)
+        )
+    ).all()
+    classes: dict[str, ClassRef] = {}
+    for thing_class, class_field in rows:
+        key = ref_key(thing_class.name)
+        ref = classes.get(key)
+        if ref is None:
+            ref = ClassRef(thing_class.id, thing_class.name)
+            classes[key] = ref
+        if ref.id != thing_class.id or class_field is None:
+            # Two names that read the same: the first, by name, wins.
+            continue
+        ref.fields.setdefault(
+            ref_key(class_field.name),
+            FieldRef(class_field.id, class_field.name, class_field.field_type, class_field.unit),
+        )
+    return Catalog(classes)

@@ -15,8 +15,10 @@ belong to. The application is a FastAPI backend with a Vue 3 SPA.
   cards), kept on disk next to the app (see "Storage").
 - **Purchase and warranty:** price and currency (each workspace has a
   default), warranties ending soon, and what everything inside a place cost.
-- **Search** by name, maker, model, serial number or label number, in any
-  case and any alphabet.
+- **Search** by name, maker, model, serial number, label number or a class
+  field's value, in any case and any alphabet, and a query language on top:
+  `class:server !server.motherboard`, `gpu.vram>=12`, `tag:lab OR place:garage`
+  ([`docs/thing-query.md`](docs/thing-query.md)).
 - **History** of what happened to each Thing, **Wanted** and **Gone**
   (sold, given, thrown) next to what you own, and **import from Homebox**.
 - **Workspaces** shared by invite, and API tokens for scripts.

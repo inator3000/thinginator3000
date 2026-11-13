@@ -19,6 +19,7 @@ HAS_CHILDREN = "thing.has_children"
 FILTER_CONFLICT = "thing.filter_conflict"
 SORT_CONFLICT = "thing.sort_conflict"
 EVENT_NOT_FOUND = "thing.event_not_found"
+QUERY_INVALID = "thing.query_invalid"
 
 
 def thing_not_found() -> NotFoundError:
@@ -52,6 +53,12 @@ def has_children(children_count: int) -> ConflictError:
 
 def filter_conflict() -> InvalidInputError:
     return InvalidInputError(FILTER_CONFLICT, "Use either parent_id or top_level, not both")
+
+
+def query_invalid(message: str, start: int, end: int) -> InvalidInputError:
+    # ``start``/``end``: the span of ``q`` the message is about, in Unicode
+    # code points, end exclusive.
+    return InvalidInputError(QUERY_INVALID, message, params={"start": start, "end": end})
 
 
 def sort_conflict() -> InvalidInputError:

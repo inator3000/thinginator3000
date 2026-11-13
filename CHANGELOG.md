@@ -20,9 +20,20 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   order). A move that would make a loop is refused; deleting a Thing that
   holds others moves them up to its parent or deletes the whole subtree,
   whatever its size.
-- **Finding things.** Search matches a name, maker, model, serial number or
-  label number in any case and any alphabet («кабель» finds «Кабель USB-C»,
-  «strasse» finds «Straße»). The Things list filters by status, place and tag
+- **Finding things.** Search matches a name, maker, model, serial number,
+  label number or a class field's value in any case and any alphabet
+  («кабель» finds «Кабель USB-C», «strasse» finds «Straße»); each word must
+  match. The search is also a query language, read by the server
+  ([`docs/thing-query.md`](docs/thing-query.md)): `class:server`,
+  `status:owned|wanted`, `tag:x`, `place:garage`, `server.motherboard:asus`,
+  `gpu.vram>=12`, `!server.motherboard` (empty), `server.gpu:*` (a filled
+  slot), `OR`, parentheses, `-` to leave out, `"quoted text"`. The field
+  colours the query, suggests keys, classes, fields and values, and says
+  under itself what it cannot read; `GET /things?q=` answers such a query
+  with 422 `thing.query_invalid` and the span (`params.start`, `params.end`,
+  in code points) it is about. A query is at most 500 characters, 40 terms
+  and 8 levels of parentheses. The Things list filters by class (writing
+  `class:x` into the query), status, place and tag
   (a tag on a Thing's page opens it filtered by that tag) and shows rows or
   cards. A card says more than one of a Thing as «×2» on its picture, however
   the list is sorted; its chips (status, quantity, label number) stand on a

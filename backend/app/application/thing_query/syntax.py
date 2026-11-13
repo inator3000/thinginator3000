@@ -1,0 +1,296 @@
+"""The Things search language as text: a query parsed into a tree of terms,
+each with the span of the query it was read from. No database here; the
+compiler (``compiler.py``) gives the terms their meaning.
+
+Grammar (``docs/thing-query.md`` explains it for users)::
+
+    query   := all?
+    all     := any+                     terms side by side: all of them
+    any     := unary ('OR' unary)*      OR binds tighter than the space
+    unary   := '-' unary | primary      a leading '-' negates
+    primary := '(' all ')' | term
+    term    := '"text"' | word | '!' key | key op value
+    key     := name ('.' name)?         ``status``, ``server.motherboard``
+    op      := ':' | '=' | '!=' | '<' | '<=' | '>' | '>='
+
+Spans count Unicode code points (Python string indices), end exclusive.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Literal
+
+MAX_LENGTH = 500
+MAX_DEPTH = 8
+MAX_TERMS = 40
+
+Op = Literal[":", "=", "!=", "<", "<=", ">", ">=", "filled", "empty"]
+COMPARISONS: tuple[str, ...] = ("!=", ">=", "<=", ":", "=", "<", ">")
+
+# A key's name: letters, digits, ``_`` and ``-`` of any alphabet, with a
+# letter among them, so that ``12:30`` stays text.
+_NAME = r"(?=[\w-]*[^\W\d_])\w[\w-]*"
+_KEYED = re.compile(rf"({_NAME}(?:\.{_NAME})?)(!=|>=|<=|:|=|<|>)", re.UNICODE)
+_KEY = re.compile(rf"{_NAME}(?:\.{_NAME})?", re.UNICODE)
+# Where a bare word ends.
+_STOP = frozenset('()"')
+
+
+class QueryError(Exception):
+    """An unreadable or meaningless query: ``message`` for a person and the
+    span of the query it is about."""
+
+    def __init__(self, message: str, start: int, end: int) -> None:
+        super().__init__(message)
+        self.message = message
+        self.start = start
+        self.end = max(end, start)
+
+
+@dataclass(frozen=True)
+class Span:
+    start: int
+    end: int
+
+
+@dataclass(frozen=True)
+class Text:
+    """Free text: a word, or a quoted phrase matched as one piece."""
+
+    value: str
+    quoted: bool
+    span: Span
+
+
+@dataclass(frozen=True)
+class Condition:
+    """``key op value``. ``key`` has one part (``status``) or two
+    (``class``, ``field``); ``op`` is ``filled`` for ``key:*`` and ``empty`` for
+    ``!key``, which carry no value."""
+
+    key: tuple[str, ...]
+    op: Op
+    value: str | None
+    span: Span
+    key_spans: tuple[Span, ...]
+    value_span: Span | None
+
+
+@dataclass(frozen=True)
+class Not:
+    item: Node
+    span: Span
+
+
+@dataclass(frozen=True)
+class All:
+    items: tuple[Node, ...]
+    span: Span
+
+
+@dataclass(frozen=True)
+class Any:
+    items: tuple[Node, ...]
+    span: Span
+
+
+Node = Text | Condition | Not | All | Any
+
+
+def walk(node: Node):
+    """Every node of the tree, ``node`` first."""
+
+    yield node
+    if isinstance(node, Not):
+        yield from walk(node.item)
+    elif isinstance(node, (All, Any)):
+        for item in node.items:
+            yield from walk(item)
+
+
+def parse(text: str) -> Node | None:
+    """The tree of ``text``; ``None`` for a query with no terms."""
+
+    if len(text) > MAX_LENGTH:
+        raise QueryError(f"A query is at most {MAX_LENGTH} characters", MAX_LENGTH, len(text))
+    parser = _Parser(text)
+    node = parser.query()
+    if parser.terms > MAX_TERMS:
+        raise QueryError(f"A query has at most {MAX_TERMS} terms", 0, len(text))
+    return node
+
+
+class _Parser:
+    def __init__(self, text: str) -> None:
+        self.text = text
+        self.pos = 0
+        self.depth = 0
+        self.terms = 0
+
+    # -- reading -----------------------------------------------------------
+
+    def _skip(self) -> None:
+        while self.pos < len(self.text) and self.text[self.pos].isspace():
+            self.pos += 1
+
+    def _peek(self) -> str:
+        self._skip()
+        return self.text[self.pos] if self.pos < len(self.text) else ""
+
+    def _at_or(self) -> bool:
+        """Whether the next word is the operator ``OR`` (upper case, alone)."""
+
+        self._skip()
+        end = self.pos + 2
+        return self.text[self.pos : end] == "OR" and (
+            end == len(self.text) or self.text[end].isspace() or self.text[end] in "()"
+        )
+
+    def _word_end(self, start: int) -> int:
+        end = start
+        while end < len(self.text) and not self.text[end].isspace() and self.text[end] not in _STOP:
+            end += 1
+        return end
+
+    def _quoted(self) -> tuple[str, Span]:
+        start = self.pos
+        out: list[str] = []
+        i = start + 1
+        while i < len(self.text):
+            char = self.text[i]
+            if char == "\\" and i + 1 < len(self.text) and self.text[i + 1] in '"\\':
+                out.append(self.text[i + 1])
+                i += 2
+                continue
+            if char == '"':
+                self.pos = i + 1
+                return "".join(out), Span(start, i + 1)
+            out.append(char)
+            i += 1
+        raise QueryError("This quote is never closed", start, len(self.text))
+
+    # -- grammar -----------------------------------------------------------
+
+    def query(self) -> Node | None:
+        if not self._peek():
+            return None
+        node = self._all()
+        if self.pos < len(self.text):
+            # Only a ``)`` stops ``_all`` before the end.
+            raise QueryError("This ) closes nothing", self.pos, self.pos + 1)
+        return node
+
+    def _all(self) -> Node:
+        items: list[Node] = []
+        while True:
+            char = self._peek()
+            if not char or char == ")":
+                break
+            if self._at_or():
+                raise QueryError("OR needs a term before it", self.pos, self.pos + 2)
+            items.append(self._any())
+        if not items:
+            raise QueryError("This ) closes nothing", self.pos, self.pos + 1)
+        if len(items) == 1:
+            return items[0]
+        return All(tuple(items), Span(items[0].span.start, items[-1].span.end))
+
+    def _any(self) -> Node:
+        items = [self._unary()]
+        while self._at_or():
+            at = self.pos
+            self.pos += 2
+            char = self._peek()
+            if not char or char == ")" or self._at_or():
+                raise QueryError("OR needs a term after it", at, at + 2)
+            items.append(self._unary())
+        if len(items) == 1:
+            return items[0]
+        return Any(tuple(items), Span(items[0].span.start, items[-1].span.end))
+
+    def _unary(self) -> Node:
+        self._skip()
+        start = self.pos
+        if self.text[start] == "-":
+            following = self.text[start + 1 : start + 2]
+            if not following or following.isspace() or following == ")":
+                raise QueryError("Put what to leave out right after -", start, start + 1)
+            self.pos += 1
+            item = self._unary()
+            return Not(item, Span(start, item.span.end))
+        return self._primary()
+
+    def _primary(self) -> Node:
+        start = self.pos
+        if self.text[start] == "(":
+            self.depth += 1
+            if self.depth > MAX_DEPTH:
+                raise QueryError(f"Parentheses nest at most {MAX_DEPTH} deep", start, start + 1)
+            self.pos += 1
+            if self._peek() == ")":
+                raise QueryError("These parentheses hold nothing", start, self.pos + 1)
+            if not self._peek():
+                raise QueryError("This ( is never closed", start, start + 1)
+            node = self._all()
+            if self._peek() != ")":
+                raise QueryError("This ( is never closed", start, start + 1)
+            self.pos += 1
+            self.depth -= 1
+            return node
+        self.terms += 1
+        return self._term()
+
+    def _term(self) -> Node:
+        start = self.pos
+        if self.text[start] == '"':
+            value, span = self._quoted()
+            return Text(value, True, span)
+        if self.text[start] == "!" and not self.text.startswith("!=", start):
+            end = self._word_end(start + 1)
+            match = _KEY.fullmatch(self.text, start + 1, end)
+            if match is None:
+                raise QueryError(
+                    "Put a field right after !, such as !server.motherboard",
+                    start,
+                    max(end, start + 1),
+                )
+            key, key_spans = _key(match.group(0), start + 1)
+            self.pos = end
+            return Condition(key, "empty", None, Span(start, end), key_spans, None)
+        end = self._word_end(start)
+        if end == start:
+            raise QueryError("This ) closes nothing", start, start + 1)
+        match = _KEYED.match(self.text, start, end)
+        if match is None:
+            self.pos = end
+            return Text(self.text[start:end], False, Span(start, end))
+        key, key_spans = _key(match.group(1), start)
+        op = match.group(2)
+        value_start = match.end()
+        if value_start < end:
+            self.pos = end
+            value = self.text[value_start:end]
+            value_span = Span(value_start, end)
+        elif value_start < len(self.text) and self.text[value_start] == '"':
+            self.pos = value_start
+            value, value_span = self._quoted()
+        else:
+            raise QueryError(f"Put a value after {match.group(0)}", start, value_start)
+        span = Span(start, value_span.end)
+        if value == "*" and value_span.end - value_span.start == 1:
+            if op != ":":
+                raise QueryError("* (any value) goes after :, as in key:*", start, span.end)
+            return Condition(key, "filled", None, span, key_spans, None)
+        return Condition(key, op, value, span, key_spans, value_span)
+
+
+def _key(raw: str, start: int) -> tuple[tuple[str, ...], tuple[Span, ...]]:
+    parts = raw.split(".")
+    spans = []
+    at = start
+    for part in parts:
+        spans.append(Span(at, at + len(part)))
+        at += len(part) + 1
+    return tuple(parts), tuple(spans)

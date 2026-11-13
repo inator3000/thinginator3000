@@ -1,0 +1,104 @@
+"""The Things search language, read on the server so that every list of
+Things (the search box, and later a table view, saved views and dashboard
+cards) means the same by the same query.
+
+Use it in three steps, or ``condition`` for all three::
+
+    node = parse(text)                         # syntax; QueryError with a span
+    catalog = await load_catalog(db, ws_id)    # the workspace's class names
+    where = compile_query(node, catalog, ws_id)  # a SQL condition on Thing
+
+``referenced_fields`` lists the class fields a query names, in order (the
+columns a table view of its results would show first).
+"""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from sqlalchemy import ColumnElement
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.application.thing_query.catalog import (
+    Catalog,
+    ClassRef,
+    FieldRef,
+    load_catalog,
+    ref_key,
+)
+from app.application.thing_query.compiler import KEYS, compile_query
+from app.application.thing_query.syntax import (
+    MAX_DEPTH,
+    MAX_LENGTH,
+    MAX_TERMS,
+    All,
+    Any,
+    Condition,
+    Node,
+    Not,
+    QueryError,
+    Span,
+    Text,
+    parse,
+    walk,
+)
+
+
+def names_classes(node: Node | None) -> bool:
+    """Whether resolving ``node`` needs the workspace's classes."""
+
+    if node is None:
+        return False
+    return any(
+        isinstance(item, Condition) and (len(item.key) == 2 or item.key[0].casefold() == "class")
+        for item in walk(node)
+    )
+
+
+async def condition(db: AsyncSession, workspace_id: UUID, text: str) -> ColumnElement[bool]:
+    """``text`` as a condition on ``Thing`` within ``workspace_id``."""
+
+    node = parse(text)
+    catalog = await load_catalog(db, workspace_id) if names_classes(node) else Catalog()
+    return compile_query(node, catalog, workspace_id)
+
+
+def referenced_fields(node: Node | None, catalog: Catalog) -> list[tuple[ClassRef, FieldRef]]:
+    out: list[tuple[ClassRef, FieldRef]] = []
+    if node is None:
+        return out
+    for item in walk(node):
+        if not isinstance(item, Condition) or len(item.key) != 2:
+            continue
+        found = catalog.find(item.key[0])
+        ref = found.find_field(item.key[1]) if found else None
+        if found and ref and (found, ref) not in out:
+            out.append((found, ref))
+    return out
+
+
+__all__ = [
+    "KEYS",
+    "MAX_DEPTH",
+    "MAX_LENGTH",
+    "MAX_TERMS",
+    "All",
+    "Any",
+    "Catalog",
+    "ClassRef",
+    "Condition",
+    "FieldRef",
+    "Node",
+    "Not",
+    "QueryError",
+    "Span",
+    "Text",
+    "compile_query",
+    "condition",
+    "load_catalog",
+    "names_classes",
+    "parse",
+    "ref_key",
+    "referenced_fields",
+    "walk",
+]
