@@ -47,6 +47,7 @@ afterEach(() => {
 })
 
 function tile(thing: ThingSummary, props: Record<string, unknown> = {}) {
+  wrapper?.unmount()
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/:rest(.*)*', component: { template: '<p />' } }],
@@ -87,6 +88,16 @@ describe("a tile's quantity", () => {
     const { frame, body } = tile(thing, { figure: sortFigure('price', thing) })
     expect(frame).toContain('×3')
     expect(body).toContain('₴1,260')
+  })
+
+  it('leaves the line under the name to where it lives once ×N is on the frame', () => {
+    const bare = { quantity: 2, manufacturer: null }
+    const placed = tile(summary(bare))
+    expect(placed.frame).toContain('×2')
+    expect(placed.body).toContain('Rack')
+    const top = tile(summary({ ...bare, parent_id: null, path: [] }))
+    expect(top.frame).toContain('×2')
+    expect(top.body).toContain('Top level')
   })
 
   it('sits beside a status and an asset ID on the frame', () => {

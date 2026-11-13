@@ -38,6 +38,11 @@ const badgeText = computed(
 )
 // How many, on the frame and never in place of the line under the name, so
 // it shows however the list is sorted.
+// The status chip in the warning tone for Wanted (not for a badge the list
+// asked for); every other chip's word in the strong text colour, the muted
+// grey being too dim on the dark ground under it.
+const badgeWanted = computed(() => wanted.value && !props.badge)
+const STRONG = 'var(--color-text-strong)'
 const quantityText = computed(() => (props.thing.quantity > 1 ? `×${props.thing.quantity}` : ''))
 const cover = useAuthedImage(images, () => props.thing.cover?.thumbnail_url)
 const sub = computed(() => makerModelText(props.thing))
@@ -66,20 +71,23 @@ const metaText = computed(() => sub.value || 'Top level')
         :class="{ 't-tile__photo--dim': gone }"
       >
       <ThingAvatar v-else :name="thing.name" :place="thing.is_place" :dim="gone" :size="52" />
-      <span v-if="badgeText" class="t-tile__chip t-tile__badge">
-        <ToneChip :tone="wanted && !badge ? 'warning' : 'neutral'" compact>{{
-          badgeText
-        }}</ToneChip>
+      <span
+        v-if="badgeText"
+        class="t-tile__chip t-tile__badge"
+        :class="{ 't-tile__chip--warning': badgeWanted }"
+      >
+        <ToneChip v-if="badgeWanted" tone="warning" compact>{{ badgeText }}</ToneChip>
+        <ToneChip v-else compact :color="STRONG">{{ badgeText }}</ToneChip>
       </span>
       <span
         v-if="quantityText"
         class="t-tile__chip t-tile__quantity"
         :title="`Quantity: ${thing.quantity}`"
       >
-        <ToneChip compact>{{ quantityText }}</ToneChip>
+        <ToneChip compact :color="STRONG">{{ quantityText }}</ToneChip>
       </span>
       <span v-if="thing.asset_label" class="t-tile__chip t-tile__asset">
-        <ToneChip compact>{{ thing.asset_label }}</ToneChip>
+        <ToneChip compact :color="STRONG">{{ thing.asset_label }}</ToneChip>
       </span>
     </span>
     <span class="t-tile__body">
@@ -147,14 +155,24 @@ const metaText = computed(() => sub.value || 'Top level')
   opacity: 0.55;
 }
 /* The chips on the frame: the state top left, how many bottom left, the
-   asset ID bottom right. Each is the kit's chip on a near-black ground,
-   tinted with its tone (movieinator's poster chips), so it reads over a
-   white product photo as well as over the frame. A neutral chip's word is
-   the strong text colour: the muted grey is too dim on that ground. */
+   asset ID bottom right. Each is the kit's chip as it draws itself, on a
+   near-black ground of the tile's own tinted with the chip's tone
+   (movieinator's poster chips), so it reads over a white product photo as
+   well as over the frame. The kit has no chip for over a picture; this
+   ground belongs there when it gets one. */
 .t-tile__chip {
+  --t-chip-tone: var(--color-text-muted);
   position: absolute;
   display: flex;
   min-width: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--t-chip-tone) 16%, rgba(8, 9, 12, 0.92));
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.68);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(6px) saturate(120%);
+}
+.t-tile__chip--warning {
+  --t-chip-tone: var(--color-warning, #fbbf24);
 }
 .t-tile__badge {
   top: 7px;
@@ -170,22 +188,6 @@ const metaText = computed(() => sub.value || 'Top level')
   right: 7px;
   bottom: 7px;
   max-width: calc(60% - 10px);
-}
-.t-tile__chip :deep(.ik-chip) {
-  border-color: color-mix(in srgb, var(--ik-chip-ink) 48%, rgba(255, 255, 255, 0.16));
-  background: color-mix(in srgb, var(--ik-chip-ink) 16%, rgba(8, 9, 12, 0.84));
-  box-shadow:
-    0 2px 6px rgba(0, 0, 0, 0.68),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(6px) saturate(120%);
-}
-.t-tile__chip :deep(.ik-chip--neutral) {
-  color: var(--color-text-strong);
-}
-.t-tile__chip :deep(.ik-chip__label) {
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .t-tile__body {
   display: grid;

@@ -26,9 +26,9 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   (a tag on a Thing's page opens it filtered by that tag) and shows rows or
   cards. A card says more than one of a Thing as «×2» on its picture, however
   the list is sorted; its chips (status, quantity, label number) stand on a
-  dark ground of their own, readable over a white photo. Where a Thing lives is its path from the top; on a
-  narrow screen the outer places give way first and the nearest one stays
-  readable («Кварт… › Коробка 3»), the whole path on hover.
+  dark ground of their own, readable over a white photo. Where a Thing lives
+  is its path from the top; on a narrow screen the outer places give way
+  first and the nearest one stays readable («Кварт… › Коробка 3»), the whole path on hover.
 - **A Thing's page:** details, what is inside, where it lives (Move), purchase
   and warranty ("expires in N days"), notes and tags, photos, documents and
   history. ⋮ → Duplicate makes a copy beside it, «<name> (copy)», with the
