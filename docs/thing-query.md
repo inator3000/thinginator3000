@@ -59,7 +59,8 @@ value". To keep the empty ones too (and Things of other classes), negate:
   `class:gpu OR class:server status:wanted` is wanted GPUs and servers.
 - Parentheses group: `(class:gpu status:wanted) OR server.gpu:*`.
 - A leading `-` leaves out what the term or group finds: `-tag:old`,
-  `-(a OR b)`.
+  `-(a OR b)`. A run of dashes counts once per dash: `--tag:old` keeps
+  what `tag:old` finds, `---tag:old` leaves it out.
 - Quotes keep spaces and the language's characters as text:
   `server.motherboard:"ASUS (ROG)"`, `"12:30"`. Inside quotes `\"` is a
   quote and `\\` a backslash.
