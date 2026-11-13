@@ -2,3 +2,15 @@
 .ik-modal .t-modal-bleed {
   margin-inline: calc(-1 * var(--ik-modal-inset));
 }
+
+/* The photo viewer on the page's own background (Misaka, after the kit's
+   blur went): the kit's near-black, #050507 around the photo on a desktop and
+   #0a0a0c behind it on a phone, read as a hole in the page. Its controls
+   are glass of the raised surface with their own border, so they stand out
+   on it as they do on the page. */
+.ik-photo-viewer {
+  --ik-photo-viewer-background: var(--color-surface-0);
+}
+.ik-photo-viewer.ik-photo-viewer--phone .ik-photo-viewer__stage {
+  background: var(--ik-photo-viewer-background);
+}
