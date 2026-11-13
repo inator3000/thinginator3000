@@ -47,7 +47,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function register(payload: {
     username: string
     password: string
-    invite_code: string
+    invite_code?: string
     email?: string
   }) {
     return auth.authenticate(() => api.register(payload), setTokensFromResponse, {

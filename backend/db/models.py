@@ -5,6 +5,9 @@ from decimal import Decimal
 from uuid import UUID
 
 from inator_backend_kit import (
+    AdminUserFieldsMixin,
+    InviteCodeHintMixin,
+    KitSettingMixin,
     UUIDv7ActorAuditMixin,
     UUIDv7ApiTokenMixin,
     UUIDv7AuthUserMixin,
@@ -42,7 +45,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 from db.base import Base
 
 
-class User(UUIDv7AuthUserMixin, Base):
+class User(UUIDv7AuthUserMixin, AdminUserFieldsMixin, Base):
     __tablename__ = "users"
 
     default_workspace_id: Mapped[UUID | None] = mapped_column(
@@ -124,8 +127,15 @@ class WorkspaceMembership(UUIDv7WorkspaceMembershipMixin, Base):
     )
 
 
-class InviteCode(UUIDv7InviteCodeMixin, Base):
+class InviteCode(UUIDv7InviteCodeMixin, InviteCodeHintMixin, Base):
+    # `code` holds the SHA-256 of the code; `code_hint` its last four characters.
     __tablename__ = "invite_codes"
+
+
+class KitSetting(KitSettingMixin, Base):
+    # Registration mode, who may create invites, the default invite lifetime
+    # and the bootstrap claim, edited in Settings → Admin.
+    __tablename__ = "kit_settings"
 
 
 WORKSPACE_INVITE_ROLES = ("editor", "viewer")

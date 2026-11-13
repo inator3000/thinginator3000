@@ -58,18 +58,24 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml build
 docker compose up -d
 ```
 
-Registration is invite-only. On its first start against an empty database the
-app creates one invite, valid for seven days; its code is not written to the
-logs. Print it with:
+The first account is the admin, and registers with a setup code you choose.
+Against an empty database the app refuses to start until `BOOTSTRAP_CODE` is
+set (in `.env`, like any secret; pick one with `openssl rand -hex 16`):
 
-```bash
-docker compose exec app /app/backend/.venv/bin/python -m inator_backend_kit.bootstrap_invite
+```text
+no users yet: set BOOTSTRAP_CODE in the environment to the code the first account registers with
 ```
 
-Open the Register page, paste the code and create the first account; invite
-everyone else from Settings. The command prints the expiry on stderr and exits
-1 when no usable invite exists. Until someone has registered, every start
-creates a fresh invite when the last one expired unused.
+Open the Register page: it asks for the setup code instead of an invite.
+Register, then remove `BOOTSTRAP_CODE` (once an account exists it is ignored,
+and the app logs one warning while it is still set). Neither the code nor a
+setup link is ever written to the logs.
+
+Everything else is in Settings → Admin (admins only): the accounts (make or
+remove an admin, reset a password with a one-time link, disable or enable),
+the registration mode (invite only, open, closed), who may create invites,
+and their default lifetime. Invites read `THING-XXXX-XXXX-XXXX` and are
+stored only as hashes: a code is shown once, when it is made.
 
 The default `docker-compose.yml` is runtime-only; source builds explicitly add
 `docker-compose.build.yml`. For a combined build and startup, use:

@@ -10,7 +10,9 @@
       "GET /api/health",
       "GET /api/version",
       "POST /api/auth/login",
-      "POST /api/auth/register"
+      "POST /api/auth/register",
+      "GET /api/auth/registration",
+      "POST /api/auth/password-reset"
     ],
     "required_operations": [
       "GET /api/auth/me",
@@ -25,6 +27,7 @@
   "spa_paths": [
     "/login",
     "/register",
+    "/reset-password",
     "/settings",
     "/things",
     "/places",

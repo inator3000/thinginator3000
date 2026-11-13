@@ -30,10 +30,11 @@ from inator_backend_kit.workspace_testing import (
 )
 
 from db.base import Base
-from db.models import InviteCode, Thing, User, Workspace, WorkspaceMembership
+from db.models import Thing, User, Workspace, WorkspaceMembership
 from tests.databases import fresh_database
 from tests.files_support import PDF, image_bytes, upload
 from tests.homebox_support import entity, homebox_zip, run_queued_import, upload_export
+from tests.invites_support import admins_invite
 
 # Tables with a workspace column that the kit's auth layer scopes itself.
 GLOBAL_TABLES = {
@@ -64,6 +65,16 @@ def _client(headers: dict[str, str]) -> ProbeClient:
     )
 
 
+ADMIN_USER_ROUTES = (
+    "PATCH /api/admin/users/{user_id}",
+    "DELETE /api/admin/users/{user_id}",
+    *(
+        f"POST /api/admin/users/{{user_id}}/{action}"
+        for action in ("disable", "enable", "password-reset")
+    ),
+)
+
+
 async def _send(client: ProbeClient, method: str, path: str, body: Any = None, **query: str) -> Any:
     response = await client(ProbeRequest(method, path, tuple(query.items()), body))
     assert response.status < 300, (method, path, response.status, response.text)
@@ -71,10 +82,8 @@ async def _send(client: ProbeClient, method: str, path: str, body: Any = None, *
 
 
 async def _member(database, label: str) -> tuple[ProbeClient, str]:
-    invite = f"invite-{uuid4().hex}"
     async with database.session_factory() as db:
-        db.add(InviteCode(code=invite))
-        await db.commit()
+        invite = await admins_invite(db)
     registered = await _send(
         _client({}),
         "POST",
@@ -365,9 +374,23 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                             "POST /api/workspace-invites/{code}/accept",
                         )
                     },
-                    "DELETE /api/invites/{code}": (
-                        "invite codes are installation-wide and admin-only, not workspace rows"
-                    ),
+                    **{
+                        route: (
+                            "invite codes are installation-wide and admin-only, not workspace rows"
+                        )
+                        for route in (
+                            "DELETE /api/invites/{code}",
+                            "DELETE /api/invites/by-id/{invite_id}",
+                        )
+                    },
+                    **{
+                        route: (
+                            "accounts are installation-wide and the routes admin-only (403 "
+                            "admin_required to anyone else), not workspace rows; "
+                            "test_admin_api covers who may call them"
+                        )
+                        for route in ADMIN_USER_ROUTES
+                    },
                     "GET /api/things/{thing_id}/export": (
                         "a compressed ZIP, new on every answer (its export id and time): no "
                         "marker shows in it; test_exports_api reads one and asserts the 404"
@@ -441,6 +464,8 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 "POST /api/workspace-invites/{code}/accept",
                 "GET /api/things/{thing_id}/export",
                 "DELETE /api/invites/{code}",
+                "DELETE /api/invites/by-id/{invite_id}",
+                *ADMIN_USER_ROUTES,
                 "POST /api/things/{thing_id}/photos",
                 "POST /api/things/{thing_id}/documents",
                 "POST /api/imports/homebox",

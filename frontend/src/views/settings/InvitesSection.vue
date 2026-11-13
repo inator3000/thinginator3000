@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import {
   InviteSettingsPanel,
   requestFailureMessage,
@@ -7,6 +7,7 @@ import {
   useToast,
   type InviteSettingsCreateResult,
   type InviteSettingsRevokeResult,
+  type KitInviteSettings,
 } from '@inator/ui-kit/v2'
 import { kit } from '../../api/client'
 
@@ -14,6 +15,9 @@ import { kit } from '../../api/client'
 // Thinginator. Bringing an account into a workspace is the workspace's invite.
 const toast = useToast()
 const baseUrl = window.location.origin
+// What the admin set: whether this account may make invites, their default
+// and longest lifetime. Until it answers, the panel's own.
+const inviteSettings = ref<KitInviteSettings | null>(null)
 
 const inviteManager = useInviteManager({
   ...kit.invites,
@@ -49,6 +53,13 @@ function inviteRevoked(result: InviteSettingsRevokeResult) {
 
 onMounted(() => {
   void inviteManager.load()
+  void kit.inviteSettings().then(
+    (settings) => {
+      inviteSettings.value = settings
+    },
+    // The server still refuses an invite it does not allow.
+    () => {},
+  )
 })
 </script>
 
@@ -63,7 +74,8 @@ onMounted(() => {
     title="Invite codes"
     subtitle="A code lets someone create an account here. To bring an account into a workspace, invite it from the workspace’s screen."
     :base-url="baseUrl"
-    default-expiry="30d"
+    code-prefix="THING"
+    :invite-settings="inviteSettings"
     notice-tone="error"
     @created="inviteCreated"
     @revoked="inviteRevoked"

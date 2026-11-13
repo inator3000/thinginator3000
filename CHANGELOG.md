@@ -162,10 +162,21 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   every imported Thing can get a tag. Homebox's maintenance entries become
   the Thing's maintenance (done or planned); those an earlier import put in
   the history are moved there by migration `0014_maintenance_records`. A file the export lists twice is stored once. Owners only.
-- **Accounts and workspaces:** invite-only registration (the first start
-  creates a bootstrap invite; `python -m inator_backend_kit.bootstrap_invite`
-  prints it, README «Setup»), shared workspaces, password change, and API
+- **Accounts and workspaces:** the first account registers with
+  `BOOTSTRAP_CODE` and is the admin (README «Setup»); everyone else by
+  invite unless an admin opens or closes registration. Invites read
+  `THING-XXXX-XXXX-XXXX` (any case, dashes and prefix optional; older
+  `WI-` codes still redeem) and are stored only as hashes: a code is shown
+  once, when it is made. Shared workspaces, password change, and API
   tokens for scripts.
+- **Settings → Admin** (admins only): every account with when it joined and
+  was last seen; make or remove an admin (the last one stays), reset a
+  password (a one-time link, 24 hours, at `/reset-password`), disable (signed
+  out everywhere, its API tokens deleted, no sign-in) or enable. The
+  registration mode (invite only, open, closed), who may create invites
+  (everyone or admins) and a new invite's default lifetime (30 days unless
+  changed). An install that already had accounts makes its oldest account
+  the admin when it migrates (only if none was one).
 - **Settings is a dialog over the page** you are on (`/settings/<section>`, a
   link to any screen of it works, Escape or × goes back to the page; on a
   phone a sheet with the sections as a list): Account (profile, password),
@@ -217,6 +228,9 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   that waits 20 s for its turn answers `file.uploads_busy`), and an import
   upload waits at most 30 s for another export's preview or run
   (`import.busy`).
+- **`BOOTSTRAP_CODE`** is needed only while the database has no account: the
+  app refuses to start without it then, and ignores it (one warning) once
+  someone has registered. It is never logged.
 - **Migrations** run at start (`AUTO_MIGRATE=1`, the default) or as a separate
   step; see README "Managed releases". Two of them touch existing rows: one
   makes stored one-line values (names, tags, class and field names, units) one
@@ -276,8 +290,18 @@ in `X-API-Token` and reach one workspace.
   done; `spent` per currency), `PATCH`/`DELETE
   /things/{id}/maintenance/{entry_id}`.
 - Exports: `/export`, `/things/{id}/export` (`?contents=false`: alone).
-- Accounts: `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/me`,
-  `/auth/password`, `/auth/logout`, `/auth/revoke-all`.
+- Accounts: `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/me`
+  (with `is_admin`), `/auth/password`, `/auth/logout`, `/auth/revoke-all`;
+  public `GET /auth/registration` (`{mode: invite|open|closed|bootstrap,
+  invite_code_prefix}`) and `POST /auth/password-reset {code, new_password}`.
+- Admin (admins only, else 403 `admin_required`): `GET /admin/users`,
+  `POST /admin/users/{id}/disable|enable|password-reset`, `PATCH
+  /admin/users/{id} {is_admin}`, `GET`/`PATCH /admin/settings`. Invites:
+  `GET /invites` lists `code: null` with `id` and `hint` (the last four
+  characters); `POST /invites` answers the code once; `DELETE
+  /invites/by-id/{id}`; `GET /invites/settings` (`can_create`, the default and
+  longest lifetime). A disabled account's sign-in answers 403
+  `account_disabled`.
 - Workspaces (signed-in sessions only; an API token gets 401): `POST
   /workspaces`; `GET`/`PATCH`/`DELETE /workspaces/{id}` (the detail with
   `contents`, `members`, the owners' `invites`, `leave_blocked`,

@@ -9,6 +9,7 @@ import {
 } from '@inator/ui-kit/v2'
 import { useAuthStore } from '../../stores/auth'
 import AccountSection from './AccountSection.vue'
+import AdminSection from './AdminSection.vue'
 import InvitesSection from './InvitesSection.vue'
 import TokensSection from './TokensSection.vue'
 import WorkspaceScreen from './WorkspaceScreen.vue'
@@ -18,7 +19,8 @@ import WorkspacesSection from './WorkspacesSection.vue'
 const auth = useAuthStore()
 const route = useRoute()
 
-const sections: SettingsDialogSection[] = [
+// Admin is listed for admins only; the server refuses its routes to anyone else.
+const sections = computed<SettingsDialogSection[]>(() => [
   { key: 'account', label: 'Account', keywords: ['profile', 'password', 'email'] },
   {
     key: 'workspaces',
@@ -27,7 +29,16 @@ const sections: SettingsDialogSection[] = [
   },
   { key: 'tokens', label: 'API tokens', keywords: ['token', 'api', 'integration'] },
   { key: 'invites', label: 'Invites', keywords: ['invite', 'code', 'register', 'sign up'] },
-]
+  ...(auth.user?.is_admin
+    ? [
+        {
+          key: 'admin',
+          label: 'Admin',
+          keywords: ['users', 'accounts', 'registration', 'password reset', 'disable'],
+        },
+      ]
+    : []),
+])
 
 // A workspace's screen is headed by its name: the one in the account menu
 // until its own answer comes (a renamed one), the id's otherwise.
@@ -63,6 +74,7 @@ const subIsCurrent = computed(
       <WorkspacesSection v-else-if="section === 'workspaces'" />
       <TokensSection v-else-if="section === 'tokens'" />
       <InvitesSection v-else-if="section === 'invites'" />
+      <AdminSection v-else-if="section === 'admin' && auth.user?.is_admin" />
     </template>
   </SettingsDialog>
 </template>

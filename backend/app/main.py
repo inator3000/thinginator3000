@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from inator_backend_kit import (
     SupervisedWorkers,
+    bootstrap_from_env,
     browser_session_config_from_env,
     create_auth_bundle,
     inator_spa_delivery,
@@ -31,7 +32,7 @@ from app.transport.dependencies import (
 )
 from app.transport.http.router import router as api_router
 from app.transport.http_errors import APPLICATION_ERROR_CATALOG
-from db.models import ApiToken, BrowserSession, InviteCode, User
+from db.models import ApiToken, BrowserSession, InviteCode, KitSetting, User
 from db.session import dispose_database, get_session
 
 # Seconds between two looks for a queued import while none waits.
@@ -98,6 +99,15 @@ auth = create_auth_bundle(
     # outlives the browser session that creates it. Each attempt spends the
     # client's login budget (the kit default, 30 a minute), which this needs.
     token_requires_password=True,
+    # Invites read THING-XXXX-XXXX-XXXX and are stored only hashed.
+    invite_code_prefix="THING",
+    # The lifetime Settings → Invites preselected before admins could set it.
+    invite_default_expires_in="30d",
+    setting_model=KitSetting,
+    # The first account registers with BOOTSTRAP_CODE and is the admin. With
+    # no account and no code the app refuses to start; once accounts exist
+    # the variable is ignored.
+    bootstrap=bootstrap_from_env(),
     browser_session=browser_session_config_from_env(
         cookie_name="thinginator_refresh_token",
         session_model=BrowserSession,
