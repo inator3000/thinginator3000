@@ -1,8 +1,11 @@
-// A Thing's tile in the Things card view shows its cover photo whole, never
-// cropped (Misaka: "don't crop thumbnails"): a tall or a wide photo fits
-// inside the square frame with all four of its edges seen, and a cut-out
-// product photo (a transparent PNG) sits on the tile's own surface, with no
-// box of another colour round it. Read off the pixels Chromium paints.
+// A Thing's tile in the Things card view puts its cover photo in the same
+// inset frame a tile without a photo shows (Misaka: the photo tiles should
+// look like the others): the frame keeps its size, its corners and its
+// darker colour, the "N inside" badge and the code chip stay where they are,
+// and the photo is shown whole (never cropped) inside it, a little way off
+// the frame's edge, so a white product photo does not run into the tile and
+// a cut-out (a transparent PNG) sits on the frame's colour. Read off the
+// pixels Chromium paints.
 import '@inator/ui-kit/style/core.css'
 import { Card, CardContent } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -20,6 +23,10 @@ const RED: Rgb = [230, 20, 30]
 const GREEN: Rgb = [20, 200, 60]
 const BLUE: Rgb = [30, 60, 220]
 const MAGENTA: Rgb = [220, 20, 200]
+const WHITE: Rgb = [255, 255, 255]
+
+/** The gap, in CSS pixels, at least, between a photo and the frame's edge. */
+const PADDING = 6
 
 const close = (a: Rgb, b: Rgb, slack = 10) => a.every((v, i) => Math.abs(v - b[i]) <= slack)
 const css = ([r, g, b]: Rgb) => `rgb(${r}, ${g}, ${b})`
@@ -42,6 +49,17 @@ async function banded(w: number, h: number): Promise<Blob> {
   return canvas.convertToBlob({ type: 'image/png' })
 }
 
+/** A product shot: a small blue object on an opaque white square. */
+async function whiteBackdrop(): Promise<Blob> {
+  const canvas = new OffscreenCanvas(400, 400)
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = css(WHITE)
+  ctx.fillRect(0, 0, 400, 400)
+  ctx.fillStyle = css(BLUE)
+  ctx.fillRect(160, 160, 80, 80)
+  return canvas.convertToBlob({ type: 'image/png' })
+}
+
 /** A cut-out: a magenta square in the middle of a transparent 400×400 PNG. */
 async function cutout(): Promise<Blob> {
   const canvas = new OffscreenCanvas(400, 400)
@@ -51,7 +69,7 @@ async function cutout(): Promise<Blob> {
   return canvas.convertToBlob({ type: 'image/png' })
 }
 
-const thing = (): ThingSummary =>
+const thing = (photo: boolean, extra: Partial<ThingSummary> = {}): ThingSummary =>
   ({
     id: '019f0000-0000-7000-8000-000000000100',
     parent_id: null,
@@ -67,12 +85,15 @@ const thing = (): ThingSummary =>
     path: [],
     children_count: 0,
     descendants_count: 0,
-    cover: {
-      id: '019f0000-0000-7000-8000-000000000200',
-      thumbnail_url: '/api/things/019f0000-0000-7000-8000-000000000100/photos/p/thumbnail',
-      width: 1,
-      height: 1,
-    },
+    cover: photo
+      ? {
+          id: '019f0000-0000-7000-8000-000000000200',
+          thumbnail_url: '/api/things/019f0000-0000-7000-8000-000000000100/photos/p/thumbnail',
+          width: 1,
+          height: 1,
+        }
+      : null,
+    ...extra,
   }) as unknown as ThingSummary
 
 let wrapper: ReturnType<typeof mount> | undefined
@@ -83,9 +104,10 @@ afterEach(() => {
   clearImageCache()
 })
 
-/** The Things card view's tile, 200px wide in a card, its cover `photo`. */
-async function tile(photo: Blob) {
-  vi.spyOn(transport, 'request').mockResolvedValue(photo as never)
+/** The Things card view's tiles, each 200px wide, side by side in a card;
+ * every cover is `photo`. */
+async function tiles(things: ThingSummary[], photo?: Blob) {
+  if (photo) vi.spyOn(transport, 'request').mockResolvedValue(photo as never)
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/:p(.*)*', component: { render: () => null } }],
@@ -94,20 +116,25 @@ async function tile(photo: Blob) {
     () => () =>
       h(Card, null, () =>
         h(CardContent, null, () =>
-          h('div', { style: 'width: 200px' }, h(ThingTile, { thing: thing() })),
+          h(
+            'div',
+            { style: 'display: flex; gap: 16px' },
+            things.map((t) => h('div', { style: 'width: 200px' }, h(ThingTile, { thing: t }))),
+          ),
         ),
       ),
   )
   wrapper = mount(Host, { attachTo: document.body, global: { plugins: [router] } })
   await flushPromises()
-  const img = wrapper.element.querySelector<HTMLImageElement>('.t-tile__photo')
-  expect(img, 'the cover is shown').not.toBeNull()
-  await img!.decode()
+  for (const img of wrapper.element.querySelectorAll<HTMLImageElement>('.t-tile__photo'))
+    await img.decode()
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-  return pixels(wrapper.element.querySelector('.t-tile') as HTMLElement)
+  const els = [...wrapper.element.querySelectorAll<HTMLElement>('.t-tile')]
+  expect(els).toHaveLength(things.length)
+  return Promise.all(els.map(pixels))
 }
 
-/** The tile's painted pixels, and the frame the photo goes in, in them. */
+/** A tile's painted pixels, and the frame the photo goes in, in them. */
 async function pixels(el: HTMLElement) {
   const base64 = await page.screenshot({ element: el, save: false })
   const blob = await (await fetch(`data:image/png;base64,${base64}`)).blob()
@@ -121,13 +148,20 @@ async function pixels(el: HTMLElement) {
     return [data[i], data[i + 1], data[i + 2]]
   }
   const box = el.getBoundingClientRect()
-  const art = el.querySelector('.t-tile__art')!.getBoundingClientRect()
+  const art = el.querySelector<HTMLElement>('.t-tile__art')!
   const scale = bitmap.width / box.width
+  const within = (r: DOMRect) => ({
+    left: r.left - box.left,
+    top: r.top - box.top,
+    width: r.width,
+    height: r.height,
+  })
+  const rel = within(art.getBoundingClientRect())
   const frame = {
-    left: (art.left - box.left) * scale,
-    top: (art.top - box.top) * scale,
-    width: art.width * scale,
-    height: art.height * scale,
+    left: rel.left * scale,
+    top: rel.top * scale,
+    width: rel.width * scale,
+    height: rel.height * scale,
   }
   /** The box the colours in `of` cover inside the frame, or null. */
   const extent = (of: Rgb[]) => {
@@ -146,47 +180,103 @@ async function pixels(el: HTMLElement) {
       }
     return box
   }
-  return { at, frame, extent }
+  /** Where an overlay sits in the tile, in CSS pixels, or null. */
+  const placed = (selector: string) => {
+    const found = el.querySelector(selector)
+    return found ? within(found.getBoundingClientRect()) : null
+  }
+  /** The frame's colour, a few pixels in from its left edge, half way down. */
+  const frameEdge = () => at(frame.left + 3 * scale, frame.top + frame.height / 2)
+  /** The tile's own surface, in its padding beside the frame. */
+  const surface = () => at(frame.left / 2, frame.top + frame.height / 2)
+  return { at, frame, scale, extent, placed, frameEdge, surface, style: getComputedStyle(art) }
 }
 
 describe("a Thing's tile in the card view", () => {
-  it('shows a tall cover whole: its top and its bottom inside the frame, at its own shape', async () => {
-    const { frame, extent } = await tile(await banded(300, 900))
+  it('puts the photo in the frame a tile without a photo shows: same box, corners, colour and overlays', async () => {
+    const extra = { asset_label: 'TH-0042', children_count: 2 } as Partial<ThingSummary>
+    const [photo, bare] = await tiles(
+      [thing(true, extra), thing(false, extra)],
+      await whiteBackdrop(),
+    )
+    expect(photo.frame).toEqual(bare.frame)
+    expect(photo.style.borderRadius).toBe(bare.style.borderRadius)
+    expect(photo.style.backgroundColor).toBe(bare.style.backgroundColor)
+    // The frame is seen: darker than the tile round it, on both.
+    expect(close(bare.frameEdge(), bare.surface(), 3), 'the frame stands off the tile').toBe(false)
+    expect(close(photo.frameEdge(), bare.frameEdge(), 3), 'the frame colour round the photo').toBe(
+      true,
+    )
+    expect(photo.placed('.t-tile__badge'), '"2 inside"').toEqual(bare.placed('.t-tile__badge'))
+    expect(photo.placed('.t-tile__asset'), 'the code chip').toEqual(bare.placed('.t-tile__asset'))
+  })
+
+  it("keeps a white product photo off the frame's edge, the frame's colour all round it", async () => {
+    const [tile] = await tiles([thing(true)], await whiteBackdrop())
+    const { frame, scale, extent, at, frameEdge } = tile
+    const white = extent([WHITE])!
+    expect(white, 'the photo is seen').not.toBeNull()
+    const pad = PADDING * scale
+    expect(white.left - frame.left).toBeGreaterThanOrEqual(pad)
+    expect(white.top - frame.top).toBeGreaterThanOrEqual(pad)
+    expect(frame.left + frame.width - white.right).toBeGreaterThanOrEqual(pad)
+    expect(frame.top + frame.height - white.bottom).toBeGreaterThanOrEqual(pad)
+    // The square photo fills the frame but for that gap: shown whole, not shrunk away.
+    expect(white.right - white.left).toBeGreaterThan(frame.width - 24 * scale)
+    // The middle of each side of the gap is the frame's colour.
+    const edge = frameEdge()
+    for (const [x, y] of [
+      [frame.left + frame.width / 2, frame.top + 3 * scale],
+      [frame.left + frame.width - 3 * scale, frame.top + frame.height / 2],
+      [frame.left + frame.width / 2, frame.top + frame.height - 3 * scale],
+    ])
+      expect(close(at(x, y), edge, 3), `the frame at ${Math.round(x)},${Math.round(y)}`).toBe(true)
+  })
+
+  it('shows a tall cover whole inside the frame: its top and its bottom, at its own shape', async () => {
+    const [{ frame, scale, extent }] = await tiles([thing(true)], await banded(300, 900))
     const red = extent([RED])
     const green = extent([GREEN])
     expect(red, 'the top of the photo is seen').not.toBeNull()
     expect(green, 'the bottom of the photo is seen').not.toBeNull()
     const photo = extent([RED, BLUE, GREEN])!
-    // As tall as the frame and a third as wide: the whole photo, unscaled in shape.
-    expect(photo.bottom - photo.top).toBeGreaterThan(frame.height - 4)
+    const pad = PADDING * scale
+    expect(photo.top - frame.top).toBeGreaterThanOrEqual(pad)
+    expect(frame.top + frame.height - photo.bottom).toBeGreaterThanOrEqual(pad)
+    // As tall as the frame but for the gap, and a third as wide: the whole photo, unscaled in shape.
+    expect(photo.bottom - photo.top).toBeGreaterThan(frame.height - 24 * scale)
     expect((photo.right - photo.left) / (photo.bottom - photo.top)).toBeCloseTo(1 / 3, 1)
     expect(red!.top).toBeLessThan(green!.top)
   })
 
-  it('shows a wide cover whole: its left and its right ends inside the frame, at its own shape', async () => {
-    const { frame, extent } = await tile(await banded(900, 300))
+  it('shows a wide cover whole inside the frame: its left and its right ends, at its own shape', async () => {
+    const [{ frame, scale, extent }] = await tiles([thing(true)], await banded(900, 300))
     const red = extent([RED])
     const green = extent([GREEN])
     expect(red, 'the left end of the photo is seen').not.toBeNull()
     expect(green, 'the right end of the photo is seen').not.toBeNull()
     const photo = extent([RED, BLUE, GREEN])!
-    expect(photo.right - photo.left).toBeGreaterThan(frame.width - 4)
+    const pad = PADDING * scale
+    expect(photo.left - frame.left).toBeGreaterThanOrEqual(pad)
+    expect(frame.left + frame.width - photo.right).toBeGreaterThanOrEqual(pad)
+    expect(photo.right - photo.left).toBeGreaterThan(frame.width - 24 * scale)
     expect((photo.bottom - photo.top) / (photo.right - photo.left)).toBeCloseTo(1 / 3, 1)
     expect(red!.left).toBeLessThan(green!.left)
   })
 
-  it("shows a transparent cover on the tile's own surface, with no box round it", async () => {
-    const { at, frame, extent } = await tile(await cutout())
-    expect(extent([MAGENTA]), 'the object is seen').not.toBeNull()
-    // The tile's surface, in its padding beside the frame.
-    const surface = at(frame.left / 2, frame.top + frame.height / 2)
-    // Between the frame's edge and the object, the photo is transparent.
-    const inset = frame.width * 0.15
+  it("shows a transparent cover on the frame's colour, as a tile without a photo", async () => {
+    const [cut, bare] = await tiles([thing(true), thing(false)], await cutout())
+    expect(cut.extent([MAGENTA]), 'the object is seen').not.toBeNull()
+    const inset = bare.frameEdge()
+    expect(close(inset, cut.surface(), 3), 'the frame is not the tile').toBe(false)
+    // Between the frame's edge and the object, the photo is transparent: the frame shows.
+    const { frame, at } = cut
+    const off = frame.width * 0.15
     for (const [x, y] of [
-      [frame.left + inset, frame.top + inset],
-      [frame.left + frame.width - inset, frame.top + frame.height - inset],
-      [frame.left + frame.width / 2, frame.top + inset],
+      [frame.left + off, frame.top + off],
+      [frame.left + frame.width - off, frame.top + frame.height - off],
+      [frame.left + frame.width / 2, frame.top + off],
     ])
-      expect(at(x, y), `the surface at ${Math.round(x)},${Math.round(y)}`).toEqual(surface)
+      expect(close(at(x, y), inset, 3), `the frame at ${Math.round(x)},${Math.round(y)}`).toBe(true)
   })
 })
