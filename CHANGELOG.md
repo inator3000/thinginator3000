@@ -45,20 +45,19 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   first and the nearest one stays readable («Кварт… › Коробка 3»), the
   whole path on hover.
 - **A Thing's page:** details, what is inside, where it lives (Move), purchase
-  and warranty (its row reads "N days left", amber when it ends soon,
-  "expired N days ago" once over, and "until <day>" under it), notes and
-  tags, photos, documents and
-  history. ⋮ → Duplicate makes a copy beside it, «<name> (copy)», with the
-  next label number and everything recorded about it (details, purchase and
-  warranty, notes, tags, classes and their values), but not its photos,
-  documents, maintenance, what is inside, its slot or its history. Saving any of it keeps
-  the page where it is, and an answer that arrives after you moved on to
-  another Thing or class stays out of it. "Inside" and the Things in a
+  and warranty (its row reads "N days left", amber when it ends soon, "expired N
+  days ago" once over, and "until <day>" under it), notes and tags, photos,
+  documents and history. ⋮ → Duplicate makes a copy beside it, «<name> (copy)»,
+  with the next label number and everything recorded about it (details, purchase
+  and warranty, notes, tags, classes and their values), but not its photos,
+  documents, maintenance, what is inside, its slot or its history. Saving any of
+  it keeps the page where it is, and an answer that arrives after you moved on
+  to another Thing or class stays out of it. "Inside" and the Things in a
   class's slots sort like the Things list (name, added, price, warranty; each
   browser remembers one choice for every page, its own) and show as rows or
   cards, all by one control on the first card that lists Things; the slots
-  themselves keep their order. Gone Things inside
-  wait behind «Show N gone» at the end; the heading still counts them.
+  themselves keep their order. Gone Things inside wait behind «Show N gone» at
+  the end; the heading still counts them.
 - **Where a Thing goes**, in Move and in the Add form's "Where it lives": the
   place tree, or a search over every Thing and place showing its whole path
   («Гараж › Стійка»). Neither the Thing nor anything inside it is offered.
