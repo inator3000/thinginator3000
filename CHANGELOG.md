@@ -34,9 +34,11 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   warranty, notes, tags, classes and their values), but not its photos,
   documents, maintenance, what is inside, its slot or its history. Saving any of it keeps
   the page where it is, and an answer that arrives after you moved on to
-  another Thing or class stays out of it. "Inside" sorts like the Things list
-  (name, added, price, warranty; each browser remembers one choice for every
-  page, its own); Parts & slots keep their slots' order. Gone Things inside
+  another Thing or class stays out of it. "Inside" and the Things in a
+  class's slots sort like the Things list (name, added, price, warranty; each
+  browser remembers one choice for every page, its own) and show as rows or
+  cards, all by one control on the first card that lists Things; the slots
+  themselves keep their order. Gone Things inside
   wait behind «Show N gone» at the end; the heading still counts them.
 - **Where a Thing goes**, in Move and in the Add form's "Where it lives": the
   place tree, or a search over every Thing and place showing its whole path
