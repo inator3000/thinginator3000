@@ -237,7 +237,7 @@ describe('the app frame', () => {
       await flushPromises()
       for (const label of ['Manage workspaces', 'Settings', 'Sign out']) {
         const row = entry(label)?.closest('[role="menuitem"]')
-        expect(row?.querySelector('[aria-hidden="true"] svg'), label).not.toBeNull()
+        expect(row?.querySelector('[aria-hidden="true"] svg'), label).toBeInstanceOf(SVGElement)
       }
     })
 
@@ -259,12 +259,16 @@ describe('the app frame', () => {
       const create = [...(dialog()?.querySelectorAll('button') ?? [])].find(
         (button) => button.textContent?.trim() === 'New workspace',
       )
+      expect(create, 'Settings → Workspaces has a New workspace button').toBeInstanceOf(
+        HTMLButtonElement,
+      )
       create?.click()
       await flushPromises()
       const opened = [...document.body.querySelectorAll<HTMLElement>('dialog[open]')].find(
         (one) => one.querySelector('h2')?.textContent === 'New workspace',
       )
-      expect(opened?.querySelector('input[aria-label="Name"]')).not.toBeNull()
+      expect(opened, 'the New workspace dialog is open').toBeInstanceOf(HTMLDialogElement)
+      expect(opened?.querySelector('input[aria-label="Name"]')).toBeInstanceOf(HTMLInputElement)
     })
   })
 
