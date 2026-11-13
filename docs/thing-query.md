@@ -29,9 +29,12 @@ field says ROG. Quote a phrase to match it as one piece: `"rack 2"`.
 
 ## Class fields
 
-A class field is `<class>.<field>`, in any case, a space in a name written as
-`_` (`memory_module.capacity` for the class "Memory module"). Naming a field
-limits the search to Things of its class.
+A class field is `<class>.<field>`, in any case, every run of spaces or
+punctuation in a name written as one `_` (`memory_module.capacity` for the
+class "Memory module", `node_js_box.size_in` for the field "Size (in)" of
+"Node.js box"). Naming a field limits the search to Things of its class. A
+name with no letter in it (a field called "2024") cannot be named; the
+suggestions leave such names out.
 
 | Query | Finds | Field types |
 | --- | --- | --- |
@@ -60,6 +63,8 @@ value". To keep the empty ones too (and Things of other classes), negate:
 - Quotes keep spaces and the language's characters as text:
   `server.motherboard:"ASUS (ROG)"`, `"12:30"`. Inside quotes `\"` is a
   quote and `\\` a backslash.
+  One quoted phrase is plain text, whatever it holds; the place
+  picker sends what is typed in its search that way.
 
 A word that only looks like a key stays text: a key has a letter in it, so
 `12:30` and `1:2` search for those characters. `foo:bar` with no key `foo`

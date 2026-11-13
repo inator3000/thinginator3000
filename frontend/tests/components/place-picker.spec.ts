@@ -175,7 +175,7 @@ describe('the picker', () => {
 
     await type('сервер')
 
-    expect(api.listThings).toHaveBeenLastCalledWith({ q: 'сервер', limit: 50 })
+    expect(api.listThings).toHaveBeenLastCalledWith({ q: '"сервер"', limit: 50 })
     expect(rowNamed('Сервер eva-02')?.querySelector('.t-path')?.getAttribute('title')).toBe(
       'Гараж › Стійка',
     )
@@ -191,6 +191,24 @@ describe('the picker', () => {
         ],
       ],
     ])
+  })
+
+  it('looks for a name with a colon, quote or bracket as typed, not as a query', async () => {
+    mountIn(() => h(PlacePicker, { open: true, current: null, onPick: () => {} }))
+    await flushPromises()
+    // The server reads `q` in the search language (docs/thing-query.md): only
+    // one quoted phrase, \" and \\ escaped, is the name itself.
+    const name = '19" rack: top (A)\\'
+    api.listThings.mockImplementation(async ({ q }: { q?: string }) =>
+      q === '"19\\" rack: top (A)\\\\"'
+        ? { ...empty, items: [found(RACK, name, [ref_(GARAGE, 'Гараж')], true)] }
+        : Promise.reject(new Error(`not a phrase: ${q}`)),
+    )
+
+    await type(name)
+
+    expect(rowNamed(name)).toBeDefined()
+    expect(document.body.textContent).not.toContain('Places could not be loaded')
   })
 
   it('never offers the moving Thing nor what it holds, in the tree or found', async () => {
@@ -239,7 +257,7 @@ describe('the picker', () => {
     await new Promise((resolve) => setTimeout(resolve, 300))
     await flushPromises()
     const searches = api.listThings.mock.calls.filter(([query]) => 'q' in query)
-    expect(searches).toEqual([[{ q: 'сер', limit: 50 }]])
+    expect(searches).toEqual([[{ q: '"сер"', limit: 50 }]])
   })
 
   it('says when nothing matches', async () => {
@@ -279,13 +297,13 @@ describe('the picker', () => {
     mountIn(() => h(PlacePicker, { open: true, current: null }))
     await flushPromises()
     await type('  кабел ')
-    expect(api.listThings).toHaveBeenLastCalledWith({ q: 'кабел', limit: 50 })
+    expect(api.listThings).toHaveBeenLastCalledWith({ q: '"кабел"', limit: 50 })
   })
 
   it('shows what was typed last, even when an earlier answer comes later', async () => {
     let slow!: (value: unknown) => void
     api.listThings.mockImplementation((query: { q?: string }) =>
-      query.q === 'ла'
+      query.q === '"ла"'
         ? new Promise((resolve) => (slow = resolve))
         : Promise.resolve({ ...empty, items: [found('lamp', 'Лампа', [])] }),
     )

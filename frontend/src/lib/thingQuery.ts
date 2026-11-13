@@ -209,12 +209,24 @@ export interface QuerySuggestion {
 
 /** How the query names a class or field: lower case, a space as `_`. */
 export function refName(name: string): string {
-  return name.trim().toLowerCase().replace(/\s+/gu, '_')
+  return name
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}_-]+/u)
+    .filter(Boolean)
+    .join('_')
+}
+
+// What the parser reads as a key name: a letter among letters, digits, `_` and `-`.
+const KEY_NAME = /^(?=[\p{L}\p{N}_-]*\p{L})[\p{L}\p{N}_][\p{L}\p{N}_-]*$/u
+
+/** Text as one quoted phrase: whatever it holds, the query reads it as plain text. */
+export function queryPhrase(text: string): string {
+  return `"${text.replace(/[\\"]/gu, '\\$&')}"`
 }
 
 /** A value as the query writes it: quoted if it has a space, a quote or a parenthesis. */
 function queryValue(value: string): string {
-  return /[\s"()\\]/u.test(value) || value === '' ? `"${value.replace(/[\\"]/gu, '\\$&')}"` : value
+  return /[\s"()\\]/u.test(value) || value === '' ? queryPhrase(value) : value
 }
 
 function insideQuote(text: string, caret: number): boolean {
@@ -319,6 +331,7 @@ export function suggestions(
     const found = classes.find((item) => item.ref === head.toLowerCase())
     if (!found) return []
     return found.fields
+      .filter((item) => KEY_NAME.test(refName(item.name)))
       .filter((item) => refName(item.name).startsWith(field.toLowerCase()))
       .slice(0, limit)
       .map((item) => {
@@ -342,7 +355,7 @@ export function suggestions(
         ({ key, detail }) => replace(`${key}:`, `${key}:`, detail),
       )
   const ofClasses = classes
-    .filter((item) => item.ref.startsWith(lower))
+    .filter((item) => KEY_NAME.test(item.ref) && item.ref.startsWith(lower))
     .map((item) => replace(`${item.ref}.`, `${item.ref}.`, `Fields of ${item.name}`))
   return [...keys, ...ofClasses].slice(0, limit)
 }

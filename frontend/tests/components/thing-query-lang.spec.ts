@@ -127,6 +127,35 @@ describe('suggestions', () => {
     expect(offered('nothing.‸')).toEqual([])
   })
 
+  it('writes punctuation in names as _, and offers no name the parser cannot read', () => {
+    const punctuated = {
+      ...vocabulary,
+      classes: [
+        {
+          name: 'Node.js box',
+          fields: [
+            { name: 'Size (in)', type: 'number' },
+            { name: 'Price/month', type: 'text' },
+            { name: '2024', type: 'text' },
+          ],
+        },
+        { name: '(1)', fields: [] },
+      ],
+    }
+    const then = (text: string) =>
+      suggestions(text, text.length, punctuated).map((item) => item.text.slice(0, item.caret))
+    expect(then('no')).toEqual(['node_js_box.'])
+    expect(then('node_js_box.')).toEqual(['node_js_box.size_in', 'node_js_box.price_month:'])
+    // What is offered reads back as one key and its operator.
+    expect(colours('node_js_box.size_in>1')).toEqual([
+      'key:node_js_box',
+      'dot:.',
+      'key:size_in',
+      'op:>',
+      'value:1',
+    ])
+  })
+
   it('offers values after class:, status:, tag: and place:, quoted where they need it', () => {
     expect(offered('class:‸').map((item) => item.then)).toEqual([
       'class:server ‸',

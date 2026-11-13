@@ -27,7 +27,10 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   ([`docs/thing-query.md`](docs/thing-query.md)): `class:server`,
   `status:owned|wanted`, `tag:x`, `place:garage`, `server.motherboard:asus`,
   `gpu.vram>=12`, `!server.motherboard` (empty), `server.gpu:*` (a filled
-  slot), `OR`, parentheses, `-` to leave out, `"quoted text"`. The field
+  slot), `OR`, parentheses, `-` to leave out, `"quoted text"`; spaces and
+  punctuation in a class or field name are written `_` (`node_js_box.size_in`).
+  The place picker looks for what is typed as one quoted phrase, so a
+  `19" rack` is found by its name. The field
   colours the query, suggests keys, classes, fields and values, and says
   under itself what it cannot read; `GET /things?q=` answers such a query
   with 422 `thing.query_invalid` and the span (`params.start`, `params.end`,

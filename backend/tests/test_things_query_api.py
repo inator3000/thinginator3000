@@ -147,6 +147,52 @@ async def test_text_field_has_is_and_is_not(api_database) -> None:
     assert at == "server.motherboard>5"
 
 
+async def test_names_with_punctuation_are_written_with_underscores(api_database) -> None:
+    alice = await member(api_database, "alice")
+    rack = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Node.js box",
+            "fields": [
+                {"name": "Size (in)", "type": "number"},
+                {"name": "Price/month", "type": "text"},
+            ],
+        },
+    )
+    f = {item["name"]: item["id"] for item in rack["fields"]}
+    await alice.thing(
+        "pi",
+        class_ids=[rack["id"]],
+        field_values=[
+            {"field_id": f["Size (in)"], "value": "19"},
+            {"field_id": f["Price/month"], "value": "cheap"},
+        ],
+    )
+    await alice.thing("bare", class_ids=[rack["id"]])
+
+    # Every run of spaces and punctuation is one ``_``; the dot in a class
+    # name too, since a dot separates class from field.
+    assert await _names(alice, "node_js_box.size_in>1") == ["pi"]
+    assert await _names(alice, "node_js_box.size_in:*") == ["pi"]
+    assert await _names(alice, "node_js_box.price_month:cheap") == ["pi"]
+    assert await _names(alice, "!node_js_box.price_month") == ["bare"]
+    assert await _names(alice, "class:node_js_box") == ["bare", "pi"]
+    assert await _names(alice, 'class:"Node.js box"') == ["bare", "pi"]
+
+
+async def test_one_quoted_phrase_is_a_name_as_typed(api_database) -> None:
+    # What a picker sends for the text typed: the name, whatever it holds.
+    alice = await member(api_database, "alice")
+    for name in ('19" rack: top (A)\\', "R2:D2", "-5 freezer", "Box OR crate"):
+        await alice.thing(name)
+
+    assert await _names(alice, '"19\\" rack: top (A)\\\\"') == ['19" rack: top (A)\\']
+    assert await _names(alice, '"R2:D2"') == ["R2:D2"]
+    assert await _names(alice, '"-5 freezer"') == ["-5 freezer"]
+    assert await _names(alice, '"Box OR crate"') == ["Box OR crate"]
+
+
 async def test_empty_means_no_value_row_null_or_blank_and_filled_the_rest(
     api_database,
 ) -> None:

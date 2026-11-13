@@ -12,14 +12,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from db.models import ClassField, ThingClass, name_key
 
-_SPACES = re.compile(r"\s+")
+# What a key name cannot hold: anything but letters, digits, ``_`` and ``-``.
+_NOT_NAME = re.compile(r"[^\w-]+", re.UNICODE)
 
 
 def ref_key(name: str) -> str:
-    """How a query names a class or field: any case, a space written as ``_``
-    (``memory_module`` for "Memory module")."""
+    """How a query names a class or field: any case, every run of spaces or
+    punctuation written as one ``_`` (``memory_module`` for "Memory module",
+    ``size_in`` for "Size (in)", ``node_js_box`` for "Node.js box")."""
 
-    return _SPACES.sub("_", name_key(name))
+    return "_".join(part for part in _NOT_NAME.split(name_key(name)) if part)
 
 
 @dataclass(frozen=True)

@@ -14,6 +14,7 @@ import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { PlaceNode, ThingRef, ThingSummary } from '../api/contracts'
 import { canHold, placeRows } from '../lib/placePicker'
+import { queryPhrase } from '../lib/thingQuery'
 import ThingThumb from './ThingThumb.vue'
 import ThingPath from './ThingPath.vue'
 
@@ -65,7 +66,8 @@ async function load() {
   asked = q
   try {
     if (q) {
-      const page = await api.listThings({ q, limit: 50 })
+      // A name, not a query: `19" rack` or `R2:D2` is looked for as typed.
+      const page = await api.listThings({ q: queryPhrase(q), limit: 50 })
       if (mine === generation) found.value = page.items
     } else {
       const places = await api.placeTree()
