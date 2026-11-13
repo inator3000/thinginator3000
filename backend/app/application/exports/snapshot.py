@@ -104,31 +104,51 @@ OUTSIDE_THING = "another thing"
 OUTSIDE_PLACE = "another place"
 
 
+@dataclass(frozen=True, slots=True)
+class Inside:
+    """The Things an export holds: their ids, and their names as it writes them."""
+
+    ids: frozenset[str]
+    names: frozenset[str]
+
+    def holds(self, ref: dict) -> bool:
+        # History an import brought in names a Thing without its id (``scrubbed``
+        # dropped it): only a name the export carries anyway may stay.
+        if "id" in ref:
+            return str(ref["id"]) in self.ids
+        return ref["name"] in self.names
+
+
 def _thing_ref(value: dict) -> bool:
-    # How history names a Thing (``presenters.ref``); a file or a class has no ``is_place``.
-    return {"id", "name", "is_place"} <= value.keys()
+    # How history names a Thing (``presenters.ref``, or after an import without
+    # its id); a file or a class has no ``is_place``.
+    return {"name", "is_place"} <= value.keys()
 
 
-def outside_names_hidden(payload: Any, inside: frozenset[str]) -> Any:
-    """A history entry in which a Thing that is not ``inside`` (by id) is named
-    by what it is, never by its name. Run before ``scrubbed``: that drops the ids."""
+def outside_names_hidden(payload: Any, inside: Inside) -> Any:
+    """A history entry in which a Thing the export does not hold is named by
+    what it is, never by its name, nor by its label number (``from`` →
+    ``from_asset_id``). Run before ``scrubbed``: that drops the ids."""
 
-    if isinstance(payload, dict):
-        out = {key: outside_names_hidden(value, inside) for key, value in payload.items()}
-        if _thing_ref(payload) and str(payload["id"]) not in inside:
-            out["name"] = OUTSIDE_PLACE if payload["is_place"] else OUTSIDE_THING
-        return out
     if isinstance(payload, list):
         return [outside_names_hidden(value, inside) for value in payload]
-    return payload
+    if not isinstance(payload, dict):
+        return payload
+    out = {key: outside_names_hidden(value, inside) for key, value in payload.items()}
+    for key, value in payload.items():
+        if isinstance(value, dict) and _thing_ref(value) and not inside.holds(value):
+            out.pop(f"{key}_asset_id", None)
+    if _thing_ref(payload) and not inside.holds(payload):
+        out["name"] = OUTSIDE_PLACE if payload["is_place"] else OUTSIDE_THING
+    return out
 
 
 async def _ordered_ids(
     db: AsyncSession, workspace_id: UUID, root_id: UUID | None, with_contents: bool
-) -> list[UUID]:
+) -> tuple[list[UUID], Inside]:
     """The Things to export, every parent before what it holds, by name at each level."""
 
-    statement = select(Thing.id, Thing.parent_id, Thing.name_key).where(
+    statement = select(Thing.id, Thing.parent_id, Thing.name_key, Thing.name).where(
         Thing.workspace_id == workspace_id
     )
     if root_id is not None:
@@ -157,7 +177,10 @@ async def _ordered_ids(
                 children.get(row.id, []), key=lambda item: (item.name_key, item.id), reverse=True
             )
         )
-    return ordered
+    inside = Inside(
+        ids=frozenset(str(row.id) for row in rows), names=frozenset(row.name for row in rows)
+    )
+    return ordered, inside
 
 
 @dataclass(slots=True)
@@ -366,8 +389,8 @@ class _Writer:
     stored_bytes: int = 0
     # A save's history entries name it as ``s1``, ``s2``: its id stays here.
     saves: dict[UUID, str] = field(default_factory=dict)
-    # The ids of the exported Things, when history may name no other Thing.
-    inside: frozenset[str] | None = None
+    # The exported Things, when history may name no other Thing.
+    inside: Inside | None = None
 
     def _payload_out(self, payload: Any) -> Any:
         if self.inside is not None:
@@ -485,7 +508,7 @@ async def read_snapshot(
     """Everything an export holds, or ``export_too_large`` before anything is sent.
     ``hide_outside_names``: history names no Thing the export does not hold."""
 
-    ordered = await _ordered_ids(db, workspace_id, root_id, with_contents)
+    ordered, inside = await _ordered_ids(db, workspace_id, root_id, with_contents)
     if len(ordered) > limits.max_things:
         raise errors.export_too_large(limits.max_bytes)
     classes, builtin = await _classes_used(db, workspace_id, ordered)
@@ -496,7 +519,7 @@ async def read_snapshot(
         ids=ids,
         local_ids=local_ids,
         files=[],
-        inside=frozenset(str(thing_id) for thing_id in ordered) if hide_outside_names else None,
+        inside=inside if hide_outside_names else None,
     )
     body = io.BytesIO()
     head = {"classes": _classes_out(classes, ids), "builtin": _builtin_out(builtin, ids)}
