@@ -14,7 +14,7 @@ import { api } from '../api/client'
 import { useAuthStore } from '../stores/auth'
 import { switchWorkspace } from '../lib/workspaces'
 
-// The account menu's "New workspace": a name, then the app starts over in it.
+// Settings → Workspaces' "New workspace": a name, then the app starts over in it.
 const show = defineModel<boolean>('show', { required: true })
 const auth = useAuthStore()
 const router = useRouter()

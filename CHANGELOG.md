@@ -161,9 +161,10 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   phone a sheet with the sections as a list): Account (profile, password),
   Workspaces, API tokens (each says the workspace it acts in) and Invites
   (codes to create an account here). The old `/settings` address opens it.
-- **Workspaces.** The account menu has "New workspace" (a +; a name, then
-  the app starts over in it) and "Manage workspaces" (layers), their words in
-  line with Settings and Sign out. A workspace's screen shows its
+- **Workspaces.** The account menu switches between them and has "Manage
+  workspaces" (layers), its words in line with Settings; Sign out stands
+  apart under a line of its own. Settings → Workspaces has "New workspace" (a
+  name, then the app starts over in it). A workspace's screen shows its
   name and default currency, what is in it (with Export), its members and
   their roles, and for its owners the pending invites. Owners rename it,
   change roles, remove members, invite (a link for someone with an account

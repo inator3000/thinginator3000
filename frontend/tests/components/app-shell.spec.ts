@@ -1,8 +1,8 @@
 // The signed-in frame: every section is a link to its page, the open section is
 // the current one (a Thing's own page is under Things), and an address the app
 // does not know offers the way home. Settings is a dialog over the page, and
-// the account menu holds the workspaces with "New workspace" and "Manage
-// workspaces" under them.
+// the account menu holds the workspaces with "Manage workspaces" under them;
+// a new workspace is made in Settings → Workspaces. Sign out stands apart.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -202,21 +202,40 @@ describe('the app frame', () => {
       items().find((item) => item.textContent?.trim() === label) ?? null
     const dialog = () => document.body.querySelector<HTMLElement>('dialog[open]')
 
-    it('lists New workspace and Manage workspaces under the workspaces, without an ellipsis', async () => {
+    it('lists Manage workspaces under the workspaces, no New workspace, and Sign out under a line of its own', async () => {
       await openAt('/', [home, office])
       block()?.click()
       await flushPromises()
-      const labels = items().map((item) => item.textContent?.trim())
-      const after = labels.slice(labels.indexOf('New workspace'))
-      expect(after.slice(0, 2)).toEqual(['New workspace', 'Manage workspaces'])
-      expect(labels.some((label) => label?.includes('…'))).toBe(false)
+      // The menu's rows in order as they are read (a badge's initial is not), a line as '—'.
+      const words = (row: Element) =>
+        [...row.childNodes]
+          .filter(
+            (node) => !(node instanceof Element && node.getAttribute('aria-hidden') === 'true'),
+          )
+          .map((node) => node.textContent)
+          .join('')
+          .trim()
+      const list = block()?.getAttribute('aria-controls')
+      const rows = [...(document.getElementById(list ?? '')?.children ?? [])]
+        .filter((row) => row.getAttribute('role') !== 'presentation')
+        .map((row) => (row.getAttribute('role') === 'separator' ? '—' : words(row)))
+      expect(rows).toEqual([
+        'Home',
+        'Office',
+        'Manage workspaces',
+        '—',
+        'Settings',
+        '—',
+        'Sign out',
+      ])
+      expect(rows.some((label) => label?.includes('…'))).toBe(false)
     })
 
-    it('draws a glyph before New workspace and Manage workspaces, as before Settings and Sign out', async () => {
+    it('draws a glyph before Manage workspaces, as before Settings and Sign out', async () => {
       await openAt('/', [home, office])
       block()?.click()
       await flushPromises()
-      for (const label of ['New workspace', 'Manage workspaces', 'Settings', 'Sign out']) {
+      for (const label of ['Manage workspaces', 'Settings', 'Sign out']) {
         const row = entry(label)?.closest('[role="menuitem"]')
         expect(row?.querySelector('[aria-hidden="true"] svg'), label).not.toBeNull()
       }
@@ -235,14 +254,17 @@ describe('the app frame', () => {
       expect(dialog()?.textContent).toContain('Office')
     })
 
-    it('opens the New workspace dialog from New workspace', async () => {
-      await openAt('/things', [home, office])
-      block()?.click()
+    it('opens the New workspace dialog from Settings → Workspaces', async () => {
+      await openAt('/settings/workspaces', [home, office])
+      const create = [...(dialog()?.querySelectorAll('button') ?? [])].find(
+        (button) => button.textContent?.trim() === 'New workspace',
+      )
+      create?.click()
       await flushPromises()
-      entry('New workspace')?.click()
-      await flushPromises()
-      expect(dialog()?.querySelector('h2')?.textContent).toBe('New workspace')
-      expect(dialog()?.querySelector('input[aria-label="Name"]')).not.toBeNull()
+      const opened = [...document.body.querySelectorAll<HTMLElement>('dialog[open]')].find(
+        (one) => one.querySelector('h2')?.textContent === 'New workspace',
+      )
+      expect(opened?.querySelector('input[aria-label="Name"]')).not.toBeNull()
     })
   })
 

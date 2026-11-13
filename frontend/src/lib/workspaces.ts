@@ -68,5 +68,5 @@ export async function switchWorkspace(
   return true
 }
 
-/** The "New workspace" dialog, opened from the account menu and from Settings → Workspaces. */
+/** The "New workspace" dialog, opened from Settings → Workspaces. */
 export const newWorkspaceOpen = ref(false)

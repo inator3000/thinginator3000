@@ -30,15 +30,10 @@ const workspaces = computed(() =>
   (auth.user?.workspaces ?? []).map((one) => ({ id: String(one.id), name: one.name })),
 )
 // Under the workspaces in the account menu. No "…": the menu's words name the place.
-const workspaceNav = [
-  menuItem('New workspace', 'new-workspace', navIcons.newWorkspace),
-  menuItem('Manage workspaces', '/settings/workspaces', navIcons.workspaces),
-]
+// A new workspace is made in Settings → Workspaces, where they are managed.
+const workspaceNav = [menuItem('Manage workspaces', '/settings/workspaces', navIcons.workspaces)]
 function selectWorkspace(id: string | number) {
   void switchWorkspace(router, auth.setActiveWorkspace, String(id))
-}
-function select(key: string) {
-  if (key === 'new-workspace') newWorkspaceOpen.value = true
 }
 const brandColors = { primary: '#ff7a1a', primaryHover: '#ff9a4d', primaryPressed: '#e85d04' }
 </script>
@@ -55,7 +50,6 @@ const brandColors = { primary: '#ff7a1a', primaryHover: '#ff9a4d', primaryPresse
     :active-workspace="auth.activeWorkspaceId ?? undefined"
     :workspace-nav="workspaceNav"
     @select-workspace="selectWorkspace"
-    @select="select"
     brand-name="Thing"
     :brand-colors="brandColors"
   >
@@ -65,6 +59,7 @@ const brandColors = { primary: '#ff7a1a', primaryHover: '#ff9a4d', primaryPresse
     </InlineNotice>
     <PageRouterView />
     <AppSettings />
+    <!-- Settings → Workspaces' "New workspace" opens it over the dialog. -->
     <NewWorkspaceModal v-model:show="newWorkspaceOpen" />
   </AppScaffold>
 </template>
