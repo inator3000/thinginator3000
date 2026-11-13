@@ -87,6 +87,13 @@ Unicode code points, end exclusive. A query is at most 500 characters,
 within the workspace asked about, and every value reaches the database as a
 bound parameter.
 
+The Things page underlines that span in red and says the message in a panel
+over the page under the field (under the suggestions when they are open),
+while the field is focused or under the pointer; Escape or a press elsewhere
+puts it away. The field is `aria-invalid` and described by the message, and
+a polite live region speaks it as it comes. The "N things" line keeps the
+last count meanwhile.
+
 ## For other lists (a table view, saved views, dashboard cards)
 
 `app.application.thing_query` is the one reader:

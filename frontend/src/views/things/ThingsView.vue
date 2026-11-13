@@ -246,15 +246,37 @@ function added(thing: Thing) {
   void router.push(`/things/${thing.id}`)
 }
 
+function counted(count: number, matching: boolean): string {
+  const words = `${count} ${count === 1 ? 'thing' : 'things'}`
+  return matching ? `${words} match` : words
+}
+// The last count the server gave, held while it gives none for a query it
+// cannot read; arriving with such a query, the count of all of them.
+const lastCount = ref<{ total: number; filtered: boolean } | null>(null)
+const unfilteredTotal = ref<number | null>(null)
+watch(total, (now) => {
+  if (typeof now === 'number') lastCount.value = { total: now, filtered: filtered.value }
+})
+watch(problem, async (now) => {
+  if (!now || lastCount.value || unfilteredTotal.value !== null) return
+  try {
+    unfilteredTotal.value = (await api.listThings({ limit: 1 })).total ?? null
+  } catch {
+    // The line stays, empty.
+  }
+})
 const subtitle = computed(() => {
-  if (total.value === null || total.value === undefined) return ''
-  const count = `${total.value} ${total.value === 1 ? 'thing' : 'things'}`
-  return filtered.value ? `${count} match` : count
+  if (typeof total.value === 'number') return counted(total.value, filtered.value)
+  if (!problem.value) return ''
+  if (lastCount.value) return counted(lastCount.value.total, lastCount.value.filtered)
+  return unfilteredTotal.value === null ? '' : counted(unfilteredTotal.value, false)
 })
 // Until the count comes (on arrival, and while a new search or filter loads)
 // its line holds a placeholder of its height, so the filters under the
 // header stay where they are.
-// A query the server could not read brings no count, so nothing waits for one.
+// A query the server could not read brings no count, so nothing waits for
+// one; the line keeps the last count, or holds its height empty, as it does
+// when the list fails to load.
 const countPending = computed(
   () =>
     total.value === null && !loadError.value && !problem.value && (loading.value || !loaded.value),
@@ -283,8 +305,10 @@ onMounted(() => {
 <template>
   <PageShell>
     <PageHeader title="Things" :description="subtitle">
-      <template v-if="countPending" #description>
-        <span class="t-count-pending" aria-hidden="true" />
+      <template #description>
+        <span v-if="countPending" class="t-count-pending" aria-hidden="true" />
+        <template v-else-if="subtitle">{{ subtitle }}</template>
+        <span v-else class="t-count-reserve" aria-hidden="true" />
       </template>
       <template #actions>
         <ActionMenu
@@ -408,13 +432,16 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.t-count-pending {
+.t-count-pending,
+.t-count-reserve {
   display: inline-block;
   width: 5.5em;
   height: 0.9em;
+  vertical-align: middle;
+}
+.t-count-pending {
   border-radius: 4px;
   background: var(--color-surface-2);
-  vertical-align: middle;
   animation: t-count-pending 1.2s ease-in-out infinite alternate;
 }
 @keyframes t-count-pending {

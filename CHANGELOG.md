@@ -31,8 +31,13 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   punctuation in a class or field name are written `_` (`node_js_box.size_in`).
   The place picker looks for what is typed as one quoted phrase, so a
   `19" rack` is found by its name. The field
-  colours the query, suggests keys, classes, fields and values, and says
-  under itself what it cannot read; `GET /things?q=` answers such a query
+  colours the query, suggests keys, classes, fields and values in a panel
+  exactly as wide as the field (a long hint is cut short), and underlines
+  what it cannot read and says why in the same panel, under the
+  suggestions, while the field is focused or pointed at, so neither the
+  toolbar nor the header moves; the "N things" line keeps the last count
+  meanwhile (on arrival with such a query, the count of all things), and
+  keeps its height while the list loads or fails. `GET /things?q=` answers such a query
   with 422 `thing.query_invalid` and the span (`params.start`, `params.end`,
   in code points) it is about. A query is at most 500 characters, 40 terms
   and 8 levels of parentheses. The Things list filters by class (writing

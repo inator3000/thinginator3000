@@ -2,7 +2,9 @@
 // The Things search: the kit's text input with the query coloured under its
 // (transparent) text, suggestions for keys, classes, fields and values at
 // the caret, a short syntax help, and the server's complaint about the query
-// under it with the part it is about underlined. Plain words type as in any
+// with the part it is about underlined. Suggestions and complaint share one
+// panel over the page, as wide as the field, the complaint under the
+// suggestions: neither moves anything around the field. Plain words type as in any
 // search field: suggestions open only where a key or a class name could
 // start (two letters in), and Enter, or Tab on a plain word, takes one only
 // once the arrows have picked it.
@@ -42,11 +44,15 @@ const listId = useId()
 const problemId = useId()
 const field = useTemplateRef<HTMLElement>('field')
 const mirror = useTemplateRef<HTMLElement>('mirror')
-const list = useTemplateRef<HTMLElement>('list')
+const panel = useTemplateRef<HTMLElement>('panel')
 const caret = ref(0)
 const focused = ref(false)
 // Closed by Escape or a pick until the next keystroke.
 const dismissed = ref(false)
+const hovered = ref(false)
+// The complaint put away by Escape or a press elsewhere, until the field is
+// come back to.
+const problemDismissed = ref(false)
 const active = ref(-1)
 const scroll = ref(0)
 
@@ -93,30 +99,51 @@ const offered = computed<QuerySuggestion[]>(() =>
   focused.value && !dismissed.value ? suggestions(model.value, caret.value, props.vocabulary) : [],
 )
 const open = computed(() => offered.value.length > 0)
+// Like a tooltip: said while the field is in hand or under the pointer.
+const saying = computed(
+  () => !!props.problem && (focused.value || hovered.value) && !problemDismissed.value,
+)
+const shown = computed(() => open.value || saying.value)
+
+/** The input's own box, without the help beside it: what the panel lines up with. */
+function control(): HTMLElement | null {
+  return field.value?.querySelector<HTMLElement>('.ik-control') ?? null
+}
 
 const popover = useAnchoredPopover({
-  anchor: () => field.value,
-  popover: list,
+  anchor: control,
+  popover: panel,
   align: 'start',
   minHeight: 80,
   onDismiss: () => {
     dismissed.value = true
+    problemDismissed.value = true
   },
   inside: () => [field.value],
 })
 
-watch(open, async (now) => {
+/** Edge to edge with the input, then under (or over) it. */
+function placePanel() {
+  const anchor = control()
+  if (!panel.value || !anchor) return
+  panel.value.style.width = `${anchor.getBoundingClientRect().width}px`
+  popover.place()
+}
+
+watch(open, () => {
   active.value = -1
+})
+watch(shown, async (now) => {
   await nextTick()
-  if (now && list.value && field.value) {
-    list.value.style.width = `${field.value.offsetWidth}px`
+  if (now && panel.value && control()) {
     popover.show()
+    placePanel()
   } else popover.hide()
 })
-watch(offered, async () => {
+watch([offered, () => props.problem], async () => {
   if (active.value >= offered.value.length) active.value = -1
   await nextTick()
-  if (open.value) popover.place()
+  if (shown.value) placePanel()
 })
 
 function syncCaret() {
@@ -128,6 +155,7 @@ function syncCaret() {
 
 function onInput() {
   dismissed.value = false
+  problemDismissed.value = false
   void nextTick(syncCaret)
 }
 
@@ -149,8 +177,9 @@ function writingSyntax(): boolean {
 }
 
 function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && open.value) {
+  if (event.key === 'Escape' && shown.value) {
     dismissed.value = true
+    problemDismissed.value = true
     event.preventDefault()
     event.stopPropagation()
     return
@@ -181,6 +210,10 @@ function onKeydown(event: KeyboardEvent) {
 
 // The coloured copy sits exactly where the input draws its text.
 let resize: ResizeObserver | undefined
+function placed() {
+  placeMirror()
+  if (shown.value) placePanel()
+}
 function placeMirror() {
   const input = inputElement()
   const box = field.value
@@ -207,7 +240,7 @@ onMounted(() => {
   if (!input) return
   input.addEventListener('scroll', syncCaret)
   if (typeof ResizeObserver !== 'undefined') {
-    resize = new ResizeObserver(placeMirror)
+    resize = new ResizeObserver(placed)
     resize.observe(input)
   }
 })
@@ -216,6 +249,11 @@ onBeforeUnmount(() => {
   inputElement()?.removeEventListener('scroll', syncCaret)
 })
 watch(model, () => void nextTick(syncCaret))
+
+function come() {
+  focused.value = true
+  problemDismissed.value = false
+}
 
 const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}` : undefined))
 </script>
@@ -226,8 +264,10 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
       ref="field"
       class="t-query__field"
       :class="{ 't-query__field--wrong': !!problem }"
-      @focusin="focused = true"
+      @focusin="come"
       @focusout="focused = false"
+      @mouseenter="hovered = true"
+      @mouseleave="hovered = false"
     >
       <TextInput
         v-model="model"
@@ -302,35 +342,48 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
         </div>
       </InfoTip>
     </div>
-    <p v-if="problem" :id="problemId" class="t-query__problem">{{ problem.message }}</p>
-    <ul
-      :id="listId"
-      ref="list"
-      class="ik-popup t-query__list"
-      popover="manual"
-      role="listbox"
-      :aria-label="`Suggestions for ${ariaLabel}`"
-    >
-      <li
-        v-for="(item, index) in offered"
-        :id="`${listId}-${index}`"
-        :key="item.label"
-        class="ik-popup__option t-query__option"
-        :class="{ 'ik-popup__option--active': index === active }"
-        role="option"
-        :aria-selected="index === active ? 'true' : 'false'"
-        @mousedown.prevent
-        @click="take(item)"
+    <!-- Spoken as it comes; the panel shows it only while the field is in hand. -->
+    <span class="t-query__spoken" aria-live="polite">{{ problem?.message ?? '' }}</span>
+    <div ref="panel" class="ik-popup t-query__panel" popover="manual" data-testid="query-panel">
+      <ul
+        v-show="open"
+        :id="listId"
+        class="t-query__list"
+        role="listbox"
+        :aria-label="`Suggestions for ${ariaLabel}`"
       >
-        <span class="t-query__label">{{ item.label }}</span>
-        <span class="t-query__detail">{{ item.detail }}</span>
-      </li>
-    </ul>
+        <li
+          v-for="(item, index) in offered"
+          :id="`${listId}-${index}`"
+          :key="item.label"
+          class="ik-popup__option t-query__option"
+          :class="{ 'ik-popup__option--active': index === active }"
+          role="option"
+          :aria-selected="index === active ? 'true' : 'false'"
+          @mousedown.prevent
+          @click="take(item)"
+        >
+          <span class="t-query__label">{{ item.label }}</span>
+          <span class="t-query__detail">{{ item.detail }}</span>
+        </li>
+      </ul>
+      <p
+        v-if="problem"
+        v-show="saying"
+        :id="problemId"
+        class="t-query__problem"
+        :class="{ 't-query__problem--under': open }"
+        >{{
+          problem.message
+        }}</p
+      >
+    </div>
   </div>
 </template>
 
 <style>
 .t-query {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -436,37 +489,78 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
   margin: 0;
 }
 
-.t-query__problem {
+.t-query__spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Over the page, not in it: nothing around the field moves as it opens. The
+   suggestions scroll on their own; the complaint stays in sight under them. */
+.t-query__panel {
+  position: fixed;
+  inset: auto;
+  flex-direction: column;
+  max-height: 320px;
+  overflow: hidden;
+}
+
+.t-query__panel:popover-open {
+  display: flex;
+}
+
+.t-query__list {
+  flex: 0 1 auto;
+  min-height: 0;
   margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.t-query__problem {
+  flex: none;
+  margin: 0;
+  padding: 6px 10px;
   color: var(--color-danger, var(--color-error, var(--ik-tone-danger-fallback)));
   font-size: 12.5px;
   line-height: 16px;
 }
 
-.t-query__list {
-  position: fixed;
-  inset: auto;
-  max-height: 320px;
-  list-style: none;
+.t-query__problem--under {
+  margin-top: 6px;
+  border-top: 1px solid var(--color-border);
+  padding-top: 10px;
 }
 
 .t-query__option {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
   gap: 12px;
+  min-width: 0;
   cursor: pointer;
 }
 
+/* Long ones are cut short: the key or class first, its hint with what is left. */
 .t-query__label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   font-family: var(--font-mono, ui-monospace, monospace);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .t-query__detail {
+  flex: 1 1 0;
+  min-width: 0;
   overflow: hidden;
   color: var(--color-text-muted);
   font-size: 12.5px;
+  text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

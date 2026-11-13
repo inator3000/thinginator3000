@@ -1,0 +1,288 @@
+// The Things search box measured in Chromium with the kit's and the app's
+// styles: a query the server cannot read is said in a panel over the page,
+// so neither the toolbar nor the header under the title moves; the panel of
+// suggestions is as wide as the field, edge to edge; the complaint is the
+// field's description and is spoken as it comes; and the "N things" line
+// keeps its place and its last number while the query is wrong.
+import '@inator/ui-kit/style/core.css'
+import '@inator/ui-kit/v2.css'
+import '../../src/styles/tailwind.css'
+import { ApiError } from '@inator/ui-kit/api'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { page } from 'vitest/browser'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+const api = vi.hoisted(() => ({
+  listThings: vi.fn(),
+  placeTree: vi.fn(),
+  tags: vi.fn(),
+  builtinClasses: vi.fn(),
+  classes: vi.fn(),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import ThingsView from '../../src/views/things/ThingsView.vue'
+
+const thing = (name: string) => ({
+  id: `019f0000-0000-7000-8000-${name.padStart(12, '0').slice(-12)}`,
+  parent_id: null,
+  name,
+  asset_id: null,
+  asset_label: null,
+  is_place: false,
+  status: 'owned',
+  quantity: 1,
+  manufacturer: null,
+  model: null,
+  purchased_at: null,
+  price: null,
+  currency: null,
+  warranty_until: null,
+  tags: [],
+  path: [],
+  children_count: 0,
+  slot_field_id: null,
+  classes: [],
+  missing_required: [],
+  hidden_fields: [],
+  cover: null,
+  created_at: '2026-10-01T10:00:00Z',
+  updated_at: '2026-10-01T10:00:00Z',
+})
+
+const listed = (total: number) => ({
+  items: [thing('batteries'), thing('box')],
+  next_cursor: null,
+  has_more: false,
+  total,
+})
+
+const MESSAGE = 'Put a value after class:'
+
+/** The server's answer to a query it cannot read: the 422 of `class:`. */
+const unreadable = () =>
+  new ApiError(
+    new Response(null, { status: 422 }),
+    'invalid',
+    {
+      detail: {
+        code: 'thing.query_invalid',
+        message: MESSAGE,
+        params: { start: 0, end: 6 },
+      },
+    },
+    'GET',
+  )
+
+const LONG_CLASS =
+  'Rack-mounted uninterruptible power supply with a network management card and an external battery pack extension'
+
+let wrapper: ReturnType<typeof mount> | undefined
+
+beforeEach(async () => {
+  localStorage.clear()
+  await page.viewport(1280, 800)
+  api.listThings.mockImplementation(async (params: { q?: string; limit?: number }) => {
+    if (params.q?.endsWith(':')) throw unreadable()
+    if (params.q) return listed(2)
+    return listed(7)
+  })
+  api.placeTree.mockResolvedValue({ items: [] })
+  api.tags.mockResolvedValue([])
+  api.builtinClasses.mockResolvedValue({ items: [] })
+  api.classes.mockResolvedValue({
+    items: [
+      { name: 'Server', fields: [] },
+      { name: LONG_CLASS, fields: [{ name: 'a rather long field name', type: 'text' }] },
+    ],
+  })
+})
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+})
+
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+
+async function openThings(path = '/things') {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/things', component: ThingsView },
+      { path: '/things/:id', component: { template: '<p />' } },
+    ],
+  })
+  await router.push(path)
+  await router.isReady()
+  const host = document.createElement('div')
+  document.body.append(host)
+  wrapper = mount(ThingsView, { attachTo: host, global: { plugins: [createPinia(), router] } })
+  await flushPromises()
+  await frame()
+}
+
+const search = () => document.querySelector<HTMLInputElement>('input[aria-label="Search things"]')!
+const control = () => search().closest('.ik-control')!
+const toolbar = () => document.querySelector('.ik-filter-toolbar')!
+const header = () => document.querySelector('.ik-page-header')!
+const description = () => document.querySelector('.ik-page-header__description')
+const box = (element: Element) => {
+  const { left, top, width, height } = element.getBoundingClientRect()
+  return { left, top, width, height }
+}
+/** The search's own suggestions (the Class filter has a list of its own). */
+const listbox = () => document.getElementById(search().getAttribute('aria-controls') ?? '')!
+const options = () => [...listbox().querySelectorAll<HTMLElement>('[role="option"]')]
+
+/** Types `text` into the search at the caret, as a keyboard would. */
+async function typeInto(text: string) {
+  const input = search()
+  input.focus()
+  input.value = text
+  input.setSelectionRange(text.length, text.length)
+  input.dispatchEvent(new Event('input'))
+  await flushPromises()
+  await frame()
+}
+
+/** Waits out the search's debounce and the answer. */
+async function settle() {
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  await flushPromises()
+  await frame()
+  await frame()
+}
+
+/** The element the field names as its description, with its words. */
+const describedBy = () =>
+  (search().getAttribute('aria-describedby') ?? '')
+    .split(/\s+/u)
+    .filter(Boolean)
+    .map((id) => document.getElementById(id)?.textContent?.trim() ?? '')
+    .join(' ')
+
+const visibleText = (text: string) =>
+  [...document.querySelectorAll<HTMLElement>('body *')].some(
+    (element) =>
+      element.childElementCount === 0 &&
+      element.textContent?.trim() === text &&
+      element.checkVisibility({ opacityProperty: false, visibilityProperty: true }) &&
+      element.getBoundingClientRect().height > 0,
+  )
+
+describe.each([
+  ['desktop', 1280],
+  ['phone', 390],
+])('on a %s', (_name, width) => {
+  beforeEach(async () => {
+    await page.viewport(width, 800)
+  })
+
+  it('says what the server could not read without moving the toolbar or the header', async () => {
+    await openThings()
+    await typeInto('class:server')
+    await settle()
+    // A word that has no suggestions: the field holds still, as if valid.
+    await typeInto('box')
+    await settle()
+    const toolbarBefore = box(toolbar())
+    const headerBefore = box(header())
+    expect(description()?.textContent).toContain('2 things match')
+
+    await typeInto('class:')
+    await settle()
+
+    expect(search().getAttribute('aria-invalid')).toBe('true')
+    expect(visibleText(MESSAGE)).toBe(true)
+    expect(box(toolbar())).toEqual(toolbarBefore)
+    expect(box(header())).toEqual(headerBefore)
+    // The line under the title keeps the last count the server gave.
+    expect(description()?.textContent).toContain('2 things match')
+
+    // The bad part keeps its red underline.
+    const wrong = [...document.querySelectorAll('.t-q-wrong')]
+    expect(wrong.map((piece) => piece.textContent).join('')).toBe('class:')
+    for (const piece of wrong) expect(getComputedStyle(piece).textDecorationStyle).toBe('wavy')
+  })
+
+  it('opens its suggestions exactly as wide as the field, long ones cut short', async () => {
+    await openThings()
+    await typeInto('class:')
+    await frame()
+    expect(options().length).toBeGreaterThan(0)
+    const field = control().getBoundingClientRect()
+    const list = listbox().closest('[popover]')!.getBoundingClientRect()
+    expect(Math.round(list.left)).toBe(Math.round(field.left))
+    expect(Math.round(list.right)).toBe(Math.round(field.right))
+    for (const option of options()) {
+      expect(option.getBoundingClientRect().right).toBeLessThanOrEqual(list.right)
+      for (const part of option.children) {
+        expect(part.getBoundingClientRect().right).toBeLessThanOrEqual(list.right)
+      }
+    }
+    // The long class is there, cut short inside the panel rather than running past it.
+    const parts = options().flatMap((option) => [...option.children] as HTMLElement[])
+    expect(parts.some((part) => part.scrollWidth > part.clientWidth)).toBe(true)
+  })
+
+  it('keeps the complaint under the suggestions, not over them', async () => {
+    await openThings()
+    await typeInto('class:')
+    await settle()
+    expect(options().length).toBeGreaterThan(0)
+    expect(visibleText(MESSAGE)).toBe(true)
+    const message = document.getElementById(search().getAttribute('aria-describedby') ?? '')!
+    expect(message.textContent?.trim()).toBe(MESSAGE)
+    expect(listbox().checkVisibility()).toBe(true)
+    const last = options().at(-1)!.getBoundingClientRect()
+    expect(last.height).toBeGreaterThan(0)
+    const said = message.getBoundingClientRect()
+    expect(said.top).toBeGreaterThanOrEqual(last.bottom)
+    // Nothing lies over it: the point in its middle is its own.
+    const over = document.elementFromPoint(said.left + said.width / 2, said.top + said.height / 2)
+    expect(over === message || message.contains(over)).toBe(true)
+    // Picking one goes on as before.
+    expect(search().getAttribute('aria-expanded')).toBe('true')
+  })
+})
+
+it('gives the complaint to assistive technology', async () => {
+  await openThings()
+  await typeInto('class:')
+  await settle()
+  expect(search().getAttribute('aria-invalid')).toBe('true')
+  expect(describedBy()).toBe(MESSAGE)
+  const live = [
+    ...document.querySelectorAll<HTMLElement>('[aria-live], [role="alert"], [role="status"]'),
+  ]
+  expect(live.some((region) => region.textContent?.trim() === MESSAGE)).toBe(true)
+})
+
+it('arriving with a query it cannot read, holds the line with the unfiltered count', async () => {
+  await openThings()
+  const headerShown = box(header())
+  wrapper?.unmount()
+  document.body.innerHTML = ''
+
+  await openThings('/things?q=class%3A')
+  await settle()
+  expect(search().getAttribute('aria-invalid')).toBe('true')
+  expect(description()?.textContent?.trim()).toBe('7 things')
+  expect(box(header())).toEqual(headerShown)
+})
+
+it('holds the line when the list fails to load', async () => {
+  await openThings()
+  const headerShown = box(header())
+  api.listThings.mockRejectedValue(new Error('offline'))
+  await typeInto('box')
+  await settle()
+  expect(box(header())).toEqual(headerShown)
+})
