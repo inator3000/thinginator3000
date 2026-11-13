@@ -1,6 +1,6 @@
 // History with a mouse: an entry's bin waits behind its time until the
 // pointer is over the row. Reached with the keyboard, the bin that holds
-// focus is the one shown, with a ring that can be seen; focus on an entry's
+// focus is the one shown, with the kit's focus ring; focus on an entry's
 // own toggle shows no bin (it would look focused), and a row the pointer
 // happens to rest on does not show a second bin beside the focused one.
 // Read off what Chromium paints: opacity and the outline.
@@ -66,11 +66,10 @@ it('shows the bin that keyboard focus lands on, ringed, and no other', async () 
   await settle()
   expect(shown(bin(0))).toBe(true)
   expect(shown(time(0))).toBe(false)
+  // The kit's focus ring, drawn round the bin now in sight.
   const ring = getComputedStyle(focused)
   expect(ring.outlineStyle).toBe('solid')
   expect(Number.parseFloat(ring.outlineWidth)).toBeGreaterThanOrEqual(2)
-  // An opaque colour: rgb(…), not a faded mix.
-  expect(ring.outlineColor).toMatch(/^rgb\(/)
 
   await userEvent.tab()
   expect(bin(1).contains(document.activeElement)).toBe(true)

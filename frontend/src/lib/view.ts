@@ -83,7 +83,14 @@ export function sortFigure(field: ThingSortField, thing: ThingSummary): string {
   return ''
 }
 
-type SortKey = (string | bigint | number)[]
+/** A name as text to collate, not to compare by code unit. */
+type Collated = { collate: string }
+type SortKey = (string | bigint | number | Collated)[]
+
+// Names compare as the server's database collation (en_US.UTF-8, glibc) orders
+// them, as near as a browser gets: accents after the plain letter, punctuation
+// ignored, Cyrillic after Latin with і and ґ in their alphabetical place.
+const names = new Intl.Collator('en', { ignorePunctuation: true })
 
 /** A total in whole cents, as the server compares it whatever the currency; null without a price. */
 function totalCents(thing: Pick<ThingSummary, 'price' | 'quantity'>): bigint | null {
@@ -96,7 +103,9 @@ function totalCents(thing: Pick<ThingSummary, 'price' | 'quantity'>): bigint | n
  * The sort keys the server orders `GET /things` by (`app/application/things/queries.py`),
  * each with its direction: a Thing with no price or no warranty after all the others
  * either way, then the value, then the id, so a list sorted here (a slot's Things,
- * which come with the Thing) reads in the same order as one the server sorted (Inside).
+ * which come with the Thing) reads close to the order the server gives one (Inside):
+ * the same for prices, warranties and dates, and for names as near as `names` gets
+ * to the database's collation.
  */
 function sortKey(
   field: ThingSortField,
@@ -118,7 +127,10 @@ function sortKey(
       directions: ['asc', direction, direction],
     }
   }
-  return { key: [thing.name.trim().toLowerCase(), thing.id], directions: [direction, direction] }
+  return {
+    key: [{ collate: thing.name.trim().toLowerCase() }, thing.id],
+    directions: [direction, direction],
+  }
 }
 
 /** `things` in the order a list sorted by `field` and `direction` shows them. */
@@ -130,9 +142,16 @@ export function sortThings<T extends ThingSummary>(
   const keyed = things.map((thing) => ({ thing, ...sortKey(field, direction, thing) }))
   keyed.sort((a, b) => {
     for (let i = 0; i < a.key.length; i++) {
-      if (a.key[i] === b.key[i]) continue
-      const before = a.key[i] < b.key[i] ? -1 : 1
-      return a.directions[i] === 'desc' ? -before : before
+      const [x, y] = [a.key[i], b.key[i]]
+      const order =
+        typeof x === 'object' && typeof y === 'object'
+          ? names.compare(x.collate, y.collate)
+          : x === y
+            ? 0
+            : x < y
+              ? -1
+              : 1
+      if (order) return a.directions[i] === 'desc' ? -order : order
     }
     return 0
   })

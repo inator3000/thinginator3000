@@ -245,6 +245,34 @@ describe("a Thing page's lists", () => {
 })
 
 describe('a list sorted in the page', () => {
+  it('orders names as the server does: accents, punctuation, і and ґ in place', () => {
+    const named = [
+      'ящик',
+      'інструмент',
+      'Кабель',
+      'ґудзик',
+      'дриль',
+      'éclair',
+      'eclair',
+      'zz',
+      '(spare) fan',
+      'Fan',
+    ].map((name, n) => summary(30 + n, name)) as unknown as ThingSummary[]
+    // What PostgreSQL gives under en_US.UTF-8 for the same names.
+    expect(sortThings(named, 'name', 'asc').map((thing) => thing.name)).toEqual([
+      'eclair',
+      'éclair',
+      'Fan',
+      '(spare) fan',
+      'zz',
+      'ґудзик',
+      'дриль',
+      'інструмент',
+      'Кабель',
+      'ящик',
+    ])
+  })
+
   const order = (field: 'price' | 'warranty', direction: 'asc' | 'desc') =>
     sortThings(ram as unknown as ThingSummary[], field, direction).map((thing) => thing.name)
   it('puts a Thing with no price or no warranty after the others, whichever way', () => {

@@ -257,12 +257,6 @@ const icons: Record<EventKind, Component> = {
   .t-timeline__when {
   opacity: 1;
 }
-/* The ring the entry's toggle draws, not the kit's faint one: on a control
-   that was not there a moment ago it has to be seen at once. */
-.t-timeline__action :deep(.ik-action:focus-visible) {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 0;
-}
 @media (prefers-reduced-motion: reduce) {
   .t-timeline__item--swap .t-timeline__action,
   .t-timeline__item--swap .t-timeline__when {

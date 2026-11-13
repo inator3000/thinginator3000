@@ -11,6 +11,8 @@
 .ik-photo-viewer {
   --ik-photo-viewer-background: var(--color-surface-0);
 }
+/* The kit's phone stage reads no variable yet (inator3000/ui-kit#217): this
+   rule goes once it does, and the variable above is all that stays. */
 .ik-photo-viewer.ik-photo-viewer--phone .ik-photo-viewer__stage {
   background: var(--ik-photo-viewer-background);
 }
