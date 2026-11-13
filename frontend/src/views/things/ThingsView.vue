@@ -254,8 +254,10 @@ const subtitle = computed(() => {
 // Until the count comes (on arrival, and while a new search or filter loads)
 // its line holds a placeholder of its height, so the filters under the
 // header stay where they are.
+// A query the server could not read brings no count, so nothing waits for one.
 const countPending = computed(
-  () => total.value === null && !loadError.value && (loading.value || !loaded.value),
+  () =>
+    total.value === null && !loadError.value && !problem.value && (loading.value || !loaded.value),
 )
 
 // The classes the search suggests, on their own: the other filters do not wait for them.

@@ -275,6 +275,26 @@ describe('the query in the address', () => {
     expect(lastQuery()).toBe('gpu.vram>=12')
   })
 
+  it('arriving with a query it cannot read, says so and holds no count placeholder', async () => {
+    api.listThings.mockReset().mockRejectedValue(
+      rejected({
+        detail: {
+          code: 'thing.query_invalid',
+          message: 'There is no class "srv"',
+          params: { start: 6, end: 9 },
+        },
+      }),
+    )
+    await openThings('/things?q=class%3Asrv')
+    await flushPromises()
+
+    expect(document.body.querySelector('.t-query__problem')?.textContent).toBe(
+      'There is no class "srv"',
+    )
+    // No count is coming for this query: the line does not wait for one.
+    expect(document.body.querySelector('.t-count-pending')).toBeNull()
+  })
+
   it('follows the browser back to an earlier query', async () => {
     const router = await openThings('/things?q=tag%3Alab')
     await router.push('/things?q=class%3Aserver')
