@@ -87,10 +87,11 @@ let wrapper: ReturnType<typeof mount> | undefined
 beforeEach(async () => {
   localStorage.clear()
   await page.viewport(1280, 800)
-  api.listThings.mockImplementation(async (params: { q?: string; limit?: number }) => {
+  api.listThings.mockImplementation(async (params: { q?: string; status?: string[] }) => {
     if (params.q?.endsWith(':')) throw unreadable()
     if (params.q) return listed(2)
-    return listed(7)
+    // Without the query: 7 things, 5 of them owned.
+    return listed(params.status ? 5 : 7)
   })
   api.placeTree.mockResolvedValue({ items: [] })
   api.tags.mockResolvedValue([])
@@ -326,13 +327,36 @@ describe('the complaint as a tip, the field not in hand', () => {
   })
 })
 
-it('arriving with a query it cannot read and a filter, counts what the filter keeps', async () => {
-  await openThings('/things?q=class%3A&status=owned')
+type Listing = { q?: string; status?: string[]; within?: string; tag?: string }
+/** The last request made without the query: the count the line falls back to. */
+const lastCounting = () =>
+  api.listThings.mock.calls.map(([params]) => params as Listing).findLast((params) => !params.q)
+
+const PLACE = '019f0000-0000-7000-8000-00000000aaaa'
+
+it('arriving with a query it cannot read and filters, counts what the filters keep', async () => {
+  await openThings(`/things?q=class%3A&status=owned&place=${PLACE}&tag=lab`)
   await settle()
   expect(search().getAttribute('aria-invalid')).toBe('true')
-  const counting = api.listThings.mock.calls
-    .map(([params]) => params as { q?: string; status?: string[]; limit?: number })
-    .find((params) => !params.q)
-  expect(counting?.status).toEqual(['owned'])
-  expect(description()?.textContent?.trim()).toBe('7 things match')
+  expect(lastCounting()).toMatchObject({ status: ['owned'], within: PLACE, tag: 'lab' })
+  expect(description()?.textContent?.trim()).toBe('5 things match')
+})
+
+it('lets go of the count it holds when another filter changes', async () => {
+  await openThings()
+  await typeInto('box')
+  await settle()
+  await typeInto('class:')
+  await settle()
+  expect(description()?.textContent?.trim()).toBe('2 things match')
+
+  // Status: owned, the query still unreadable. The 2 counted another set.
+  const status = document.querySelector<HTMLSelectElement>('select[aria-label="Status"]')!
+  // The kit's Select keeps an option's place in its value; pick it by its words.
+  status.value = [...status.options].find((option) => option.text.trim() === 'Owned')!.value
+  status.dispatchEvent(new Event('change', { bubbles: true }))
+  await settle()
+  expect(search().getAttribute('aria-invalid')).toBe('true')
+  expect(lastCounting()).toMatchObject({ status: ['owned'] })
+  expect(description()?.textContent?.trim()).toBe('5 things match')
 })
