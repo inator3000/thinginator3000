@@ -544,9 +544,10 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
   cursor: pointer;
 }
 
-/* Long ones are cut short: the key or class first, its hint with what is left. */
+/* Long ones are cut short: the hint keeps up to 45% of the row, the key or
+   class the rest. */
 .t-query__label {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   font-family: var(--font-mono, ui-monospace, monospace);
@@ -555,8 +556,8 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
 }
 
 .t-query__detail {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 0 0 auto;
+  max-width: 45%;
   overflow: hidden;
   color: var(--color-text-muted);
   font-size: 12.5px;
