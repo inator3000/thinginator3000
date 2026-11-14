@@ -95,6 +95,9 @@ async function openAt(path: string, { admin }: { admin: boolean }) {
       demoted = true
       return Response.json({ ...users[0]!, is_admin: false })
     }
+    if (method === 'POST' && url.pathname === `/api/admin/users/${users[1]!.id}/enable`) {
+      return Response.json({ ...users[1]!, disabled: false })
+    }
     if (url.pathname === '/api/auth/me') return Response.json(me())
     if (url.pathname === '/api/admin/users') return Response.json(users)
     if (url.pathname === '/api/admin/settings') return Response.json(adminSettings)
@@ -175,6 +178,24 @@ describe('Settings → Admin', () => {
     expect(router.currentRoute.value.path).toBe('/settings/account')
     expect(navLabels()).not.toContain('Admin')
     expect(useAuthStore().user?.is_admin).toBe(false)
+  })
+
+  it('a change to another account, not an admin, keeps the admin on Admin', async () => {
+    await page.viewport(1280, 800)
+    const router = await openAt('/settings/admin', { admin: true })
+    const other = document.querySelector<HTMLElement>('[data-admin-user="asuka"]')!
+    other.querySelector<HTMLElement>('.ik-action-menu__trigger')!.click()
+    await settle()
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (one) => one.textContent?.trim() === 'Enable',
+    )
+    expect(item, 'Enable on a disabled account').toBeTruthy()
+    item!.click()
+    await settle()
+
+    expect(requested).toContain(`POST /api/admin/users/${users[1]!.id}/enable`)
+    expect(router.currentRoute.value.path).toBe('/settings/admin')
+    expect(navLabels()).toContain('Admin')
   })
 
   it('is neither listed nor fetched for anyone else, even at its URL', async () => {
