@@ -38,7 +38,13 @@ router = APIRouter(tags=["things"])
     "/things",
     response_model=ThingPageOut,
     responses=cursor_error_responses(
-        error_responses(errors.FILTER_CONFLICT, errors.SORT_CONFLICT, errors.QUERY_INVALID)
+        error_responses(
+            errors.FILTER_CONFLICT,
+            errors.SORT_CONFLICT,
+            errors.QUERY_INVALID,
+            errors.SORT_FIELD_INVALID,
+            errors.FIELDS_INVALID,
+        )
     ),
 )
 async def list_things(
@@ -77,12 +83,32 @@ async def list_things(
         default=ThingSort.NAME,
         description=(
             "price: the Thing's total (price times quantity), compared as a number "
-            "whatever the currency; Things without a price come last in both directions"
+            "whatever the currency; Things without a price come last in both directions. "
+            "status, quantity, maker, model, serial, bought, class (the first applied), "
+            "place (the Thing it is directly in) and field (sort_field's value: a "
+            "number field as a number, a text field in any case): Things without "
+            "the value last in both directions, equal ones by name"
         ),
     ),
     direction: SortDirection | None = Query(
         default=None,
-        description="Left out: name ascending, added and price descending",
+        description=("Left out: name and the column sorts ascending, added and price descending"),
+    ),
+    sort_field: str | None = Query(
+        default=None,
+        max_length=401,
+        description=(
+            "With sort=field, the class field it sorts by, as the query language "
+            "names it (server.ram). One the workspace has no field for, or a slot, "
+            "sorts every Thing as lacking it: by name"
+        ),
+    ),
+    fields: list[str] | None = Query(
+        default=None,
+        description=(
+            "Class fields whose values each item carries in fields, by the path "
+            "given (repeat for several, at most 40): fields=server.ram&fields=server.cpu"
+        ),
     ),
     limit: int = Query(default=50, ge=1, le=200),
     cursor: str | None = Query(default=None, max_length=2048),
@@ -101,6 +127,8 @@ async def list_things(
         slotted=slotted,
         sort=sort,
         direction=direction,
+        sort_field=sort_field,
+        fields=fields,
         limit=limit,
         cursor=cursor,
         workspace=workspace,

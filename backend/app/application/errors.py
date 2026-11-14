@@ -20,6 +20,8 @@ FILTER_CONFLICT = "thing.filter_conflict"
 SORT_CONFLICT = "thing.sort_conflict"
 EVENT_NOT_FOUND = "thing.event_not_found"
 QUERY_INVALID = "thing.query_invalid"
+SORT_FIELD_INVALID = "thing.sort_field_invalid"
+FIELDS_INVALID = "thing.fields_invalid"
 
 
 def thing_not_found() -> NotFoundError:
@@ -63,6 +65,21 @@ def query_invalid(message: str, start: int, end: int) -> InvalidInputError:
 
 def sort_conflict() -> InvalidInputError:
     return InvalidInputError(SORT_CONFLICT, "This sort has its direction built in")
+
+
+def sort_field_invalid() -> InvalidInputError:
+    return InvalidInputError(
+        SORT_FIELD_INVALID,
+        "sort=field takes sort_field, a class field as class.field; no other sort does",
+    )
+
+
+def fields_invalid(most: int) -> InvalidInputError:
+    return InvalidInputError(
+        FIELDS_INVALID,
+        f"fields are class fields as class.field, at most {most}",
+        params={"most": most},
+    )
 
 
 ASSET_ID_TAKEN = "thing.asset_id_taken"
@@ -444,3 +461,23 @@ def workspace_invite_not_found() -> NotFoundError:
 
 def workspace_already_member() -> ConflictError:
     return ConflictError(WORKSPACE_ALREADY_MEMBER, "You are already a member of this workspace")
+
+
+VIEW_NOT_FOUND = "view.not_found"
+VIEW_NAME_TAKEN = "view.name_taken"
+VIEW_LIMIT = "view.limit"
+
+
+def view_not_found() -> NotFoundError:
+    # Another workspace's view answers like one that never existed.
+    return NotFoundError(VIEW_NOT_FOUND, "Saved view not found")
+
+
+def view_name_taken() -> ConflictError:
+    return ConflictError(VIEW_NAME_TAKEN, "Another saved view already has this name")
+
+
+def view_limit(most: int) -> ConflictError:
+    return ConflictError(
+        VIEW_LIMIT, f"A workspace keeps at most {most} saved views", params={"most": most}
+    )

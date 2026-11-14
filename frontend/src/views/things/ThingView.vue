@@ -53,7 +53,7 @@ import '../../styles/things.css'
 
 const route = useRoute()
 const router = useRouter()
-const view = useThingView()
+const view = useThingView({ table: false })
 // The workspace's "Warranty ends soon" colours the warranty row.
 const settings = useSettingsStore()
 void settings.load()

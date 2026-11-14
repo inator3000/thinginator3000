@@ -16,10 +16,17 @@ from sqlalchemy.orm import selectinload
 
 from app.application import thing_query
 from app.application.classes import state as class_state
-from app.application.errors import filter_conflict, query_invalid, sort_conflict, thing_not_found
+from app.application.errors import (
+    fields_invalid,
+    filter_conflict,
+    query_invalid,
+    sort_conflict,
+    sort_field_invalid,
+    thing_not_found,
+)
 from app.application.files import presenters as files
 from app.application.settings.commands import default_currency
-from app.application.things import presenters, tree, value
+from app.application.things import columns, presenters, tree, value
 from app.contracts.things import SortDirection, ThingOut, ThingSort, ThingStatus
 from db.models import (
     Tag,
@@ -43,7 +50,10 @@ PRICE_CENTS_LIMIT = 10**21
 class _SortKeys:
     columns: tuple[ColumnElement[Any], ...]
     types: tuple[type, ...]
-    key: Callable[[Thing], tuple]
+    # The keys of a listed Thing; ``None``: the database's, selected with it.
+    key: Callable[[Thing], tuple] | None
+    # A column sort by a number field: its value travels in a cursor as text.
+    numeric: bool = False
 
 
 @dataclass(frozen=True)
@@ -128,8 +138,34 @@ MAINTENANCE_DUE_SHOWN = 8
 RECENTLY_ADDED_SHOWN = 10
 
 
+def _column_order(
+    sort: ThingSort,
+    direction: SortDirection,
+    workspace_id: UUID,
+    found: tuple | None,
+) -> _Order:
+    missing, value_key, value_type, numeric = columns.sort_columns(sort, workspace_id, found)
+    keys = _SortKeys(
+        (missing, value_key, Thing.name_key, Thing.id),
+        (int, value_type, str, UUID),
+        None,
+        numeric,
+    )
+    # Missing last either way; equal values by name, A to Z.
+    return _order(keys, f"{sort.value}_{direction.value}", "asc", direction.value, "asc", "asc")
+
+
 def _cursor_values(order: _Order, cursor: str, query: dict) -> tuple:
     values = order.codec.decode(cursor, query=query)
+    if order.keys.key is None:
+        if values[0] not in (0, 1):
+            raise CursorShapeMismatch("Column cursor rank is out of range")
+        if not order.keys.numeric:
+            return values
+        number = columns.number_from_cursor(values[1])
+        if number is None:
+            raise CursorShapeMismatch("Column cursor number is out of range")
+        return values[0], number, *values[2:]
     if order.keys is _BY_WARRANTY:
         if values[0] not in (0, 1):
             raise CursorShapeMismatch("Warranty cursor rank is out of range")
@@ -204,6 +240,8 @@ async def list_things(
     slotted: bool | None = None,
     sort: ThingSort,
     direction: SortDirection | None = None,
+    sort_field: str | None = None,
+    fields: list[str] | None = None,
     limit: int,
     cursor: str | None,
     workspace: OperationContext,
@@ -211,10 +249,24 @@ async def list_things(
 ) -> dict:
     if parent_id is not None and top_level:
         raise filter_conflict()
-    if direction is not None and (sort, direction) not in THING_ORDERS:
-        raise sort_conflict()
-    order = THING_ORDERS[sort, direction or DEFAULT_DIRECTIONS[sort]]
+    if (sort == ThingSort.FIELD) != (sort_field is not None) or (
+        sort_field is not None and not columns.is_field_path(sort_field)
+    ):
+        raise sort_field_invalid()
+    field_paths = list(dict.fromkeys(fields or ()))
+    if len(field_paths) > columns.MAX_FIELDS or not all(map(columns.is_field_path, field_paths)):
+        raise fields_invalid(columns.MAX_FIELDS)
     workspace_id = workspace.workspace_id
+    if sort in columns.COLUMN_SORTS:
+        found = None
+        if sort_field is not None:
+            catalog = await thing_query.load_catalog(db, workspace_id)
+            found = thing_query.find_path(catalog, sort_field)
+        order = _column_order(sort, direction or ASC, workspace_id, found)
+    else:
+        if direction is not None and (sort, direction) not in THING_ORDERS:
+            raise sort_conflict()
+        order = THING_ORDERS[sort, direction or DEFAULT_DIRECTIONS[sort]]
     statement: Select = select(Thing).where(Thing.workspace_id == workspace_id)
     if q:
         try:
@@ -275,29 +327,34 @@ async def list_things(
         "class_id": class_id,
         "slotted": slotted,
     }
-    rows = list(
-        (
-            await db.execute(
-                apply_keyset(
-                    statement.options(selectinload(Thing.tags)),
-                    columns=order.keys.columns,
-                    values=_cursor_values(order, cursor, query) if cursor else None,
-                    page_size=limit,
-                    direction=order.directions,
-                )
-            )
-        )
-        .scalars()
-        .all()
+    if sort_field is not None:
+        # A cursor of one field's order is no cursor of another's.
+        query["sort_field"] = sort_field.casefold()
+    by_columns = order.keys.key is None
+    page = apply_keyset(
+        statement.options(selectinload(Thing.tags)).add_columns(
+            *(order.keys.columns if by_columns else ())
+        ),
+        columns=order.keys.columns,
+        values=_cursor_values(order, cursor, query) if cursor else None,
+        page_size=limit,
+        direction=order.directions,
     )
-    items = rows[:limit]
+    rows = list((await db.execute(page)).all())
+    items = [row[0] for row in rows[:limit]]
     has_more = len(rows) > limit
     next_cursor = None
     if has_more and items:
-        *firsts, last_id = order.keys.key(items[-1])
+        if by_columns:
+            rank, value_key, name, last_id = rows[limit - 1][1:]
+            if order.keys.numeric:
+                value_key = columns.number_for_cursor(value_key)
+            firsts = [int(rank), value_key, name]
+        else:
+            *firsts, last_id = order.keys.key(items[-1])
         next_cursor = order.codec.encode(*firsts, UUID(str(last_id)), query=query)
     return {
-        "items": await presenters.summaries(db, workspace_id, items),
+        "items": await presenters.summaries(db, workspace_id, items, field_paths),
         "next_cursor": next_cursor,
         "has_more": has_more,
         "total": total,

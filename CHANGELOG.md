@@ -43,8 +43,25 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   in code points) it is about. A query is at most 500 characters, 40 terms
   and 8 levels of parentheses. The Things list filters by class (writing
   `class:x` into the query), status, place and tag
-  (a tag on a Thing's page opens it filtered by that tag) and shows rows or
-  cards. A card says more than one of a Thing as «×2» on its picture, however
+  (a tag on a Thing's page opens it filtered by that tag) and shows rows,
+  cards or a **table**. The table's columns are Name (with its picture),
+  Class, Place, Status and Qty to begin with; Columns adds, removes and
+  reorders them, among them maker, model, serial, price, bought, warranty
+  and any class field (`server.ram`, grouped by class, found by a search);
+  an empty cell shows "—". A header sorts the list by its column on the
+  server (`GET /things?sort=field&sort_field=server.ram`; also `status`,
+  `quantity`, `maker`, `model`, `serial`, `bought`, `class`, `place`): a
+  number field as a number, text in any case, Things without the value last
+  either way, equal ones by name. `fields=server.ram` (repeated, at most 40)
+  puts each Thing's values of those fields in `fields`. Wider than the
+  screen, the table scrolls sideways inside its card with the name held at
+  the left, on a phone as on a desktop. The address keeps the view, columns
+  and sort (`?view=table&cols=name,server.ram&sort=server.ram`), so a link
+  opens the same table. **Saved views** keep a name, the search, filters,
+  view, columns and sort for the whole workspace (`/saved-views`): chips
+  above the toolbar apply one, lit while the page shows exactly it; owners
+  and editors save the page as a view, save a change into the one picked,
+  rename and delete them; viewers use them. A card says more than one of a Thing as «×2» on its picture, however
   the list is sorted; its chips (status, quantity, label number) stand on a
   dark ground of their own, readable over a white photo. Where a Thing lives
   is its path from the top; on a narrow screen the outer places give way

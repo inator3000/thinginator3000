@@ -26,6 +26,9 @@ import type {
   ImportStart,
   RegisterInput,
   SlotCandidates,
+  SavedView,
+  SavedViewInput,
+  SavedViewPatch,
   Tag,
   Thing,
   ThingClass,
@@ -134,6 +137,14 @@ export const api = {
   /** The dashboard as of `today`, the browser's calendar day (`YYYY-MM-DD`). */
   dashboard: (today: string | null, init: ApiRequestOptions = {}) =>
     request<Dashboard>('/dashboard', { ...init, query: { today } }),
+  savedViews: (init: ApiRequestOptions = {}) =>
+    request<{ items: SavedView[] }>('/saved-views', init),
+  createSavedView: (data: SavedViewInput) =>
+    request<SavedView>('/saved-views', { method: 'POST', json: data }),
+  updateSavedView: (id: string, data: SavedViewPatch) =>
+    request<SavedView>(`/saved-views/${id}`, { method: 'PATCH', json: data }),
+  deleteSavedView: (id: string) =>
+    request<{ id: string }>(`/saved-views/${id}`, { method: 'DELETE' }),
   classes: (init: ApiRequestOptions = {}) => request<{ items: ThingClass[] }>('/classes', init),
   builtinClasses: (init: ApiRequestOptions = {}) =>
     request<{ items: BuiltinClass[] }>('/classes/builtin', init),

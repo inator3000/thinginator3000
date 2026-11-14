@@ -679,6 +679,47 @@ class ThingMaintenance(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAu
     )
 
 
+SAVED_VIEW_MODES = ("rows", "cards", "table")
+
+
+class SavedView(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
+    """A named way to look at the workspace's Things, shared by its members:
+    the search, the filters, rows, cards or a table with its columns, and the
+    sort. ``place_id`` is a filter's value, not a link: it names a Thing of
+    the workspace when saved; one deleted since filters to nothing, as it
+    would in the address."""
+
+    __tablename__ = "saved_views"
+    __table_args__ = (
+        Index("uq_saved_views_workspace_name_key", "workspace_id", "name_key", unique=True),
+        CheckConstraint(f"view IN {SAVED_VIEW_MODES!r}", name="ck_saved_views_view"),
+    )
+
+    name: Mapped[str] = mapped_column(String(80))
+    name_key: Mapped[str] = mapped_column(String(240))
+    q: Mapped[str] = mapped_column(Text, default="", server_default="")
+    status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    place_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    tag: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    view: Mapped[str] = mapped_column(String(8), default="rows", server_default="rows")
+    # Column keys in order: built-in ones (``name``, ``status``) and class fields (``server.ram``).
+    columns: Mapped[list] = mapped_column(json_type(), default=list, server_default=text("'[]'"))
+    sort: Mapped[str] = mapped_column(String(16), default="name", server_default="name")
+    sort_field: Mapped[str | None] = mapped_column(String(401), nullable=True)
+    direction: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now(), onupdate=utc_now
+    )
+
+    @validates("name")
+    def _set_name_key(self, _key: str, name: str) -> str:
+        self.name_key = name_key(name)
+        return name
+
+
 IMPORT_STATUSES = ("ready", "queued", "running", "done", "failed")
 IMPORT_CONFLICT_POLICIES = ("renumber", "skip")
 

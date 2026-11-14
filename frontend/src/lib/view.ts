@@ -1,26 +1,36 @@
 import { firstQueryValue, useStoredChoice } from '@inator/ui-kit/v2'
 import { computed, ref, watch } from 'vue'
 import { type LocationQuery, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import type { ThingSummary } from '../api/contracts'
+import type { ThingSortKey, ThingSummary } from '../api/contracts'
 import { lineTotal } from './currency'
 import { formatDate, thingTotal } from './things'
 
-export type ThingView = 'rows' | 'cards'
-const THING_VIEWS: readonly ThingView[] = ['rows', 'cards']
+export type ThingView = 'rows' | 'cards' | 'table'
+const THING_VIEWS: readonly ThingView[] = ['rows', 'cards', 'table']
 
 /**
- * The rows/cards choice of every Things list: remembered between visits, and
- * `?view=cards` in the address (a shared link opens as it was sent).
+ * The rows/cards choice of every Things list (and the Things page's table):
+ * remembered between visits, and `?view=cards` in the address (a shared link
+ * opens as it was sent). A list without a table (`table: false`, a Thing's
+ * Inside) shows rows while the remembered choice is the table.
  */
-export function useThingView() {
+export function useThingView({ table = true }: { table?: boolean } = {}) {
   const route = useRoute()
   const router = useRouter()
-  const view = useStoredChoice<ThingView>('thinginator.view', THING_VIEWS, 'rows')
+  const stored = useStoredChoice<ThingView>('thinginator.view', THING_VIEWS, 'rows')
   const fromQuery = () => {
     const value = route.query.view
-    if (value === 'rows' || value === 'cards') view.value = value
+    if (isOneOf(THING_VIEWS, typeof value === 'string' ? value : null)) {
+      stored.value = value as ThingView
+    }
   }
   fromQuery()
+  const view = computed<ThingView>({
+    get: () => (!table && stored.value === 'table' ? 'rows' : stored.value),
+    set: (next) => {
+      stored.value = next
+    },
+  })
   watch(() => route.query.view, fromQuery)
   watch(view, (next) => {
     const shown = next === 'rows' ? undefined : next
@@ -76,8 +86,8 @@ export function useStoredSort(key: string) {
   return { field, direction, pick, offered, leaveOut }
 }
 
-/** What a price or warranty sort goes by, where a list can show it beside the Thing. */
-export function sortFigure(field: ThingSortField, thing: ThingSummary): string {
+/** What a price or warranty sort goes by, where a list can show it beside the Thing (nothing for another sort). */
+export function sortFigure(field: string, thing: ThingSummary): string {
   if (field === 'price') return thingTotal(thing)
   if (field === 'warranty') return formatDate(thing.warranty_until)
   return ''
@@ -161,27 +171,75 @@ export function sortThings<T extends ThingSummary>(
 /** What SortControls changes. */
 export type StoredSort = ReturnType<typeof useStoredSort>
 
+// A table's column sorts beside the four above: a built-in column, or a class field (`server.ram`).
+const COLUMN_SORTS: readonly string[] = [
+  'status',
+  'quantity',
+  'maker',
+  'model',
+  'serial',
+  'bought',
+  'class',
+  'place',
+]
+const FIELD_PATH = /^[\p{L}\p{N}_-]{1,200}\.[\p{L}\p{N}_-]{1,200}$/u
+
+/** A sort only the table's headers give: a column's (`maker`) or a class field's (`server.ram`). */
+function isColumnSort(value: string | null | undefined): value is string {
+  return !!value && (COLUMN_SORTS.includes(value) || FIELD_PATH.test(value))
+}
+
+/** What `GET /things` is asked for to sort by `key`. */
+export function apiSort(key: string): { sort: ThingSortKey; sort_field?: string } {
+  if (FIELD_PATH.test(key)) return { sort: 'field', sort_field: key }
+  return { sort: key as ThingSortKey }
+}
+
 /**
  * How the Things list is sorted: remembered between visits, and `?sort=price&direction=asc`
  * in the address (a shared link opens as it was sent). A stale or hand-edited value is dropped.
+ * A table's header may sort by any of its columns (`?sort=server.ram`): that one holds for
+ * the visit and the address, not between visits; picking a sort in the menu leaves it.
  */
 export function useThingSort() {
   const route = useRoute()
   const sort = useStoredSort('thinginator.sort')
-  const { field, direction, pick } = sort
+  const { field, direction } = sort
+  /** A column sort from the table's header, over `field`. */
+  const column = ref<string | null>(null)
+  const pick = (next: ThingSortField) => {
+    column.value = null
+    sort.pick(next)
+  }
+  /** Sorts by a table column's `key` in `toward`. */
+  const sortBy = (key: string, toward: ThingSortDirection) => {
+    if (isOneOf(SORT_FIELDS, key)) {
+      column.value = null
+      field.value = key as ThingSortField
+    } else if (isColumnSort(key)) {
+      column.value = key
+    } else {
+      return
+    }
+    direction.value = toward
+  }
+  const key = computed(() => column.value ?? field.value)
 
   const askedField = firstQueryValue(route.query.sort)
   const askedDirection = firstQueryValue(route.query.direction)
   if (isOneOf(SORT_FIELDS, askedField)) pick(askedField as ThingSortField)
+  else if (isColumnSort(askedField)) sortBy(askedField, 'asc')
   if (isOneOf(SORT_DIRECTIONS, askedDirection))
     direction.value = askedDirection as ThingSortDirection
 
   /** For the address: nothing while the list is sorted as it is by default. */
   const query = computed(() =>
-    field.value === 'name' && direction.value === 'asc'
+    key.value === 'name' && direction.value === 'asc'
       ? { sort: undefined, direction: undefined }
-      : { sort: field.value, direction: direction.value },
+      : { sort: key.value, direction: direction.value },
   )
+  /** For `GET /things`. */
+  const api = computed(() => ({ ...apiSort(key.value), direction: direction.value }))
   // The address says how the list is sorted on a return visit too, and a menu link that would
   // drop it stays where it is instead of adding an entry the same as this one. A replace, because
   // the same guard sees a Back onto an older entry: redirected by a push, Back would never leave.
@@ -196,5 +254,5 @@ export function useThingSort() {
   if (!agrees(route.query)) {
     void useRouter().replace({ query: { ...route.query, ...query.value } })
   }
-  return { ...sort, query }
+  return { ...sort, pick, sortBy, column, key, query, api }
 }

@@ -10,6 +10,7 @@ import { defineComponent, h, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 const api = vi.hoisted(() => ({
+  savedViews: vi.fn(),
   listThings: vi.fn(),
   placeTree: vi.fn(),
   tags: vi.fn(),
@@ -39,6 +40,7 @@ beforeEach(() => {
   localStorage.clear()
   api.listThings.mockResolvedValue({ items: [], next_cursor: null, has_more: false, total: 0 })
   api.placeTree.mockResolvedValue({ items: [] })
+  api.savedViews.mockResolvedValue({ items: [] })
   api.tags.mockResolvedValue([{ name: 'Kitchen' }, { name: 'Б/у' }])
   api.builtinClasses.mockResolvedValue({ items: [] })
 })

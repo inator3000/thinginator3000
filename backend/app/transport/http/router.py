@@ -10,6 +10,7 @@ from app.transport.http import (
     imports,
     maintenance,
     places,
+    saved_views,
     settings,
     thing_classes,
     thing_slots,
@@ -32,3 +33,4 @@ router.include_router(import_uploads.router, prefix="/api")
 router.include_router(imports.router, prefix="/api")
 router.include_router(exports.router, prefix="/api")
 router.include_router(settings.router, prefix="/api")
+router.include_router(saved_views.router, prefix="/api")

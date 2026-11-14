@@ -8,10 +8,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.application import thing_query
 from app.application.classes import state
 from app.application.files import presenters as files
 from app.application.settings.commands import default_currency
-from app.application.things import tree, value
+from app.application.things import columns, tree, value
 from app.contracts.asset_ids import asset_label
 from db.models import ClassField, Thing, ThingClass, ThingEvent
 
@@ -52,6 +53,7 @@ def _summary(
         "quantity": thing.quantity,
         "manufacturer": thing.manufacturer,
         "model": thing.model,
+        "serial_number": thing.serial_number,
         "purchased_at": thing.purchased_at,
         "price": thing.price,
         "currency": thing.currency,
@@ -69,8 +71,14 @@ def _summary(
     }
 
 
-async def summaries(db: AsyncSession, workspace_id: UUID, things: list[Thing]) -> list[dict]:
-    """List items: each Thing with its path and how many Things it holds."""
+async def summaries(
+    db: AsyncSession,
+    workspace_id: UUID,
+    things: list[Thing],
+    field_paths: list[str] | None = None,
+) -> list[dict]:
+    """List items: each Thing with its path and how many Things it holds, and
+    with ``field_paths`` its value of each of those class fields (``fields``)."""
 
     ids = [thing.id for thing in things]
     thing_paths = await tree.paths(db, workspace_id, ids)
@@ -78,7 +86,7 @@ async def summaries(db: AsyncSession, workspace_id: UUID, things: list[Thing]) -
     classes = await state.load(db, workspace_id, ids)
     covers = await files.covers(db, workspace_id, ids)
     hidden = await state.hidden_columns(db, workspace_id)
-    return [
+    out = [
         _summary(
             thing,
             thing_paths[thing.id],
@@ -89,6 +97,13 @@ async def summaries(db: AsyncSession, workspace_id: UUID, things: list[Thing]) -
         )
         for thing in things
     ]
+    if field_paths is not None:
+        catalog = await thing_query.load_catalog(db, workspace_id) if field_paths else None
+        for thing, item in zip(things, out, strict=True):
+            item["fields"] = (
+                columns.field_values(catalog, field_paths, classes[thing.id]) if catalog else {}
+            )
+    return out
 
 
 async def _accepts_refs(

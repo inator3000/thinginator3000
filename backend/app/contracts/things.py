@@ -49,6 +49,17 @@ class ThingSort(StrEnum):
     ADDED = "added"
     PRICE = "price"
     WARRANTY = "warranty"
+    # A table's columns: missing values last in both directions, ties by name.
+    STATUS = "status"
+    QUANTITY = "quantity"
+    MAKER = "maker"
+    MODEL = "model"
+    SERIAL = "serial"
+    BOUGHT = "bought"
+    CLASS = "class"
+    PLACE = "place"
+    # A class field, named by ``sort_field`` (``server.ram``).
+    FIELD = "field"
     # Older values, each with its direction built in.
     CREATED_DESC = "created_desc"
     UPDATED_DESC = "updated_desc"
@@ -333,6 +344,7 @@ class ThingSummaryOut(StrictResponseModel):
     quantity: int
     manufacturer: str | None
     model: str | None
+    serial_number: str | None
     purchased_at: date | None
     price: Decimal | None
     currency: str | None
@@ -481,7 +493,6 @@ class ThingOut(ThingSummaryOut):
     # and hides it; a request that writes a value into a hidden one shows it.
     details_shown: bool
     purchase_shown: bool
-    serial_number: str | None
     vendor: str | None
     link: str | None
     descendants_count: int
@@ -499,8 +510,16 @@ class NextAssetIdOut(StrictResponseModel):
     asset_label: str | None
 
 
+class ThingListItemOut(ThingSummaryOut):
+    # The class fields the request named (``fields=server.ram``), each by the
+    # path it was named by: the value as the Thing's page shows it, ``null``
+    # where it has none (or its class is not applied, or the path names no
+    # field of the workspace's, or a slot).
+    fields: dict[str, str | None]
+
+
 class ThingPageOut(StrictResponseModel):
-    items: list[ThingSummaryOut]
+    items: list[ThingListItemOut]
     next_cursor: str | None
     has_more: bool
     # Every Thing the filters match, across all pages.

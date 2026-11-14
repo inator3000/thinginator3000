@@ -63,6 +63,18 @@ async def condition(db: AsyncSession, workspace_id: UUID, text: str) -> ColumnEl
     return compile_query(node, catalog, workspace_id)
 
 
+def find_path(catalog: Catalog, path: str) -> tuple[ClassRef, FieldRef] | None:
+    """The class and field ``path`` names as a query does (``server.motherboard``,
+    any case, a name's spaces as ``_``); ``None`` if the workspace has none."""
+
+    class_name, dot, field_name = path.partition(".")
+    if not dot:
+        return None
+    found = catalog.find(class_name)
+    item = found.find_field(field_name) if found else None
+    return (found, item) if found and item else None
+
+
 def referenced_fields(node: Node | None, catalog: Catalog) -> list[tuple[ClassRef, FieldRef]]:
     out: list[tuple[ClassRef, FieldRef]] = []
     if node is None:
@@ -95,6 +107,7 @@ __all__ = [
     "Text",
     "compile_query",
     "condition",
+    "find_path",
     "load_catalog",
     "names_classes",
     "parse",

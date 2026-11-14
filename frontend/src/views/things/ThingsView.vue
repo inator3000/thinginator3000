@@ -27,8 +27,10 @@ import {
 } from '@inator/ui-kit/v2'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
-import type { Thing, ThingStatus, ThingSummary } from '../../api/contracts'
+import type { Thing, ThingClass, ThingListItem, ThingStatus } from '../../api/contracts'
 import ExportModal from '../../components/ExportModal.vue'
+import SavedViewsBar from '../../components/SavedViewsBar.vue'
+import ThingsTable from '../../components/ThingsTable.vue'
 import ImportModal from '../../components/ImportModal.vue'
 import SortControls from '../../components/SortControls.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
@@ -45,8 +47,16 @@ import {
   refName,
   withQueryClass,
 } from '../../lib/thingQuery'
+import type { ThingsState } from '../../lib/savedViews'
+import {
+  classFieldColumns,
+  fieldColumns,
+  pickerOptions,
+  tableColumns,
+  useThingColumns,
+} from '../../lib/thingTable'
 import { placePathOptions } from '../../lib/things'
-import { sortFigure, useThingSort, useThingView } from '../../lib/view'
+import { sortFigure, type ThingSortDirection, useThingSort, useThingView } from '../../lib/view'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
 
@@ -54,7 +64,20 @@ const route = useRoute()
 const router = useRouter()
 const view = useThingView()
 const sort = useThingSort()
-const figure = (thing: ThingSummary) => sortFigure(sort.field.value, thing)
+const figure = (thing: ThingListItem) => sortFigure(sort.key.value, thing)
+const { columns, query: columnsQuery } = useThingColumns()
+// The workspace's classes (the search's names, the table's field columns) and
+// the built-in fields its pages leave out (not offered as columns).
+const classList = ref<ThingClass[]>([])
+const hiddenBuiltins = ref<string[]>([])
+const fieldInfo = computed(() => classFieldColumns(classList.value))
+const columnOptions = computed(() => pickerOptions(fieldInfo.value, hiddenBuiltins.value))
+const tableSort = computed(() => ({ key: sort.key.value, direction: sort.direction.value }))
+const sortLabel = computed(() =>
+  sort.column.value ? (tableColumns([sort.column.value], fieldInfo.value)[0]?.label ?? '') : '',
+)
+// The class fields the list asks values of: the table's, only while it shows.
+const askedFields = computed(() => (view.value === 'table' ? fieldColumns(columns.value) : []))
 
 const STATUSES: readonly string[] = ['owned', 'wanted', 'gone']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -145,7 +168,7 @@ function resetFilters() {
 
 const filtered = computed(() => !!(query.value.trim() || status.value || place.value || tag.value))
 
-const pager = useCursorPager<ThingSummary>({
+const pager = useCursorPager<ThingListItem>({
   fetchPage: async (cursor, { signal }) => {
     const q = query.value.trim()
     try {
@@ -155,8 +178,8 @@ const pager = useCursorPager<ThingSummary>({
           status: status.value ? [status.value] : undefined,
           within: place.value || undefined,
           tag: tag.value || undefined,
-          sort: sort.field.value,
-          direction: sort.direction.value,
+          ...sort.api.value,
+          fields: askedFields.value.length ? askedFields.value : undefined,
           limit: 50,
           cursor: cursor ?? undefined,
         },
@@ -189,7 +212,10 @@ async function loadChoices() {
       // Without them every sort stays offered.
       api.builtinClasses().catch(() => null),
     ])
-    if (builtins) sort.leaveOut(hiddenColumns(builtins.items))
+    if (builtins) {
+      hiddenBuiltins.value = hiddenColumns(builtins.items)
+      sort.leaveOut(hiddenBuiltins.value)
+    }
     placeOptions.value = [{ value: '', label: 'Everywhere' }, ...placePathOptions(tree.items)]
     tagOptions.value = [
       { value: '', label: 'Any tag' },
@@ -219,7 +245,8 @@ watch(
     if (route.path === '/things' && next !== query.value.trim()) query.value = next
   },
 )
-watch([status, place, tag, sort.field, sort.direction], reload)
+watch([status, place, tag, sort.field, sort.direction, sort.column], reload)
+watch(() => askedFields.value.join(','), reload)
 
 // What an import brought shows at once, with its places and tags in the filters.
 function imported() {
@@ -237,9 +264,58 @@ function reload() {
       place: place.value || undefined,
       tag: tag.value || undefined,
       ...sort.query.value,
+      // Said here too: a saved view changes these at once, and each replace
+      // starts from the address as it was before any of them.
+      view: view.value === 'rows' ? undefined : view.value,
+      cols: columnsQuery.value,
     },
   })
   void pager.reset()
+}
+
+// What a saved view keeps of the page, and what picking one does to it.
+const canEdit = settings.canEdit()
+const pageState = computed<ThingsState>(() => ({
+  q: query.value,
+  status: status.value,
+  place: place.value,
+  tag: tag.value,
+  view: view.value,
+  columns: columns.value,
+  sort: sort.key.value,
+  direction: sort.direction.value,
+}))
+const plainPage = computed(
+  () =>
+    !query.value.trim() &&
+    !status.value &&
+    !place.value &&
+    !tag.value &&
+    sort.key.value === 'name' &&
+    sort.direction.value === 'asc',
+)
+function applyState(next: ThingsState) {
+  query.value = next.q
+  status.value = next.status
+  place.value = UUID.test(next.place) ? next.place : ''
+  tag.value = next.tag
+  view.value = next.view
+  columns.value = next.columns
+  sortTo(next.sort, next.direction)
+}
+function sortTo(key: string, direction: ThingSortDirection) {
+  sort.sortBy(key, direction)
+}
+function resetPage() {
+  applyState({
+    ...pageState.value,
+    q: '',
+    status: '',
+    place: '',
+    tag: '',
+    sort: 'name',
+    direction: 'asc',
+  })
 }
 
 function added(thing: Thing) {
@@ -307,6 +383,7 @@ async function loadClasses() {
       ...vocabulary.value,
       classes: classes.items.map((item) => ({ name: item.name, fields: item.fields })),
     }
+    classList.value = classes.items
   } catch {
     // The search suggests no class names; it still searches.
   }
@@ -343,6 +420,13 @@ onMounted(() => {
     </PageHeader>
 
     <div class="t-stack">
+      <SavedViewsBar
+        :state="pageState"
+        :can-edit="canEdit"
+        :plain="plainPage"
+        @apply="applyState"
+        @reset="resetPage"
+      />
       <Card>
         <CardContent padding="compact">
           <FilterToolbar
@@ -388,8 +472,8 @@ onMounted(() => {
             <!-- The kit's trailing group wraps on its own: the toggle goes under
                the sort where a phone's line has no room for both. -->
             <template #trailing>
-              <SortControls :sort="sort" />
-              <ViewToggle v-model="view" />
+              <SortControls :sort="sort" :column-label="sortLabel" />
+              <ViewToggle v-model="view" table />
             </template>
           </FilterToolbar>
         </CardContent>
@@ -414,6 +498,16 @@ onMounted(() => {
             <Button variant="primary" @click="adding = true">Add thing</Button>
           </template>
         </EmptyState>
+      </Card>
+      <Card v-else-if="view === 'table'">
+        <ThingsTable
+          v-model:columns="columns"
+          :items="items"
+          :options="columnOptions"
+          :fields="fieldInfo"
+          :sort="tableSort"
+          @sort="sortTo($event.key, $event.direction)"
+        />
       </Card>
       <Card v-else-if="view === 'rows'">
         <CardRows>

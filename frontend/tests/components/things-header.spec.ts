@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 const api = vi.hoisted(() => ({
+  savedViews: vi.fn(),
   listThings: vi.fn(),
   placeTree: vi.fn(),
   tags: vi.fn(),
@@ -57,6 +58,7 @@ beforeEach(() => {
     total: 2,
   })
   api.placeTree.mockResolvedValue({ items: [] })
+  api.savedViews.mockResolvedValue({ items: [] })
   api.tags.mockResolvedValue([])
   api.builtinClasses.mockResolvedValue({ items: [] })
 })

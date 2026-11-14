@@ -1,0 +1,209 @@
+import type { ColumnPickerOption, DataTableColumn } from '@inator/ui-kit/v2'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import type { ThingClass, ThingListItem } from '../api/contracts'
+import { refName } from './thingQuery'
+import { formatDate, STATUS_LABELS, thingTotal } from './things'
+
+/**
+ * The Things table's columns: a built-in one by its key (`maker`), a class
+ * field by the path the search names it by (`server.ram`). Each built-in key
+ * is also the sort its header asks the server for.
+ */
+interface BuiltinColumn {
+  label: string
+  align?: 'end'
+  /** The built-in field whose hiding by the workspace leaves the column out. */
+  hiddenWith?: string
+  /** The direction a first press on the header sorts in. */
+  first?: 'asc' | 'desc'
+}
+
+const BUILTIN_COLUMNS: Record<string, BuiltinColumn> = {
+  name: { label: 'Name' },
+  class: { label: 'Class' },
+  place: { label: 'Place' },
+  status: { label: 'Status' },
+  quantity: { label: 'Qty', align: 'end', hiddenWith: 'quantity' },
+  maker: { label: 'Maker', hiddenWith: 'manufacturer' },
+  model: { label: 'Model', hiddenWith: 'model' },
+  serial: { label: 'Serial', hiddenWith: 'serial_number' },
+  price: { label: 'Price', align: 'end', first: 'desc' },
+  bought: { label: 'Bought', hiddenWith: 'purchased_at' },
+  warranty: { label: 'Warranty', hiddenWith: 'warranty_until' },
+}
+export const DEFAULT_COLUMNS: readonly string[] = ['name', 'class', 'place', 'status', 'quantity']
+const MAX_COLUMNS = 40
+const FIELD_PATH = /^[\p{L}\p{N}_-]{1,200}\.[\p{L}\p{N}_-]{1,200}$/u
+
+function isFieldColumn(key: string): boolean {
+  return FIELD_PATH.test(key)
+}
+
+/** The columns `text` names (`name,class,server.ram`): known shapes only, each once, Name always. */
+function parseColumns(text: string | null | undefined): string[] | null {
+  if (!text) return null
+  const keys = [
+    ...new Set(
+      text
+        .split(',')
+        .map((key) => key.trim())
+        .filter((key) => key in BUILTIN_COLUMNS || isFieldColumn(key)),
+    ),
+  ].slice(0, MAX_COLUMNS)
+  if (!keys.length) return null
+  return keys.includes('name') ? keys : ['name', ...keys.slice(0, MAX_COLUMNS - 1)]
+}
+
+/** The class fields among `columns`, which the list asks the server for. */
+export function fieldColumns(columns: readonly string[]): string[] {
+  return columns.filter(isFieldColumn)
+}
+
+export interface FieldInfo {
+  label: string
+  className: string
+  unit: string | null
+  number: boolean
+}
+
+/** Every value field of the workspace's classes by its column key (slots have no value to show). */
+export function classFieldColumns(classes: readonly ThingClass[]): Map<string, FieldInfo> {
+  const out = new Map<string, FieldInfo>()
+  for (const cls of classes) {
+    for (const field of cls.fields) {
+      if (field.type === 'item') continue
+      const key = `${refName(cls.name)}.${refName(field.name)}`
+      if (!out.has(key)) {
+        out.set(key, {
+          label: field.name,
+          className: cls.name,
+          unit: field.unit ?? null,
+          number: field.type === 'number',
+        })
+      }
+    }
+  }
+  return out
+}
+
+/** What the Columns picker offers: the built-in columns the workspace shows, then each class's fields. */
+export function pickerOptions(
+  fields: ReadonlyMap<string, FieldInfo>,
+  hidden: readonly string[],
+): ColumnPickerOption[] {
+  const builtin = Object.entries(BUILTIN_COLUMNS)
+    .filter(([, column]) => !column.hiddenWith || !hidden.includes(column.hiddenWith))
+    .map(([key, column]) => ({ key, label: column.label, locked: key === 'name' }))
+  return [
+    ...builtin,
+    ...[...fields].map(([key, info]) => ({ key, label: info.label, group: info.className })),
+  ]
+}
+
+/** The table's header for `columns`; a field another shown class also has is named with its class. */
+export function tableColumns(
+  columns: readonly string[],
+  fields: ReadonlyMap<string, FieldInfo>,
+): DataTableColumn[] {
+  const labels = columns.map((key) => BUILTIN_COLUMNS[key]?.label ?? fields.get(key)?.label ?? key)
+  return columns.map((key, index) => {
+    const builtin = BUILTIN_COLUMNS[key]
+    const label = labels[index] ?? key
+    const twice = labels.filter((one) => one === label).length > 1
+    const info = fields.get(key)
+    return {
+      key,
+      label: twice && info ? `${info.className} ${label}` : label,
+      sortable: true,
+      align: builtin?.align ?? (info?.number ? 'end' : undefined),
+      firstDirection: builtin?.first ?? 'asc',
+      minWidth: key === 'name' ? '12rem' : undefined,
+    }
+  })
+}
+
+/** What a cell shows; empty (null, '') for the table's dash. */
+export function cellText(
+  thing: ThingListItem,
+  key: string,
+  fields: ReadonlyMap<string, FieldInfo>,
+): string | null {
+  switch (key) {
+    case 'name':
+      return thing.name
+    case 'class':
+      return thing.classes.map((cls) => cls.name).join(', ')
+    case 'place':
+      return thing.path.map((step) => step.name).join(' › ')
+    case 'status':
+      return STATUS_LABELS[thing.status]
+    case 'quantity':
+      return String(thing.quantity)
+    case 'maker':
+      return thing.manufacturer
+    case 'model':
+      return thing.model
+    case 'serial':
+      return thing.serial_number
+    case 'price':
+      return thingTotal(thing)
+    case 'bought':
+      return formatDate(thing.purchased_at)
+    case 'warranty':
+      return formatDate(thing.warranty_until)
+  }
+  const value = thing.fields[key]
+  if (value === null || value === undefined || value === '') return null
+  const unit = fields.get(key)?.unit
+  return unit ? `${value} ${unit}` : value
+}
+
+const STORE = 'thinginator.columns'
+
+function storedColumns(): string[] | null {
+  try {
+    return parseColumns(globalThis.localStorage?.getItem(STORE))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The table's columns: `?cols=name,class,server.ram` in the address (a
+ * shared link opens as it was sent), else the last ones chosen here, else
+ * Name, Class, Place, Status, Qty. The address leaves the default out.
+ */
+export function useThingColumns() {
+  const route = useRoute()
+  const router = useRouter()
+  const columns = ref<string[]>(
+    parseColumns(firstValue(route.query.cols)) ?? storedColumns() ?? [...DEFAULT_COLUMNS],
+  )
+  const query = computed(() =>
+    columns.value.join(',') === DEFAULT_COLUMNS.join(',') ? undefined : columns.value.join(','),
+  )
+  watch(columns, (next) => {
+    try {
+      globalThis.localStorage?.setItem(STORE, next.join(','))
+    } catch {
+      // A browser that stores nothing keeps the columns for this visit.
+    }
+    if (route.query.cols !== query.value) {
+      void router.replace({ query: { ...route.query, cols: query.value } })
+    }
+  })
+  watch(
+    () => route.query.cols,
+    (asked) => {
+      const parsed = parseColumns(firstValue(asked)) ?? [...DEFAULT_COLUMNS]
+      if (parsed.join(',') !== columns.value.join(',')) columns.value = parsed
+    },
+  )
+  return { columns, query }
+}
+
+function firstValue(value: unknown): string | null {
+  if (Array.isArray(value)) return typeof value[0] === 'string' ? value[0] : null
+  return typeof value === 'string' ? value : null
+}

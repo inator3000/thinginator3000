@@ -173,6 +173,12 @@ async def _seed(
         token, label, homebox_zip([entity(f"{label} pending")]), f"{label} export.zip"
     )
     assert status == 201, export
+    view = await _send(
+        client,
+        "POST",
+        "/api/saved-views",
+        {"name": f"{label} view", "q": f"{label}-query", "place_id": shelf["id"]},
+    )
     me = await _send(client, "GET", "/api/auth/me")
     (workspace,) = (await _send(client, "GET", "/api/workspaces"))["workspaces"]
     invite = await _send(
@@ -200,6 +206,7 @@ async def _seed(
         "text_field_id": label_field,
         "import_id": export["id"],
         "finished_import_id": finished["id"],
+        "view_id": view["id"],
     }
 
 
@@ -321,6 +328,8 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "workspace_id": foreign["workspace_id"],
                     "user_id": foreign["user_id"],
                     "invite_id": foreign["invite_id"],
+                    "view_id": foreign["view_id"],
+                    "place_id": foreign["parent_id"],
                 },
                 own_ids={
                     "thing_id": own["spare_id"],
@@ -340,6 +349,8 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "workspace_id": own["workspace_id"],
                     "user_id": own["user_id"],
                     "invite_id": own["invite_id"],
+                    "view_id": own["view_id"],
+                    "place_id": own["parent_id"],
                 },
                 route_ids=_route_ids(foreign, own),
                 # An asset id is a number, not a uuid: one neither workspace has.
@@ -362,6 +373,8 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "bob service",
                     "bob export",
                     "bob invite",
+                    "bob view",
+                    "bob-query",
                 ],
                 excluded={
                     **{
@@ -452,6 +465,14 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         "photo_ids": [ids["photo_id"]]
                     },
                     "PATCH /api/things/{thing_id}/documents/{document_id}": {"kind": "receipt"},
+                    "POST /api/saved-views": lambda ids: {
+                        "name": "probe view",
+                        "place_id": ids["place_id"],
+                    },
+                    "PATCH /api/saved-views/{view_id}": lambda ids: {
+                        "name": "probe renamed view",
+                        "place_id": ids["place_id"],
+                    },
                     "POST /api/imports/{import_id}/start": lambda ids: {
                         "conflict_policy": "skip",
                         "destination_id": ids["destination_id"],
@@ -489,6 +510,13 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 text = json.dumps(await _send(client_a, "GET", path))
                 assert "alice" in text, path
                 assert "bob" not in text and foreign["parent_id"] not in text, path
+            # A's own views were renamed and deleted by the probes; B's never show.
+            views = json.dumps(await _send(client_a, "GET", "/api/saved-views"))
+            assert "probe view" in views
+            assert "bob" not in views and foreign["view_id"] not in views
+            assert foreign["parent_id"] not in views
+            (bob_view,) = (await _send(client_b, "GET", "/api/saved-views"))["items"]
+            assert bob_view["name"] == "bob view" and bob_view["q"] == "bob-query"
             # B's Things are all still where B put them.
             bob_lamp = await _send(client_b, "GET", f"/api/things/{foreign['thing_id']}")
             assert bob_lamp["parent_id"] == foreign["parent_id"]

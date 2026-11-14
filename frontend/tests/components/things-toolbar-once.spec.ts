@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 const api = vi.hoisted(() => ({
+  savedViews: vi.fn(),
   listThings: vi.fn(),
   placeTree: vi.fn(),
   tags: vi.fn(),
@@ -58,6 +59,7 @@ beforeEach(() => {
     total: 2,
   })
   api.placeTree.mockResolvedValue({ items: [] })
+  api.savedViews.mockResolvedValue({ items: [] })
   api.tags.mockResolvedValue([])
   api.builtinClasses.mockResolvedValue({ items: [] })
 })
@@ -107,10 +109,10 @@ const all = (selector: string) => [...document.body.querySelectorAll(selector)]
 function expectOnceEach() {
   const sortChips = all('button[aria-label^="Sort by"]')
   const directions = all('[aria-label="Sort direction"]')
-  const toggles = all('[aria-label="Rows or cards"]')
+  const toggles = all('[aria-label="Rows, cards or table"]')
   expect(sortChips, 'Sort by').toHaveLength(1)
   expect(directions, 'Sort direction').toHaveLength(1)
-  expect(toggles, 'Rows or cards').toHaveLength(1)
+  expect(toggles, 'Rows, cards or table').toHaveLength(1)
   expect(header().contains(toggles[0] ?? null), 'the toggle is not in the header').toBe(false)
   const bar = toolbar()
   expect(bar, 'one toolbar around the search').not.toBeNull()
