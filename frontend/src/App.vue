@@ -13,12 +13,12 @@ const router = useRouter()
 const auth = useAuthStore()
 
 const isPublic = computed(() => !!route.meta.public)
-// Lists join the menu with their page.
+// Lists join the menu with their page. Places are rooms and boxes: the storage box, not the map pin.
 const nav = [
   menuItem('Dashboard', '/', navIcons.dashboard),
   menuItem('Things', '/things', navIcons.inventory),
   menuItem('Lists', '/lists', navIcons.lists),
-  menuItem('Places', '/places', navIcons.places),
+  menuItem('Places', '/places', navIcons.storage),
   menuItem('Classes', '/classes', navIcons.categories),
 ]
 const bottomNav = [
