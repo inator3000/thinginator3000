@@ -18,7 +18,7 @@ const nav = [
   menuItem('Dashboard', '/', navIcons.dashboard),
   menuItem('Things', '/things', navIcons.inventory),
   menuItem('Lists', '/lists', navIcons.lists),
-  menuItem('Places', '/places', navIcons.home),
+  menuItem('Places', '/places', navIcons.places),
   menuItem('Classes', '/classes', navIcons.categories),
 ]
 const bottomNav = [

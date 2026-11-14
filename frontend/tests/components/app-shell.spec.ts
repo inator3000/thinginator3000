@@ -90,6 +90,13 @@ describe('the app frame', () => {
     })
   })
 
+  it('draws every section with its own icon, Places apart from the Dashboard', async () => {
+    await openAt('/')
+    const drawings = navLinks().map((link) => link.querySelector('svg')?.innerHTML ?? '')
+    expect(drawings.every(Boolean)).toBe(true)
+    expect(new Set(drawings).size).toBe(drawings.length)
+  })
+
   it("marks the open section, a Thing's page under Things", async () => {
     const router = await openAt('/things/019f0000-0000-7000-8000-000000000001')
     expect(current()).toEqual(['Things'])
