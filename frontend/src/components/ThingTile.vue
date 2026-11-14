@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ThingSummary } from '../api/contracts'
 import { useThingDrag } from '../lib/thingDrag'
 import { insideText, makerModelText } from '../lib/things'
 import { ToneChip, useAuthedImage } from '@inator/ui-kit/v2'
 import { images } from '../lib/files'
+import { isSquarePhoto } from '../lib/photos'
 import ThingAvatar from './ThingAvatar.vue'
 import ThingPath from './ThingPath.vue'
 
@@ -45,6 +46,9 @@ const badgeWanted = computed(() => wanted.value && !props.badge)
 const STRONG = 'var(--color-text-strong)'
 const quantityText = computed(() => (props.thing.quantity > 1 ? `×${props.thing.quantity}` : ''))
 const cover = useAuthedImage(images, () => props.thing.cover?.thumbnail_url)
+// A square photo fills the frame; another shape shows whole inside it.
+const square = ref(false)
+watch(cover, () => (square.value = false))
 const sub = computed(() => makerModelText(props.thing))
 // The path when asked for, or when there is nothing else to say.
 const showsPath = computed(
@@ -68,7 +72,8 @@ const metaText = computed(() => sub.value || 'Top level')
         alt=""
         draggable="false"
         class="t-tile__photo"
-        :class="{ 't-tile__photo--dim': gone }"
+        :class="{ 't-tile__photo--dim': gone, 't-tile__photo--square': square }"
+        @load="square = isSquarePhoto($event.target as HTMLImageElement)"
       >
       <ThingAvatar v-else :name="thing.name" :place="thing.is_place" :dim="gone" :size="52" />
       <span
@@ -141,7 +146,8 @@ const metaText = computed(() => sub.value || 'Top level')
 /* A photo goes in the same inset frame as the initials: never cropped, the
    whole of it fitted a little way in from the frame's edge, so a white
    product shot does not run into the frame and a cut-out (a transparent PNG)
-   sits on the frame's colour. */
+   sits on the frame's colour. A square photo has the frame's shape: it fills
+   it edge to edge, the frame's corners rounding it. */
 .t-tile__photo {
   position: absolute;
   inset: 8px;
@@ -150,6 +156,12 @@ const metaText = computed(() => sub.value || 'Top level')
   border-radius: 4px;
   object-fit: contain;
   object-position: center;
+}
+.t-tile__photo--square {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
 }
 .t-tile__photo--dim {
   opacity: 0.55;

@@ -30,3 +30,11 @@ export function photoViewerItems(photos: readonly Photo[], thingName: string): P
     alt: photoLabel(thingName, index + 1),
   }))
 }
+
+/** Whether a photo as the browser decoded it is square, give or take 2%: a
+ * square one fills a Thing's thumbnail edge to edge, any other shape shows
+ * whole inside its frame. */
+export function isSquarePhoto(image: HTMLImageElement): boolean {
+  const { naturalWidth: w, naturalHeight: h } = image
+  return w > 0 && h > 0 && Math.abs(w - h) <= Math.max(w, h) * 0.02
+}

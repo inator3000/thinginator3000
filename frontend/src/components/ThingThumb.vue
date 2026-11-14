@@ -3,9 +3,10 @@ import { EntityAvatar, useAuthedImage } from '@inator/ui-kit/v2'
 import { ref, watch } from 'vue'
 import type { ThingCover } from '../api/contracts'
 import { images } from '../lib/files'
+import { isSquarePhoto } from '../lib/photos'
 
 // A Thing at the start of a row: its cover photo whole in a small square
-// frame, as on a card's tile, else the kit's avatar with its initials (a
+// frame (a square photo filling it), as on a card's tile, else the kit's avatar with its initials (a
 // place in the brand tone) at the frame's full size and with no frame
 // behind it, so rows with and without a photo line up.
 const props = withDefaults(
@@ -21,7 +22,12 @@ const props = withDefaults(
 const src = useAuthedImage(images, () => props.cover?.thumbnail_url)
 // A photo the browser cannot show leaves the initials.
 const broken = ref(false)
-watch(src, () => (broken.value = false))
+// A square photo fills the frame; another shape shows whole inside it.
+const square = ref(false)
+watch(src, () => {
+  broken.value = false
+  square.value = false
+})
 
 // The frame's padding: what keeps a white product shot off its edge.
 const PAD = 3
@@ -38,7 +44,9 @@ const PAD = 3
       :src="src"
       alt=""
       class="t-thumb__photo"
+      :class="{ 't-thumb__photo--square': square }"
       draggable="false"
+      @load="square = isSquarePhoto($event.target as HTMLImageElement)"
       @error="broken = true"
     >
     <EntityAvatar
@@ -74,6 +82,13 @@ const PAD = 3
   border-radius: 3px;
   object-fit: contain;
   object-position: center;
+}
+/* A square photo has the frame's shape: edge to edge, the frame rounding it. */
+.t-thumb__photo--square {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
 }
 /* No photo: the avatar is the whole box, painted as the kit paints it. The
    frame's 8px corners neither show round the avatar's rounder ones (24% of

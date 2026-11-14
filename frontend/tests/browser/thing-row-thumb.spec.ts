@@ -1,8 +1,9 @@
 // A Thing's row (Things → Rows, and every list that starts a row with a
 // Thing) shows its cover photo whole in a small square frame, as the card
 // view's tile does, never cropped into a round avatar: the frame is the
-// darker inset colour, the photo sits a little way in from its edge, and a
-// cut-out (a transparent PNG) sits on the frame's colour. A Thing without a
+// darker inset colour, the photo sits a little way in from its edge (a
+// square photo fills it edge to edge), and a cut-out (a transparent PNG)
+// sits on the frame's colour. A Thing without a
 // photo, or with one the browser cannot show, starts its row with the kit's
 // avatar at the frame's full size and no frame round it, so the rows line up,
 // and the row is as tall as it was with the kit's 36px avatar. Read off the
@@ -53,12 +54,12 @@ async function banded(w: number, h: number): Promise<Blob> {
   return canvas.convertToBlob({ type: 'image/png' })
 }
 
-/** A product shot: a small blue object on an opaque white square. */
-async function whiteBackdrop(): Promise<Blob> {
-  const canvas = new OffscreenCanvas(400, 400)
+/** A product shot: a small blue object on an opaque white ground, `w`×`h`. */
+async function whiteBackdrop(w = 400, h = 400): Promise<Blob> {
+  const canvas = new OffscreenCanvas(w, h)
   const ctx = canvas.getContext('2d')!
   ctx.fillStyle = css(WHITE)
-  ctx.fillRect(0, 0, 400, 400)
+  ctx.fillRect(0, 0, w, h)
   ctx.fillStyle = css(BLUE)
   ctx.fillRect(160, 160, 80, 80)
   return canvas.convertToBlob({ type: 'image/png' })
@@ -229,7 +230,7 @@ describe("a Thing's row", () => {
       referenceHeight,
       reference,
       rows: found,
-    } = await rows([thing(true), thing(false)], await whiteBackdrop())
+    } = await rows([thing(true), thing(false)], await whiteBackdrop(400, 300))
     const [photo, bare] = found
     expect(photo.rel).toEqual(bare.rel)
     expect([photo.rel.width, photo.rel.height]).toEqual([SIZE, SIZE])
@@ -246,8 +247,8 @@ describe("a Thing's row", () => {
     expect(photo.height, 'as tall as a row with the 36px avatar').toBe(referenceHeight)
   })
 
-  it("keeps a white product photo off the frame's edge, square corners and all", async () => {
-    const { rows: found } = await rows([thing(true)], await whiteBackdrop())
+  it("keeps a white product photo that is not square off the frame's edge, square corners and all", async () => {
+    const { rows: found } = await rows([thing(true)], await whiteBackdrop(400, 300))
     const { frame, scale, extent } = found[0]
     const white = extent([WHITE])!
     expect(white, 'the photo is seen').not.toBeNull()
@@ -258,9 +259,20 @@ describe("a Thing's row", () => {
     expect(frame.top + frame.height - white.bottom).toBeGreaterThanOrEqual(pad)
     // Fills the frame but for that gap: shown whole, not shrunk away.
     expect(white.right - white.left).toBeGreaterThan(frame.width - 10 * scale)
-    // A square photo's corners are there: a round avatar would have cut them off.
+    // The photo's corners are there: a round avatar would have cut them off.
     const corner = found[0].at(white.left + 2 * scale, white.top + 2 * scale)
     expect(close(corner, WHITE), 'the top left corner of the photo').toBe(true)
+  })
+
+  it('fills the frame edge to edge with a square photo', async () => {
+    const { rows: found } = await rows([thing(true)], await whiteBackdrop())
+    const { frame, scale, extent } = found[0]
+    const white = extent([WHITE])!
+    expect(white, 'the photo is seen').not.toBeNull()
+    expect(white.left - frame.left).toBeLessThanOrEqual(1.5 * scale)
+    expect(white.top - frame.top).toBeLessThanOrEqual(1.5 * scale)
+    expect(frame.left + frame.width - white.right).toBeLessThanOrEqual(1.5 * scale)
+    expect(frame.top + frame.height - white.bottom).toBeLessThanOrEqual(1.5 * scale)
   })
 
   it('shows a tall cover whole inside the frame: its top and its bottom, at its own shape', async () => {

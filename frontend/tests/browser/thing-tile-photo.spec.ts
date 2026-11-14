@@ -4,8 +4,9 @@
 // darker colour, the "N inside" badge and the code chip stay where they are,
 // and the photo is shown whole (never cropped) inside it, a little way off
 // the frame's edge, so a white product photo does not run into the tile and
-// a cut-out (a transparent PNG) sits on the frame's colour. Read off the
-// pixels Chromium paints.
+// a cut-out (a transparent PNG) sits on the frame's colour. A square photo
+// has the frame's shape and fills it edge to edge (Misaka: no frame inside
+// the frame). Read off the pixels Chromium paints.
 import '@inator/ui-kit/style/core.css'
 import { Card, CardContent } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -67,12 +68,12 @@ async function banded(w: number, h: number): Promise<Blob> {
   return canvas.convertToBlob({ type: 'image/png' })
 }
 
-/** A product shot: a small blue object on an opaque white square. */
-async function whiteBackdrop(): Promise<Blob> {
-  const canvas = new OffscreenCanvas(400, 400)
+/** A product shot: a small blue object on an opaque white ground, `w`×`h`. */
+async function whiteBackdrop(w = 400, h = 400): Promise<Blob> {
+  const canvas = new OffscreenCanvas(w, h)
   const ctx = canvas.getContext('2d')!
   ctx.fillStyle = css(WHITE)
-  ctx.fillRect(0, 0, 400, 400)
+  ctx.fillRect(0, 0, w, h)
   ctx.fillStyle = css(BLUE)
   ctx.fillRect(160, 160, 80, 80)
   return canvas.convertToBlob({ type: 'image/png' })
@@ -215,7 +216,7 @@ describe("a Thing's tile in the card view", () => {
     const extra = { asset_label: 'TH-0042', children_count: 2 } as Partial<ThingSummary>
     const [photo, bare] = await tiles(
       [thing(true, extra), thing(false, extra)],
-      await whiteBackdrop(),
+      await whiteBackdrop(400, 300),
     )
     expect(photo.frame).toEqual(bare.frame)
     expect(photo.style.borderRadius).toBe(bare.style.borderRadius)
@@ -229,8 +230,8 @@ describe("a Thing's tile in the card view", () => {
     expect(photo.placed('.t-tile__asset'), 'the code chip').toEqual(bare.placed('.t-tile__asset'))
   })
 
-  it("keeps a white product photo off the frame's edge, the frame's colour all round it", async () => {
-    const [tile] = await tiles([thing(true)], await whiteBackdrop())
+  it("keeps a white product photo that is not square off the frame's edge, the frame's colour all round it", async () => {
+    const [tile] = await tiles([thing(true)], await whiteBackdrop(400, 300))
     const { frame, scale, extent, at, frameEdge } = tile
     const white = extent([WHITE])!
     expect(white, 'the photo is seen').not.toBeNull()
@@ -239,7 +240,7 @@ describe("a Thing's tile in the card view", () => {
     expect(white.top - frame.top).toBeGreaterThanOrEqual(pad)
     expect(frame.left + frame.width - white.right).toBeGreaterThanOrEqual(pad)
     expect(frame.top + frame.height - white.bottom).toBeGreaterThanOrEqual(pad)
-    // The square photo fills the frame but for that gap: shown whole, not shrunk away.
+    // As wide as the frame but for that gap: shown whole, not shrunk away.
     expect(white.right - white.left).toBeGreaterThan(frame.width - 24 * scale)
     // The middle of each side of the gap is the frame's colour.
     const edge = frameEdge()
@@ -249,6 +250,27 @@ describe("a Thing's tile in the card view", () => {
       [frame.left + frame.width / 2, frame.top + frame.height - 3 * scale],
     ])
       expect(close(at(x, y), edge, 3), `the frame at ${Math.round(x)},${Math.round(y)}`).toBe(true)
+  })
+
+  it("fills the frame edge to edge with a square photo, the frame's corners rounding it", async () => {
+    const [tile] = await tiles([thing(true)], await whiteBackdrop())
+    const { frame, scale, extent, at, style } = tile
+    const white = extent([WHITE])!
+    expect(white, 'the photo is seen').not.toBeNull()
+    // Up to the frame's edge on every side (a pixel of anti-aliasing aside).
+    expect(white.left - frame.left).toBeLessThanOrEqual(1.5 * scale)
+    expect(white.top - frame.top).toBeLessThanOrEqual(1.5 * scale)
+    expect(frame.left + frame.width - white.right).toBeLessThanOrEqual(1.5 * scale)
+    expect(frame.top + frame.height - white.bottom).toBeLessThanOrEqual(1.5 * scale)
+    // White where the gap round a photo was, half way along each side.
+    for (const [x, y] of [
+      [frame.left + frame.width / 2, frame.top + 2 * scale],
+      [frame.left + 2 * scale, frame.top + frame.height / 2],
+    ])
+      expect(close(at(x, y), WHITE), `white at ${Math.round(x)},${Math.round(y)}`).toBe(true)
+    // The frame's round corner clips it: its very corner is not white.
+    expect(parseFloat(style.borderRadius)).toBeGreaterThan(0)
+    expect(close(at(frame.left + 1, frame.top + 1), WHITE)).toBe(false)
   })
 
   it('shows a tall cover whole inside the frame: its top and its bottom, at its own shape', async () => {
