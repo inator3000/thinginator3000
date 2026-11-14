@@ -25,7 +25,8 @@ import { showsView, stateOf, type ThingsState, viewInput } from '../lib/savedVie
 // press applies it. Owners and editors save the page as a new view
 // ("Save view", while no view matches), save it into the view last picked
 // ("Update"), and rename or delete the lit one from its ⋮. A viewer uses
-// them; with none saved the row is not there for a viewer.
+// them; the row stays even with none saved (All things alone), so the
+// toolbar under it does not move as the views load.
 const props = defineProps<{ state: ThingsState; canEdit: boolean; plain: boolean }>()
 const emit = defineEmits<{ apply: [state: ThingsState]; reset: [] }>()
 
