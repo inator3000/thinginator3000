@@ -19,10 +19,13 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application.imports.own_commit import numbered
-from app.application.imports.own_export import LIST_NAME_MAX, SOURCE, OwnExport, OwnList
+from app.application.imports.own_commit import ClassPlan, numbered
+from app.application.imports.own_export import SOURCE, OwnExport, OwnList
 from app.application.imports.run_state import ImportJob, RunProgress
 from app.application.lists.commands import MAX_LISTS
+from app.application.thing_query.catalog import ref_key
+from app.application.thing_query.syntax import Condition, QueryError, Span, parse, walk
+from app.contracts.lists import NAME_MAX_LENGTH, QUERY_MAX_LENGTH
 from db.models import ListItem, Thing, ThingList, name_key
 
 _CHUNK = 500
@@ -54,6 +57,50 @@ async def _imported_ids(
     return found
 
 
+def _renamed_path(path: str | None, renamed: dict[str, str]) -> str | None:
+    """``server.ram`` as ``server_2.ram`` when the class came as ``Server (2)``."""
+
+    if path is None or "." not in path:
+        return path
+    class_name, _dot, field_name = path.partition(".")
+    new = renamed.get(ref_key(class_name))
+    return path if new is None else f"{new}.{field_name}"
+
+
+def _renamed_query(text: str, renamed: dict[str, str]) -> str:
+    """The query with each class it names (``class:server``, ``server.ram``)
+    by the name that class has here; as it was when it cannot be read."""
+
+    try:
+        node = parse(text)
+    except QueryError:
+        return text
+    changes: list[tuple[Span, str]] = []
+    for item in walk(node) if node is not None else ():
+        if not isinstance(item, Condition):
+            continue
+        if len(item.key) == 2 and ref_key(item.key[0]) in renamed:
+            changes.append((item.key_spans[0], renamed[ref_key(item.key[0])]))
+        elif item.key[0].casefold() == "class" and item.value and item.value_span:
+            span = item.value_span
+            if span.end - span.start != len(item.value):
+                # Quoted: one name.
+                parts = [(item.value, span.start, span.end)]
+            else:
+                parts, at = [], span.start
+                for part in item.value.split("|"):
+                    parts.append((part, at, at + len(part)))
+                    at += len(part) + 1
+            for part, start, end in parts:
+                if ref_key(part) in renamed:
+                    changes.append((Span(start, end), renamed[ref_key(part)]))
+    out = text
+    for span, new in sorted(changes, key=lambda change: change[0].start, reverse=True):
+        out = out[: span.start] + new + out[span.end :]
+    # `` (2)`` makes a name longer: one that no longer fits stays as it was.
+    return out if len(out) <= QUERY_MAX_LENGTH else text
+
+
 def _signature(row, items: tuple) -> tuple:
     return (
         row.kind,
@@ -83,13 +130,27 @@ async def _existing(db: AsyncSession, workspace_id: UUID) -> dict[str, tuple]:
     return {row.name_key: _signature(row, tuple(items.get(row.id, ()))) for row in lists.scalars()}
 
 
-def _wanted(spec: OwnList, export_id: str, ids: dict[str, UUID], progress: RunProgress):
-    """The list as it comes here, and its Things with their notes, in order."""
+def _wanted(
+    spec: OwnList,
+    export_id: str,
+    ids: dict[str, UUID],
+    renamed: dict[str, str],
+    progress: RunProgress,
+):
+    """The list as it comes here, and its Things with their notes, in order.
+    A class it names that came under another name is named by that one."""
 
     row = ThingList(kind=spec.kind, name=spec.name)
-    for key in ("q", "status", "tag", "view", "sort", "sort_field", "direction"):
+    for key in ("status", "tag", "view", "sort", "direction"):
         setattr(row, key, getattr(spec, key))
-    row.columns = list(spec.columns)
+    row.q = _renamed_query(spec.q, renamed)
+    row.columns = [_renamed_path(column, renamed) for column in spec.columns]
+    row.sort_field = _renamed_path(spec.sort_field, renamed)
+    if (row.q, row.columns, row.sort_field) != (spec.q, spec.columns, spec.sort_field):
+        progress.warn(
+            "list_class_renamed",
+            f"{spec.name}: a class it names came under another name, and it names that one",
+        )
     row.place_id = None
     if spec.place_ref is not None or spec.place_gone:
         row.place_id = ids.get(spec.place_ref) if spec.place_ref else None
@@ -111,7 +172,7 @@ def _wanted(spec: OwnList, export_id: str, ids: dict[str, UUID], progress: RunPr
 
 
 async def add_lists(
-    db: AsyncSession, job: ImportJob, export: OwnExport, progress: RunProgress
+    db: AsyncSession, job: ImportJob, export: OwnExport, progress: RunProgress, plan: ClassPlan
 ) -> None:
     """Find or make the export's lists. The caller holds the lease and commits."""
 
@@ -125,10 +186,10 @@ async def add_lists(
     result = progress.result
     created = handled = 0
     for spec in export.lists:
-        row, items = _wanted(spec, export.export_id, ids, progress)
+        row, items = _wanted(spec, export.export_id, ids, plan.renamed, progress)
         wanted = _signature(row, items)
         for attempt in count(1):
-            name = numbered(spec.name, attempt, LIST_NAME_MAX)
+            name = numbered(spec.name, attempt, NAME_MAX_LENGTH)
             found = taken.get(name_key(name))
             if found is None or found == wanted:
                 break

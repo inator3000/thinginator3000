@@ -24,8 +24,12 @@ from app.contracts.things import SortDirection, ThingListItemOut, ThingSort, Thi
 MAX_COLUMNS = 40
 # The Things a static list holds at most.
 MAX_ITEMS = 500
+NAME_MAX_LENGTH = 80
+QUERY_MAX_LENGTH = 500
+TAG_MAX_LENGTH = 64
+NOTE_MAX_LENGTH = 200
 # A built-in column (``name``, ``status``) or a class field (``server.ram``).
-_COLUMN = re.compile(r"^[\w-]{1,200}(\.[\w-]{1,200})?$")
+COLUMN = re.compile(r"^[\w-]{1,200}(\.[\w-]{1,200})?$")
 
 
 class ListKind(StrEnum):
@@ -45,7 +49,7 @@ class ViewMode(StrEnum):
 
 
 def _column_key(value: str) -> str:
-    if not _COLUMN.match(value):
+    if not COLUMN.match(value):
         raise ValueError("A column is a built-in one (status) or a class field (server.ram)")
     return value
 
@@ -61,15 +65,18 @@ def _blank_to_none(value: object) -> object:
 
 
 ListName = Annotated[
-    str, bounded_string(min_length=1, max_length=80, strip_whitespace=True, single_line=True)
+    str,
+    bounded_string(
+        min_length=1, max_length=NAME_MAX_LENGTH, strip_whitespace=True, single_line=True
+    ),
 ]
 ColumnKey = Annotated[str, AfterValidator(_column_key)]
 ViewColumns = Annotated[
     list[ColumnKey], bounded_collection(max_length=MAX_COLUMNS), AfterValidator(_distinct)
 ]
-ViewQuery = Annotated[str, bounded_string(max_length=500, single_line=True)]
+ViewQuery = Annotated[str, bounded_string(max_length=QUERY_MAX_LENGTH, single_line=True)]
 OptionalTag = Annotated[
-    Annotated[str, bounded_string(max_length=64, single_line=True)] | None,
+    Annotated[str, bounded_string(max_length=TAG_MAX_LENGTH, single_line=True)] | None,
     BeforeValidator(_blank_to_none),
 ]
 OptionalSortField = Annotated[
@@ -191,7 +198,11 @@ class ListDeletedOut(StrictResponseModel):
 
 
 ItemNote = Annotated[
-    Annotated[str, bounded_string(max_length=200, strip_whitespace=True, single_line=True)] | None,
+    Annotated[
+        str,
+        bounded_string(max_length=NOTE_MAX_LENGTH, strip_whitespace=True, single_line=True),
+    ]
+    | None,
     BeforeValidator(_blank_to_none),
 ]
 

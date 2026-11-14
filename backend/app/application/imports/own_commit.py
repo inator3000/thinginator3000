@@ -42,6 +42,7 @@ from app.application.imports.own_export import (
     OwnField,
 )
 from app.application.imports.run_state import ImportJob, RunProgress
+from app.application.thing_query.catalog import ref_key
 from app.application.things.builtin import BLOCKS, PURCHASE
 from app.application.things.history import event
 from db.models import (
@@ -194,6 +195,9 @@ class FieldTarget:
 class ClassPlan:
     classes: dict[str, UUID] = field(default_factory=dict)
     fields: dict[str, FieldTarget] = field(default_factory=dict)
+    # The classes that come under another name here, as a query names them
+    # (``ref_key``): ``server`` → ``server_2`` for one that came as ``Server (2)``.
+    renamed: dict[str, str] = field(default_factory=dict)
 
 
 def _field_row(
@@ -231,6 +235,8 @@ async def _resolve_custom(
     created: list[tuple[OwnClass, dict[str, ClassField]]] = []
     for cls in export.classes:
         name, matched = _decide(cls, taken)
+        if name != cls.name:
+            plan.renamed[ref_key(cls.name)] = ref_key(name)
         if matched:
             row = by_key[name_key(name)]
             fields = {(name_key(item.name), item.field_type): item for item in row.fields}

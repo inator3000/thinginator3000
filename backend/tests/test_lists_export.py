@@ -127,6 +127,49 @@ async def test_a_dynamic_list_keeps_its_search_filters_and_sort(api_database, st
     assert found["items"] == []
 
 
+async def _server(owner: Member, name: str, ram_type: str, thing: str) -> dict:
+    created = await owner.ok(
+        "POST", "/api/classes", {"name": name, "fields": [{"name": "RAM", "type": ram_type}]}
+    )
+    made = await owner.thing(thing)
+    await owner.ok("POST", f"/api/things/{made['id']}/classes", {"class_id": created["id"]})
+    return made
+
+
+async def test_a_list_names_a_class_that_came_under_another_name_by_that_name(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    await _server(alice, "Server", "number", "Eva")
+    servers = {
+        "name": "My servers",
+        "q": 'class:server|lamp server.ram>=16 OR class:"Server"',
+        "view": "table",
+        "columns": ["name", "server.ram"],
+        "sort": "field",
+        "sort_field": "Server.RAM",
+    }
+    await alice.ok("POST", "/api/lists", servers)
+    await alice.ok("POST", "/api/lists", {"name": "Plain", "q": "class:server"})
+    bob = await member(api_database, "bob")
+    # Bob's own server: RAM is text there, so Alice's comes as "Server (2)".
+    await _server(bob, "server", "text", "Bob's box")
+    await bob.ok("POST", "/api/lists", {"name": "Plain", "q": "class:server"})
+
+    done = await import_own(api_database, bob, (await fetch_export(alice)).raw)
+
+    lists = await _lists(bob)
+    mine = lists["My servers"]
+    assert mine["q"] == "class:server_2|lamp server_2.ram>=16 OR class:server_2"
+    assert (mine["columns"], mine["sort_field"]) == (["name", "server_2.ram"], "server_2.RAM")
+    found = await bob.ok("GET", "/api/things", q="class:server_2")
+    assert [item["name"] for item in found["items"]] == ["Eva"]
+    # Bob's own "Plain" finds his server; Alice's is another list now.
+    assert lists["Plain (2)"]["q"] == "class:server_2"
+    warnings = [item for item in done["result"]["warnings"] if item["code"] == "list_class_renamed"]
+    assert sorted(item["message"].split(":")[0] for item in warnings) == ["My servers", "Plain"]
+
+
 async def test_a_thing_export_carries_no_lists(api_database, storage) -> None:
     alice = await member(api_database, "alice")
     lamp = await alice.thing("Lamp")

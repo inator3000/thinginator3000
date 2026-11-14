@@ -25,7 +25,9 @@ async def _no_plan(_db: AsyncSession, _workspace_id: UUID, _export: Any, _result
     return None
 
 
-async def _nothing_after(_db: AsyncSession, _job: Any, _export: Any, _progress: Any) -> None:
+async def _nothing_after(
+    _db: AsyncSession, _job: Any, _export: Any, _progress: Any, _plan: Any
+) -> None:
     return None
 
 

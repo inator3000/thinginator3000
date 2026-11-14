@@ -201,7 +201,7 @@ async def _run(
         # is the archive's, the same on every read.
         for entity in export.entities[job.done :]:
             await run.import_one(entity)
-        await _finish(session_factory, job, source, export, progress)
+        await _finish(session_factory, job, source, export, progress, plan)
         return progress.lease
     finally:
         archive.close()
@@ -222,14 +222,19 @@ async def _prepare(
 
 
 async def _finish(
-    session_factory: SessionFactory, job: ImportJob, source: Source, export, progress: RunProgress
+    session_factory: SessionFactory,
+    job: ImportJob,
+    source: Source,
+    export,
+    progress: RunProgress,
+    plan: Any,
 ) -> None:
     """What the run makes after its last Thing (a Thinginator export's lists),
     in one transaction with the lease."""
 
     async with session_factory() as db:
         job.bind(db)
-        await source.finish_run(db, job, export, progress)
+        await source.finish_run(db, job, export, progress, plan)
         await progress.keep_lease_in(db)
         await db.commit()
 

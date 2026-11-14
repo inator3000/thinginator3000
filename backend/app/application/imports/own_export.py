@@ -45,6 +45,7 @@ from app.application.imports.reading import (
 from app.application.lists.commands import MAX_LISTS
 from app.application.things.builtin import BLOCKS
 from app.application.things.field_values import MAX_NUMBER
+from app.contracts import lists as list_contract
 from app.contracts.asset_ids import MAX_ASSET_ID
 from app.contracts.links import web_link
 from app.contracts.lists import MANUAL, MAX_COLUMNS, MAX_ITEMS, ListIn
@@ -77,12 +78,6 @@ VALUE_MAX = 2000
 CLASSES_MAX = 500
 EVENT_PAYLOAD_MAX_BYTES = 64 * 1024
 EVENT_PAYLOAD_MAX_DEPTH = 16
-# The contract's bounds of a list (``contracts.lists``).
-LIST_NAME_MAX = 80
-LIST_QUERY_MAX = 500
-LIST_TAG_MAX = 64
-LIST_NOTE_MAX = 200
-_COLUMN = re.compile(r"[\w-]{1,200}(\.[\w-]{1,200})?")
 
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _THING_ID = re.compile(r"t[1-9][0-9]{0,8}")
@@ -772,7 +767,7 @@ def _read_columns(value: Any, left: _Left) -> list[str]:
     for column in value if isinstance(value, list) else []:
         if (
             isinstance(column, str)
-            and _COLUMN.fullmatch(column)
+            and list_contract.COLUMN.fullmatch(column)
             and column not in columns
             and len(columns) < MAX_COLUMNS
         ):
@@ -795,7 +790,7 @@ def _read_items(rows: Any, things: set[str], left: _Left) -> list[OwnListItem]:
             left.list_items += 1
             continue
         seen.add(ref)
-        note = short_text(raw.get("note"), LIST_NOTE_MAX, left.cut, left.joined)
+        note = short_text(raw.get("note"), list_contract.NOTE_MAX_LENGTH, left.cut, left.joined)
         left.list_details += note is None and raw.get("note") not in (None, "")
         items.append(OwnListItem(ref, note))
     return items
@@ -818,9 +813,9 @@ def _settings(raw: dict, kind: Any, name: str, left: _Left) -> ListIn | None:
     }
     if kind == "dynamic":
         values |= {
-            "q": short_text(raw.get("q"), LIST_QUERY_MAX, cut, joined) or "",
+            "q": short_text(raw.get("q"), list_contract.QUERY_MAX_LENGTH, cut, joined) or "",
             "status": raw.get("status"),
-            "tag": short_text(raw.get("tag"), LIST_TAG_MAX, cut, joined),
+            "tag": short_text(raw.get("tag"), list_contract.TAG_MAX_LENGTH, cut, joined),
         }
         left.list_details += sum(
             values[key] in (None, "") and raw.get(key) not in (None, "") for key in ("q", "tag")
@@ -848,7 +843,7 @@ def _settings(raw: dict, kind: Any, name: str, left: _Left) -> ListIn | None:
 
 def _read_list(raw: dict, things: set[str], left: _Left) -> OwnList | None:
     kind = raw.get("kind")
-    name = short_text(raw.get("name"), LIST_NAME_MAX, left.cut, left.joined)
+    name = short_text(raw.get("name"), list_contract.NAME_MAX_LENGTH, left.cut, left.joined)
     if kind not in ("dynamic", "static") or not name:
         return None
     settings = _settings(raw, kind, name, left)

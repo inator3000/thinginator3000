@@ -365,7 +365,12 @@ import made, or an earlier import of the same export; an item whose Thing is
 not in the archive is left out with a preview warning (`list_item_missing`),
 and one whose Thing was not imported (skipped for its asset id) with a warning
 of the run. A dynamic list's place filter points at the imported place; one
-whose place is not here finds nothing, as it did there. Names follow the
+whose place is not here finds nothing, as it did there. A class the import
+brings under another name (`Server (2)`) is named by that name in the lists'
+searches, columns and sorts (`class:server_2`, `server_2.ram`), with a warning,
+so a list finds the imported Things and not the workspace's own class of the
+old name; a search that would no longer fit in 500 characters stays as it
+was. Names follow the
 classes' rule: a list of the same name (in any case) and the same settings —
 for a static one the same Things in the same order with the same notes — is
 that list and stays as it is; any other comes with a number after its name
