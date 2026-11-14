@@ -1,0 +1,95 @@
+// Switching an entry between Planned and Done in the maintenance dialog
+// swaps "Due on" for "Done on" and nothing else moves: the Cost field and
+// the Cancel and Save buttons keep their place and size, in the centred
+// dialog of a desktop (1280) and in a phone's bottom sheet (390). Measured
+// in Chromium with the kit's stylesheet.
+import '@inator/ui-kit/style/core.css'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, describe, expect, it } from 'vitest'
+import { page } from 'vitest/browser'
+import MaintenanceModal from '../../src/components/MaintenanceModal.vue'
+
+let wrapper: ReturnType<typeof mount> | undefined
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+})
+
+const settle = () =>
+  new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+
+function box(el: Element | null | undefined) {
+  if (!el) throw new Error('not there')
+  const r = el.getBoundingClientRect()
+  return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 2) / 2)
+}
+
+/** Where Cost and the footer's buttons are, in the dialog as it stands. */
+function frames() {
+  const dialog = document.querySelector('dialog[open]')
+  const cost = [...(dialog?.querySelectorAll('.ik-field') ?? [])].find((field) =>
+    field.textContent?.trim().startsWith('Cost'),
+  )
+  const buttons = [...(dialog?.querySelectorAll('.ik-modal-footer button') ?? [])]
+  return {
+    cost: box(cost?.querySelector('input')),
+    cancel: box(buttons.find((b) => b.textContent?.trim() === 'Cancel')),
+    save: box(buttons.at(-1)),
+  }
+}
+
+async function pick(label: 'Planned' | 'Done') {
+  const option = [...document.querySelectorAll<HTMLElement>('dialog[open] [role="radio"]')].find(
+    (node) => node.textContent?.trim() === label,
+  )
+  option?.click()
+  await flushPromises()
+  await settle()
+}
+
+/** A planned entry being edited: a due date, a cost and notes filled in. */
+const ENTRY = {
+  id: '019f0000-0000-7000-8000-000000000300',
+  thing_id: '019f0000-0000-7000-8000-000000000100',
+  title: 'Oil change',
+  notes: 'Castrol 5W-30',
+  cost: '45.00',
+  currency: 'EUR',
+  scheduled_on: '2026-12-01',
+  done_on: null,
+  created_at: '2026-11-01T00:00:00Z',
+  updated_at: '2026-11-01T00:00:00Z',
+}
+
+describe('the maintenance dialog', () => {
+  for (const [shape, width, height, entry] of [
+    ['new, desktop', 1280, 800, null],
+    ['new, phone', 390, 844, null],
+    ['edit, desktop', 1280, 800, ENTRY],
+    ['edit, phone', 390, 844, ENTRY],
+  ] as const) {
+    it(`keeps Cost, Cancel and Save where they are between Planned and Done (${shape} ${width})`, async () => {
+      await page.viewport(width, height)
+      setActivePinia(createPinia())
+      wrapper = mount(MaintenanceModal, {
+        props: { show: true, thingId: ENTRY.thing_id, entry },
+        attachTo: document.body,
+      })
+      await flushPromises()
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      await settle()
+
+      const planned = frames()
+      await pick('Done')
+      const done = frames()
+      await pick('Planned')
+      const back = frames()
+
+      expect(done, 'Done against Planned').toEqual(planned)
+      expect(back, 'back to Planned').toEqual(planned)
+    })
+  }
+})
