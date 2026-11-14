@@ -2080,6 +2080,11 @@ export interface components {
              * @default 0
              */
             history?: number;
+            /**
+             * Lists
+             * @default 0
+             */
+            lists?: number;
             /** Maintenance */
             maintenance: number;
             /** Photos */
@@ -2182,6 +2187,16 @@ export interface components {
             files_skipped: number;
             /** History */
             history: number;
+            /**
+             * Lists Created
+             * @default 0
+             */
+            lists_created?: number;
+            /**
+             * Lists Matched
+             * @default 0
+             */
+            lists_matched?: number;
             /** Maintenance */
             maintenance: number;
             /** Photos */

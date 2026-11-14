@@ -30,6 +30,7 @@ from app.application.things import tree
 from app.application.things.presenters import json_value
 from app.ports.imports import ImportLimits
 from db.models import (
+    ListItem,
     Tag,
     Thing,
     ThingClass,
@@ -37,6 +38,7 @@ from db.models import (
     ThingEvent,
     ThingFieldValue,
     ThingFile,
+    ThingList,
     ThingMaintenance,
     ThingSlotOverride,
     ThingTag,
@@ -58,11 +60,13 @@ class ExportedFile:
 class ExportSnapshot:
     workspace_id: UUID
     exported_at: datetime
-    # The two JSON files, ready to be written; ``files`` to read from the store.
+    # The JSON files, ready to be written; ``files`` to read from the store.
     manifest: bytes
     things: bytes
     files: list[ExportedFile]
     file_name: str
+    # The whole workspace's export only: a part of it carries no lists.
+    lists: bytes | None = None
 
 
 def _json(value: Any) -> bytes:
@@ -480,13 +484,59 @@ class _Writer:
         return out
 
 
-def _check_size(limits: ImportLimits, things: bytes, manifest: bytes, files: list, stored: int):
-    entries = len(files) + 2
-    data_bytes = stored + len(things) + len(manifest) + entries * _ENTRY_OVERHEAD_BYTES
-    containers = things.count(b"{") + things.count(b"[")
+async def _lists_out(db: AsyncSession, workspace_id: UUID, local_ids: dict[UUID, str]) -> bytes:
+    """The workspace's lists by name. A dynamic one as it is saved, its place
+    filter by the place's export id (``null``: a place deleted since, which
+    finds nothing); a static one's Things in its own order, with their notes."""
+
+    lists = list(
+        (
+            await db.execute(
+                select(ThingList)
+                .where(ThingList.workspace_id == workspace_id)
+                .order_by(ThingList.name_key, ThingList.id)
+            )
+        ).scalars()
+    )
+    items: dict[UUID, list[dict]] = defaultdict(list)
+    rows = await db.execute(
+        select(ListItem.list_id, ListItem.thing_id, ListItem.note)
+        .where(ListItem.workspace_id == workspace_id)
+        .order_by(ListItem.list_id, ListItem.position, ListItem.id)
+    )
+    for list_id, thing_id, note in rows:
+        # A Thing deleted goes with its items: every one is in the export.
+        if thing_id in local_ids:
+            items[list_id].append(_present({"thing": local_ids[thing_id], "note": note}))
+    out = []
+    for row in lists:
+        entry = {
+            "name": row.name,
+            "kind": row.kind,
+            "view": row.view,
+            "columns": list(row.columns or []),
+            "sort": row.sort,
+        } | _present({"sort_field": row.sort_field, "direction": row.direction})
+        if row.kind == "static":
+            entry["items"] = items.get(row.id, [])
+        else:
+            entry |= _present({"q": row.q, "status": row.status, "tag": row.tag})
+            if row.place_id is not None:
+                entry["place"] = local_ids.get(row.place_id)
+        out.append(entry)
+    return _json({"lists": out})
+
+
+def _check_size(
+    limits: ImportLimits, things: bytes, manifest: bytes, files: list, stored: int, lists: bytes
+):
+    entries = len(files) + 2 + (1 if lists else 0)
+    json_bytes = len(things) + len(manifest) + len(lists)
+    data_bytes = stored + json_bytes + entries * _ENTRY_OVERHEAD_BYTES
+    containers = sum(data.count(b"{") + data.count(b"[") for data in (things, manifest, lists))
     if (
-        len(things) + len(manifest) > limits.max_json_bytes
-        or containers + manifest.count(b"{") > limits.max_json_containers
+        json_bytes > limits.max_json_bytes
+        or containers > limits.max_json_containers
         or entries > limits.max_entries
         or data_bytes > limits.max_bytes
         or data_bytes > limits.max_uncompressed_bytes
@@ -537,6 +587,7 @@ async def read_snapshot(
                 raise errors.export_too_large(limits.max_bytes)
     body.write(b"]}")
     things = body.getvalue()
+    lists = await _lists_out(db, workspace_id, local_ids) if root_id is None else None
     exported_at = datetime.now(UTC)
     manifest = _json(
         {
@@ -549,7 +600,7 @@ async def read_snapshot(
             "default_currency": default_currency,
         }
     )
-    _check_size(limits, things, manifest, writer.files, writer.stored_bytes)
+    _check_size(limits, things, manifest, writer.files, writer.stored_bytes, lists or b"")
     return ExportSnapshot(
         workspace_id=workspace_id,
         exported_at=exported_at,
@@ -557,6 +608,7 @@ async def read_snapshot(
         things=things,
         files=writer.files,
         file_name=_file_name(first_name if root_id is not None else None, exported_at),
+        lists=lists,
     )
 
 

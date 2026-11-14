@@ -66,7 +66,7 @@ def _row_signature(row: ThingClass) -> set[tuple[str, str, str | None]]:
     return {(name_key(item.name), item.field_type, item.unit) for item in row.fields}
 
 
-def _numbered(name: str, attempt: int, limit: int) -> str:
+def numbered(name: str, attempt: int, limit: int) -> str:
     """``name``, then ``name (2)``, ``name (3)``, cut to fit ``limit``."""
 
     if attempt == 1:
@@ -80,7 +80,7 @@ def _decide(cls: OwnClass, taken: dict[str, set]) -> tuple[str, bool]:
 
     wanted = _signature(cls.fields)
     for attempt in count(1):
-        name = _numbered(cls.name, attempt, CLASS_NAME_MAX)
+        name = numbered(cls.name, attempt, CLASS_NAME_MAX)
         found = taken.get(name_key(name))
         if found is None:
             return name, False
@@ -138,7 +138,7 @@ def _placed_fields(
             continue
         kind = (spec.type, spec.unit)
         for attempt in count(1):
-            name = _numbered(spec.name, attempt, FIELD_NAME_MAX)
+            name = numbered(spec.name, attempt, FIELD_NAME_MAX)
             if name.casefold() not in reserved and taken.get(name_key(name), kind) == kind:
                 break
         new = name_key(name) not in taken

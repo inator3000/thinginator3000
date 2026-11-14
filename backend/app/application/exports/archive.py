@@ -68,8 +68,13 @@ async def archive_chunks(snapshot: ExportSnapshot, store: FileStore) -> AsyncGen
         await anyio.to_thread.run_sync(
             _write_json, archive, export_format.THINGS_ENTRY, snapshot, snapshot.things
         )
+        if snapshot.lists is not None:
+            await anyio.to_thread.run_sync(
+                _write_json, archive, export_format.LISTS_ENTRY, snapshot, snapshot.lists
+            )
         # Compressed and on its way: no need to hold it while files are read.
         snapshot.things = b""
+        snapshot.lists = None
         yield sink.drain()
         for item in snapshot.files:
             # Closed here too when the client goes away while a file is read.

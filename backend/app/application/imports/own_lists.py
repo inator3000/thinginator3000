@@ -1,0 +1,161 @@
+"""What an export's lists become in a workspace, once its Things are in.
+
+All of them in one transaction, after the last Thing. A static list's Things
+are the ones this import made, or a previous import of the same export (by
+their ``import_ref``); one whose Thing is not here (skipped for its asset id)
+is left out with a warning. A list with the same name and the same settings
+(and, for a static one, the same Things in the same order with the same notes)
+is that list; any other gets a new one, under its name or, when a list with
+other settings has it, with a number after it (``Wishlist (2)``). So a run that
+carries on, or the same export imported again, makes no list twice.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from itertools import count
+from uuid import NAMESPACE_URL, UUID, uuid5
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.application.imports.own_commit import numbered
+from app.application.imports.own_export import LIST_NAME_MAX, SOURCE, OwnExport, OwnList
+from app.application.imports.run_state import ImportJob, RunProgress
+from app.application.lists.commands import MAX_LISTS
+from db.models import ListItem, Thing, ThingList, name_key
+
+_CHUNK = 500
+
+
+def nowhere(export_id: str) -> UUID:
+    """The place filter of a list whose place is not here: no Thing has this
+    id, so it finds nothing, and the same export gets the same one again."""
+
+    return uuid5(NAMESPACE_URL, f"{SOURCE}:{export_id}:nowhere")
+
+
+async def _imported_ids(
+    db: AsyncSession, workspace_id: UUID, export_id: str, refs: set[str]
+) -> dict[str, UUID]:
+    """The Things here the export's ``refs`` became."""
+
+    prefix = f"{SOURCE}:{export_id}:"
+    wanted = sorted(prefix + ref for ref in refs)
+    found: dict[str, UUID] = {}
+    for start in range(0, len(wanted), _CHUNK):
+        rows = await db.execute(
+            select(Thing.import_ref, Thing.id).where(
+                Thing.workspace_id == workspace_id,
+                Thing.import_ref.in_(wanted[start : start + _CHUNK]),
+            )
+        )
+        found.update({ref.removeprefix(prefix): thing_id for ref, thing_id in rows})
+    return found
+
+
+def _signature(row, items: tuple) -> tuple:
+    return (
+        row.kind,
+        row.q,
+        row.status,
+        row.place_id,
+        row.tag,
+        row.view,
+        tuple(row.columns or ()),
+        row.sort,
+        row.sort_field,
+        row.direction,
+        items,
+    )
+
+
+async def _existing(db: AsyncSession, workspace_id: UUID) -> dict[str, tuple]:
+    items: dict[UUID, list] = defaultdict(list)
+    rows = await db.execute(
+        select(ListItem.list_id, ListItem.thing_id, ListItem.note)
+        .where(ListItem.workspace_id == workspace_id)
+        .order_by(ListItem.list_id, ListItem.position, ListItem.id)
+    )
+    for list_id, thing_id, note in rows:
+        items[list_id].append((thing_id, note))
+    lists = await db.execute(select(ThingList).where(ThingList.workspace_id == workspace_id))
+    return {row.name_key: _signature(row, tuple(items.get(row.id, ()))) for row in lists.scalars()}
+
+
+def _wanted(spec: OwnList, export_id: str, ids: dict[str, UUID], progress: RunProgress):
+    """The list as it comes here, and its Things with their notes, in order."""
+
+    row = ThingList(kind=spec.kind, name=spec.name)
+    for key in ("q", "status", "tag", "view", "sort", "sort_field", "direction"):
+        setattr(row, key, getattr(spec, key))
+    row.columns = list(spec.columns)
+    row.place_id = None
+    if spec.place_ref is not None or spec.place_gone:
+        row.place_id = ids.get(spec.place_ref) if spec.place_ref else None
+        if row.place_id is None:
+            row.place_id = nowhere(export_id)
+            if spec.place_ref is not None:
+                progress.warn(
+                    "list_place_missing",
+                    f"{spec.name}: its place was not imported, so it finds nothing",
+                )
+    items = tuple((ids[item.thing_ref], item.note) for item in spec.items if item.thing_ref in ids)
+    if len(items) < len(spec.items):
+        progress.warn(
+            "list_item_missing",
+            f"{spec.name}: {len(spec.items) - len(items)} of its things were not imported, "
+            "left out of it",
+        )
+    return row, items
+
+
+async def add_lists(
+    db: AsyncSession, job: ImportJob, export: OwnExport, progress: RunProgress
+) -> None:
+    """Find or make the export's lists. The caller holds the lease and commits."""
+
+    if not export.lists:
+        return
+    workspace_id = job.workspace_id
+    refs = {item.thing_ref for spec in export.lists for item in spec.items}
+    refs |= {spec.place_ref for spec in export.lists if spec.place_ref}
+    ids = await _imported_ids(db, workspace_id, export.export_id, refs)
+    taken = await _existing(db, workspace_id)
+    result = progress.result
+    created = handled = 0
+    for spec in export.lists:
+        row, items = _wanted(spec, export.export_id, ids, progress)
+        wanted = _signature(row, items)
+        for attempt in count(1):
+            name = numbered(spec.name, attempt, LIST_NAME_MAX)
+            found = taken.get(name_key(name))
+            if found is None or found == wanted:
+                break
+        handled += 1
+        if found is not None:
+            continue
+        if len(taken) >= MAX_LISTS:
+            handled -= 1
+            progress.warn("list_limit", f"{spec.name}: not made, a workspace holds {MAX_LISTS}")
+            continue
+        row.workspace_id = workspace_id
+        row.name = name
+        db.add(row)
+        await db.flush()
+        db.add_all(
+            ListItem(
+                workspace_id=workspace_id,
+                list_id=row.id,
+                thing_id=thing_id,
+                position=position,
+                note=note,
+            )
+            for position, (thing_id, note) in enumerate(items)
+        )
+        await db.flush()
+        taken[name_key(name)] = wanted
+        created += 1
+    result["lists_created"] = result.get("lists_created", 0) + created
+    # A run that carries on finds the lists it made: still made by this import.
+    result["lists_matched"] = max(handled - result["lists_created"], 0)

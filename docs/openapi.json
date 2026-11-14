@@ -1408,6 +1408,11 @@
             "title": "History",
             "type": "integer"
           },
+          "lists": {
+            "default": 0,
+            "title": "Lists",
+            "type": "integer"
+          },
           "maintenance": {
             "title": "Maintenance",
             "type": "integer"
@@ -1701,6 +1706,16 @@
           },
           "history": {
             "title": "History",
+            "type": "integer"
+          },
+          "lists_created": {
+            "default": 0,
+            "title": "Lists Created",
+            "type": "integer"
+          },
+          "lists_matched": {
+            "default": 0,
+            "title": "Lists Matched",
             "type": "integer"
           },
           "maintenance": {

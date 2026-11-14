@@ -152,7 +152,7 @@ async def test_a_whole_workspace_exports_with_tree_classes_slots_and_values(api_
     export = await fetch_export(alice)
 
     assert export.manifest["format"] == "thinginator-export"
-    assert export.manifest["version"] == 1
+    assert export.manifest["version"] == 2
     assert export.manifest["default_currency"] == "EUR"
     assert export.manifest["exported_at"] and "app_version" in export.manifest
     assert export.headers["content-type"] == "application/zip"

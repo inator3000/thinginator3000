@@ -248,6 +248,8 @@ const facts = computed(() => {
     done.classes_created && plural(done.classes_created, 'new class', 'new classes'),
     done.classes_matched &&
       `${plural(done.classes_matched, 'class was', 'classes were')} already here`,
+    done.lists_created && plural(done.lists_created, 'new list'),
+    done.lists_matched && `${plural(done.lists_matched, 'list was', 'lists were')} already here`,
     done.tags_created && plural(done.tags_created, 'new tag'),
     done.already_imported &&
       `${plural(done.already_imported, 'thing was', 'things were')} already here`,
@@ -391,6 +393,10 @@ const builtinChanges = computed(() =>
           </ul>
         </template>
       </div>
+      <p v-if="own && preview.counts.lists" class="t-import__note">
+        Lists: {{ plural(preview.counts.lists, 'list') }}. One you have with the same name and
+        settings is used as it is; another one of a taken name gets a number after it.
+      </p>
       <Field v-if="own" label="Put it in" hint="Where the export's top-level things go.">
         <ComboBox
           :model-value="destination"

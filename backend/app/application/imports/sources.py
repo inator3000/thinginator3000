@@ -13,7 +13,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application.imports import homebox, own_commit, own_export, thing_commit
+from app.application.imports import homebox, own_commit, own_export, own_lists, thing_commit
 from app.ports.imports import ImportLimits
 
 
@@ -22,6 +22,10 @@ async def _no_preview_extra(_db: AsyncSession, _workspace_id: UUID, _export: Any
 
 
 async def _no_plan(_db: AsyncSession, _workspace_id: UUID, _export: Any, _result: dict) -> None:
+    return None
+
+
+async def _nothing_after(_db: AsyncSession, _job: Any, _export: Any, _progress: Any) -> None:
     return None
 
 
@@ -39,6 +43,8 @@ class Source:
     # What a run needs in place before its first Thing; found again when it carries on.
     prepare_run: Callable[[AsyncSession, UUID, Any, dict], Awaitable[Any]]
     add_thing: Callable[..., Awaitable[None]]
+    # What comes after its last Thing, in one transaction; found again when it carries on.
+    finish_run: Callable[..., Awaitable[None]] = _nothing_after
 
 
 SOURCES = {
@@ -57,5 +63,6 @@ SOURCES = {
         preview_extra=own_commit.preview_extra,
         prepare_run=own_commit.resolve_classes,
         add_thing=own_commit.add_thing,
+        finish_run=own_lists.add_lists,
     ),
 }

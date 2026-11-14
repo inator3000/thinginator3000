@@ -188,6 +188,8 @@ async def test_an_export_becomes_places_and_things_with_their_details(
         "tags": 2,
         "maintenance": 1,
         "history": 0,
+        # Homebox has no lists.
+        "lists": 0,
     }
     # "tools" is the workspace's "Tools" whatever its case.
     assert preview["preview"]["new_tags"] == 1

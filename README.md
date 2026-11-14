@@ -278,7 +278,7 @@ on the Things page, the whole workspace (`GET /api/export`). For the
 workspace's owners and editors, at most `THING_EXPORT_RATE_PER_MINUTE` (6) per
 client (429 with `Retry-After`). The answer is a ZIP:
 
-- `manifest.json`: `format` (`thinginator-export`), `version` (1), `export_id`,
+- `manifest.json`: `format` (`thinginator-export`), `version` (2), `export_id`,
   `exported_at`, `app_version`, `default_currency`.
 - `things.json`: `classes` (those the exported Things carry and those their
   slots accept: name, description, fields with type, unit, required, slot
@@ -289,6 +289,13 @@ client (429 with `Retry-After`). The answer is a ZIP:
   documents, maintenance entries (`maintenance`: title, notes, cost and
   currency, `scheduled_on`, `done_on`; still format version 1: an export
   made before maintenance existed has none and imports as before) and history.
+- `lists.json` (the whole workspace's export only, since version 2): `lists`,
+  by name, each with `name`, `kind`, `view`, `columns`, `sort` and, when set,
+  `sort_field` and `direction`. A dynamic list adds its search and filters as
+  saved (`q`, `status`, `tag`, and `place`: the place's export id, `null` for a
+  place deleted since, which finds nothing); a static one its `items` in its own
+  order, each a `thing` (`t3`) with its `note`. Columns, sort fields and the
+  search name class fields by their names as stored (`server.ram`).
 - `files/`: each photo's and document's bytes as uploaded. Thumbnails are made
   again on import.
 
@@ -296,8 +303,8 @@ Things, classes and fields name each other by ids that mean something in that
 export only (`t1`, `c1`, `f1`). No row id, workspace, user, email or token is
 in it; history entries keep their names and values without the ids.
 
-Lists are not in it: neither saved searches nor static lists, so a static
-list's Things, their order and notes do not come back with an import.
+A Thing's export (`/api/things/<id>/export`) carries no lists: a list is the
+workspace's, and a part of it would hold Things that are not in the export.
 
 The body is written as it is sent (a ZIP without seeking), a chunk of a file at
 a time: a 64 MiB export of 310 Things and 40 photos adds about 3 MiB to the
@@ -320,8 +327,9 @@ background run of one transaction per Thing that survives a restart and can be
 closed. It may come from anyone, so everything in it is checked again: ids must
 be this format's, texts lose NUL and lone surrogates and are cut to a Thing's
 bounds, and each photo is decoded again through the upload pipeline. A file that
-fails is skipped with a warning; a format `version` above 1 is refused with 422
-`import.unsupported_version`.
+fails is skipped with a warning; a format `version` above 2 is refused with 422
+`import.unsupported_version`. A version 1 export has no lists and imports as
+before (a `lists.json` in one is not read).
 
 The preview adds the classes: one with the same name and the same fields (name
 and type in any case, unit to the letter, in any order) is used as it is, any other is created, with
@@ -349,6 +357,27 @@ currency, with a warning that a detail was left out). Every Thing records the ex
 (`thinginator:<export_id>:<its id there>`), so importing the same export again
 adds nothing and makes no new classes. Currency stays what the export says; run
 tags work as for Homebox.
+
+Lists come last, all in one transaction once every Thing is in; the preview
+says how many (`counts.lists`), the result how many were made and found
+(`lists_created`, `lists_matched`). A static list's Things are the ones this
+import made, or an earlier import of the same export; an item whose Thing is
+not in the archive is left out with a preview warning (`list_item_missing`),
+and one whose Thing was not imported (skipped for its asset id) with a warning
+of the run. A dynamic list's place filter points at the imported place; one
+whose place is not here finds nothing, as it did there. Names follow the
+classes' rule: a list of the same name (in any case) and the same settings —
+for a static one the same Things in the same order with the same notes — is
+that list and stays as it is; any other comes with a number after its name
+(`Wishlist (2)`), so a run that carries on, or the same export imported again,
+makes no list twice. A workspace holds at most 100 lists: past that a list is
+left out with a warning. What is in `lists.json` is checked like the rest:
+names, searches, tags and notes lose NUL and lone surrogates, become one line
+and are cut to a list's bounds; a view, column, sort or status the API would
+refuse is left out (a sort becomes the list's default) with a warning; unknown
+fields are ignored; a list without a kind or a name, a second one of the same
+name and those past 100 are left out, and so are items named twice or past 500
+on a list.
 
 A 64 MiB export of 310 Things with 40 photos took 0.4 s to upload and preview and
 14 s to import (with thumbnails), the server's peak at 121 MiB.

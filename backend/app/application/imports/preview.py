@@ -22,6 +22,8 @@ EMPTY_RESULT = {
     "history": 0,
     "classes_created": 0,
     "classes_matched": 0,
+    "lists_created": 0,
+    "lists_matched": 0,
     "tags_created": 0,
     "already_imported": 0,
     "renumbered": 0,
@@ -84,6 +86,8 @@ async def measure(db: AsyncSession, workspace_id: UUID, export: HomeboxExport) -
             "tags": len(tag_keys),
             "maintenance": sum(len(entity.maintenance) for entity in pending),
             "history": sum(len(getattr(entity, "events", ())) for entity in pending),
+            # A Thinginator export of a whole workspace (version 2) only.
+            "lists": len(getattr(export, "lists", ())),
         },
         "new_tags": len(set(tag_keys) - existing_tags),
         "already_imported": len(export.entities) - len(pending),

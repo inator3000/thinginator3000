@@ -47,6 +47,8 @@ class ImportCountsOut(StrictResponseModel):
     maintenance: int
     # History entries a Thinginator export brings.
     history: int = 0
+    # Lists a Thinginator export of a whole workspace brings: saved searches and static lists.
+    lists: int = 0
 
 
 class ImportClassPlanOut(StrictResponseModel):
@@ -103,6 +105,9 @@ class ImportResultOut(StrictResponseModel):
     history: int
     classes_created: int
     classes_matched: int
+    # Lists made, and lists of the same name and settings found here already.
+    lists_created: int = 0
+    lists_matched: int = 0
     tags_created: int
     already_imported: int
     renumbered: int

@@ -18,6 +18,8 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 from app.application.classes.state import number_text
 from app.application.errors import import_invalid_archive, import_unsupported_version
 from app.application.exports import format as export_format
@@ -40,10 +42,12 @@ from app.application.imports.reading import (
     str_id,
     whole_quantity,
 )
+from app.application.lists.commands import MAX_LISTS
 from app.application.things.builtin import BLOCKS
 from app.application.things.field_values import MAX_NUMBER
 from app.contracts.asset_ids import MAX_ASSET_ID
 from app.contracts.links import web_link
+from app.contracts.lists import MANUAL, MAX_COLUMNS, MAX_ITEMS, ListIn
 from app.contracts.maintenance import MAINTENANCE_MAX
 from app.contracts.things import (
     NAME_MAX_LENGTH,
@@ -52,7 +56,7 @@ from app.contracts.things import (
     TEXT_MAX_LENGTH,
 )
 from app.ports.imports import ImportLimits
-from db.models import DOCUMENT_KINDS, FIELD_TYPES, THING_STATUSES, utc_now
+from db.models import DOCUMENT_KINDS, FIELD_TYPES, THING_STATUSES, name_key, utc_now
 
 SOURCE = "thinginator"
 PRICE_LIMIT = Decimal(10**12)  # Numeric(14, 2)
@@ -73,6 +77,12 @@ VALUE_MAX = 2000
 CLASSES_MAX = 500
 EVENT_PAYLOAD_MAX_BYTES = 64 * 1024
 EVENT_PAYLOAD_MAX_DEPTH = 16
+# The contract's bounds of a list (``contracts.lists``).
+LIST_NAME_MAX = 80
+LIST_QUERY_MAX = 500
+LIST_TAG_MAX = 64
+LIST_NOTE_MAX = 200
+_COLUMN = re.compile(r"[\w-]{1,200}(\.[\w-]{1,200})?")
 
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _THING_ID = re.compile(r"t[1-9][0-9]{0,8}")
@@ -87,7 +97,9 @@ HISTORY_MAINTENANCE = "maintenance"
 
 
 class OwnArchive(ExportArchive):
-    JSON_FILES = frozenset({export_format.MANIFEST_ENTRY, export_format.THINGS_ENTRY})
+    JSON_FILES = frozenset(
+        {export_format.MANIFEST_ENTRY, export_format.THINGS_ENTRY, export_format.LISTS_ENTRY}
+    )
     ATTACHMENT_ENTRY = _FILE_ENTRY
     EXPECTED = "a Thinginator export"
 
@@ -155,10 +167,40 @@ class OwnEntity(Entity):
 
 
 @dataclass
+class OwnListItem:
+    thing_ref: str
+    note: str | None = None
+
+
+@dataclass
+class OwnList:
+    """A list of the export, its name and settings as the contract takes them
+    (``ListIn``); a static one's Things by their export ids, in its order."""
+
+    name: str
+    kind: str
+    view: str
+    columns: list[str]
+    sort: str
+    sort_field: str | None = None
+    direction: str | None = None
+    q: str = ""
+    status: str | None = None
+    tag: str | None = None
+    # A dynamic list's place filter: none, or the place's export id; a place
+    # that is not among the export's Things (``place_gone``) finds nothing.
+    place_ref: str | None = None
+    place_gone: bool = False
+    items: list[OwnListItem] = field(default_factory=list)
+
+
+@dataclass
 class OwnExport(HomeboxExport):
     classes: list[OwnClass] = field(default_factory=list)
     builtin: dict[str, OwnBuiltin] = field(default_factory=dict)
     app_version: str | None = None
+    export_id: str = ""
+    lists: list[OwnList] = field(default_factory=list)
 
 
 @dataclass
@@ -179,6 +221,11 @@ class _Left:
     maintenance: int = 0
     files_missing: int = 0
     files_again: int = 0
+    lists: int = 0
+    list_details: int = 0
+    list_items: int = 0
+    list_items_missing: int = 0
+    list_places_missing: int = 0
 
     def notices(self, archive: OwnArchive, orphans: int, cyclic: int, duplicates: int) -> list:
         candidates = (
@@ -201,6 +248,27 @@ class _Left:
             ("text_shortened", "Texts longer than allowed were shortened", len(self.cut)),
             ("text_joined", "Texts on several lines were made one line", len(self.joined)),
             ("tags_capped", "Things with too many tags keep the first ones", len(self.capped)),
+            ("list_left_out", "Lists that could not be read were left out", self.lists),
+            (
+                "list_detail_left_out",
+                "List settings that could not be used were left out",
+                self.list_details,
+            ),
+            (
+                "list_item_left_out",
+                f"List items named twice or past {MAX_ITEMS} on a list were left out",
+                self.list_items,
+            ),
+            (
+                "list_item_missing",
+                "List items whose thing is not in the export were left out",
+                self.list_items_missing,
+            ),
+            (
+                "list_place_missing",
+                "Lists whose place is not in the export find nothing",
+                self.list_places_missing,
+            ),
             ("attachment_missing", "Files listed but missing from the ZIP", self.files_missing),
             ("attachment_duplicate", "Files listed twice: imported once", self.files_again),
             (
@@ -699,6 +767,133 @@ def _read_thing(
     return entity
 
 
+def _read_columns(value: Any, left: _Left) -> list[str]:
+    columns: list[str] = []
+    for column in value if isinstance(value, list) else []:
+        if (
+            isinstance(column, str)
+            and _COLUMN.fullmatch(column)
+            and column not in columns
+            and len(columns) < MAX_COLUMNS
+        ):
+            columns.append(column)
+        else:
+            left.list_details += 1
+    left.list_details += value is not None and not isinstance(value, list)
+    return columns
+
+
+def _read_items(rows: Any, things: set[str], left: _Left) -> list[OwnListItem]:
+    items: list[OwnListItem] = []
+    seen: set[str] = set()
+    for raw in object_rows(rows):
+        ref = str_id(raw.get("thing"))
+        if ref is None or ref not in things:
+            left.list_items_missing += 1
+            continue
+        if ref in seen or len(items) >= MAX_ITEMS:
+            left.list_items += 1
+            continue
+        seen.add(ref)
+        note = short_text(raw.get("note"), LIST_NOTE_MAX, left.cut, left.joined)
+        left.list_details += note is None and raw.get("note") not in (None, "")
+        items.append(OwnListItem(ref, note))
+    return items
+
+
+def _settings(raw: dict, kind: Any, name: str, left: _Left) -> ListIn | None:
+    """The list's name, kind, search, filters, view, columns and sort, as the
+    contract takes them. A sort it refuses becomes the kind's own; a filter or
+    a view it refuses is left out."""
+
+    cut, joined = left.cut, left.joined
+    values = {
+        "kind": kind,
+        "name": name,
+        "view": raw.get("view", "rows"),
+        "columns": _read_columns(raw.get("columns"), left),
+        "sort": raw.get("sort"),
+        "sort_field": raw.get("sort_field"),
+        "direction": raw.get("direction"),
+    }
+    if kind == "dynamic":
+        values |= {
+            "q": short_text(raw.get("q"), LIST_QUERY_MAX, cut, joined) or "",
+            "status": raw.get("status"),
+            "tag": short_text(raw.get("tag"), LIST_TAG_MAX, cut, joined),
+        }
+        left.list_details += sum(
+            values[key] in (None, "") and raw.get(key) not in (None, "") for key in ("q", "tag")
+        )
+        if values["status"] is not None and values["status"] not in THING_STATUSES:
+            values["status"] = None
+            left.list_details += 1
+    if values["view"] not in ("rows", "cards", "table"):
+        values["view"] = "rows"
+        left.list_details += 1
+    try:
+        settings = ListIn.model_validate(values)
+        # Only a static list has an order of its own.
+        if kind == "static" or settings.sort != MANUAL:
+            return settings
+    except ValidationError:
+        pass
+    if any(values[key] is not None for key in ("sort", "sort_field", "direction")):
+        left.list_details += 1
+    try:
+        return ListIn.model_validate(values | {"sort": None, "sort_field": None, "direction": None})
+    except ValidationError:
+        return None
+
+
+def _read_list(raw: dict, things: set[str], left: _Left) -> OwnList | None:
+    kind = raw.get("kind")
+    name = short_text(raw.get("name"), LIST_NAME_MAX, left.cut, left.joined)
+    if kind not in ("dynamic", "static") or not name:
+        return None
+    settings = _settings(raw, kind, name, left)
+    if settings is None:
+        return None
+    out = OwnList(
+        name=settings.name,
+        kind=kind,
+        view=settings.view.value,
+        columns=list(settings.columns),
+        sort=str(settings.sort),
+        sort_field=settings.sort_field,
+        direction=settings.direction.value if settings.direction else None,
+    )
+    if kind == "static":
+        out.items = _read_items(raw.get("items"), things, left)
+        left.list_details += raw.get("items") is not None and not isinstance(raw.get("items"), list)
+        return out
+    out.q = settings.q
+    out.status = settings.status.value if settings.status else None
+    out.tag = settings.tag
+    if "place" in raw:
+        ref = str_id(raw.get("place"))
+        out.place_ref = ref if ref in things else None
+        # Deleted since it was saved (``null``), or not in this export: still finds nothing.
+        out.place_gone = out.place_ref is None
+        left.list_places_missing += raw["place"] is not None and out.place_gone
+    return out
+
+
+def _read_lists(document: Any, things: set[str], left: _Left) -> list[OwnList]:
+    lists: list[OwnList] = []
+    names: set[str] = set()
+    rows = document.get("lists") if isinstance(document, dict) else None
+    for raw in object_rows(rows):
+        item = _read_list(raw, things, left)
+        if item is None or name_key(item.name) in names or len(lists) >= MAX_LISTS:
+            left.lists += 1
+            continue
+        names.add(name_key(item.name))
+        lists.append(item)
+    left.lists += sum(not isinstance(row, dict) for row in rows) if isinstance(rows, list) else 0
+    return lists
+
+
 def read_export(archive: OwnArchive) -> OwnExport:
     """Every Thing of the archive to create, parents first, and what could not
     be used as warnings."""
@@ -734,6 +929,11 @@ def read_export(archive: OwnArchive) -> OwnExport:
         entities[ref] = _read_thing(
             raw, ref, export_id, default_currency, class_refs, fields, archive, listed, left
         )
+    if manifest["version"] >= export_format.LISTS_VERSION:
+        lists = _read_lists(archive.read_json(export_format.LISTS_ENTRY), set(entities), left)
+    else:
+        lists = []
+        archive.ignored_entries += export_format.LISTS_ENTRY in archive.json_entries
     ordered, orphans, cyclic = parents_first(entities)
     duplicates = clear_duplicate_asset_ids(ordered)
     return OwnExport(
@@ -745,6 +945,8 @@ def read_export(archive: OwnArchive) -> OwnExport:
         classes=classes,
         builtin=builtin,
         app_version=short_text(manifest.get("app_version"), 64, []),
+        export_id=export_id,
+        lists=lists,
     )
 
 

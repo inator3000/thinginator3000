@@ -254,6 +254,41 @@ describe('the Thinginator import', () => {
     expect(text()).toContain('2 new classes')
     expect(text()).toContain('1 class was already here')
   })
+
+  it('says how many lists come with a workspace export, and what became of them', async () => {
+    const ready = job()
+    ready.preview.counts = { ...ready.preview.counts, lists: 3 }
+    api.imports.mockResolvedValue({ items: [ready] })
+    wrapper = mount(ImportFlow, { props: { source: 'thinginator' }, attachTo: document.body })
+    await flushPromises()
+
+    expect(text()).toContain('Lists: 3 lists.')
+    expect(text()).toContain('another one of a taken name gets a number after it')
+    wrapper.unmount()
+
+    api.imports.mockResolvedValue({
+      items: [
+        job({
+          status: 'failed',
+          error: 'x',
+          result: { ...emptyResult, things: 2, lists_created: 2, lists_matched: 1 },
+        }),
+      ],
+    })
+    wrapper = mount(ImportFlow, { props: { source: 'thinginator' }, attachTo: document.body })
+    await flushPromises()
+
+    expect(text()).toContain('2 new lists')
+    expect(text()).toContain('1 list was already here')
+  })
+
+  it('says nothing of lists for an export without them', async () => {
+    api.imports.mockResolvedValue({ items: [job()] })
+    wrapper = mount(ImportFlow, { props: { source: 'thinginator' }, attachTo: document.body })
+    await flushPromises()
+
+    expect(text()).not.toContain('Lists:')
+  })
 })
 
 describe('a history brought along', () => {

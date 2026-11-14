@@ -182,13 +182,21 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   or emails. "Hide names outside this export" (`hide_outside_names`) makes
   its history call a Thing it does not hold "another thing" or "another
   place", never by its name nor its label number.
+  The whole workspace's export carries its lists too (format version 2,
+  `lists.json`): a dynamic one's search, filters, view, columns and sort as
+  saved, a static one's Things in its own order with their notes. A Thing's
+  export has none.
 - **Import of a Thinginator export.** Things → ⋮ → Import… → Thinginator
   export brings what ⋮ → Export… made, here or in another Thinginator: the tree,
   classes (the same class is used, one with other fields or units comes as
   `Name (2)`),
   values, slots, photos, documents, maintenance and history, with one "Imported" entry on
   top. You choose the place it goes into; taken label numbers get the next free
-  ones; importing the same export again adds nothing.
+  ones; importing the same export again adds nothing. Lists come after the
+  Things (the preview says how many): one of the same name and settings is
+  used as it is, another of a taken name comes as `Wishlist (2)`; a static
+  list's item whose Thing is not imported is left out with a warning. A
+  version 1 export, without lists, imports as before.
 - **Import from Homebox.** Things → ⋮ → Import… takes Homebox's collection
   export ZIP, shows what it would add (places, things, photos, documents,
   tags, maintenance entries, label numbers already taken, warnings), then
