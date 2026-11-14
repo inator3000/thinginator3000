@@ -12,7 +12,16 @@ import { createPinia } from 'pinia'
 import { h } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type Router, RouterView } from 'vue-router'
-import { dialogButton, item, pick, SEARCH, settle, typeInto, WISHLIST } from './lists-support'
+import {
+  dialogButton,
+  item,
+  pick,
+  SEARCH,
+  settle,
+  thing,
+  typeInto,
+  WISHLIST,
+} from './lists-support'
 
 const api = vi.hoisted(() => ({
   getList: vi.fn(),
@@ -21,6 +30,8 @@ const api = vi.hoisted(() => ({
   reorderList: vi.fn(),
   updateListItem: vi.fn(),
   removeListItem: vi.fn(),
+  listThings: vi.fn(),
+  addListItem: vi.fn(),
   classes: vi.fn(),
   builtinClasses: vi.fn(),
 }))
@@ -175,6 +186,39 @@ describe('a static list', () => {
     })
     // Sorted another way, it has no up and down: its own order is not what shows.
     expect(byLabel('Move Lens down')).toBeNull()
+  })
+
+  it('shows a Thing added in a table with class fields with its fields, like the rest', async () => {
+    const withRam = (name: string, position: number, ram: string) => ({
+      ...item(name, position),
+      thing: thing(name, { 'server.ram': ram }),
+    })
+    const before = [withRam('Lens', 0, '16'), withRam('Amp', 1, '32')]
+    const added = withRam('Hulk', 2, '128')
+    api.getList.mockResolvedValue({ ...WISHLIST, view: 'table', columns: ['name', 'server.ram'] })
+    let held = before
+    api.listItems.mockImplementation(async () => ({ items: held, total: held.length }))
+    api.listThings.mockResolvedValue({ items: [thing('Hulk')], next_cursor: null, has_more: false })
+    // The add's own answer carries no class fields.
+    api.addListItem.mockImplementation(async () => {
+      held = [...before, added]
+      return item('Hulk', 2)
+    })
+    await open()
+    expect(api.listItems).toHaveBeenLastCalledWith('l-wish', {
+      fields: ['server.ram'],
+      sort: 'manual',
+    })
+    expect(document.querySelectorAll('.ik-data-table tbody tr')).toHaveLength(2)
+
+    button('Add things')?.click()
+    await settle()
+    byLabel('Add Hulk')?.click()
+    await settle()
+    const rows = [...document.querySelectorAll('.ik-data-table tbody tr')]
+    expect(rows.map((row) => row.textContent)).toHaveLength(3)
+    expect(rows[2]?.textContent).toContain('Hulk')
+    expect(rows[2]?.textContent).toContain('128')
   })
 
   it('lets a viewer sort it another way for themself, and saves nothing', async () => {

@@ -95,6 +95,21 @@ async def test_saved_views_become_dynamic_lists_and_come_back(postgres_database:
                 ),
                 {"id": static, "w": workspace},
             )
+            lens = uuid4()
+            await connection.execute(
+                sa.text(
+                    "INSERT INTO things (id, workspace_id, name, name_key, created_at, updated_at)"
+                    " VALUES (:id, :w, 'Lens', 'lens', now(), now())"
+                ),
+                {"id": lens, "w": workspace},
+            )
+            await connection.execute(
+                sa.text(
+                    "INSERT INTO list_items (id, workspace_id, list_id, thing_id, position, note)"
+                    " VALUES (:id, :w, :list, :thing, 0, 'the 50mm one')"
+                ),
+                {"id": uuid4(), "w": workspace, "list": static, "thing": lens},
+            )
             # The new rules hold on the migrated table: no manual sort for a dynamic list.
             with pytest.raises(sa.exc.IntegrityError):
                 async with connection.begin_nested():
@@ -104,8 +119,11 @@ async def test_saved_views_become_dynamic_lists_and_come_back(postgres_database:
         _downgrade(migrated_url, "0020_saved_views")
         async with engine.connect() as connection:
             back = (await connection.execute(sa.text("SELECT id, name FROM saved_views"))).all()
+            things = (await connection.execute(sa.text("SELECT id FROM things"))).scalars().all()
     finally:
         await engine.dispose()
     assert row.id == view and row.kind == "dynamic"
     assert {key: getattr(row, key) for key in saved} == saved
     assert [tuple(one) for one in back] == [(view, "Servers by RAM")]
+    # The static list and its Thing's place in it go; the Thing stays.
+    assert things == [lens]

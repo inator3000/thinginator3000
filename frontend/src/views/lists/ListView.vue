@@ -271,8 +271,9 @@ async function remove(item: ListItem) {
   }
 }
 function added(item: ListItem) {
-  // Put in last; in another sort, the server says where it goes.
-  if (manual.value) items.value = [...items.value, item]
+  // Put in last; in another sort, the server says where it goes. The add's
+  // answer carries no class fields, so a table showing some asks again.
+  if (manual.value && askedFields.value.length === 0) items.value = [...items.value, item]
   else void loadItems()
   if (list.value) list.value = { ...list.value, item_count: (list.value.item_count ?? 0) + 1 }
 }

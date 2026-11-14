@@ -159,15 +159,14 @@ async def list_items(
     """Every Thing a static list holds, with its note, in the list's sort
     (or in ``sort``, with its ``sort_field`` and ``direction``)."""
 
-    choice = None
-    if sort is not None:
-        choice = commands.ListSortChoice(
-            str(sort), sort_field, direction.value if direction else None
-        )
-    elif sort_field is not None or direction is not None:
-        raise errors.sort_field_invalid()
     return await commands.list_items(
-        list_id=list_id, fields=fields, sort=choice, workspace=workspace, db=db
+        list_id=list_id,
+        fields=fields,
+        sort=str(sort) if sort is not None else None,
+        sort_field=sort_field,
+        direction=direction.value if direction else None,
+        workspace=workspace,
+        db=db,
     )
 
 

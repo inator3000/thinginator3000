@@ -297,14 +297,22 @@ def _item_out(item: ListItem, summary: dict) -> ListItemOut:
 async def list_items(
     list_id: UUID,
     fields: list[str] | None,
-    sort: ListSortChoice | None,
+    sort: str | None,
+    sort_field: str | None,
+    direction: str | None,
     workspace: OperationContext,
     db: AsyncSession,
 ) -> ListItemsOut:
+    """The list's Things in its own sort, or in ``sort`` (with its
+    ``sort_field`` and ``direction``) for this once; those two alone are refused."""
+
+    if sort is None and (sort_field is not None or direction is not None):
+        raise errors.sort_field_invalid()
+    choice = ListSortChoice(sort, sort_field, direction) if sort is not None else None
     field_paths = checked_fields(fields)
     workspace_id = workspace.workspace_id
     the_list = await _owned_static(db, workspace_id, list_id, for_update=False)
-    return await static_list_items(db, workspace_id, the_list, field_paths, sort)
+    return await static_list_items(db, workspace_id, the_list, field_paths, choice)
 
 
 async def _item(db: AsyncSession, list_id: UUID, thing_id: UUID) -> ListItem:

@@ -296,6 +296,9 @@ Things, classes and fields name each other by ids that mean something in that
 export only (`t1`, `c1`, `f1`). No row id, workspace, user, email or token is
 in it; history entries keep their names and values without the ids.
 
+Lists are not in it: neither saved searches nor static lists, so a static
+list's Things, their order and notes do not come back with an import.
+
 The body is written as it is sent (a ZIP without seeking), a chunk of a file at
 a time: a 64 MiB export of 310 Things and 40 photos adds about 3 MiB to the
 server's memory. Only the JSON is read ahead, one export at a time (another one
