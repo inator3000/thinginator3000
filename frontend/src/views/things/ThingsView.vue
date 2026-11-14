@@ -44,10 +44,12 @@ import {
   type QueryVocabulary,
   queryClass,
   queryProblem,
+  queryTerm,
   refName,
   withQueryClass,
+  withQueryTerm,
 } from '../../lib/thingQuery'
-import type { ThingsState } from '../../lib/lists'
+import { type ThingsState, withFilters } from '../../lib/lists'
 import {
   classFieldColumns,
   fieldColumns,
@@ -82,15 +84,23 @@ const askedFields = computed(() => (view.value === 'table' ? fieldColumns(column
 const STATUSES: readonly string[] = ['owned', 'wanted', 'gone']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-// Filters come from the address too; a stale or hand-edited value is dropped, not sent.
-const query = ref(firstQueryValue(route.query.q) ?? '')
+// The query is the one truth for the class, the status, the tag and the
+// place: each filter beside the field shows its top-level term and writes it.
+// An address from before (`?status=wanted&tag=lab`, a tag's link on a
+// Thing's page) comes in as those terms; a stale or hand-edited status is
+// dropped, not sent.
 const initialStatus = firstQueryValue(route.query.status) ?? ''
-const status = ref<'' | ThingStatus>(
-  STATUSES.includes(initialStatus) ? (initialStatus as ThingStatus) : '',
+const query = ref(
+  withFilters(
+    firstQueryValue(route.query.q) ?? '',
+    STATUSES.includes(initialStatus) ? initialStatus : null,
+    (firstQueryValue(route.query.tag) ?? '').slice(0, 64) || null,
+  ),
 )
+// A place by its id, from an address or a view saved before the query took
+// `place=`: searched within until the Place filter picks another.
 const initialPlace = firstQueryValue(route.query.place) ?? ''
 const place = ref(UUID.test(initialPlace) ? initialPlace : '')
-const tag = ref((firstQueryValue(route.query.tag) ?? '').slice(0, 64))
 const adding = ref(false)
 const importing = ref(false)
 const settings = useSettingsStore()
@@ -120,6 +130,7 @@ const statusOptions: SelectOption<'' | ThingStatus>[] = [
   { value: 'gone', label: 'Gone' },
 ]
 const placeOptions = ref<{ value: string; label: string }[]>([{ value: '', label: 'Everywhere' }])
+const placeNames = ref(new Map<string, string>())
 const tagOptions = ref<{ value: string; label: string }[]>([{ value: '', label: 'Any tag' }])
 const vocabulary = ref<QueryVocabulary>({ classes: [], tags: [], places: [] })
 const classOptions = computed(() => [
@@ -134,6 +145,34 @@ const queryClassRef = computed(() => {
 })
 function pickClass(value: string) {
   query.value = withQueryClass(query.value, value || null)
+}
+const status = computed<'' | ThingStatus>(() => {
+  const value = queryTerm(query.value, 'status')?.value.toLowerCase() ?? ''
+  return STATUSES.includes(value) ? (value as ThingStatus) : ''
+})
+function pickStatus(value: '' | ThingStatus) {
+  query.value = withQueryTerm(query.value, 'status', value || null)
+}
+// A tag matches its whole name in any case, as the server reads it.
+const tag = computed(() => {
+  const value = queryTerm(query.value, 'tag')?.value.toLowerCase()
+  return tagOptions.value.find((o) => o.value && o.value.toLowerCase() === value)?.value ?? ''
+})
+function pickTag(value: string) {
+  query.value = withQueryTerm(query.value, 'tag', value || null)
+}
+// The place the query's `place=` (or `place:`) names by its whole name; the
+// first of several of that name, which the query finds all of.
+const placePicked = computed(() => {
+  if (place.value) return place.value
+  const value = queryTerm(query.value, 'place')?.value.toLowerCase()
+  if (!value) return ''
+  for (const [id, name] of placeNames.value) if (name.toLowerCase() === value) return id
+  return ''
+})
+function pickPlace(id: string) {
+  place.value = ''
+  query.value = withQueryTerm(query.value, 'place', placeNames.value.get(id) ?? null, '=')
 }
 // The server's complaint about the query it was sent; shown while the field still holds it.
 const sentProblem = ref<(QueryProblem & { query: string }) | null>(null)
@@ -156,17 +195,20 @@ const knownClass = computed(() =>
   classOptions.value.some((option) => option.value && option.value === queryClassRef.value),
 )
 const activeFilters = computed(
-  () => [status.value, place.value, tag.value, knownClass.value].filter(Boolean).length,
+  () => [status.value, placePicked.value, tag.value, knownClass.value].filter(Boolean).length,
 )
 
 function resetFilters() {
-  status.value = ''
   place.value = ''
-  tag.value = ''
-  if (queryClassRef.value) pickClass('')
+  let next = query.value
+  if (queryClassRef.value) next = withQueryClass(next, null)
+  if (status.value) next = withQueryTerm(next, 'status', null)
+  if (tag.value) next = withQueryTerm(next, 'tag', null)
+  if (placePicked.value) next = withQueryTerm(next, 'place', null)
+  query.value = next
 }
 
-const filtered = computed(() => !!(query.value.trim() || status.value || place.value || tag.value))
+const filtered = computed(() => !!(query.value.trim() || place.value))
 
 const pager = useCursorPager<ThingListItem>({
   fetchPage: async (cursor, { signal }) => {
@@ -175,9 +217,7 @@ const pager = useCursorPager<ThingListItem>({
       const page = await api.listThings(
         {
           q: q || undefined,
-          status: status.value ? [status.value] : undefined,
           within: place.value || undefined,
-          tag: tag.value || undefined,
           ...sort.api.value,
           fields: askedFields.value.length ? askedFields.value : undefined,
           limit: 50,
@@ -217,6 +257,7 @@ async function loadChoices() {
       sort.leaveOut(hiddenBuiltins.value)
     }
     placeOptions.value = [{ value: '', label: 'Everywhere' }, ...placePathOptions(tree.items)]
+    placeNames.value = new Map(tree.items.map((item) => [item.id, item.name]))
     tagOptions.value = [
       { value: '', label: 'Any tag' },
       ...tags.map((item) => ({ value: item.name, label: item.name })),
@@ -245,7 +286,7 @@ watch(
     if (route.path === '/things' && next !== query.value.trim()) query.value = next
   },
 )
-watch([status, place, tag, sort.field, sort.direction, sort.column], reload)
+watch([place, sort.field, sort.direction, sort.column], reload)
 watch(() => askedFields.value.join(','), reload)
 
 // What an import brought shows at once, with its places and tags in the filters.
@@ -260,9 +301,10 @@ function reload() {
     query: {
       ...route.query,
       q: query.value.trim() || undefined,
-      status: status.value || undefined,
+      // In the query now, where an older link had them.
+      status: undefined,
+      tag: undefined,
       place: place.value || undefined,
-      tag: tag.value || undefined,
       ...sort.query.value,
       // Said here too: a list changes these at once, and each replace
       // starts from the address as it was before any of them.
@@ -279,9 +321,7 @@ function reload() {
 const canEdit = settings.canEdit()
 const pageState = computed<ThingsState>(() => ({
   q: query.value,
-  status: status.value,
   place: place.value,
-  tag: tag.value,
   view: view.value,
   columns: columns.value,
   sort: sort.key.value,
@@ -290,17 +330,13 @@ const pageState = computed<ThingsState>(() => ({
 const plainPage = computed(
   () =>
     !query.value.trim() &&
-    !status.value &&
     !place.value &&
-    !tag.value &&
     sort.key.value === 'name' &&
     sort.direction.value === 'asc',
 )
 function applyState(next: ThingsState) {
   query.value = next.q
-  status.value = next.status
   place.value = UUID.test(next.place) ? next.place : ''
-  tag.value = next.tag
   view.value = next.view
   columns.value = next.columns
   sortTo(next.sort, next.direction)
@@ -312,9 +348,7 @@ function resetPage() {
   applyState({
     ...pageState.value,
     q: '',
-    status: '',
     place: '',
-    tag: '',
     sort: 'name',
     direction: 'asc',
   })
@@ -338,7 +372,7 @@ let queryFreeAsked = 0
 watch(total, (now) => {
   if (typeof now === 'number') lastCount.value = { total: now, filtered: filtered.value }
 })
-watch([status, place, tag], () => {
+watch(place, () => {
   lastCount.value = null
   queryFreeCount.value = null
   queryFreeAsked += 1
@@ -346,12 +380,10 @@ watch([status, place, tag], () => {
 watch(problem, async (now) => {
   if (!now || lastCount.value || queryFreeCount.value) return
   const asked = ++queryFreeAsked
-  const narrowed = !!(status.value || place.value || tag.value)
+  const narrowed = !!place.value
   try {
     const page = await api.listThings({
-      status: status.value ? [status.value] : undefined,
       within: place.value || undefined,
-      tag: tag.value || undefined,
       limit: 1,
     })
     if (asked === queryFreeAsked && typeof page.total === 'number')
@@ -452,15 +484,15 @@ onMounted(() => {
                 :model-value="status"
                 :options="statusOptions"
                 aria-label="Status"
-                @update:model-value="status = $event ?? ''"
+                @update:model-value="pickStatus($event ?? '')"
               />
             </FilterField>
             <FilterField label="Place">
               <ComboBox
-                :model-value="place"
+                :model-value="placePicked"
                 :options="placeOptions"
                 aria-label="Place"
-                @update:model-value="place = pickedValue($event)"
+                @update:model-value="pickPlace(pickedValue($event))"
               />
             </FilterField>
             <FilterField label="Tag">
@@ -468,7 +500,7 @@ onMounted(() => {
                 :model-value="tag"
                 :options="tagOptions"
                 aria-label="Tag"
-                @update:model-value="tag = pickedValue($event)"
+                @update:model-value="pickTag(pickedValue($event))"
               />
             </FilterField>
             <!-- The kit's trailing group wraps on its own: the toggle goes under

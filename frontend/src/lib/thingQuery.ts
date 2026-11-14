@@ -224,9 +224,10 @@ export function queryPhrase(text: string): string {
   return `"${text.replace(/[\\"]/gu, '\\$&')}"`
 }
 
-/** A value as the query writes it: quoted if it has a space, a quote or a parenthesis. */
+/** A value as the query writes it: quoted if it has a space, a quote, a
+ * parenthesis or a `|` (which unquoted is "either"), or is `*` ("any"). */
 function queryValue(value: string): string {
-  return /[\s"()\\]/u.test(value) || value === '' ? queryPhrase(value) : value
+  return /[\s"()\\|]/u.test(value) || value === '' || value === '*' ? queryPhrase(value) : value
 }
 
 function insideQuote(text: string, caret: number): boolean {
@@ -360,8 +361,10 @@ export function suggestions(
   return [...keys, ...ofClasses].slice(0, limit)
 }
 
-interface ClassTerm {
-  ref: string
+interface KeyTerm {
+  op: string
+  /** As typed, quotes and all. */
+  raw: string
   start: number
   end: number
 }
@@ -370,20 +373,20 @@ function unquote(value: string): string {
   return value.startsWith('"') ? value.slice(1, -1).replace(/\\(.)/gu, '$1') : value
 }
 
-/** The `class:` terms that stand on their own at the top level: not in a
- * group, not negated, not one side of an OR. */
-function topClassTerms(text: string): ClassTerm[] {
+/** The `<key>:` and `<key>=` terms that stand on their own at the top level:
+ * not in a group, not negated, not one side of an OR. */
+function topTerms(text: string, key: string): KeyTerm[] {
   const tokens = tokenize(text).filter((token) => token.kind !== 'space')
   const piece = (index: number) => {
     const token = tokens[index]
     return token ? text.slice(token.start, token.end) : ''
   }
-  const out: ClassTerm[] = []
+  const out: KeyTerm[] = []
   let depth = 0
   tokens.forEach((token, index) => {
     if (token.kind === 'logic' && piece(index) === '(') depth += 1
     if (token.kind === 'logic' && piece(index) === ')') depth -= 1
-    if (depth !== 0 || token.kind !== 'key' || piece(index).toLowerCase() !== 'class') return
+    if (depth !== 0 || token.kind !== 'key' || piece(index).toLowerCase() !== key) return
     const op = tokens[index + 1]
     const value = tokens[index + 2]
     if (!op || op.kind !== 'op' || !value || value.kind !== 'value') return
@@ -391,28 +394,58 @@ function topClassTerms(text: string): ClassTerm[] {
     const before = tokens[index - 1]
     if (before && before.kind === 'logic' && before.end === token.start) return
     if (piece(index - 1) === 'OR' || piece(index + 3) === 'OR') return
-    out.push({ ref: unquote(piece(index + 2)), start: token.start, end: value.end })
+    out.push({ op: piece(index + 1), raw: piece(index + 2), start: token.start, end: value.end })
   })
   return out
+}
+
+/** What a filter beside the field shows for `key`: the value of the query's
+ * one top-level `key:` or `key=` term when it names one thing (not `a|b`,
+ * not `*`), else null. */
+export function queryTerm(text: string, key: string): { op: string; value: string } | null {
+  const terms = topTerms(text, key)
+  if (terms.length !== 1) return null
+  const { op, raw } = terms[0] as KeyTerm
+  if (raw === '*' || (!raw.startsWith('"') && raw.includes('|'))) return null
+  return { op, value: unquote(raw) }
 }
 
 /** The class the selector shows: the query's one top-level `class:` term
  * naming one class, or null. */
 export function queryClass(text: string): string | null {
-  const terms = topClassTerms(text)
-  if (terms.length !== 1) return null
-  const ref = (terms[0] as ClassTerm).ref
-  return ref.includes('|') || ref === '*' ? null : ref
+  return queryTerm(text, 'class')?.value ?? null
+}
+
+/**
+ * The query with its top-level `key:`/`key=` terms taken out and, for a
+ * value, `key<op><value>` put in: where the first of them stood, else at the
+ * front for a class (the selector that comes first) and at the end for the
+ * rest. The rest of the query stays as typed.
+ */
+export function withQueryTerm(
+  text: string,
+  key: string,
+  value: string | null,
+  op: ':' | '=' = ':',
+): string {
+  const terms = topTerms(text, key)
+  const term = value ? `${key}${op}${queryValue(value)}` : ''
+  const inPlace = key !== 'class' && terms.length > 0
+  let out = text
+  // Back to front, so each term's indices still hold.
+  for (let index = terms.length - 1; index >= 0; index -= 1) {
+    const found = terms[index] as KeyTerm
+    const put = inPlace && index === 0 ? term : ''
+    out = `${out.slice(0, found.start)}${put}${out.slice(found.end)}`
+  }
+  out = out.replace(/\s{2,}/gu, ' ').trim()
+  if (!term || inPlace) return out
+  if (key === 'class') return out ? `${term} ${out}` : term
+  return out ? `${out} ${term}` : term
 }
 
 /** The query with its top-level `class:` terms replaced by `class:<ref>` at
  * the front, or taken out for null; the rest stays as typed. */
 export function withQueryClass(text: string, ref: string | null): string {
-  let rest = text
-  for (const term of topClassTerms(text).reverse())
-    rest = `${rest.slice(0, term.start)}${rest.slice(term.end)}`
-  rest = rest.replace(/\s{2,}/gu, ' ').trim()
-  if (!ref) return rest
-  const term = `class:${queryValue(ref)}`
-  return rest ? `${term} ${rest}` : term
+  return withQueryTerm(text, 'class', ref)
 }

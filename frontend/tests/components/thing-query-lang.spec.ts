@@ -5,10 +5,12 @@ import { describe, expect, it } from 'vitest'
 import {
   codePointIndex,
   queryClass,
+  queryTerm,
   queryProblem,
   suggestions,
   tokenize,
   withQueryClass,
+  withQueryTerm,
 } from '../../src/lib/thingQuery'
 
 /** The query's pieces as `kind:text`, spaces left out. */
@@ -184,7 +186,11 @@ describe('the server says where', () => {
       },
     })
     expect(problem && text.slice(problem.start, problem.end)).toBe('"open')
-    expect(queryProblem(text, { detail: { code: 'thing.sort_conflict', message: 'x' } })).toBeNull()
+    expect(
+      queryProblem(text, {
+        detail: { code: 'thing.sort_conflict', message: 'x' },
+      }),
+    ).toBeNull()
   })
 })
 
@@ -211,6 +217,37 @@ describe('the class selector', () => {
     // A class inside a group or after - is part of the query's logic: left alone.
     expect(withQueryClass('(class:a OR b) -class:c', 'server')).toBe(
       'class:server (class:a OR b) -class:c',
+    )
+  })
+})
+
+describe('the status, tag and place filters', () => {
+  it('show the one top-level term of their key that names one value', () => {
+    expect(queryTerm('asus status:wanted', 'status')).toEqual({
+      op: ':',
+      value: 'wanted',
+    })
+    expect(queryTerm('place="rack 2"', 'place')).toEqual({
+      op: '=',
+      value: 'rack 2',
+    })
+    expect(queryTerm('tag:"a|b"', 'tag')).toEqual({ op: ':', value: 'a|b' })
+    expect(queryTerm('tag:a|b', 'tag')).toBeNull()
+    expect(queryTerm('tag:*', 'tag')).toBeNull()
+    expect(queryTerm('-status:gone', 'status')).toBeNull()
+    expect(queryTerm('status:owned OR tag:x', 'status')).toBeNull()
+  })
+
+  it('write their term where it stood, else at the end, quoting what needs it', () => {
+    expect(withQueryTerm('', 'status', 'wanted')).toBe('status:wanted')
+    expect(withQueryTerm('asus status:owned lamp', 'status', 'gone')).toBe('asus status:gone lamp')
+    expect(withQueryTerm('asus', 'place', 'Rack 2', '=')).toBe('asus place="Rack 2"')
+    expect(withQueryTerm('asus', 'tag', 'a|b')).toBe('asus tag:"a|b"')
+    expect(withQueryTerm('asus', 'tag', '*')).toBe('asus tag:"*"')
+    expect(withQueryTerm('tag:x asus tag:y', 'tag', null)).toBe('asus')
+    // A negated term is the query's logic: left alone.
+    expect(withQueryTerm('-status:gone asus', 'status', 'owned')).toBe(
+      '-status:gone asus status:owned',
     )
   })
 })

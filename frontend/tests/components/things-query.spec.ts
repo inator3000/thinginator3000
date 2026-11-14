@@ -67,7 +67,13 @@ beforeEach(() => {
   localStorage.clear()
   api.listThings.mockResolvedValue(page('eva-01', 'eva-02'))
   api.placeTree.mockResolvedValue({
-    items: [{ id: '019f0000-0000-7000-8000-00000000aaaa', parent_id: null, name: 'Rack 2' }],
+    items: [
+      {
+        id: '019f0000-0000-7000-8000-00000000aaaa',
+        parent_id: null,
+        name: 'Rack 2',
+      },
+    ],
   })
   api.tags.mockResolvedValue([{ name: 'lab' }])
   api.builtinClasses.mockResolvedValue({ items: [] })
@@ -81,7 +87,11 @@ beforeEach(() => {
           { id: 'f2', name: 'GPU', type: 'item' },
         ],
       },
-      { id: '019f0000-0000-7000-8000-0000000000c2', name: 'Memory module', fields: [] },
+      {
+        id: '019f0000-0000-7000-8000-0000000000c2',
+        name: 'Memory module',
+        fields: [],
+      },
     ],
   })
 })
@@ -211,7 +221,11 @@ describe('the search field', () => {
     await press('Enter')
     expect(field()?.value).toBe('st')
     // Tab from a plain word leaves the field as it is.
-    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    const tab = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      bubbles: true,
+      cancelable: true,
+    })
     field()?.dispatchEvent(tab)
     await flushPromises()
     expect(tab.defaultPrevented).toBe(false)
@@ -335,5 +349,59 @@ describe('the Class filter', () => {
     combo?.vm.$emit('update:modelValue', '')
     await flushPromises()
     expect(field()?.value).toBe('asus')
+  })
+})
+
+describe('the Status, Place and Tag filters', () => {
+  const picker = (label: string) =>
+    wrapper
+      ?.findAllComponents({ name: label === 'Status' ? 'Select' : 'ComboBox' })
+      .find(
+        (node) =>
+          node.find(label === 'Status' ? 'select' : 'input').attributes('aria-label') === label,
+      )
+  const count = () =>
+    document.body.querySelector('.ik-filter-toolbar__count')?.textContent?.trim() ?? ''
+
+  it('show what the typed query names, as the Class filter does, and count it', async () => {
+    await openThings('/things')
+    await typeInto('status:wanted tag:LAB place:"rack 2" asus')
+    await debounce()
+    await flushPromises()
+    expect(lastQuery()).toBe('status:wanted tag:LAB place:"rack 2" asus')
+    expect(api.listThings.mock.calls.at(-1)?.[0]).not.toHaveProperty('status')
+    expect(picker('Status')?.props('modelValue')).toBe('wanted')
+    expect(picker('Tag')?.props('modelValue')).toBe('lab')
+    expect(picker('Place')?.props('modelValue')).toBe('019f0000-0000-7000-8000-00000000aaaa')
+    expect(count()).toBe('3')
+  })
+
+  it('write status:, tag: and place= into the query, and take them out', async () => {
+    const router = await openThings('/things?q=asus')
+    picker('Status')?.vm.$emit('update:modelValue', 'gone')
+    picker('Tag')?.vm.$emit('update:modelValue', 'lab')
+    picker('Place')?.vm.$emit('update:modelValue', '019f0000-0000-7000-8000-00000000aaaa')
+    await flushPromises()
+    expect(field()?.value).toBe('asus status:gone tag:lab place="Rack 2"')
+    await debounce()
+    await flushPromises()
+    expect(router.currentRoute.value.query.q).toBe('asus status:gone tag:lab place="Rack 2"')
+    expect(lastQuery()).toBe('asus status:gone tag:lab place="Rack 2"')
+
+    picker('Status')?.vm.$emit('update:modelValue', 'owned')
+    picker('Tag')?.vm.$emit('update:modelValue', '')
+    await flushPromises()
+    expect(field()?.value).toBe('asus status:owned place="Rack 2"')
+  })
+
+  it('leave a negated or either-or term to the query: it is sent, not shown as picked', async () => {
+    await openThings('/things')
+    await typeInto('-status:wanted -tag:lab status:owned|gone')
+    await debounce()
+    await flushPromises()
+    expect(lastQuery()).toBe('-status:wanted -tag:lab status:owned|gone')
+    expect(picker('Status')?.props('modelValue')).toBe('')
+    expect(picker('Tag')?.props('modelValue')).toBe('')
+    expect(count()).toBe('')
   })
 })

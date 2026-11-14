@@ -1,13 +1,15 @@
-import type { ListInput, ListPatch, ThingList, ThingStatus } from '../api/contracts'
+import type { ListInput, ListPatch, ThingList } from '../api/contracts'
+import { withQueryTerm } from './thingQuery'
 import { DEFAULT_COLUMNS } from './thingTable'
 import { apiSort, type ThingSortDirection, type ThingView } from './view'
 
 /** What the Things page shows, as a dynamic list keeps it. */
 export interface ThingsState {
+  /** The search, status and tag included (`status:wanted`, `tag:lab`). */
   q: string
-  status: '' | ThingStatus
+  /** A place's id from an address or a list saved before the query took
+   * `place=`; '' for none. */
   place: string
-  tag: string
   view: ThingView
   columns: string[]
   /** A sort key: `name`, `price`, a column (`maker`) or a class field (`server.ram`). */
@@ -21,6 +23,17 @@ export const MANUAL = 'manual'
 // Where a sort starts when a list names no direction, as the server reads it.
 const DESCENDING = new Set(['added', 'price', 'created_desc', 'updated_desc'])
 
+/** A search with a status and a tag that came beside it (an older list or
+ * link) written into it as the Status and Tag filters write them: added at
+ * the end, so it still finds what both did (the space is "and", and binds
+ * looser than OR). */
+export function withFilters(q: string, status: string | null, tag: string | null): string {
+  const terms = [q.trim()]
+  if (status) terms.push(withQueryTerm('', 'status', status))
+  if (tag) terms.push(withQueryTerm('', 'tag', tag))
+  return terms.filter(Boolean).join(' ')
+}
+
 /** A list's sort as a page's sort key (`manual` for a static list's own order). */
 function sortKey(list: Pick<ThingList, 'sort' | 'sort_field'>): string {
   if (list.sort === 'field') return list.sort_field ?? 'name'
@@ -31,10 +44,8 @@ function sortKey(list: Pick<ThingList, 'sort' | 'sort_field'>): string {
 /** A list as the page's state. */
 export function stateOf(list: ThingList): ThingsState {
   return {
-    q: list.q,
-    status: list.status ?? '',
+    q: withFilters(list.q, list.status, list.tag),
     place: list.place_id ?? '',
-    tag: list.tag ?? '',
     view: list.view,
     columns: list.columns.length ? [...list.columns] : [...DEFAULT_COLUMNS],
     sort: sortKey(list),
@@ -58,9 +69,9 @@ export function listInput(name: string, state: ThingsState): ListInput {
     kind: 'dynamic',
     name,
     q: state.q.trim(),
-    status: state.status || null,
+    status: null,
     place_id: state.place || null,
-    tag: state.tag || null,
+    tag: null,
     view: state.view,
     columns: state.columns,
     ...listSort(state.sort, state.direction),
@@ -78,9 +89,7 @@ export function showsList(state: ThingsState, list: ThingList): boolean {
   const saved = stateOf(list)
   if (
     state.q.trim() !== saved.q.trim() ||
-    state.status !== saved.status ||
     state.place !== saved.place ||
-    state.tag !== saved.tag ||
     state.view !== saved.view ||
     state.sort !== saved.sort ||
     state.direction !== saved.direction

@@ -87,6 +87,14 @@ Unicode code points, end exclusive. A query is at most 500 characters,
 within the workspace asked about, and every value reaches the database as a
 bound parameter.
 
+The Things page's Class, Status, Tag and Place filters are the query's own
+terms: each shows the one top-level `class:`, `status:`, `tag:` or `place=`
+term that names one value (not negated, not in a group or an `OR`) and
+writes it into the field (`place=` with the place's whole name, so a place's
+namesakes come too). An older link's `?status=` and `?tag=` come in as those
+terms; a `?place=<id>` still searches within that place until another is
+picked.
+
 The Things page underlines that span in red and says the message in a panel
 over the page under the field (under the suggestions when they are open),
 while the field is focused or under the pointer; Escape or a press elsewhere

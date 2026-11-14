@@ -118,6 +118,11 @@ async function open(url = '/things') {
 }
 
 const lastAsked = () => api.listThings.mock.lastCall?.[0]
+// A filter writes the query, which searches once typing stops.
+const settled = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  await flushPromises()
+}
 
 function pickField(view: NonNullable<typeof wrapper>, field: string) {
   view.findComponent(SelectChip).vm.$emit('update:modelValue', field)
@@ -276,17 +281,19 @@ describe('sorting the Things list', () => {
   })
 
   it('search and filters go along with the sort, and the sort survives them', async () => {
+    // An older link's status comes in as the query's status:owned.
     const { router, view } = await open('/things?sort=price&direction=asc&q=lamp&status=owned')
     expect(lastAsked()).toMatchObject({
       sort: 'price',
       direction: 'asc',
-      q: 'lamp',
-      status: ['owned'],
+      q: 'lamp status:owned',
     })
+    expect(lastAsked()?.status).toBeUndefined()
 
     await pickDirection(view, 'desc')
-    expect(lastAsked()).toMatchObject({ direction: 'desc', q: 'lamp', status: ['owned'] })
-    expect(router.currentRoute.value.query).toMatchObject({ q: 'lamp', status: 'owned' })
+    expect(lastAsked()).toMatchObject({ direction: 'desc', q: 'lamp status:owned' })
+    expect(router.currentRoute.value.query).toMatchObject({ q: 'lamp status:owned' })
+    expect(router.currentRoute.value.query).not.toHaveProperty('status')
   })
 
   it('shows what a price sort goes by, and only then', async () => {
@@ -380,12 +387,14 @@ describe('the detailed filters', () => {
     const status = () =>
       (view.element as Element).querySelector<HTMLSelectElement>('select[aria-label="Status"]')
     await choose(status(), 'Owned')
-    expect(lastAsked()).toMatchObject({ status: ['owned'] })
-    expect(router.currentRoute.value.query).toMatchObject({ status: 'owned' })
+    await settled()
+    expect(lastAsked()).toMatchObject({ q: 'status:owned' })
+    expect(router.currentRoute.value.query).toMatchObject({ q: 'status:owned' })
 
     await choose(status(), 'Any status')
-    expect(lastAsked()?.status).toBeUndefined()
-    expect(router.currentRoute.value.query).not.toHaveProperty('status')
+    await settled()
+    expect(lastAsked()?.q).toBeUndefined()
+    expect(router.currentRoute.value.query).not.toHaveProperty('q')
   })
 
   it('narrows the tags to what is typed, and lets any tag through again', async () => {
@@ -402,18 +411,18 @@ describe('the detailed filters', () => {
     await tag.find('input').setValue('la')
     expect(rows()).toEqual(['Lamp'])
     await tag.find('.ik-combo__option').trigger('click')
-    await flushPromises()
-    expect(lastAsked()).toMatchObject({ tag: 'Lamp' })
-    expect(router.currentRoute.value.query).toMatchObject({ tag: 'Lamp' })
+    await settled()
+    expect(lastAsked()).toMatchObject({ q: 'tag:Lamp' })
+    expect(router.currentRoute.value.query).toMatchObject({ q: 'tag:Lamp' })
 
     await tag.find('input').setValue('')
     await tag.find('.ik-combo__option').trigger('click')
-    await flushPromises()
-    expect(lastAsked()?.tag).toBeUndefined()
-    expect(router.currentRoute.value.query).not.toHaveProperty('tag')
+    await settled()
+    expect(lastAsked()?.q).toBeUndefined()
+    expect(router.currentRoute.value.query).not.toHaveProperty('q')
   })
 
-  it('asks within the place picked, and everywhere again', async () => {
+  it('asks for the place picked by its whole name, and everywhere again', async () => {
     const shed = '0f6a3c7e-2a4b-4c1d-9e8f-123456789abc'
     api.placeTree.mockResolvedValue({
       items: [
@@ -432,15 +441,16 @@ describe('the detailed filters', () => {
     expect(rows()).toEqual(['Everywhere', 'Shed', 'Shed › Shelf'])
     await place.find('input').setValue('shed')
     await place.find('.ik-combo__option').trigger('click')
-    await flushPromises()
-    expect(lastAsked()).toMatchObject({ within: shed })
-    expect(router.currentRoute.value.query).toMatchObject({ place: shed })
+    await settled()
+    expect(lastAsked()).toMatchObject({ q: 'place=Shed' })
+    expect(lastAsked()?.within).toBeUndefined()
+    expect(router.currentRoute.value.query).toMatchObject({ q: 'place=Shed' })
 
     await place.find('input').setValue('')
     await place.find('.ik-combo__option').trigger('click')
-    await flushPromises()
-    expect(lastAsked()?.within).toBeUndefined()
-    expect(router.currentRoute.value.query).not.toHaveProperty('place')
+    await settled()
+    expect(lastAsked()?.q).toBeUndefined()
+    expect(router.currentRoute.value.query).not.toHaveProperty('q')
   })
 })
 

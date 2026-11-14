@@ -38,7 +38,12 @@ let wrapper: ReturnType<typeof mount> | undefined
 
 beforeEach(() => {
   localStorage.clear()
-  api.listThings.mockResolvedValue({ items: [], next_cursor: null, has_more: false, total: 0 })
+  api.listThings.mockResolvedValue({
+    items: [],
+    next_cursor: null,
+    has_more: false,
+    total: 0,
+  })
   api.placeTree.mockResolvedValue({ items: [] })
   api.lists.mockResolvedValue({ items: [] })
   api.tags.mockResolvedValue([{ name: 'Kitchen' }, { name: 'Б/у' }])
@@ -85,9 +90,14 @@ describe('a tag on the Thing page', () => {
     await flushPromises()
 
     expect(router.currentRoute.value.path).toBe('/things')
-    expect(router.currentRoute.value.query.tag).toBe('Б/у')
     expect(api.listThings).toHaveBeenCalled()
-    expect(api.listThings.mock.calls.at(-1)?.[0]).toMatchObject({ tag: 'Б/у' })
+    // The link's tag is the query's tag:, where the field shows it.
+    expect(api.listThings.mock.calls.at(-1)?.[0]).toMatchObject({
+      q: 'tag:Б/у',
+    })
+    expect(
+      document.body.querySelector<HTMLInputElement>('input[aria-label="Search things"]')?.value,
+    ).toBe('tag:Б/у')
     // The panel does not open by itself; the Filters button counts the tag.
     const toggle = document.body.querySelector<HTMLButtonElement>('.ik-filter-toolbar__button')
     expect(toggle?.getAttribute('aria-expanded')).toBe('false')

@@ -289,9 +289,9 @@ describe('saved views', () => {
     expect(chip('Big servers')?.getAttribute('aria-pressed')).toBe('true')
     // A static list is no chip: it has its own page.
     expect(chip('Wishlist')).toBeUndefined()
+    // A list saved with a status beside its search shows it in the search.
     expect(lastQuery()).toMatchObject({
-      q: 'class:server',
-      status: ['owned'],
+      q: 'class:server status:owned',
       sort: 'field',
       sort_field: 'server.ram',
       direction: 'desc',
@@ -310,9 +310,9 @@ describe('saved views', () => {
     await flushPromises()
     expect(chip('Big servers')?.getAttribute('aria-pressed')).toBe('true')
     expect(headers()).toEqual(['Name', 'RAM', 'Status'])
+    // A view saved with a status beside its search shows it in the search.
     expect(lastQuery()).toMatchObject({
-      q: 'class:server',
-      status: ['owned'],
+      q: 'class:server status:owned',
       sort: 'field',
       sort_field: 'server.ram',
       direction: 'desc',
@@ -369,8 +369,9 @@ describe('saved views', () => {
     expect(api.createList).toHaveBeenCalledWith({
       kind: 'dynamic',
       name: 'By RAM',
-      q: 'class:server',
-      status: 'owned',
+      // The status the view had beside its search is saved in it now.
+      q: 'class:server status:owned',
+      status: null,
       place_id: null,
       tag: null,
       view: 'table',
