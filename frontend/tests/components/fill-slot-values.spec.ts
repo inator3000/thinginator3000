@@ -45,7 +45,7 @@ async function openNewThing() {
           id: 'f-lens',
           name: 'Lens',
           type: 'item',
-          slot: { accepts_class: { id: 'c-lens', name: 'Lens' }, min: 1, max: 1, count: 0 },
+          slot: { accepts_classes: [{ id: 'c-lens', name: 'Lens' }], min: 1, max: 1, count: 0 },
         },
         className: 'Camera',
         'onUpdate:show': (value: boolean) => (show.value = value),

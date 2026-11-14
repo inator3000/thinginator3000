@@ -60,7 +60,7 @@ function slot(overrides: Partial<SlotState>): SlotState {
     count: 0,
     missing: 0,
     free: null,
-    accepts_class: null,
+    accepts_classes: [],
     children: [],
     off_class_ids: [],
     ...overrides,
@@ -90,7 +90,7 @@ const ram = {
     max: 4,
     count: 1,
     free: 3,
-    accepts_class: MEMORY,
+    accepts_classes: [MEMORY],
     children: [child('Kingston', 3, RAM)],
   }),
 } as const

@@ -16,7 +16,6 @@ afterEach(() => {
 })
 
 const ACCEPTS = [
-  { label: 'Any thing', value: '' },
   { label: 'Memory module', value: 'cls-ram' },
   { label: 'Drive', value: 'cls-drive' },
 ]
@@ -82,19 +81,27 @@ describe('a class field row', () => {
     expect(payload.fields[0]).toMatchObject({ min: 0, max: null })
   })
 
-  it('stores the accepted class id, or nothing for "Any thing"', async () => {
+  it('stores the accepted classes in the order picked, and none for any thing', async () => {
     const field = open({ type: 'item' })
-    const accepts = control<HTMLInputElement>('Accepted class')
+    const accepts = control<HTMLInputElement>('Accepted classes')
+    const press = async (key: string) => {
+      accepts.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+      await flushPromises()
+    }
+    await enter(accepts, 'drive')
+    await press('Enter')
     await enter(accepts, 'memory')
-    accepts.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    await flushPromises()
-    expect(field.value.accepts).toBe('cls-ram')
-    expect(document.body.textContent).toContain('item · Memory module')
+    await press('Enter')
+    expect(field.value.accepts).toEqual(['cls-drive', 'cls-ram'])
+    expect(document.body.textContent).toContain('item · Drive or Memory module')
+    const payload = classPayload({ name: 'Server', description: '', fields: [field.value] })
+    expect(payload.fields[0]).toMatchObject({ accepts_class_ids: ['cls-drive', 'cls-ram'] })
 
-    await enter(accepts, 'any')
-    accepts.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    await flushPromises()
-    expect(field.value.accepts).toBeNull()
+    // Backspace in the empty input takes the last chip off.
+    await enter(accepts, '')
+    await press('Backspace')
+    await press('Backspace')
+    expect(field.value.accepts).toEqual([])
     expect(document.body.textContent).toContain('item · Any thing')
   })
 })

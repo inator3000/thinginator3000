@@ -9,6 +9,7 @@ import {
   classPayload,
   draftFromTemplate,
   emptyField,
+  orList,
   pluralName,
   slotCount,
   slotGroups,
@@ -34,7 +35,7 @@ function slotField(name: string, slot: Partial<NonNullable<ThingField['slot']>>)
       count: 0,
       missing: 0,
       free: null,
-      accepts_class: null,
+      accepts_classes: [],
       children: [],
       off_class_ids: [],
       ...slot,
@@ -45,14 +46,14 @@ function slotField(name: string, slot: Partial<NonNullable<ThingField['slot']>>)
 describe('the class editor', () => {
   it('sends only the settings of each field type', () => {
     const text = { ...emptyField('text'), name: ' Hostname ', required: true, unit: 'x' }
-    const slot = { ...emptyField('item'), name: 'RAM', min: 2, max: 1, accepts: 'c-mem' }
+    const slot = { ...emptyField('item'), name: 'RAM', min: 2, max: 1, accepts: ['c-mem'] }
     expect(classPayload({ name: ' Server ', description: ' ', fields: [text, slot] })).toEqual({
       name: 'Server',
       description: null,
       fields: [
         { name: 'Hostname', type: 'text', required: true, unit: null },
         // A max below the minimum would be refused: it rises to the minimum.
-        { name: 'RAM', type: 'item', min: 2, max: 2, accepts_class_id: 'c-mem' },
+        { name: 'RAM', type: 'item', min: 2, max: 2, accepts_class_ids: ['c-mem'] },
       ],
     })
   })
@@ -68,13 +69,51 @@ describe('the class editor', () => {
     expect(errors[c.key]).toBe('Name the field')
   })
 
-  it('points a template slot at the existing class of that name, else at any thing', () => {
+  it('points a template slot at the existing classes of its names, else at any thing', () => {
     const server = CLASS_TEMPLATES.find((template) => template.name === 'Server')
     if (!server) throw new Error('no Server template')
     const draft = draftFromTemplate(server, [{ id: 'c-mem', name: 'memory MODULE' }])
     const accepts = Object.fromEntries(draft.fields.map((field) => [field.name, field.accepts]))
-    expect(accepts.RAM).toBe('c-mem')
-    expect(accepts.Storage).toBeNull()
+    expect(accepts.RAM).toEqual(['c-mem'])
+    expect(accepts.Storage).toEqual([])
+  })
+
+  it('lets a storage slot accept every drive class that exists, in the template order', () => {
+    const server = CLASS_TEMPLATES.find((template) => template.name === 'Server')
+    if (!server) throw new Error('no Server template')
+    const existing = [
+      { id: 'c-nvme', name: 'NVMe' },
+      { id: 'c-hdd', name: 'hdd' },
+      { id: 'c-ssd', name: 'SSD' },
+    ]
+    const storage = draftFromTemplate(server, existing).fields.find((f) => f.name === 'Storage')
+    expect(storage?.accepts).toEqual(['c-ssd', 'c-hdd', 'c-nvme'])
+    // Saved as the list it shows.
+    const payload = classPayload({ name: 'Server', description: '', fields: [storage!] })
+    expect(payload.fields[0]).toMatchObject({ accepts_class_ids: ['c-ssd', 'c-hdd', 'c-nvme'] })
+  })
+
+  it('gives a Server a cooler per CPU and fans, a Desktop PC a cooler, case fans and a network card', () => {
+    const slots = (name: string) => {
+      const template = CLASS_TEMPLATES.find((item) => item.name === name)
+      if (!template) throw new Error(`no ${name} template`)
+      const fields = draftFromTemplate(template, []).fields.filter((f) => f.type === 'item')
+      return Object.fromEntries(fields.map((field) => [field.name, [field.min, field.max]]))
+    }
+    const server = slots('Server')
+    expect(server['CPU cooler']).toEqual([0, server.CPU?.[1]])
+    expect(server.Fans).toEqual([0, null])
+    const desktop = slots('Desktop PC')
+    expect(desktop['CPU cooler']).toEqual([0, 1])
+    expect(desktop['Case fans']).toEqual([0, null])
+    expect(desktop['Network card']).toEqual([0, null])
+  })
+
+  it('names one class, two or more as a choice', () => {
+    expect(orList([])).toBe('')
+    expect(orList(['SSD'])).toBe('SSD')
+    expect(orList(['SSD', 'HDD'])).toBe('SSD or HDD')
+    expect(orList(['SSDs', 'HDDs', 'NVMes'], 'and')).toBe('SSDs, HDDs and NVMes')
   })
 
   it('starts a Server and a Desktop PC with motherboard, PSU and case slots', () => {

@@ -11,6 +11,7 @@ import {
   ModalFooter,
   SearchInput,
   SegmentedPicker,
+  Select,
   TextInput,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
@@ -23,7 +24,7 @@ import type {
   ThingClass,
   ThingField,
 } from '../api/contracts'
-import { pluralName } from '../lib/classes'
+import { orList, pluralName } from '../lib/classes'
 import { revealInvalid } from '../lib/formFocus'
 import { pathText } from '../lib/things'
 import ClassFieldInput from './ClassFieldInput.vue'
@@ -50,6 +51,8 @@ const picked = ref<SlotCandidate | null>(null)
 const pickedAccepted = ref(false)
 const name = ref('')
 const accepted = ref<ThingClass | null>(null)
+/** The class a new Thing becomes, when the slot accepts several. */
+const newClassId = ref('')
 const values = ref<Record<string, string>>({})
 const busy = ref(false)
 const failure = ref('')
@@ -57,13 +60,23 @@ const touched = ref(false)
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 let generation = 0
 
-const accepts = computed(() => props.field?.slot.accepts_class ?? null)
+const accepts = computed(() => props.field?.slot.accepts_classes ?? [])
+const acceptsNames = computed(() => orList(accepts.value.map((cls) => cls.name)))
+const acceptsPlural = computed(() =>
+  orList(
+    accepts.value.map((cls) => pluralName(cls.name)),
+    'and',
+  ),
+)
+const newClassOptions = computed(() =>
+  accepts.value.map((cls) => ({ value: cls.id, label: cls.name })),
+)
 const valueFields = computed(() =>
   (accepted.value?.fields ?? []).filter((field) => field.type !== 'item'),
 )
 const offClassWarning = computed(() => {
-  if (!picked.value || !accepts.value || pickedAccepted.value) return ''
-  return `${picked.value.thing.name} is not a ${accepts.value.name}. It goes into ${props.field?.name} anyway, flagged.`
+  if (!picked.value || !accepts.value.length || pickedAccepted.value) return ''
+  return `${picked.value.thing.name} is not a ${acceptsNames.value}. It goes into ${props.field?.name} anyway, flagged.`
 })
 const moveWarning = computed(() => {
   const candidate = picked.value
@@ -108,19 +121,31 @@ watch(show, async (open) => {
   failure.value = ''
   touched.value = false
   accepted.value = null
+  newClassId.value = props.field.slot.accepts_classes[0]?.id ?? ''
   void search()
-  const fieldId = props.field.id
-  const acceptsId = props.field.slot.accepts_class?.id
-  if (acceptsId) {
-    try {
-      const cls = await api.getClass(acceptsId)
-      // Closed and opened for another slot meanwhile: that slot's class, not this one.
-      if (show.value && props.field?.id === fieldId) accepted.value = cls
-    } catch {
-      // The new Thing still gets its name; its fields can be filled later.
-    }
-  }
+  void loadNewClass()
 })
+watch(newClassId, () => {
+  if (show.value) void loadNewClass()
+})
+
+// The class a new Thing becomes, with the fields it fills right away.
+async function loadNewClass() {
+  const fieldId = props.field?.id
+  const classId = newClassId.value
+  if (accepted.value?.id !== classId) accepted.value = null
+  if (!classId || accepted.value) return
+  try {
+    const cls = await api.getClass(classId)
+    // Closed and opened for another slot (or another class picked) meanwhile.
+    if (show.value && props.field?.id === fieldId && newClassId.value === classId) {
+      accepted.value = cls
+      values.value = {}
+    }
+  } catch {
+    // The new Thing still gets its name; its fields can be filled later.
+  }
+}
 
 watch(query, () => {
   if (!show.value) return
@@ -134,9 +159,10 @@ function pick(candidate: SlotCandidate, isAccepted: boolean) {
   pickedAccepted.value = isAccepted
 }
 
-// What is inside already comes as one group, of the accepted class or not.
+// What is inside already comes as one group, of an accepted class or not.
 function isAccepted(candidate: SlotCandidate): boolean {
-  return !accepts.value || candidate.thing.classes.some((cls) => cls.id === accepts.value?.id)
+  const ids = new Set(accepts.value.map((cls) => cls.id))
+  return !ids.size || candidate.thing.classes.some((cls) => ids.has(cls.id))
 }
 
 const newForm = useTemplateRef<InstanceType<typeof FormStack>>('newForm')
@@ -202,8 +228,8 @@ async function install() {
         <SearchInput
           v-model="query"
           :placeholder="
-            accepts
-              ? `Search ${pluralName(accepts.name).toLowerCase()} and other things…`
+            accepts.length
+              ? `Search ${acceptsPlural.toLowerCase()} and other things…`
               : 'Search things…'
           "
           aria-label="Search things"
@@ -230,10 +256,10 @@ async function install() {
             />
           </ListSection>
           <ListSection
-            v-if="accepts"
-            :title="pluralName(accepts.name)"
+            v-if="accepts.length"
+            :title="acceptsPlural"
             :count="found.accepted.length"
-            :note="`${field.name} accepts this class`"
+            :note="`${field.name} accepts ${accepts.length === 1 ? 'this class' : 'these classes'}`"
             data-group="accepted"
           >
             <!-- The rows slot only when there are rows: the kit frames the slot
@@ -248,13 +274,13 @@ async function install() {
               />
             </template>
             <template v-else #empty>
-              No {{ accepts.name }} {{ query.trim() ? 'matches' : 'yet' }}. Add a new one.
+              No {{ acceptsNames }} {{ query.trim() ? 'matches' : 'yet' }}. Add a new one.
             </template>
           </ListSection>
           <ListSection
-            :title="accepts ? 'Other things' : 'Things'"
+            :title="accepts.length ? 'Other things' : 'Things'"
             :count="found.others.length"
-            :note="accepts ? 'allowed, with a warning' : ''"
+            :note="accepts.length ? 'allowed, with a warning' : ''"
             data-group="others"
           >
             <template v-if="found.others.length" #default>
@@ -263,7 +289,7 @@ async function install() {
                 :key="candidate.thing.id"
                 :candidate="candidate"
                 :picked="picked?.thing.id === candidate.thing.id"
-                @pick="pick(candidate, !accepts)"
+                @pick="pick(candidate, !accepts.length)"
               />
             </template>
             <template v-else #empty>Nothing else matches.</template>
@@ -276,10 +302,17 @@ async function install() {
           <TextInput
             v-model="name"
             maxlength="200"
-            :placeholder="accepts ? `A ${accepts.name.toLowerCase()}` : 'What goes in'"
+            :placeholder="accepted ? `A ${accepted.name.toLowerCase()}` : 'What goes in'"
           />
         </Field>
-        <p v-if="accepted" class="f-sheet__sub t-muted">
+        <Field v-if="accepts.length > 1" label="It becomes a">
+          <Select
+            v-model="newClassId"
+            :options="newClassOptions"
+            aria-label="Class of the new thing"
+          />
+        </Field>
+        <p v-if="accepted && accepts.length === 1" class="f-sheet__sub t-muted">
           It becomes a <strong>{{ accepted.name }}</strong>{{ valueFields.length ? ':' : '.' }}
         </p>
         <div v-if="valueFields.length" class="f-values">

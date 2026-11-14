@@ -92,7 +92,7 @@ function pc(children: typeof ram) {
               count: children.length,
               missing: 0,
               free: 4 - children.length,
-              accepts_class: null,
+              accepts_classes: [],
               children,
               off_class_ids: [],
             },

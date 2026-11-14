@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { ReorderTwoOutline } from '@vicons/ionicons5'
 import {
   ActionMenu,
   ComboBox,
   Field,
+  Icon,
   NumberInput,
   Select,
   TextInput,
   ToggleField,
 } from '@inator/ui-kit/v2'
 import type { FieldType } from '../api/contracts'
-import { FIELD_TYPE_LABELS, type FieldDraft, slotPreview } from '../lib/classes'
+import { FIELD_TYPE_LABELS, type FieldDraft, orList, slotPreview } from '../lib/classes'
 
 /** One field of a class (or of a built-in class) as its editor shows it. */
 const props = withDefaults(
@@ -21,10 +23,14 @@ const props = withDefaults(
     types?: readonly FieldType[]
     /** The server refuses a new type for a field in use; the select says so first. */
     typeLocked?: boolean
-    /** Classes an item slot may ask for. */
+    /** Classes an item slot may ask for (none picked = any thing). */
     acceptsOptions?: { label: string; value: string }[]
     /** "3 values", "2 things in it": what deleting the field touches. */
     usage?: string
+    /** Being carried to another place by its handle. */
+    carried?: boolean
+    /** The id of what says how the handle moves the field. */
+    handleHint?: string
   }>(),
   {
     error: '',
@@ -32,10 +38,17 @@ const props = withDefaults(
     typeLocked: false,
     acceptsOptions: () => [],
     usage: '',
+    carried: false,
+    handleHint: undefined,
   },
 )
 const field = defineModel<FieldDraft>('field', { required: true })
-const emit = defineEmits<{ menu: [key: 'up' | 'down' | 'delete'] }>()
+const emit = defineEmits<{
+  menu: [key: 'up' | 'down' | 'delete']
+  /** The handle pressed (to carry the field) and a key on it (↑ ↓ move it). */
+  grab: [event: PointerEvent]
+  handleKey: [event: KeyboardEvent]
+}>()
 
 const typeOptions = computed(() =>
   props.types.map((value) => ({ value, label: FIELD_TYPE_LABELS[value] })),
@@ -47,8 +60,11 @@ const menu = computed(() => [
 ])
 const acceptsName = computed(
   () =>
-    props.acceptsOptions.find((option) => option.value === (field.value.accepts ?? ''))?.label ??
-    'Any thing',
+    orList(
+      field.value.accepts.flatMap(
+        (id) => props.acceptsOptions.find((option) => option.value === id)?.label ?? [],
+      ),
+    ) || 'Any thing',
 )
 
 function setType(type: FieldType | null) {
@@ -58,7 +74,7 @@ function setType(type: FieldType | null) {
   if (type !== 'item') {
     item.min = 0
     item.max = null
-    item.accepts = null
+    item.accepts = []
   } else {
     item.required = false
     item.unit = ''
@@ -67,7 +83,7 @@ function setType(type: FieldType | null) {
 </script>
 
 <template>
-  <div class="c-field" :class="{ 'c-field--error': error }">
+  <div class="c-field" :class="{ 'c-field--error': error, 'c-field--carried': carried }">
     <div class="c-field__top">
       <Field label="Field name" :error="error">
         <TextInput
@@ -87,6 +103,18 @@ function setType(type: FieldType | null) {
         />
       </Field>
       <div class="c-field__menu">
+        <button
+          type="button"
+          class="c-field__handle"
+          :aria-label="`Move ${field.name.trim() || `field ${index + 1}`}`"
+          aria-roledescription="drag handle"
+          :aria-describedby="handleHint"
+          title="Drag, or press ↑ ↓, to move"
+          @pointerdown="emit('grab', $event)"
+          @keydown="emit('handleKey', $event)"
+        >
+          <Icon :size="18"><ReorderTwoOutline /></Icon>
+        </button>
         <ActionMenu
           :options="menu"
           aria-label="Field actions"
@@ -120,11 +148,13 @@ function setType(type: FieldType | null) {
       </Field>
       <Field label="Accepts" class="c-field__accepts">
         <ComboBox
-          :model-value="field.accepts ?? ''"
+          :model-value="field.accepts"
           :options="acceptsOptions"
-          aria-label="Accepted class"
+          multiple
+          placeholder="Any thing"
+          aria-label="Accepted classes"
           @update:model-value="
-            (value) => (field.accepts = value && !Array.isArray(value) ? String(value) : null)
+            (value) => (field.accepts = Array.isArray(value) ? value.map(String) : [])
           "
         />
       </Field>
@@ -173,12 +203,47 @@ function setType(type: FieldType | null) {
   align-items: start;
   gap: 8px;
 }
-/* The menu sits level with the inputs, below the fields' labels. */
+/* The handle and the menu sit level with the inputs, below the fields' labels. */
 .c-field__menu {
   display: flex;
   align-items: center;
+  gap: 2px;
   height: 34px;
   margin-top: 25px;
+}
+/* A finger's target (34px square); it takes no touch scroll, so a drag
+   that starts on it carries the field and not the page. */
+.c-field__handle {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: grab;
+  touch-action: none;
+}
+.c-field__handle:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .c-field__handle:hover {
+    background: var(--color-surface-2);
+    color: var(--color-text);
+  }
+}
+.c-field--carried {
+  position: relative;
+  z-index: 1;
+  background: var(--color-surface-raised);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+.c-field--carried .c-field__handle {
+  cursor: grabbing;
 }
 .c-field__slot {
   display: grid;

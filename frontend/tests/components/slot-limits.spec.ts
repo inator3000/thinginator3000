@@ -38,7 +38,7 @@ const server = {
         count: 0,
         missing: 2,
         free: null,
-        accepts_class: null,
+        accepts_classes: [],
         children: [],
         off_class_ids: [],
       },

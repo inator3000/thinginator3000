@@ -29,7 +29,7 @@ const field = (n: number, name: string) => ({
   required: false,
   min: 0,
   max: null,
-  accepts_class: null,
+  accepts_classes: [],
   values_count: 0,
   slotted_count: 0,
 })

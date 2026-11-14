@@ -25,7 +25,7 @@ function candidate(id: string, name: string, classes: { id: string; name: string
 }
 
 const found = {
-  accepts_class: MEMORY,
+  accepts_classes: [MEMORY],
   inside: [candidate('t-loose', 'Loose DIMM', [MEMORY]), candidate('t-cable', 'Cable')],
   accepted: [candidate('t-spare', 'Spare DIMM', [MEMORY])],
   others: [],
@@ -49,7 +49,7 @@ const field = {
   id: 'f-ram',
   name: 'RAM',
   type: 'item',
-  slot: { accepts_class: MEMORY, min: 0, max: 4, count: 1 },
+  slot: { accepts_classes: [MEMORY], min: 0, max: 4, count: 1 },
 }
 
 const show = ref(false)

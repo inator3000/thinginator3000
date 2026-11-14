@@ -44,7 +44,7 @@ function slot(overrides: Partial<SlotState>): SlotState {
     count: 0,
     missing: 0,
     free: null,
-    accepts_class: null,
+    accepts_classes: [],
     children: [],
     off_class_ids: [],
     ...overrides,

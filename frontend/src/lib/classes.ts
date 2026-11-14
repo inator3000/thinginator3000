@@ -33,7 +33,8 @@ export type FieldDraft = {
   /** Null while the editor's Required count is cleared; saved as 0. */
   min: number | null
   max: number | null
-  accepts: string | null
+  /** The ids of the classes an item slot accepts, in order; none = any thing. */
+  accepts: string[]
 }
 
 export type ClassDraft = {
@@ -58,7 +59,7 @@ export function emptyField(type: FieldType = 'text'): FieldDraft {
     required: false,
     min: 0,
     max: null,
-    accepts: null,
+    accepts: [],
   }
 }
 
@@ -73,7 +74,7 @@ export function fieldDrafts(fields: ThingClass['fields']): FieldDraft[] {
     required: field.required,
     min: field.min,
     max: field.max,
-    accepts: field.accepts_class?.id ?? null,
+    accepts: field.accepts_classes.map((cls) => cls.id),
   }))
 }
 
@@ -89,7 +90,7 @@ function fieldPayload(field: FieldDraft): ClassFieldInput {
       ...base,
       min: field.min ?? 0,
       max: field.max === null ? null : Math.max(field.max, field.min ?? 0, 1),
-      accepts_class_id: field.accepts,
+      accepts_class_ids: [...field.accepts],
     }
   }
   return {
@@ -185,11 +186,16 @@ type TemplateField = {
   required?: boolean
   min?: number
   max?: number | null
-  /** The name of the class the slot is for, matched to one that exists. */
-  accepts?: string
+  /** The names of the classes the slot is for, matched to those that exist. */
+  accepts?: string[]
 }
 
 export type ClassTemplate = { name: string; description: string; fields: TemplateField[] }
+
+// What a RAM or a storage slot accepts: the template's own Memory module and
+// Drive, and the drive classes people make instead (only those that exist).
+const RAM = ['Memory module']
+const DRIVES = ['Drive', 'SSD', 'HDD', 'NVMe']
 
 // Starting points offered when a class is created; the user edits them freely.
 export const CLASS_TEMPLATES: ClassTemplate[] = [
@@ -199,11 +205,14 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
     fields: [
       { name: 'Motherboard', type: 'item', min: 1, max: 1 },
       { name: 'CPU', type: 'item', min: 1, max: 2 },
-      { name: 'RAM', type: 'item', min: 1, accepts: 'Memory module' },
+      // One per CPU.
+      { name: 'CPU cooler', type: 'item', max: 2 },
+      { name: 'RAM', type: 'item', min: 1, accepts: RAM },
       { name: 'PSU', type: 'item', min: 1 },
-      { name: 'Storage', type: 'item', min: 1, accepts: 'Drive' },
+      { name: 'Storage', type: 'item', min: 1, accepts: DRIVES },
       { name: 'GPU', type: 'item' },
       { name: 'Network cards', type: 'item' },
+      { name: 'Fans', type: 'item' },
       { name: 'Case', type: 'item', max: 1 },
       { name: 'Form factor', type: 'text' },
       { name: 'Rack units', type: 'number', unit: 'U' },
@@ -216,11 +225,39 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
     fields: [
       { name: 'Motherboard', type: 'item', min: 1, max: 1 },
       { name: 'CPU', type: 'item', min: 1, max: 1 },
-      { name: 'RAM', type: 'item', min: 1, accepts: 'Memory module' },
-      { name: 'Storage', type: 'item', min: 1, accepts: 'Drive' },
+      { name: 'CPU cooler', type: 'item', max: 1 },
+      { name: 'RAM', type: 'item', min: 1, accepts: RAM },
+      { name: 'Storage', type: 'item', min: 1, accepts: DRIVES },
       { name: 'GPU', type: 'item' },
+      // Wi-Fi or LAN.
+      { name: 'Network card', type: 'item' },
       { name: 'PSU', type: 'item', min: 1, max: 1 },
       { name: 'Case', type: 'item', max: 1 },
+      { name: 'Case fans', type: 'item' },
+      { name: 'Hostname', type: 'text' },
+    ],
+  },
+  {
+    name: 'Laptop',
+    description: 'Notebooks and their kit',
+    fields: [
+      { name: 'RAM', type: 'item', accepts: RAM },
+      { name: 'Storage', type: 'item', min: 1, accepts: DRIVES },
+      { name: 'Charger', type: 'item', max: 1 },
+      { name: 'Screen size', type: 'number', unit: '″' },
+      { name: 'Hostname', type: 'text' },
+    ],
+  },
+  {
+    name: 'NAS',
+    description: 'Network storage boxes',
+    fields: [
+      { name: 'Drives', type: 'item', min: 1, accepts: DRIVES },
+      { name: 'RAM', type: 'item', accepts: RAM },
+      { name: 'Network cards', type: 'item' },
+      { name: 'Fans', type: 'item' },
+      { name: 'PSU', type: 'item', max: 1 },
+      { name: 'Bays', type: 'number' },
       { name: 'Hostname', type: 'text' },
     ],
   },
@@ -232,6 +269,7 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
       { name: 'Resolution', type: 'text', required: true },
       { name: 'Refresh rate', type: 'number', unit: 'Hz' },
       { name: 'Panel', type: 'text' },
+      { name: 'Stand', type: 'item', max: 1 },
     ],
   },
   {
@@ -242,6 +280,8 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
       { name: 'IMEI', type: 'text' },
       { name: 'Case', type: 'item', max: 1 },
       { name: 'Screen protector', type: 'item', max: 1 },
+      { name: 'Memory card', type: 'item', max: 1 },
+      { name: 'Charger', type: 'item', max: 1 },
     ],
   },
   {
@@ -250,9 +290,10 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
     fields: [
       { name: 'Mount', type: 'text', required: true },
       { name: 'Sensor', type: 'text' },
-      { name: 'Lens', type: 'item', min: 1, accepts: 'Lens' },
+      { name: 'Lens', type: 'item', min: 1, accepts: ['Lens'] },
       { name: 'Battery', type: 'item', min: 1 },
       { name: 'Memory card', type: 'item' },
+      { name: 'Charger', type: 'item', max: 1 },
     ],
   },
   {
@@ -270,6 +311,7 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
     fields: [
       { name: 'Capacity', type: 'number', unit: 'TB', required: true },
       { name: 'Interface', type: 'text' },
+      { name: 'Form factor', type: 'text' },
     ],
   },
   {
@@ -299,9 +341,19 @@ export function draftFromTemplate(
       required: field.required ?? false,
       min: field.min ?? 0,
       max: field.max ?? null,
-      accepts: field.accepts ? (byName.get(field.accepts.toLocaleLowerCase()) ?? null) : null,
+      accepts: [
+        ...new Set(
+          (field.accepts ?? []).flatMap((name) => byName.get(name.toLocaleLowerCase()) ?? []),
+        ),
+      ],
     })),
   }
+}
+
+/** "SSD", "SSD or HDD", "SSD, HDD or NVMe": names as a choice (or, with `and`, a group). */
+export function orList(names: readonly string[], word: 'or' | 'and' = 'or'): string {
+  if (names.length < 2) return names[0] ?? ''
+  return `${names.slice(0, -1).join(', ')} ${word} ${names.at(-1)}`
 }
 
 /** "Memory modules", "Lenses": a class name for a group of things. */

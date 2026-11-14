@@ -22,7 +22,7 @@ const field = {
   id: 'f-psu',
   name: 'PSU',
   type: 'item',
-  slot: { accepts_class: null, min: 1, max: 1, count: 0 },
+  slot: { accepts_classes: [], min: 1, max: 1, count: 0 },
 }
 
 const show = ref(false)

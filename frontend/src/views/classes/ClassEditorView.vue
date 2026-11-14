@@ -81,8 +81,8 @@ const deleteBusy = ref(false)
 const deleteFailure = ref('')
 const template = ref('')
 
+// None picked: the slot takes any thing.
 const acceptsOptions = computed(() => [
-  { label: 'Any thing', value: '' },
   ...allClasses.value
     .filter((cls) => cls.id !== classId.value)
     .map((cls) => ({ label: cls.name, value: cls.id })),

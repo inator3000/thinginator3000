@@ -89,7 +89,7 @@ const server = {
             count: 1,
             missing: 0,
             free: 3,
-            accepts_class: MEMORY,
+            accepts_classes: [MEMORY],
             children: [kingston],
             off_class_ids: [],
           },

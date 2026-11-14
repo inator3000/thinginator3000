@@ -10,8 +10,10 @@ import {
   Row,
   RowTile,
 } from '@inator/ui-kit/v2'
+import { ref, useId, useTemplateRef } from 'vue'
 import type { FieldType, ThingClass } from '../api/contracts'
 import { emptyField, type FieldDraft } from '../lib/classes'
+import { moveItem, useFieldReorder } from '../lib/fieldReorder'
 import ClassFieldRow from './ClassFieldRow.vue'
 
 type StoredField = ThingClass['fields'][number]
@@ -54,17 +56,33 @@ function usageText(field: FieldDraft): string {
   return ''
 }
 
+// Said to a screen reader as a field moves: where it is now.
+const spoken = ref('')
+const hintId = useId()
+const card = useTemplateRef<InstanceType<typeof Card>>('card')
+function rows(): HTMLElement[] {
+  const root = card.value?.$el as HTMLElement | undefined
+  return [...(root?.querySelectorAll<HTMLElement>('[data-field-row]') ?? [])]
+}
+function say(field: FieldDraft, index: number) {
+  spoken.value = `${field.name.trim() || 'Field'}: ${index + 1} of ${fields.value.length}`
+}
+const reorder = useFieldReorder(fields, rows, say)
+
 function onMenu(index: number, key: 'up' | 'down' | 'delete') {
   const list = fields.value
   if (key === 'delete') list.splice(index, 1)
-  else if (key === 'up' && index > 0) list.splice(index - 1, 0, ...list.splice(index, 1))
-  else if (key === 'down' && index < list.length - 1)
-    list.splice(index + 1, 0, ...list.splice(index, 1))
+  else {
+    const to = key === 'up' ? index - 1 : index + 1
+    if (to < 0 || to >= list.length) return
+    moveItem(list, index, to)
+    say(list[to]!, to)
+  }
 }
 </script>
 
 <template>
-  <Card>
+  <Card ref="card">
     <CardHeader :title="title" :hint="String(fields.length)">
       <template v-if="tip" #title>
         {{ title }}
@@ -89,8 +107,15 @@ function onMenu(index: number, key: 'up' | 'down' | 'delete') {
       :type-locked="typeLocked(field)"
       :accepts-options="acceptsOptions"
       :usage="usageText(field)"
+      :carried="reorder.carried.value === field.key"
+      :handle-hint="hintId"
+      data-field-row
       @menu="(key) => onMenu(index, key)"
+      @grab="(event) => reorder.grab(event, field)"
+      @handle-key="(event) => reorder.onKey(event, index)"
     />
+    <span :id="hintId" class="c-spoken">Drag, or press up or down arrow, to move the field.</span>
+    <span class="c-spoken" aria-live="polite">{{ spoken }}</span>
     <CardRows class="c-add">
       <Row @activate="fields.push(emptyField())">
         <template #leading>
@@ -109,6 +134,15 @@ function onMenu(index: number, key: 'up' | 'down' | 'delete') {
 .c-add {
   border-top: 1px solid var(--color-border);
   padding-top: calc(var(--ik-card-step) / 2);
+}
+/* Words for a screen reader only. */
+.c-spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 /* The ⓘ beside the title, in the title's line and quieter than it. */
 .c-tip {

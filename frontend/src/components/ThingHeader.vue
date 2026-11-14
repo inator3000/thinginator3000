@@ -12,6 +12,7 @@ import { ActionMenu, Button, Icon, PageHeader, Toggle, ToneChip } from '@inator/
 import type { Thing, ThingListRef } from '../api/contracts'
 import { hasContentsValue } from '../lib/contentsValue'
 import { STATUS_LABELS, STATUS_TONES } from '../lib/things'
+import { orList } from '../lib/classes'
 import { thingMenu } from '../lib/thingSpecs'
 import { useSettingsStore } from '../stores/settings'
 import AssetIdChip from './AssetIdChip.vue'
@@ -76,8 +77,8 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
           <span class="t-muted">Fills</span>
           <strong>{{ thing.slot.field_name }}</strong>
           <span class="t-muted">of its {{ thing.slot.class_name }}</span>
-          <ToneChip v-if="thing.slot.off_class && thing.slot.accepts_class" tone="warning" compact>
-            not a {{ thing.slot.accepts_class.name }}
+          <ToneChip v-if="thing.slot.off_class" tone="warning" compact>
+            not a {{ orList(thing.slot.accepts_classes.map((cls) => cls.name)) }}
           </ToneChip>
         </p>
       </div>

@@ -75,7 +75,7 @@ const stored = (field: typeof firmware, values_count: number) => ({
   required: field.required,
   min: 0,
   max: null,
-  accepts_class: null,
+  accepts_classes: [],
   values_count,
   slotted_count: 0,
 })

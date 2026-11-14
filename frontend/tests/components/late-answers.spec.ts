@@ -47,7 +47,7 @@ function cls(id: string, name: string, fields: { name: string; type: string }[] 
       required: false,
       min: 0,
       max: null,
-      accepts_class: null,
+      accepts_classes: [],
       values_count: 0,
       slotted_count: 0,
       ...field,
@@ -66,7 +66,7 @@ function slotField(id: string, name: string, accepts: { id: string; name: string
     unit: null,
     required: false,
     value: null,
-    slot: { min: 0, max: 1, count: 0, accepts_class: accepts, things: [] },
+    slot: { min: 0, max: 1, count: 0, accepts_classes: accepts ? [accepts] : [], things: [] },
   }
 }
 
@@ -123,7 +123,7 @@ describe('the Fill dialog', () => {
     const cpuClass = deferred<ReturnType<typeof cls>>()
     api.getClass.mockReturnValue(cpuClass.promise)
     api.slotCandidates.mockResolvedValue({
-      accepts_class: null,
+      accepts_classes: [],
       inside: [],
       accepted: [],
       others: [],

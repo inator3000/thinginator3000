@@ -1763,8 +1763,8 @@ export interface components {
          *     new, and an existing field the request leaves out is deleted.
          */
         ClassFieldIn: {
-            /** Accepts Class Id */
-            accepts_class_id?: string | null;
+            /** Accepts Class Ids */
+            accepts_class_ids?: string[];
             /** Id */
             id?: string | null;
             /** Max */
@@ -1787,7 +1787,8 @@ export interface components {
         };
         /** ClassFieldOut */
         ClassFieldOut: {
-            accepts_class: components["schemas"]["ClassRefOut"] | null;
+            /** Accepts Classes */
+            accepts_classes: components["schemas"]["ClassRefOut"][];
             /**
              * Id
              * Format: uuid
@@ -2675,7 +2676,8 @@ export interface components {
         SlotCandidatesOut: {
             /** Accepted */
             accepted: components["schemas"]["SlotCandidateOut"][];
-            accepts_class: components["schemas"]["ClassRefOut"] | null;
+            /** Accepts Classes */
+            accepts_classes: components["schemas"]["ClassRefOut"][];
             /** Inside */
             inside: components["schemas"]["SlotCandidateOut"][];
             /** Others */
@@ -2696,7 +2698,8 @@ export interface components {
          * @description An item field as this Thing has it.
          */
         SlotStateOut: {
-            accepts_class: components["schemas"]["ClassRefOut"] | null;
+            /** Accepts Classes */
+            accepts_classes: components["schemas"]["ClassRefOut"][];
             /** Children */
             children: components["schemas"]["ThingSummaryOut"][];
             /** Class Max */
@@ -3162,7 +3165,8 @@ export interface components {
          * @description The slot of its parent this Thing fills.
          */
         ThingSlotRefOut: {
-            accepts_class: components["schemas"]["ClassRefOut"] | null;
+            /** Accepts Classes */
+            accepts_classes: components["schemas"]["ClassRefOut"][];
             /**
              * Class Id
              * Format: uuid

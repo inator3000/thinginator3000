@@ -33,7 +33,7 @@ const quietSlot = field('Bulb', null, {
     count: 0,
     missing: 0,
     free: 1,
-    accepts_class: null,
+    accepts_classes: [],
     children: [],
     off_class_ids: [],
   },

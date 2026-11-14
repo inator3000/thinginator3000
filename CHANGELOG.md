@@ -122,11 +122,19 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   it, and an import leaves out a link that is no such address (migration
   `0016_url_fields`). Item fields are slots the Things inside fill (a server's
   RAM or PSU), with a required minimum, an optional maximum the server
-  enforces, an accepted class (a soft rule: anything else is flagged) and
-  limits per Thing. A Thing carries several classes; adding, filling and
+  enforces, the classes it accepts (Storage: HDD, SSD, NVMe; a soft rule:
+  anything else is flagged; `accepts_class_ids` in, `accepts_classes` out,
+  and in an export `accepts` is a list, while an older export's single class
+  still imports; migration `0022_slot_accepts_list`, whose downgrade keeps
+  each slot's first class) and limits per Thing. A class's fields keep the
+  order the editor gives them, dragged by a handle (a mouse or a finger) or
+  moved with ↑ ↓ on it; the Thing page, its form and the table's columns
+  follow it. A Thing carries several classes; adding, filling and
   removing them is part of its Edit form, saved in one go. Slots are filled
-  from the Thing's page (accepted Things first; "will move" when one is taken
-  out of somewhere else).
+  from the Thing's page (Things of an accepted class first; a new Thing
+  becomes one of them; "will move" when one is taken out of somewhere else).
+  The templates include a Laptop and a NAS; a Server has CPU coolers and
+  fans, a Desktop PC a CPU cooler, case fans and a network card.
 - **Built-in classes.** Details (manufacturer, model, serial number,
   quantity) and Purchase & warranty (bought on, price, shop, link, warranty)
   work like classes (the link, `link` on a Thing, is where it was bought

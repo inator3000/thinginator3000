@@ -34,7 +34,7 @@ const processor = {
       required: false,
       min: 0,
       max: null,
-      accepts_class: null,
+      accepts_classes: [],
       values_count: 3,
       slotted_count: 0,
     },

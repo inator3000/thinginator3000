@@ -12,7 +12,7 @@ import {
   ToneChip,
 } from '@inator/ui-kit/v2'
 import type { AppliedClass, SlotState, ThingField } from '../api/contracts'
-import { slotCount, slotGroups, valueText } from '../lib/classes'
+import { orList, slotCount, slotGroups, valueText } from '../lib/classes'
 import { useEditMode } from '../lib/editMode'
 import { type DraggedThing, dropZone, useThingDrag } from '../lib/thingDrag'
 import type { ThingFormFocus } from '../lib/thingForm'
@@ -69,9 +69,9 @@ function dropHint(field: SlotField): { text: string; tone: 'ok' | 'no' } | null 
   if (!dragged) return null
   if (dragged.slotFieldId === field.id) return { text: 'here now', tone: 'no' }
   if (field.slot.free === 0) return { text: 'full', tone: 'no' }
-  const accepts = field.slot.accepts_class
-  if (accepts && !dragged.classIds.includes(accepts.id))
-    return { text: `drop here, flagged: not a ${accepts.name}`, tone: 'ok' }
+  const accepts = field.slot.accepts_classes
+  if (accepts.length && !accepts.some((cls) => dragged.classIds.includes(cls.id)))
+    return { text: `drop here, flagged: not a ${acceptsText(field)}`, tone: 'ok' }
   return { text: 'drop here', tone: 'ok' }
 }
 function zone(field: SlotField) {
@@ -108,8 +108,13 @@ const missingCount = computed(() => props.block.fields.filter((field) => field.m
 const blockFocus = computed<ThingFormFocus>(() => `class:${props.block.id}`)
 
 function offClass(field: SlotField, id: string): string {
-  if (!field.slot.off_class_ids.includes(id) || !field.slot.accepts_class) return ''
-  return `not a ${field.slot.accepts_class.name}`
+  if (!field.slot.off_class_ids.includes(id) || !field.slot.accepts_classes.length) return ''
+  return `not a ${acceptsText(field)}`
+}
+
+/** "SSD or HDD": the classes a slot asks for, as a choice. */
+function acceptsText(field: SlotField): string {
+  return orList(field.slot.accepts_classes.map((cls) => cls.name))
 }
 
 /** A slot's Things in the page's order. */
@@ -245,8 +250,8 @@ function freeText(field: SlotField): string {
           </span>
           <span class="t-meta"
             ><span class="t-line">{{
-              field.slot.accepts_class
-                ? `Pick a ${field.slot.accepts_class.name} or add a new one`
+              field.slot.accepts_classes.length
+                ? `Pick a ${acceptsText(field)} or add a new one`
                 : 'Pick an existing thing or add a new one'
             }}</span></span
           >
