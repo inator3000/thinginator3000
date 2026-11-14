@@ -6,11 +6,15 @@ import { defineConfig } from 'vitest/config'
 // A screen at Windows' 125% (and 150% browser zoom on it) is a Chromium
 // started at that scale: `deviceScaleFactor` only emulates the ratio and lays
 // out as at 1, where a fraction of a pixel a font's rounding adds never shows.
-// The specs of what must not move by one run there too.
+// The maintenance dialog's and the query box's specs, which say what must not
+// move by a pixel, run there too.
 const scaled = (scale: number) => ({
   browser: 'chromium' as const,
   name: `chromium@${scale}`,
-  include: ['tests/browser/maintenance-state-layout.spec.ts'],
+  include: [
+    'tests/browser/maintenance-state-layout.spec.ts',
+    'tests/browser/things-query-box.spec.ts',
+  ],
   provider: playwright({ launchOptions: { args: [`--force-device-scale-factor=${scale}`] } }),
 })
 
