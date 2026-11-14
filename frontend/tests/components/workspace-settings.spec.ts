@@ -322,6 +322,11 @@ describe('a workspace’s screen', () => {
       { warranty_ended_days: 0 },
     ])
     expect(mocks.success).toHaveBeenCalledTimes(2)
+    // 0 days: an ended warranty is not shown at all, and the toast says so.
+    expect(mocks.success).toHaveBeenLastCalledWith(
+      'Ended warranties now leave the dashboard at once',
+    )
+    expect(row('Keep ended warranties on the dashboard').textContent).toContain('0 shows none')
     // Saved: the Save buttons go away again.
     expect(row('Warranty ends soon').querySelector('button[type="submit"]')).toBeNull()
   })

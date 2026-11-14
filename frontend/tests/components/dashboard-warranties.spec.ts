@@ -3,7 +3,7 @@
 // unless changed); the page says how far ahead it looks and colours each chip
 // amber within it, green further out, grey once ended.
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia } from 'pinia'
+import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { Dashboard, ThingSummary } from '../../src/api/contracts'
@@ -14,6 +14,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
+import { useSettingsStore } from '../../src/stores/settings'
 import DashboardView from '../../src/views/dashboard/DashboardView.vue'
 
 const thing = (name: string, warranty_until: string) =>
@@ -76,9 +77,11 @@ async function open() {
     routes: [{ path: '/:rest(.*)*', component: DashboardView }],
   })
   await router.push('/')
+  const pinia = createPinia()
+  setActivePinia(pinia)
   wrapper = mount(
     { template: '<router-view />' },
-    { attachTo: document.body, global: { plugins: [router, createPinia()] } },
+    { attachTo: document.body, global: { plugins: [router, pinia] } },
   )
   await flushPromises()
 }
@@ -130,4 +133,17 @@ it('says nothing ends within the workspace’s window when nothing does', async 
   await open()
 
   expect(card().textContent).toContain('Nothing ends in the next 14 days.')
+})
+
+it('asks again when Settings changes the windows over it: 0 days drops the ended ones', async () => {
+  await open()
+  expect(chips().map(([name]) => name)).toContain('ended3')
+  api.dashboard.mockResolvedValue({
+    ...ending,
+    warranties_ending: ending.warranties_ending.filter((item) => item.days_left >= 0),
+  })
+  useSettingsStore().adoptWarrantyWindows(30, 0)
+  await flushPromises()
+  expect(api.dashboard).toHaveBeenCalledTimes(2)
+  expect(chips().map(([name]) => name)).not.toContain('ended3')
 })

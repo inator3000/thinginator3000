@@ -63,16 +63,22 @@ export const useSettingsStore = defineStore('settings', () => {
     loadedFor.value = workspaceKey()
   }
 
+  // Counts the windows Settings saved, so a page under the dialog (the
+  // dashboard's Warranties ending) asks again for what they pick.
+  const warrantyWindowsSaved = ref(0)
+
   /** The active workspace's warranty windows as Settings → Workspaces just saved them. */
   function adoptWarrantyWindows(soonDays: number, endedDays: number): void {
     warrantySoonDays.value = soonDays
     warrantyEndedDays.value = endedDays
+    warrantyWindowsSaved.value += 1
   }
 
   return {
     defaultCurrency,
     warrantySoonDays,
     warrantyEndedDays,
+    warrantyWindowsSaved,
     load,
     isOwner,
     canEdit,

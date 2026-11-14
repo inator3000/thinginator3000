@@ -170,7 +170,9 @@ async function saveWindow(field: WarrantyWindow) {
     toast.success(
       field === 'warranty_soon_days'
         ? `Warranties now end soon ${days} ${days === 1 ? 'day' : 'days'} before`
-        : `Ended warranties now stay on the dashboard ${days} ${days === 1 ? 'day' : 'days'}`,
+        : days
+          ? `Ended warranties now stay on the dashboard ${days} ${days === 1 ? 'day' : 'days'}`
+          : 'Ended warranties now leave the dashboard at once',
     )
   } catch (error) {
     toast.error(requestFailureMessage(error, 'The warranty setting could not be saved'))
@@ -429,7 +431,7 @@ function openDelete() {
         :layout="owner ? wideLayout : 'inline'"
         :description="
           owner
-            ? 'How many days an ended warranty stays in Warranties ending.'
+            ? 'How many days an ended warranty stays in Warranties ending; 0 shows none.'
             : 'The workspace’s owners change it.'
         "
       >

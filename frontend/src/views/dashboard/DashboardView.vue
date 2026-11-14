@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Card,
@@ -40,6 +40,7 @@ import { formatMoney } from '../../lib/currency'
 import { dueChip } from '../../lib/maintenance'
 import { formatDate, WARRANTY_SOON_DAYS, warrantyState } from '../../lib/things'
 import { useAuthStore } from '../../stores/auth'
+import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
 
 const router = useRouter()
@@ -128,6 +129,13 @@ const pricedText = computed(() => {
 })
 
 onMounted(load)
+// Settings opens over this page: a warranty window saved there changes which
+// warranties the card lists (0 days after the end: no ended one at all).
+const settings = useSettingsStore()
+watch(
+  () => settings.warrantyWindowsSaved,
+  () => void load(),
+)
 </script>
 
 <template>
