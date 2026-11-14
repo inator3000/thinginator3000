@@ -132,4 +132,38 @@ describe('the fill-slot sheet of a slot that accepts several classes', () => {
       expect.objectContaining({ name: 'WD Red Plus', class_ids: ['c-hdd'] }),
     )
   })
+
+  it('makes the new Thing of the class picked even before its fields come', async () => {
+    await openStorage()
+    button('New thing')?.click()
+    await flushPromises()
+    const tbw = [...document.body.querySelectorAll('.ik-field')]
+      .find((node) => node.textContent?.trim().startsWith('TBW'))
+      ?.querySelector('input')
+    if (!tbw) throw new Error('no TBW input')
+    tbw.value = '600'
+    tbw.dispatchEvent(new Event('input'))
+    // HDD's class does not answer yet.
+    let answer: (value: unknown) => void = () => {}
+    api.getClass.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    const picker = document.body.querySelector<HTMLSelectElement>(
+      'select[aria-label="Class of the new thing"]',
+    )
+    const hdd = [...(picker?.options ?? [])].find((option) => option.text === 'HDD')
+    if (!picker || !hdd) throw new Error('no class picker')
+    picker.value = hdd.value
+    picker.dispatchEvent(new Event('change'))
+    await flushPromises()
+    const name = document.body.querySelector<HTMLInputElement>('input[maxlength="200"]')
+    if (!name) throw new Error('no name input')
+    name.value = 'WD Red Plus'
+    name.dispatchEvent(new Event('input'))
+    button('Add to Storage')?.click()
+    await flushPromises()
+    // HDD, and none of the SSD's values typed before.
+    expect(api.createThing).toHaveBeenCalledWith(
+      expect.objectContaining({ class_ids: ['c-hdd'], field_values: [] }),
+    )
+    answer(undefined)
+  })
 })

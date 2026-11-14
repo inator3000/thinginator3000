@@ -125,25 +125,30 @@ watch(show, async (open) => {
   void search()
   void loadNewClass()
 })
+// Another class picked: the values typed were for the last one's fields.
 watch(newClassId, () => {
-  if (show.value) void loadNewClass()
+  if (!show.value) return
+  values.value = {}
+  void loadNewClass()
 })
 
 // The class a new Thing becomes, with the fields it fills right away.
+let loadingClassId = ''
 async function loadNewClass() {
   const fieldId = props.field?.id
   const classId = newClassId.value
   if (accepted.value?.id !== classId) accepted.value = null
-  if (!classId || accepted.value) return
+  if (!classId || accepted.value || loadingClassId === classId) return
+  loadingClassId = classId
   try {
     const cls = await api.getClass(classId)
     // Closed and opened for another slot (or another class picked) meanwhile.
-    if (show.value && props.field?.id === fieldId && newClassId.value === classId) {
+    if (show.value && props.field?.id === fieldId && newClassId.value === classId)
       accepted.value = cls
-      values.value = {}
-    }
   } catch {
-    // The new Thing still gets its name; its fields can be filled later.
+    // The new Thing still gets its name and class; its fields can be filled later.
+  } finally {
+    if (loadingClassId === classId) loadingClassId = ''
   }
 }
 
@@ -188,10 +193,12 @@ async function install() {
         name: name.value.trim(),
         parent_id: props.thing.id,
         slot_field_id: props.field.id,
-        class_ids: accepted.value ? [accepted.value.id] : [],
-        field_values: Object.entries(values.value)
-          .filter(([, value]) => value.trim())
-          .map(([field_id, value]) => ({ field_id, value })),
+        // The class picked, whether its fields have come yet or not; values
+        // only of the fields shown, which are that class's.
+        class_ids: newClassId.value ? [newClassId.value] : [],
+        field_values: valueFields.value
+          .filter((field) => values.value[field.id]?.trim())
+          .map((field) => ({ field_id: field.id, value: values.value[field.id]! })),
       })
     }
     emit('filled')
