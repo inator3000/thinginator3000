@@ -102,11 +102,9 @@ const shownValues = computed(() =>
   edit.value ? [...filled.value, ...emptyRequired.value, ...emptyOptional.value] : filled.value,
 )
 const groups = computed(() => slotGroups(props.block.fields))
+// The header says what a required value or slot still lacks; how many are
+// recorded the block itself shows.
 const missingCount = computed(() => props.block.fields.filter((field) => field.missing).length)
-const hint = computed(() => {
-  const recorded = filled.value.length + groups.value.shown.filter((f) => f.slot.count).length
-  return `${recorded} recorded`
-})
 const blockFocus = computed<ThingFormFocus>(() => `class:${props.block.id}`)
 
 function offClass(field: SlotField, id: string): string {
@@ -129,11 +127,7 @@ function freeText(field: SlotField): string {
 
 <template>
   <Card class="c-block">
-    <CardHeader
-      :title="block.name"
-      :hint="missingCount ? '' : hint"
-      :badge="missingCount ? `${missingCount} required missing` : ''"
-    >
+    <CardHeader :title="block.name" :badge="missingCount ? `${missingCount} required missing` : ''">
       <template v-if="edit || controls" #actions>
         <span v-if="controls" class="t-list-controls t-list-sort--inline">
           <SortControls v-if="sortable" :sort="sort" />

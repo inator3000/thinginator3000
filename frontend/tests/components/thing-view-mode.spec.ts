@@ -339,4 +339,30 @@ describe('the Thing page in view mode', () => {
     expect(light().textContent).toContain('tap to set')
     expect(light().textContent).toContain('Pick an existing thing')
   })
+
+  it("says in a class block's header what required value is missing, never how many are recorded", async () => {
+    const complete = { ...lightClass, fields: lightClass.fields.filter((field) => !field.missing) }
+    for (const [applied, said] of [
+      [lightClass, '1 required missing'],
+      [complete, ''],
+    ] as const) {
+      await open(
+        {
+          [LAMP]: thing({
+            classes: [{ id: lightClass.id, name: lightClass.name }],
+            applied_classes: [applied],
+          }),
+        },
+        LAMP,
+      )
+      const header = [...document.body.querySelectorAll<HTMLElement>('.ik-card__header')].find(
+        (node) => node.querySelector('.ik-card__title')?.textContent?.trim() === 'Light',
+      )
+      expect(header?.querySelector('.ik-card__beside')?.textContent?.trim() ?? '').toBe(said)
+      expect(header?.textContent).not.toContain('recorded')
+      wrapper?.unmount()
+      wrapper = undefined
+      document.body.innerHTML = ''
+    }
+  })
 })
