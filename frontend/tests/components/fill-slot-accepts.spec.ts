@@ -166,4 +166,48 @@ describe('the fill-slot sheet of a slot that accepts several classes', () => {
     )
     answer(undefined)
   })
+
+  it('loads the class again for another slot asking for it, after a sheet closed mid-load', async () => {
+    let answer: (value: unknown) => void = () => {}
+    api.getClass.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    api.slotCandidates.mockResolvedValue({
+      accepts_classes: [],
+      inside: [],
+      accepted: [],
+      others: [],
+    })
+    const show = ref(false)
+    const ssdOnly = (id: string, name: string) => ({
+      id,
+      name,
+      type: 'item',
+      slot: { accepts_classes: [{ id: 'c-ssd', name: 'SSD' }], min: 0, max: null, count: 0 },
+    })
+    const field = ref(ssdOnly('f-boot', 'Boot drive'))
+    const Host = defineComponent({
+      setup: () => () =>
+        h(FillSlotModal, {
+          show: show.value,
+          thing: { id: 't-eva', name: 'eva-02' },
+          field: field.value,
+          className: 'Server',
+          'onUpdate:show': (value: boolean) => (show.value = value),
+        }),
+    })
+    wrapper = mount(Host, { attachTo: document.body })
+    show.value = true
+    await flushPromises()
+    // Closed while the SSD class is on its way, opened for another slot of SSDs.
+    show.value = false
+    await flushPromises()
+    field.value = ssdOnly('f-cache', 'Cache')
+    show.value = true
+    await flushPromises()
+    answer({ id: 'c-ssd', name: 'SSD', description: null, fields: [] })
+    await flushPromises()
+    button('New thing')?.click()
+    await flushPromises()
+    expect(api.getClass).toHaveBeenCalledTimes(2)
+    expect(document.body.textContent).toContain('TBW')
+  })
 })
