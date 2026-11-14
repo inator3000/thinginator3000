@@ -144,6 +144,7 @@ const queryClassRef = computed(() => {
   return ref ? refName(ref) : ''
 })
 function pickClass(value: string) {
+  letGoOfCount()
   query.value = withQueryClass(query.value, value || null)
 }
 const status = computed<'' | ThingStatus>(() => {
@@ -151,6 +152,7 @@ const status = computed<'' | ThingStatus>(() => {
   return STATUSES.includes(value) ? (value as ThingStatus) : ''
 })
 function pickStatus(value: '' | ThingStatus) {
+  letGoOfCount()
   query.value = withQueryTerm(query.value, 'status', value || null)
 }
 // A tag matches its whole name in any case, as the server reads it.
@@ -159,6 +161,7 @@ const tag = computed(() => {
   return tagOptions.value.find((o) => o.value && o.value.toLowerCase() === value)?.value ?? ''
 })
 function pickTag(value: string) {
+  letGoOfCount()
   query.value = withQueryTerm(query.value, 'tag', value || null)
 }
 // The place the query's `place=` (or `place:`) names by its whole name; the
@@ -171,6 +174,7 @@ const placePicked = computed(() => {
   return ''
 })
 function pickPlace(id: string) {
+  letGoOfCount()
   place.value = ''
   query.value = withQueryTerm(query.value, 'place', placeNames.value.get(id) ?? null, '=')
 }
@@ -199,6 +203,7 @@ const activeFilters = computed(
 )
 
 function resetFilters() {
+  letGoOfCount()
   place.value = ''
   let next = query.value
   if (queryClassRef.value) next = withQueryClass(next, null)
@@ -364,19 +369,21 @@ function counted(count: number, matching: boolean): string {
 }
 // The last count the server gave, held while it gives none for a query it
 // cannot read; arriving with such a query, the count without the query (the
-// other filters kept). A change of those filters lets go of both: they
-// counted another set.
+// place kept). Picking a filter lets go of both, though Class, Status, Tag
+// and Place are written into the query: typing in it holds the count, a pick
+// asks for another set.
 const lastCount = ref<{ total: number; filtered: boolean } | null>(null)
 const queryFreeCount = ref<{ total: number; filtered: boolean } | null>(null)
 let queryFreeAsked = 0
-watch(total, (now) => {
-  if (typeof now === 'number') lastCount.value = { total: now, filtered: filtered.value }
-})
-watch(place, () => {
+function letGoOfCount() {
   lastCount.value = null
   queryFreeCount.value = null
   queryFreeAsked += 1
+}
+watch(total, (now) => {
+  if (typeof now === 'number') lastCount.value = { total: now, filtered: filtered.value }
 })
+watch(place, letGoOfCount)
 watch(problem, async (now) => {
   if (!now || lastCount.value || queryFreeCount.value) return
   const asked = ++queryFreeAsked

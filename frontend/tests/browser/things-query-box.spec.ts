@@ -89,7 +89,8 @@ beforeEach(async () => {
   localStorage.clear()
   await page.viewport(1280, 800)
   api.listThings.mockImplementation(async (params: { q?: string; status?: string[] }) => {
-    if (params.q?.endsWith(':')) throw unreadable()
+    // As the server: a key with no value after it, anywhere in the query.
+    if (/(^|\s)-?[\w.]+:(\s|$)/.test(params.q ?? '')) throw unreadable()
     if (params.q) return listed(2)
     // Without the query: 7 things, 5 of them owned.
     return listed(params.status ? 5 : 7)
@@ -336,12 +337,18 @@ const lastCounting = () =>
 
 const PLACE = '019f0000-0000-7000-8000-00000000aaaa'
 
-it('arriving with a query it cannot read and filters, counts what the filters keep', async () => {
+it('arriving with a query it cannot read beside a status and a tag, puts them in it; the count keeps the place', async () => {
   await openThings(`/things?q=class%3A&status=owned&place=${PLACE}&tag=lab`)
   await settle()
+  // Status and Tag are query terms: an older link's are written into the query.
+  expect(search().value).toBe('class: status:owned tag:lab')
   expect(search().getAttribute('aria-invalid')).toBe('true')
-  expect(lastCounting()).toMatchObject({ status: ['owned'], within: PLACE, tag: 'lab' })
-  expect(description()?.textContent?.trim()).toBe('5 things match')
+  // Counted without the query the server cannot read, so without them too; the place is no term.
+  const counting = lastCounting()
+  expect(counting).toMatchObject({ within: PLACE })
+  expect(counting?.status).toBeUndefined()
+  expect(counting?.tag).toBeUndefined()
+  expect(description()?.textContent?.trim()).toBe('7 things match')
 })
 
 it('lets go of the count it holds when another filter changes', async () => {
@@ -352,13 +359,14 @@ it('lets go of the count it holds when another filter changes', async () => {
   await settle()
   expect(description()?.textContent?.trim()).toBe('2 things match')
 
-  // Status: owned, the query still unreadable. The 2 counted another set.
+  // Status: owned writes status:owned into the query, which stays unreadable.
+  // The 2 counted another search: the line counts without the query.
   const status = document.querySelector<HTMLSelectElement>('select[aria-label="Status"]')!
   // The kit's Select keeps an option's place in its value; pick it by its words.
   status.value = [...status.options].find((option) => option.text.trim() === 'Owned')!.value
   status.dispatchEvent(new Event('change', { bubbles: true }))
   await settle()
+  expect(search().value).toBe('class: status:owned')
   expect(search().getAttribute('aria-invalid')).toBe('true')
-  expect(lastCounting()).toMatchObject({ status: ['owned'] })
-  expect(description()?.textContent?.trim()).toBe('5 things match')
+  expect(description()?.textContent?.trim()).toBe('7 things')
 })
