@@ -151,6 +151,8 @@ async def test_a_list_names_a_class_that_came_under_another_name_by_that_name(
     }
     await alice.ok("POST", "/api/lists", servers)
     await alice.ok("POST", "/api/lists", {"name": "Plain", "q": "class:server"})
+    long = "class:server " + "x" * 487
+    await alice.ok("POST", "/api/lists", {"name": "Long", "q": long})
     bob = await member(api_database, "bob")
     # Bob's own server: RAM is text there, so Alice's comes as "Server (2)".
     await _server(bob, "server", "text", "Bob's box")
@@ -167,7 +169,15 @@ async def test_a_list_names_a_class_that_came_under_another_name_by_that_name(
     # Bob's own "Plain" finds his server; Alice's is another list now.
     assert lists["Plain (2)"]["q"] == "class:server_2"
     warnings = [item for item in done["result"]["warnings"] if item["code"] == "list_class_renamed"]
-    assert sorted(item["message"].split(":")[0] for item in warnings) == ["My servers", "Plain"]
+    assert sorted(item["message"].split(":")[0] for item in warnings) == [
+        "Long",
+        "My servers",
+        "Plain",
+    ]
+    # Too long to rename: as it was, and said so.
+    assert lists["Long"]["q"] == long
+    (said,) = (item["message"] for item in warnings if item["message"].startswith("Long"))
+    assert "too long to rename" in said
 
 
 async def test_a_thing_export_carries_no_lists(api_database, storage) -> None:

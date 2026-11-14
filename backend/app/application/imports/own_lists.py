@@ -67,14 +67,15 @@ def _renamed_path(path: str | None, renamed: dict[str, str]) -> str | None:
     return path if new is None else f"{new}.{field_name}"
 
 
-def _renamed_query(text: str, renamed: dict[str, str]) -> str:
+def _renamed_query(text: str, renamed: dict[str, str]) -> tuple[str, bool]:
     """The query with each class it names (``class:server``, ``server.ram``)
-    by the name that class has here; as it was when it cannot be read."""
+    by the name that class has here; as it was when it cannot be read. True
+    when it names such a class and stays as it was: too long to rename."""
 
     try:
         node = parse(text)
     except QueryError:
-        return text
+        return text, False
     changes: list[tuple[Span, str]] = []
     for item in walk(node) if node is not None else ():
         if not isinstance(item, Condition):
@@ -98,7 +99,9 @@ def _renamed_query(text: str, renamed: dict[str, str]) -> str:
     for span, new in sorted(changes, key=lambda change: change[0].start, reverse=True):
         out = out[: span.start] + new + out[span.end :]
     # `` (2)`` makes a name longer: one that no longer fits stays as it was.
-    return out if len(out) <= QUERY_MAX_LENGTH else text
+    if len(out) > QUERY_MAX_LENGTH:
+        return text, True
+    return out, False
 
 
 def _signature(row, items: tuple) -> tuple:
@@ -143,10 +146,16 @@ def _wanted(
     row = ThingList(kind=spec.kind, name=spec.name)
     for key in ("status", "tag", "view", "sort", "direction"):
         setattr(row, key, getattr(spec, key))
-    row.q = _renamed_query(spec.q, renamed)
+    row.q, too_long = _renamed_query(spec.q, renamed)
     row.columns = [_renamed_path(column, renamed) for column in spec.columns]
     row.sort_field = _renamed_path(spec.sort_field, renamed)
-    if (row.q, row.columns, row.sort_field) != (spec.q, spec.columns, spec.sort_field):
+    if too_long:
+        progress.warn(
+            "list_class_renamed",
+            f"{spec.name}: its search names a class that came under another name, "
+            "and is too long to rename: it may find this workspace's own class",
+        )
+    elif (row.q, row.columns, row.sort_field) != (spec.q, spec.columns, spec.sort_field):
         progress.warn(
             "list_class_renamed",
             f"{spec.name}: a class it names came under another name, and it names that one",
