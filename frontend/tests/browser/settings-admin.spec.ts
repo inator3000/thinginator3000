@@ -76,9 +76,26 @@ afterEach(() => {
 
 async function openAt(path: string, { admin }: { admin: boolean }) {
   requested = []
-  mocks.fetcher.mockImplementation(async (input: unknown) => {
+  let demoted = false
+  const me = () => ({
+    id: users[0]!.id,
+    username: 'misaka',
+    email: 'misaka@example.test',
+    avatar_url: null,
+    locale: 'en',
+    is_admin: admin && !demoted,
+    workspaces: [home],
+    default_workspace_id: home.id,
+  })
+  mocks.fetcher.mockImplementation(async (input: unknown, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input), location.href)
-    requested.push(url.pathname)
+    const method = ((input instanceof Request ? input.method : init?.method) ?? 'GET').toUpperCase()
+    requested.push(method === 'GET' ? url.pathname : `${method} ${url.pathname}`)
+    if (method === 'PATCH' && url.pathname === `/api/admin/users/${users[0]!.id}`) {
+      demoted = true
+      return Response.json({ ...users[0]!, is_admin: false })
+    }
+    if (url.pathname === '/api/auth/me') return Response.json(me())
     if (url.pathname === '/api/admin/users') return Response.json(users)
     if (url.pathname === '/api/admin/settings') return Response.json(adminSettings)
     if (url.pathname === '/api/invites') return Response.json([hashedInvite])
@@ -89,16 +106,7 @@ async function openAt(path: string, { admin }: { admin: boolean }) {
     return new Response(null, { status: 404 })
   })
   setActivePinia(createPinia())
-  useAuthStore().applyUser({
-    id: users[0]!.id,
-    username: 'misaka',
-    email: 'misaka@example.test',
-    avatar_url: null,
-    locale: 'en',
-    is_admin: admin,
-    workspaces: [home],
-    default_workspace_id: home.id,
-  } as unknown as User)
+  useAuthStore().applyUser(me() as unknown as User)
   setTokensFromResponse({ access_token: 'this-tab-access-token' })
   const pageView = { render: () => h('p', { id: 'the-page' }, 'the things page') }
   const router = createRouter({
@@ -142,6 +150,31 @@ describe('Settings → Admin', () => {
       'Admins only',
       '7 days',
     ])
+  })
+
+  it('an admin who removes their own admin role lands on Account, and Admin is gone', async () => {
+    await page.viewport(1280, 800)
+    const router = await openAt('/settings/admin', { admin: true })
+    const own = document.querySelector<HTMLElement>('[data-admin-user="misaka"]')!
+    own.querySelector<HTMLElement>('.ik-action-menu__trigger')!.click()
+    await settle()
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (one) => one.textContent?.trim() === 'Remove admin',
+    )
+    expect(item, 'Remove admin on your own row').toBeTruthy()
+    item!.click()
+    await settle()
+    const question = document.querySelector<HTMLDialogElement>('dialog.ik-confirm[open]')
+    expect(question?.textContent).toMatch(/your own admin role/)
+    ;[...question!.querySelectorAll<HTMLButtonElement>('button')]
+      .find((one) => one.textContent?.trim() === 'Remove admin')!
+      .click()
+    await settle()
+
+    expect(requested).toContain(`PATCH /api/admin/users/${users[0]!.id}`)
+    expect(router.currentRoute.value.path).toBe('/settings/account')
+    expect(navLabels()).not.toContain('Admin')
+    expect(useAuthStore().user?.is_admin).toBe(false)
   })
 
   it('is neither listed nor fetched for anyone else, even at its URL', async () => {

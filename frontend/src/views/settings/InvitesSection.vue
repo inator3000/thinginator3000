@@ -75,6 +75,7 @@ onMounted(() => {
     subtitle="A code lets someone create an account here. To bring an account into a workspace, invite it from the workspace’s screen."
     :base-url="baseUrl"
     code-prefix="THING"
+    default-expiry="30d"
     :invite-settings="inviteSettings"
     notice-tone="error"
     @created="inviteCreated"
