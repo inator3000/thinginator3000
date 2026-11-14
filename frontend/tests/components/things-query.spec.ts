@@ -365,10 +365,10 @@ describe('the Status, Place and Tag filters', () => {
 
   it('show what the typed query names, as the Class filter does, and count it', async () => {
     await openThings('/things')
-    await typeInto('status:wanted tag:LAB place:"rack 2" asus')
+    await typeInto('status:wanted tag:LAB place="rack 2" asus')
     await debounce()
     await flushPromises()
-    expect(lastQuery()).toBe('status:wanted tag:LAB place:"rack 2" asus')
+    expect(lastQuery()).toBe('status:wanted tag:LAB place="rack 2" asus')
     expect(api.listThings.mock.calls.at(-1)?.[0]).not.toHaveProperty('status')
     expect(picker('Status')?.props('modelValue')).toBe('wanted')
     expect(picker('Tag')?.props('modelValue')).toBe('lab')
@@ -392,6 +392,42 @@ describe('the Status, Place and Tag filters', () => {
     picker('Tag')?.vm.$emit('update:modelValue', '')
     await flushPromises()
     expect(field()?.value).toBe('asus status:owned place="Rack 2"')
+  })
+
+  it('show no place for place:, which finds every place whose name holds the value', async () => {
+    await openThings('/things')
+    await typeInto('place:"rack 2"')
+    await debounce()
+    await flushPromises()
+    expect(lastQuery()).toBe('place:"rack 2"')
+    expect(picker('Place')?.props('modelValue')).toBe('')
+  })
+
+  it('search a place that shares its name with another by its id, and show the one picked', async () => {
+    const GARAGE_SHELF = '019f0000-0000-7000-8000-00000000bb01'
+    const OFFICE_SHELF = '019f0000-0000-7000-8000-00000000bb02'
+    api.placeTree.mockResolvedValue({
+      items: [
+        { id: '019f0000-0000-7000-8000-00000000bb00', parent_id: null, name: 'Garage' },
+        { id: GARAGE_SHELF, parent_id: '019f0000-0000-7000-8000-00000000bb00', name: 'Shelf' },
+        { id: '019f0000-0000-7000-8000-00000000bb03', parent_id: null, name: 'Office' },
+        { id: OFFICE_SHELF, parent_id: '019f0000-0000-7000-8000-00000000bb03', name: 'Shelf' },
+      ],
+    })
+    await openThings('/things?q=asus')
+    picker('Place')?.vm.$emit('update:modelValue', OFFICE_SHELF)
+    await debounce()
+    await flushPromises()
+    expect(field()?.value).toBe('asus')
+    expect(api.listThings.mock.calls.at(-1)?.[0]).toMatchObject({ q: 'asus', within: OFFICE_SHELF })
+    expect(picker('Place')?.props('modelValue')).toBe(OFFICE_SHELF)
+
+    // A place of a name of its own is a term again, and the id goes.
+    picker('Place')?.vm.$emit('update:modelValue', '019f0000-0000-7000-8000-00000000bb03')
+    await debounce()
+    await flushPromises()
+    expect(field()?.value).toBe('asus place=Office')
+    expect(api.listThings.mock.calls.at(-1)?.[0]).not.toHaveProperty('within', OFFICE_SHELF)
   })
 
   it('leave a negated or either-or term to the query: it is sent, not shown as picked', async () => {

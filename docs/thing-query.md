@@ -90,8 +90,10 @@ bound parameter.
 The Things page's Class, Status, Tag and Place filters are the query's own
 terms: each shows the one top-level `class:`, `status:`, `tag:` or `place=`
 term that names one value (not negated, not in a group or an `OR`) and
-writes it into the field (`place=` with the place's whole name, so a place's
-namesakes come too). An older link's `?status=` and `?tag=` come in as those
+writes it into the field (`place=` with the place's whole name; a place
+that shares its name with another is searched by its id instead, as
+`?place=<id>`, so only the path picked comes). A `place:` term finds every
+place whose name holds the value and shows no place picked. An older link's `?status=` and `?tag=` come in as those
 terms; a `?place=<id>` still searches within that place until another is
 picked.
 

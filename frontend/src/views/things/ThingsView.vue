@@ -164,19 +164,33 @@ function pickTag(value: string) {
   letGoOfCount()
   query.value = withQueryTerm(query.value, 'tag', value || null)
 }
-// The place the query's `place=` (or `place:`) names by its whole name; the
+// The place the query's `place=` names by its whole name (`place:` finds
+// every place whose name holds the value, so it shows no one place); the
 // first of several of that name, which the query finds all of.
 const placePicked = computed(() => {
   if (place.value) return place.value
-  const value = queryTerm(query.value, 'place')?.value.toLowerCase()
+  const term = queryTerm(query.value, 'place')
+  if (term?.op !== '=') return ''
+  const value = term.value.toLowerCase()
   if (!value) return ''
   for (const [id, name] of placeNames.value) if (name.toLowerCase() === value) return id
   return ''
 })
+// A place is written as `place=<its name>`, unless another place has that
+// name too: then it is searched by its id (`within`), as the path picked says.
 function pickPlace(id: string) {
   letGoOfCount()
-  place.value = ''
-  query.value = withQueryTerm(query.value, 'place', placeNames.value.get(id) ?? null, '=')
+  const name = placeNames.value.get(id)?.toLowerCase()
+  const namesakes = name
+    ? [...placeNames.value.values()].filter((other) => other.toLowerCase() === name).length
+    : 0
+  place.value = namesakes > 1 ? id : ''
+  query.value = withQueryTerm(
+    query.value,
+    'place',
+    namesakes === 1 ? (placeNames.value.get(id) ?? null) : null,
+    '=',
+  )
 }
 // The server's complaint about the query it was sent; shown while the field still holds it.
 const sentProblem = ref<(QueryProblem & { query: string }) | null>(null)
