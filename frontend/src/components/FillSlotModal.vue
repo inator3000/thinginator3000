@@ -133,13 +133,15 @@ watch(newClassId, () => {
 })
 
 // The class a new Thing becomes, with the fields it fills right away.
-let loadingClassId = ''
+// What is on its way, for which slot: an answer for another slot is dropped.
+let classOnItsWay = ''
 async function loadNewClass() {
   const fieldId = props.field?.id
   const classId = newClassId.value
+  const key = `${fieldId}:${classId}`
   if (accepted.value?.id !== classId) accepted.value = null
-  if (!classId || accepted.value || loadingClassId === classId) return
-  loadingClassId = classId
+  if (!classId || accepted.value || classOnItsWay === key) return
+  classOnItsWay = key
   try {
     const cls = await api.getClass(classId)
     // Closed and opened for another slot (or another class picked) meanwhile.
@@ -148,7 +150,7 @@ async function loadNewClass() {
   } catch {
     // The new Thing still gets its name and class; its fields can be filled later.
   } finally {
-    if (loadingClassId === classId) loadingClassId = ''
+    if (classOnItsWay === key) classOnItsWay = ''
   }
 }
 
