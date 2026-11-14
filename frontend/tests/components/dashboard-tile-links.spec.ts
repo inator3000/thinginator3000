@@ -1,0 +1,79 @@
+// The dashboard's count tiles are links: Things to the list, Places to the
+// places page, Wanted and Gone to the list of that status (its query), each
+// reachable with Tab and opened with Enter as any link.
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+const api = vi.hoisted(() => ({ dashboard: vi.fn(), places: vi.fn() }))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import DashboardView from '../../src/views/dashboard/DashboardView.vue'
+
+const board = () => ({
+  things: 7,
+  status_counts: { owned: 7, wanted: 2, gone: 1 },
+  places: 1,
+  top_level_places: 1,
+  added_last_7_days: 0,
+  recently_added: [],
+  warranties_ending: [],
+  maintenance_due: [],
+  maintenance_due_count: 0,
+  maintenance_overdue_count: 0,
+  needs_attention_count: 0,
+  needs_attention: [],
+  classes: [],
+  paid_by_currency: [],
+})
+
+let wrapper: ReturnType<typeof mount> | undefined
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  wrapper?.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+})
+
+async function open() {
+  api.dashboard.mockResolvedValue(board())
+  api.places.mockResolvedValue({ items: [] })
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:rest(.*)*', component: DashboardView }],
+  })
+  await router.push('/')
+  wrapper = mount(
+    { template: '<router-view />' },
+    { attachTo: document.body, global: { plugins: [router, createPinia()] } },
+  )
+  await flushPromises()
+  return router
+}
+
+/** The tile whose label says `label`: the link it is, or null. */
+function tile(label: string): HTMLAnchorElement | null {
+  const card = [...document.querySelectorAll<HTMLElement>('.ik-metric')].find((node) =>
+    node.textContent?.trim().startsWith(label),
+  )
+  return card?.closest('a') ?? null
+}
+
+describe('dashboard count tiles', () => {
+  it('link Things, Places, Wanted and Gone to what they count', async () => {
+    const router = await open()
+    expect(tile('Things')?.getAttribute('href')).toBe('/things')
+    expect(tile('Places')?.getAttribute('href')).toBe('/places')
+    expect(tile('Wanted')?.getAttribute('href')).toBe('/things?q=status:wanted')
+    expect(tile('Gone')?.getAttribute('href')).toBe('/things?q=status:gone')
+
+    tile('Wanted')?.click()
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/things?q=status:wanted')
+  })
+})

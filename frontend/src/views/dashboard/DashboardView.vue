@@ -159,19 +159,31 @@ onMounted(load)
       <Loading v-if="loading" label="Loading…" />
 
       <template v-else-if="board">
+        <!-- Each count opens what it counts: the list, the places, the list of a status. -->
         <MetricGrid :columns="4">
-          <MetricCard label="Things" :value="board.things" compact>
+          <MetricCard label="Things" :value="board.things" to="/things" compact>
             <template #meta>{{
               board.added_last_7_days ? `+${board.added_last_7_days} this week` : 'none new this week'
             }}</template>
           </MetricCard>
-          <MetricCard label="Places" :value="board.places" compact>
+          <MetricCard label="Places" :value="board.places" to="/places" compact>
             <template #meta>{{ board.top_level_places }} top level</template>
           </MetricCard>
-          <MetricCard label="Wanted" :value="board.status_counts.wanted" tone="brand" compact>
+          <MetricCard
+            label="Wanted"
+            :value="board.status_counts.wanted"
+            tone="brand"
+            :to="{ path: '/things', query: { q: 'status:wanted' } }"
+            compact
+          >
             <template #meta>to get later</template>
           </MetricCard>
-          <MetricCard label="Gone" :value="board.status_counts.gone" compact>
+          <MetricCard
+            label="Gone"
+            :value="board.status_counts.gone"
+            :to="{ path: '/things', query: { q: 'status:gone' } }"
+            compact
+          >
             <template #meta>sold, given, thrown</template>
           </MetricCard>
         </MetricGrid>
