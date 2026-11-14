@@ -105,6 +105,8 @@ async def test_a_view_refuses_a_state_the_list_could_not_show(api_database) -> N
     for body in (
         {"name": "x", "sort": "field"},
         {"name": "x", "sort": "name", "sort_field": "server.ram"},
+        # ``GET /things`` refuses this pair (thing.sort_conflict), so no view keeps it.
+        {"name": "x", "sort": "created_desc", "direction": "asc"},
         {"name": "x", "columns": ["name", "name"]},
         {"name": "x", "columns": ["server ram"]},
         {"name": "x", "view": "grid"},
@@ -114,9 +116,21 @@ async def test_a_view_refuses_a_state_the_list_could_not_show(api_database) -> N
         status, _body, _ = await alice.call("POST", "/api/saved-views", body)
         assert status == 422, body
     view = await alice.ok("POST", "/api/saved-views", {"name": "ok"})
-    for patch in ({"sort_field": "server.ram"}, {"columns": None}, {"name": None}):
+    for patch in (
+        {"sort_field": "server.ram"},
+        {"direction": "asc"},
+        {"sort": "updated_desc", "direction": "asc"},
+        {"columns": None},
+        {"name": None},
+    ):
         status, _body, _ = await alice.call("PATCH", f"/api/saved-views/{view['id']}", patch)
         assert status == 422, patch
+    kept = await alice.ok(
+        "PATCH",
+        f"/api/saved-views/{view['id']}",
+        {"sort": "created_desc", "direction": "desc"},
+    )
+    assert (kept["sort"], kept["direction"]) == ("created_desc", "desc")
 
 
 async def test_a_viewer_uses_the_views_and_cannot_change_them(api_database) -> None:

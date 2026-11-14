@@ -43,6 +43,12 @@ const changed = computed(() => {
 watch(lit, (now) => {
   if (now) picked.value = now.id
 })
+// All things leaves the view picked: the plain page is no edit of it, and
+// "Update" would overwrite it with the unfiltered list.
+function reset() {
+  picked.value = null
+  emit('reset')
+}
 
 async function load() {
   try {
@@ -133,25 +139,25 @@ async function submitName() {
 
 <template>
   <nav class="t-views" aria-label="Saved views">
-    <button
-      type="button"
+    <Button
       class="t-views__chip"
-      :class="{ 't-views__chip--on': plain && !lit }"
+      size="small"
+      :variant="plain && !lit ? 'primary' : 'soft'"
       :aria-pressed="plain && !lit"
-      @click="emit('reset')"
+      @click="reset"
     >
       All things
-    </button>
+    </Button>
     <span v-for="view in views" :key="view.id" class="t-views__item">
-      <button
-        type="button"
+      <Button
         class="t-views__chip"
-        :class="{ 't-views__chip--on': lit?.id === view.id }"
+        size="small"
+        :variant="lit?.id === view.id ? 'primary' : 'soft'"
         :aria-pressed="lit?.id === view.id"
         @click="choose(view)"
       >
         {{ view.name }}
-      </button>
+      </Button>
       <ActionMenu
         v-if="canEdit && lit?.id === view.id"
         :options="menu"
@@ -223,27 +229,5 @@ async function submitName() {
 }
 .t-views__chip {
   flex: none;
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-surface-1);
-  color: var(--color-text-muted);
-  font-family: var(--ik-font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.t-views__chip:hover {
-  color: var(--color-text-strong);
-}
-.t-views__chip:focus-visible {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 2px;
-}
-.t-views__chip--on {
-  border-color: var(--color-brand);
-  color: var(--color-brand);
 }
 </style>

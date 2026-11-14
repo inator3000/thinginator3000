@@ -78,13 +78,25 @@ class _ViewState(StrictRequestModel):
     direction: SortDirection | None = None
 
 
-def _check_sort(sort: ThingSort | None, sort_field: str | None) -> None:
+# The older sorts with their direction built in; the list refuses the other one.
+_BUILT_IN_DIRECTIONS = {
+    ThingSort.CREATED_DESC: SortDirection.DESC,
+    ThingSort.UPDATED_DESC: SortDirection.DESC,
+}
+
+
+def _check_sort(
+    sort: ThingSort | None, sort_field: str | None, direction: SortDirection | None
+) -> None:
     if sort is None:
         return
     if (sort == ThingSort.FIELD) != (sort_field is not None) or (
         sort_field is not None and "." not in sort_field
     ):
         raise ValueError("sort field takes sort_field, a class field as class.field; no other does")
+    built_in = _BUILT_IN_DIRECTIONS.get(sort)
+    if built_in is not None and direction not in (None, built_in):
+        raise ValueError(f"sort {sort.value} sorts {built_in.value} only")
 
 
 class SavedViewIn(_ViewState):
@@ -92,7 +104,7 @@ class SavedViewIn(_ViewState):
 
     @model_validator(mode="after")
     def _sort(self) -> SavedViewIn:
-        _check_sort(self.sort, self.sort_field)
+        _check_sort(self.sort, self.sort_field, self.direction)
         return self
 
 
@@ -113,12 +125,13 @@ class SavedViewPatch(StrictRequestModel):
     @model_validator(mode="after")
     def _sort(self) -> SavedViewPatch:
         sent = self.model_fields_set
-        if "sort_field" in sent and "sort" not in sent:
-            raise ValueError("sort_field is sent with its sort")
+        for name in ("sort_field", "direction"):
+            if name in sent and "sort" not in sent:
+                raise ValueError(f"{name} is sent with its sort")
         for name in ("name", "q", "view", "columns", "sort"):
             if name in sent and getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be null")
-        _check_sort(self.sort, self.sort_field)
+        _check_sort(self.sort, self.sort_field, self.direction)
         return self
 
 

@@ -5,10 +5,12 @@
 // view, columns and sort, is lit while the page shows exactly that, and
 // owners and editors save the page as a view (columns kept) or into the one
 // picked; a viewer only uses them.
+import { ConfirmHost } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
+import { h } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import { createMemoryHistory, createRouter, type Router, RouterView } from 'vue-router'
 
 const api = vi.hoisted(() => ({
   listThings: vi.fn(),
@@ -84,6 +86,18 @@ const VIEW = {
   updated_at: '2026-01-01T00:00:00Z',
 }
 
+const DISKS = {
+  ...VIEW,
+  id: 'v2',
+  name: 'Disks',
+  q: 'class:disk',
+  status: null,
+  columns: ['name', 'status'],
+  sort: 'name',
+  sort_field: null,
+  direction: 'asc',
+}
+
 let wrapper: ReturnType<typeof mount> | undefined
 let router: Router
 
@@ -124,8 +138,9 @@ async function open(path: string) {
     routes: [{ path: '/:rest(.*)*', component: ThingsView }],
   })
   await router.push(path)
+  // As the app's frame mounts a page: AppScaffold's ConfirmHost beside it.
   wrapper = mount(
-    { template: '<router-view />' },
+    { render: () => [h(RouterView), h(ConfirmHost)] },
     { global: { plugins: [router, createPinia()] }, attachTo: document.body },
   )
   await flushPromises()
@@ -150,6 +165,32 @@ const chip = (name: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('.t-views__chip')].find(
     (button) => button.textContent?.trim() === name,
   )
+const chips = () =>
+  [...document.querySelectorAll('.t-views__chip')].map((one) => one.textContent?.trim())
+/** A button of the open dialog (the name dialog or a confirmation) that reads `label`. */
+const dialogButton = (label: string) =>
+  [...(document.querySelector('dialog[open]')?.querySelectorAll('button') ?? [])].find(
+    (one) => one.textContent?.trim() === label,
+  )
+async function settle() {
+  await flushPromises()
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  await flushPromises()
+}
+/** Opens a view's ⋮ menu and presses the row that starts with `label`. */
+async function pick(view: string, label: string) {
+  const trigger = document.querySelector<HTMLElement>(`[aria-label="${view}: view actions"]`)
+  expect(trigger).not.toBeNull()
+  trigger?.click()
+  await flushPromises()
+  const menu = document.getElementById(trigger?.getAttribute('aria-controls') ?? '')
+  const row = [...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].find((one) =>
+    one.textContent?.trim().startsWith(label),
+  )
+  expect(row).toBeDefined()
+  row?.click()
+  await settle()
+}
 const button = (text: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find((one) =>
     one.textContent?.trim().startsWith(text),
@@ -331,6 +372,62 @@ describe('saved views', () => {
     await flushPromises()
     expect(button('Save view')).toBeUndefined()
     expect(button('Update')).toBeUndefined()
+  })
+
+  it('All things leaves the view picked: the plain page offers no Update of it', async () => {
+    api.savedViews.mockResolvedValue({ items: [VIEW] })
+    await open('/things')
+    chip('Big servers')?.click()
+    await settle()
+    expect(chip('Big servers')?.getAttribute('aria-pressed')).toBe('true')
+    chip('All things')?.click()
+    await settle()
+    expect(chip('All things')?.getAttribute('aria-pressed')).toBe('true')
+    expect(button('Update')).toBeUndefined()
+    expect(button('Save view')).toBeDefined()
+  })
+
+  it('an owner renames the lit view: one PATCH of its name, the chip relabelled in name order', async () => {
+    api.savedViews.mockResolvedValue({ items: [VIEW, DISKS] })
+    await open('/things')
+    chip('Big servers')?.click()
+    await settle()
+    api.updateSavedView.mockResolvedValue({ ...VIEW, name: 'Zed servers' })
+    await pick('Big servers', 'Rename')
+    const name = document.querySelector<HTMLInputElement>('input[aria-label="Name"]')
+    expect(name?.value).toBe('Big servers')
+    if (name) {
+      name.value = 'Zed servers'
+      name.dispatchEvent(new Event('input'))
+    }
+    await flushPromises()
+    dialogButton('Rename')?.click()
+    await settle()
+    expect(api.updateSavedView).toHaveBeenCalledTimes(1)
+    expect(api.updateSavedView).toHaveBeenCalledWith('v1', { name: 'Zed servers' })
+    expect(api.createSavedView).not.toHaveBeenCalled()
+    expect(chips()).toEqual(['All things', 'Disks', 'Zed servers'])
+  })
+
+  it('deleting a view asks first: declined, nothing is sent; confirmed, it is deleted and its chip goes', async () => {
+    api.savedViews.mockResolvedValue({ items: [VIEW, DISKS] })
+    await open('/things')
+    chip('Big servers')?.click()
+    await settle()
+    api.deleteSavedView.mockResolvedValue(undefined)
+
+    await pick('Big servers', 'Delete')
+    expect(dialogButton('Delete')).toBeDefined()
+    dialogButton('Cancel')?.click()
+    await settle()
+    expect(api.deleteSavedView).not.toHaveBeenCalled()
+    expect(chips()).toEqual(['All things', 'Big servers', 'Disks'])
+
+    await pick('Big servers', 'Delete')
+    dialogButton('Delete')?.click()
+    await settle()
+    expect(api.deleteSavedView).toHaveBeenCalledWith('v1')
+    expect(chips()).toEqual(['All things', 'Disks'])
   })
 
   it('a viewer of a workspace with no views sees All things alone, and nothing to save', async () => {
