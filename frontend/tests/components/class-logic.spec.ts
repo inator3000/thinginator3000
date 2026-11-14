@@ -93,7 +93,7 @@ describe('the class editor', () => {
     expect(payload.fields[0]).toMatchObject({ accepts_class_ids: ['c-ssd', 'c-hdd', 'c-nvme'] })
   })
 
-  it('gives a Server a cooler per CPU and fans, a Desktop PC a cooler, case fans and a network card', () => {
+  it('gives a Server a cooler per CPU and fans, a Desktop PC a cooler, case fans and PCIe cards', () => {
     const slots = (name: string) => {
       const template = CLASS_TEMPLATES.find((item) => item.name === name)
       if (!template) throw new Error(`no ${name} template`)
@@ -106,7 +106,9 @@ describe('the class editor', () => {
     const desktop = slots('Desktop PC')
     expect(desktop['CPU cooler']).toEqual([0, 1])
     expect(desktop['Case fans']).toEqual([0, null])
-    expect(desktop['Network card']).toEqual([0, null])
+    expect(desktop['PCIe cards']).toEqual([0, null])
+    // A Desktop PC's network card is one of its PCIe cards, not a slot of its own.
+    expect(desktop['Network card']).toBeUndefined()
   })
 
   it('names one class, two or more as a choice', () => {

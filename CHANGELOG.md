@@ -134,7 +134,7 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   from the Thing's page (Things of an accepted class first; a new Thing
   becomes one of them; "will move" when one is taken out of somewhere else).
   The templates include a Laptop and a NAS; a Server has CPU coolers and
-  fans, a Desktop PC a CPU cooler, case fans and a network card.
+  fans, a Desktop PC a CPU cooler, case fans and PCIe cards.
 - **Built-in classes.** Details (manufacturer, model, serial number,
   quantity) and Purchase & warranty (bought on, price, shop, link, warranty)
   work like classes (the link, `link` on a Thing, is where it was bought

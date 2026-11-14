@@ -229,8 +229,8 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
       { name: 'RAM', type: 'item', min: 1, accepts: RAM },
       { name: 'Storage', type: 'item', min: 1, accepts: DRIVES },
       { name: 'GPU', type: 'item' },
-      // Wi-Fi or LAN.
-      { name: 'Network card', type: 'item' },
+      // A NIC, a capture card, a Wi-Fi card: no limit.
+      { name: 'PCIe cards', type: 'item' },
       { name: 'PSU', type: 'item', min: 1, max: 1 },
       { name: 'Case', type: 'item', max: 1 },
       { name: 'Case fans', type: 'item' },
