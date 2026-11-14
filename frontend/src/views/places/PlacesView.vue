@@ -16,7 +16,6 @@ import {
   Row,
   useMediaQuery,
 } from '@inator/ui-kit/v2'
-import { AddOutline, ChevronForwardOutline } from '@vicons/ionicons5'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { PlaceNode, Thing } from '../../api/contracts'
@@ -78,9 +77,7 @@ onMounted(load)
     >
       <template #actions>
         <PageAction label="Add place" @click="adding = true">
-          <template #icon
-            ><Icon><AddOutline /></Icon></template
-          >
+          <template #icon><Icon name="add" /></template>
         </PageAction>
       </template>
     </PageHeader>
@@ -126,7 +123,7 @@ onMounted(load)
             }}</span></span
           >
           <template #trailing>
-            <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
+            <Icon name="forward" :size="16" class="t-dim" />
           </template>
         </Row>
       </CardRows>

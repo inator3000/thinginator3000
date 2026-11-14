@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { CheckmarkOutline } from '@vicons/ionicons5'
 import {
   Button,
   CardRows,
@@ -135,7 +134,7 @@ async function createAndAdd() {
           >
           <template #trailing>
             <span v-if="holds.has(list.id)" class="l-pick__in">
-              <Icon :size="16" class="l-pick__check"><CheckmarkOutline /></Icon>
+              <Icon name="done" :size="16" class="l-pick__check" />
               <Button
                 size="small"
                 variant="quiet"

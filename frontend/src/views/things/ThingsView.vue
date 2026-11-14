@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { AddOutline } from '@vicons/ionicons5'
 import {
   ActionMenu,
   type ActionMenuOption,
@@ -467,9 +466,7 @@ onMounted(() => {
           @select="pageAction"
         />
         <PageAction label="Add thing" @click="adding = true">
-          <template #icon
-            ><Icon><AddOutline /></Icon></template
-          >
+          <template #icon><Icon name="add" /></template>
         </PageAction>
       </template>
     </PageHeader>

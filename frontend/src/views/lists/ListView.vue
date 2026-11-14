@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { AddOutline, ArrowDownOutline, ArrowUpOutline, ReorderTwoOutline } from '@vicons/ionicons5'
 import {
   ActionMenu,
   type ActionMenuOption,
@@ -13,6 +12,7 @@ import {
   Field,
   FormStack,
   Icon,
+  icons,
   InlineNotice,
   Loading,
   Modal,
@@ -99,8 +99,8 @@ const sortOptions = computed(() => {
   return [...SORTS, { value: sortKey.value, label, menuLabel: label }]
 })
 const directions = [
-  { value: 'asc' as const, label: 'Asc', icon: ArrowUpOutline },
-  { value: 'desc' as const, label: 'Desc', icon: ArrowDownOutline },
+  { value: 'asc' as const, label: 'Asc', icon: icons.up },
+  { value: 'desc' as const, label: 'Desc', icon: icons.down },
 ]
 // Where a sort starts, as on the Things page.
 const FIRST_DIRECTION: Record<string, ThingSortDirection> = { added: 'desc', price: 'desc' }
@@ -372,9 +372,7 @@ const subtitle = computed(() => {
         <template v-if="canEdit" #actions>
           <ActionMenu :options="pageMenu" aria-label="List actions" @select="pageAction" />
           <PageAction label="Add things" @click="addingThings = true">
-            <template #icon
-              ><Icon><AddOutline /></Icon></template
-            >
+            <template #icon><Icon name="add" /></template>
           </PageAction>
         </template>
       </PageHeader>
@@ -440,7 +438,7 @@ const subtitle = computed(() => {
                   :aria-label="`Move ${thing.name} up`"
                   @click="move(index, index - 1)"
                 >
-                  <template #icon><ArrowUpOutline /></template>
+                  <template #icon><icons.up /></template>
                 </Button>
                 <Button
                   icon-only
@@ -450,7 +448,7 @@ const subtitle = computed(() => {
                   :aria-label="`Move ${thing.name} down`"
                   @click="move(index, index + 1)"
                 >
-                  <template #icon><ArrowDownOutline /></template>
+                  <template #icon><icons.down /></template>
                 </Button>
               </template>
               <ActionMenu
@@ -494,7 +492,7 @@ const subtitle = computed(() => {
                         :title="'Drag to move'"
                         @dragstart="dragStart($event, index)"
                         @dragend="dragEnd"
-                        ><Icon :size="18"><ReorderTwoOutline /></Icon></span
+                        ><Icon name="drag" :size="18" /></span
                       >
                       <Button
                         icon-only
@@ -504,7 +502,7 @@ const subtitle = computed(() => {
                         :aria-label="`Move ${item.thing.name} up`"
                         @click="move(index, index - 1)"
                       >
-                        <template #icon><ArrowUpOutline /></template>
+                        <template #icon><icons.up /></template>
                       </Button>
                       <Button
                         icon-only
@@ -514,7 +512,7 @@ const subtitle = computed(() => {
                         :aria-label="`Move ${item.thing.name} down`"
                         @click="move(index, index + 1)"
                       >
-                        <template #icon><ArrowDownOutline /></template>
+                        <template #icon><icons.down /></template>
                       </Button>
                     </template>
                     <ActionMenu

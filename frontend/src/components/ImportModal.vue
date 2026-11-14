@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch, type Component } from 'vue'
-import { ArchiveOutline, ChevronForwardOutline, CubeOutline } from '@vicons/ionicons5'
-import { Card, CardRows, Icon, Modal, Row } from '@inator/ui-kit/v2'
+import { Card, CardRows, Icon, icons, Modal, Row } from '@inator/ui-kit/v2'
 import { api } from '../api/client'
 import ImportFlow from './ImportFlow.vue'
 import '../styles/things.css'
@@ -17,14 +16,14 @@ const SOURCES: { key: Source; title: string; description: string; icon: Componen
     title: 'Homebox export (.zip)',
     description:
       'Places, things, photos, documents, tags and maintenance from Homebox’s collection export.',
-    icon: ArchiveOutline,
+    icon: icons.archive,
   },
   {
     key: 'thinginator',
     title: 'Thinginator export (.zip)',
     description:
       'Things with what they hold, classes, photos, documents and history from ⋮ → Export…',
-    icon: CubeOutline,
+    icon: icons.inventory,
   },
 ]
 const TITLES: Record<Source, string> = {
@@ -75,7 +74,7 @@ watch(
           <span class="t-line t-strong">{{ item.title }}</span>
           <span class="t-meta">{{ item.description }}</span>
           <template #trailing>
-            <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
+            <Icon name="forward" :size="16" class="t-dim" />
           </template>
         </Row>
       </CardRows>

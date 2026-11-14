@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { AddOutline, BuildOutline, CheckmarkCircleOutline } from '@vicons/ionicons5'
 import {
   ActionMenu,
   Card,
@@ -9,6 +8,7 @@ import {
   CardEmpty,
   CardHeader,
   CardRows,
+  icons,
   InlineNotice,
   Loading,
   Row,
@@ -107,7 +107,7 @@ async function onMenu(entry: MaintenanceEntry, key: string | number) {
     <CardHeader title="Maintenance" :hint="hint">
       <template v-if="edit" #actions>
         <CardAction label="Add maintenance" :disabled="entries.length >= limit" @click="open(null)">
-          <AddOutline />
+          <icons.add />
         </CardAction>
       </template>
     </CardHeader>
@@ -128,8 +128,8 @@ async function onMenu(entry: MaintenanceEntry, key: string | number) {
                 : `t-maint__icon--${dueState(entry)?.tone ?? 'info'}`
             "
           >
-            <CheckmarkCircleOutline v-if="entry.done_on" />
-            <BuildOutline v-else />
+            <icons.success v-if="entry.done_on" />
+            <icons.maintenance v-else />
           </RowTile>
         </template>
         <span class="t-strong t-clamp-2">{{ entry.title }}</span>

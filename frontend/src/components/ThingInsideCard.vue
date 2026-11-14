@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { AddOutline, EyeOffOutline, EyeOutline } from '@vicons/ionicons5'
 import {
   AutoLoadMore,
   Card,
@@ -9,6 +8,7 @@ import {
   CardHeader,
   CardRows,
   type CursorPager,
+  icons,
   InlineNotice,
   Row,
   RowTile,
@@ -120,13 +120,13 @@ const goneText = computed(() => (showGone.value ? 'Hide gone' : `Show ${props.go
     <CardRows v-if="goneRow || edit">
       <Row v-if="goneRow" class="t-inside__gone" @activate="showGone = !showGone">
         <template #leading>
-          <RowTile><EyeOffOutline v-if="showGone" /><EyeOutline v-else /></RowTile>
+          <RowTile><icons.hide v-if="showGone" /><icons.show v-else /></RowTile>
         </template>
         <span class="t-line t-muted">{{ goneText }}</span>
       </Row>
       <Row v-if="edit" class="t-inside__add" @activate="emit('add')">
         <template #leading>
-          <RowTile dashed><AddOutline /></RowTile>
+          <RowTile dashed><icons.add /></RowTile>
         </template>
         <span class="t-line t-brand">Add inside</span>
         <span v-if="!children.length && !goneCount && pager.loaded.value" class="t-meta">

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Icon } from '@inator/ui-kit/v2'
-import { CloudUploadOutline } from '@vicons/ionicons5'
 
 // Laid over a card while files are dragged over the page: the card takes them,
 // stronger under the pointer; a full card says so, quietly. Kit-worthy, with
@@ -14,9 +13,7 @@ defineProps<{ label: string; hover: boolean; full?: boolean }>()
     :class="{ 't-drop-hint--hover': hover && !full, 't-drop-hint--full': full }"
     aria-hidden="true"
   >
-    <span class="t-drop-hint__label"
-      ><Icon :size="16"><CloudUploadOutline /></Icon>{{ label }}</span
-    >
+    <span class="t-drop-hint__label"><Icon name="upload" :size="16" />{{ label }}</span>
   </div>
 </template>
 

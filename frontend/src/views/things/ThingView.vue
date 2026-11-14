@@ -6,13 +6,13 @@ import {
   Card,
   CardAction,
   EmptyState,
+  icons,
   InlineNotice,
   Loading,
   PageShell,
   SectionHeader,
   useToast,
 } from '@inator/ui-kit/v2'
-import { AddOutline } from '@vicons/ionicons5'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type {
@@ -341,7 +341,7 @@ function afterDelete() {
             >
               <template #actions>
                 <CardAction v-if="editMode" label="Add class" @click="addingClass = true">
-                  <AddOutline />
+                  <icons.add />
                 </CardAction>
               </template>
             </SectionHeader>

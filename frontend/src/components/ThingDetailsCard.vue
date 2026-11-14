@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { CreateOutline } from '@vicons/ionicons5'
-import { Card, CardAction, CardContent, CardHeader } from '@inator/ui-kit/v2'
+import { Card, CardAction, CardContent, CardHeader, icons } from '@inator/ui-kit/v2'
 import type { Thing } from '../api/contracts'
 import type { ThingFormFocus } from '../lib/thingForm'
 import { detailSpecs, firstFocus, shownSpecs } from '../lib/thingSpecs'
@@ -24,7 +23,7 @@ const shown = computed(() => shownSpecs(specs.value, edit.value))
     <CardHeader title="Details">
       <template v-if="edit" #actions>
         <CardAction label="Edit details" @click="emit('edit', firstFocus(specs))">
-          <CreateOutline />
+          <icons.edit />
         </CardAction>
       </template>
     </CardHeader>

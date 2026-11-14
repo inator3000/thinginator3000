@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { AddOutline, ChevronForwardOutline, ListOutline, SearchOutline } from '@vicons/ionicons5'
 import {
   ActionMenu,
   type ActionMenuOption,
@@ -10,6 +9,7 @@ import {
   CardRows,
   EmptyState,
   Icon,
+  icons,
   InlineNotice,
   Loading,
   PageAction,
@@ -104,8 +104,8 @@ async function act(key: string | number, list: ThingList) {
 }
 
 const sections = computed(() => [
-  { key: 'static', title: 'Picked by hand', lists: picked.value, icon: ListOutline },
-  { key: 'dynamic', title: 'Saved searches', lists: searches.value, icon: SearchOutline },
+  { key: 'static', title: 'Picked by hand', lists: picked.value, icon: icons.lists },
+  { key: 'dynamic', title: 'Saved searches', lists: searches.value, icon: icons.search },
 ])
 </script>
 
@@ -117,9 +117,7 @@ const sections = computed(() => [
     >
       <template v-if="canEdit" #actions>
         <PageAction label="New list" @click="creating = true">
-          <template #icon
-            ><Icon><AddOutline /></Icon></template
-          >
+          <template #icon><Icon name="add" /></template>
         </PageAction>
       </template>
     </PageHeader>
@@ -144,7 +142,7 @@ const sections = computed(() => [
               <span class="t-line t-strong">{{ list.name }}</span>
               <span class="t-meta"><span class="t-line">{{ listSummary(list) }}</span></span>
               <template #trailing>
-                <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
+                <Icon name="forward" :size="16" class="t-dim" />
               </template>
               <template v-if="canEdit" #actions>
                 <ActionMenu

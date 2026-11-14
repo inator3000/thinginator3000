@@ -1,15 +1,14 @@
 <script setup lang="ts">
-import { GridOutline, ListOutline, ReorderFourOutline } from '@vicons/ionicons5'
-import { SegmentedPicker } from '@inator/ui-kit/v2'
+import { icons, SegmentedPicker } from '@inator/ui-kit/v2'
 import { computed } from 'vue'
 import type { ThingView } from '../lib/view'
 
 const props = withDefaults(defineProps<{ table?: boolean }>(), { table: false })
 const view = defineModel<ThingView>({ required: true })
 const options = computed(() => [
-  { value: 'rows' as const, label: 'Rows', icon: ReorderFourOutline },
-  { value: 'cards' as const, label: 'Cards', icon: GridOutline },
-  ...(props.table ? [{ value: 'table' as const, label: 'Table', icon: ListOutline }] : []),
+  { value: 'rows' as const, label: 'Rows', icon: icons.rowsView },
+  { value: 'cards' as const, label: 'Cards', icon: icons.cardsView },
+  ...(props.table ? [{ value: 'table' as const, label: 'Table', icon: icons.tableView }] : []),
 ])
 </script>
 

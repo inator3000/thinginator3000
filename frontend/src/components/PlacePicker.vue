@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { ArrowUpOutline } from '@vicons/ionicons5'
 import {
   Icon,
   InlineNotice,
@@ -132,9 +131,7 @@ function pick(id: string | null, path: ThingRef[]) {
     <ListSection>
       <Row :disabled="current === null || busy" @activate="pick(null, [])">
         <template #leading>
-          <span class="t-place-picker__top"
-            ><Icon :size="16"><ArrowUpOutline /></Icon></span
-          ></template
+          <span class="t-place-picker__top"><Icon name="up" :size="16" /></span></template
         >
         <span class="t-line t-strong">Top level</span>
         <span class="t-meta"><span class="t-line">Not inside anything</span></span>

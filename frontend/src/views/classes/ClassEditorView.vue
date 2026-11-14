@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ChevronForwardOutline } from '@vicons/ionicons5'
 import {
   ActionMenu,
   Button,
@@ -442,7 +441,7 @@ useDiscardGuard({
                       missing
                     </ToneChip>
                     <ToneChip v-else tone="success" compact>complete</ToneChip>
-                    <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
+                    <Icon name="forward" :size="16" class="t-dim" />
                   </span>
                 </template>
               </Row>

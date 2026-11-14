@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { AddOutline, InformationCircleOutline } from '@vicons/ionicons5'
 import {
   Card,
   CardEmpty,
   CardHeader,
   CardRows,
   Icon,
+  icons,
   InfoTip,
   Row,
   RowTile,
@@ -88,7 +88,7 @@ function onMenu(index: number, key: 'up' | 'down' | 'delete') {
         {{ title }}
         <InfoTip class="c-tip" :aria-label="`About ${title.toLowerCase()}`">
           <template #trigger>
-            <Icon :size="16"><InformationCircleOutline /></Icon>
+            <Icon name="info" :size="16" />
           </template>
           {{ tip }}
         </InfoTip>
@@ -119,7 +119,7 @@ function onMenu(index: number, key: 'up' | 'down' | 'delete') {
     <CardRows class="c-add">
       <Row @activate="fields.push(emptyField())">
         <template #leading>
-          <RowTile dashed><AddOutline /></RowTile>
+          <RowTile dashed><icons.add /></RowTile>
         </template>
         <span class="t-line t-brand">Add field</span>
       </Row>

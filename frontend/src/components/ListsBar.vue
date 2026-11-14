@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { AddOutline } from '@vicons/ionicons5'
 import {
   ActionMenu,
   type ActionMenuOption,
@@ -177,9 +176,7 @@ async function submitName() {
         Update “{{ changed.name }}”
       </Button>
       <Button size="small" variant="quiet" @click="openName('save')">
-        <template #icon
-          ><Icon><AddOutline /></Icon></template
-        >
+        <template #icon><Icon name="add" /></template>
         Save as list
       </Button>
     </template>

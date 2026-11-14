@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { OptionsOutline } from '@vicons/ionicons5'
-import { CardAction, FormGrid, FormSection, FormStack } from '@inator/ui-kit/v2'
+import { CardAction, FormGrid, FormSection, FormStack, icons } from '@inator/ui-kit/v2'
 import type { FormClass } from '../lib/thingFormBlocks'
 import ClassFieldInput from './ClassFieldInput.vue'
 
@@ -32,7 +31,7 @@ const emit = defineEmits<{ remove: []; undo: []; limits: [] }>()
   >
     <template v-if="block.applied && block.slots.length" #actions>
       <CardAction label="Set slots for this thing" @click="emit('limits')">
-        <OptionsOutline />
+        <icons.options />
       </CardAction>
     </template>
     <FormStack :gap="12">

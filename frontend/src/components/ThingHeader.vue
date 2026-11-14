@@ -1,14 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import {
-  ChevronForwardOutline,
-  CreateOutline,
-  EnterOutline,
-  ListOutline,
-  LocationOutline,
-} from '@vicons/ionicons5'
-import { ActionMenu, Button, Icon, PageHeader, Toggle, ToneChip } from '@inator/ui-kit/v2'
+import { ActionMenu, Button, Icon, icons, PageHeader, Toggle, ToneChip } from '@inator/ui-kit/v2'
 import type { Thing, ThingListRef } from '../api/contracts'
 import { hasContentsValue } from '../lib/contentsValue'
 import { STATUS_LABELS, STATUS_TONES } from '../lib/things'
@@ -38,15 +31,13 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
       <div class="t-head__meta">
         <!-- The path is where it lives; a top-level Thing has none to show. -->
         <nav v-if="thing.path.length" class="t-head__path" aria-label="Where it lives">
-          <Icon :size="14" class="t-head__pin"><LocationOutline /></Icon>
+          <Icon name="storage" :size="14" class="t-head__pin" />
           <!-- Each chevron stays with the crumb before it, so a wrapped line never starts with one. -->
           <span v-for="(step, index) in thing.path" :key="step.id" class="t-head__step">
             <RouterLink :to="`/things/${step.id}`" class="t-head__crumb">{{
               step.name
             }}</RouterLink>
-            <Icon v-if="index < thing.path.length - 1" :size="12" class="t-dim">
-              <ChevronForwardOutline />
-            </Icon>
+            <Icon name="forward" v-if="index < thing.path.length - 1" :size="12" class="t-dim" />
           </span>
         </nav>
         <div class="t-head__chips">
@@ -66,7 +57,7 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
           />
         </div>
         <nav v-if="lists.length" class="t-head__lists" aria-label="In lists">
-          <Icon :size="14" class="t-head__pin"><ListOutline /></Icon>
+          <Icon name="lists" :size="14" class="t-head__pin" />
           <span class="t-muted">In</span>
           <span v-for="(list, index) in lists" :key="list.id" class="t-head__step">
             <RouterLink :to="`/lists/${list.id}`" class="t-head__crumb">{{ list.name }}</RouterLink
@@ -92,10 +83,10 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
         </span>
         <!-- Icon buttons of the ⋮'s size and look beside it; the browser's own tooltip names them. -->
         <Button icon-only aria-label="Move to…" title="Move to…" @click="emit('move')">
-          <template #icon><EnterOutline /></template>
+          <template #icon><icons.move /></template>
         </Button>
         <Button icon-only aria-label="Edit" title="Edit" @click="emit('edit')">
-          <template #icon><CreateOutline /></template>
+          <template #icon><icons.edit /></template>
         </Button>
         <ActionMenu :options="menu" aria-label="Thing actions" @select="emit('menu', $event)" />
       </div>

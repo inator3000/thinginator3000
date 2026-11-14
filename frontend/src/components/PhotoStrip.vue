@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
-import { ChevronBackOutline, ChevronForwardOutline } from '@vicons/ionicons5'
-import { CardAction, PhotoThumb, useMediaQuery } from '@inator/ui-kit/v2'
+import { CardAction, icons, PhotoThumb, useMediaQuery } from '@inator/ui-kit/v2'
 import type { Photo } from '../api/contracts'
 import { images } from '../lib/files'
 import { usePhotoStrip } from '../lib/photoStrip'
@@ -58,7 +57,7 @@ defineExpose({ showEnd })
         :class="{ 't-strip__nav--spent': atStart }"
       >
         <CardAction label="Previous photo" :disabled="atStart" @click="page(-1)">
-          <ChevronBackOutline />
+          <icons.back />
         </CardAction>
       </div>
       <div
@@ -67,7 +66,7 @@ defineExpose({ showEnd })
         :class="{ 't-strip__nav--spent': atEnd }"
       >
         <CardAction label="Next photo" :disabled="atEnd" @click="page(1)">
-          <ChevronForwardOutline />
+          <icons.forward />
         </CardAction>
       </div>
     </template>

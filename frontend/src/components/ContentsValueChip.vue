@@ -3,7 +3,6 @@
 // InfoTip: hover or keyboard focus opens it, and a tap where there is no hover.
 import { computed } from 'vue'
 import { Icon, InfoTip, ToneChip } from '@inator/ui-kit/v2'
-import { CubeOutline } from '@vicons/ionicons5'
 import type { ContentsValue } from '../api/contracts'
 import { moneyText, unpricedText } from '../lib/contentsValue'
 
@@ -17,9 +16,7 @@ const note = computed(() => unpricedText(props.value.unpriced))
   <InfoTip v-if="priced" class="t-value-chip-trigger">
     <template #trigger>
       <ToneChip compact class="t-value-chip">
-        <template #leading
-          ><Icon :size="12"><CubeOutline /></Icon></template
-        >
+        <template #leading><Icon name="inventory" :size="12" /></template>
         <span class="t-num t-value-chip__money">{{ moneyText(value.total) }}</span>
         inside
       </ToneChip>
@@ -41,9 +38,7 @@ const note = computed(() => unpricedText(props.value.unpriced))
     <p v-if="note" class="t-value-tip__note">{{ note }}</p>
   </InfoTip>
   <ToneChip v-else compact class="t-value-chip t-value-chip--unpriced">
-    <template #leading
-      ><Icon :size="12"><CubeOutline /></Icon></template
-    >
+    <template #leading><Icon name="inventory" :size="12" /></template>
     {{ value.unpriced }}
     inside without price
   </ToneChip>

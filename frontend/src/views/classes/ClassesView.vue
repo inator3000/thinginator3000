@@ -17,7 +17,6 @@ import {
   ToneChip,
   useStoredChoice,
 } from '@inator/ui-kit/v2'
-import { AddOutline, ChevronForwardOutline } from '@vicons/ionicons5'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { BuiltinClass, ThingClass } from '../../api/contracts'
@@ -72,9 +71,7 @@ onMounted(load)
       <template #actions>
         <ToggleField v-model="showBuiltin" label="Show built-in" class="c-builtin" />
         <PageAction label="New class" to="/classes/new">
-          <template #icon
-            ><Icon><AddOutline /></Icon></template
-          >
+          <template #icon><Icon name="add" /></template>
         </PageAction>
       </template>
     </PageHeader>
@@ -110,7 +107,7 @@ onMounted(load)
                     usedBy(cls)
                   }}</span
                 >
-                <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
+                <Icon name="forward" :size="16" class="t-dim" />
               </span>
             </template>
           </Row>
@@ -141,7 +138,7 @@ onMounted(load)
                     usedBy(cls)
                   }}</span
                 >
-                <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
+                <Icon name="forward" :size="16" class="t-dim" />
               </span>
             </template>
           </Row>

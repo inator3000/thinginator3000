@@ -11,6 +11,7 @@ import {
   DashboardHeader,
   EmptyState,
   Icon,
+  icons,
   InlineNotice,
   Loading,
   localDateKey,
@@ -23,13 +24,6 @@ import {
   SearchInput,
   ToneChip,
 } from '@inator/ui-kit/v2'
-import {
-  AddOutline,
-  ArrowForwardOutline,
-  BuildOutline,
-  ChevronForwardOutline,
-  ShieldCheckmarkOutline,
-} from '@vicons/ionicons5'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Dashboard, PlaceSummary, Thing } from '../../api/contracts'
@@ -143,9 +137,7 @@ watch(
     <DashboardHeader :username="auth.user?.username ?? ''">
       <template #actions>
         <PageAction label="Add thing" @click="adding = true">
-          <template #icon
-            ><Icon><AddOutline /></Icon></template
-          >
+          <template #icon><Icon name="add" /></template>
         </PageAction>
       </template>
     </DashboardHeader>
@@ -208,7 +200,7 @@ watch(
             <Card>
               <CardHeader title="Recently added">
                 <template #actions>
-                  <CardAction label="All things" to="/things"><ArrowForwardOutline /></CardAction>
+                  <CardAction label="All things" to="/things"><icons.next /></CardAction>
                 </template>
               </CardHeader>
               <CardContent v-if="board.recently_added.length" class="t-tiles t-dash__recent">
@@ -226,7 +218,7 @@ watch(
             <Card>
               <CardHeader title="Places" :hint="`${places.length} top level`">
                 <template #actions>
-                  <CardAction label="All places" to="/places"><ArrowForwardOutline /></CardAction>
+                  <CardAction label="All places" to="/places"><icons.next /></CardAction>
                 </template>
               </CardHeader>
               <CardRows v-if="places.length">
@@ -249,7 +241,7 @@ watch(
                       <span class="t-mono t-muted t-row__trailing">{{
                         place.descendants_count
                       }}</span>
-                      <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
+                      <Icon name="forward" :size="16" class="t-dim" />
                     </span>
                   </template>
                 </Row>
@@ -286,7 +278,7 @@ watch(
                 title="Warranties ending"
                 :hint="expired ? `${expired} expired` : warrantyWindow"
               >
-                <template #icon><ShieldCheckmarkOutline /></template>
+                <template #icon><icons.warranty /></template>
               </CardHeader>
               <CardRows v-if="board.warranties_ending.length">
                 <Row
@@ -326,7 +318,7 @@ watch(
                     : 'next 30 days'
                 "
               >
-                <template #icon><BuildOutline /></template>
+                <template #icon><icons.maintenance /></template>
               </CardHeader>
               <CardRows>
                 <Row
@@ -370,7 +362,7 @@ watch(
                     <span class="t-brand">{{ attentionText(thing) }}</span>
                   </span>
                   <template #trailing>
-                    <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
+                    <Icon name="forward" :size="16" class="t-dim" />
                   </template>
                 </Row>
               </CardRows>
@@ -387,9 +379,9 @@ watch(
               <CardHeader title="Classes" :hint="String(board.classes.length)">
                 <template #actions>
                   <CardAction v-if="board.classes.length" label="All classes" to="/classes">
-                    <ArrowForwardOutline />
+                    <icons.next />
                   </CardAction>
-                  <CardAction v-else label="New class" to="/classes/new"><AddOutline /></CardAction>
+                  <CardAction v-else label="New class" to="/classes/new"><icons.add /></CardAction>
                 </template>
               </CardHeader>
               <CardContent v-if="board.classes.length">

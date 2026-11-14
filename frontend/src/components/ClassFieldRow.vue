@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ReorderTwoOutline } from '@vicons/ionicons5'
 import {
   ActionMenu,
   ComboBox,
@@ -113,7 +112,7 @@ function setType(type: FieldType | null) {
           @pointerdown="emit('grab', $event)"
           @keydown="emit('handleKey', $event)"
         >
-          <Icon :size="18"><ReorderTwoOutline /></Icon>
+          <Icon name="drag" :size="18" />
         </button>
         <ActionMenu
           :options="menu"

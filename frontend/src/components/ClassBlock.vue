@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { AddOutline, CreateOutline } from '@vicons/ionicons5'
 import {
   Card,
   CardAction,
   CardContent,
   CardHeader,
   CardRows,
+  icons,
   Row,
   RowTile,
   ToneChip,
@@ -139,7 +139,7 @@ function freeText(field: SlotField): string {
           <ViewToggle v-model="view" />
         </span>
         <CardAction v-if="edit" :label="`Edit ${block.name}`" @click="emit('edit', blockFocus)">
-          <CreateOutline />
+          <icons.edit />
         </CardAction>
       </template>
     </CardHeader>
@@ -243,7 +243,7 @@ function freeText(field: SlotField): string {
           @activate="emit('fill', field)"
         >
           <template #leading>
-            <RowTile dashed><AddOutline /></RowTile>
+            <RowTile dashed><icons.add /></RowTile>
           </template>
           <span class="t-line t-strong">
             {{ field.name }} <span class="c-slot__required">required</span>

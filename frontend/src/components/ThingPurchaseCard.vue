@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { CreateOutline, ShieldCheckmarkOutline, WarningOutline } from '@vicons/ionicons5'
-import { Card, CardAction, CardContent, CardHeader, Icon } from '@inator/ui-kit/v2'
+import { Card, CardAction, CardContent, CardHeader, Icon, icons } from '@inator/ui-kit/v2'
 import type { Thing } from '../api/contracts'
 import type { ThingFormFocus } from '../lib/thingForm'
 import {
@@ -40,7 +39,7 @@ useSideCard(() => shownCard.value)
     <CardHeader title="Purchase & warranty">
       <template v-if="edit" #actions>
         <CardAction label="Edit purchase & warranty" @click="emit('edit', focus)">
-          <CreateOutline />
+          <icons.edit />
         </CardAction>
       </template>
     </CardHeader>
@@ -73,9 +72,7 @@ useSideCard(() => shownCard.value)
           <dd v-else-if="spec.focus === 'warranty_until' && warranty" class="t-warranty">
             <span class="t-warranty__left" :class="`t-warranty__left--${warranty.tone}`">
               <Icon :size="14">
-                <component
-                  :is="warranty.tone === 'success' ? ShieldCheckmarkOutline : WarningOutline"
-                />
+                <component :is="warranty.tone === 'success' ? icons.warranty : icons.warning" />
               </Icon>
               {{ warranty.text }}
             </span>

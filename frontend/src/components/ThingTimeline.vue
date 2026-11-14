@@ -1,18 +1,6 @@
 <script setup lang="ts">
 import { type Component, ref } from 'vue'
-import { CardAction, Icon, useMediaQuery } from '@inator/ui-kit/v2'
-import {
-  AddOutline,
-  BuildOutline,
-  CameraOutline,
-  ChevronDownOutline,
-  CreateOutline,
-  ExtensionPuzzleOutline,
-  DocumentTextOutline,
-  FlagOutline,
-  SwapHorizontalOutline,
-  TrashOutline,
-} from '@vicons/ionicons5'
+import { CardAction, Icon, icons, useMediaQuery } from '@inator/ui-kit/v2'
 import type { EventKind } from '../lib/things'
 
 defineProps<{
@@ -46,16 +34,16 @@ function toggle(id: string) {
   opened.value = next
 }
 
-const icons: Record<EventKind, Component> = {
-  created: AddOutline,
-  edited: CreateOutline,
-  moved: SwapHorizontalOutline,
-  status: FlagOutline,
-  removed: TrashOutline,
-  slot: ExtensionPuzzleOutline,
-  photo: CameraOutline,
-  document: DocumentTextOutline,
-  maintenance: BuildOutline,
+const eventIcons: Record<EventKind, Component> = {
+  created: icons.add,
+  edited: icons.edit,
+  moved: icons.move,
+  status: icons.flag,
+  removed: icons.delete,
+  slot: icons.part,
+  photo: icons.camera,
+  document: icons.document,
+  maintenance: icons.maintenance,
 }
 </script>
 
@@ -71,7 +59,7 @@ const icons: Record<EventKind, Component> = {
       ]"
     >
       <span class="t-timeline__dot">
-        <Icon :size="13"><component :is="icons[event.kind]" /></Icon>
+        <Icon :size="13"><component :is="eventIcons[event.kind]" /></Icon>
       </span>
       <div class="t-timeline__body">
         <button
@@ -82,9 +70,7 @@ const icons: Record<EventKind, Component> = {
           @click="toggle(event.id)"
         >
           <span class="t-timeline__title">{{ event.title }}</span>
-          <Icon class="t-timeline__chevron" :size="14" aria-hidden="true"
-            ><ChevronDownOutline /></Icon
-          >
+          <Icon class="t-timeline__chevron" :size="14" aria-hidden="true"><icons.expand /></Icon>
         </button>
         <span v-else class="t-timeline__title">{{ event.title }}</span>
         <span v-if="event.meta" class="t-timeline__meta">{{ event.meta }}</span>
@@ -100,7 +86,7 @@ const icons: Record<EventKind, Component> = {
         <span v-if="!deletable || hover" class="t-timeline__when t-mono">{{ event.when }}</span>
         <span v-if="deletable" class="t-timeline__action">
           <CardAction label="Delete entry" @click="emit('delete', event.id)">
-            <TrashOutline />
+            <icons.delete />
           </CardAction>
         </span>
       </span>

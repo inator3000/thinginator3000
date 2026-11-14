@@ -15,6 +15,7 @@
     "build": "vite build",
     "typecheck": "vue-tsc -b",
     "knip": "knip",
+    "lint": "biome lint --config-path=node_modules/@inator/ui-kit/lint src tests",
     "audit": "npm audit --audit-level=high",
     "preview": "vite preview"
   },

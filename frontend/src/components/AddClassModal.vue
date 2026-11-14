@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { AddOutline } from '@vicons/ionicons5'
 import {
   CardRows,
   Icon,
@@ -112,9 +111,7 @@ async function apply(cls: ThingClass) {
         </Row>
         <Row @activate="router.push('/classes/new')">
           <template #leading>
-            <span class="a-plus"
-              ><Icon :size="16"><AddOutline /></Icon></span
-            >
+            <span class="a-plus"><Icon name="add" :size="16" /></span>
           </template>
           <span class="t-line t-brand">New class</span>
           <span class="t-meta"

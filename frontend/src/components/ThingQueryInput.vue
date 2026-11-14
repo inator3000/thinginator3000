@@ -18,7 +18,6 @@ import {
   useTemplateRef,
   watch,
 } from 'vue'
-import { HelpCircleOutline } from '@vicons/ionicons5'
 import { Icon, InfoTip, TextInput, useAnchoredPopover } from '@inator/ui-kit/v2'
 import {
   QUERY_MAX_LENGTH,
@@ -346,9 +345,7 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
         >
       </div>
       <InfoTip class="t-query__help" aria-label="Search syntax">
-        <template #trigger
-          ><Icon><HelpCircleOutline /></Icon></template
-        >
+        <template #trigger><Icon name="help" /></template>
         <div class="t-query__syntax" data-testid="query-help">
           <p>Words find a name, maker, model, serial or field value. Space: all of them.</p>
           <dl>

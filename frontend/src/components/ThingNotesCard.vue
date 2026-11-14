@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import { CreateOutline, PricetagOutline } from '@vicons/ionicons5'
 import {
   Card,
   CardAction,
@@ -9,6 +8,7 @@ import {
   CardEmpty,
   CardHeader,
   Icon,
+  icons,
   ToneChip,
 } from '@inator/ui-kit/v2'
 import type { Thing } from '../api/contracts'
@@ -31,7 +31,7 @@ useSideCard(() => edit.value || has.value)
     <CardHeader title="Notes & tags">
       <template v-if="edit" #actions>
         <CardAction label="Edit notes & tags" @click="emit('edit', 'notes')">
-          <CreateOutline />
+          <icons.edit />
         </CardAction>
       </template>
     </CardHeader>
@@ -46,9 +46,7 @@ useSideCard(() => edit.value || has.value)
           :aria-label="`Things tagged ${tag}`"
         >
           <ToneChip compact>
-            <template #leading
-              ><Icon :size="12"><PricetagOutline /></Icon></template
-            >
+            <template #leading><Icon name="tag" :size="12" /></template>
             {{ tag }}
           </ToneChip>
         </RouterLink>

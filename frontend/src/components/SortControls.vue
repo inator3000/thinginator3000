@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { ArrowDownOutline, ArrowUpOutline } from '@vicons/ionicons5'
-import { SegmentedPicker, SelectChip } from '@inator/ui-kit/v2'
+import { icons, SegmentedPicker, SelectChip } from '@inator/ui-kit/v2'
 import { computed } from 'vue'
 import type { Ref } from 'vue'
 import type { StoredSort, ThingSortDirection, ThingSortField } from '../lib/view'
@@ -40,10 +39,10 @@ function pick(value: string) {
 const directions: {
   value: ThingSortDirection
   label: string
-  icon: typeof ArrowUpOutline
+  icon: typeof icons.up
 }[] = [
-  { value: 'asc', label: 'Asc', icon: ArrowUpOutline },
-  { value: 'desc', label: 'Desc', icon: ArrowDownOutline },
+  { value: 'asc', label: 'Asc', icon: icons.up },
+  { value: 'desc', label: 'Desc', icon: icons.down },
 ]
 </script>
 

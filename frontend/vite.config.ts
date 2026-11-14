@@ -51,7 +51,6 @@ export default defineConfig({
               /node_modules[\\/]@inator[\\/]ui-kit[\\/](?!.*\.css$)/,
               60,
             ),
-            { name: 'icons', test: /node_modules[\\/]@vicons[\\/]/, priority: 40 },
             // The UI kit stays out of `vendor`: grouped there, every kit
             // component a lazy view imports would join the initial load.
             {

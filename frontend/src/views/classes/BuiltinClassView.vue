@@ -16,7 +16,6 @@ import {
   ToggleField,
   useDiscardGuard,
 } from '@inator/ui-kit/v2'
-import { LockClosedOutline } from '@vicons/ionicons5'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import { LEAVE_PROMPT } from '../../lib/classes'
@@ -184,7 +183,7 @@ useDiscardGuard({
                       <span>{{ TYPE_LABELS[field.type] ?? field.type }}</span>
                       <template v-if="!field.hideable">
                         <span class="b-lock">
-                          <Icon :size="12"><LockClosedOutline /></Icon>
+                          <Icon name="lock" :size="12" />
                           {{ LOCKED_REASON[field.key] ?? 'Always shown' }}
                         </span>
                       </template>

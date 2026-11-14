@@ -1,19 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import {
-  AddOutline,
-  CameraOutline,
-  DownloadOutline,
-  StarOutline,
-  TrashOutline,
-} from '@vicons/ionicons5'
-import {
   Card,
   CardAction,
   CardContent,
   CardEmpty,
   CardHeader,
   Icon,
+  icons,
   IK_MOBILE_BREAKPOINT,
   InlineNotice,
   Loading,
@@ -158,14 +152,14 @@ const viewerActions = computed<PhotoViewerAction[]>(() => [
   {
     key: 'cover',
     label: 'Set as cover',
-    icon: StarOutline,
+    icon: icons.favourite,
     hidden: !open.value || open.value.is_cover,
   },
-  { key: 'download', label: 'Download', icon: DownloadOutline },
+  { key: 'download', label: 'Download', icon: icons.download },
   {
     key: 'delete',
     label: 'Delete',
-    icon: TrashOutline,
+    icon: icons.delete,
     tone: 'danger',
     confirm: {
       title: 'Delete this photo?',
@@ -269,10 +263,10 @@ async function download(photo: Photo) {
           :disabled="full || !!uploading"
           @click="pick(camera)"
         >
-          <CameraOutline />
+          <icons.camera />
         </CardAction>
         <CardAction label="Add photos" :disabled="full || !!uploading" @click="pick(picker)">
-          <AddOutline />
+          <icons.add />
         </CardAction>
       </template>
     </CardHeader>
@@ -324,9 +318,7 @@ async function download(photo: Photo) {
           tone="brand"
           compact
         >
-          <template #leading
-            ><Icon :size="12"><StarOutline /></Icon></template
-          >
+          <template #leading><Icon name="favourite" :size="12" /></template>
           Cover
         </ToneChip>
       </template>

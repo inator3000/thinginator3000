@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { AddOutline, DocumentTextOutline, ImageOutline, ReaderOutline } from '@vicons/ionicons5'
 import {
   ActionMenu,
   Card,
@@ -9,6 +8,7 @@ import {
   CardEmpty,
   CardHeader,
   CardRows,
+  icons,
   InlineNotice,
   Loading,
   Row,
@@ -62,7 +62,7 @@ const loader = useScopedLoader({
   errorMessage: (error) => requestFailureMessage(error, 'Documents could not be loaded'),
 })
 
-const icons = { pdf: DocumentTextOutline, image: ImageOutline, text: ReaderOutline }
+const kindIcons = { pdf: icons.document, image: icons.photo, text: icons.note }
 
 function add() {
   editingDocument.value = null
@@ -160,7 +160,7 @@ useSideCard(() => answered.value)
   <Card v-show="answered || loader.loading.value" class="t-drop-zone" data-drop="documents">
     <CardHeader title="Documents" :hint="documents.length ? String(documents.length) : ''">
       <template v-if="edit" #actions>
-        <CardAction label="Add a document" :disabled="full" @click="add"><AddOutline /></CardAction>
+        <CardAction label="Add a document" :disabled="full" @click="add"><icons.add /></CardAction>
       </template>
     </CardHeader>
     <CardContent v-if="loader.loading.value && !documents.length">
@@ -181,7 +181,7 @@ useSideCard(() => answered.value)
       >
         <template #leading>
           <RowTile :class="`t-docs__icon--${documentIcon(document.content_type)}`">
-            <component :is="icons[documentIcon(document.content_type)]" />
+            <component :is="kindIcons[documentIcon(document.content_type)]" />
           </RowTile>
         </template>
         <span class="t-line t-strong">{{ document.name }}</span>

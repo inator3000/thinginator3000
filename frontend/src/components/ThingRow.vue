@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, useSlots } from 'vue'
 import { useRouter } from 'vue-router'
-import { ChevronForwardOutline } from '@vicons/ionicons5'
 import { Icon, Row, ToneChip } from '@inator/ui-kit/v2'
 import type { ThingSummary } from '../api/contracts'
 import { useThingDrag } from '../lib/thingDrag'
@@ -87,7 +86,7 @@ const metaText = computed(() => (showsPath.value ? '' : sub.value))
         <span v-else-if="thing.children_count" class="t-mono t-muted t-row__trailing">
           {{ insideText(thing.children_count) }}
         </span>
-        <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
+        <Icon name="forward" :size="16" class="t-dim" />
       </span>
     </template>
     <template v-if="slots.actions" #actions><slot name="actions" /></template>
