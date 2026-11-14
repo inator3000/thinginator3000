@@ -80,9 +80,12 @@ export type NextAssetId = Component<'NextAssetIdOut'>
 export type ThingListQuery = NonNullable<Operation<'/api/things', 'get'>['parameters']['query']>
 export type ThingListItem = Component<'ThingListItemOut'>
 export type ThingSortKey = Component<'ThingSort'>
-export type SavedView = Component<'SavedViewOut'>
-export type SavedViewInput = JsonRequest<'/api/saved-views', 'post'>
-export type SavedViewPatch = JsonRequest<'/api/saved-views/{view_id}', 'patch'>
+export type ThingList = Component<'ListOut'>
+export type ListInput = JsonRequest<'/api/lists', 'post'>
+export type ListPatch = JsonRequest<'/api/lists/{list_id}', 'patch'>
+export type ListItem = Component<'ListItemOut'>
+export type ListItems = Component<'ListItemsOut'>
+export type ThingListRef = Component<'ThingListRefOut'>
 
 export type ThingClass = Component<'ClassOut'>
 export type ClassInput = JsonRequest<'/api/classes', 'post'>

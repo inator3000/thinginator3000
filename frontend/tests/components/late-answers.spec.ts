@@ -11,7 +11,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { answerLeave, stopAnswering } from './leave-question'
 
 const api = vi.hoisted(() => ({
-  savedViews: vi.fn(async () => ({ items: [] })),
+  lists: vi.fn(async () => ({ items: [] })),
   getClass: vi.fn(),
   classes: vi.fn(),
   createClass: vi.fn(),

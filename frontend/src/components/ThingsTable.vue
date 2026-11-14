@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useSlots } from 'vue'
 import {
   ColumnPicker,
   type ColumnPickerOption,
@@ -15,18 +15,34 @@ import ThingThumb from './ThingThumb.vue'
 // The Things page's table: a row per Thing, the columns chosen above it
 // (Columns), the name held at the left as it scrolls sideways. A header
 // press asks the page to sort the list by that column on the server.
+// A static list's table adds each Thing's note (`notes`, by Thing id) after
+// the chosen columns, and its own buttons for a row (`actions`) last.
 const props = defineProps<{
   items: readonly ThingListItem[]
   options: readonly ColumnPickerOption[]
   fields: ReadonlyMap<string, FieldInfo>
   sort: DataTableSort
+  notes?: ReadonlyMap<string, string | null>
 }>()
 const columns = defineModel<string[]>('columns', { required: true })
 const emit = defineEmits<{ sort: [sort: DataTableSort] }>()
+defineSlots<{ actions?: (props: { thing: ThingListItem; index: number }) => unknown }>()
+const slots = useSlots()
 
-const header = computed(() => tableColumns(columns.value, props.fields))
-const value = (thing: ThingListItem, column: { key: string }) =>
-  cellText(thing, column.key, props.fields)
+// Keys no column of the picker has.
+const NOTE = '__note'
+const ACTIONS = '__actions'
+const header = computed(() => [
+  ...tableColumns(columns.value, props.fields),
+  ...(props.notes ? [{ key: NOTE, label: 'Note', minWidth: '12rem' }] : []),
+  ...(slots.actions ? [{ key: ACTIONS, label: 'Actions', align: 'end' as const }] : []),
+])
+const value = (thing: ThingListItem, column: { key: string }) => {
+  if (column.key === NOTE) return props.notes?.get(thing.id) ?? null
+  if (column.key === ACTIONS) return ACTIONS
+  return cellText(thing, column.key, props.fields)
+}
+const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
 </script>
 
 <template>
@@ -57,6 +73,9 @@ const value = (thing: ThingListItem, column: { key: string }) =>
         <ToneChip v-else-if="column.key === 'status'" :tone="STATUS_TONES[row.status]" compact>{{
           text
         }}</ToneChip>
+        <span v-else-if="column.key === ACTIONS" class="t-table__actions">
+          <slot name="actions" :thing="row" :index="indexOf(row)" />
+        </span>
         <template v-else>{{ text }}</template>
       </template>
     </DataTable>
@@ -79,8 +98,16 @@ const value = (thing: ThingListItem, column: { key: string }) =>
   font-weight: 500;
   text-decoration: none;
 }
-.t-table__name:hover .t-table__name-text {
+.t-table__name:hover .t-table__actions {
+  display: inline-flex;
+  gap: 2px;
+}
+.t-table__name-text {
   text-decoration: underline;
+}
+.t-table__actions {
+  display: inline-flex;
+  gap: 2px;
 }
 .t-table__name-text {
   overflow: hidden;

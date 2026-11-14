@@ -176,8 +176,15 @@ async def _seed(
     view = await _send(
         client,
         "POST",
-        "/api/saved-views",
+        "/api/lists",
         {"name": f"{label} view", "q": f"{label}-query", "place_id": shelf["id"]},
+    )
+    picked = await _send(client, "POST", "/api/lists", {"kind": "static", "name": f"{label} picks"})
+    await _send(
+        client,
+        "POST",
+        f"/api/lists/{picked['id']}/items",
+        {"thing_id": lamp["id"], "note": f"{label} note"},
     )
     me = await _send(client, "GET", "/api/auth/me")
     (workspace,) = (await _send(client, "GET", "/api/workspaces"))["workspaces"]
@@ -206,7 +213,8 @@ async def _seed(
         "text_field_id": label_field,
         "import_id": export["id"],
         "finished_import_id": finished["id"],
-        "view_id": view["id"],
+        "list_id": view["id"],
+        "static_list_id": picked["id"],
     }
 
 
@@ -236,6 +244,17 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
         "PUT /api/things/{thing_id}/slots/{field_id}": on_shelf,
         "DELETE /api/things/{thing_id}/slots/{field_id}": on_shelf,
         "GET /api/things/{thing_id}/slots/{field_id}/candidates": on_shelf,
+        # A static list's Things: B's list with B's lamp in it, A's with A's.
+        **{
+            route: ids(list_id="static_list_id", thing_id="thing_id")
+            for route in (
+                "GET /api/lists/{list_id}/items",
+                "POST /api/lists/{list_id}/items",
+                "PATCH /api/lists/{list_id}/items/{thing_id}",
+                "DELETE /api/lists/{list_id}/items/{thing_id}",
+            )
+        },
+        "PUT /api/lists/{list_id}/order": ids(list_id="static_list_id"),
         "PUT /api/classes/{class_id}": ids(class_id="spare_class_id"),
         "DELETE /api/classes/{class_id}": ids(class_id="spare_class_id"),
         # Starting A's pending import makes it run: the delete takes the one that ran.
@@ -285,6 +304,31 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
             )
 
             async def fresh_own_ids(route: str) -> dict[str, str]:
+                # A list's Things change under each control: a fresh static list
+                # of A's holding a fresh Thing (empty for the one that puts one in).
+                if route.startswith(
+                    (
+                        "POST /api/lists/{list_id}/items",
+                        "PATCH /api/lists/{list_id}/items",
+                        "DELETE /api/lists/{list_id}/items",
+                        "PUT /api/lists/{list_id}/order",
+                    )
+                ):
+                    fresh = await _send(
+                        client_a,
+                        "POST",
+                        "/api/lists",
+                        {"kind": "static", "name": f"probe list {uuid4().hex[:6]}"},
+                    )
+                    thing = await _send(client_a, "POST", "/api/things", {"name": "probe pick"})
+                    if not route.startswith(("POST", "PUT")):
+                        await _send(
+                            client_a,
+                            "POST",
+                            f"/api/lists/{fresh['id']}/items",
+                            {"thing_id": thing["id"]},
+                        )
+                    return {"list_id": fresh["id"], "thing_id": thing["id"]}
                 # The two controls that take what they name away get rows of
                 # their own: a shared workspace of A's, one with a member to remove.
                 if route == "DELETE /api/workspaces/{workspace_id}":
@@ -328,7 +372,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "workspace_id": foreign["workspace_id"],
                     "user_id": foreign["user_id"],
                     "invite_id": foreign["invite_id"],
-                    "view_id": foreign["view_id"],
+                    "list_id": foreign["list_id"],
                     "place_id": foreign["parent_id"],
                 },
                 own_ids={
@@ -349,7 +393,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "workspace_id": own["workspace_id"],
                     "user_id": own["user_id"],
                     "invite_id": own["invite_id"],
-                    "view_id": own["view_id"],
+                    "list_id": own["list_id"],
                     "place_id": own["parent_id"],
                 },
                 route_ids=_route_ids(foreign, own),
@@ -465,14 +509,18 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         "photo_ids": [ids["photo_id"]]
                     },
                     "PATCH /api/things/{thing_id}/documents/{document_id}": {"kind": "receipt"},
-                    "POST /api/saved-views": lambda ids: {
+                    "POST /api/lists": lambda ids: {
                         "name": "probe view",
                         "place_id": ids["place_id"],
                     },
-                    "PATCH /api/saved-views/{view_id}": lambda ids: {
+                    "PATCH /api/lists/{list_id}": lambda ids: {
                         "name": "probe renamed view",
                         "place_id": ids["place_id"],
                     },
+                    "POST /api/lists/{list_id}/items": lambda ids: {"thing_id": ids["thing_id"]},
+                    "PATCH /api/lists/{list_id}/items/{thing_id}": {"note": "probe note"},
+                    # By its list alone: A's control is an empty list, put in no order.
+                    "PUT /api/lists/{list_id}/order": {"thing_ids": []},
                     "POST /api/imports/{import_id}/start": lambda ids: {
                         "conflict_policy": "skip",
                         "destination_id": ids["destination_id"],
@@ -511,12 +559,19 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 assert "alice" in text, path
                 assert "bob" not in text and foreign["parent_id"] not in text, path
             # A's own views were renamed and deleted by the probes; B's never show.
-            views = json.dumps(await _send(client_a, "GET", "/api/saved-views"))
+            views = json.dumps(await _send(client_a, "GET", "/api/lists"))
             assert "probe view" in views
-            assert "bob" not in views and foreign["view_id"] not in views
+            assert "bob" not in views and foreign["list_id"] not in views
             assert foreign["parent_id"] not in views
-            (bob_view,) = (await _send(client_b, "GET", "/api/saved-views"))["items"]
+            bob_lists = (await _send(client_b, "GET", "/api/lists"))["items"]
+            bob_view = next(one for one in bob_lists if one["id"] == foreign["list_id"])
             assert bob_view["name"] == "bob view" and bob_view["q"] == "bob-query"
+            # B's static list still holds B's lamp, with B's note, and nothing of A's.
+            (bob_pick,) = (
+                await _send(client_b, "GET", f"/api/lists/{foreign['static_list_id']}/items")
+            )["items"]
+            assert bob_pick["thing"]["id"] == foreign["thing_id"]
+            assert bob_pick["note"] == "bob note"
             # B's Things are all still where B put them.
             bob_lamp = await _send(client_b, "GET", f"/api/things/{foreign['thing_id']}")
             assert bob_lamp["parent_id"] == foreign["parent_id"]

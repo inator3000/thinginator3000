@@ -94,7 +94,7 @@ puts it away. The field is `aria-invalid` and described by the message, and
 a polite live region speaks it as it comes. The "N things" line keeps the
 last count meanwhile.
 
-## For other lists (a table view, saved views, dashboard cards)
+## For other lists (a table view, dynamic lists, dashboard cards)
 
 `app.application.thing_query` is the one reader:
 
@@ -109,7 +109,7 @@ statement = select(Thing).where(Thing.workspace_id == workspace_id, where)
 where = await thing_query.condition(db, workspace_id, text)
 ```
 
-`parse` needs no database, so a saved view can be checked when it is saved;
+`parse` needs no database, so a dynamic list can be checked when it is saved;
 `thing_query.referenced_fields(node, catalog)` lists the class fields a query
 names, in order (the columns a table of its results would show first).
 
@@ -117,6 +117,6 @@ The Things table names its class-field columns the same way
 (`thing_query.find_path(catalog, "server.ram")`): `GET /things?fields=server.ram`
 returns each Thing's value of that field, and `sort=field&sort_field=server.ram`
 sorts by it (a number field as a number, text in any case, Things without a
-value last in both directions). A saved view keeps its query as text, its
+value last in both directions). A dynamic list keeps its query as text, its
 columns and its sort by the same paths; a field renamed or deleted since
 shows as an empty column and sorts by name.

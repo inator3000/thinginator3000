@@ -29,7 +29,7 @@ import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Thing, ThingClass, ThingListItem, ThingStatus } from '../../api/contracts'
 import ExportModal from '../../components/ExportModal.vue'
-import SavedViewsBar from '../../components/SavedViewsBar.vue'
+import ListsBar from '../../components/ListsBar.vue'
 import ThingsTable from '../../components/ThingsTable.vue'
 import ImportModal from '../../components/ImportModal.vue'
 import SortControls from '../../components/SortControls.vue'
@@ -47,7 +47,7 @@ import {
   refName,
   withQueryClass,
 } from '../../lib/thingQuery'
-import type { ThingsState } from '../../lib/savedViews'
+import type { ThingsState } from '../../lib/lists'
 import {
   classFieldColumns,
   fieldColumns,
@@ -264,16 +264,18 @@ function reload() {
       place: place.value || undefined,
       tag: tag.value || undefined,
       ...sort.query.value,
-      // Said here too: a saved view changes these at once, and each replace
+      // Said here too: a list changes these at once, and each replace
       // starts from the address as it was before any of them.
       view: view.value === 'rows' ? undefined : view.value,
       cols: columnsQuery.value,
+      // A list opened from the Lists page is applied once; the address then says its state.
+      list: undefined,
     },
   })
   void pager.reset()
 }
 
-// What a saved view keeps of the page, and what picking one does to it.
+// What a dynamic list keeps of the page, and what picking one does to it.
 const canEdit = settings.canEdit()
 const pageState = computed<ThingsState>(() => ({
   q: query.value,
@@ -420,7 +422,7 @@ onMounted(() => {
     </PageHeader>
 
     <div class="t-stack">
-      <SavedViewsBar
+      <ListsBar
         :state="pageState"
         :can-edit="canEdit"
         :plain="plainPage"

@@ -17,6 +17,7 @@ const isPublic = computed(() => !!route.meta.public)
 const nav = [
   menuItem('Dashboard', '/', navIcons.dashboard),
   menuItem('Things', '/things', navIcons.inventory),
+  menuItem('Lists', '/lists', navIcons.lists),
   menuItem('Places', '/places', navIcons.home),
   menuItem('Classes', '/classes', navIcons.categories),
 ]

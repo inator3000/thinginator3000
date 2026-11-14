@@ -26,9 +26,12 @@ import type {
   ImportStart,
   RegisterInput,
   SlotCandidates,
-  SavedView,
-  SavedViewInput,
-  SavedViewPatch,
+  ListInput,
+  ListItem,
+  ListItems,
+  ListPatch,
+  ThingList,
+  ThingListRef,
   Tag,
   Thing,
   ThingClass,
@@ -137,14 +140,39 @@ export const api = {
   /** The dashboard as of `today`, the browser's calendar day (`YYYY-MM-DD`). */
   dashboard: (today: string | null, init: ApiRequestOptions = {}) =>
     request<Dashboard>('/dashboard', { ...init, query: { today } }),
-  savedViews: (init: ApiRequestOptions = {}) =>
-    request<{ items: SavedView[] }>('/saved-views', init),
-  createSavedView: (data: SavedViewInput) =>
-    request<SavedView>('/saved-views', { method: 'POST', json: data }),
-  updateSavedView: (id: string, data: SavedViewPatch) =>
-    request<SavedView>(`/saved-views/${id}`, { method: 'PATCH', json: data }),
-  deleteSavedView: (id: string) =>
-    request<{ id: string }>(`/saved-views/${id}`, { method: 'DELETE' }),
+  lists: (init: ApiRequestOptions = {}) => request<{ items: ThingList[] }>('/lists', init),
+  getList: (id: string, init: ApiRequestOptions = {}) => request<ThingList>(`/lists/${id}`, init),
+  createList: (data: ListInput) => request<ThingList>('/lists', { method: 'POST', json: data }),
+  updateList: (id: string, data: ListPatch) =>
+    request<ThingList>(`/lists/${id}`, { method: 'PATCH', json: data }),
+  deleteList: (id: string) => request<{ id: string }>(`/lists/${id}`, { method: 'DELETE' }),
+  /**
+   * A static list's Things, in its sort or the one `sort` asks for this once,
+   * with the class fields `fields` names.
+   */
+  listItems: (
+    id: string,
+    query: { fields?: string[]; sort?: string; sort_field?: string; direction?: string } = {},
+    init: ApiRequestOptions = {},
+  ) => request<ListItems>(`/lists/${id}/items`, { ...init, query }),
+  addListItem: (id: string, thingId: string, note: string | null = null) =>
+    request<ListItem>(`/lists/${id}/items`, {
+      method: 'POST',
+      json: { thing_id: thingId, note },
+    }),
+  updateListItem: (id: string, thingId: string, note: string | null) =>
+    request<ListItem>(`/lists/${id}/items/${thingId}`, { method: 'PATCH', json: { note } }),
+  removeListItem: (id: string, thingId: string) =>
+    request<{ list_id: string; thing_id: string }>(`/lists/${id}/items/${thingId}`, {
+      method: 'DELETE',
+    }),
+  reorderList: (id: string, thingIds: string[]) =>
+    request<{ thing_ids: string[] }>(`/lists/${id}/order`, {
+      method: 'PUT',
+      json: { thing_ids: thingIds },
+    }),
+  thingLists: (thingId: string, init: ApiRequestOptions = {}) =>
+    request<{ items: ThingListRef[] }>(`/things/${thingId}/lists`, init),
   classes: (init: ApiRequestOptions = {}) => request<{ items: ThingClass[] }>('/classes', init),
   builtinClasses: (init: ApiRequestOptions = {}) =>
     request<{ items: BuiltinClass[] }>('/classes/builtin', init),

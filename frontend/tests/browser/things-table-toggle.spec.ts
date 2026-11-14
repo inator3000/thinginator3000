@@ -18,7 +18,7 @@ const api = vi.hoisted(() => ({
   tags: vi.fn(),
   builtinClasses: vi.fn(),
   classes: vi.fn(),
-  savedViews: vi.fn(),
+  lists: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -89,7 +89,7 @@ beforeEach(() => {
       },
     ],
   })
-  api.savedViews.mockResolvedValue({ items: [] })
+  api.lists.mockResolvedValue({ items: [] })
 })
 
 afterEach(() => {

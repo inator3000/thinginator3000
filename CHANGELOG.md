@@ -57,11 +57,22 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   screen, the table scrolls sideways inside its card with the name held at
   the left, on a phone as on a desktop. The address keeps the view, columns
   and sort (`?view=table&cols=name,server.ram&sort=server.ram`), so a link
-  opens the same table. **Saved views** keep a name, the search, filters,
-  view, columns and sort for the whole workspace (`/saved-views`): chips
-  above the toolbar apply one, lit while the page shows exactly it; owners
-  and editors save the page as a view, save a change into the one picked,
-  rename and delete them; viewers use them. A card says more than one of a Thing as «×2» on its picture, however
+  opens the same table. **Lists** (`/lists`, a Lists page in the menu), for
+  the whole workspace: owners and editors make, rename and delete them,
+  viewers use them. A *dynamic* list is a saved search: it keeps a name, the
+  search, filters, view, columns and sort, and finds its Things anew each
+  time; chips above the Things toolbar apply one, lit while the page shows
+  exactly it, and the page is saved as one ("Save as list") or into the one
+  picked ("Update"). A *static* list holds Things put in by hand (from its
+  page, or "Add to list…" on a Thing's page, which also names the lists it
+  is in), each once with a short note, in an order of its own that owners
+  and editors drag or move up and down (`PUT /lists/{id}/order`, refused as
+  `list.order_stale` when the list changed meanwhile); it shows them as
+  rows, cards or a table with a Note column, in that order or any Things
+  sort (`GET /lists/{id}/items`, a viewer's other sort with `?sort=` saves
+  nothing). Deleting a Thing takes it out of every list. Saved views made
+  before became dynamic lists of the same name and state (migration
+  `0021_lists`); `/saved-views` is gone. A card says more than one of a Thing as «×2» on its picture, however
   the list is sorted; its chips (status, quantity, label number) stand on a
   dark ground of their own, readable over a white photo. Where a Thing lives
   is its path from the top; on a narrow screen the outer places give way

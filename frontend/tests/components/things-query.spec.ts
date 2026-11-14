@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 const api = vi.hoisted(() => ({
-  savedViews: vi.fn(async () => ({ items: [] })),
+  lists: vi.fn(async () => ({ items: [] })),
   listThings: vi.fn(),
   placeTree: vi.fn(),
   tags: vi.fn(),

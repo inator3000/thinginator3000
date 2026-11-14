@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useSlots } from 'vue'
 import { useRouter } from 'vue-router'
 import { ChevronForwardOutline } from '@vicons/ionicons5'
 import { Icon, Row, ToneChip } from '@inator/ui-kit/v2'
@@ -23,9 +23,14 @@ const props = withDefaults(
     indent?: number
     /** Can be dragged into a slot of the page's Thing, or out of one. */
     draggable?: boolean
+    /** A line of its own under the meta: the Thing's note in a static list. */
+    note?: string
   }>(),
-  { last: false, meta: 'sub', flag: '', figure: '', indent: 0, draggable: false },
+  { last: false, meta: 'sub', flag: '', figure: '', indent: 0, draggable: false, note: '' },
 )
+// The row's own buttons (a static list's ↑ ↓ ⋮), outside its link, as the kit's Row puts them.
+defineSlots<{ actions?: () => unknown }>()
+const slots = useSlots()
 const router = useRouter()
 const drag = useThingDrag()
 // A photo dragged out of a row that is not draggable is the browser's own drag, not a Thing's.
@@ -73,6 +78,7 @@ const metaText = computed(() => (showsPath.value ? '' : sub.value))
       <ThingPath v-if="showsPath" :path="thing.path" />
       <span v-else-if="metaText" class="t-line">{{ metaText }}</span>
     </span>
+    <span v-if="note" class="t-line t-row__note">{{ note }}</span>
     <template #trailing>
       <span class="t-trail">
         <span v-if="figure" class="t-mono t-strong t-row__trailing t-row__total" :title="figure">{{
@@ -84,5 +90,14 @@ const metaText = computed(() => (showsPath.value ? '' : sub.value))
         <Icon :size="16" class="t-dim"><ChevronForwardOutline /></Icon>
       </span>
     </template>
+    <template v-if="slots.actions" #actions><slot name="actions" /></template>
   </Row>
 </template>
+
+<style scoped>
+.t-row__note {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-style: italic;
+}
+</style>

@@ -1,0 +1,290 @@
+"""Routes of lists: every member reads them, owners and editors change them."""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query
+from inator_backend_kit.context import OperationContext
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.application import errors
+from app.application.lists import commands
+from app.contracts.lists import (
+    ListDeletedOut,
+    ListIn,
+    ListItemIn,
+    ListItemOut,
+    ListItemPatch,
+    ListItemRemovedOut,
+    ListItemsOut,
+    ListListOut,
+    ListOrderIn,
+    ListOrderOut,
+    ListOut,
+    ListPatch,
+    ListSort,
+    ThingListsOut,
+)
+from app.contracts.things import SortDirection
+from app.transport.dependencies import get_db, get_thing_context, mutation_uow_factory
+from app.transport.http_errors import error_responses
+
+router = APIRouter(tags=["lists"])
+
+
+@router.get("/lists", response_model=ListListOut)
+async def list_lists(
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """The workspace's lists of its Things, dynamic and static, by name."""
+
+    return await commands.list_lists(workspace=workspace, db=db)
+
+
+@router.post(
+    "/lists",
+    response_model=ListOut,
+    status_code=201,
+    responses=error_responses(
+        errors.LIST_NAME_TAKEN,
+        errors.LIST_LIMIT,
+        errors.LIST_STATIC_FILTERS,
+        errors.LIST_MANUAL_SORT,
+        errors.THING_NOT_FOUND,
+    ),
+)
+async def create_list(
+    payload: ListIn,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """A dynamic list: a search, its filters, rows, cards or a table with its
+    columns, and a sort. A static list: no search or filters, the Things put
+    in it later, in its own order (``sort: manual``) unless another is named.
+    Under a name the workspace's lists do not have yet (any case)."""
+
+    return await commands.create_list(
+        payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
+    )
+
+
+@router.get(
+    "/lists/{list_id}", response_model=ListOut, responses=error_responses(errors.LIST_NOT_FOUND)
+)
+async def get_list(
+    list_id: UUID,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    return await commands.get_list(list_id=list_id, workspace=workspace, db=db)
+
+
+@router.patch(
+    "/lists/{list_id}",
+    response_model=ListOut,
+    responses=error_responses(
+        errors.LIST_NOT_FOUND,
+        errors.LIST_NAME_TAKEN,
+        errors.LIST_STATIC_FILTERS,
+        errors.LIST_MANUAL_SORT,
+        errors.THING_NOT_FOUND,
+    ),
+)
+async def update_list(
+    list_id: UUID,
+    payload: ListPatch,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Renames the list or saves another state into it: only the fields sent
+    change. A list keeps its kind."""
+
+    return await commands.update_list(
+        list_id=list_id,
+        payload=payload,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.delete(
+    "/lists/{list_id}",
+    response_model=ListDeletedOut,
+    responses=error_responses(errors.LIST_NOT_FOUND),
+)
+async def delete_list(
+    list_id: UUID,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """The list goes; the Things in it stay as they are."""
+
+    return await commands.delete_list(
+        list_id=list_id, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
+    )
+
+
+@router.get(
+    "/lists/{list_id}/items",
+    response_model=ListItemsOut,
+    responses=error_responses(
+        errors.LIST_NOT_FOUND,
+        errors.LIST_NOT_STATIC,
+        errors.FIELDS_INVALID,
+        errors.SORT_FIELD_INVALID,
+        errors.SORT_CONFLICT,
+    ),
+)
+async def list_items(
+    list_id: UUID,
+    fields: list[str] | None = Query(
+        default=None,
+        description=(
+            "Class fields whose values each Thing carries in fields, as on GET /things: "
+            "fields=server.ram&fields=server.cpu"
+        ),
+    ),
+    sort: ListSort | None = Query(
+        default=None,
+        description="Another sort than the list's, for this once: manual or a sort of GET /things",
+    ),
+    sort_field: str | None = Query(default=None, max_length=401),
+    direction: SortDirection | None = Query(default=None),
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Every Thing a static list holds, with its note, in the list's sort
+    (or in ``sort``, with its ``sort_field`` and ``direction``)."""
+
+    choice = None
+    if sort is not None:
+        choice = commands.ListSortChoice(
+            str(sort), sort_field, direction.value if direction else None
+        )
+    elif sort_field is not None or direction is not None:
+        raise errors.sort_field_invalid()
+    return await commands.list_items(
+        list_id=list_id, fields=fields, sort=choice, workspace=workspace, db=db
+    )
+
+
+@router.post(
+    "/lists/{list_id}/items",
+    response_model=ListItemOut,
+    status_code=201,
+    responses=error_responses(
+        errors.LIST_NOT_FOUND,
+        errors.LIST_NOT_STATIC,
+        errors.LIST_ITEM_EXISTS,
+        errors.LIST_ITEM_LIMIT,
+        errors.THING_NOT_FOUND,
+    ),
+)
+async def add_list_item(
+    list_id: UUID,
+    payload: ListItemIn,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Puts a Thing in a static list, last, with an optional note."""
+
+    return await commands.add_item(
+        list_id=list_id,
+        payload=payload,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.patch(
+    "/lists/{list_id}/items/{thing_id}",
+    response_model=ListItemOut,
+    responses=error_responses(
+        errors.LIST_NOT_FOUND, errors.LIST_NOT_STATIC, errors.LIST_ITEM_NOT_FOUND
+    ),
+)
+async def update_list_item(
+    list_id: UUID,
+    thing_id: UUID,
+    payload: ListItemPatch,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Another note for the Thing in this list; blank or ``null``: none."""
+
+    return await commands.update_item(
+        list_id=list_id,
+        thing_id=thing_id,
+        payload=payload,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.delete(
+    "/lists/{list_id}/items/{thing_id}",
+    response_model=ListItemRemovedOut,
+    responses=error_responses(
+        errors.LIST_NOT_FOUND, errors.LIST_NOT_STATIC, errors.LIST_ITEM_NOT_FOUND
+    ),
+)
+async def remove_list_item(
+    list_id: UUID,
+    thing_id: UUID,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Takes the Thing out of the list; the Thing stays."""
+
+    return await commands.remove_item(
+        list_id=list_id,
+        thing_id=thing_id,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.put(
+    "/lists/{list_id}/order",
+    response_model=ListOrderOut,
+    responses=error_responses(
+        errors.LIST_NOT_FOUND, errors.LIST_NOT_STATIC, errors.LIST_ORDER_STALE
+    ),
+)
+async def reorder_list(
+    list_id: UUID,
+    payload: ListOrderIn,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """The static list's own order: every Thing it holds, each once. An
+    order naming other Things than it holds now is refused (list.order_stale)."""
+
+    return await commands.reorder_items(
+        list_id=list_id,
+        payload=payload,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.get(
+    "/things/{thing_id}/lists",
+    response_model=ThingListsOut,
+    responses=error_responses(errors.THING_NOT_FOUND),
+)
+async def lists_of_thing(
+    thing_id: UUID,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """The static lists the Thing is in, by name."""
+
+    return await commands.lists_of_thing(thing_id=thing_id, workspace=workspace, db=db)

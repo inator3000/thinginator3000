@@ -679,22 +679,44 @@ class ThingMaintenance(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAu
     )
 
 
-SAVED_VIEW_MODES = ("rows", "cards", "table")
+LIST_VIEW_MODES = ("rows", "cards", "table")
+LIST_KINDS = ("dynamic", "static")
+MANUAL_SORT = "manual"
 
 
-class SavedView(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
-    """A named way to look at the workspace's Things, shared by its members:
-    the search, the filters, rows, cards or a table with its columns, and the
-    sort. ``place_id`` is a filter's value, not a link: it names a Thing of
-    the workspace when saved; one deleted since filters to nothing, as it
-    would in the address."""
+class ThingList(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
+    """A named list of the workspace's Things, shared by its members, of one
+    of two kinds that never changes.
 
-    __tablename__ = "saved_views"
+    A ``dynamic`` list is a saved search: its Things are the ones its search
+    and filters find now (``q``, ``status``, ``place_id``, ``tag``).
+    ``place_id`` is a filter's value, not a link: it names a Thing of the
+    workspace when saved; one deleted since filters to nothing, as it would
+    in the address.
+
+    A ``static`` list holds the Things picked into it (``items``), in the
+    order they were put in, and has no filters; only it can sort by that
+    order (``sort: manual``).
+
+    Both show their Things as rows, cards or a table with its columns, in a
+    sort."""
+
+    __tablename__ = "lists"
     __table_args__ = (
-        Index("uq_saved_views_workspace_name_key", "workspace_id", "name_key", unique=True),
-        CheckConstraint(f"view IN {SAVED_VIEW_MODES!r}", name="ck_saved_views_view"),
+        UniqueConstraint("id", "workspace_id", name="uq_lists_id_workspace"),
+        Index("uq_lists_workspace_name_key", "workspace_id", "name_key", unique=True),
+        CheckConstraint(f"view IN {LIST_VIEW_MODES!r}", name="ck_lists_view"),
+        CheckConstraint(f"kind IN {LIST_KINDS!r}", name="ck_lists_kind"),
+        CheckConstraint(
+            "kind = 'dynamic' OR (q = '' AND status IS NULL AND place_id IS NULL AND tag IS NULL)",
+            name="ck_lists_static_no_filters",
+        ),
+        CheckConstraint(
+            f"kind = 'static' OR sort <> '{MANUAL_SORT}'", name="ck_lists_manual_static"
+        ),
     )
 
+    kind: Mapped[str] = mapped_column(String(8), default="dynamic", server_default="dynamic")
     name: Mapped[str] = mapped_column(String(80))
     name_key: Mapped[str] = mapped_column(String(240))
     q: Mapped[str] = mapped_column(Text, default="", server_default="")
@@ -718,6 +740,39 @@ class SavedView(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixi
     def _set_name_key(self, _key: str, name: str) -> str:
         self.name_key = name_key(name)
         return name
+
+
+class ListItem(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
+    """A Thing picked into a static list, once per list, at ``position``
+    (0, 1, 2… in the list's own order), with an optional short note. It goes
+    with its list and with its Thing."""
+
+    __tablename__ = "list_items"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["list_id", "workspace_id"],
+            ["lists.id", "lists.workspace_id"],
+            name="fk_list_items_list_workspace",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["thing_id", "workspace_id"],
+            ["things.id", "things.workspace_id"],
+            name="fk_list_items_thing_workspace",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("list_id", "thing_id", name="uq_list_items_list_thing"),
+        Index("ix_list_items_list_position", "list_id", "position"),
+        Index("ix_list_items_workspace_thing", "workspace_id", "thing_id"),
+    )
+
+    list_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True))
+    thing_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True))
+    position: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
 
 
 IMPORT_STATUSES = ("ready", "queued", "running", "done", "failed")

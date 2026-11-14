@@ -135,9 +135,10 @@ export function showsInside(thing: Thing): boolean {
   return thing.is_place || looseCount(thing) > 0
 }
 
-/** The page's ⋯ menu: the moves, a "Mark as…" submenu of the other statuses,
- * Export… when allowed, a divider, then Delete. */
-export function thingMenu(thing: Thing, canExport = false): ActionMenuOption[] {
+/** The page's ⋯ menu: the moves, Add to list… and Export… for an owner or
+ * editor (`canEdit`), a "Mark as…" submenu of the other statuses, a divider,
+ * then Delete. */
+export function thingMenu(thing: Thing, canEdit = false): ActionMenuOption[] {
   // One "Mark as…" row; the statuses other than the current one inside it.
   const status = (['owned', 'wanted', 'gone'] as ThingStatus[])
     .filter((value) => value !== thing.status)
@@ -147,8 +148,9 @@ export function thingMenu(thing: Thing, canExport = false): ActionMenuOption[] {
     { key: 'inside', label: 'Add inside' },
     { key: 'class', label: 'Add class' },
     { key: 'duplicate', label: 'Duplicate' },
+    ...(canEdit ? [{ key: 'list', label: 'Add to list…' }] : []),
     { key: 'status', label: 'Mark as…', children: status },
-    ...(canExport ? [{ key: 'export', label: 'Export…' }] : []),
+    ...(canEdit ? [{ key: 'export', label: 'Export…' }] : []),
     { type: 'divider', key: 'before-delete' },
     { key: 'delete', label: 'Delete' },
   ]

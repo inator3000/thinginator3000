@@ -1,0 +1,205 @@
+// A static list's page: its Things in its own order, each with its note,
+// as rows, cards or a table. An owner or editor moves a Thing up or down
+// (the server keeps the order; one made on a list that changed meanwhile is
+// refused and the list reloads), writes a note, takes a Thing out, and what
+// they pick to show it in is saved as the list's. A viewer may sort it
+// another way for themself, and nothing is saved. A saved search's address
+// opens the Things page with it.
+import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ApiError } from '@inator/ui-kit/api'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { h } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter, type Router, RouterView } from 'vue-router'
+import { dialogButton, item, pick, SEARCH, settle, typeInto, WISHLIST } from './lists-support'
+
+const api = vi.hoisted(() => ({
+  getList: vi.fn(),
+  listItems: vi.fn(),
+  updateList: vi.fn(),
+  reorderList: vi.fn(),
+  updateListItem: vi.fn(),
+  removeListItem: vi.fn(),
+  classes: vi.fn(),
+  builtinClasses: vi.fn(),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import { workspaceStore } from '../../src/api/client'
+import ListView from '../../src/views/lists/ListView.vue'
+
+let wrapper: ReturnType<typeof mount> | undefined
+let router: Router
+const Elsewhere = { render: () => h('p', 'elsewhere') }
+const ITEMS = [item('Lens', 0, 'the 50mm one'), item('Amp', 1), item('Tripod', 2, 'carbon')]
+
+function as(role: 'owner' | 'viewer') {
+  workspaceStore.sync({
+    workspaces: [{ id: 'w1', name: 'Home', kind: 'personal', role }],
+    default_workspace_id: 'w1',
+  })
+}
+
+async function open(path = '/lists/l-wish') {
+  router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/lists/:id', component: ListView },
+      { path: '/:rest(.*)*', component: Elsewhere },
+    ],
+  })
+  await router.push(path)
+  wrapper = mount(
+    { render: () => [h(RouterView), h(ConfirmHost)] },
+    { global: { plugins: [router, createPinia()] }, attachTo: document.body },
+  )
+  await flushPromises()
+}
+
+const names = () =>
+  [...document.querySelectorAll('.t-thing-row .t-line.t-strong, .t-thing-row .t-line.t-muted')]
+    .map((one) => one.textContent?.trim())
+    .filter((one) => one)
+const notes = () => [...document.querySelectorAll('.t-row__note')].map((one) => one.textContent)
+const byLabel = (label: string) =>
+  document.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)
+const button = (label: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('button')].find(
+    (one) => one.textContent?.trim() === label,
+  )
+
+beforeEach(() => {
+  as('owner')
+  api.getList.mockResolvedValue(WISHLIST)
+  api.listItems.mockResolvedValue({ items: ITEMS, total: 3 })
+  api.classes.mockResolvedValue({ items: [] })
+  api.builtinClasses.mockResolvedValue({ items: [] })
+  api.updateList.mockImplementation(async (_id, patch) => ({ ...WISHLIST, ...patch }))
+  api.reorderList.mockImplementation(async (_id, ids) => ({ thing_ids: ids }))
+})
+
+afterEach(() => {
+  vi.clearAllMocks()
+  wrapper?.unmount()
+  wrapper = undefined
+  workspaceStore.clear()
+  document.body.innerHTML = ''
+})
+
+describe('a static list', () => {
+  it('shows its Things in its own order, each with its note', async () => {
+    await open()
+    expect(document.querySelector('h1')?.textContent).toContain('Wishlist')
+    expect(names()).toEqual(['Lens', 'Amp', 'Tripod'])
+    expect(notes()).toEqual(['the 50mm one', 'carbon'])
+    expect(api.listItems).toHaveBeenCalledWith('l-wish', { fields: [], sort: 'manual' })
+  })
+
+  it('moves a Thing down, and the server is sent the whole new order', async () => {
+    await open()
+    byLabel('Move Lens down')?.click()
+    await flushPromises()
+    expect(names()).toEqual(['Amp', 'Lens', 'Tripod'])
+    expect(api.reorderList).toHaveBeenCalledWith(
+      'l-wish',
+      ['Amp', 'Lens', 'Tripod'].map(
+        (name) => ITEMS.find((one) => one.thing.name === name)!.thing.id,
+      ),
+    )
+    expect(byLabel('Move Amp up')?.disabled).toBe(true)
+  })
+
+  it('reloads the list when its order was changed meanwhile', async () => {
+    api.reorderList.mockRejectedValueOnce(
+      new ApiError(new Response(null, { status: 409 }), 'stale', {
+        detail: { code: 'list.order_stale', message: 'The list changed meanwhile' },
+      }),
+    )
+    await open()
+    api.listItems.mockResolvedValueOnce({ items: [ITEMS[2], ITEMS[0]], total: 2 })
+    byLabel('Move Lens down')?.click()
+    await flushPromises()
+    // As the server has it now, not as it was moved here.
+    expect(names()).toEqual(['Tripod', 'Lens'])
+  })
+
+  it('writes a note and takes a Thing out', async () => {
+    api.updateListItem.mockImplementation(async (_id, thingId, note) => ({
+      ...ITEMS.find((one) => one.thing.id === thingId)!,
+      note,
+    }))
+    api.removeListItem.mockResolvedValue({})
+    await open()
+    await pick('Amp: list item actions', 'Edit note')
+    await typeInto('Note', '  used is fine ')
+    dialogButton('Save')?.click()
+    await settle()
+    const amp = ITEMS[1]!.thing.id
+    expect(api.updateListItem).toHaveBeenCalledWith('l-wish', amp, 'used is fine')
+    expect(notes()).toEqual(['the 50mm one', 'used is fine', 'carbon'])
+
+    await pick('Tripod: list item actions', 'Remove from list')
+    expect(api.removeListItem).toHaveBeenCalledWith('l-wish', ITEMS[2]!.thing.id)
+    expect(names()).toEqual(['Lens', 'Amp'])
+  })
+
+  it('shows a table with a Note column, and the table it picks is kept as the list’s', async () => {
+    api.getList.mockResolvedValue({ ...WISHLIST, view: 'table', columns: ['name', 'status'] })
+    await open()
+    const headers = [...document.querySelectorAll('.ik-data-table thead th')].map((th) =>
+      th.textContent?.trim(),
+    )
+    expect(headers).toEqual(['Name', 'Status', 'Note', 'Actions'])
+    const firstRow = [...document.querySelectorAll('.ik-data-table tbody tr')][0]
+    expect(firstRow?.textContent).toContain('the 50mm one')
+
+    // A header's sort is the list's from now on, for everyone.
+    ;[...document.querySelectorAll<HTMLElement>('.ik-data-table thead th')]
+      .find((th) => th.textContent?.trim() === 'Status')
+      ?.querySelector('button')
+      ?.click()
+    await flushPromises()
+    expect(api.updateList).toHaveBeenCalledWith('l-wish', {
+      sort: 'status',
+      sort_field: null,
+      direction: 'asc',
+    })
+    expect(api.listItems).toHaveBeenLastCalledWith('l-wish', {
+      fields: [],
+      sort: 'status',
+      direction: 'asc',
+    })
+    // Sorted another way, it has no up and down: its own order is not what shows.
+    expect(byLabel('Move Lens down')).toBeNull()
+  })
+
+  it('lets a viewer sort it another way for themself, and saves nothing', async () => {
+    as('viewer')
+    await open()
+    expect(byLabel('Lens: list item actions')).toBeNull()
+    expect(button('Add things')).toBeUndefined()
+    document.querySelector<HTMLElement>('[aria-label^="Sort by"]')?.click()
+    await flushPromises()
+    ;[...document.querySelectorAll<HTMLElement>('[role="option"]')]
+      .find((one) => one.textContent?.includes('Name'))
+      ?.click()
+    await flushPromises()
+    expect(api.listItems).toHaveBeenLastCalledWith('l-wish', {
+      fields: [],
+      sort: 'name',
+      direction: 'asc',
+    })
+    expect(api.updateList).not.toHaveBeenCalled()
+  })
+
+  it('opens a saved search’s address as the Things page with it', async () => {
+    api.getList.mockResolvedValue(SEARCH)
+    await open('/lists/l-search')
+    expect(router.currentRoute.value.fullPath).toBe('/things?list=l-search')
+    expect(api.listItems).not.toHaveBeenCalled()
+  })
+})

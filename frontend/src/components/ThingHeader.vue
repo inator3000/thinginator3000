@@ -5,10 +5,11 @@ import {
   ChevronForwardOutline,
   CreateOutline,
   EnterOutline,
+  ListOutline,
   LocationOutline,
 } from '@vicons/ionicons5'
 import { ActionMenu, Button, Icon, PageHeader, Toggle, ToneChip } from '@inator/ui-kit/v2'
-import type { Thing } from '../api/contracts'
+import type { Thing, ThingListRef } from '../api/contracts'
 import { hasContentsValue } from '../lib/contentsValue'
 import { STATUS_LABELS, STATUS_TONES } from '../lib/things'
 import { thingMenu } from '../lib/thingSpecs'
@@ -16,9 +17,11 @@ import { useSettingsStore } from '../stores/settings'
 import AssetIdChip from './AssetIdChip.vue'
 import ContentsValueChip from './ContentsValueChip.vue'
 
-// The Thing page's header: name, where it lives, its chips, and the actions.
-// Maker and model stay in Details.
-const props = defineProps<{ thing: Thing }>()
+// The Thing page's header: name, where it lives, its chips, the static
+// lists it is in (`lists`), and the actions. Maker and model stay in Details.
+const props = withDefaults(defineProps<{ thing: Thing; lists?: readonly ThingListRef[] }>(), {
+  lists: () => [],
+})
 const emit = defineEmits<{ move: []; edit: []; menu: [key: string | number] }>()
 // The page's edit mode: the cards' pencils, empty fields and empty cards show while it is on.
 const edit = defineModel<boolean>('edit', { default: false })
@@ -61,6 +64,14 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
             :name="thing.name"
           />
         </div>
+        <nav v-if="lists.length" class="t-head__lists" aria-label="In lists">
+          <Icon :size="14" class="t-head__pin"><ListOutline /></Icon>
+          <span class="t-muted">In</span>
+          <span v-for="(list, index) in lists" :key="list.id" class="t-head__step">
+            <RouterLink :to="`/lists/${list.id}`" class="t-head__crumb">{{ list.name }}</RouterLink
+            ><span v-if="index < lists.length - 1" class="t-dim">,</span>
+          </span>
+        </nav>
         <p v-if="thing.slot" class="t-head__slot">
           <span class="t-muted">Fills</span>
           <strong>{{ thing.slot.field_name }}</strong>
@@ -99,7 +110,8 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
   min-width: 0;
 }
 /* One quiet line under the title: normal-case muted text, wraps between crumbs. */
-.t-head__path {
+.t-head__path,
+.t-head__lists {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

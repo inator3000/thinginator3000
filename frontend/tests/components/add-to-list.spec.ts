@@ -1,0 +1,142 @@
+// A Thing's page puts it in the workspace's static lists: the dialog offers
+// each of them (never a saved search), Add with the note written, Remove
+// once it is in, and a new list made there takes it at once. The header
+// names the lists it is in, each a link to its page.
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { defineComponent, h, ref } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import type { ThingListRef } from '../../src/api/contracts'
+import { SEARCH, settle, thing, typeInto, WISHLIST } from './lists-support'
+
+const api = vi.hoisted(() => ({
+  lists: vi.fn(),
+  createList: vi.fn(),
+  addListItem: vi.fn(),
+  removeListItem: vi.fn(),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import AddToListModal from '../../src/components/AddToListModal.vue'
+import ThingHeader from '../../src/components/ThingHeader.vue'
+
+const LENS = thing('Lens')
+const GIFTS = { ...WISHLIST, id: 'l-gifts', name: 'Gifts', item_count: 1 }
+let wrapper: ReturnType<typeof mount> | undefined
+const held = ref<ThingListRef[]>([])
+
+const Host = defineComponent({
+  setup() {
+    const show = ref(true)
+    return () =>
+      h(AddToListModal, {
+        show: show.value,
+        'onUpdate:show': (next: boolean) => {
+          show.value = next
+        },
+        lists: held.value,
+        'onUpdate:lists': (next: ThingListRef[]) => {
+          held.value = next
+        },
+        thing: { id: LENS.id, name: LENS.name },
+      })
+  },
+})
+
+async function open() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:p(.*)*', component: { render: () => null } }],
+  })
+  wrapper = mount(Host, { global: { plugins: [router, createPinia()] }, attachTo: document.body })
+  await settle()
+}
+
+const rowOf = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>('dialog[open] .ik-row')].find(
+    (one) => one.querySelector('.t-strong')?.textContent?.trim() === name,
+  )
+
+beforeEach(() => {
+  held.value = [{ id: GIFTS.id, name: 'Gifts' }]
+  api.lists.mockResolvedValue({ items: [GIFTS, SEARCH, WISHLIST] })
+  api.addListItem.mockResolvedValue({})
+  api.removeListItem.mockResolvedValue({})
+})
+
+afterEach(() => {
+  vi.clearAllMocks()
+  wrapper?.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+})
+
+describe('Add to list', () => {
+  it('offers the static lists only, and the ones it is in to take it out of', async () => {
+    await open()
+    const rows = [...document.querySelectorAll('dialog[open] .ik-row .t-strong')].map((one) =>
+      one.textContent?.trim(),
+    )
+    expect(rows).toEqual(['Gifts', 'Wishlist'])
+    expect(rowOf('Gifts')?.textContent).toContain('Remove')
+    expect(rowOf('Wishlist')?.textContent).toContain('Add')
+  })
+
+  it('puts it in a list with the note written, and the page learns it', async () => {
+    await open()
+    await typeInto('Note', ' the 50mm one ')
+    rowOf('Wishlist')?.querySelector<HTMLButtonElement>('[aria-label="Add to Wishlist"]')?.click()
+    await flushPromises()
+    expect(api.addListItem).toHaveBeenCalledWith('l-wish', LENS.id, 'the 50mm one')
+    expect(held.value.map((one) => one.name)).toEqual(['Gifts', 'Wishlist'])
+    expect(rowOf('Wishlist')?.textContent).toContain('Remove')
+
+    rowOf('Gifts')?.querySelector<HTMLButtonElement>('[aria-label="Take it out of Gifts"]')?.click()
+    await flushPromises()
+    expect(api.removeListItem).toHaveBeenCalledWith('l-gifts', LENS.id)
+    expect(held.value.map((one) => one.name)).toEqual(['Wishlist'])
+  })
+
+  it('makes a new static list and puts it in at once', async () => {
+    api.createList.mockResolvedValue({ ...WISHLIST, id: 'l-sell', name: 'To sell', item_count: 0 })
+    await open()
+    await typeInto('New list name', 'To sell')
+    ;[...document.querySelectorAll<HTMLButtonElement>('dialog[open] button')]
+      .find((one) => one.textContent?.trim() === 'Create and add')
+      ?.click()
+    await flushPromises()
+    expect(api.createList).toHaveBeenCalledWith({ kind: 'static', name: 'To sell' })
+    expect(api.addListItem).toHaveBeenCalledWith('l-sell', LENS.id, null)
+    expect(held.value.map((one) => one.name)).toEqual(['Gifts', 'To sell'])
+  })
+})
+
+describe('the Thing page header', () => {
+  it('names the lists the Thing is in, each a link to its list', async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:p(.*)*', component: { render: () => null } }],
+    })
+    wrapper = mount(ThingHeader, {
+      props: {
+        thing: { ...LENS, details_shown: false } as never,
+        lists: [
+          { id: 'l-gifts', name: 'Gifts' },
+          { id: 'l-wish', name: 'Wishlist' },
+        ],
+      },
+      global: { plugins: [router, createPinia()] },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('[aria-label="In lists"] a')]
+    expect(links.map((one) => [one.textContent?.trim(), one.getAttribute('href')])).toEqual([
+      ['Gifts', '/lists/l-gifts'],
+      ['Wishlist', '/lists/l-wish'],
+    ])
+  })
+})

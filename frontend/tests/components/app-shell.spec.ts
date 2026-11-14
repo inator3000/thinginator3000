@@ -84,6 +84,7 @@ describe('the app frame', () => {
     expect(Object.fromEntries(links)).toEqual({
       Dashboard: '/',
       Things: '/things',
+      Lists: '/lists',
       Places: '/places',
       Classes: '/classes',
     })

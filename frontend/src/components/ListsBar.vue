@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { AddOutline } from '@vicons/ionicons5'
 import {
   ActionMenu,
@@ -16,25 +17,28 @@ import {
   useToast,
 } from '@inator/ui-kit/v2'
 import { api } from '../api/client'
-import type { SavedView } from '../api/contracts'
-import { showsView, stateOf, type ThingsState, viewInput } from '../lib/savedViews'
+import type { ThingList } from '../api/contracts'
+import { byName, listInput, showsList, stateOf, type ThingsState } from '../lib/lists'
 
-// The workspace's saved views above the Things toolbar, as chips: All
-// things, then each view by name. A chip is lit while the page shows
-// exactly what its view saved (so a link to that state lights it too); a
-// press applies it. Owners and editors save the page as a new view
-// ("Save view", while no view matches), save it into the view last picked
+// The workspace's dynamic lists (saved searches) above the Things toolbar,
+// as chips: All things, then each list by name. A chip is lit while the
+// page shows exactly what its list saved (so a link to that state lights it
+// too); a press applies it, and so does `?list=<id>` (a list opened from the
+// Lists page). Owners and editors save the page as a new list ("Save as
+// list", while no list matches), save it into the list last picked
 // ("Update"), and rename or delete the lit one from its ⋮. A viewer uses
 // them; the row stays even with none saved (All things alone), so the
-// toolbar under it does not move as the views load.
+// toolbar under it does not move as the lists load. Static lists, picked by
+// hand, open on their own page and are not chips here.
 const props = defineProps<{ state: ThingsState; canEdit: boolean; plain: boolean }>()
 const emit = defineEmits<{ apply: [state: ThingsState]; reset: [] }>()
 
 const toast = useToast()
 const confirmAction = useConfirmAction()
-const views = ref<SavedView[]>([])
-const lit = computed(() => views.value.find((view) => showsView(props.state, view)) ?? null)
-// The view picked last; once the page differs from it, "Update" saves the page into it.
+const route = useRoute()
+const views = ref<ThingList[]>([])
+const lit = computed(() => views.value.find((view) => showsList(props.state, view)) ?? null)
+// The list picked last; once the page differs from it, "Update" saves the page into it.
 const picked = ref<string | null>(null)
 const changed = computed(() => {
   const view = views.value.find((one) => one.id === picked.value)
@@ -43,7 +47,7 @@ const changed = computed(() => {
 watch(lit, (now) => {
   if (now) picked.value = now.id
 })
-// All things un-picks the view: the plain page is no edit of it, and
+// All things un-picks the list: the plain page is no edit of it, and
 // "Update" would overwrite it with the unfiltered list.
 function reset() {
   picked.value = null
@@ -52,14 +56,17 @@ function reset() {
 
 async function load() {
   try {
-    views.value = (await api.savedViews()).items
+    views.value = (await api.lists()).items.filter((one) => one.kind === 'dynamic')
   } catch {
-    // No views to offer; the page works without them.
+    // No lists to offer; the page works without them.
+    return
   }
+  const asked = views.value.find((one) => one.id === route.query.list)
+  if (asked) choose(asked)
 }
 onMounted(load)
 
-function choose(view: SavedView) {
+function choose(view: ThingList) {
   picked.value = view.id
   emit('apply', stateOf(view))
 }
@@ -68,44 +75,44 @@ const menu: ActionMenuOption[] = [
   { label: 'Rename…', key: 'rename' },
   { label: 'Delete', key: 'delete', tone: 'danger' },
 ]
-async function act(key: string | number, view: SavedView) {
+async function act(key: string | number, view: ThingList) {
   if (key === 'rename') openName('rename', view)
   if (key !== 'delete') return
   const yes = await confirmAction({
     title: `Delete “${view.name}”?`,
-    content: 'The view goes for everyone in this workspace. The Things stay as they are.',
+    content: 'The list goes for everyone in this workspace. The Things stay as they are.',
     confirmLabel: 'Delete',
     tone: 'danger',
   })
   if (!yes) return
   try {
-    await api.deleteSavedView(view.id)
+    await api.deleteList(view.id)
     views.value = views.value.filter((one) => one.id !== view.id)
     toast.success(`“${view.name}” deleted`)
   } catch (error) {
-    toast.error(requestFailureMessage(error, 'The view could not be deleted'))
+    toast.error(requestFailureMessage(error, 'The list could not be deleted'))
   }
 }
 
-async function update(view: SavedView) {
+async function update(view: ThingList) {
   try {
-    const { name: _name, ...state } = viewInput(view.name, props.state)
-    const saved = await api.updateSavedView(view.id, state)
+    const { name: _name, kind: _kind, ...state } = listInput(view.name, props.state)
+    const saved = await api.updateList(view.id, state)
     views.value = views.value.map((one) => (one.id === saved.id ? saved : one))
     toast.success(`“${saved.name}” updated`)
   } catch (error) {
-    toast.error(requestFailureMessage(error, 'The view could not be saved'))
+    toast.error(requestFailureMessage(error, 'The list could not be saved'))
   }
 }
 
-// The name dialog: a new view of the page, or another name for one.
+// The name dialog: a new list of the page, or another name for one.
 const naming = ref(false)
 const mode = ref<'save' | 'rename'>('save')
-const renaming = ref<SavedView | null>(null)
+const renaming = ref<ThingList | null>(null)
 const name = ref('')
 const busy = ref(false)
 const failure = ref('')
-function openName(next: 'save' | 'rename', view: SavedView | null = null) {
+function openName(next: 'save' | 'rename', view: ThingList | null = null) {
   mode.value = next
   renaming.value = view
   name.value = view?.name ?? ''
@@ -121,16 +128,14 @@ async function submitName() {
     const target = renaming.value
     const saved =
       mode.value === 'rename' && target
-        ? await api.updateSavedView(target.id, { name: wanted })
-        : await api.createSavedView(viewInput(wanted, props.state))
+        ? await api.updateList(target.id, { name: wanted })
+        : await api.createList(listInput(wanted, props.state))
     const others = views.value.filter((one) => one.id !== saved.id)
-    views.value = [...others, saved].sort((a, b) =>
-      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
-    )
+    views.value = byName([...others, saved])
     picked.value = saved.id
     naming.value = false
   } catch (error) {
-    failure.value = requestFailureMessage(error, 'The view could not be saved')
+    failure.value = requestFailureMessage(error, 'The list could not be saved')
   } finally {
     busy.value = false
   }
@@ -138,7 +143,7 @@ async function submitName() {
 </script>
 
 <template>
-  <nav class="t-views" aria-label="Saved views">
+  <nav class="t-views" aria-label="Lists">
     <Button
       class="t-views__chip"
       size="small"
@@ -161,7 +166,7 @@ async function submitName() {
       <ActionMenu
         v-if="canEdit && lit?.id === view.id"
         :options="menu"
-        :aria-label="`${view.name}: view actions`"
+        :aria-label="`${view.name}: list actions`"
         variant="quiet"
         size="small"
         @select="act($event, view)"
@@ -175,14 +180,14 @@ async function submitName() {
         <template #icon
           ><Icon><AddOutline /></Icon></template
         >
-        Save view
+        Save as list
       </Button>
     </template>
   </nav>
 
   <Modal
     v-model:show="naming"
-    :title="mode === 'rename' ? 'Rename view' : 'Save view'"
+    :title="mode === 'rename' ? 'Rename list' : 'Save as list'"
     size="compact"
     :busy="busy"
     :dirty="!!name.trim() && name.trim() !== renaming?.name"
@@ -193,7 +198,7 @@ async function submitName() {
           label="Name"
           :hint="
             mode === 'save'
-              ? 'The search, filters, view, columns and sort, for everyone in this workspace.'
+              ? 'The search, filters, view, columns and sort, for everyone in this workspace: its Things are found anew each time.'
               : ''
           "
           :error="failure"

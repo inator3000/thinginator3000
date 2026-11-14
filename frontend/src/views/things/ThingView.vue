@@ -15,11 +15,18 @@ import {
 import { AddOutline } from '@vicons/ionicons5'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
-import type { AppliedClass, SlotState, ThingField, ThingStatus } from '../../api/contracts'
+import type {
+  AppliedClass,
+  SlotState,
+  ThingField,
+  ThingListRef,
+  ThingStatus,
+} from '../../api/contracts'
 import AddClassModal from '../../components/AddClassModal.vue'
 import ClassBlock from '../../components/ClassBlock.vue'
 import DeleteThingModal from '../../components/DeleteThingModal.vue'
 import FillSlotModal from '../../components/FillSlotModal.vue'
+import AddToListModal from '../../components/AddToListModal.vue'
 import MoveModal from '../../components/MoveModal.vue'
 import SlotLimitsModal from '../../components/SlotLimitsModal.vue'
 import StatusNoteModal from '../../components/StatusNoteModal.vue'
@@ -82,6 +89,24 @@ const editing = ref(false)
 // Where a card's pencil opened the form; the page header's Edit opens it at the top.
 const editFocus = ref<ThingFormFocus | null>(null)
 const moving = ref(false)
+const addingToList = ref(false)
+// The static lists it is in, under its name; none to show when they cannot be read.
+const inLists = ref<ThingListRef[]>([])
+let listsAsk = 0
+watch(
+  thingId,
+  async (id) => {
+    const ask = ++listsAsk
+    inLists.value = []
+    try {
+      const found = (await api.thingLists(id)).items
+      if (ask === listsAsk) inLists.value = found
+    } catch {
+      // The page works without them.
+    }
+  },
+  { immediate: true },
+)
 const deleting = ref(false)
 const exporting = ref(false)
 const addingInside = ref(false)
@@ -165,6 +190,7 @@ function onMenu(key: string | number) {
   else if (action === 'inside') addingInside.value = true
   else if (action === 'class') addingClass.value = true
   else if (action === 'duplicate') void duplicateThing()
+  else if (action === 'list') addingToList.value = true
   else if (action === 'export') exporting.value = true
   else if (action === 'delete') deleting.value = true
   else if (action.startsWith('status:')) markStatus(action.slice(7) as ThingStatus)
@@ -279,6 +305,7 @@ function afterDelete() {
       <ThingHeader
         v-model:edit="editMode"
         :thing="thing"
+        :lists="inLists"
         @move="moving = true"
         @edit="edit()"
         @menu="onMenu"
@@ -379,6 +406,7 @@ function afterDelete() {
         @saved="refresh"
       />
       <MoveModal v-model:show="moving" :thing="thing" @moved="refresh" />
+      <AddToListModal v-model:show="addingToList" v-model:lists="inLists" :thing="thing" />
       <DeleteThingModal v-model:show="deleting" :thing="thing" @deleted="afterDelete" />
       <ExportModal v-model:show="exporting" :thing="thing" />
       <AddClassModal v-model:show="addingClass" :thing="thing" @applied="applied" />

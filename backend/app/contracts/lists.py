@@ -1,11 +1,13 @@
-"""Request and response schemas of saved views: named ways to look at the Things list."""
+"""Request and response schemas of lists: a workspace's named lists of its
+Things. A dynamic list is a saved search (what it finds now); a static one
+holds the Things put in it, in their own order, each with a short note."""
 
 from __future__ import annotations
 
 import re
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from inator_backend_kit import (
@@ -17,11 +19,23 @@ from inator_backend_kit import (
 )
 from pydantic import AfterValidator, BeforeValidator, Field, model_validator
 
-from app.contracts.things import SortDirection, ThingSort, ThingStatus
+from app.contracts.things import SortDirection, ThingListItemOut, ThingSort, ThingStatus
 
 MAX_COLUMNS = 40
+# The Things a static list holds at most.
+MAX_ITEMS = 500
 # A built-in column (``name``, ``status``) or a class field (``server.ram``).
 _COLUMN = re.compile(r"^[\w-]{1,200}(\.[\w-]{1,200})?$")
+
+
+class ListKind(StrEnum):
+    DYNAMIC = "dynamic"
+    STATIC = "static"
+
+
+# A static list's own order, the one its Things were put in and moved to.
+MANUAL = "manual"
+ListSort = ThingSort | Literal["manual"]
 
 
 class ViewMode(StrEnum):
@@ -46,7 +60,7 @@ def _blank_to_none(value: object) -> object:
     return normalize_optional_string(value) if isinstance(value, str) else value
 
 
-ViewName = Annotated[
+ListName = Annotated[
     str, bounded_string(min_length=1, max_length=80, strip_whitespace=True, single_line=True)
 ]
 ColumnKey = Annotated[str, AfterValidator(_column_key)]
@@ -64,7 +78,7 @@ OptionalSortField = Annotated[
 ]
 
 
-class _ViewState(StrictRequestModel):
+class _ListState(StrictRequestModel):
     q: ViewQuery = ""
     status: ThingStatus | None = None
     place_id: UUID | None = None
@@ -72,7 +86,8 @@ class _ViewState(StrictRequestModel):
     view: ViewMode = ViewMode.ROWS
     # The table's columns in order; kept whatever ``view`` is.
     columns: ViewColumns = Field(default_factory=list)
-    sort: ThingSort = ThingSort.NAME
+    # ``None``: a static list's own order (``manual``), a dynamic one's ``name``.
+    sort: ListSort | None = None
     # With ``sort: field``, the class field (``server.ram``); no other sort has one.
     sort_field: OptionalSortField = None
     direction: SortDirection | None = None
@@ -86,9 +101,13 @@ _BUILT_IN_DIRECTIONS = {
 
 
 def _check_sort(
-    sort: ThingSort | None, sort_field: str | None, direction: SortDirection | None
+    sort: ListSort | None, sort_field: str | None, direction: SortDirection | None
 ) -> None:
     if sort is None:
+        return
+    if sort == MANUAL:
+        if sort_field is not None or direction is not None:
+            raise ValueError("sort manual is the list's own order: no field, no direction")
         return
     if (sort == ThingSort.FIELD) != (sort_field is not None) or (
         sort_field is not None and "." not in sort_field
@@ -99,31 +118,38 @@ def _check_sort(
         raise ValueError(f"sort {sort.value} sorts {built_in.value} only")
 
 
-class SavedViewIn(_ViewState):
-    name: ViewName
+class ListIn(_ListState):
+    """A dynamic list takes the search, filters, view, columns and sort; a
+    static one only the view, columns and sort (its own order by default)."""
+
+    kind: ListKind = ListKind.DYNAMIC
+    name: ListName
 
     @model_validator(mode="after")
-    def _sort(self) -> SavedViewIn:
+    def _kind(self) -> ListIn:
+        if self.sort is None:
+            self.sort = MANUAL if self.kind == ListKind.STATIC else ThingSort.NAME
         _check_sort(self.sort, self.sort_field, self.direction)
         return self
 
 
-class SavedViewPatch(StrictRequestModel):
-    """Only the fields sent change; a sort is sent with its ``sort_field``."""
+class ListPatch(StrictRequestModel):
+    """Only the fields sent change; a sort is sent with its ``sort_field``.
+    A list keeps its kind."""
 
-    name: ViewName | None = None
+    name: ListName | None = None
     q: ViewQuery | None = None
     status: ThingStatus | None = None
     place_id: UUID | None = None
     tag: OptionalTag = None
     view: ViewMode | None = None
     columns: ViewColumns | None = None
-    sort: ThingSort | None = None
+    sort: ListSort | None = None
     sort_field: OptionalSortField = None
     direction: SortDirection | None = None
 
     @model_validator(mode="after")
-    def _sort(self) -> SavedViewPatch:
+    def _sort(self) -> ListPatch:
         sent = self.model_fields_set
         for name in ("sort_field", "direction"):
             if name in sent and "sort" not in sent:
@@ -135,26 +161,92 @@ class SavedViewPatch(StrictRequestModel):
         return self
 
 
-class SavedViewOut(StrictResponseModel):
+class ListOut(StrictResponseModel):
     id: UUID
+    kind: ListKind
     name: str
+    # A static list's are empty: it has no search or filters.
     q: str
     status: ThingStatus | None
     place_id: UUID | None
     tag: str | None
     view: ViewMode
     columns: list[str]
-    sort: ThingSort
+    sort: ListSort
     sort_field: str | None
     direction: SortDirection | None
+    # How many Things a static list holds; a dynamic one's are found when shown.
+    item_count: int | None
     created_at: datetime
     updated_at: datetime
 
 
-class SavedViewListOut(StrictResponseModel):
+class ListListOut(StrictResponseModel):
     # By name.
-    items: list[SavedViewOut]
+    items: list[ListOut]
 
 
-class SavedViewDeletedOut(StrictResponseModel):
+class ListDeletedOut(StrictResponseModel):
     id: UUID
+
+
+ItemNote = Annotated[
+    Annotated[str, bounded_string(max_length=200, strip_whitespace=True, single_line=True)] | None,
+    BeforeValidator(_blank_to_none),
+]
+
+
+class ListItemIn(StrictRequestModel):
+    thing_id: UUID
+    note: ItemNote = None
+
+
+class ListItemPatch(StrictRequestModel):
+    # ``null`` or blank: no note.
+    note: ItemNote
+
+
+class ListItemOut(StrictResponseModel):
+    # The Thing as the Things list shows it, with the class fields asked for.
+    thing: ThingListItemOut
+    note: str | None
+    # Its place in the list's own order, from 0.
+    position: int
+    added_at: datetime
+
+
+class ListItemsOut(StrictResponseModel):
+    # In the list's sort: its own order (``manual``) or the Things' sort.
+    items: list[ListItemOut]
+    total: int
+
+
+class ListItemRemovedOut(StrictResponseModel):
+    list_id: UUID
+    thing_id: UUID
+
+
+class ListOrderIn(StrictRequestModel):
+    """Every Thing the list holds, each once, in the order wanted."""
+
+    thing_ids: Annotated[list[UUID], bounded_collection(max_length=MAX_ITEMS)]
+
+    @model_validator(mode="after")
+    def _once(self) -> ListOrderIn:
+        if len(set(self.thing_ids)) != len(self.thing_ids):
+            raise ValueError("Each Thing is named once")
+        return self
+
+
+class ListOrderOut(StrictResponseModel):
+    thing_ids: list[UUID]
+
+
+class ThingListRefOut(StrictResponseModel):
+    id: UUID
+    name: str
+
+
+class ThingListsOut(StrictResponseModel):
+    # The static lists holding the Thing, by name.
+    items: list[ThingListRefOut]

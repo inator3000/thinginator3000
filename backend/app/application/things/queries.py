@@ -227,6 +227,49 @@ async def reloaded_thing(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -
     return ThingOut.model_validate(await presenters.detail(db, workspace_id, thing))
 
 
+def checked_fields(fields: list[str] | None) -> list[str]:
+    """The class fields a list asks to see (``fields=server.ram``), each once."""
+
+    field_paths = list(dict.fromkeys(fields or ()))
+    if len(field_paths) > columns.MAX_FIELDS or not all(map(columns.is_field_path, field_paths)):
+        raise fields_invalid(columns.MAX_FIELDS)
+    return field_paths
+
+
+async def thing_order(
+    db: AsyncSession,
+    workspace_id: UUID,
+    sort: ThingSort,
+    direction: SortDirection | None,
+    sort_field: str | None,
+) -> _Order:
+    """How Things sort by ``sort`` (with its class field, ``sort_field``) in
+    ``direction``, or in the sort's own direction when none is named."""
+
+    if (sort == ThingSort.FIELD) != (sort_field is not None) or (
+        sort_field is not None and not columns.is_field_path(sort_field)
+    ):
+        raise sort_field_invalid()
+    if sort in columns.COLUMN_SORTS:
+        found = None
+        if sort_field is not None:
+            catalog = await thing_query.load_catalog(db, workspace_id)
+            found = thing_query.find_path(catalog, sort_field)
+        return _column_order(sort, direction or ASC, workspace_id, found)
+    if direction is not None and (sort, direction) not in THING_ORDERS:
+        raise sort_conflict()
+    return THING_ORDERS[sort, direction or DEFAULT_DIRECTIONS[sort]]
+
+
+def order_by(order: _Order) -> list[ColumnElement[Any]]:
+    """``order`` as an ORDER BY of a whole list, read with no cursor."""
+
+    return [
+        column.asc() if way == "asc" else column.desc()
+        for column, way in zip(order.keys.columns, order.directions, strict=True)
+    ]
+
+
 async def list_things(
     *,
     q: str | None,
@@ -249,24 +292,9 @@ async def list_things(
 ) -> dict:
     if parent_id is not None and top_level:
         raise filter_conflict()
-    if (sort == ThingSort.FIELD) != (sort_field is not None) or (
-        sort_field is not None and not columns.is_field_path(sort_field)
-    ):
-        raise sort_field_invalid()
-    field_paths = list(dict.fromkeys(fields or ()))
-    if len(field_paths) > columns.MAX_FIELDS or not all(map(columns.is_field_path, field_paths)):
-        raise fields_invalid(columns.MAX_FIELDS)
     workspace_id = workspace.workspace_id
-    if sort in columns.COLUMN_SORTS:
-        found = None
-        if sort_field is not None:
-            catalog = await thing_query.load_catalog(db, workspace_id)
-            found = thing_query.find_path(catalog, sort_field)
-        order = _column_order(sort, direction or ASC, workspace_id, found)
-    else:
-        if direction is not None and (sort, direction) not in THING_ORDERS:
-            raise sort_conflict()
-        order = THING_ORDERS[sort, direction or DEFAULT_DIRECTIONS[sort]]
+    order = await thing_order(db, workspace_id, sort, direction, sort_field)
+    field_paths = checked_fields(fields)
     statement: Select = select(Thing).where(Thing.workspace_id == workspace_id)
     if q:
         try:

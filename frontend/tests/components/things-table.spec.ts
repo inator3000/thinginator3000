@@ -1,7 +1,7 @@
 // The Things page's Table view and saved views. The table asks the server
 // for the class fields it shows and sorts by a header there (a class
 // field's as sort=field); the address keeps view, columns and sort, so a
-// link opens the same table. A saved view chip applies its search, filters,
+// link opens the same table. A dynamic list's chip applies its search, filters,
 // view, columns and sort, is lit while the page shows exactly that, and
 // owners and editors save the page as a view (columns kept) or into the one
 // picked; a viewer only uses them.
@@ -18,10 +18,10 @@ const api = vi.hoisted(() => ({
   tags: vi.fn(),
   builtinClasses: vi.fn(),
   classes: vi.fn(),
-  savedViews: vi.fn(),
-  createSavedView: vi.fn(),
-  updateSavedView: vi.fn(),
-  deleteSavedView: vi.fn(),
+  lists: vi.fn(),
+  createList: vi.fn(),
+  updateList: vi.fn(),
+  deleteList: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -72,6 +72,8 @@ const SERVER = {
 
 const VIEW = {
   id: 'v1',
+  kind: 'dynamic',
+  item_count: null,
   name: 'Big servers',
   q: 'class:server',
   status: 'owned',
@@ -121,7 +123,7 @@ beforeEach(() => {
   api.tags.mockResolvedValue([])
   api.builtinClasses.mockResolvedValue({ items: [] })
   api.classes.mockResolvedValue({ items: [SERVER] })
-  api.savedViews.mockResolvedValue({ items: [] })
+  api.lists.mockResolvedValue({ items: [] })
 })
 
 afterEach(() => {
@@ -179,7 +181,7 @@ async function settle() {
 }
 /** Opens a view's ⋮ menu and presses the row that starts with `label`. */
 async function pick(view: string, label: string) {
-  const trigger = document.querySelector<HTMLElement>(`[aria-label="${view}: view actions"]`)
+  const trigger = document.querySelector<HTMLElement>(`[aria-label="${view}: list actions"]`)
   expect(trigger).not.toBeNull()
   trigger?.click()
   await flushPromises()
@@ -279,8 +281,27 @@ describe('the Things table', () => {
 })
 
 describe('saved views', () => {
-  it('a chip applies its view and is lit while the page shows it; Save view waits for a change', async () => {
-    api.savedViews.mockResolvedValue({ items: [VIEW] })
+  it('applies a list opened from the Lists page; the address then says its state', async () => {
+    api.lists.mockResolvedValue({
+      items: [VIEW, { ...VIEW, id: 'l-static', kind: 'static', name: 'Wishlist' }],
+    })
+    await open('/things?list=v1')
+    expect(chip('Big servers')?.getAttribute('aria-pressed')).toBe('true')
+    // A static list is no chip: it has its own page.
+    expect(chip('Wishlist')).toBeUndefined()
+    expect(lastQuery()).toMatchObject({
+      q: 'class:server',
+      status: ['owned'],
+      sort: 'field',
+      sort_field: 'server.ram',
+      direction: 'desc',
+    })
+    expect(router.currentRoute.value.query.list).toBeUndefined()
+    expect(router.currentRoute.value.query.view).toBe('table')
+  })
+
+  it('a chip applies its view and is lit while the page shows it; Save as list waits for a change', async () => {
+    api.lists.mockResolvedValue({ items: [VIEW] })
     await open('/things')
     expect(chip('All things')?.getAttribute('aria-pressed')).toBe('true')
     chip('Big servers')?.click()
@@ -297,13 +318,13 @@ describe('saved views', () => {
       direction: 'desc',
       fields: ['server.ram'],
     })
-    expect(button('Save view')).toBeUndefined()
+    expect(button('Save as list')).toBeUndefined()
     // A view applied by its link is lit the same.
     expect(router.currentRoute.value.query).toMatchObject({ view: 'table', sort: 'server.ram' })
   })
 
   it('an owner saves the page as a view with its columns, and saves a change into the picked one', async () => {
-    api.savedViews.mockResolvedValue({ items: [VIEW] })
+    api.lists.mockResolvedValue({ items: [VIEW] })
     await open('/things')
     chip('Big servers')?.click()
     await flushPromises()
@@ -311,7 +332,7 @@ describe('saved views', () => {
     await flushPromises()
     expect(chip('Big servers')?.getAttribute('aria-pressed')).toBe('false')
 
-    api.updateSavedView.mockResolvedValue({
+    api.updateList.mockResolvedValue({
       ...VIEW,
       sort: 'status',
       sort_field: null,
@@ -319,7 +340,7 @@ describe('saved views', () => {
     })
     button('Update “Big servers”')?.click()
     await flushPromises()
-    expect(api.updateSavedView).toHaveBeenCalledWith(
+    expect(api.updateList).toHaveBeenCalledWith(
       'v1',
       expect.objectContaining({
         columns: ['name', 'server.ram', 'status'],
@@ -331,8 +352,8 @@ describe('saved views', () => {
 
     header('RAM')?.querySelector('button')?.click()
     await flushPromises()
-    api.createSavedView.mockImplementation(async (body) => ({ ...VIEW, ...body, id: 'v2' }))
-    button('Save view')?.click()
+    api.createList.mockImplementation(async (body) => ({ ...VIEW, ...body, id: 'v2' }))
+    button('Save as list')?.click()
     await flushPromises()
     const name = document.querySelector<HTMLInputElement>('input[aria-label="Name"]')
     expect(name).not.toBeNull()
@@ -345,7 +366,8 @@ describe('saved views', () => {
       .find((one) => one.textContent?.trim() === 'Save')
       ?.click()
     await flushPromises()
-    expect(api.createSavedView).toHaveBeenCalledWith({
+    expect(api.createList).toHaveBeenCalledWith({
+      kind: 'dynamic',
       name: 'By RAM',
       q: 'class:server',
       status: 'owned',
@@ -362,20 +384,20 @@ describe('saved views', () => {
 
   it('a viewer applies views and is offered no Save, Update or view menu', async () => {
     as('viewer')
-    api.savedViews.mockResolvedValue({ items: [VIEW] })
+    api.lists.mockResolvedValue({ items: [VIEW] })
     await open('/things')
     chip('Big servers')?.click()
     await flushPromises()
     expect(chip('Big servers')?.getAttribute('aria-pressed')).toBe('true')
-    expect(document.querySelector('[aria-label="Big servers: view actions"]')).toBeNull()
+    expect(document.querySelector('[aria-label="Big servers: list actions"]')).toBeNull()
     header('Status')?.querySelector('button')?.click()
     await flushPromises()
-    expect(button('Save view')).toBeUndefined()
+    expect(button('Save as list')).toBeUndefined()
     expect(button('Update')).toBeUndefined()
   })
 
   it('All things un-picks the view: the plain page offers no Update of it', async () => {
-    api.savedViews.mockResolvedValue({ items: [VIEW] })
+    api.lists.mockResolvedValue({ items: [VIEW] })
     await open('/things')
     chip('Big servers')?.click()
     await settle()
@@ -384,15 +406,15 @@ describe('saved views', () => {
     await settle()
     expect(chip('All things')?.getAttribute('aria-pressed')).toBe('true')
     expect(button('Update')).toBeUndefined()
-    expect(button('Save view')).toBeDefined()
+    expect(button('Save as list')).toBeDefined()
   })
 
   it('an owner renames the lit view: one PATCH of its name, the chip relabelled in name order', async () => {
-    api.savedViews.mockResolvedValue({ items: [VIEW, DISKS] })
+    api.lists.mockResolvedValue({ items: [VIEW, DISKS] })
     await open('/things')
     chip('Big servers')?.click()
     await settle()
-    api.updateSavedView.mockResolvedValue({ ...VIEW, name: 'Zed servers' })
+    api.updateList.mockResolvedValue({ ...VIEW, name: 'Zed servers' })
     await pick('Big servers', 'Rename')
     const name = document.querySelector<HTMLInputElement>('input[aria-label="Name"]')
     expect(name?.value).toBe('Big servers')
@@ -403,30 +425,30 @@ describe('saved views', () => {
     await flushPromises()
     dialogButton('Rename')?.click()
     await settle()
-    expect(api.updateSavedView).toHaveBeenCalledTimes(1)
-    expect(api.updateSavedView).toHaveBeenCalledWith('v1', { name: 'Zed servers' })
-    expect(api.createSavedView).not.toHaveBeenCalled()
+    expect(api.updateList).toHaveBeenCalledTimes(1)
+    expect(api.updateList).toHaveBeenCalledWith('v1', { name: 'Zed servers' })
+    expect(api.createList).not.toHaveBeenCalled()
     expect(chips()).toEqual(['All things', 'Disks', 'Zed servers'])
   })
 
   it('deleting a view asks first: declined, nothing is sent; confirmed, it is deleted and its chip goes', async () => {
-    api.savedViews.mockResolvedValue({ items: [VIEW, DISKS] })
+    api.lists.mockResolvedValue({ items: [VIEW, DISKS] })
     await open('/things')
     chip('Big servers')?.click()
     await settle()
-    api.deleteSavedView.mockResolvedValue(undefined)
+    api.deleteList.mockResolvedValue(undefined)
 
     await pick('Big servers', 'Delete')
     expect(dialogButton('Delete')).toBeDefined()
     dialogButton('Cancel')?.click()
     await settle()
-    expect(api.deleteSavedView).not.toHaveBeenCalled()
+    expect(api.deleteList).not.toHaveBeenCalled()
     expect(chips()).toEqual(['All things', 'Big servers', 'Disks'])
 
     await pick('Big servers', 'Delete')
     dialogButton('Delete')?.click()
     await settle()
-    expect(api.deleteSavedView).toHaveBeenCalledWith('v1')
+    expect(api.deleteList).toHaveBeenCalledWith('v1')
     expect(chips()).toEqual(['All things', 'Disks'])
   })
 
@@ -436,6 +458,6 @@ describe('saved views', () => {
     expect(
       [...document.querySelectorAll('.t-views__chip')].map((one) => one.textContent?.trim()),
     ).toEqual(['All things'])
-    expect(button('Save view')).toBeUndefined()
+    expect(button('Save as list')).toBeUndefined()
   })
 })

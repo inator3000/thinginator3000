@@ -463,21 +463,67 @@ def workspace_already_member() -> ConflictError:
     return ConflictError(WORKSPACE_ALREADY_MEMBER, "You are already a member of this workspace")
 
 
-VIEW_NOT_FOUND = "view.not_found"
-VIEW_NAME_TAKEN = "view.name_taken"
-VIEW_LIMIT = "view.limit"
+LIST_NOT_FOUND = "list.not_found"
+LIST_NAME_TAKEN = "list.name_taken"
+LIST_LIMIT = "list.limit"
+LIST_NOT_STATIC = "list.not_static"
+LIST_STATIC_FILTERS = "list.static_filters"
+LIST_MANUAL_SORT = "list.manual_sort"
+LIST_ITEM_EXISTS = "list.item_exists"
+LIST_ITEM_NOT_FOUND = "list.item_not_found"
+LIST_ITEM_LIMIT = "list.item_limit"
+LIST_ORDER_STALE = "list.order_stale"
 
 
-def view_not_found() -> NotFoundError:
-    # Another workspace's view answers like one that never existed.
-    return NotFoundError(VIEW_NOT_FOUND, "Saved view not found")
+def list_not_found() -> NotFoundError:
+    # Another workspace's list answers like one that never existed.
+    return NotFoundError(LIST_NOT_FOUND, "List not found")
 
 
-def view_name_taken() -> ConflictError:
-    return ConflictError(VIEW_NAME_TAKEN, "Another saved view already has this name")
+def list_name_taken() -> ConflictError:
+    return ConflictError(LIST_NAME_TAKEN, "Another list already has this name")
 
 
-def view_limit(most: int) -> ConflictError:
+def list_limit(most: int) -> ConflictError:
     return ConflictError(
-        VIEW_LIMIT, f"A workspace keeps at most {most} saved views", params={"most": most}
+        LIST_LIMIT, f"A workspace keeps at most {most} lists", params={"most": most}
+    )
+
+
+def list_not_static() -> ConflictError:
+    return ConflictError(
+        LIST_NOT_STATIC, "A dynamic list holds what its search finds; Things are put in static ones"
+    )
+
+
+def list_static_filters() -> InvalidInputError:
+    return InvalidInputError(
+        LIST_STATIC_FILTERS, "A static list holds the Things put in it: it has no search or filters"
+    )
+
+
+def list_manual_sort() -> InvalidInputError:
+    return InvalidInputError(
+        LIST_MANUAL_SORT, "Only a static list has an order of its own to sort by"
+    )
+
+
+def list_item_exists() -> ConflictError:
+    return ConflictError(LIST_ITEM_EXISTS, "This Thing is in the list already")
+
+
+def list_item_not_found() -> NotFoundError:
+    return NotFoundError(LIST_ITEM_NOT_FOUND, "This Thing is not in the list")
+
+
+def list_item_limit(most: int) -> ConflictError:
+    return ConflictError(
+        LIST_ITEM_LIMIT, f"A list holds at most {most} Things", params={"most": most}
+    )
+
+
+def list_order_stale() -> ConflictError:
+    # The order sent names other Things than the list holds now.
+    return ConflictError(
+        LIST_ORDER_STALE, "The list changed meanwhile: its Things are not the ones in this order"
     )

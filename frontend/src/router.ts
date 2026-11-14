@@ -47,6 +47,16 @@ export const router = createRouter({
       meta: { title: 'Asset', requiresAuth: true },
     },
     {
+      path: '/lists',
+      component: () => import('./views/lists/ListsView.vue'),
+      meta: { title: 'Lists', requiresAuth: true },
+    },
+    {
+      path: '/lists/:id',
+      component: () => import('./views/lists/ListView.vue'),
+      meta: { title: 'List', requiresAuth: true },
+    },
+    {
       path: '/places',
       component: () => import('./views/places/PlacesView.vue'),
       meta: { title: 'Places', requiresAuth: true },
