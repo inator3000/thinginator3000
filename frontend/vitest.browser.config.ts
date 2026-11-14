@@ -3,6 +3,17 @@ import vue from '@vitejs/plugin-vue'
 import { playwright } from '@vitest/browser-playwright'
 import { defineConfig } from 'vitest/config'
 
+// A screen at Windows' 125% (and 150% browser zoom on it) is a Chromium
+// started at that scale: `deviceScaleFactor` only emulates the ratio and lays
+// out as at 1, where a fraction of a pixel a font's rounding adds never shows.
+// The specs of what must not move by one run there too.
+const scaled = (scale: number) => ({
+  browser: 'chromium' as const,
+  name: `chromium@${scale}`,
+  include: ['tests/browser/maintenance-state-layout.spec.ts'],
+  provider: playwright({ launchOptions: { args: [`--force-device-scale-factor=${scale}`] } }),
+})
+
 // What happy-dom cannot answer: how a component is painted. These specs run
 // in Chromium with the kit's stylesheet and the components' own styles, so
 // they can look at the pixels (a photo shown whole, the surface behind a
@@ -18,7 +29,7 @@ export default defineConfig({
       enabled: true,
       headless: true,
       provider: playwright(),
-      instances: [{ browser: 'chromium' }],
+      instances: [{ browser: 'chromium' }, scaled(1.25), scaled(1.875)],
       viewport: { width: 800, height: 600 },
       screenshotFailures: false,
     },

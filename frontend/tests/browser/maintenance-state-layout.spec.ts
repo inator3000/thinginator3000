@@ -2,7 +2,10 @@
 // swaps "Due on" for "Done on" and nothing else moves: the Cost field and
 // the Cancel and Save buttons keep their place and size, in the centred
 // dialog of a desktop (1280) and in a phone's bottom sheet (390). Measured
-// in Chromium with the kit's stylesheet.
+// in Chromium with the kit's stylesheet, to the last fraction of a pixel and
+// also on screens at 1.25 and 1.875 (vitest.browser.config.ts): there the
+// "optional" after "Due on" once made the field 0.2px taller than "Done on",
+// and Windows at 125% showed Cost, Cancel and Save jump a pixel (Misaka).
 import '@inator/ui-kit/style/core.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -24,7 +27,7 @@ const settle = () =>
 function box(el: Element | null | undefined) {
   if (!el) throw new Error('not there')
   const r = el.getBoundingClientRect()
-  return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 2) / 2)
+  return [r.left, r.top, r.width, r.height]
 }
 
 /** Where Cost and the footer's buttons are, in the dialog as it stands. */
