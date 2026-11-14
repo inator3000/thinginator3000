@@ -381,10 +381,10 @@ class SlotStateOut(StrictResponseModel):
     missing: int
     # Room left; ``null`` = no limit.
     free: int | None
-    accepts_class: ClassRefOut | None
+    accepts_classes: list[ClassRefOut]
     # The Things in the slot, by name.
     children: list[ThingSummaryOut]
-    # Those of ``children`` without the accepted class (allowed, flagged).
+    # Those of ``children`` of none of the accepted classes (allowed, flagged).
     off_class_ids: list[UUID]
 
 
@@ -452,8 +452,8 @@ class ThingSlotRefOut(StrictResponseModel):
     field_name: str
     class_id: UUID
     class_name: str
-    accepts_class: ClassRefOut | None
-    # The slot asks for a class this Thing does not carry.
+    accepts_classes: list[ClassRefOut]
+    # The slot asks for classes this Thing carries none of.
     off_class: bool
 
 
@@ -533,10 +533,10 @@ class SlotCandidateOut(StrictResponseModel):
 
 
 class SlotCandidatesOut(StrictResponseModel):
-    accepts_class: ClassRefOut | None
+    accepts_classes: list[ClassRefOut]
     # Loose inside the Thing already: filling only puts them in the slot.
     inside: list[SlotCandidateOut]
-    # Things of the accepted class (empty when the slot takes anything).
+    # Things of an accepted class (empty when the slot takes anything).
     accepted: list[SlotCandidateOut]
     others: list[SlotCandidateOut]
 

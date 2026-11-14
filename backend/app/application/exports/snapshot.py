@@ -220,10 +220,10 @@ async def _classes_used(
     while pending:
         row = custom.get(pending.pop())
         for item in row.fields if row is not None else ():
-            accepted = item.accepts_class_id
-            if accepted is not None and accepted not in used:
-                used.add(accepted)
-                pending.append(accepted)
+            for accepted in item.accepts_class_ids:
+                if accepted not in used:
+                    used.add(accepted)
+                    pending.append(accepted)
     return (
         [row for row in custom.values() if row.id in used],
         [row for row in every if row.builtin_key is not None],
@@ -248,7 +248,7 @@ def _field_out(item, ids: _ClassIds) -> dict:
             "required": item.required or None,
             "min": item.min_count or None,
             "max": item.max_count,
-            "accepts": ids.classes.get(item.accepts_class_id),
+            "accepts": [ids.classes[i] for i in item.accepts_class_ids if i in ids.classes],
         }
     )
 

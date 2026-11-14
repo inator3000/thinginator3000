@@ -65,6 +65,7 @@ DESCRIPTION_MAX = 2000
 FIELDS_MAX = 64
 SLOT_MIN_MAX = 100
 SLOT_MAX_MAX = 1000
+ACCEPTS_MAX = 32
 THING_CLASSES_MAX = 16
 THING_VALUES_MAX = 128
 VALUE_MAX = 2000
@@ -100,7 +101,8 @@ class OwnField:
     required: bool = False
     min_count: int = 0
     max_count: int | None = None
-    accepts_ref: str | None = None
+    # Older exports name one class (``"accepts": "c3"``), newer ones a list.
+    accepts_refs: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -256,7 +258,11 @@ def _read_field(
         out.max_count = _int_in(raw.get("max"), 1, SLOT_MAX_MAX)
         if out.max_count is not None and out.max_count < out.min_count:
             out.max_count = None
-        out.accepts_ref = str_id(raw.get("accepts"))
+        accepts = raw.get("accepts")
+        listed = accepts if isinstance(accepts, list) else [accepts]
+        out.accepts_refs = list(dict.fromkeys(ref for ref in map(str_id, listed) if ref))[
+            :ACCEPTS_MAX
+        ]
     else:
         out.required = raw.get("required") is True
         if kind == "number":

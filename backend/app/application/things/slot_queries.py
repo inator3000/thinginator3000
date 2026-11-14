@@ -16,7 +16,7 @@ from app.application.things import presenters, tree
 from app.application.things.queries import get_owned_thing, text_matches
 from app.application.things.slots import slot_field
 from app.contracts.things import ThingStatus
-from db.models import Thing, ThingClass, ThingClassLink, ThingFieldValue, ThingSlotOverride
+from db.models import Thing, ThingClassLink, ThingFieldValue, ThingSlotOverride
 
 CANDIDATES_PER_GROUP = 50
 
@@ -29,7 +29,7 @@ async def candidates(
     db: AsyncSession,
 ) -> dict:
     """Things that could fill a slot: those loose inside the Thing first (no
-    move, only the slot), then those of the accepted class, then the rest.
+    move, only the slot), then those of any accepted class, then the rest.
     The Thing itself, the Things it sits in, and those already in this slot
     are left out."""
 
@@ -61,7 +61,7 @@ async def candidates(
     )
     of_class = select(ThingClassLink.thing_id).where(
         ThingClassLink.workspace_id == workspace_id,
-        ThingClassLink.class_id == item.accepts_class_id,
+        ThingClassLink.class_id.in_(item.accepts_class_ids),
     )
 
     async def rows(statement: Select) -> list[Thing]:
@@ -77,7 +77,7 @@ async def candidates(
 
     inside = await rows(base.where(loose_inside))
     accepted: list[Thing] = []
-    if item.accepts_class_id is not None:
+    if item.accepts_class_ids:
         accepted = await rows(base.where(elsewhere, Thing.id.in_(of_class)))
         others = await rows(base.where(elsewhere, Thing.id.not_in(of_class)))
     else:
@@ -94,13 +94,8 @@ async def candidates(
             "will_move": candidate.parent_id is not None and not stays,
         }
 
-    accepts = (
-        presenters.class_ref(await db.get(ThingClass, item.accepts_class_id))
-        if item.accepts_class_id is not None
-        else None
-    )
     return {
-        "accepts_class": accepts,
+        "accepts_classes": await presenters.accepted_refs(db, workspace_id, item),
         "inside": [out(candidate) for candidate in inside],
         "accepted": [out(candidate) for candidate in accepted],
         "others": [out(candidate) for candidate in others],

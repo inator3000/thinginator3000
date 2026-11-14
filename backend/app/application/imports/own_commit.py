@@ -214,6 +214,7 @@ def _field_row(
         required=spec.required if required is None else required,
         min_count=spec.min_count,
         max_count=spec.max_count,
+        accepts=[],
     )
 
 
@@ -254,10 +255,11 @@ async def _resolve_custom(
         await db.refresh(row, ["fields"])
         created.append((cls, rows))
         result["classes_created"] += 1
-    # A slot accepts a class that may come after it in the export.
+    # A slot accepts classes that may come after it in the export.
     for cls, rows in created:
         for spec in cls.fields:
-            rows[spec.ref].accepts_class_id = plan.classes.get(spec.accepts_ref)
+            accepted = [plan.classes[ref] for ref in spec.accepts_refs if ref in plan.classes]
+            rows[spec.ref].set_accepts(accepted)
 
 
 async def _resolve_block(

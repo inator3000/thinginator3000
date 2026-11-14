@@ -277,7 +277,7 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
 def _class_body(name: str, ids: dict[str, str]) -> dict:
     return {
         "name": name,
-        "fields": [{"name": "Bay", "type": "item", "accepts_class_id": ids["accepts_class_id"]}],
+        "fields": [{"name": "Bay", "type": "item", "accepts_class_ids": [ids["class_id"]]}],
     }
 
 
@@ -361,7 +361,6 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "within": foreign["parent_id"],
                     "token_id": foreign["token_id"],
                     "class_id": foreign["class_id"],
-                    "accepts_class_id": foreign["class_id"],
                     "field_id": foreign["item_field_id"],
                     "slot_field_id": foreign["item_field_id"],
                     "photo_id": foreign["photo_id"],
@@ -382,7 +381,6 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "within": own["parent_id"],
                     "token_id": own["token_id"],
                     "class_id": own["class_id"],
-                    "accepts_class_id": own["class_id"],
                     "field_id": own["item_field_id"],
                     "slot_field_id": own["item_field_id"],
                     "photo_id": own["photo_id"],

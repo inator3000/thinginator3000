@@ -189,7 +189,7 @@ async def test_a_class_asking_for_a_class_deleted_meanwhile_is_refused_not_a_500
                     {
                         "name": "Server",
                         "fields": [
-                            {"name": "RAM", "type": "item", "accepts_class_id": memory["id"]}
+                            {"name": "RAM", "type": "item", "accepts_class_ids": [memory["id"]]}
                         ],
                     },
                 )

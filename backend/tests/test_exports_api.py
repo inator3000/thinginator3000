@@ -103,7 +103,7 @@ async def _server_with_parts(alice: Member) -> dict:
                     "type": "item",
                     "min": 1,
                     "max": 8,
-                    "accepts_class_id": memory["id"],
+                    "accepts_class_ids": [memory["id"]],
                 },
                 {"name": "Hostname", "type": "text", "required": True},
             ],
@@ -188,7 +188,7 @@ async def test_a_whole_workspace_exports_with_tree_classes_slots_and_values(api_
     assert machine["classes"] == [server["id"]] and stick["classes"] == [memory["id"]]
     ram = next(item for item in server["fields"] if item["name"] == "RAM")
     hostname = next(item for item in server["fields"] if item["name"] == "Hostname")
-    assert (ram["type"], ram["min"], ram["max"], ram["accepts"]) == ("item", 1, 8, memory["id"])
+    assert (ram["type"], ram["min"], ram["max"], ram["accepts"]) == ("item", 1, 8, [memory["id"]])
     assert not ram.get("required")
     assert (hostname["type"], hostname["required"]) == ("text", True)
     assert memory["fields"][0]["unit"] == "GB"
@@ -212,7 +212,7 @@ async def test_an_export_keeps_slot_limits_zero_values_and_what_slots_accept(api
         "/api/classes",
         {
             "name": "Mid",
-            "fields": [{"name": "Leaves", "type": "item", "accepts_class_id": leaf["id"]}],
+            "fields": [{"name": "Leaves", "type": "item", "accepts_class_ids": [leaf["id"]]}],
         },
     )
     top = await alice.ok(
@@ -220,7 +220,9 @@ async def test_an_export_keeps_slot_limits_zero_values_and_what_slots_accept(api
         "/api/classes",
         {
             "name": "Top",
-            "fields": [{"name": "Mids", "type": "item", "max": 4, "accepts_class_id": mid["id"]}],
+            "fields": [
+                {"name": "Mids", "type": "item", "max": 4, "accepts_class_ids": [mid["id"]]}
+            ],
         },
     )
     await alice.ok("POST", "/api/classes", {"name": "Unused"})
@@ -243,8 +245,8 @@ async def test_an_export_keeps_slot_limits_zero_values_and_what_slots_accept(api
     exported_top = export.class_named("Top")
     exported_mid = export.class_named("Mid")
     exported_leaf = export.class_named("Leaf")
-    assert exported_top["fields"][0]["accepts"] == exported_mid["id"]
-    assert exported_mid["fields"][0]["accepts"] == exported_leaf["id"]
+    assert exported_top["fields"][0]["accepts"] == [exported_mid["id"]]
+    assert exported_mid["fields"][0]["accepts"] == [exported_leaf["id"]]
     assert export.thing("Тримач")["slot_limits"] == [
         {"field": exported_top["fields"][0]["id"], "min": 1, "max": 2}
     ]

@@ -67,9 +67,11 @@ class ClassFieldIn(StrictRequestModel):
     # ``item`` only: how many Things the slot needs, and at most holds (``null`` = no limit).
     min: SlotMin = 0
     max: SlotMax | None = None
-    # ``item`` only: the class the slot is meant for. A soft rule: a Thing
-    # without it still goes in, flagged.
-    accepts_class_id: UUID | None = None
+    # ``item`` only: the classes the slot is meant for (none = any thing). A
+    # soft rule: a Thing of none of them still goes in, flagged.
+    accepts_class_ids: Annotated[list[UUID], bounded_collection(max_length=32)] = Field(
+        default_factory=list
+    )
 
     @model_validator(mode="after")
     def _settings_fit_the_type(self) -> ClassFieldIn:
@@ -78,9 +80,11 @@ class ClassFieldIn(StrictRequestModel):
                 raise ValueError("an item field has min and max, not unit or required")
             if self.max is not None and self.max < self.min:
                 raise ValueError("max must not be below min")
+            if len(set(self.accepts_class_ids)) != len(self.accepts_class_ids):
+                raise ValueError("a class may be accepted once")
         else:
-            if self.min or self.max is not None or self.accepts_class_id is not None:
-                raise ValueError("only item fields have min, max and accepts_class_id")
+            if self.min or self.max is not None or self.accepts_class_ids:
+                raise ValueError("only item fields have min, max and accepts_class_ids")
             if self.type is not FieldType.NUMBER and self.unit is not None:
                 raise ValueError("only number fields have a unit")
         return self
@@ -182,7 +186,7 @@ class ClassFieldOut(StrictResponseModel):
     required: bool
     min: int
     max: int | None
-    accepts_class: ClassRefOut | None
+    accepts_classes: list[ClassRefOut]
     # What deleting the field (or changing its type) would touch: Things with
     # a value in it, and Things sitting in it as a slot.
     values_count: int

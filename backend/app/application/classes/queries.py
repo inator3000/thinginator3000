@@ -38,8 +38,7 @@ async def present(db: AsyncSession, workspace_id: UUID, classes: list[ThingClass
     field_ids = [item.id for cls in classes for item in cls.fields]
     usage = await slot_queries.field_usage(db, workspace_id, field_ids)
     counts = await things_counts(db, workspace_id, [cls.id for cls in classes])
-    accepts_ids = {item.accepts_class_id for cls in classes for item in cls.fields}
-    accepts_ids.discard(None)
+    accepts_ids = {i for cls in classes for item in cls.fields for i in item.accepts_class_ids}
     names = {cls.id: cls for cls in classes}
     names.update(
         await state.classes_by_id(db, workspace_id, [i for i in accepts_ids if i not in names])
@@ -47,7 +46,7 @@ async def present(db: AsyncSession, workspace_id: UUID, classes: list[ThingClass
 
     def field_out(item) -> dict:
         values_count, slotted_count = usage[item.id]
-        accepts = names.get(item.accepts_class_id)
+        accepts = [names[i] for i in item.accepts_class_ids if i in names]
         return {
             "id": item.id,
             "name": item.name,
@@ -56,7 +55,7 @@ async def present(db: AsyncSession, workspace_id: UUID, classes: list[ThingClass
             "required": item.required,
             "min": item.min_count,
             "max": item.max_count,
-            "accepts_class": {"id": accepts.id, "name": accepts.name} if accepts else None,
+            "accepts_classes": [{"id": cls.id, "name": cls.name} for cls in accepts],
             "values_count": values_count,
             "slotted_count": slotted_count,
         }

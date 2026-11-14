@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import date
 from decimal import Decimal
 from uuid import UUID
@@ -106,11 +107,32 @@ async def summaries(
     return out
 
 
+def off_class(item: ClassField, class_ids: Collection[UUID]) -> bool:
+    """A Thing of ``class_ids`` in the slot is of none of the classes it asks
+    for (allowed, flagged); a slot asking for none takes anything."""
+
+    accepted = item.accepts_class_ids
+    return bool(accepted) and not set(accepted) & set(class_ids)
+
+
+async def accepted_refs(db: AsyncSession, workspace_id: UUID, item: ClassField) -> list[dict]:
+    """The classes a slot asks for, in its order."""
+
+    if not item.accepts_class_ids:
+        return []
+    rows = await db.execute(
+        select(ThingClass).where(
+            ThingClass.workspace_id == workspace_id, ThingClass.id.in_(item.accepts_class_ids)
+        )
+    )
+    found = {cls.id: cls for cls in rows.scalars()}
+    return [class_ref(found[i]) for i in item.accepts_class_ids if i in found]
+
+
 async def _accepts_refs(
     db: AsyncSession, workspace_id: UUID, classes: list[ThingClass]
 ) -> dict[UUID, dict]:
-    ids = {item.accepts_class_id for cls in classes for item in cls.fields}
-    ids.discard(None)
+    ids = {i for cls in classes for item in cls.fields for i in item.accepts_class_ids}
     known = {cls.id: cls for cls in classes if cls.id in ids}
     missing = ids - known.keys()
     if missing:
@@ -187,13 +209,10 @@ async def _applied_classes(
             "count": count,
             "missing": max(0, low - count),
             "free": None if high is None else max(0, high - count),
-            "accepts_class": accepts.get(item.accepts_class_id),
+            "accepts_classes": [accepts[i] for i in item.accepts_class_ids if i in accepts],
             "children": [child_summaries[child.id] for child in inside],
             "off_class_ids": [
-                child.id
-                for child in inside
-                if item.accepts_class_id is not None
-                and item.accepts_class_id not in child_classes[child.id]
+                child.id for child in inside if off_class(item, child_classes[child.id])
             ],
         }
         return out
@@ -251,20 +270,15 @@ async def _own_slot(db: AsyncSession, workspace_id: UUID, thing: Thing) -> dict 
         )
     ).one()
     item, cls = row
-    accepts = None
-    off_class = False
-    if item.accepts_class_id is not None:
-        accepted = await db.get(ThingClass, item.accepts_class_id)
-        accepts = class_ref(accepted)
-        mine = await state.class_ids_of(db, workspace_id, [thing.id])
-        off_class = item.accepts_class_id not in mine[thing.id]
+    accepts = await accepted_refs(db, workspace_id, item)
+    mine = await state.class_ids_of(db, workspace_id, [thing.id]) if accepts else {}
     return {
         "field_id": item.id,
         "field_name": item.name,
         "class_id": cls.id,
         "class_name": cls.name,
-        "accepts_class": accepts,
-        "off_class": off_class,
+        "accepts_classes": accepts,
+        "off_class": bool(accepts) and off_class(item, mine[thing.id]),
     }
 
 

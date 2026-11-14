@@ -11,7 +11,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from inator_backend_kit.context import OperationContext
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -24,6 +24,7 @@ from app.contracts.classes import ClassDeletedOut, ClassFieldIn, ClassIn, ClassO
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import (
     ClassField,
+    ClassFieldAccept,
     ThingClass,
     ThingClassLink,
     ThingSlotOverride,
@@ -51,7 +52,7 @@ async def _name_free(
 async def _accepted_classes_exist(
     db: AsyncSession, workspace_id: UUID, fields: list[ClassFieldIn], own_id: UUID | None
 ) -> None:
-    wanted = {item.accepts_class_id for item in fields} - {None, own_id}
+    wanted = {class_id for item in fields for class_id in item.accepts_class_ids} - {own_id}
     if not wanted:
         return
     found = set(
@@ -77,7 +78,7 @@ def _write_field(item: ClassField, spec: ClassFieldIn, position: int) -> None:
     item.required = spec.required
     item.min_count = spec.min
     item.max_count = spec.max
-    item.accepts_class_id = spec.accepts_class_id
+    item.set_accepts(spec.accepts_class_ids)
 
 
 async def _flush_name(db: AsyncSession) -> None:
@@ -113,7 +114,7 @@ async def create_class(
         if any(spec.id is not None for spec in payload.fields):
             raise errors.class_field_unknown()
         await _name_free(db, workspace_id, payload.name)
-        if any(spec.accepts_class_id is not None for spec in payload.fields):
+        if any(spec.accepts_class_ids for spec in payload.fields):
             # A class deleted meanwhile clears the slots that ask for it under
             # this lock; without it, one deleted after the check below fails
             # the field's foreign key with a 500 instead of a 404.
@@ -125,7 +126,7 @@ async def create_class(
         db.add(cls)
         await _flush_name(db)
         for position, spec in enumerate(payload.fields):
-            item = ClassField(workspace_id=workspace_id, class_id=cls.id)
+            item = ClassField(workspace_id=workspace_id, class_id=cls.id, accepts=[])
             _write_field(item, spec, position)
             db.add(item)
         await db.flush()
@@ -188,7 +189,7 @@ async def replace_fields(
 
     for position, spec in enumerate(fields):
         if spec.id is None:
-            item = ClassField(workspace_id=workspace_id, class_id=cls.id)
+            item = ClassField(workspace_id=workspace_id, class_id=cls.id, accepts=[])
             db.add(item)
         else:
             item = existing[spec.id]
@@ -230,6 +231,8 @@ async def _remove_fields(
         execution_options={"synchronize_session": False},
     )
     for item in removed:
+        for row in item.accepts:
+            db.expunge(row)
         db.expunge(item)
     await db.flush()
 
@@ -259,11 +262,12 @@ async def delete_class(
             raise errors.class_in_use(len(thing_ids))
         for thing_id in thing_ids:
             await class_links.unlink_class(db, workspace_id, thing_id, cls, "class_deleted")
-        # Slots that asked for this class now take anything.
+        # Slots that asked for this class keep their other classes; asking
+        # for none, they take anything.
         await db.execute(
-            update(ClassField)
-            .where(ClassField.workspace_id == workspace_id, ClassField.accepts_class_id == cls.id)
-            .values(accepts_class_id=None),
+            delete(ClassFieldAccept).where(
+                ClassFieldAccept.workspace_id == workspace_id, ClassFieldAccept.class_id == cls.id
+            ),
             execution_options={"synchronize_session": False},
         )
         await db.flush()
@@ -274,6 +278,8 @@ async def delete_class(
             execution_options={"synchronize_session": False},
         )
         for item in cls.fields:
+            for row in item.accepts:
+                db.expunge(row)
             db.expunge(item)
         db.expunge(cls)
         result = ClassDeletedOut(ok=True, detached_things=len(thing_ids))

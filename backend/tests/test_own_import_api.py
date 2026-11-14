@@ -55,7 +55,7 @@ async def _full_workspace(alice: Member) -> dict:
                     "type": "item",
                     "min": 1,
                     "max": 8,
-                    "accepts_class_id": memory["id"],
+                    "accepts_class_ids": [memory["id"]],
                 },
                 {"name": "Hostname", "type": "text", "required": True},
             ],
@@ -198,7 +198,7 @@ async def test_a_round_trip_brings_everything_into_a_second_workspace(
     classes = {row["name"]: row for row in (await bob.ok("GET", "/api/classes"))["items"]}
     assert classes["Модуль пам'яті"]["description"] == "Планка"
     ram = next(item for item in classes["Сервер"]["fields"] if item["name"] == "RAM")
-    assert ram["accepts_class"]["id"] == classes["Модуль пам'яті"]["id"]
+    assert ram["accepts_classes"][0]["id"] == classes["Модуль пам'яті"]["id"]
     assert (ram["min"], ram["max"]) == (1, 8)
 
     # Photos in their order, the bytes untouched; a thumbnail made here.

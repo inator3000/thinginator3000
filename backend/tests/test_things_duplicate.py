@@ -64,7 +64,7 @@ async def _server(alice: Member) -> dict:
                     "type": "item",
                     "min": 1,
                     "max": 8,
-                    "accepts_class_id": memory["id"],
+                    "accepts_class_ids": [memory["id"]],
                 },
                 {"name": "Hostname", "type": "text", "required": True},
                 {"name": "Cores", "type": "number"},

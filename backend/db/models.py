@@ -474,13 +474,6 @@ class ClassField(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, Base):
             name="fk_class_fields_class_workspace",
             ondelete="CASCADE",
         ),
-        # Cleared by the application before the accepted class goes (see
-        # ``Thing.slot_field_id`` for why there is no SET NULL).
-        ForeignKeyConstraint(
-            ["accepts_class_id", "workspace_id"],
-            ["thing_classes.id", "thing_classes.workspace_id"],
-            name="fk_class_fields_accepts_class_workspace",
-        ),
         CheckConstraint(f"field_type IN {FIELD_TYPES!r}", name="ck_class_fields_type"),
         CheckConstraint("min_count >= 0", name="ck_class_fields_min"),
         CheckConstraint(
@@ -498,7 +491,60 @@ class ClassField(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, Base):
     required: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     min_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     max_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    accepts_class_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+
+    # ``item`` only: the classes the slot is meant for, in order (none = any thing).
+    accepts: Mapped[list[ClassFieldAccept]] = relationship(
+        order_by="ClassFieldAccept.position",
+        primaryjoin="ClassField.id == ClassFieldAccept.field_id",
+        foreign_keys="ClassFieldAccept.field_id",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+
+    @property
+    def accepts_class_ids(self) -> list[UUID]:
+        return [row.class_id for row in self.accepts]
+
+    def set_accepts(self, class_ids: list[UUID]) -> None:
+        """The slot's accepted classes in ``class_ids`` order (repeats dropped);
+        a class it keeps keeps its row: a delete and an insert of one key in a
+        flush would collide."""
+
+        rows = {row.class_id: row for row in self.accepts}
+        self.accepts = [
+            rows.get(class_id)
+            or ClassFieldAccept(workspace_id=self.workspace_id, class_id=class_id)
+            for class_id in dict.fromkeys(class_ids)
+        ]
+        for position, row in enumerate(self.accepts):
+            row.position = position
+
+
+class ClassFieldAccept(WorkspaceOwnedMixin, Base):
+    """A class an ``item`` field's slot is meant for; a slot may accept several
+    (Storage: HDD, SSD, NVMe). A soft rule: a Thing of none of them still goes
+    in, flagged. The row goes with its field and with the accepted class."""
+
+    __tablename__ = "class_field_accepts"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["field_id", "workspace_id"],
+            ["class_fields.id", "class_fields.workspace_id"],
+            name="fk_class_field_accepts_field_workspace",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["class_id", "workspace_id"],
+            ["thing_classes.id", "thing_classes.workspace_id"],
+            name="fk_class_field_accepts_class_workspace",
+            ondelete="CASCADE",
+        ),
+        Index("ix_class_field_accepts_workspace_class", "workspace_id", "class_id"),
+    )
+
+    field_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    class_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer)
 
 
 class ThingClassLink(WorkspaceOwnedMixin, Base):

@@ -303,7 +303,10 @@ async def test_builtin_classes_never_show_up_as_custom_classes(api_database) -> 
     status, body, _ = await alice.call(
         "POST",
         "/api/classes",
-        {"name": "Bag", "fields": [{"name": "Body", "type": "item", "accepts_class_id": row_id}]},
+        {
+            "name": "Bag",
+            "fields": [{"name": "Body", "type": "item", "accepts_class_ids": [row_id]}],
+        },
     )
     assert status == 404 and body["detail"]["code"] == "class.accepts_class_not_found"
     # Its name stays free for a custom class.

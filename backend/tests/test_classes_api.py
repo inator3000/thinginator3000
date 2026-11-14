@@ -31,7 +31,7 @@ async def _classes(alice) -> dict:
             "fields": [
                 {"name": "Serial", "type": "text", "required": True},
                 {"name": "CPU", "type": "item", "min": 1, "max": 1},
-                {"name": "RAM", "type": "item", "max": 2, "accepts_class_id": memory["id"]},
+                {"name": "RAM", "type": "item", "max": 2, "accepts_class_ids": [memory["id"]]},
                 {"name": "PSU", "type": "item", "min": 1},
                 {"name": "GPU", "type": "item"},
             ],
@@ -59,7 +59,7 @@ async def test_class_crud_keeps_fields_in_order_and_names_unique(api_database) -
     assert [f["name"] for f in server["fields"]] == ["Serial", "CPU", "RAM", "PSU", "GPU"]
     ram = c["f"]["RAM"]
     assert (ram["type"], ram["min"], ram["max"]) == ("item", 0, 2)
-    assert ram["accepts_class"] == {"id": c["memory"]["id"], "name": "Memory module"}
+    assert ram["accepts_classes"] == [{"id": c["memory"]["id"], "name": "Memory module"}]
     assert server["things_count"] == 0
 
     listed = await alice.ok("GET", "/api/classes")
@@ -86,7 +86,7 @@ async def test_class_crud_keeps_fields_in_order_and_names_unique(api_database) -
     )
     assert [f["name"] for f in edited["fields"]] == ["Memory", "Serial", "CPU", "PSU", "Rack units"]
     assert edited["fields"][0]["id"] == ram["id"]
-    assert edited["fields"][0]["accepts_class"] is None
+    assert edited["fields"][0]["accepts_classes"] == []
     assert edited["description"] is None
 
     status, body, _ = await alice.call(
@@ -125,7 +125,11 @@ async def test_field_settings_must_fit_their_type(api_database) -> None:
         {
             "name": "X",
             "fields": [
-                {"name": "A", "type": "item", "accepts_class_id": str(__import__("uuid").uuid4())}
+                {
+                    "name": "A",
+                    "type": "item",
+                    "accepts_class_ids": [str(__import__("uuid").uuid4())],
+                }
             ],
         },
     )
@@ -253,7 +257,7 @@ async def test_a_slot_takes_a_thing_of_another_class_and_flags_it(api_database) 
         "Kingston", parent_id=server["id"], slot_field_id=ram, class_ids=[c["memory"]["id"]]
     )
     assert stick["slot"]["off_class"] is True
-    assert stick["slot"]["accepts_class"]["name"] == "Memory module"
+    assert stick["slot"]["accepts_classes"][0]["name"] == "Memory module"
     assert module["slot"]["off_class"] is False
     page = await alice.ok("GET", f"/api/things/{server['id']}")
     assert _field(page, "Server", "RAM")["slot"]["off_class_ids"] == [stick["id"]]
@@ -427,7 +431,7 @@ async def test_deleting_a_class_things_carry_needs_detach(api_database) -> None:
     assert (await alice.ok("GET", f"/api/things/{stick['id']}"))["classes"] == []
     # The RAM slot that asked for it takes anything now.
     server = await alice.ok("GET", f"/api/classes/{c['server']['id']}")
-    assert server["fields"][2]["accepts_class"] is None
+    assert server["fields"][2]["accepts_classes"] == []
     status, _body, _ = await alice.call("GET", f"/api/classes/{c['memory']['id']}")
     assert status == 404
     removed = (await _events(alice, stick["id"]))[0]
@@ -548,7 +552,7 @@ async def test_candidates_list_the_accepted_class_first_and_flag_moves(api_datab
     await alice.thing("Запасна планка", class_ids=[c["memory"]["id"]])
 
     found = await alice.ok("GET", f"/api/things/{eva['id']}/slots/{ram}/candidates")
-    assert found["accepts_class"]["name"] == "Memory module"
+    assert found["accepts_classes"][0]["name"] == "Memory module"
     # Loose inside eva-02 already: first, and in no other group.
     assert [(x["thing"]["name"], x["will_move"]) for x in found["inside"]] == [
         ("Loose DIMM", False)
@@ -684,7 +688,7 @@ async def test_another_workspaces_classes_are_out_of_reach(api_database) -> None
         "/api/classes",
         {
             "name": "B",
-            "fields": [{"name": "x", "type": "item", "accepts_class_id": c["memory"]["id"]}],
+            "fields": [{"name": "x", "type": "item", "accepts_class_ids": [c["memory"]["id"]]}],
         },
     )
     assert status == 404 and body["detail"]["code"] == "class.accepts_class_not_found"
