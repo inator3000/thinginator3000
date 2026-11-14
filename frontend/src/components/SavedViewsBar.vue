@@ -43,7 +43,7 @@ const changed = computed(() => {
 watch(lit, (now) => {
   if (now) picked.value = now.id
 })
-// All things leaves the view picked: the plain page is no edit of it, and
+// All things un-picks the view: the plain page is no edit of it, and
 // "Update" would overwrite it with the unfiltered list.
 function reset() {
   picked.value = null
@@ -142,7 +142,7 @@ async function submitName() {
     <Button
       class="t-views__chip"
       size="small"
-      :variant="plain && !lit ? 'primary' : 'soft'"
+      :variant="plain && !lit ? 'soft' : 'quiet'"
       :aria-pressed="plain && !lit"
       @click="reset"
     >
@@ -152,7 +152,7 @@ async function submitName() {
       <Button
         class="t-views__chip"
         size="small"
-        :variant="lit?.id === view.id ? 'primary' : 'soft'"
+        :variant="lit?.id === view.id ? 'soft' : 'quiet'"
         :aria-pressed="lit?.id === view.id"
         @click="choose(view)"
       >

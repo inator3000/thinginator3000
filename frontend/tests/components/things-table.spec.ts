@@ -374,7 +374,7 @@ describe('saved views', () => {
     expect(button('Update')).toBeUndefined()
   })
 
-  it('All things leaves the view picked: the plain page offers no Update of it', async () => {
+  it('All things un-picks the view: the plain page offers no Update of it', async () => {
     api.savedViews.mockResolvedValue({ items: [VIEW] })
     await open('/things')
     chip('Big servers')?.click()

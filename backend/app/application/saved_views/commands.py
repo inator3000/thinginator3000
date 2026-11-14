@@ -135,8 +135,11 @@ async def update_view(
         for name in _STATE:
             if name in sent:
                 setattr(view, name, getattr(payload, name))
+        # A sort sent alone takes its own field and direction, not the old sort's.
         if "sort" in sent and "sort_field" not in sent:
             view.sort_field = None
+        if "sort" in sent and "direction" not in sent:
+            view.direction = None
         await _flush(db)
         await db.refresh(view)
         result = _out(view)

@@ -131,6 +131,10 @@ async def test_a_view_refuses_a_state_the_list_could_not_show(api_database) -> N
         {"sort": "created_desc", "direction": "desc"},
     )
     assert (kept["sort"], kept["direction"]) == ("created_desc", "desc")
+    # A sort sent alone drops the direction kept for the sort before it.
+    await alice.ok("PATCH", f"/api/saved-views/{view['id']}", {"sort": "name", "direction": "asc"})
+    alone = await alice.ok("PATCH", f"/api/saved-views/{view['id']}", {"sort": "created_desc"})
+    assert (alone["sort"], alone["direction"]) == ("created_desc", None)
 
 
 async def test_a_viewer_uses_the_views_and_cannot_change_them(api_database) -> None:
