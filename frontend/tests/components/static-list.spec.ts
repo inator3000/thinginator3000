@@ -110,6 +110,26 @@ describe('a static list', () => {
     expect(api.listItems).toHaveBeenCalledWith('l-wish', { fields: [], sort: 'manual' })
   })
 
+  it('has Add things in its header, then the ⋮ in the corner: Rename and Delete list', async () => {
+    await open()
+    const actions = [
+      ...document.querySelectorAll<HTMLElement>('.ik-page-header__actions > :not([hidden])'),
+    ].map(
+      (one) =>
+        one.querySelector('[aria-haspopup="menu"]')?.getAttribute('aria-label') ??
+        one.textContent?.trim(),
+    )
+    expect(actions).toEqual(['Add things', 'List actions'])
+    const menu = byLabel('List actions')
+    menu?.click()
+    await flushPromises()
+    const list = document.getElementById(menu?.getAttribute('aria-controls') ?? '')
+    const rows = [...(list?.querySelectorAll('[role="menuitem"]') ?? [])].map((one) =>
+      one.textContent?.trim(),
+    )
+    expect(rows).toEqual(['Rename', 'Delete list'])
+  })
+
   it('moves a Thing down, and the server is sent the whole new order', async () => {
     await open()
     byLabel('Move Lens down')?.click()

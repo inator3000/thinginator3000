@@ -82,7 +82,7 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
           <Toggle v-model="edit" aria-label="Edit mode" />
         </span>
         <!-- Icon buttons of the ⋮'s size and look beside it; the browser's own tooltip names them. -->
-        <Button icon-only aria-label="Move to…" title="Move to…" @click="emit('move')">
+        <Button icon-only aria-label="Move to" title="Move to" @click="emit('move')">
           <template #icon><icons.move /></template>
         </Button>
         <Button icon-only aria-label="Edit" title="Edit" @click="emit('edit')">

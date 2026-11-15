@@ -243,7 +243,7 @@ function dragEnd() {
 function itemMenu(index: number): ActionMenuOption[] {
   const last = items.value.length - 1
   return [
-    { label: 'Edit note…', key: 'note' },
+    { label: 'Edit note', key: 'note' },
     ...(manual.value && index > 0 ? [{ label: 'Move to top', key: 'top' }] : []),
     ...(manual.value && index < last ? [{ label: 'Move to bottom', key: 'bottom' }] : []),
     { type: 'divider', key: 'before-remove' },
@@ -318,7 +318,7 @@ async function saveNote() {
 }
 
 const pageMenu: ActionMenuOption[] = [
-  { label: 'Rename…', key: 'rename' },
+  { label: 'Rename', key: 'rename' },
   { type: 'divider', key: 'before-delete' },
   { label: 'Delete list', key: 'delete', tone: 'danger' },
 ]

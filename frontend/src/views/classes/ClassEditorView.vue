@@ -339,7 +339,7 @@ useDiscardGuard({
           </Button>
           <ActionMenu
             v-if="original"
-            :options="[{ key: 'delete', label: 'Delete class…' }]"
+            :options="[{ key: 'delete', label: 'Delete class' }]"
             aria-label="Class actions"
             @select="deleting = true"
           />

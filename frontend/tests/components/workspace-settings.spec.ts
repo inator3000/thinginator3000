@@ -266,6 +266,36 @@ describe('a workspace’s General page', () => {
     expect(button('Delete workspace').disabled).toBe(false)
   })
 
+  it('lets its owner import beside the export, into this workspace, and counts what came in', async () => {
+    await open(detail(), {
+      'GET /api/imports': () => Response.json({ items: [] }),
+    })
+    const contents = row('Contents')
+    expect(button('Import', contents).disabled).toBe(false)
+    expect(button('Export', contents).disabled).toBe(false)
+    button('Import', contents).click()
+    await vi.waitFor(() => expect(dialog().textContent).toContain('What do you import?'))
+    expect(dialog().textContent).toContain('Homebox export (.zip)')
+    expect(dialog().textContent).toContain('Thinginator export (.zip)')
+    expect(sent().some((request) => path(request) === '/api/imports')).toBe(true)
+    // A finished import shows in the count.
+    answer({
+      [`GET /api/workspaces/${office.id}`]: () =>
+        Response.json(detail({ contents: { ...detail().contents, things: 260 } })),
+      'GET /api/imports': () => Response.json({ items: [] }),
+    })
+    wrapper?.findComponent({ name: 'ImportModal' }).vm.$emit('imported')
+    await flushPromises()
+    expect(row('Contents').textContent).toContain('260 things')
+  })
+
+  it('gives an editor the export without the import', async () => {
+    await open(detail({ role: 'editor', leave_blocked: null, delete_blocked: 'not_owner' }))
+    const contents = row('Contents')
+    expect(button('Export', contents).disabled).toBe(false)
+    expect(contents.textContent).not.toContain('Import')
+  })
+
   it('sets how early a warranty ends soon and how long an ended one stays, for its owner', async () => {
     await open(detail(), {
       [`PATCH /api/workspaces/${office.id}`]: () => Response.json(office),
@@ -414,8 +444,9 @@ describe('a workspace’s General page', () => {
     expect(row('Delete workspace').textContent).toContain('Only its owners can delete it.')
     expect(button('Delete workspace').disabled).toBe(true)
     expect(button('Leave workspace').disabled).toBe(false)
-    // A viewer exports nothing.
+    // A viewer exports and imports nothing.
     expect(document.body.textContent).not.toContain('Export')
+    expect(row('Contents').textContent).not.toContain('Import')
   })
 })
 

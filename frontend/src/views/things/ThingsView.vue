@@ -2,8 +2,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  ActionMenu,
-  type ActionMenuOption,
   AutoLoadMore,
   Button,
   Card,
@@ -31,7 +29,6 @@ import {
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Thing, ThingClass, ThingListItem, ThingStatus } from '../../api/contracts'
-import ExportModal from '../../components/ExportModal.vue'
 import ListsBar from '../../components/ListsBar.vue'
 import ThingsSelectionBar from '../../components/ThingsSelectionBar.vue'
 import ThingsTable from '../../components/ThingsTable.vue'
@@ -109,19 +106,10 @@ const adding = ref(false)
 const importing = ref(false)
 const settings = useSettingsStore()
 const canEdit = settings.canEdit()
-// Only owners import; owners and editors export. A viewer has no ⋮ menu here.
+// Import and Export live in Settings → General → Contents. Only owners
+// import: they also get "Import from a file" where things are added (the
+// empty page, the Add thing dialog), which opens the same dialog.
 const owner = ref(settings.isOwner())
-const canExport = ref(settings.canEdit())
-const exporting = ref(false)
-const pageMenu = computed<ActionMenuOption[]>(() => [
-  ...(owner.value ? [{ label: 'Import…', key: 'import' }] : []),
-  ...(canExport.value ? [{ label: 'Export…', key: 'export' }] : []),
-])
-
-function pageAction(key: string | number) {
-  if (key === 'import') importing.value = true
-  else if (key === 'export') exporting.value = true
-}
 // Closed on arrival, whatever the address filters (a tag on a Thing's page,
 // a shared link): on a phone the panel is a sheet over the very results the
 // link was for. The Filters button counts what is applied; the panel opens
@@ -511,12 +499,6 @@ onMounted(() => {
         <span v-else class="t-count-reserve" aria-hidden="true" />
       </template>
       <template #actions>
-        <ActionMenu
-          v-if="pageMenu.length"
-          :options="pageMenu"
-          aria-label="More actions"
-          @select="pageAction"
-        />
         <PageAction v-if="!selecting" label="Add thing" @click="adding = true">
           <template #icon><Icon name="add" /></template>
         </PageAction>
@@ -612,6 +594,9 @@ onMounted(() => {
         >
           <template #actions>
             <Button variant="primary" @click="adding = true">Add thing</Button>
+            <Button v-if="owner" variant="quiet" @click="importing = true">
+              Import from a file
+            </Button>
           </template>
         </EmptyState>
       </Card>
@@ -679,9 +664,13 @@ onMounted(() => {
       />
     </div>
 
-    <ThingFormModal v-model:show="adding" @saved="added" />
+    <ThingFormModal
+      v-model:show="adding"
+      :can-import="owner"
+      @saved="added"
+      @import="importing = true"
+    />
     <ImportModal v-if="owner" v-model:show="importing" @imported="imported" />
-    <ExportModal v-if="canExport" v-model:show="exporting" />
   </PageShell>
 </template>
 

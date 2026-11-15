@@ -36,14 +36,18 @@ const props = withDefaults(
     initial?: Partial<ThingDraft>
     /** A card's pencil: open at this field's section and focus the field. */
     focus?: ThingFormFocus | null
+    /** An owner adding: "Import from a file" under the form, which emits `import`. */
+    canImport?: boolean
   }>(),
-  { thing: null, parent: null, initial: () => ({}), focus: null },
+  { thing: null, parent: null, initial: () => ({}), focus: null, canImport: false },
 )
 const show = defineModel<boolean>('show', { required: true })
 const emit = defineEmits<{
   saved: [thing: Thing]
   /** A class block's slots button: the page opens the slots dialog for that class. */
   limits: [classId: string]
+  /** "Import from a file": the dialog has closed (what was typed let go), the page opens the import. */
+  import: []
 }>()
 
 const {
@@ -126,6 +130,12 @@ async function openDocuments() {
 
 const form = useTemplateRef<HTMLFormElement>('form')
 const { flashing, focusField } = useFormFocus(form, () => props.focus, show)
+
+// Many things at once come from a file: the dialog closes as Cancel closes
+// it (asking first about what was typed), then the page opens the import.
+async function importInstead(requestClose: () => Promise<boolean>) {
+  if (await requestClose()) emit('import')
+}
 
 // A Save the form refused shows why: the first field it marked, scrolled to and focused.
 async function submit() {
@@ -285,6 +295,16 @@ async function submit() {
     </form>
     <template #footer="{ requestClose }">
       <ModalFooter>
+        <template v-if="canImport && !editing" #meta>
+          <Button
+            variant="quiet"
+            size="small"
+            :disabled="saving"
+            @click="importInstead(requestClose)"
+          >
+            Import from a file
+          </Button>
+        </template>
         <Button :disabled="saving" @click="requestClose">Cancel</Button>
         <Button variant="primary" :loading="saving" @click="submit">{{
           editing ? 'Save' : 'Add thing'

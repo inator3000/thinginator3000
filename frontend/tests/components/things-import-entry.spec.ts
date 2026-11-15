@@ -1,5 +1,8 @@
-// Things → ⋮ → Import…: only the workspace's owners get it, and an import the
-// dialog follows to its end refreshes the list and its place/tag filters.
+// Import lives in Settings → General → Contents. The Things page has no ⋮
+// of its own; an owner gets "Import from a file" where things are added
+// (the empty page, the Add thing dialog), which opens the same import, and
+// an import the dialog follows to its end refreshes the list and its
+// place/tag filters. Editors and viewers get no import entry.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -11,8 +14,10 @@ const api = vi.hoisted(() => ({
   placeTree: vi.fn(async () => ({ items: [] })),
   tags: vi.fn(async () => []),
   classes: vi.fn(async () => ({ items: [] })),
+  builtinClasses: vi.fn(async () => ({ items: [] })),
   imports: vi.fn(async () => ({ items: [] })),
   settings: vi.fn(async () => ({ default_currency: 'EUR' })),
+  nextAssetId: vi.fn(async () => ({ label: null })),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -20,7 +25,6 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 import { workspaceStore } from '../../src/api/client'
-import ExportModal from '../../src/components/ExportModal.vue'
 import ImportModal from '../../src/components/ImportModal.vue'
 import ThingsView from '../../src/views/things/ThingsView.vue'
 
@@ -55,14 +59,52 @@ async function openThings(role: 'owner' | 'editor' | 'viewer') {
   await flushPromises()
 }
 
-function menuButtons() {
-  return document.body.querySelectorAll('button[aria-label="More actions"]')
+const buttons = (label: string) =>
+  [...document.body.querySelectorAll('button')].filter(
+    (one) => one.textContent?.trim() === label || one.getAttribute('aria-label') === label,
+  )
+const header = () => document.body.querySelector('.ik-page-header') as HTMLElement
+const openDialog = () => document.body.querySelector<HTMLElement>('dialog[open]')
+
+async function press(button: HTMLButtonElement | undefined) {
+  if (!button) throw new Error('no such button')
+  button.click()
+  await flushPromises()
 }
 
-describe('the Things page import entry', () => {
-  it('offers Import… to owners and refreshes what a finished import brought', async () => {
+describe('the Things page and import', () => {
+  it.each(['owner', 'editor', 'viewer'] as const)(
+    'has only Add thing in its header, no ⋮ (%s)',
+    async (role) => {
+      await openThings(role)
+      expect(header().querySelector('[aria-haspopup="menu"]')).toBeNull()
+      expect(header().textContent).not.toMatch(/Import|Export/)
+    },
+  )
+
+  it('opens the import from "Import from a file" on the empty page, for an owner', async () => {
     await openThings('owner')
-    expect(menuButtons().length).toBeGreaterThan(0)
+    expect(document.body.textContent).toContain('No things yet')
+    await press(buttons('Import from a file')[0])
+    await vi.waitFor(() => expect(openDialog()?.textContent).toContain('What do you import?'))
+    expect(wrapper?.findComponent(ImportModal).props('show')).toBe(true)
+  })
+
+  it('opens the import from the Add thing dialog, which closes first', async () => {
+    await openThings('owner')
+    await press(buttons('Add thing')[0])
+    await vi.waitFor(() => expect(openDialog()?.textContent).toContain('Import from a file'))
+    const inDialog = [...(openDialog()?.querySelectorAll('button') ?? [])].find(
+      (one) => one.textContent?.trim() === 'Import from a file',
+    )
+    await press(inDialog)
+    await vi.waitFor(() => expect(openDialog()?.textContent).toContain('What do you import?'))
+    expect(document.body.querySelectorAll('dialog[open]')).toHaveLength(1)
+    expect(wrapper?.findComponent(ImportModal).props('show')).toBe(true)
+  })
+
+  it('refreshes what a finished import brought', async () => {
+    await openThings('owner')
     const lists = api.listThings.mock.calls.length
     const tags = api.tags.mock.calls.length
     const places = api.placeTree.mock.calls.length
@@ -73,16 +115,14 @@ describe('the Things page import entry', () => {
     expect(api.placeTree.mock.calls.length).toBeGreaterThan(places)
   })
 
-  it('leaves editors without an import entry, with Export… in the menu', async () => {
-    await openThings('editor')
-    expect(menuButtons().length).toBeGreaterThan(0)
+  it.each(['editor', 'viewer'] as const)('gives no import entry anywhere (%s)', async (role) => {
+    await openThings(role)
+    expect(buttons('Import from a file')).toHaveLength(0)
     expect(wrapper?.findComponent(ImportModal).exists()).toBe(false)
-    expect(wrapper?.findComponent(ExportModal).exists()).toBe(true)
-  })
-
-  it('shows viewers no menu at all', async () => {
-    await openThings('viewer')
-    expect(menuButtons()).toHaveLength(0)
-    expect(wrapper?.findComponent(ExportModal).exists()).toBe(false)
+    if (role === 'editor') {
+      await press(buttons('Add thing')[0])
+      await vi.waitFor(() => expect(openDialog()?.textContent).toContain('Cancel'))
+      expect(openDialog()?.textContent).not.toContain('Import from a file')
+    }
   })
 })

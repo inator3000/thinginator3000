@@ -71,7 +71,7 @@ function choose(view: ThingList) {
 }
 
 const menu: ActionMenuOption[] = [
-  { label: 'Rename…', key: 'rename' },
+  { label: 'Rename', key: 'rename' },
   { label: 'Delete', key: 'delete', tone: 'danger' },
 ]
 async function act(key: string | number, view: ThingList) {

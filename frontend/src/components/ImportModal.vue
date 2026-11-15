@@ -5,7 +5,7 @@ import { api } from '../api/client'
 import ImportFlow from './ImportFlow.vue'
 import '../styles/things.css'
 
-// Things → Import…: first what is imported, then that source's own flow. An
+// Settings → General → Import (or "Import from a file" on Things): first what is imported, then that source's own flow. An
 // import runs on the server: closing this leaves it running, and opening it
 // again goes straight back to an import that is not finished.
 type Source = 'thinginator' | 'homebox'
@@ -22,7 +22,7 @@ const SOURCES: { key: Source; title: string; description: string; icon: Componen
     key: 'thinginator',
     title: 'Thinginator export (.zip)',
     description:
-      'Things with what they hold, classes, photos, documents and history from ⋮ → Export…',
+      'Things with what they hold, classes, photos, documents and history from Settings → General → Export',
     icon: icons.inventory,
   },
 ]

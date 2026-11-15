@@ -17,6 +17,7 @@ import { api } from '../../api/client'
 import type { WorkspaceDetail } from '../../api/contracts'
 import DeleteWorkspaceModal from '../../components/DeleteWorkspaceModal.vue'
 import ExportModal from '../../components/ExportModal.vue'
+import ImportModal from '../../components/ImportModal.vue'
 import { currencyChoices } from '../../lib/currency'
 import { contentsSummary, switchWorkspace } from '../../lib/workspaces'
 import { useAuthStore } from '../../stores/auth'
@@ -24,7 +25,8 @@ import { useSettingsStore } from '../../stores/settings'
 
 // Settings → Workspace → General for the workspace in use: the kit's page
 // (its name, leaving it) with Thinginator's rows after the name: the default
-// currency, the warranty windows, what is in it with its export, and a delete
+// currency, the warranty windows, what is in it with its import (owners)
+// and export (owners and editors), and a delete
 // that asks for the name typed. Owners change it; the others see it.
 const props = defineProps<{ id: string }>()
 
@@ -150,6 +152,8 @@ function daysText(days: number, after = ''): string {
 }
 
 const exporting = ref(false)
+// An import adds to the workspace in use, which is this one: what it brought shows in the count.
+const importing = ref(false)
 
 // ── Leaving and deleting ───────────────────────────────────────────────
 const leaveReason = computed(() =>
@@ -326,6 +330,7 @@ function openDelete() {
         </SettingsRow>
         <SettingsRow label="Contents">
           <template #meta>{{ summary }}</template>
+          <Button v-if="owner" size="small" @click="importing = true">Import</Button>
           <Button v-if="canExport" size="small" @click="exporting = true">Export</Button>
         </SettingsRow>
       </template>
@@ -343,6 +348,7 @@ function openDelete() {
       </template>
     </SettingsGeneralPage>
 
+    <ImportModal v-if="owner" v-model:show="importing" @imported="load" />
     <ExportModal v-if="canExport" v-model:show="exporting" :workspace="id" />
     <DeleteWorkspaceModal
       v-if="!detail.delete_blocked"

@@ -175,7 +175,7 @@ describe("the page header's move button", () => {
     // The kit's v2 Modal keeps a closed dialog in the DOM: only an open one counts.
     const openDialog = () => document.body.querySelector('dialog.ik-modal[open]')
     expect(openDialog()).toBeNull()
-    await press(byLabel('Move to…'))
+    await press(byLabel('Move to'))
     expect(openDialog()?.textContent).toContain('Move Lamp')
   })
 })

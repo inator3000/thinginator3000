@@ -186,8 +186,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   DELONGHI)»). Entries written by one save share `save_id` on
   `GET /things/{id}/events` (migration `0015_event_saves`; older entries have
   none and stay one entry each), and an export keeps them together.
-- **Export.** ⋮ → Export… on a Thing (with what it holds, or alone) or on the
-  Things page (the whole workspace) downloads a ZIP with details, classes,
+- **Export.** ⋮ → Export on a Thing (with what it holds, or alone) or
+  Settings → General → Contents → Export (the whole workspace) downloads a ZIP with details, classes,
   tags, photos, documents, maintenance and history, carrying no ids, users
   or emails. "Hide names outside this export" (`hide_outside_names`) makes
   its history call a Thing it does not hold "another thing" or "another
@@ -196,8 +196,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   `lists.json`): a dynamic one's search, filters, view, columns and sort as
   saved, a static one's Things in its own order with their notes. A Thing's
   export has none.
-- **Import of a Thinginator export.** Things → ⋮ → Import… → Thinginator
-  export brings what ⋮ → Export… made, here or in another Thinginator: the tree,
+- **Import of a Thinginator export.** Settings → General → Contents → Import
+  → Thinginator export brings what an Export made, here or in another Thinginator: the tree,
   classes (the same class is used, one with other fields or units comes as
   `Name (2)`),
   values, slots, photos, documents, maintenance and history, with one "Imported" entry on
@@ -207,8 +207,9 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   used as it is, another of a taken name comes as `Wishlist (2)`; a static
   list's item whose Thing is not imported is left out with a warning. A
   version 1 export, without lists, imports as before.
-- **Import from Homebox.** Things → ⋮ → Import… takes Homebox's collection
-  export ZIP, shows what it would add (places, things, photos, documents,
+- **Import from Homebox.** Settings → General → Contents → Import (for the
+  workspace's owners; also "Import from a file" on an empty Things page and in
+  the Add thing dialog) takes Homebox's collection export ZIP, shows what it would add (places, things, photos, documents,
   tags, maintenance entries, label numbers already taken, warnings), then
   imports in the background with progress. Label numbers already taken get
   new ones (or the Things are skipped); importing the same export again adds
@@ -241,7 +242,7 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   workspaces" (layers), its words in line with Settings; Sign out stands
   apart under a line of its own. Settings → Workspaces has "New workspace" (a
   name, then the app starts over in it). A workspace's screen shows its
-  name, default currency and warranty windows, what is in it (with Export), its members and
+  name, default currency and warranty windows, what is in it (with Import for owners and Export), its members and
   their roles, and for its owners the pending invites. Owners rename it,
   change roles, remove members, invite (a link for someone with an account
   here, as editor or viewer, valid 1 to 30 days, shown once; they open it

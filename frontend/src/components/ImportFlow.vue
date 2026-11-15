@@ -323,7 +323,7 @@ const builtinChanges = computed(() =>
         phone-title="Choose the export ZIP"
         :hint="
           own
-            ? 'In another Thinginator: ⋮ → Export… · up to 1 GB'
+            ? 'In another Thinginator: Settings → General → Export · up to 1 GB'
             : 'In Homebox: Tools → Export · up to 1 GB'
         "
       />

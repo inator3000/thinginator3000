@@ -208,11 +208,12 @@ it is an operator's tool.
 
 ## Import from Homebox
 
-Things → ⋮ → Import… → Homebox export (.zip) takes Homebox's collection
-export (Homebox 0.27: Tools → Export, a ZIP with `manifest.json` schema
-version 1). Only the workspace's owners see Import…. The import runs on the
-server: closing the dialog leaves it running, and Import… opens again on an
-import that is not finished. The upload is the ZIP itself as the request body
+Settings → General → Contents → Import → Homebox export (.zip) takes
+Homebox's collection export (Homebox 0.27: Tools → Export, a ZIP with
+`manifest.json` schema version 1); "Import from a file" on an empty Things
+page and in the Add thing dialog opens the same import. Only the workspace's
+owners see Import. The import runs on the server: closing the dialog leaves
+it running, and Import opens again on an import that is not finished. The upload is the ZIP itself as the request body
 (`POST /api/imports/homebox`, `application/zip`), streamed to
 `thing-files/.imports/<workspace id>/<import id>.zip` under the same disk
 reserve as the files; at most `THING_IMPORT_MAX_BYTES` (1 GiB, 413 above).
@@ -272,9 +273,9 @@ default `client_max_body_size` is 2000m, enough for the 1 GiB limit.
 
 ## Export
 
-⋮ → Export… on a Thing's page exports it with everything inside it (or, with
+⋮ → Export on a Thing's page exports it with everything inside it (or, with
 "Without what's inside", alone: `GET /api/things/<id>/export?contents=false`);
-on the Things page, the whole workspace (`GET /api/export`). For the
+Settings → General → Contents → Export, the whole workspace (`GET /api/export`). For the
 workspace's owners and editors, at most `THING_EXPORT_RATE_PER_MINUTE` (6) per
 client (429 with `Retry-After`). The answer is a ZIP:
 
@@ -319,7 +320,7 @@ out of its memory: export it from a computer, or in parts.
 
 ## Import of a Thinginator export
 
-Things → ⋮ → Import… → Thinginator export (.zip) takes what ⋮ → Export… made,
+Settings → General → Contents → Import → Thinginator export (.zip) takes what an Export made,
 in this or another Thinginator, through the same pipeline as a Homebox export:
 owners only, streamed upload (`POST /api/imports/thinginator`), never extracted,
 the same limits (`THING_IMPORT_MAX_*`), a preview before anything happens, a

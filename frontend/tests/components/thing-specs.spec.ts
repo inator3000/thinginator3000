@@ -202,13 +202,13 @@ describe('the Inside card', () => {
 })
 
 describe('the page menu', () => {
-  // What the ⋯ menu can choose: rows and the rows under "Mark as…".
+  // What the ⋯ menu can choose: rows and the rows under "Mark as".
   const keys = (options: ActionMenuOption[]): string[] =>
     options.flatMap((option) =>
       'type' in option ? [] : [option.key as string, ...keys(option.children ?? [])],
     )
 
-  it('offers every status but the current one, under one "Mark as…" row', () => {
+  it('offers every status but the current one, under one "Mark as" row', () => {
     for (const status of ['owned', 'wanted', 'gone'] as const) {
       const menu = thingMenu(thing({ status }))
       const markAs = menu.find((option) => !('type' in option) && option.key === 'status')
