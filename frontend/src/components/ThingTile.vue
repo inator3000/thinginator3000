@@ -19,8 +19,8 @@ const props = withDefaults(
     /** On the second line, in place of what it is or where it lives: what the list is sorted by. */
     figure?: string
     /**
-     * The Thing's note in a static list: a line of its own under the meta,
-     * marked with the note icon, up to two lines and the whole of it on hover.
+     * The Thing's note in a static list: under the meta, a thin line apart
+     * from it, up to two lines and the whole of it on hover.
      */
     note?: string
     /** Can be dragged into a slot of the page's Thing, or out of one. */
@@ -170,10 +170,7 @@ const showsPath = computed(
         <span v-if="figure" class="t-mono t-tile__meta" :title="figure">{{ figure }}</span>
         <ThingPath v-else-if="showsPath" :path="thing.path" class="t-tile__meta" />
         <span v-else-if="sub" class="t-tile__meta">{{ sub }}</span>
-        <span v-if="note" class="t-tile__note" :title="note">
-          <Icon name="note" :size="13" class="t-tile__note-icon" />
-          <span class="t-tile__note-text">{{ note }}</span>
-        </span>
+        <span v-if="note" class="t-tile__note" :title="note">{{ note }}</span>
       </span>
     </component>
   </RouterLink>
@@ -333,27 +330,18 @@ const showsPath = computed(
   color: var(--color-text-muted);
 }
 /* The note is the list's own word on the Thing, not more of its meta: the
-   body text colour, upright, a little apart from the line above and marked
-   with the note icon. */
+   body text colour, upright, under a thin line in the card's border colour
+   across the text. A card with no note has no line. */
 .t-tile__note {
-  display: flex;
-  gap: 5px;
-  align-items: flex-start;
+  display: -webkit-box;
   min-width: 0;
-  margin-top: 4px;
+  margin-top: 5px;
+  padding-top: 7px;
+  overflow: hidden;
+  border-top: 1px solid var(--color-border);
   color: var(--color-text);
   font-size: 12px;
   line-height: 1.35;
-}
-.t-tile__note-icon {
-  flex: none;
-  margin-top: 1.5px;
-  color: var(--color-text-muted);
-}
-.t-tile__note-text {
-  display: -webkit-box;
-  min-width: 0;
-  overflow: hidden;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

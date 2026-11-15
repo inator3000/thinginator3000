@@ -189,6 +189,67 @@ describe.each([
     }
   })
 
+  it('sets a card’s note under a thin line across its text, a card with no note without one; cards in a grid row stay one height', async () => {
+    await page.viewport(width, height)
+    await open('cards')
+    for (const one of ITEMS) {
+      const card = tile(one.thing.name).querySelector<HTMLElement>('.t-tile')!
+      const body = card.querySelector<HTMLElement>('.t-tile__body')!
+      const lined = [body, ...body.querySelectorAll<HTMLElement>('*')].filter(
+        (el) => parseFloat(getComputedStyle(el).borderTopWidth) > 0,
+      )
+      if (!one.note) {
+        expect(lined).toEqual([])
+        continue
+      }
+      expect(lined).toHaveLength(1)
+      const [note] = lined
+      expect(note.textContent?.trim()).toBe(one.note)
+      expect(note.querySelector('svg')).toBeNull()
+      const style = getComputedStyle(note)
+      expect(style.borderTopWidth).toBe('1px')
+      expect(style.borderTopColor).toBe(getComputedStyle(card).borderTopColor)
+      // Across the card's text: as wide as the name above it.
+      const line = note.getBoundingClientRect()
+      const text = body.querySelector('.t-tile__name')!.getBoundingClientRect()
+      expect(Math.round(line.left)).toBe(Math.round(text.left))
+      expect(Math.round(line.right)).toBe(Math.round(text.right))
+      // 6–8px from the meta above it, and from the note's words below it.
+      const above = line.top - note.previousElementSibling!.getBoundingClientRect().bottom
+      expect(above).toBeGreaterThanOrEqual(6)
+      expect(above).toBeLessThanOrEqual(8)
+      expect(parseFloat(style.paddingTop)).toBeGreaterThanOrEqual(6)
+      expect(parseFloat(style.paddingTop)).toBeLessThanOrEqual(8)
+    }
+    const heights: Record<number, number[]> = {}
+    for (const card of document.querySelectorAll('.t-tile')) {
+      const box = card.getBoundingClientRect()
+      ;(heights[Math.round(box.top)] ??= []).push(Math.round(box.height))
+    }
+    for (const row of Object.values(heights)) expect(new Set(row).size).toBe(1)
+  })
+
+  it('sets a row’s note on its own line under the meta, with no line above it and no icon', async () => {
+    await page.viewport(width, height)
+    await open('rows')
+    for (const one of ITEMS.filter((item) => item.note)) {
+      const content = row(one.thing.name).querySelector<HTMLElement>('.ik-row__content')!
+      const note = [...content.querySelectorAll<HTMLElement>('*')].find(
+        (el) => el.textContent?.trim() === one.note && el.children.length === 0,
+      )!
+      expect(note.closest('[title]')?.getAttribute('title')).toBe(one.note)
+      expect(content.querySelector('svg')).toBeNull()
+      // Below the meta, not beside it, and nothing below the meta draws a line.
+      const meta = content.querySelector('.t-meta')!.getBoundingClientRect()
+      expect(note.getBoundingClientRect().top).toBeGreaterThanOrEqual(meta.bottom - 1)
+      const below = [...content.querySelectorAll('*')].filter(
+        (el) => el.getBoundingClientRect().bottom > meta.bottom + 1,
+      )
+      expect(below.length).toBeGreaterThan(0)
+      for (const el of below) expect(getComputedStyle(el).borderTopWidth).toBe('0px')
+    }
+  })
+
   it('has each card’s ⋮ round on its disc, so its hover and focus ring are not a square', async () => {
     await page.viewport(width, height)
     await open('cards')

@@ -24,7 +24,8 @@ const props = withDefaults(
     draggable?: boolean
     /**
      * The Thing's note in a static list: a line of its own under the meta,
-     * marked with the note icon, up to two lines and the whole of it on hover.
+     * up to two lines and the whole of it on hover. No line above it: in a
+     * row that would read as the line between rows.
      */
     note?: string
     /**
@@ -112,10 +113,7 @@ function activate(event: MouseEvent) {
       <ThingPath v-if="showsPath" :path="thing.path" />
       <span v-else-if="metaText" class="t-line">{{ metaText }}</span>
     </span>
-    <span v-if="note" class="t-row__note" :title="note">
-      <Icon name="note" :size="14" class="t-row__note-icon" />
-      <span class="t-row__note-text">{{ note }}</span>
-    </span>
+    <span v-if="note" class="t-row__note" :title="note">{{ note }}</span>
     <template #trailing>
       <span class="t-trail">
         <span v-if="figure" class="t-mono t-strong t-row__trailing t-row__total" :title="figure">{{
@@ -135,24 +133,13 @@ function activate(event: MouseEvent) {
 /* As on a tile: the list's own word on the Thing, in the body text colour
    and upright, apart from the meta above it. */
 .t-row__note {
-  display: flex;
-  gap: 6px;
-  align-items: flex-start;
+  display: -webkit-box;
   min-width: 0;
   margin-top: 2px;
+  overflow: hidden;
   color: var(--color-text);
   font-size: 13px;
   line-height: 1.35;
-}
-.t-row__note-icon {
-  flex: none;
-  margin-top: 1.5px;
-  color: var(--color-text-muted);
-}
-.t-row__note-text {
-  display: -webkit-box;
-  min-width: 0;
-  overflow: hidden;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

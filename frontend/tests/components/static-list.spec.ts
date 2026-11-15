@@ -149,7 +149,8 @@ describe('a static list', () => {
         const note = one.querySelector<HTMLElement>(row)
         expect(note?.textContent?.trim()).toBe(text)
         expect(note?.title).toBe(text)
-        expect(note?.querySelector('svg')).not.toBeNull()
+        // Words only: no note icon before them.
+        expect(note?.querySelector('svg')).toBeNull()
       }
       // Its own line, not part of the path's.
       expect(placed.querySelector('.t-path')?.contains(placed.querySelector(row))).toBe(false)
