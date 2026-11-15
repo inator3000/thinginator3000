@@ -55,9 +55,31 @@ class ThingBulkDeleteIn(StrictRequestModel):
     children: ChildrenPolicy | None = None
 
 
+class ThingBulkClassIn(StrictRequestModel):
+    """Every Thing given one more class, after its others, as ``POST
+    /things/{id}/classes`` applies it. One that carries it already
+    stays as it is (``unchanged``)."""
+
+    action: Literal["class"]
+    ids: BulkIds
+    class_id: UUID
+
+
 ThingBulkIn = Annotated[
-    ThingBulkMoveIn | ThingBulkStatusIn | ThingBulkDeleteIn, Field(discriminator="action")
+    ThingBulkMoveIn | ThingBulkStatusIn | ThingBulkDeleteIn | ThingBulkClassIn,
+    Field(discriminator="action"),
 ]
+
+
+class ThingsExportIn(StrictRequestModel):
+    """The Things picked, in one export (``POST /things:export``)."""
+
+    ids: BulkIds
+    # With everything inside each of them.
+    contents: bool = True
+    # History names a Thing that is not in the export as "another thing" or
+    # "another place", never by its name nor by its label number.
+    hide_outside_names: bool = False
 
 
 class BulkOutcome(StrEnum):

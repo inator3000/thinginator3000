@@ -46,7 +46,7 @@ async def isolate(db: AsyncSession) -> None:
 
 
 async def prepare_export(
-    root_id: UUID | None,
+    root_ids: list[UUID] | None,
     with_contents: bool,
     workspace: OperationContext,
     db: AsyncSession,
@@ -55,8 +55,9 @@ async def prepare_export(
     hide_outside_names: bool = False,
 ) -> ExportSnapshot:
     """What the export holds, read and measured before its first byte; no
-    transaction stays open while it is sent. ``hide_outside_names``: its
-    history names no Thing it does not hold."""
+    transaction stays open while it is sent: the workspace, or the Things of
+    ``root_ids``. ``hide_outside_names``: its history names no Thing it does
+    not hold."""
 
     # No transaction, so no pooled connection, waits for the slot.
     await close_clean_read_transaction(db)
@@ -71,7 +72,7 @@ async def prepare_export(
         snapshot = await read_snapshot(
             db,
             workspace.workspace_id,
-            root_id,
+            root_ids,
             with_contents,
             limits,
             app_version=app_version,

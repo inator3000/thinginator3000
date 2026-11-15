@@ -171,16 +171,38 @@ async def apply_class(
 ) -> ThingOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        # Class edits and deletes check the Things that carry the class under this lock.
-        await tree.lock_tree(db, workspace_id)
-        thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
-        cls = await owned_class(db, workspace_id, class_id)
-        if await link_class(db, workspace_id, thing, cls):
-            thing.updated_at = utc_now()
-            await db.flush()
-        result = await reloaded_thing(db, workspace_id, thing.id)
+        await _apply(db, workspace_id, thing_id, class_id)
+        result = await reloaded_thing(db, workspace_id, thing_id)
         await uow.commit()
         return result
+
+
+async def apply_class_once(
+    thing_id: UUID,
+    class_id: UUID,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> bool:
+    """``apply_class`` in a transaction of its own, for one Thing of a bulk
+    action; False if it carries the class already."""
+
+    async with uow_factory() as uow:
+        changed = await _apply(db, workspace.workspace_id, thing_id, class_id)
+        await uow.commit()
+        return changed
+
+
+async def _apply(db: AsyncSession, workspace_id: UUID, thing_id: UUID, class_id: UUID) -> bool:
+    # Class edits and deletes check the Things that carry the class under this lock.
+    await tree.lock_tree(db, workspace_id)
+    thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+    cls = await owned_class(db, workspace_id, class_id)
+    if not await link_class(db, workspace_id, thing, cls):
+        return False
+    thing.updated_at = utc_now()
+    await db.flush()
+    return True
 
 
 async def remove_class(

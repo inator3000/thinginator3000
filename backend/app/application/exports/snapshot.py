@@ -148,23 +148,24 @@ def outside_names_hidden(payload: Any, inside: Inside) -> Any:
 
 
 async def _ordered_ids(
-    db: AsyncSession, workspace_id: UUID, root_id: UUID | None, with_contents: bool
+    db: AsyncSession, workspace_id: UUID, root_ids: list[UUID] | None, with_contents: bool
 ) -> tuple[list[UUID], Inside]:
-    """The Things to export, every parent before what it holds, by name at each level."""
+    """The Things to export, every parent before what it holds, by name at each level:
+    all of them, or ``root_ids`` (with what they hold, for ``with_contents``)."""
 
     statement = select(Thing.id, Thing.parent_id, Thing.name_key, Thing.name).where(
         Thing.workspace_id == workspace_id
     )
-    if root_id is not None:
+    if root_ids is not None:
+        roots = select(Thing.id).where(Thing.id.in_(root_ids))
         if with_contents:
-            below = tree.descendants_cte(workspace_id, [root_id])
-            statement = statement.where(
-                Thing.id.in_(select(below.c.id).union(select(Thing.id).where(Thing.id == root_id)))
-            )
+            below = tree.descendants_cte(workspace_id, root_ids)
+            statement = statement.where(Thing.id.in_(select(below.c.id).union(roots)))
         else:
-            statement = statement.where(Thing.id == root_id)
+            statement = statement.where(Thing.id.in_(root_ids))
     rows = (await db.execute(statement)).all()
-    if root_id is not None and not rows:
+    # One the workspace does not have fails the export whole: it would not hold what was asked.
+    if root_ids is not None and not set(root_ids) <= {row.id for row in rows}:
         raise errors.thing_not_found()
     present = {row.id for row in rows}
     children: dict[UUID | None, list] = defaultdict(list)
@@ -547,7 +548,7 @@ def _check_size(
 async def read_snapshot(
     db: AsyncSession,
     workspace_id: UUID,
-    root_id: UUID | None,
+    root_ids: list[UUID] | None,
     with_contents: bool,
     limits: ImportLimits,
     *,
@@ -558,7 +559,7 @@ async def read_snapshot(
     """Everything an export holds, or ``export_too_large`` before anything is sent.
     ``hide_outside_names``: history names no Thing the export does not hold."""
 
-    ordered, inside = await _ordered_ids(db, workspace_id, root_id, with_contents)
+    ordered, inside = await _ordered_ids(db, workspace_id, root_ids, with_contents)
     if len(ordered) > limits.max_things:
         raise errors.export_too_large(limits.max_bytes)
     classes, builtin = await _classes_used(db, workspace_id, ordered)
@@ -587,7 +588,7 @@ async def read_snapshot(
                 raise errors.export_too_large(limits.max_bytes)
     body.write(b"]}")
     things = body.getvalue()
-    lists = await _lists_out(db, workspace_id, local_ids) if root_id is None else None
+    lists = await _lists_out(db, workspace_id, local_ids) if root_ids is None else None
     exported_at = datetime.now(UTC)
     manifest = _json(
         {
@@ -607,14 +608,19 @@ async def read_snapshot(
         manifest=manifest,
         things=things,
         files=writer.files,
-        file_name=_file_name(first_name if root_id is not None else None, exported_at),
+        file_name=_file_name(root_ids, first_name, exported_at),
         lists=lists,
     )
 
 
-def _file_name(root_name: str | None, exported_at: datetime) -> str:
+def _file_name(root_ids: list[UUID] | None, first_name: str | None, exported_at: datetime) -> str:
+    """The whole workspace's export by the day, one Thing's by its name, several by their count."""
+
     day = exported_at.date().isoformat()
-    if root_name is None:
+    if root_ids is None:
         return f"thinginator-export-{day}.zip"
+    if len(root_ids) > 1:
+        return f"{len(root_ids)} things {day}.zip"
+    root_name = first_name or ""
     safe = "".join(char if char.isalnum() or char in " -_" else " " for char in root_name)
     return f"{' '.join(safe.split())[:80] or 'thing'} {day}.zip"

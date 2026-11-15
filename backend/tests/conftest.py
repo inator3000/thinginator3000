@@ -4,6 +4,10 @@ import tempfile
 os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 os.environ.setdefault("JWT_SECRET", "thinginator-tests-only-secret-not-for-production")
 os.environ.setdefault("BROWSER_SESSION_PUBLIC_ORIGIN", "https://app.example.test")
+# The suite's members start with empty workspaces and make the classes they
+# need (a "Server" of their own would collide with the starter one); the
+# starter classes' own tests turn them on (test_starter_classes.py).
+os.environ.setdefault("THING_STARTER_CLASSES", "0")
 # The app's file store; each test that writes files gets its own (``file_store``).
 os.environ.setdefault("THING_FILES_DIR", tempfile.mkdtemp(prefix="thing-files-tests-"))
 

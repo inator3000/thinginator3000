@@ -26,6 +26,10 @@ DB_ENGINE_DEFAULTS = {
     "idle_in_transaction_session_timeout_seconds": 60,
 }
 
+# A workspace being created gets a few classes to start with (Phone, Server,
+# …; app/application/classes/starter.py); 0 turns that off.
+THING_STARTER_CLASSES = os.getenv("THING_STARTER_CLASSES", "1") != "0"
+
 # Photos and documents of Things. The directory is the Compose bind mount
 # (``THING_FILES_HOST_DIR`` on the host); paths below it come from generated
 # ids only. The free-space reserve is the kit's ``DISK_RESERVE_BYTES``.

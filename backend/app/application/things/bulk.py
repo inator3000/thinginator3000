@@ -21,10 +21,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
 from app.application.bulk import each, summed
-from app.application.things import commands
+from app.application.things import class_links, commands
 from app.contracts.bulk import (
     BulkOut,
     BulkOutcome,
+    ThingBulkClassIn,
     ThingBulkDeleteIn,
     ThingBulkIn,
     ThingBulkMoveIn,
@@ -70,6 +71,23 @@ async def run(
                 uow_factory=uow_factory,
             )
             return BulkOutcome.DONE
+
+        return summed(await each(payload.ids, one))
+
+    if isinstance(payload, ThingBulkClassIn):
+        # The class is the request's, as the parent of a move: one the
+        # workspace does not have fails it whole (class.not_found).
+        await class_links.owned_class(db, workspace.workspace_id, payload.class_id)
+
+        async def one(thing_id: UUID) -> BulkOutcome:
+            applied = await class_links.apply_class_once(
+                thing_id=thing_id,
+                class_id=payload.class_id,
+                workspace=workspace,
+                db=db,
+                uow_factory=uow_factory,
+            )
+            return BulkOutcome.DONE if applied else BulkOutcome.UNCHANGED
 
         return summed(await each(payload.ids, one))
 

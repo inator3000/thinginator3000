@@ -35,6 +35,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
+from app.application.classes import starter
 from app.application.files.cleanup import remove_stored
 from app.application.imports.preview import is_active
 from app.contracts.workspaces import (
@@ -334,9 +335,15 @@ async def detail(db: AsyncSession, user: Any, workspace_id: UUID) -> WorkspaceDe
 
 
 async def create(
-    db: AsyncSession, user: Any, name: str, uow_factory: UnitOfWorkFactory
+    db: AsyncSession,
+    user: Any,
+    name: str,
+    uow_factory: UnitOfWorkFactory,
+    *,
+    starter_classes: bool = False,
 ) -> WorkspaceSummaryOut:
-    """A shared workspace with the user as its owner."""
+    """A shared workspace with the user as its owner, and the starter classes
+    with ``starter_classes``."""
 
     async with uow_factory() as uow:
         workspace = Workspace(name=name, kind="shared", personal_owner_user_id=None)
@@ -345,6 +352,7 @@ async def create(
         membership = WorkspaceMembership(workspace_id=workspace.id, user_id=user.id, role=OWNER)
         db.add(membership)
         await db.flush()
+        await starter.seed(db, workspace.id, enabled=starter_classes)
         result = summary(workspace, membership)
         await uow.commit()
         return result

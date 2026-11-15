@@ -22,12 +22,18 @@ const api = vi.hoisted(() => ({
   createList: vi.fn(),
   addListItems: vi.fn(),
   bulkThings: vi.fn(),
+  exportThings: vi.fn(),
 }))
+vi.mock('@inator/ui-kit/runtime', async (original) => {
+  const real = await original<typeof import('@inator/ui-kit/runtime')>()
+  return { ...real, downloadBlob: vi.fn() }
+})
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
   return { ...real, api: { ...real.api, ...api } }
 })
 
+import { downloadBlob } from '@inator/ui-kit/runtime'
 import { workspaceStore } from '../../src/api/client'
 import ThingsView from '../../src/views/things/ThingsView.vue'
 
@@ -300,6 +306,53 @@ describe('the selection bar', () => {
     await settle()
     expect(api.createList).toHaveBeenCalledWith({ kind: 'static', name: 'To sell' })
     expect(api.addListItems).toHaveBeenCalledWith('l2', [id('drone')], null)
+  })
+
+  it('Add class gives them all the class picked; one that had it is said, one that failed stays picked', async () => {
+    api.classes.mockResolvedValue({
+      items: [
+        { id: 'c1', name: 'Server', description: null, fields: [], things_count: 0 },
+        { id: 'c2', name: 'Phone', description: null, fields: [], things_count: 0 },
+      ],
+    })
+    api.bulkThings.mockResolvedValue(results({ amp: 'done', cable: 'unchanged', box: 'failed' }))
+    await open()
+    await selecting('amp', 'cable', 'box')
+    click(button('Add class', bar() ?? document))
+    await settle()
+    expect(dialog()?.textContent).toContain('Add a class to 3 things')
+    click(dialog()?.querySelector<HTMLElement>('[aria-label="Add Phone"]'))
+    await settle()
+    expect(api.bulkThings).toHaveBeenCalledWith({
+      action: 'class',
+      ids: [id('amp'), id('box'), id('cable')],
+      class_id: 'c2',
+    })
+    expect(toasts()[0]).toMatch(
+      /^Gave 2 of 3 things the class “Phone”; 1 had it already; 1 failed: “box”/,
+    )
+    expect(count()).toBe('1 selected')
+    expect(row('box')?.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('Export puts the picked in one ZIP, with what they hold unless told otherwise; selection stays', async () => {
+    api.exportThings.mockResolvedValue(
+      new Response(new Blob(['zip']), {
+        headers: { 'content-disposition': 'attachment; filename="2 things 2026-11-15.zip"' },
+      }),
+    )
+    await open()
+    await selecting('amp', 'box')
+    click(button('Export', bar() ?? document))
+    await settle()
+    expect(dialog()?.textContent).toContain('Export 2 things')
+    // The box holds others: the dialog offers to leave them out.
+    expect(dialog()?.textContent).toContain('One of them holds other things')
+    click(button('Export', dialog() ?? document))
+    await settle()
+    expect(api.exportThings).toHaveBeenCalledWith([id('amp'), id('box')], true, false)
+    expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), '2 things 2026-11-15.zip')
+    expect(count()).toBe('2 selected')
   })
 
   it('Move moves them where picked; what failed is said by name and stays picked', async () => {

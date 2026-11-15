@@ -165,7 +165,7 @@ async def create_thing(
 @router.post(
     "/things:bulk",
     response_model=BulkOut,
-    responses=error_responses(errors.PARENT_NOT_FOUND),
+    responses=error_responses(errors.PARENT_NOT_FOUND, errors.CLASS_NOT_FOUND),
 )
 async def bulk_things(
     payload: ThingBulkIn,
@@ -175,8 +175,11 @@ async def bulk_things(
 ):
     """One action over up to 200 Things: ``move`` (into ``parent_id``, null for
     the top level; a parent the workspace does not have fails the whole
-    request, 404 thing.parent_not_found), ``status`` or ``delete`` (with
-    ``children`` for those that hold others). Each Thing as its single route
+    request, 404 thing.parent_not_found), ``status``, ``delete`` (with
+    ``children`` for those that hold others) or ``class`` (one more class,
+    ``class_id``: a class the workspace does not have fails the whole
+    request, 404 class.not_found; a Thing that carries it already is
+    ``unchanged``). Each Thing as its single route
     would do it, in its own transaction: one that fails (thing.move_cycle,
     thing.has_children, thing.not_found, …) fails alone, with that route's
     code and message, and the others stay done. Results come in the order the

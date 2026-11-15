@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends
 from inator_backend_kit import StrictResponseModel, create_workspaces_router
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import config
 from app.application import errors
 from app.application.workspaces import commands
 from app.contracts.workspaces import (
@@ -62,7 +63,13 @@ async def create_workspace(
 ):
     """A new shared workspace with the caller as its owner."""
 
-    return await commands.create(db, user, payload.name, mutation_uow_factory(db))
+    return await commands.create(
+        db,
+        user,
+        payload.name,
+        mutation_uow_factory(db),
+        starter_classes=config.THING_STARTER_CLASSES,
+    )
 
 
 @router.get(

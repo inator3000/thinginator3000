@@ -1,4 +1,5 @@
-"""Exports: one Thing with what it holds, or the whole workspace, as a ZIP.
+"""Exports: one Thing with what it holds, Things picked together, or the whole
+workspace, as a ZIP.
 
 For the workspace's owners and editors, limited per client like other costly
 routes. The body is written as it is sent: only the export's JSON is read
@@ -26,6 +27,7 @@ from app.application import errors
 from app.application.exports import commands
 from app.application.exports.archive import archive_chunks
 from app.application.exports.snapshot import ExportSnapshot
+from app.contracts.bulk import ThingsExportIn
 from app.infrastructure.file_store import get_file_store
 from app.ports.files import FileStore
 from app.ports.imports import ImportLimits
@@ -132,6 +134,40 @@ async def export_thing(
     files and history."""
 
     snapshot = await commands.prepare_export(
-        thing_id, contents, workspace, db, limits, request.app.version, hide_outside_names
+        [thing_id], contents, workspace, db, limits, request.app.version, hide_outside_names
+    )
+    return _response(snapshot, store)
+
+
+@router.post(
+    "/things:export",
+    response_class=Response,
+    responses={
+        **_ZIP_RESPONSE,
+        **error_responses(errors.THING_NOT_FOUND, errors.EXPORT_TOO_LARGE, errors.EXPORT_BUSY),
+    },
+    dependencies=[Depends(export_rate_limit)],
+)
+async def export_things(
+    request: Request,
+    payload: ThingsExportIn,
+    workspace: OperationContext = Depends(get_export_context),
+    db: AsyncSession = Depends(get_db),
+    store: FileStore = Depends(get_file_store),
+    limits: ImportLimits = Depends(get_import_limits),
+):
+    """Up to 200 Things in one export, as ``GET /things/{id}/export`` gives one:
+    each with what it holds unless ``contents`` is false, their classes, files
+    and history; no lists. One the workspace does not have fails it whole
+    (404 thing.not_found)."""
+
+    snapshot = await commands.prepare_export(
+        payload.ids,
+        payload.contents,
+        workspace,
+        db,
+        limits,
+        request.app.version,
+        payload.hide_outside_names,
     )
     return _response(snapshot, store)

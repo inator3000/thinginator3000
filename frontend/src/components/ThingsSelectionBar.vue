@@ -10,17 +10,20 @@ import {
   useToast,
 } from '@inator/ui-kit/v2'
 import { api } from '../api/client'
-import type { ThingList, ThingListItem, ThingRef, ThingStatus } from '../api/contracts'
+import type { ThingClass, ThingList, ThingListItem, ThingRef, ThingStatus } from '../api/contracts'
 import { type BulkReport, inTurns, reportText, reportTone } from '../lib/bulk'
 import { STATUS_LABELS } from '../lib/things'
+import ExportModal from './ExportModal.vue'
+import PickClassModal from './PickClassModal.vue'
 import PickListModal from './PickListModal.vue'
 import PlacePicker from './PlacePicker.vue'
 
 // The Things page's bar while selecting, at the foot of the window: how many
 // are picked of those loaded, all or none, and what can be done to them all
-// at once: Add to list, Move, Status, Delete. Each goes through a bulk route
-// a Thing at a time; the toast says what came of it, and `finish` hands the
-// page the ids that failed, which stay picked. While an action runs
+// at once: Add to list, Add class, Move, Status, Export, Delete. Each change
+// goes through a bulk route a Thing at a time; the toast says what came of
+// it, and `finish` hands the page the ids that failed, which stay picked.
+// Export changes nothing: the picked stay picked. While an action runs
 // (`busy`, the page's too) nothing leaves selection: the page must be there
 // to take `finish` and load the list again.
 const props = defineProps<{
@@ -42,6 +45,8 @@ const toast = useToast()
 const confirmAction = useConfirmAction()
 const busy = defineModel<boolean>('busy', { default: false })
 const listing = ref(false)
+const classing = ref(false)
+const exporting = ref(false)
 const moving = ref(false)
 const failure = ref('')
 
@@ -96,6 +101,32 @@ async function addToList(list: ThingList, note: string | null) {
       reportText(result, 'Added', names.value, {
         where: ` to “${list.name}”`,
         unchanged: (n) => `${n} ${n === 1 ? 'was' : 'were'} in it already`,
+      }),
+    )
+  } finally {
+    busy.value = false
+  }
+}
+
+async function addClass(cls: ThingClass) {
+  busy.value = true
+  failure.value = ''
+  try {
+    const result = await inTurns(
+      ids.value,
+      (turn) => api.bulkThings({ action: 'class', ids: turn, class_id: cls.id }),
+      `“${cls.name}” could not be added`,
+    )
+    if (refusedWhole(result) && new Set(result.failed.map((one) => one.message)).size === 1) {
+      failure.value = result.failed[0].message
+      return
+    }
+    classing.value = false
+    report(
+      result,
+      reportText(result, 'Gave', names.value, {
+        where: ` the class “${cls.name}”`,
+        unchanged: (n) => `${n} had it already`,
       }),
     )
   } finally {
@@ -183,6 +214,10 @@ function openList() {
   failure.value = ''
   listing.value = true
 }
+function openClass() {
+  failure.value = ''
+  classing.value = true
+}
 function openMove() {
   failure.value = ''
   moving.value = true
@@ -214,6 +249,10 @@ function openMove() {
         <template #icon><Icon name="lists" /></template>
         Add to list
       </Button>
+      <Button size="small" :disabled="!count || busy" @click="openClass">
+        <template #icon><Icon name="add" /></template>
+        Add class
+      </Button>
       <Button size="small" :disabled="!count || busy" @click="openMove">
         <template #icon><Icon name="move" /></template>
         Move
@@ -229,6 +268,10 @@ function openMove() {
       >
         <template #icon><Icon name="flag" /></template>
       </ActionMenu>
+      <Button size="small" :disabled="!count || busy" @click="exporting = true">
+        <template #icon><Icon name="download" /></template>
+        Export
+      </Button>
       <Button size="small" tone="danger" :disabled="!count || busy" @click="remove">
         <template #icon><Icon name="delete" /></template>
         Delete
@@ -243,6 +286,14 @@ function openMove() {
     :failure="failure"
     @pick="addToList"
   />
+  <PickClassModal
+    v-model:show="classing"
+    :count="count"
+    :busy="busy"
+    :failure="failure"
+    @pick="addClass"
+  />
+  <ExportModal v-model:show="exporting" :picked="picked" />
   <!-- `tall`: the list filters as one types and keeps one height. -->
   <Modal
     v-model:show="moving"
@@ -302,7 +353,7 @@ function openMove() {
   font-size: 12px;
 }
 /* A phone: the count (how many loaded under it), all and Done on one line;
-   the four actions under them, each a quarter, its icon over its word. */
+   the six actions under them in two rows of three, each its icon over its word. */
 @media (max-width: 767px) {
   .t-selbar {
     padding: 6px 6px 4px;
@@ -328,7 +379,7 @@ function openMove() {
   .t-selbar__actions {
     flex: 1 1 100%;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 2px;
   }
   .t-selbar__actions :deep(.ik-button) {

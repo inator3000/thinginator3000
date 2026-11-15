@@ -494,6 +494,55 @@ async def test_a_thing_exports_with_what_it_holds_or_alone(api_database, storage
     assert "parent" not in only and "slot" not in only
 
 
+async def _export_picked(alice: Member, payload: dict) -> tuple[int, dict[str, str], bytes]:
+    status, headers, raw = await app_request_raw(
+        "POST",
+        "/api/things:export",
+        body=json.dumps(payload).encode(),
+        content_type="application/json",
+        headers={"authorization": f"Bearer {alice.token}"},
+        client_host=alice.host,
+    )
+    return status, {name.lower(): value for name, value in headers}, raw
+
+
+def _read(raw: bytes) -> dict:
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        assert archive.testzip() is None
+        return {
+            "things": json.loads(archive.read("things.json"))["things"],
+            "names": archive.namelist(),
+        }
+
+
+async def test_things_picked_export_together_as_one_thing_exports(api_database) -> None:
+    alice = await member(api_database, "alice")
+    parts = await _server_with_parts(alice)
+    lamp = await alice.thing("Lamp")
+    await alice.thing("Outside")
+    picked = [parts["machine"]["id"], lamp["id"]]
+
+    status, headers, raw = await _export_picked(alice, {"ids": picked})
+    assert status == 200, raw[:300]
+    names = sorted(thing["name"] for thing in _read(raw)["things"])
+    # With what each holds (the RAM in the server's slot); nothing else, no lists.
+    assert names == ["DDR5 32 GB", "Lamp", "Сервер «eva-02»"]
+    assert "lists.json" not in _read(raw)["names"]
+    assert "2 things" in unquote(headers["content-disposition"])
+
+    status, _headers, raw = await _export_picked(alice, {"ids": picked, "contents": False})
+    assert status == 200
+    assert sorted(thing["name"] for thing in _read(raw)["things"]) == ["Lamp", "Сервер «eva-02»"]
+
+    # One the workspace does not have fails it whole.
+    bob = await member(api_database, "bob")
+    theirs = await bob.thing("Bob's")
+    status, body, _ = await alice.call(
+        "POST", "/api/things:export", {"ids": [lamp["id"], theirs["id"]]}
+    )
+    assert status == 404 and body["detail"]["code"] == "thing.not_found"
+
+
 async def test_classes_nobody_exported_uses_stay_out(api_database) -> None:
     alice = await member(api_database, "alice")
     await alice.ok("POST", "/api/classes", {"name": "Unused"})

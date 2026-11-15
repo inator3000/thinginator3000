@@ -299,6 +299,13 @@ export const api = {
       query: { contents, hide_outside_names: hideOutsideNames },
       responseType: 'response',
     }),
+  /** Things picked together in one ZIP, each as `exportThing` gives it. */
+  exportThings: (ids: string[], contents: boolean, hideOutsideNames: boolean) =>
+    request<Response>('/things:export', {
+      method: 'POST',
+      json: { ids, contents, hide_outside_names: hideOutsideNames },
+      responseType: 'response',
+    }),
   settings: (init: ApiRequestOptions = {}) => request<WorkspaceSettings>('/settings', init),
   // The workspaces themselves: the one in the path, not the active one (no X-Workspace-ID).
   createWorkspace: (name: string) =>

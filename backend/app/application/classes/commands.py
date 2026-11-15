@@ -70,7 +70,7 @@ async def _accepted_classes_exist(
         raise errors.accepts_class_not_found()
 
 
-def _write_field(item: ClassField, spec: ClassFieldIn, position: int) -> None:
+def write_field(item: ClassField, spec: ClassFieldIn, position: int) -> None:
     item.position = position
     item.name = spec.name
     item.field_type = spec.type.value
@@ -127,7 +127,7 @@ async def create_class(
         await _flush_name(db)
         for position, spec in enumerate(payload.fields):
             item = ClassField(workspace_id=workspace_id, class_id=cls.id, accepts=[])
-            _write_field(item, spec, position)
+            write_field(item, spec, position)
             db.add(item)
         await db.flush()
         result = await _result(db, workspace_id, cls.id)
@@ -200,7 +200,7 @@ async def replace_fields(
                         ThingSlotOverride.field_id == item.id,
                     )
                 )
-        _write_field(item, spec, position)
+        write_field(item, spec, position)
 
 
 async def _remove_fields(

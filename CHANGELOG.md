@@ -91,9 +91,11 @@ fields (`Server · RAM`). **Lists** (`/lists`, a Lists page in the menu), for
   table's names into picks, a shift-click picks a run; Done or Esc leaves.
   "Select all" picks every Thing loaded and says "N loaded of M" while the
   search finds more. A bar at the foot of the window puts them all in a
-  static list (one picked, or a new one named there), moves them, sets their
-  status or deletes them (one question naming how many and up to five of
-  them; what they hold moves up). A toast says how it went Thing by Thing
+  static list (one picked, or a new one named there), gives them a class
+  (one that has it already is said), moves them, sets their status,
+  exports them in one ZIP (with what they hold, or without) or deletes them
+  (one question naming how many and up to five of them; what they hold
+  moves up). A toast says how it went Thing by Thing
   ("Moved 4 of 5 to Garage; 1 failed: “Rack”: …"), and what failed stays
   picked. A viewer has no Select.
 - **A Thing's page:** details, what is inside, where it lives (Move), purchase
@@ -133,7 +135,10 @@ fields (`Server · RAM`). **Lists** (`/lists`, a Lists page in the menu), for
   (a required field empty, a slot short of its minimum); classes; what it all
   cost, one total per currency.
 - **Classes and slots.** A class (Server, Phone, Camera; starter templates
-  included) gives its Things text, number, link and item fields, and a
+  included; a workspace being created starts with Desktop PC, Laptop,
+  Server, Phone, Display, Memory module and Drive, their RAM and storage
+  slots accepting the last two, unless `THING_STARTER_CLASSES=0`; an
+  existing workspace keeps the classes it has) gives its Things text, number, link and item fields, and a
   description of several lines. A link field (`url`) takes an `http://` or
   `https://` address of at most 2000 characters (422 `thing.invalid_url`
   naming the field otherwise) and opens in a new tab; export and import keep
@@ -347,7 +352,9 @@ in `X-API-Token` and reach one workspace.
   numbers (`GET /things/by-asset/{asset}`, `GET /things/asset-ids/next`).
   A Thing and a place carry `contents_value`, what the Things inside cost.
 - Bulk: `POST /things:bulk` (`{action: move, ids, parent_id}`, `{action:
-  status, ids, status}`, `{action: delete, ids, children}`) and `POST
+  status, ids, status}`, `{action: delete, ids, children}`, `{action: class,
+  ids, class_id}`: a class the workspace does not have fails the whole
+  request, 404 `class.not_found`) and `POST
   /lists/{id}/items:bulk` (`{thing_ids, note}`), up to 200 Things each named
   once. Each Thing goes as its single route takes it, in its own
   transaction, and answers in `results` (in the order named) as `done`,

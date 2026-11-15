@@ -90,6 +90,51 @@ async def test_a_bulk_status_sets_each_thing_and_records_it(api_database) -> Non
     assert events["items"][0]["payload"]["from"] == "wanted"
 
 
+async def test_a_bulk_class_applies_it_to_each_and_leaves_one_that_has_it(api_database) -> None:
+    alice = await member(api_database, "bulkclass")
+    server = await alice.ok(
+        "POST", "/api/classes", {"name": "Server", "fields": [{"name": "Rack", "type": "text"}]}
+    )
+    eva1 = await alice.thing("eva-01")
+    eva2 = await alice.thing("eva-02")
+    await alice.ok("POST", f"/api/things/{eva2['id']}/classes", {"class_id": server["id"]})
+    missing = str(uuid4())
+    body = await alice.ok(
+        "POST",
+        "/api/things:bulk",
+        {"action": "class", "ids": [eva1["id"], eva2["id"], missing], "class_id": server["id"]},
+    )
+    assert outcomes(body) == [
+        (eva1["id"], "done", None),
+        (eva2["id"], "unchanged", None),
+        (missing, "failed", "thing.not_found"),
+    ]
+    assert (body["done"], body["unchanged"], body["failed"]) == (1, 1, 1)
+    for thing in (eva1, eva2):
+        got = await alice.ok("GET", f"/api/things/{thing['id']}")
+        assert [cls["name"] for cls in got["classes"]] == ["Server"]
+    # Recorded as the single route records it, once.
+    events = await alice.ok("GET", f"/api/things/{eva1['id']}/events")
+    assert events["items"][0]["event_type"] == "class_applied"
+    events = await alice.ok("GET", f"/api/things/{eva2['id']}/events")
+    assert [e["event_type"] for e in events["items"]].count("class_applied") == 1
+
+
+async def test_a_bulk_class_the_workspace_does_not_have_applies_nothing(api_database) -> None:
+    alice = await member(api_database, "bulknoclass")
+    bob = await member(api_database, "bulknoclassbob")
+    bobs = await bob.ok("POST", "/api/classes", {"name": "Server", "fields": []})
+    lens = await alice.thing("Lens")
+    for class_id in (bobs["id"], str(uuid4())):
+        status, body, _ = await alice.call(
+            "POST",
+            "/api/things:bulk",
+            {"action": "class", "ids": [lens["id"]], "class_id": class_id},
+        )
+        assert status == 404 and body["detail"]["code"] == "class.not_found", body
+    assert (await alice.ok("GET", f"/api/things/{lens['id']}"))["classes"] == []
+
+
 async def test_a_bulk_delete_keeps_a_thing_that_holds_others_unless_told_what_happens_to_them(
     api_database,
 ) -> None:

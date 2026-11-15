@@ -4,13 +4,18 @@ import { Button, FormStack, InlineNotice, Modal, ModalFooter, ToggleField } from
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
-import type { Thing } from '../api/contracts'
+import type { Thing, ThingListItem } from '../api/contracts'
 import { attachmentName } from '../lib/imports'
 
-// ⋮ → Export…: one Thing, or with none given the whole workspace (the active
-// one, or `workspace`'s from Settings → Workspaces), as a ZIP.
+// ⋮ → Export…: one Thing, the Things picked on the Things page (`picked`),
+// or with neither given the whole workspace (the active one, or
+// `workspace`'s from Settings → Workspaces), as a ZIP.
 // The browser collects the download while this stays open.
-const props = defineProps<{ thing?: Thing | null; workspace?: string }>()
+const props = defineProps<{
+  thing?: Thing | null
+  picked?: readonly ThingListItem[]
+  workspace?: string
+}>()
 const show = defineModel<boolean>('show', { required: true })
 
 const withoutInside = ref(false)
@@ -18,8 +23,18 @@ const hideOutsideNames = ref(false)
 const busy = ref(false)
 const failure = ref('')
 
-const title = computed(() => (props.thing ? `Export ${props.thing.name}` : 'Export all things'))
+const some = computed(() => !!props.picked?.length)
+const title = computed(() => {
+  if (props.thing) return `Export ${props.thing.name}`
+  const count = props.picked?.length ?? 0
+  if (count) return `Export ${count} ${count === 1 ? 'thing' : 'things'}`
+  return 'Export all things'
+})
 const inside = computed(() => props.thing?.descendants_count ?? 0)
+// Of the Things picked, how many hold others.
+const holding = computed(
+  () => props.picked?.filter((thing) => thing.children_count > 0).length ?? 0,
+)
 
 watch(show, (open) => {
   if (!open) return
@@ -34,7 +49,13 @@ async function start() {
   try {
     const response = props.thing
       ? await api.exportThing(props.thing.id, !withoutInside.value, hideOutsideNames.value)
-      : await api.exportWorkspace(props.workspace)
+      : some.value
+        ? await api.exportThings(
+            (props.picked ?? []).map((thing) => thing.id),
+            !withoutInside.value,
+            hideOutsideNames.value,
+          )
+        : await api.exportWorkspace(props.workspace)
     const name = attachmentName(
       response.headers.get('content-disposition'),
       'thinginator-export.zip',
@@ -55,7 +76,9 @@ async function start() {
       <p class="t-export__text">
         A ZIP with the details, classes, tags, photos, documents and history, ready to import into
         another Thinginator.
-        <template v-if="!thing">Photos and documents make it as large as they are.</template>
+        <template v-if="!thing && !some"
+          >Photos and documents make it as large as they are.</template
+        >
       </p>
       <ToggleField
         v-if="inside > 0"
@@ -64,7 +87,15 @@ async function start() {
         :description="`It holds ${inside} ${inside === 1 ? 'thing' : 'things'}`"
       />
       <ToggleField
-        v-if="thing"
+        v-if="holding > 0"
+        v-model="withoutInside"
+        label="Without what's inside"
+        :description="
+          holding === 1 ? 'One of them holds other things' : `${holding} of them hold other things`
+        "
+      />
+      <ToggleField
+        v-if="thing || some"
         v-model="hideOutsideNames"
         label="Hide names outside this export"
         description="Its history says “another thing” or “another place” for what the ZIP leaves out"

@@ -275,7 +275,10 @@ default `client_max_body_size` is 2000m, enough for the 1 GiB limit.
 
 ⋮ → Export on a Thing's page exports it with everything inside it (or, with
 "Without what's inside", alone: `GET /api/things/<id>/export?contents=false`);
-Settings → General → Contents → Export, the whole workspace (`GET /api/export`). For the
+Settings → General → Contents → Export, the whole workspace (`GET /api/export`);
+Export in the Things page's selection bar, the Things picked (`POST
+/api/things:export` with `{ids, contents, hide_outside_names}`, up to 200, no
+lists; one the workspace does not have fails it, 404). For the
 workspace's owners and editors, at most `THING_EXPORT_RATE_PER_MINUTE` (6) per
 client (429 with `Retry-After`). The answer is a ZIP:
 
