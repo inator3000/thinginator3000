@@ -369,7 +369,7 @@ useDiscardGuard({
       <!-- A new class has nothing for the side column yet: the form takes the width. -->
       <div ref="form" class="t-cols" :class="{ 't-cols--single': !original }">
         <div class="t-stack">
-          <Card v-if="!classId">
+          <Card v-if="!classId && canEdit">
             <CardHeader title="Start from" hint="a starting point you can change" />
             <CardContent>
               <div class="c-templates">

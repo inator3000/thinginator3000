@@ -35,7 +35,7 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 import { asRole, inWorkspaceAs } from './workspace-role'
-import { byLabel, LAMP, openThingPage, thing } from './thing-page-support'
+import { byLabel, LAMP, openThingPage, thing, thingPageRouter } from './thing-page-support'
 
 inWorkspaceAs('owner')
 
@@ -368,6 +368,69 @@ describe('the quantity in edit mode', () => {
     // The first count is saved, the second refused: the page reads the server's 3.
     expect(value()).toBe('×3')
     expect(document.body.textContent).toContain('You can view this workspace but not edit it.')
+  })
+
+  it('sends a press on the next Thing while the last one’s count is on its way, and both counts', async () => {
+    const DESK = '019f0000-0000-7000-8000-0000000000e9'
+    const answers: Array<() => void> = []
+    api.updateThing.mockImplementation(
+      (id: string, patch: { quantity: number }) =>
+        new Promise((done) => {
+          answers.push(() => {
+            const saved = { ...(id === shown.id ? shown : thing({ id })), quantity: patch.quantity }
+            if (id === shown.id) shown = saved
+            done(structuredClone(saved))
+          })
+        }),
+    )
+    await open({ quantity: 2 }, true)
+    await press(byLabel('One more'))
+    await press(byLabel('One more'))
+    shown = thing({ id: DESK, name: 'Desk', quantity: 5 })
+    await thingPageRouter().push(`/things/${DESK}`)
+    await flushPromises()
+    await press(byLabel('One more'))
+
+    expect(value()).toBe('×6')
+    // Desk's count goes at once, not after Lamp's answer.
+    expect(api.updateThing.mock.calls).toEqual([
+      [LAMP, { quantity: 3 }],
+      [DESK, { quantity: 6 }],
+    ])
+    answers.shift()?.()
+    await flushPromises()
+    // Lamp's last press, made before the page left it, is sent too.
+    expect(api.updateThing.mock.calls.at(-1)).toEqual([LAMP, { quantity: 4 }])
+    for (const answer of answers.splice(0)) answer()
+    await flushPromises()
+    expect(value()).toBe('×6')
+  })
+
+  it('sends a press made while a refused count is re-read', async () => {
+    let reread: () => void = () => {}
+    api.updateThing.mockRejectedValueOnce(readOnly(403))
+    api.updateThing.mockImplementation(async (_id: string, patch: { quantity: number }) => {
+      shown = thing({ quantity: patch.quantity })
+      return structuredClone(shown)
+    })
+    await open({ quantity: 2 }, true)
+    api.getThing.mockImplementation(
+      () =>
+        new Promise((done) => {
+          reread = () => done(structuredClone(shown))
+        }),
+    )
+    await press(byLabel('One more'))
+    // The re-read is on its way: another press.
+    await press(byLabel('One more'))
+    reread()
+    await flushPromises()
+    // The press was made on the ×3 shown: its ×4 is sent once the re-read is in, and kept.
+    expect(api.updateThing.mock.calls.map((call) => call[1])).toEqual([
+      { quantity: 3 },
+      { quantity: 4 },
+    ])
+    expect(value()).toBe('×4')
   })
 
   it('does not go below one', async () => {

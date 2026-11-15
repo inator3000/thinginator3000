@@ -46,7 +46,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function open(role: 'owner' | 'viewer') {
+async function open(role: 'owner' | 'viewer', id: string = SERVER) {
   workspaceStore.sync({
     workspaces: [{ id: 'w1', name: 'Home', kind: 'personal', role }],
     default_workspace_id: 'w1',
@@ -67,7 +67,7 @@ async function open(role: 'owner' | 'viewer') {
       { path: '/:rest(.*)*', component: { render: () => h('p') } },
     ],
   })
-  await router.push(`/classes/${SERVER}`)
+  await router.push(`/classes/${id}`)
   wrapper = mount(
     { render: () => h(RouterView) },
     { global: { plugins: [router, createPinia()] }, attachTo: document.body },
@@ -106,6 +106,16 @@ describe('the class editor of a viewer', () => {
       .toContain('Only required slots draw placeholders')
   })
 
+  it('offers no template to start from on a new class opened by its address', async () => {
+    await open('viewer', 'new')
+    expect(document.body.textContent).not.toContain('Start from')
+    expect(
+      controls()
+        .filter((node) => !node.matches(':disabled'))
+        .map((node) => node.outerHTML),
+    ).toEqual([])
+  })
+
   it('leaves an owner’s inputs open', async () => {
     await open('owner')
     // Its text inputs open (a stepper at its end is shut for anyone).
@@ -114,5 +124,10 @@ describe('the class editor of a viewer', () => {
     )
     expect(texts.length).toBeGreaterThan(2)
     expect(texts.every((node) => !node.matches(':disabled'))).toBe(true)
+  })
+
+  it('offers an owner the templates on a new class', async () => {
+    await open('owner', 'new')
+    expect(document.body.textContent).toContain('Start from')
   })
 })

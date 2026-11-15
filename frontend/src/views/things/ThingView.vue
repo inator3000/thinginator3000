@@ -297,40 +297,38 @@ async function addSlotClass(cls: SlotClass) {
 }
 
 // The quantity's − and +: the tile shows the new count at once and the
-// server is told, one request at a time; presses made meanwhile send their
-// latest count once it answers, so the last count pressed is the one saved.
-// A refusal re-reads the Thing: the page shows what the server holds.
-let wantedQuantity: number | null = null
-let sendingQuantity = false
-async function stepQuantity(next: number) {
+// server is told, one request at a time for each Thing; presses made
+// meanwhile send their latest count once it answers, so the last count
+// pressed is the one saved, on this Thing and on one the page has left. A
+// refusal re-reads the Thing on the page: it shows what the server holds.
+const wantedQuantity = new Map<string, number>()
+const sendingQuantity = new Set<string>()
+function stepQuantity(next: number) {
   const target = thing.value
   if (!target || next < 1) return
   target.quantity = next
-  wantedQuantity = next
-  if (sendingQuantity) return
-  sendingQuantity = true
-  const id = target.id
+  wantedQuantity.set(target.id, next)
+  if (!sendingQuantity.has(target.id)) void sendQuantity(target.id, target.name)
+}
+async function sendQuantity(id: string, name: string) {
+  sendingQuantity.add(id)
   try {
-    while (wantedQuantity !== null) {
-      const sending = wantedQuantity
-      wantedQuantity = null
+    while (wantedQuantity.has(id)) {
+      const sending = wantedQuantity.get(id)!
+      wantedQuantity.delete(id)
       const saved = await api.updateThing(id, { quantity: sending })
-      if (thing.value?.id !== id) return
-      if (wantedQuantity === null) applied(saved)
+      if (!wantedQuantity.has(id) && thing.value?.id === id) applied(saved)
     }
   } catch (error) {
-    wantedQuantity = null
-    if (thing.value?.id !== id) return
-    toast.error(saveFailureMessage(error, 'The quantity could not be changed'))
-    await refresh()
+    wantedQuantity.delete(id)
+    toast.error(saveFailureMessage(error, `The quantity of ${name} could not be changed`))
+    if (thing.value?.id === id) await refresh()
   } finally {
-    sendingQuantity = false
+    sendingQuantity.delete(id)
+    // A press the loop did not take (one made during the re-read): sent now.
+    if (wantedQuantity.has(id)) void sendQuantity(id, name)
   }
 }
-// Another Thing: what was wanted for this one is not sent to it.
-watch(thingId, () => {
-  wantedQuantity = null
-})
 
 // The slots dialog opens over the form, from a class block's own button there.
 function openLimits(classId: string) {

@@ -52,6 +52,13 @@ export function thing(overrides: Record<string, unknown> = {}) {
   }
 }
 
+let pageRouter: ReturnType<typeof createRouter> | null = null
+/** The router of the page last opened: to go to another Thing on the same page. */
+export const thingPageRouter = () => {
+  if (!pageRouter) throw new Error('no Thing page open')
+  return pageRouter
+}
+
 export type PageApi = {
   getThing: Mock
   listThings: Mock
@@ -78,6 +85,7 @@ export async function openThingPage(api: PageApi, shown: () => ReturnType<typeof
       { path: '/:rest(.*)*', component: { render: () => h('p') } },
     ],
   })
+  pageRouter = router
   await router.push(`/things/${shown().id}`)
   const wrapper = mount(
     { render: () => [h(Toaster), h('main', [h(RouterView)])] },
