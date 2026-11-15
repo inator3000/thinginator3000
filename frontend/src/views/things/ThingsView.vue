@@ -807,7 +807,7 @@ onMounted(() => {
 }
 .t-filter-chip:focus-visible {
   outline: 2px solid
-    color-mix(in srgb, var(--color-brand, var(--color-text-muted)) 55%, transparent);
+    color-mix(in srgb, var(--color-brand, var(--color-text-muted)) 40%, transparent);
   outline-offset: 2px;
 }
 .t-count-pending,
