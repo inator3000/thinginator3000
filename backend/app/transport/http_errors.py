@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from inator_backend_kit.admin import ADMIN_ERROR_CATALOG, OWN_ACCOUNT
 from inator_backend_kit.disk_space import INSUFFICIENT_STORAGE
 from inator_backend_kit.errors import ErrorKind
 from inator_backend_kit.http_error_responses import application_error_responses
@@ -104,9 +103,6 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.WORKSPACE_ALREADY_MEMBER: application_error_http_spec(ErrorKind.CONFLICT),
     # The kit's DiskSpaceGuard raises it while the file store is below its reserve.
     INSUFFICIENT_STORAGE: application_error_http_spec(ErrorKind.INSUFFICIENT_STORAGE),
-    # An admin taking their own admin role (app/application/accounts/rules.py):
-    # the kit's admin handler renders it, with the kit's own answer.
-    OWN_ACCOUNT: ADMIN_ERROR_CATALOG[OWN_ACCOUNT],
 }
 
 

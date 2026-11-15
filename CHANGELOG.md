@@ -224,7 +224,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   once, when it is made. Shared workspaces, password change, and API
   tokens for scripts.
 - **Settings → Admin** (admins only): every account with when it joined and
-  was last seen; make or remove an admin (the last one stays), reset a
+  was last seen; make or remove an admin (another admin's role, not one's
+  own; the last one stays), reset a
   password (a one-time link, 24 hours, at `/reset-password`), disable (signed
   out everywhere, its API tokens deleted, no sign-in) or enable. The
   registration mode (invite only, open, closed), who may create invites
@@ -246,7 +247,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   here, as editor or viewer, valid 1 to 30 days, shown once; they open it
   signed in, `/join/<code>`) and delete it, after typing its name; a delete
   takes its things, places, classes, photos and documents, and is refused
-  while an import into it runs. Any member leaves it, except its last owner. A personal
+  while an import into it runs. Any member leaves it, except its last owner;
+  the question says the API tokens that act in it stop working. A personal
   workspace cannot be deleted, and its owner can neither leave it nor be
   removed or demoted.
 

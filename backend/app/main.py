@@ -1,7 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import replace
 
 from fastapi import FastAPI
 from inator_backend_kit import (
@@ -12,7 +11,6 @@ from inator_backend_kit import (
     inator_spa_delivery,
     setup_inator_app,
 )
-from inator_backend_kit.admin import AdminConfig
 from inator_backend_kit.dependency_error_responses import (
     DATABASE_BUSY_RESPONSE,
     declare_dependency_error_responses,
@@ -20,6 +18,7 @@ from inator_backend_kit.dependency_error_responses import (
 from inator_backend_kit.http_errors import install_application_error_handler
 
 from app import config
+from app.application.accounts.rules import account_row
 from app.application.imports import runner as import_runner
 from app.infrastructure.file_store import get_file_store
 from app.infrastructure.import_archives import get_import_archives
@@ -32,7 +31,6 @@ from app.transport.dependencies import (
     provision_personal_workspace,
     workspace_me_extra,
 )
-from app.transport.http import admin as admin_routes
 from app.transport.http.router import router as api_router
 from app.transport.http_errors import APPLICATION_ERROR_CATALOG
 from db.models import ApiToken, BrowserSession, InviteCode, KitSetting, User
@@ -88,24 +86,10 @@ app.include_router(api_router)
 # session. The kit answers it; this lists it in the OpenAPI document.
 declare_dependency_error_responses(get_db, DATABASE_BUSY_RESPONSE)
 
-# The instance admin's accounts and settings: one config the bundle and
-# Thinginator's account routes (app/transport/http/admin.py) are both built
-# from, so what the bundle is given reaches both.
-admin_config = AdminConfig(
-    user_model=User,
-    setting_model=KitSetting,
-    get_db=_deps.get_db,
-    get_current_user=_deps.get_jwt_user,
-    session_model=BrowserSession,
-    token_model=ApiToken,
-    # The lifetime Settings → Invites preselected before admins could set it.
-    invite_default_expires_in="30d",
-    invite_has_expiry=hasattr(InviteCode, "expires_at"),
-)
 auth = create_auth_bundle(
-    user_model=admin_config.user_model,
+    user_model=User,
     invite_model=InviteCode,
-    token_model=admin_config.token_model,
+    token_model=ApiToken,
     dependencies=_deps,
     token_prefix="thing_",
     profile_fields=("avatar_url", "locale", "email"),
@@ -118,20 +102,22 @@ auth = create_auth_bundle(
     token_requires_password=True,
     # Invites read THING-XXXX-XXXX-XXXX and are stored only hashed.
     invite_code_prefix="THING",
-    invite_default_expires_in=admin_config.invite_default_expires_in,
-    invite_max_expires_in=admin_config.invite_max_expires_in,
-    setting_model=admin_config.setting_model,
-    delete_user_fn=admin_config.delete_user_fn,
+    # The lifetime Settings → Invites preselected before admins could set it.
+    invite_default_expires_in="30d",
+    # The instance admin's accounts and settings (/admin). Thinginator deletes
+    # no accounts (no delete_user_fn); each account row says so in its words
+    # (app/application/accounts/rules.py), after the kit's own flags.
+    setting_model=KitSetting,
+    admin_user_row_fn=account_row,
     # The first account registers with BOOTSTRAP_CODE and is the admin. With
     # no account and no code the app refuses to start; once accounts exist
     # the variable is ignored.
     bootstrap=bootstrap_from_env(),
     browser_session=browser_session_config_from_env(
         cookie_name="thinginator_refresh_token",
-        session_model=admin_config.session_model,
+        session_model=BrowserSession,
     ),
 )
-auth = replace(auth, admin_router=admin_routes.create_router(admin_config))
 setup_inator_app(
     app,
     auth=auth,

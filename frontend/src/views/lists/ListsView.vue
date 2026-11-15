@@ -129,12 +129,9 @@ const sections = computed(() => [
         <SectionHeader :title="section.title" size="sm" />
         <Card v-if="section.lists.length">
           <CardRows>
-            <!-- data-row-id: the kit finds the row by it, so after a delete focus
-                 goes to the ⋮ of the row now in its place. -->
             <Row
               v-for="list in section.lists"
               :key="list.id"
-              :data-row-id="list.id"
               @activate="router.push(listPath(list))"
             >
               <template #leading>

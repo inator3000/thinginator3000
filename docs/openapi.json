@@ -164,6 +164,7 @@
       },
       "AdminUserRowOut": {
         "additionalProperties": false,
+        "description": "An account as the admin routes answer it: with what the acting admin\nmay do to it, so the page offers only that and says why the rest is off.",
         "properties": {
           "can_change_admin": {
             "title": "Can Change Admin",

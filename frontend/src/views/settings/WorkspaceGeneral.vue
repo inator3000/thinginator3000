@@ -176,6 +176,11 @@ async function gone() {
   else await router.replace('/settings/account')
 }
 
+// An API token acts in the workspace it was made in: leaving ends it there.
+const leaveConsequences = computed(() => [
+  `API tokens that act in ${detail.value?.name ?? 'it'} stop working.`,
+])
+
 // The kit's page asks first and says "You left …", or why not.
 async function leave() {
   const me = detail.value?.members.find((one) => one.you)
@@ -227,6 +232,7 @@ function openDelete() {
       :can-rename="owner"
       :can-leave="!detail.leave_blocked"
       :reasons="{ rename: 'The workspace’s owners rename it.', leave: leaveReason }"
+      :leave-consequences="leaveConsequences"
     >
       <template #rows>
         <SettingsRow

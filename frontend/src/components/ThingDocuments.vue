@@ -174,12 +174,9 @@ useSideCard(() => answered.value)
       Add a manual, receipt or warranty card
     </CardEmpty>
     <CardRows v-else>
-      <!-- data-row-id: the kit finds the row by it, so after a delete focus
-           goes to the ⋮ of the row now in its place. -->
       <Row
         v-for="document in documents"
         :key="document.id"
-        :data-row-id="document.id"
         class="t-docs__row"
         @activate="download(document)"
       >

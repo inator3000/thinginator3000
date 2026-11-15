@@ -382,6 +382,20 @@ describe('a workspace’s General page', () => {
     expect(assign).toHaveBeenCalledWith('/')
   })
 
+  it('warns before leaving that the API tokens acting in it stop working', async () => {
+    await open(detail({ leave_blocked: null }))
+    button('Leave workspace').click()
+    await vi.waitFor(() => dialog())
+
+    const question = dialog().textContent?.replace(/\s+/g, ' ') ?? ''
+    expect(question).toContain(`Leave ${office.name}?`)
+    expect(question).toContain(
+      `You lose access until an owner invites you again. API tokens that act in ${office.name} stop working.`,
+    )
+    await answerConfirm('Cancel')
+    expect(removals()).toEqual([])
+  })
+
   it('shows a viewer the workspace without the owner’s controls', async () => {
     await open(
       detail({

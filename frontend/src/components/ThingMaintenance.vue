@@ -125,9 +125,7 @@ function onMenu(entry: MaintenanceEntry, key: string | number) {
     </CardContent>
     <CardEmpty v-else-if="!entries.length" @click="open(null)">Add maintenance</CardEmpty>
     <CardRows v-else>
-      <!-- data-row-id: the kit finds the row by it, so after a delete focus
-           goes to the ⋮ of the row now in its place. -->
-      <Row v-for="entry in entries" :key="entry.id" :data-row-id="entry.id" @activate="open(entry)">
+      <Row v-for="entry in entries" :key="entry.id" @activate="open(entry)">
         <template #leading>
           <RowTile
             :class="

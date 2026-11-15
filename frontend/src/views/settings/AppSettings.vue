@@ -1,17 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  Button,
-  CreateTokenModal,
-  InlineNotice,
-  PasswordChangeButton,
   SettingsAccountPage,
   SettingsDialog,
-  SettingsGroup,
   SettingsInvitesPage,
   SettingsRegistrationPage,
-  SettingsRow,
   SettingsTokensPage,
   SettingsUsersPage,
   navIcons,
@@ -23,7 +17,6 @@ import {
   useTokenManager,
   type KitInviteSettings,
   type SettingsDialogSection,
-  type TokenCreatePayload,
 } from '@inator/ui-kit/v2'
 import { kit, transport } from '../../api/client'
 import { newWorkspaceOpen, switchWorkspace } from '../../lib/workspaces'
@@ -109,13 +102,10 @@ function passwordChanged({ revokedApiTokens }: { revokedApiTokens: boolean }) {
 }
 
 // ── API tokens: each acts in the workspace it was made in ──────────────
+// The kit's page says a failed load, create or revoke; its Create dialog asks
+// for the current password, which the backend wants for a new token.
 const tokens = useTokenManager({
   ...kit.tokens,
-  // The backend refuses a token without the current password.
-  create: (payload, context) => {
-    if (payload.currentPassword === undefined) throw new Error('Enter your current password')
-    return kit.tokens.create(payload, context)
-  },
   errorMessage: (error, operation) =>
     requestFailureMessage(
       error,
@@ -131,21 +121,6 @@ const workspaceNames = computed(
 )
 function actsIn(workspaceId: unknown): string {
   return workspaceNames.value.get(String(workspaceId ?? '')) ?? 'a workspace you left'
-}
-
-// The kit's page has no current-password field: "+ Create token" opens the
-// kit's dialog with one.
-const creatingToken = ref(false)
-async function createToken(payload: TokenCreatePayload) {
-  const result = await tokens.create(payload)
-  if (result.status === 'failed') {
-    toast.error(tokens.createError.value || 'Token creation failed')
-  } else if (result.status === 'applied') {
-    creatingToken.value = false
-    if (result.refresh.status === 'failed') {
-      toast.warning('Token created, but the token list could not be refreshed.')
-    }
-  }
 }
 
 // ── Invites: codes that make an account here ───────────────────────────
@@ -175,13 +150,6 @@ function askInviteSettings() {
     () => {},
   )
 }
-// The kit's pages leave a failed create's message to the application.
-watch(
-  () => invites.createError.value,
-  (message) => {
-    if (message) toast.error(message)
-  },
-)
 </script>
 
 <template>
@@ -194,65 +162,30 @@ watch(
     @select-workspace="selectWorkspace"
   >
     <template #default="{ section }">
-      <div v-if="section === 'account'" class="t-settings-stack">
-        <SettingsAccountPage
-          :user="{ name: auth.user?.username ?? '', email: auth.user?.email ?? undefined }"
-        />
-        <SettingsGroup title="Sign-in">
-          <SettingsRow label="Password" description="Changing it signs out your other devices.">
-            <PasswordChangeButton
-              :manager="passwordChange"
-              :username="auth.user?.username"
-              offer-token-revocation
-              @changed="passwordChanged"
-            />
-          </SettingsRow>
-        </SettingsGroup>
-      </div>
-      <template v-else-if="section === 'tokens'">
-        <!-- The kit's page draws an empty list when it could not load one. -->
-        <InlineNotice v-if="tokens.loadError.value" tone="error">
-          {{ tokens.loadError.value }}
-          <template #actions>
-            <Button size="small" :loading="tokens.loading.value" @click="tokens.load()">
-              Try again
-            </Button>
-          </template>
-        </InlineNotice>
-        <SettingsTokensPage
-          :manager="tokens"
-          :base-url="origin"
-          column-label="Workspace"
-          :on-create="() => (creatingToken = true)"
-        >
-          <template #column="{ token }">{{ actsIn(token.workspace_id) }}</template>
-        </SettingsTokensPage>
-        <CreateTokenModal
-          v-if="creatingToken"
-          require-current-password
-          :loading="tokens.creating.value"
-          @close="creatingToken = false"
-          @submit="createToken"
-        />
-      </template>
-      <template v-else-if="section === 'invites'">
-        <InlineNotice v-if="invites.loadError.value" tone="error">
-          {{ invites.loadError.value }}
-          <template #actions>
-            <Button size="small" :loading="invites.loading.value" @click="invites.load()">
-              Try again
-            </Button>
-          </template>
-        </InlineNotice>
-        <SettingsInvitesPage
-          :manager="invites"
-          :base-url="origin"
-          code-prefix="THING"
-          :can-create="inviteSettings?.can_create ?? true"
-          :default-expiry="inviteSettings?.default_expires_in || '30d'"
-          @vue:mounted="askInviteSettings"
-        />
-      </template>
+      <SettingsAccountPage
+        v-if="section === 'account'"
+        :user="{ name: auth.user?.username ?? '', email: auth.user?.email ?? undefined }"
+        :password="passwordChange"
+        @password-changed="passwordChanged"
+      />
+      <SettingsTokensPage
+        v-else-if="section === 'tokens'"
+        :manager="tokens"
+        :base-url="origin"
+        column-label="Workspace"
+        require-current-password
+      >
+        <template #column="{ token }">{{ actsIn(token.workspace_id) }}</template>
+      </SettingsTokensPage>
+      <SettingsInvitesPage
+        v-else-if="section === 'invites'"
+        :manager="invites"
+        :base-url="origin"
+        code-prefix="THING"
+        :can-create="inviteSettings?.can_create ?? true"
+        :default-expiry="inviteSettings?.default_expires_in || '30d'"
+        @vue:mounted="askInviteSettings"
+      />
       <WorkspaceGeneral v-else-if="section === 'general' && activeId" :id="activeId" />
       <WorkspaceMembers
         v-else-if="section === 'members' && activeId"
@@ -279,11 +212,3 @@ watch(
     </template>
   </SettingsDialog>
 </template>
-
-<style scoped>
-.t-settings-stack {
-  display: grid;
-  gap: 22px;
-  min-width: 0;
-}
-</style>

@@ -1651,7 +1651,11 @@ export interface components {
             /** Reset Password */
             reset_password?: string | null;
         };
-        /** AdminUserRowOut */
+        /**
+         * AdminUserRowOut
+         * @description An account as the admin routes answer it: with what the acting admin
+         *     may do to it, so the page offers only that and says why the rest is off.
+         */
         AdminUserRowOut: {
             /** Can Change Admin */
             can_change_admin: boolean;
