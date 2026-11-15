@@ -183,6 +183,24 @@ describe('a slot as a drop target', () => {
     expect(drag.dragging.value).toBeNull()
   })
 
+  it('outlines one box where the thing will land: the whole slot as rows, its tiles as cards', async () => {
+    for (const view of ['rows', 'cards'] as const) {
+      const drag = mountWithDrag(() =>
+        h(ClassBlock, { block, view, sort: useStoredSort('test.sort') }),
+      )
+      drag.dragging.value = loose
+      await nextTick()
+      wrapper!.findAll('.c-slot')[1].element.dispatchEvent(dragEvent('dragover'))
+      await nextTick()
+      const boxes = wrapper!.findAll('.c-slot--landing')
+      expect(boxes, view).toHaveLength(1)
+      expect(boxes[0].text(), view).toContain('Kingston')
+      expect(boxes[0].classes().includes('c-slot'), view).toBe(view === 'rows')
+      wrapper!.unmount()
+      wrapper = undefined
+    }
+  })
+
   it('does not take the thing back into the slot it is in now, and says so', async () => {
     const drops = vi.fn()
     const drag = mountWithDrag(() =>

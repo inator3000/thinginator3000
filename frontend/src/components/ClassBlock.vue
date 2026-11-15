@@ -74,6 +74,12 @@ function dropHint(field: SlotField): { text: string; tone: 'ok' | 'no' } | null 
     return { text: `drop here, flagged: not a ${acceptsText(field)}`, tone: 'ok' }
   return { text: 'drop here', tone: 'ok' }
 }
+// The slot it is over is outlined once, where it will land: the whole slot
+// when its Things are rows (or it has none), the tiles when they are cards.
+function landing(field: SlotField, tiles: boolean): boolean {
+  if (over.value !== field.id) return false
+  return tiles === (view.value === 'cards' && field.slot.children.length > 0)
+}
 function zone(field: SlotField) {
   return dropZone(drag, {
     zone: `slot:${field.id}`,
@@ -185,7 +191,11 @@ function freeText(field: SlotField): string {
     <template v-for="field in groups.shown" :key="field.id">
       <CardRows
         class="c-slot"
-        :class="{ 'c-slot--target': targeted(field), 'c-slot--over': over === field.id }"
+        :class="{
+          'c-slot--target': targeted(field),
+          'c-slot--over': over === field.id,
+          'c-slot--landing': landing(field, false),
+        }"
         v-bind="zone(field)"
       >
         <Row :interactive="false" class="c-slot__row">
@@ -224,7 +234,7 @@ function freeText(field: SlotField): string {
       </CardRows>
       <CardContent
         v-if="view === 'cards' && field.slot.children.length"
-        :class="{ 'c-slot--over': over === field.id }"
+        :class="{ 'c-slot--landing': landing(field, true) }"
         v-bind="zone(field)"
       >
         <div class="t-tiles">
@@ -362,9 +372,9 @@ function freeText(field: SlotField): string {
 .c-slot--over > .c-slot__row::before {
   background: color-mix(in srgb, var(--color-brand) 16%, transparent);
 }
-/* The slot it is over is where it will go: outlined as the kit's reorder
-   outlines the slot an item will land in, dashed in the brand, tinted. */
-.c-slot--over {
+/* Where it will land: outlined as the kit's reorder outlines the slot an
+   item will land in, dashed in the brand, tinted. One box per slot. */
+.c-slot--landing {
   border-radius: 10px;
   outline: 1.5px dashed color-mix(in srgb, var(--color-brand) 75%, transparent);
   outline-offset: -1.5px;
