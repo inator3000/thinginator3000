@@ -408,11 +408,17 @@ describe('the quantity in edit mode', () => {
 
   it('sends a press made while a refused count is re-read', async () => {
     let reread: () => void = () => {}
+    let answer: () => void = () => {}
     api.updateThing.mockRejectedValueOnce(readOnly(403))
-    api.updateThing.mockImplementation(async (_id: string, patch: { quantity: number }) => {
-      shown = thing({ quantity: patch.quantity })
-      return structuredClone(shown)
-    })
+    api.updateThing.mockImplementation(
+      (_id: string, patch: { quantity: number }) =>
+        new Promise((done) => {
+          answer = () => {
+            shown = thing({ quantity: patch.quantity })
+            done(structuredClone(shown))
+          }
+        }),
+    )
     await open({ quantity: 2 }, true)
     api.getThing.mockImplementation(
       () =>
@@ -425,12 +431,44 @@ describe('the quantity in edit mode', () => {
     await press(byLabel('One more'))
     reread()
     await flushPromises()
-    // The press was made on the ×3 shown: its ×4 is sent once the re-read is in, and kept.
+    // The press was made on the ×3 shown: its ×4 is sent once the re-read is in,
+    // and stays on the tile while it is on its way, not the ×2 read.
     expect(api.updateThing.mock.calls.map((call) => call[1])).toEqual([
       { quantity: 3 },
       { quantity: 4 },
     ])
     expect(value()).toBe('×4')
+    answer()
+    await flushPromises()
+    expect(value()).toBe('×4')
+  })
+
+  it('tells which Thing a refused count was for, and leaves the Thing on the page alone', async () => {
+    const DESK = '019f0000-0000-7000-8000-0000000000e9'
+    let refuse: () => void = () => {}
+    api.updateThing.mockImplementation((id: string) =>
+      id === LAMP
+        ? new Promise((_done, fail) => {
+            refuse = () => fail(readOnly(403))
+          })
+        : new Promise(() => {}),
+    )
+    await open({ quantity: 2 }, true)
+    await press(byLabel('One more'))
+    shown = thing({ id: DESK, name: 'Desk', quantity: 5 })
+    await thingPageRouter().push(`/things/${DESK}`)
+    await flushPromises()
+    await press(byLabel('One more'))
+    const reads = api.getThing.mock.calls.length
+    refuse()
+    await flushPromises()
+
+    expect(document.body.textContent).toContain(
+      'Lamp: You can view this workspace but not edit it.',
+    )
+    // Desk is not re-read: its own pressed ×6 stays.
+    expect(api.getThing.mock.calls.length).toBe(reads)
+    expect(value()).toBe('×6')
   })
 
   it('does not go below one', async () => {

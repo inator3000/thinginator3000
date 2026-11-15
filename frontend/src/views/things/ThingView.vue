@@ -321,8 +321,15 @@ async function sendQuantity(id: string, name: string) {
     }
   } catch (error) {
     wantedQuantity.delete(id)
-    toast.error(saveFailureMessage(error, `The quantity of ${name} could not be changed`))
-    if (thing.value?.id === id) await refresh()
+    // For a Thing the page has left, the toast says which one.
+    const message = saveFailureMessage(error, 'The quantity could not be changed')
+    toast.error(thing.value?.id === id ? message : `${name}: ${message}`)
+    if (thing.value?.id === id) {
+      await refresh()
+      // A press made during the re-read: its count stays on the tile while it is sent.
+      const pressed = wantedQuantity.get(id)
+      if (pressed !== undefined && thing.value?.id === id) thing.value.quantity = pressed
+    }
   } finally {
     sendingQuantity.delete(id)
     // A press the loop did not take (one made during the re-read): sent now.
