@@ -5,6 +5,7 @@ import { requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
 import type { Thing, ThingListItem } from '../api/contracts'
+import { BULK_MAX } from '../lib/bulk'
 import { attachmentName } from '../lib/imports'
 
 // ⋮ → Export…: one Thing, the Things picked on the Things page (`picked`),
@@ -31,6 +32,8 @@ const title = computed(() => {
   return 'Export all things'
 })
 const inside = computed(() => props.thing?.descendants_count ?? 0)
+// One ZIP of the picked holds at most as many as a bulk request names.
+const tooMany = computed(() => (props.picked?.length ?? 0) > BULK_MAX)
 // Of the Things picked, how many hold others.
 const holding = computed(
   () => props.picked?.filter((thing) => thing.children_count > 0).length ?? 0,
@@ -100,12 +103,16 @@ async function start() {
         label="Hide names outside this export"
         description="Its history says “another thing” or “another place” for what the ZIP leaves out"
       />
+      <InlineNotice v-if="tooMany" tone="warning"
+        >An export takes up to {{ BULK_MAX }} picked things at a time: pick fewer, or export the
+        whole workspace from Settings → General.</InlineNotice
+      >
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
     </FormStack>
     <template #footer="{ requestClose }">
       <ModalFooter>
         <Button :disabled="busy" @click="requestClose">Cancel</Button>
-        <Button variant="primary" :loading="busy" @click="start">Export</Button>
+        <Button variant="primary" :loading="busy" :disabled="tooMany" @click="start">Export</Button>
       </ModalFooter>
     </template>
   </Modal>

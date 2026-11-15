@@ -355,6 +355,22 @@ describe('the selection bar', () => {
     expect(count()).toBe('2 selected')
   })
 
+  it('Export says it takes up to 200 picked and offers no export past that', async () => {
+    const many = Array.from({ length: 201 }, (_, n) => `t${String(n).padStart(3, '0')}`)
+    api.listThings.mockResolvedValue(page(many))
+    await open()
+    click(button('Select'))
+    await flushPromises()
+    click(button('Select all', bar() ?? document))
+    await flushPromises()
+    expect(count()).toBe('201 selected')
+    click(button('Export', bar() ?? document))
+    await settle()
+    expect(dialog()?.textContent).toContain('An export takes up to 200 picked things at a time')
+    expect(button('Export', dialog() ?? document)?.disabled).toBe(true)
+    expect(api.exportThings).not.toHaveBeenCalled()
+  })
+
   it('Move moves them where picked; what failed is said by name and stays picked', async () => {
     api.bulkThings.mockResolvedValue(results({ amp: 'done', box: 'failed' }))
     // More than a page: the list comes again as long as it was, so what failed stays in it.

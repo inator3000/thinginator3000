@@ -2,7 +2,8 @@ import { requestFailureMessage } from '@inator/ui-kit/api'
 import type { BulkResult } from '../api/contracts'
 
 // The bulk routes take at most this many Things a request; more go in turns.
-const BULK_MAX = 200
+// An export of the picked takes as many, in one ZIP: it cannot go in turns.
+export const BULK_MAX = 200
 
 type Outcome = BulkResult['results'][number]
 

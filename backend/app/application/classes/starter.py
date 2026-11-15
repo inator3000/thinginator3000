@@ -44,8 +44,10 @@ ITEM, TEXT, NUMBER = FieldType.ITEM, FieldType.TEXT, FieldType.NUMBER
 _RAM = ("Memory module",)
 _DRIVES = ("Drive",)
 
-# As the editor's templates of these names have them. What a slot accepts
-# comes first: a class is made after the ones it names.
+# As the editor's templates of these names have them (CLASS_TEMPLATES in
+# frontend/src/lib/classes.ts, which points back here): a change to one goes
+# to the other. What a slot accepts comes first: a class is made after the
+# ones it names.
 STARTER_CLASSES: list[_Class] = [
     _Class(
         "Memory module",

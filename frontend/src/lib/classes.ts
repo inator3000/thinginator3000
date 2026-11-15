@@ -198,6 +198,9 @@ const RAM = ['Memory module']
 const DRIVES = ['Drive', 'SSD', 'HDD', 'NVMe']
 
 // Starting points offered when a class is created; the user edits them freely.
+// A new workspace gets seven of them as classes (backend
+// app/application/classes/starter.py, a copy): a change to Desktop PC, Laptop,
+// Server, Phone, Display, Memory module or Drive goes there too.
 export const CLASS_TEMPLATES: ClassTemplate[] = [
   {
     name: 'Server',
