@@ -2,10 +2,16 @@
 // the current one (a Thing's own page is under Things), and an address the app
 // does not know offers the way home. Settings is a dialog over the page, and
 // the account menu holds the workspaces with "Manage workspaces" under them;
-// a new workspace is made in Settings → Workspaces. Sign out stands apart.
+// a new workspace is made from the Settings switcher. Sign out stands apart.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+
+// The API client binds the fetch it finds when it loads: Settings' pages ask the
+// server too, and nothing here answers them.
+vi.hoisted(() => {
+  globalThis.fetch = async () => new Response(null, { status: 404 })
+})
 import { createMemoryHistory, createRouter, onBeforeRouteLeave } from 'vue-router'
 import { installModalRoutes, modalRoute } from '@inator/ui-kit/v2'
 import App from '../../src/App.vue'
@@ -249,27 +255,28 @@ describe('the app frame', () => {
       }
     })
 
-    it('opens Settings on the workspaces over the open page from Manage workspaces', async () => {
+    it('opens Settings on the workspace in use over the open page from Manage workspaces', async () => {
       const router = await openAt('/things', [home, office])
       block()?.click()
       await flushPromises()
       entry('Manage workspaces')?.closest('a')?.click()
       await flushPromises()
-      expect(router.currentRoute.value.path).toBe('/settings/workspaces')
+      expect(router.currentRoute.value.path).toBe('/settings/general')
       // The page stays under the dialog.
       expect(document.body.textContent).toContain('page')
-      expect(dialog()?.textContent).toContain('Your workspaces')
-      expect(dialog()?.textContent).toContain('Office')
+      expect(dialog()?.querySelector('[aria-current="page"]')?.textContent).toContain('General')
     })
 
-    it('opens the New workspace dialog from Settings → Workspaces', async () => {
-      await openAt('/settings/workspaces', [home, office])
-      const create = [...(dialog()?.querySelectorAll('button') ?? [])].find(
-        (button) => button.textContent?.trim() === 'New workspace',
+    it('opens the New workspace dialog from the Settings switcher', async () => {
+      await openAt('/settings/general', [home, office])
+      dialog()
+        ?.querySelector<HTMLElement>('.ik-settings-dialog__switcher .ik-action-menu__trigger')
+        ?.click()
+      await flushPromises()
+      const create = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (item) => item.textContent?.trim() === 'New workspace',
       )
-      expect(create, 'Settings → Workspaces has a New workspace button').toBeInstanceOf(
-        HTMLButtonElement,
-      )
+      expect(create, 'the switcher offers New workspace').toBeInstanceOf(HTMLElement)
       create?.click()
       await flushPromises()
       const opened = [...document.body.querySelectorAll<HTMLElement>('dialog[open]')].find(

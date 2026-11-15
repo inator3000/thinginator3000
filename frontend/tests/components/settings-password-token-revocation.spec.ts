@@ -1,7 +1,7 @@
 // The password change offers to end every API token too (audit A-P2-1): a token
 // minted with a stolen password must die with the password when the user asks.
 // Ticking the option has to reach the backend as revoke_api_tokens: true.
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, type mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -20,7 +20,7 @@ vi.mock('@inator/ui-kit/v2', async (original) => ({
 
 import { setTokensFromResponse, type User } from '../../src/api/client'
 import { useAuthStore } from '../../src/stores/auth'
-import AccountSection from '../../src/views/settings/AccountSection.vue'
+import { openSettings } from './settings-support'
 
 const misaka: User = {
   id: '019f71aa-0000-7000-8000-000000000001',
@@ -54,8 +54,10 @@ function passwordRequests(): Request[] {
 }
 
 /** The open dialog, if any: the kit's v2 modal is a native `<dialog>` on the top layer. */
+// The password dialog, over Settings → Account (the dialog opened last).
 function dialog(): HTMLElement | null {
-  return document.body.querySelector<HTMLElement>('dialog[open]')
+  const open = [...document.body.querySelectorAll<HTMLElement>('dialog[open]')]
+  return open.length > 1 ? (open.at(-1) ?? null) : null
 }
 
 /** The dialog's switch labelled `label`, found the way a user finds it: by its words. */
@@ -79,8 +81,8 @@ function button(label: string, scope: ParentNode = document.body): HTMLButtonEle
 
 /** Settings → Account's Sign-in group, where the password is changed. */
 function accountCard(): HTMLElement {
-  const group = [...document.body.querySelectorAll<HTMLElement>('section')].find((section) =>
-    section.textContent?.includes('Password'),
+  const group = [...document.body.querySelectorAll<HTMLElement>('section')].find(
+    (section) => section.querySelector('h2, h3, h4')?.textContent?.trim() === 'Sign-in',
   )
   if (!group) throw new Error('the account screen has no Sign-in group')
   return group
@@ -117,8 +119,7 @@ describe('Settings password change ending API tokens', () => {
   })
 
   it('sends revoke_api_tokens when the user ticks the option and says so', async () => {
-    wrapper = mount(AccountSection, { attachTo: document.body })
-    await flushPromises()
+    ;({ wrapper } = await openSettings('/settings/account'))
 
     button('Change password', accountCard()).click()
     await flushPromises()

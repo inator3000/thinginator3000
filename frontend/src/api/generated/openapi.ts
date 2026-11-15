@@ -53,7 +53,10 @@ export interface paths {
         delete: operations["delete_user_api_admin_users__user_id__delete"];
         options?: never;
         head?: never;
-        /** Update User */
+        /**
+         * Update User
+         * @description Make an account an admin or take the role (not one's own).
+         */
         patch: operations["update_user_api_admin_users__user_id__patch"];
         trace?: never;
     };
@@ -1578,8 +1581,35 @@ export interface components {
             /** Registration Mode */
             registration_mode?: ("invite" | "open" | "closed") | null;
         };
-        /** AdminUserOut */
-        AdminUserOut: {
+        /** AdminUserPatch */
+        AdminUserPatch: {
+            /** Is Admin */
+            is_admin: boolean;
+        };
+        /**
+         * AdminUserReasonsOut
+         * @description Why an action is off for the row, by action; null where it is on.
+         */
+        AdminUserReasonsOut: {
+            /** Change Admin */
+            change_admin?: string | null;
+            /** Delete */
+            delete?: string | null;
+            /** Disable */
+            disable?: string | null;
+            /** Reset Password */
+            reset_password?: string | null;
+        };
+        /** AdminUserRowOut */
+        AdminUserRowOut: {
+            /** Can Change Admin */
+            can_change_admin: boolean;
+            /** Can Delete */
+            can_delete: boolean;
+            /** Can Disable */
+            can_disable: boolean;
+            /** Can Reset Password */
+            can_reset_password: boolean;
             /** Created */
             created: string | null;
             /** Disabled */
@@ -1590,13 +1620,9 @@ export interface components {
             is_admin: boolean;
             /** Last Seen */
             last_seen: string | null;
+            reasons: components["schemas"]["AdminUserReasonsOut"];
             /** Username */
             username: string;
-        };
-        /** AdminUserPatch */
-        AdminUserPatch: {
-            /** Is Admin */
-            is_admin: boolean;
         };
         /** AppliedClassOut */
         AppliedClassOut: {
@@ -3506,10 +3532,17 @@ export interface components {
         };
         /** WorkspaceMemberOut */
         WorkspaceMemberOut: {
+            /** Can Change Role */
+            can_change_role: boolean;
+            /** Can Remove */
+            can_remove: boolean;
             /** Joined At */
             joined_at: string | null;
+            /** Last Seen */
+            last_seen: string | null;
             /** Personal Owner */
             personal_owner: boolean;
+            reasons: components["schemas"]["WorkspaceMemberReasonsOut"];
             role: components["schemas"]["WorkspaceRoleName"];
             /** User Id */
             user_id: string;
@@ -3517,6 +3550,16 @@ export interface components {
             username: string;
             /** You */
             you: boolean;
+        };
+        /**
+         * WorkspaceMemberReasonsOut
+         * @description Why an action is off for the member, by action; null where it is on.
+         */
+        WorkspaceMemberReasonsOut: {
+            /** Change Role */
+            change_role?: string | null;
+            /** Remove */
+            remove?: string | null;
         };
         /** WorkspaceMemberRoleIn */
         WorkspaceMemberRoleIn: {
@@ -3876,7 +3919,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AdminUserOut"][];
+                    "application/json": components["schemas"]["AdminUserRowOut"][];
                 };
             };
             /** @description The access token is missing, invalid or expired, or its session has ended */
@@ -4065,7 +4108,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AdminUserOut"];
+                    "application/json": components["schemas"]["AdminUserRowOut"];
                 };
             };
             /** @description The access token is missing, invalid or expired, or its session has ended */
@@ -4133,7 +4176,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: last_admin */
+            /** @description Application error: last_admin, own_account */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4142,7 +4185,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "last_admin";
+                            code: "last_admin" | "own_account";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -4217,7 +4260,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AdminUserOut"];
+                    "application/json": components["schemas"]["AdminUserRowOut"];
                 };
             };
             /** @description The access token is missing, invalid or expired, or its session has ended */
@@ -4333,7 +4376,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AdminUserOut"];
+                    "application/json": components["schemas"]["AdminUserRowOut"];
                 };
             };
             /** @description The access token is missing, invalid or expired, or its session has ended */

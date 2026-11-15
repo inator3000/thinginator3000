@@ -31,8 +31,8 @@ const workspaces = computed(() =>
   (auth.user?.workspaces ?? []).map((one) => ({ id: String(one.id), name: one.name })),
 )
 // Under the workspaces in the account menu. No "…": the menu's words name the place.
-// A new workspace is made in Settings → Workspaces, where they are managed.
-const workspaceNav = [menuItem('Manage workspaces', '/settings/workspaces', navIcons.workspaces)]
+// Managed in Settings → Workspace, whose switcher also makes a new one.
+const workspaceNav = [menuItem('Manage workspaces', '/settings/general', navIcons.workspaces)]
 function selectWorkspace(id: string | number) {
   void switchWorkspace(router, auth.setActiveWorkspace, String(id))
 }

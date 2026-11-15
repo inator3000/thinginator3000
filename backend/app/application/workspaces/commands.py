@@ -11,6 +11,9 @@ Who may do what (the conservative reading of the existing roles):
   owner, and except the owner of a personal workspace, who also cannot be
   removed or demoted: a personal workspace stays with its owner;
 - a personal workspace cannot be deleted;
+- each row of the members list says what the caller may do to that member
+  and why not (``member_permissions``); nobody removes their own row there,
+  leaving is the workspace's Leave;
 - an invite makes an editor or a viewer, never an owner, and is used once,
   by an account that is already signed in.
 
@@ -42,6 +45,7 @@ from app.contracts.workspaces import (
     WorkspaceInviteOut,
     WorkspaceInvitePreviewOut,
     WorkspaceMemberOut,
+    WorkspaceMemberReasonsOut,
     WorkspaceSummaryOut,
     WorkspaceUpdateIn,
 )
@@ -49,6 +53,8 @@ from app.ports.files import FileStore
 from app.ports.imports import ImportArchives
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import (
+    ApiToken,
+    BrowserSession,
     Thing,
     ThingClass,
     ThingFile,
@@ -169,6 +175,93 @@ def _leave_blocked(found: Membership, owners: int, user: Any) -> str | None:
     return None
 
 
+YOURSELF = "That’s you: leave from General"
+REMOVE_OWNER_ONLY = "Only an owner removes members"
+ROLE_OWNER_ONLY = "Only an owner changes roles"
+THEIR_PERSONAL = "It’s their personal workspace: it stays theirs"
+YOUR_PERSONAL = "Your personal workspace stays yours"
+LAST_OWNER = "The only owner stays an owner: make another member an owner first"
+
+
+def member_permissions(
+    *, caller_is_owner: bool, you: bool, personal_owner: bool, owner: bool, owners: int
+) -> tuple[bool, bool, WorkspaceMemberReasonsOut]:
+    """What the caller may do to a member: remove them, change their role,
+    and why not (the refusals ``remove_member`` and ``set_role`` answer)."""
+
+    last_owner = owner and owners <= 1
+    if you:
+        remove = YOURSELF
+    elif not caller_is_owner:
+        remove = REMOVE_OWNER_ONLY
+    elif personal_owner:
+        remove = THEIR_PERSONAL
+    elif last_owner:
+        remove = LAST_OWNER
+    else:
+        remove = None
+    if not caller_is_owner:
+        change_role = ROLE_OWNER_ONLY
+    elif personal_owner:
+        change_role = YOUR_PERSONAL if you else THEIR_PERSONAL
+    elif last_owner:
+        change_role = LAST_OWNER
+    else:
+        change_role = None
+    reasons = WorkspaceMemberReasonsOut(remove=remove, change_role=change_role)
+    return remove is None, change_role is None, reasons
+
+
+async def _last_seen(db: AsyncSession, user_ids: list[UUID]) -> dict[UUID, datetime]:
+    """Per user, the latest browser-session activity or API-token use."""
+
+    seen: dict[UUID, datetime] = {}
+    for column, owner in (
+        (BrowserSession.updated_at, BrowserSession.user_id),
+        (ApiToken.last_used_at, ApiToken.user_id),
+    ):
+        rows = await db.execute(
+            select(owner, func.max(column)).where(owner.in_(user_ids)).group_by(owner)
+        )
+        for user_id, when in rows:
+            when = _aware(when)
+            if when is not None and (user_id not in seen or when > seen[user_id]):
+                seen[user_id] = when
+    return seen
+
+
+def _member_out(
+    membership: WorkspaceMembership,
+    username: str,
+    *,
+    caller: Membership,
+    user: Any,
+    owners: int,
+    seen: dict[UUID, datetime],
+) -> WorkspaceMemberOut:
+    you = membership.user_id == user.id
+    personal_owner = membership.user_id == caller.workspace.personal_owner_user_id
+    can_remove, can_change_role, reasons = member_permissions(
+        caller_is_owner=caller.is_owner,
+        you=you,
+        personal_owner=personal_owner,
+        owner=membership.role == OWNER,
+        owners=owners,
+    )
+    return WorkspaceMemberOut(
+        user_id=str(membership.user_id),
+        username=username,
+        role=membership.role,
+        joined_at=_aware(membership.created_at),
+        last_seen=seen.get(membership.user_id),
+        you=you,
+        personal_owner=personal_owner,
+        can_remove=can_remove,
+        can_change_role=can_change_role,
+        reasons=reasons,
+    )
+
+
 def _invite_out(invite: WorkspaceInvite, creator: str | None) -> WorkspaceInviteOut:
     return WorkspaceInviteOut(
         id=str(invite.id),
@@ -192,15 +285,9 @@ async def detail(db: AsyncSession, user: Any, workspace_id: UUID) -> WorkspaceDe
         )
     ).all()
     owners = sum(1 for membership, _name in member_rows if membership.role == OWNER)
+    seen = await _last_seen(db, [membership.user_id for membership, _name in member_rows])
     members = [
-        WorkspaceMemberOut(
-            user_id=str(membership.user_id),
-            username=username,
-            role=membership.role,
-            joined_at=_aware(membership.created_at),
-            you=membership.user_id == user.id,
-            personal_owner=membership.user_id == workspace.personal_owner_user_id,
-        )
+        _member_out(membership, username, caller=found, user=user, owners=owners, seen=seen)
         for membership, username in member_rows
     ]
     invites: list[WorkspaceInviteOut] = []
@@ -370,13 +457,15 @@ async def set_role(
         username = (
             await db.execute(select(User.username).where(User.id == member_id))
         ).scalar_one()
-        result = WorkspaceMemberOut(
-            user_id=str(member_id),
-            username=username,
-            role=target.role,
-            joined_at=_aware(target.created_at),
-            you=member_id == user.id,
-            personal_owner=member_id == found.workspace.personal_owner_user_id,
+        # The caller's own row (the same membership object) answers for the
+        # role they have now.
+        result = _member_out(
+            target,
+            username,
+            caller=found,
+            user=user,
+            owners=await _owner_count(db, workspace_id),
+            seen=await _last_seen(db, [member_id]),
         )
         await uow.commit()
         return result

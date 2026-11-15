@@ -1,9 +1,11 @@
 // Settings is a dialog over the page the user is on: opened from the account
-// menu's "Manage workspaces" it stands over the open page (which stays), a
-// workspace's screen is a URL under it, Tab stays inside, and Escape goes back
-// to the page. On a phone it is a sheet over the whole screen with the
-// sections as a list, a section's screen with one way back. In Chromium, with
-// the kit's stylesheet; the API is answered here.
+// menu's "Manage workspaces" it stands over the open page (which stays) on the
+// workspace in use's General, every page a flat URL in the kit's groups, Tab
+// stays inside, and Escape goes back to the page. General carries
+// Thinginator's Default currency row; Members greys a row the server says may
+// not be removed, with its reason. On a phone it is a sheet over the whole
+// screen with the sections as a list, a section's screen with one way back.
+// In Chromium, with the kit's stylesheet; the API is answered here.
 import '@inator/ui-kit/style/core.css'
 import { installModalRoutes, modalRoute } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -36,9 +38,11 @@ const office = {
   role: 'owner',
 }
 
-const officeDetail = {
-  ...office,
-  default_currency: 'EUR',
+const homeDetail = {
+  ...home,
+  default_currency: 'UAH',
+  warranty_soon_days: 30,
+  warranty_ended_days: 7,
   created_at: '2026-10-01T10:00:00Z',
   contents: { things: 37, places: 4, classes: 3, photos: 12, documents: 1, file_bytes: 0 },
   members: [
@@ -47,21 +51,32 @@ const officeDetail = {
       username: 'misaka',
       role: 'owner',
       joined_at: '2026-10-01T10:00:00Z',
+      last_seen: '2026-11-14T10:00:00Z',
       you: true,
-      personal_owner: false,
+      personal_owner: true,
+      can_remove: false,
+      can_change_role: false,
+      reasons: {
+        remove: 'That’s you: leave from General',
+        change_role: 'Your personal workspace stays yours',
+      },
     },
     {
       user_id: '019f71aa-0000-7000-8000-000000000002',
       username: 'asuka',
       role: 'editor',
       joined_at: '2026-10-02T10:00:00Z',
+      last_seen: null,
       you: false,
       personal_owner: false,
+      can_remove: true,
+      can_change_role: true,
+      reasons: { remove: null, change_role: null },
     },
   ],
   invites: [],
-  leave_blocked: 'last_owner',
-  delete_blocked: null,
+  leave_blocked: 'personal',
+  delete_blocked: 'personal',
 }
 
 let wrapper: ReturnType<typeof mount> | null = null
@@ -76,7 +91,7 @@ afterEach(() => {
 async function openAt(path: string) {
   mocks.fetcher.mockImplementation(async (input: unknown) => {
     const url = new URL(input instanceof Request ? input.url : String(input), location.href)
-    if (url.pathname === `/api/workspaces/${office.id}`) return Response.json(officeDetail)
+    if (url.pathname === `/api/workspaces/${home.id}`) return Response.json(homeDetail)
     if (url.pathname === '/api/tokens' || url.pathname === '/api/invites') return Response.json([])
     return new Response(null, { status: 404 })
   })
@@ -123,8 +138,13 @@ function byText(selector: string, text: string, scope: ParentNode = document): H
   return found
 }
 
+const navLabels = (dialog: HTMLElement) =>
+  [...dialog.querySelectorAll('.ik-settings-dialog__nav .ik-settings-dialog__label')].map((one) =>
+    one.textContent?.trim(),
+  )
+
 describe('Settings on a desktop', () => {
-  it('opens over the page from Manage workspaces, a workspace a URL under it, Escape back to the page', async () => {
+  it('opens over the page on the workspace’s General from Manage workspaces, Escape back to the page', async () => {
     await page.viewport(1280, 800)
     const router = await openAt('/things')
     document.querySelector<HTMLElement>('[aria-haspopup="menu"][aria-expanded]')?.click()
@@ -132,7 +152,7 @@ describe('Settings on a desktop', () => {
     byText('[role="menuitem"]', 'Manage workspaces').click()
     await settle()
 
-    expect(router.currentRoute.value.path).toBe('/settings/workspaces')
+    expect(router.currentRoute.value.path).toBe('/settings/general')
     const dialog = settings()
     if (!dialog) throw new Error('Settings did not open')
     // The page stays under the dialog, and the dialog is a card inside the window.
@@ -140,19 +160,31 @@ describe('Settings on a desktop', () => {
     const box = dialog.querySelector('.ik-settings-dialog__panel')!.getBoundingClientRect()
     expect(box.width).toBeLessThan(1280)
     expect(box.left).toBeGreaterThan(0)
-    const current = dialog.querySelector('.ik-settings-dialog__nav [aria-current="page"]')
-    expect(current?.textContent?.trim()).toBe('Workspaces')
+    // Account and Workspace, the switcher naming the workspace in use; no Instance for a member.
     expect(
-      [...dialog.querySelectorAll('.ik-settings-dialog__nav .ik-settings-dialog__label')].map(
-        (one) => one.textContent?.trim(),
+      [...dialog.querySelectorAll('.ik-settings-dialog__group-label')].map((one) =>
+        one.textContent?.trim(),
       ),
-    ).toEqual(['Account', 'Workspaces', 'API tokens', 'Invites'])
+    ).toEqual(['Account', 'Workspace'])
+    expect(navLabels(dialog)).toEqual([
+      'Account',
+      'API tokens',
+      'Invites',
+      'General',
+      'Members',
+      'Member invites',
+    ])
+    expect(dialog.querySelector('.ik-settings-dialog__switcher')?.textContent).toContain('Home')
 
-    dialog.querySelector<HTMLElement>('a[aria-label="Manage Office"]')?.click()
-    await settle()
-    expect(router.currentRoute.value.path).toBe(`/settings/workspaces/${office.id}`)
-    expect(dialog.querySelector('.ik-settings-dialog__heading')?.textContent).toContain('Office')
-    expect(dialog.textContent).toContain('asuka')
+    // General: the kit's page with Thinginator's rows after the name.
+    const currency = byText(
+      '.ik-settings-row__label',
+      'Default currency',
+      dialog,
+    ).closest<HTMLElement>('.ik-settings-row')
+    const combo = currency?.querySelector<HTMLElement>('[aria-label="Default currency"]')
+    expect(combo, 'a Default currency picker').not.toBeNull()
+    expect(currency?.textContent).toContain('UAH')
     expect(dialog.textContent).toContain('37 things · 4 places · 3 classes')
 
     // Tab never reaches the page under the dialog: it goes round the dialog's
@@ -174,6 +206,35 @@ describe('Settings on a desktop', () => {
     expect(settings()).toBeNull()
     expect(document.getElementById('the-page')).not.toBeNull()
   })
+
+  it('greys a member the server says may not be removed, with its reason', async () => {
+    await page.viewport(1280, 800)
+    await openAt('/settings/members')
+    await settle()
+    const dialog = settings()
+    if (!dialog) throw new Error('Settings did not open')
+    const actionsFor = (name: string) =>
+      dialog.querySelector<HTMLElement>(`[aria-label="Actions for ${name}"]`)
+
+    // The row's own menu (each row's trigger controls its own).
+    async function removeFor(name: string) {
+      const trigger = actionsFor(name)
+      trigger?.click()
+      await settle()
+      const menu = document.getElementById(trigger?.getAttribute('aria-controls') ?? '')
+      return menu?.querySelector<HTMLButtonElement>('[role="menuitem"][data-row="remove"]')
+    }
+
+    const own = await removeFor('misaka')
+    expect(own?.disabled).toBe(true)
+    expect(own?.textContent).toContain('That’s you: leave from General')
+    actionsFor('misaka')?.click()
+    await settle()
+    expect(settings(), 'closing the menu leaves Settings open').not.toBeNull()
+
+    const other = await removeFor('asuka')
+    expect(other?.disabled).toBe(false)
+  })
 })
 
 describe('Settings on a phone', () => {
@@ -186,12 +247,12 @@ describe('Settings on a phone', () => {
     expect(box.width).toBeGreaterThanOrEqual(389)
     expect(box.left).toBeLessThanOrEqual(1)
     const index = dialog.querySelector('.ik-settings-dialog__index')
-    expect(index?.textContent).toContain('Workspaces')
+    expect(index?.textContent).toContain('General')
 
-    byText('.ik-settings-dialog__index a', 'Workspaces', dialog).click()
+    byText('.ik-settings-dialog__index a', 'General', dialog).click()
     await settle()
-    expect(router.currentRoute.value.path).toBe('/settings/workspaces')
-    expect(dialog.textContent).toContain('Your workspaces')
+    expect(router.currentRoute.value.path).toBe('/settings/general')
+    expect(dialog.textContent).toContain('Default currency')
 
     dialog.querySelector<HTMLElement>('.ik-settings-dialog__back')?.click()
     await settle()

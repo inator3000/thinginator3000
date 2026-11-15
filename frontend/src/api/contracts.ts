@@ -128,6 +128,7 @@ export type WorkspaceSummary = Component<'WorkspaceSummaryOut'>
 export type WorkspaceDetail = Component<'WorkspaceDetailOut'>
 export type WorkspaceMember = Component<'WorkspaceMemberOut'>
 export type WorkspaceRole = Component<'WorkspaceRoleName'>
+export type WorkspaceInvite = Component<'WorkspaceInviteOut'>
 export type WorkspaceInviteCreated = Component<'WorkspaceInviteCreatedOut'>
 export type WorkspaceInviteInput = JsonRequest<'/api/workspaces/{workspace_id}/invites', 'post'>
 export type WorkspaceInvitePreview = Component<'WorkspaceInvitePreviewOut'>

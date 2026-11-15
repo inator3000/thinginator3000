@@ -1,0 +1,363 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import {
+  Button,
+  ComboBox,
+  InlineNotice,
+  Loading,
+  NumberInput,
+  SettingsGeneralPage,
+  SettingsRow,
+  requestFailureMessage,
+  useMediaQuery,
+  useToast,
+} from '@inator/ui-kit/v2'
+import { api } from '../../api/client'
+import type { WorkspaceDetail } from '../../api/contracts'
+import DeleteWorkspaceModal from '../../components/DeleteWorkspaceModal.vue'
+import ExportModal from '../../components/ExportModal.vue'
+import { currencyChoices } from '../../lib/currency'
+import { contentsSummary, switchWorkspace } from '../../lib/workspaces'
+import { useAuthStore } from '../../stores/auth'
+import { useSettingsStore } from '../../stores/settings'
+
+// Settings → Workspace → General for the workspace in use: the kit's page
+// (its name, leaving it) with Thinginator's rows after the name: the default
+// currency, the warranty windows, what is in it with its export, and a delete
+// that asks for the name typed. Owners change it; the others see it.
+const props = defineProps<{ id: string }>()
+
+const auth = useAuthStore()
+const settings = useSettingsStore()
+const router = useRouter()
+const toast = useToast()
+// A phone has no room beside a field: the wide controls go under their words.
+const phone = useMediaQuery('(max-width: 767px)')
+const wideLayout = computed(() => (phone.value ? 'stacked' : 'inline'))
+
+const detail = ref<WorkspaceDetail | null>(null)
+const loadError = ref('')
+const loading = ref(false)
+
+const owner = computed(() => detail.value?.role === 'owner')
+const canExport = computed(() => detail.value?.role === 'owner' || detail.value?.role === 'editor')
+const summary = computed(() => (detail.value ? contentsSummary(detail.value.contents) : ''))
+const workspace = computed(() => ({ id: props.id, name: detail.value?.name ?? '' }))
+
+async function load() {
+  loading.value = true
+  loadError.value = ''
+  try {
+    const answer = await api.workspace(props.id)
+    detail.value = answer
+    soonDays.value = answer.warranty_soon_days
+    endedDays.value = answer.warranty_ended_days
+  } catch (error) {
+    loadError.value = requestFailureMessage(error, 'The workspace could not be loaded')
+  } finally {
+    loading.value = false
+  }
+}
+watch(
+  () => props.id,
+  () => {
+    detail.value = null
+    void load()
+  },
+  { immediate: true },
+)
+
+// The kit's page says "Workspace renamed", or why not.
+async function rename(name: string) {
+  const saved = await api.updateWorkspace(props.id, { name })
+  if (detail.value) detail.value = { ...detail.value, name: saved.name }
+  await auth.refreshMe()
+}
+
+const currencies = computed(() => currencyChoices(detail.value?.default_currency))
+const savingCurrency = ref(false)
+
+async function pickCurrency(value: string | string[] | null) {
+  if (!detail.value || !owner.value || typeof value !== 'string') return
+  if (value === detail.value.default_currency) return
+  savingCurrency.value = true
+  try {
+    await api.updateWorkspace(props.id, { default_currency: value })
+    detail.value = { ...detail.value, default_currency: value }
+    settings.adoptDefaultCurrency(value)
+    toast.success(`New prices are in ${value} unless you pick another`)
+  } catch (error) {
+    toast.error(requestFailureMessage(error, 'The default currency could not be saved'))
+  } finally {
+    savingCurrency.value = false
+  }
+}
+
+// How many days before its end a warranty "ends soon" (amber, and on the
+// dashboard), and how many days after it an ended one stays on the dashboard.
+type WarrantyWindow = 'warranty_soon_days' | 'warranty_ended_days'
+const WARRANTY_WINDOW_MAX = 365
+const soonDays = ref<number | null>(null)
+const endedDays = ref<number | null>(null)
+const savingWindow = ref<WarrantyWindow | null>(null)
+
+function windowDraft(field: WarrantyWindow): number | null {
+  return field === 'warranty_soon_days' ? soonDays.value : endedDays.value
+}
+
+function windowChanged(field: WarrantyWindow): boolean {
+  const days = windowDraft(field)
+  return !!detail.value && days !== null && days !== detail.value[field]
+}
+
+/** The draft within 0..365 whole days, as the field itself makes it on blur. */
+function clampWindow(field: WarrantyWindow): number | null {
+  const draft = windowDraft(field)
+  if (draft === null) return null
+  const days = Math.min(WARRANTY_WINDOW_MAX, Math.max(0, Math.round(draft)))
+  if (field === 'warranty_soon_days') soonDays.value = days
+  else endedDays.value = days
+  return days
+}
+
+async function saveWindow(field: WarrantyWindow) {
+  // Enter submits without a blur: the field has not clamped what was typed yet.
+  const days = clampWindow(field)
+  if (!detail.value || !owner.value || !windowChanged(field) || days === null) return
+  if (savingWindow.value) return
+  savingWindow.value = field
+  try {
+    await api.updateWorkspace(props.id, { [field]: days })
+    detail.value = { ...detail.value, [field]: days }
+    settings.adoptWarrantyWindows(detail.value.warranty_soon_days, detail.value.warranty_ended_days)
+    toast.success(
+      field === 'warranty_soon_days'
+        ? `Warranties now end soon ${days} ${days === 1 ? 'day' : 'days'} before`
+        : days
+          ? `Ended warranties now stay on the dashboard ${days} ${days === 1 ? 'day' : 'days'}`
+          : 'Ended warranties now leave the dashboard at once',
+    )
+  } catch (error) {
+    toast.error(requestFailureMessage(error, 'The warranty setting could not be saved'))
+  } finally {
+    savingWindow.value = null
+  }
+}
+
+function daysText(days: number, after = ''): string {
+  return `${days} ${days === 1 ? 'day' : 'days'}${after}`
+}
+
+const exporting = ref(false)
+
+// ── Leaving and deleting ───────────────────────────────────────────────
+const leaveReason = computed(() =>
+  detail.value?.leave_blocked === 'personal'
+    ? 'Your personal workspace is always yours.'
+    : 'You are the only owner. Make another member an owner first.',
+)
+const deleteReason = computed(() => {
+  switch (detail.value?.delete_blocked) {
+    case 'personal':
+      return 'Your personal workspace cannot be deleted.'
+    case 'not_owner':
+      return 'Only its owners can delete it.'
+    default:
+      return `Deletes ${summary.value} for every member. This can’t be undone.`
+  }
+})
+
+/** Out of the workspace in use: the app starts over in the default one. */
+async function gone() {
+  await auth.refreshMe()
+  const next = auth.user?.default_workspace_id ?? auth.user?.workspaces[0]?.id
+  if (next) await switchWorkspace(router, auth.setActiveWorkspace, String(next))
+  else await router.replace('/settings/account')
+}
+
+// The kit's page asks first and says "You left …", or why not.
+async function leave() {
+  const me = detail.value?.members.find((one) => one.you)
+  if (!me) return
+  await api.removeMember(props.id, me.user_id)
+  await gone()
+}
+
+const deleting = ref(false)
+const deleteBusy = ref(false)
+const deleteError = ref('')
+
+async function remove(typed: string) {
+  if (!detail.value) return
+  deleteBusy.value = true
+  deleteError.value = ''
+  try {
+    const deletedName = detail.value.name
+    await api.deleteWorkspace(props.id, typed)
+    deleting.value = false
+    toast.success(`${deletedName} deleted`)
+    await gone()
+  } catch (error) {
+    deleteError.value = requestFailureMessage(error, 'The workspace could not be deleted')
+  } finally {
+    deleteBusy.value = false
+  }
+}
+
+function openDelete() {
+  deleteError.value = ''
+  deleting.value = true
+}
+</script>
+
+<template>
+  <Loading v-if="loading && !detail" label="Loading the workspace" />
+  <InlineNotice v-else-if="loadError && !detail" tone="error">
+    {{ loadError }}
+    <template #actions>
+      <Button size="small" @click="load">Try again</Button>
+    </template>
+  </InlineNotice>
+  <template v-else-if="detail">
+    <SettingsGeneralPage
+      :workspace="workspace"
+      :rename="rename"
+      :leave="leave"
+      :can-rename="owner"
+      :can-leave="!detail.leave_blocked"
+      :reasons="{ rename: 'The workspace’s owners rename it.', leave: leaveReason }"
+    >
+      <template #rows>
+        <SettingsRow
+          label="Default currency"
+          :layout="wideLayout"
+          :description="
+            owner
+              ? 'New things, imports and maintenance costs use it when no currency is given. Prices are never converted.'
+              : 'The workspace’s owners change it.'
+          "
+        >
+          <ComboBox
+            :model-value="detail.default_currency"
+            :options="currencies"
+            :disabled="savingCurrency || !owner"
+            aria-label="Default currency"
+            @update:model-value="pickCurrency"
+          />
+        </SettingsRow>
+        <SettingsRow
+          label="Warranty ends soon"
+          :layout="owner ? wideLayout : 'inline'"
+          :description="
+            owner
+              ? 'A warranty turns amber and shows on the dashboard this many days before it ends.'
+              : 'The workspace’s owners change it.'
+          "
+        >
+          <form
+            v-if="owner"
+            class="t-workspace-days"
+            @submit.prevent="saveWindow('warranty_soon_days')"
+          >
+            <NumberInput
+              v-model="soonDays"
+              :min="0"
+              :max="WARRANTY_WINDOW_MAX"
+              :precision="0"
+              suffix="days before"
+              :disabled="savingWindow === 'warranty_soon_days'"
+              aria-label="Warranty ends soon, days before"
+            />
+            <Button
+              v-if="windowChanged('warranty_soon_days')"
+              type="submit"
+              size="small"
+              variant="primary"
+              :loading="savingWindow === 'warranty_soon_days'"
+            >
+              Save
+            </Button>
+          </form>
+          <span v-else class="t-workspace-value">{{
+            daysText(detail.warranty_soon_days, ' before')
+          }}</span>
+        </SettingsRow>
+        <SettingsRow
+          label="Keep ended warranties on the dashboard"
+          :layout="owner ? wideLayout : 'inline'"
+          :description="
+            owner
+              ? 'How many days an ended warranty stays in Warranties ending; 0 shows none.'
+              : 'The workspace’s owners change it.'
+          "
+        >
+          <form
+            v-if="owner"
+            class="t-workspace-days"
+            @submit.prevent="saveWindow('warranty_ended_days')"
+          >
+            <NumberInput
+              v-model="endedDays"
+              :min="0"
+              :max="WARRANTY_WINDOW_MAX"
+              :precision="0"
+              suffix="days"
+              :disabled="savingWindow === 'warranty_ended_days'"
+              aria-label="Keep ended warranties on the dashboard, days"
+            />
+            <Button
+              v-if="windowChanged('warranty_ended_days')"
+              type="submit"
+              size="small"
+              variant="primary"
+              :loading="savingWindow === 'warranty_ended_days'"
+            >
+              Save
+            </Button>
+          </form>
+          <span v-else class="t-workspace-value">{{ daysText(detail.warranty_ended_days) }}</span>
+        </SettingsRow>
+        <SettingsRow label="Contents">
+          <template #meta>{{ summary }}</template>
+          <Button v-if="canExport" size="small" @click="exporting = true">Export</Button>
+        </SettingsRow>
+      </template>
+      <template #danger>
+        <SettingsRow label="Delete workspace" :description="deleteReason">
+          <Button
+            size="small"
+            tone="danger"
+            :disabled="!!detail.delete_blocked"
+            @click="openDelete"
+          >
+            Delete workspace
+          </Button>
+        </SettingsRow>
+      </template>
+    </SettingsGeneralPage>
+
+    <ExportModal v-if="canExport" v-model:show="exporting" :workspace="id" />
+    <DeleteWorkspaceModal
+      v-if="!detail.delete_blocked"
+      v-model:show="deleting"
+      :name="detail.name"
+      :summary="summary"
+      :busy="deleteBusy"
+      :failure="deleteError"
+      @confirm="remove"
+    />
+  </template>
+</template>
+
+<style scoped>
+.t-workspace-days {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(200px, 100%);
+}
+.t-workspace-value {
+  color: var(--color-text-strong);
+}
+</style>

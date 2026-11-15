@@ -121,16 +121,72 @@ async def test_a_reset_code_sets_a_new_password_once(api_database) -> None:
     assert (await _sign_in(someone["username"], new_password))[0] == 200
 
 
-async def test_the_last_admin_cannot_step_down(api_database) -> None:
+async def test_an_admin_cannot_take_their_own_admin_role(api_database) -> None:
     admin = await _admin(api_database)
     _, users = await _as(admin, "GET", "/api/admin/users")
     me = next(user for user in users if user["username"] == admin["username"])
-    # The admin who made the invites steps down first, while another is left.
-    other = next(user for user in users if user["is_admin"] and user["id"] != me["id"])
-    status, body = await _as(admin, "PATCH", f"/api/admin/users/{other['id']}", {"is_admin": False})
+    others = [user for user in users if user["is_admin"] and user["id"] != me["id"]]
+    assert others, "another admin is left: the refusal is not the last-admin rule"
+
+    for user_id in (me["id"], me["id"].upper()):
+        status, body = await _as(admin, "PATCH", f"/api/admin/users/{user_id}", {"is_admin": False})
+        assert (status, body["detail"]["code"]) == (409, "own_account"), body
+    status, body = await _as(admin, "GET", "/api/auth/me")
+    assert body["is_admin"] is True
+
+    # Another admin takes it; and the last admin keeps theirs.
+    status, body = await _as(
+        admin, "PATCH", f"/api/admin/users/{others[0]['id']}", {"is_admin": False}
+    )
     assert (status, body["is_admin"]) == (200, False), body
     status, body = await _as(admin, "PATCH", f"/api/admin/users/{me['id']}", {"is_admin": False})
-    assert (status, body["detail"]["code"]) == (409, "last_admin")
+    assert status == 409, body
+
+
+async def test_each_account_row_says_what_the_admin_may_do_to_it(api_database) -> None:
+    admin, someone = await _admin(api_database), await _register(api_database, "someone")
+    _, users = await _as(admin, "GET", "/api/admin/users")
+    by_name = {user["username"]: user for user in users}
+    me, them = by_name[admin["username"]], by_name[someone["username"]]
+    no_deletion = "Thinginator doesn’t delete accounts: disable it instead"
+
+    own = "That’s you: another admin can do this"
+    assert (me["can_disable"], me["can_change_admin"], me["can_reset_password"]) == (
+        False,
+        False,
+        True,
+    )
+    assert me["reasons"] == {
+        "disable": own,
+        "delete": no_deletion,
+        "change_admin": own,
+        "reset_password": None,
+    }
+    assert (them["can_disable"], them["can_change_admin"], them["can_reset_password"]) == (
+        True,
+        True,
+        True,
+    )
+    assert (me["can_delete"], them["can_delete"]) == (False, False)
+
+    # The rows the actions answer carry the flags too: a disabled account has no reset.
+    status, disabled = await _as(admin, "POST", f"/api/admin/users/{them['id']}/disable")
+    assert (status, disabled["disabled"], disabled["can_reset_password"]) == (200, True, False)
+    assert disabled["reasons"]["reset_password"] == "Enable the account first"
+    assert disabled["can_disable"] is True, "Enable is the same switch"
+    status, body = await _as(admin, "POST", f"/api/admin/users/{them['id']}/password-reset")
+    assert (status, body["detail"]["code"]) == (409, "account_disabled")
+    status, enabled = await _as(admin, "POST", f"/api/admin/users/{them['id']}/enable")
+    assert (status, enabled["can_reset_password"]) == (200, True)
+    status, promoted = await _as(
+        admin, "PATCH", f"/api/admin/users/{them['id']}", {"is_admin": True}
+    )
+    assert (status, promoted["is_admin"], promoted["can_change_admin"]) == (200, True, True)
+
+    # The admin's own row is refused on the server as on the page.
+    for method, path in (("POST", f"/api/admin/users/{me['id']}/disable"),):
+        status, body = await _as(admin, method, path)
+        assert (status, body["detail"]["code"]) == (409, "own_account")
 
 
 async def test_an_invite_reads_thing_and_is_shown_once(api_database) -> None:

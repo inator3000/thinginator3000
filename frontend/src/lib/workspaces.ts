@@ -16,7 +16,7 @@ export const ROLE_HINTS: Record<WorkspaceRole, string> = {
   viewer: 'Only looks',
 }
 
-export const ROLE_OPTIONS = (Object.keys(ROLE_LABELS) as WorkspaceRole[]).map((role) => ({
+const ROLE_OPTIONS = (Object.keys(ROLE_LABELS) as WorkspaceRole[]).map((role) => ({
   label: ROLE_LABELS[role],
   value: role,
 }))
@@ -53,20 +53,22 @@ export function workspaceInviteLink(code: string, origin = window.location.origi
 
 /**
  * Work in workspace `id`: the pages and stores hold the old workspace's data, so
- * the app starts over on the Dashboard. The open page's leave question comes
+ * the app starts over on the Dashboard (or at `to`: Settings switched from its
+ * header opens again on the same page). The open page's leave question comes
  * first: kept edits stay in the workspace they belong to.
  */
 export async function switchWorkspace(
   router: Router,
   setActive: (id: string) => void,
   id: string,
+  to = '/',
 ): Promise<boolean> {
   const failure = await router.push('/')
   if (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) return false
   setActive(id)
-  window.location.assign('/')
+  window.location.assign(to)
   return true
 }
 
-/** The "New workspace" dialog, opened from Settings → Workspaces. */
+/** The "New workspace" dialog, opened from the Settings switcher. */
 export const newWorkspaceOpen = ref(false)

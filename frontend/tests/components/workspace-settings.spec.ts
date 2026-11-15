@@ -1,5 +1,6 @@
-// Settings → Workspaces: a new workspace, and one workspace's screen as its
-// owner and as a viewer sees it. The real API client runs; only the network
+// Settings → Workspace: a new workspace, the workspace's General page (the
+// kit's, with Thinginator's rows and delete) as its owner and as a viewer sees
+// it, and its member invites. The real API client runs; only the network
 // under it is replaced, so the tests see the requests the app sends.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -22,7 +23,8 @@ import { ConfirmHost } from '@inator/ui-kit/v2'
 import { setTokensFromResponse, type User, type WorkspaceDetail } from '../../src/api/client'
 import NewWorkspaceModal from '../../src/components/NewWorkspaceModal.vue'
 import { useAuthStore } from '../../src/stores/auth'
-import WorkspaceScreen from '../../src/views/settings/WorkspaceScreen.vue'
+import MemberInvites from '../../src/views/settings/MemberInvites.vue'
+import WorkspaceGeneral from '../../src/views/settings/WorkspaceGeneral.vue'
 
 const home = {
   id: '019f71aa-0000-7000-8000-0000000000a1',
@@ -73,16 +75,24 @@ function detail(over: Partial<WorkspaceDetail> = {}): WorkspaceDetail {
         username: 'misaka',
         role: 'owner',
         joined_at: '2026-10-01T10:00:00Z',
+        last_seen: '2026-11-14T10:00:00Z',
         you: true,
         personal_owner: false,
+        can_remove: false,
+        can_change_role: false,
+        reasons: { remove: 'That’s you: leave from General', change_role: null },
       },
       {
         user_id: '019f71aa-0000-7000-8000-000000000002',
         username: 'asuka',
         role: 'editor',
         joined_at: '2026-10-02T10:00:00Z',
+        last_seen: null,
         you: false,
         personal_owner: false,
+        can_remove: true,
+        can_change_role: true,
+        reasons: { remove: null, change_role: null },
       },
     ],
     invites: [],
@@ -173,7 +183,7 @@ describe('New workspace', () => {
       'GET /api/auth/me': () => Response.json(user([home, office, garage])),
     })
     const memory = router()
-    await memory.push('/settings/workspaces')
+    await memory.push('/settings/general')
     wrapper = mount(NewWorkspaceModal, {
       props: { show: true },
       attachTo: document.body,
@@ -217,7 +227,7 @@ describe('New workspace', () => {
   })
 })
 
-describe('a workspace’s screen', () => {
+describe('a workspace’s General page', () => {
   async function open(
     answerDetail: WorkspaceDetail,
     more: Record<string, (r: Request) => Response> = {},
@@ -227,10 +237,10 @@ describe('a workspace’s screen', () => {
       ...more,
     })
     const memory = router()
-    await memory.push(`/settings/workspaces/${office.id}`)
-    // The screen asks Remove and Leave through the kit's confirm host, as AppScaffold holds it.
+    await memory.push('/settings/general')
+    // The kit's page asks Leave through the confirm host, as AppScaffold holds it.
     const host = defineComponent({
-      setup: () => () => [h(WorkspaceScreen, { id: office.id }), h(ConfirmHost)],
+      setup: () => () => [h(WorkspaceGeneral, { id: office.id }), h(ConfirmHost)],
     })
     wrapper = mount(host, { attachTo: document.body, global: { plugins: [memory] } })
     await flushPromises()
@@ -240,56 +250,20 @@ describe('a workspace’s screen', () => {
   const removals = () => sent().filter((request) => request.method === 'DELETE')
 
   /** The kit's confirm question, answered; then it is gone. */
-  async function answerConfirm(label: 'Cancel' | 'Remove' | 'Leave') {
+  async function answerConfirm(label: 'Cancel' | 'Leave') {
     await vi.waitFor(() => dialog())
     button(label, dialog()).click()
     await vi.waitFor(() => expect(document.body.querySelector('dialog[open]')).toBeNull())
     await flushPromises()
   }
 
-  it('shows an owner what is in it, its members, and why the only owner cannot leave', async () => {
-    await open(
-      detail({
-        members: [
-          ...detail().members,
-          {
-            user_id: '019f71aa-0000-7000-8000-000000000003',
-            username: 'rei',
-            role: 'owner',
-            joined_at: '2026-10-03T10:00:00Z',
-            you: false,
-            personal_owner: true,
-          },
-        ],
-      }),
-    )
+  it('shows an owner what is in it and why the only owner cannot leave', async () => {
+    await open(detail())
     expect(row('Contents').textContent).toContain('214 things · 12 places · 9 classes')
-    expect(row('asuka').querySelector('select, [role="combobox"]')).not.toBeNull()
-    expect(row('misaka').textContent).toContain('(you)')
-    // Their own role and the personal owner's are not theirs to change here.
-    expect(row('misaka').querySelector('select, [role="combobox"]')).toBeNull()
-    expect(row('misaka').querySelector('button[aria-label^="Remove"]')).toBeNull()
-    expect(row('rei').querySelector('select, [role="combobox"]')).toBeNull()
-    expect(row('rei').querySelector('button[aria-label^="Remove"]')).toBeNull()
-    expect(row('asuka').querySelector('button[aria-label="Remove asuka"]')).not.toBeNull()
+    expect(button('Export').disabled).toBe(false)
     expect(row('Leave workspace').textContent).toContain('You are the only owner')
-    expect(button('Leave').disabled).toBe(true)
-    expect(button('Delete').disabled).toBe(false)
-    expect(button('Invite member')).toBeTruthy()
-  })
-
-  it('renames it for its owner', async () => {
-    await open(detail(), {
-      [`PATCH /api/workspaces/${office.id}`]: () => Response.json({ ...office, name: 'Workshop' }),
-      'GET /api/auth/me': () => Response.json(user([home, { ...office, name: 'Workshop' }])),
-    })
-    await fill(document.body.querySelector<HTMLInputElement>('#t-workspace-name'), 'Workshop')
-    button('Save').click()
-    await flushPromises()
-
-    const patch = sent().find((request) => request.method === 'PATCH')
-    expect(await patch?.json()).toEqual({ name: 'Workshop' })
-    expect(wrapper?.findComponent(WorkspaceScreen).emitted('named')?.at(-1)).toEqual(['Workshop'])
+    expect(button('Leave workspace').disabled).toBe(true)
+    expect(button('Delete workspace').disabled).toBe(false)
   })
 
   it('sets how early a warranty ends soon and how long an ended one stays, for its owner', async () => {
@@ -360,13 +334,14 @@ describe('a workspace’s screen', () => {
     expect(mocks.error).not.toHaveBeenCalled()
   })
 
-  it('deletes it only once its name is typed, and sends the name typed', async () => {
+  it('deletes it only once its name is typed, then starts over in the default workspace', async () => {
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
+    useAuthStore().setActiveWorkspace(office.id)
     const memory = await open(detail(), {
       [`DELETE /api/workspaces/${office.id}`]: () => Response.json({ ok: true }),
       'GET /api/auth/me': () => Response.json(user([home])),
     })
-    button('Delete').click()
+    button('Delete workspace').click()
     await flushPromises()
     const confirm = button('Delete workspace', dialog())
     expect(confirm.disabled).toBe(true)
@@ -380,53 +355,9 @@ describe('a workspace’s screen', () => {
     const removal = sent().find((request) => request.method === 'DELETE')
     expect(path(removal!)).toBe(`/api/workspaces/${office.id}`)
     expect(await removal?.json()).toEqual({ confirm_name: 'Office' })
-    // Office was not the active workspace: the list again, no new start.
-    expect(memory.currentRoute.value.path).toBe('/settings/workspaces')
-    expect(assign).not.toHaveBeenCalled()
-  })
-
-  it('makes an invite link an owner can copy', async () => {
-    await open(detail(), {
-      [`POST /api/workspaces/${office.id}/invites`]: () =>
-        Response.json(
-          {
-            id: '019f71aa-0000-7000-8000-0000000000c1',
-            role: 'editor',
-            note: null,
-            created_at: '2026-11-13T10:00:00Z',
-            expires_at: '2026-11-20T10:00:00Z',
-            created_by: 'misaka',
-            code: 'code-123',
-          },
-          { status: 201 },
-        ),
-    })
-    button('Invite member').click()
-    await flushPromises()
-    button('Create link', dialog()).click()
-    await flushPromises()
-
-    const create = sent().find((request) => request.method === 'POST')
-    expect(await create?.json()).toEqual({ role: 'editor', expires_in_days: 7, note: null })
-    const link = dialog().querySelector<HTMLInputElement>('input[aria-label="Invite link"]')
-    expect(link?.value).toBe(`${window.location.origin}/join/code-123`)
-  })
-
-  it('removes a member only once the owner says so', async () => {
-    await open(detail(), {
-      [`DELETE /api/workspaces/${office.id}/members/019f71aa-0000-7000-8000-000000000002`]: () =>
-        Response.json({ ok: true }),
-    })
-    document.body.querySelector<HTMLElement>('button[aria-label="Remove asuka"]')?.click()
-    await vi.waitFor(() => expect(dialog().textContent).toContain('Remove asuka?'))
-    await answerConfirm('Cancel')
-    expect(removals()).toEqual([])
-
-    document.body.querySelector<HTMLElement>('button[aria-label="Remove asuka"]')?.click()
-    await answerConfirm('Remove')
-    expect(removals().map(path)).toEqual([
-      `/api/workspaces/${office.id}/members/019f71aa-0000-7000-8000-000000000002`,
-    ])
+    expect(useAuthStore().activeWorkspaceId).toBe(home.id)
+    expect(memory.currentRoute.value.path).toBe('/')
+    expect(assign).toHaveBeenCalledWith('/')
   })
 
   it('leaves only once the member says so, then starts over in the default workspace', async () => {
@@ -437,35 +368,17 @@ describe('a workspace’s screen', () => {
         Response.json({ ok: true }),
       'GET /api/auth/me': () => Response.json(user([home])),
     })
-    button('Leave').click()
+    button('Leave workspace').click()
     await answerConfirm('Cancel')
     expect(removals()).toEqual([])
 
-    button('Leave').click()
+    button('Leave workspace').click()
     await answerConfirm('Leave')
     expect(removals().map(path)).toEqual([
       `/api/workspaces/${office.id}/members/019f71aa-0000-7000-8000-000000000001`,
     ])
-    // Office was the active workspace: the app starts over in the default one.
     expect(useAuthStore().activeWorkspaceId).toBe(home.id)
     expect(memory.currentRoute.value.path).toBe('/')
-    expect(assign).toHaveBeenCalledWith('/')
-  })
-
-  it('starts over in the default workspace once the active one is deleted', async () => {
-    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
-    useAuthStore().setActiveWorkspace(office.id)
-    await open(detail(), {
-      [`DELETE /api/workspaces/${office.id}`]: () => Response.json({ ok: true }),
-      'GET /api/auth/me': () => Response.json(user([home])),
-    })
-    button('Delete').click()
-    await flushPromises()
-    await fill(dialog().querySelector<HTMLInputElement>('input'), 'Office')
-    button('Delete workspace', dialog()).click()
-    await flushPromises()
-
-    expect(useAuthStore().activeWorkspaceId).toBe(home.id)
     expect(assign).toHaveBeenCalledWith('/')
   })
 
@@ -478,18 +391,77 @@ describe('a workspace’s screen', () => {
         members: detail().members.map((one) => ({ ...one, you: !one.you })),
       }),
     )
-    expect(document.body.querySelector('#t-workspace-name')).toBeNull()
     // The warranty windows read as words, with no field to change them.
     expect(row('Warranty ends soon').querySelector('input')).toBeNull()
     expect(row('Warranty ends soon').textContent).toContain('30 days before')
     expect(row('Keep ended warranties on the dashboard').querySelector('input')).toBeNull()
     expect(row('Keep ended warranties on the dashboard').textContent).toContain('7 days')
-    expect(document.body.textContent).not.toContain('Invite member')
-    expect(row('misaka').querySelector('select, [role="combobox"]')).toBeNull()
+    expect(row('Default currency').textContent).toContain('The workspace’s owners change it.')
     expect(row('Delete workspace').textContent).toContain('Only its owners can delete it.')
-    expect(button('Delete').disabled).toBe(true)
-    expect(button('Leave').disabled).toBe(false)
+    expect(button('Delete workspace').disabled).toBe(true)
+    expect(button('Leave workspace').disabled).toBe(false)
     // A viewer exports nothing.
     expect(document.body.textContent).not.toContain('Export')
+  })
+})
+
+describe('a workspace’s member invites', () => {
+  const pending = {
+    id: '019f71aa-0000-7000-8000-0000000000c1',
+    role: 'viewer',
+    note: 'for rei',
+    created_at: '2026-11-13T10:00:00Z',
+    expires_at: '2026-11-20T10:00:00Z',
+    created_by: 'misaka',
+  }
+
+  async function open(more: Record<string, (r: Request) => Response> = {}) {
+    answer({
+      [`GET /api/workspaces/${office.id}`]: () => Response.json(detail({ invites: [pending] })),
+      ...more,
+    })
+    const memory = router()
+    await memory.push('/settings/member-invites')
+    wrapper = mount(MemberInvites, {
+      props: { id: office.id, name: 'Office' },
+      attachTo: document.body,
+      global: { plugins: [memory] },
+    })
+    await flushPromises()
+  }
+
+  it('makes an invite link an owner can copy', async () => {
+    await open({
+      [`POST /api/workspaces/${office.id}/invites`]: () =>
+        Response.json(
+          { ...pending, role: 'editor', note: null, code: 'code-123' },
+          { status: 201 },
+        ),
+    })
+    button('+ Invite member').click()
+    await flushPromises()
+    button('Create link', dialog()).click()
+    await flushPromises()
+
+    const create = sent().find((request) => request.method === 'POST')
+    expect(await create?.json()).toEqual({ role: 'editor', expires_in_days: 7, note: null })
+    const link = dialog().querySelector<HTMLInputElement>('input[aria-label="Invite link"]')
+    expect(link?.value).toBe(`${window.location.origin}/join/code-123`)
+  })
+
+  it('lists the pending invites and revokes one', async () => {
+    await open({
+      [`DELETE /api/workspaces/${office.id}/invites/${pending.id}`]: () =>
+        Response.json({ ok: true }),
+    })
+    expect(row('for rei').textContent).toContain('viewer')
+    button('Revoke', row('for rei')).click()
+    await flushPromises()
+    expect(
+      sent()
+        .filter((request) => request.method === 'DELETE')
+        .map(path),
+    ).toEqual([`/api/workspaces/${office.id}/invites/${pending.id}`])
+    expect(mocks.success).toHaveBeenCalledWith('Invite revoked')
   })
 })

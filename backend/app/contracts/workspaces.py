@@ -100,14 +100,28 @@ class WorkspaceContentsOut(StrictResponseModel):
     file_bytes: int
 
 
+class WorkspaceMemberReasonsOut(StrictResponseModel):
+    """Why an action is off for the member, by action; null where it is on."""
+
+    remove: str | None = None
+    change_role: str | None = None
+
+
 class WorkspaceMemberOut(StrictResponseModel):
     user_id: str
     username: str
     role: WorkspaceRoleName
     joined_at: datetime | None
+    # Their latest browser-session activity or API-token use, anywhere.
+    last_seen: datetime | None
     you: bool
     # The personal workspace's own owner: always an owner, never removed.
     personal_owner: bool
+    # What the caller may do to this member (the server refuses the rest);
+    # the caller leaves from the workspace's own Leave, not by removing their row.
+    can_remove: bool
+    can_change_role: bool
+    reasons: WorkspaceMemberReasonsOut
 
 
 class WorkspaceInviteOut(StrictResponseModel):
@@ -164,6 +178,7 @@ __all__ = [
     "WorkspaceInvitePreviewOut",
     "WorkspaceInviteRole",
     "WorkspaceMemberOut",
+    "WorkspaceMemberReasonsOut",
     "WorkspaceMemberRoleIn",
     "WorkspaceRoleName",
     "WorkspaceSummaryOut",

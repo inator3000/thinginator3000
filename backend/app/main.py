@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 
 from fastapi import FastAPI
 from inator_backend_kit import (
@@ -11,6 +12,7 @@ from inator_backend_kit import (
     inator_spa_delivery,
     setup_inator_app,
 )
+from inator_backend_kit.admin import AdminConfig
 from inator_backend_kit.dependency_error_responses import (
     DATABASE_BUSY_RESPONSE,
     declare_dependency_error_responses,
@@ -30,6 +32,7 @@ from app.transport.dependencies import (
     provision_personal_workspace,
     workspace_me_extra,
 )
+from app.transport.http import admin as admin_routes
 from app.transport.http.router import router as api_router
 from app.transport.http_errors import APPLICATION_ERROR_CATALOG
 from db.models import ApiToken, BrowserSession, InviteCode, KitSetting, User
@@ -37,6 +40,8 @@ from db.session import dispose_database, get_session
 
 # Seconds between two looks for a queued import while none waits.
 IMPORT_POLL_SECONDS = 2.0
+# The lifetime Settings → Invites preselected before admins could set it.
+INVITE_DEFAULT_EXPIRES_IN = "30d"
 workers = SupervisedWorkers()
 
 
@@ -101,8 +106,7 @@ auth = create_auth_bundle(
     token_requires_password=True,
     # Invites read THING-XXXX-XXXX-XXXX and are stored only hashed.
     invite_code_prefix="THING",
-    # The lifetime Settings → Invites preselected before admins could set it.
-    invite_default_expires_in="30d",
+    invite_default_expires_in=INVITE_DEFAULT_EXPIRES_IN,
     setting_model=KitSetting,
     # The first account registers with BOOTSTRAP_CODE and is the admin. With
     # no account and no code the app refuses to start; once accounts exist
@@ -111,6 +115,23 @@ auth = create_auth_bundle(
     browser_session=browser_session_config_from_env(
         cookie_name="thinginator_refresh_token",
         session_model=BrowserSession,
+    ),
+)
+# The bundle's /admin with Thinginator's account rules (app/transport/http/admin.py),
+# configured as the bundle configures its own.
+auth = replace(
+    auth,
+    admin_router=admin_routes.create_router(
+        AdminConfig(
+            user_model=User,
+            setting_model=KitSetting,
+            get_db=_deps.get_db,
+            get_current_user=_deps.get_jwt_user,
+            session_model=BrowserSession,
+            token_model=ApiToken,
+            invite_default_expires_in=INVITE_DEFAULT_EXPIRES_IN,
+            invite_has_expiry=hasattr(InviteCode, "expires_at"),
+        )
     ),
 )
 setup_inator_app(

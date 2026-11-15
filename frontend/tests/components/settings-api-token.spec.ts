@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, type mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -17,7 +17,7 @@ vi.mock('@inator/ui-kit/v2', async (original) => ({
 
 import { setTokensFromResponse, type User } from '../../src/api/client'
 import { useAuthStore } from '../../src/stores/auth'
-import TokensSection from '../../src/views/settings/TokensSection.vue'
+import { openSettings, topDialog } from './settings-support'
 
 const misaka: User = {
   id: '019f71aa-0000-7000-8000-000000000001',
@@ -53,12 +53,8 @@ function tokenCreates(): Request[] {
     .filter((request) => request.method === 'POST' && request.url.endsWith('/api/tokens'))
 }
 
-/** The open dialog: the kit's v2 modal is a native `<dialog>` on the top layer. */
-function dialog(): HTMLElement {
-  const found = document.body.querySelector<HTMLElement>('dialog[open]')
-  if (!found) throw new Error('no dialog is open')
-  return found
-}
+// The token dialog, over Settings → API tokens.
+const dialog = topDialog
 
 function button(label: string, scope: ParentNode = document.body): HTMLButtonElement {
   const found = [...scope.querySelectorAll('button')].find(
@@ -80,7 +76,7 @@ function passwordField(): HTMLInputElement | null {
 }
 
 async function openTokenDialog() {
-  button('Create token').click()
+  button('+ Create token').click()
   await flushPromises()
   await fill(
     dialog().querySelector<HTMLInputElement>('input:not([type="password"])'),
@@ -112,23 +108,21 @@ describe('Settings API token creation', () => {
   })
 
   it('asks for the current password and sends nothing without it', async () => {
-    wrapper = mount(TokensSection, { attachTo: document.body })
-    await flushPromises()
+    ;({ wrapper } = await openSettings('/settings/tokens'))
 
     await openTokenDialog()
 
     const field = passwordField()
     expect(field?.name).toBe('current-password')
     expect(field?.autocomplete).toBe('current-password')
-    expect(button('Create token', dialog()).disabled).toBe(true)
     button('Create token', dialog()).click()
     await flushPromises()
     expect(tokenCreates()).toEqual([])
+    expect(dialog().textContent).toContain('Enter your current password')
   })
 
   it('sends the typed password as currentPassword', async () => {
-    wrapper = mount(TokensSection, { attachTo: document.body })
-    await flushPromises()
+    ;({ wrapper } = await openSettings('/settings/tokens'))
 
     await openTokenDialog()
     await fill(passwordField(), 'my-current-password')

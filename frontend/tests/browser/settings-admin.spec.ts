@@ -1,8 +1,8 @@
-// Settings → Admin is an admin's: listed and filled from /api/admin for an
-// admin, absent for anyone else, who does not reach /api/admin even by its
-// URL. The invite panel follows what the admin allowed (can_create) and shows
-// a hashed invite masked with Thinginator's prefix. In Chromium, with the
-// kit's stylesheet; the API is answered here.
+// Settings → Instance (Users, Registration) is an admin's: listed and filled
+// from /api/admin for an admin, absent for anyone else, who does not reach
+// /api/admin even by its URL. Invites follow what the admin allowed
+// (can_create) and show a hashed invite masked with Thinginator's prefix. In
+// Chromium, with the kit's stylesheet; the API is answered here.
 import '@inator/ui-kit/style/core.css'
 import { installModalRoutes, modalRoute } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -36,6 +36,14 @@ const users = [
     last_seen: '2026-11-13T10:00:00Z',
     is_admin: true,
     disabled: false,
+    can_disable: false,
+    can_delete: false,
+    can_change_admin: false,
+    can_reset_password: true,
+    reasons: {
+      disable: 'That’s you: another admin can do this',
+      change_admin: 'That’s you: another admin can do this',
+    },
   },
   {
     id: '019f71aa-0000-7000-8000-000000000002',
@@ -44,6 +52,11 @@ const users = [
     last_seen: null,
     is_admin: false,
     disabled: true,
+    can_disable: true,
+    can_delete: false,
+    can_change_admin: true,
+    can_reset_password: false,
+    reasons: { reset_password: 'Enable the account first' },
   },
 ]
 const adminSettings = {
@@ -76,14 +89,13 @@ afterEach(() => {
 
 async function openAt(path: string, { admin }: { admin: boolean }) {
   requested = []
-  let demoted = false
   const me = () => ({
     id: users[0]!.id,
     username: 'misaka',
     email: 'misaka@example.test',
     avatar_url: null,
     locale: 'en',
-    is_admin: admin && !demoted,
+    is_admin: admin,
     workspaces: [home],
     default_workspace_id: home.id,
   })
@@ -91,13 +103,6 @@ async function openAt(path: string, { admin }: { admin: boolean }) {
     const url = new URL(input instanceof Request ? input.url : String(input), location.href)
     const method = ((input instanceof Request ? input.method : init?.method) ?? 'GET').toUpperCase()
     requested.push(method === 'GET' ? url.pathname : `${method} ${url.pathname}`)
-    if (method === 'PATCH' && url.pathname === `/api/admin/users/${users[0]!.id}`) {
-      demoted = true
-      return Response.json({ ...users[0]!, is_admin: false })
-    }
-    if (method === 'POST' && url.pathname === `/api/admin/users/${users[1]!.id}/enable`) {
-      return Response.json({ ...users[1]!, disabled: false })
-    }
     if (url.pathname === '/api/auth/me') return Response.json(me())
     if (url.pathname === '/api/admin/users') return Response.json(users)
     if (url.pathname === '/api/admin/settings') return Response.json(adminSettings)
@@ -137,16 +142,25 @@ const navLabels = () =>
     ...(dialog()?.querySelectorAll('.ik-settings-dialog__nav .ik-settings-dialog__label') ?? []),
   ].map((one) => one.textContent?.trim())
 
-describe('Settings → Admin', () => {
-  it('lists the accounts and the registration settings for an admin', async () => {
-    await page.viewport(1280, 800)
-    await openAt('/settings/admin', { admin: true })
+const groupLabels = () =>
+  [...(dialog()?.querySelectorAll('.ik-settings-dialog__group-label') ?? [])].map((one) =>
+    one.textContent?.trim(),
+  )
 
-    expect(navLabels()).toEqual(['Account', 'Workspaces', 'API tokens', 'Invites', 'Admin'])
-    const rows = [...document.querySelectorAll<HTMLElement>('[data-admin-user]')]
-    expect(rows.map((row) => row.dataset.adminUser)).toEqual(['misaka', 'asuka'])
-    expect(rows[0]!.textContent).toContain('you')
-    expect(rows[1]!.textContent).toContain('disabled')
+describe('Settings → Instance', () => {
+  it('is an admin’s: Users from /api/admin/users and Registration from /api/admin/settings', async () => {
+    await page.viewport(1280, 800)
+    const router = await openAt('/settings/users', { admin: true })
+
+    expect(groupLabels()).toEqual(['Account', 'Workspace', 'Instance'])
+    expect(navLabels().slice(-2)).toEqual(['Users', 'Registration'])
+    const table = dialog()!.querySelector('.ik-settings-users table')
+    // Active accounts first: the disabled one is under its own filter.
+    expect(table?.textContent).toContain('misaka')
+    expect(requested).toContain('/api/admin/users')
+
+    await router.push('/settings/registration')
+    await settle()
     const selects = [...dialog()!.querySelectorAll<HTMLSelectElement>('select')]
     expect(selects.map((select) => select.selectedOptions[0]?.textContent?.trim())).toEqual([
       'Invite only',
@@ -155,55 +169,14 @@ describe('Settings → Admin', () => {
     ])
   })
 
-  it('an admin who removes their own admin role lands on Account, and Admin is gone', async () => {
-    await page.viewport(1280, 800)
-    const router = await openAt('/settings/admin', { admin: true })
-    const own = document.querySelector<HTMLElement>('[data-admin-user="misaka"]')!
-    own.querySelector<HTMLElement>('.ik-action-menu__trigger')!.click()
-    await settle()
-    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      (one) => one.textContent?.trim() === 'Remove admin',
-    )
-    expect(item, 'Remove admin on your own row').toBeTruthy()
-    item!.click()
-    await settle()
-    const question = document.querySelector<HTMLDialogElement>('dialog.ik-confirm[open]')
-    expect(question?.textContent).toMatch(/your own admin role/)
-    ;[...question!.querySelectorAll<HTMLButtonElement>('button')]
-      .find((one) => one.textContent?.trim() === 'Remove admin')!
-      .click()
-    await settle()
-
-    expect(requested).toContain(`PATCH /api/admin/users/${users[0]!.id}`)
-    expect(router.currentRoute.value.path).toBe('/settings/account')
-    expect(navLabels()).not.toContain('Admin')
-    expect(useAuthStore().user?.is_admin).toBe(false)
-  })
-
-  it('a change to another account, not an admin, keeps the admin on Admin', async () => {
-    await page.viewport(1280, 800)
-    const router = await openAt('/settings/admin', { admin: true })
-    const other = document.querySelector<HTMLElement>('[data-admin-user="asuka"]')!
-    other.querySelector<HTMLElement>('.ik-action-menu__trigger')!.click()
-    await settle()
-    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      (one) => one.textContent?.trim() === 'Enable',
-    )
-    expect(item, 'Enable on a disabled account').toBeTruthy()
-    item!.click()
-    await settle()
-
-    expect(requested).toContain(`POST /api/admin/users/${users[1]!.id}/enable`)
-    expect(router.currentRoute.value.path).toBe('/settings/admin')
-    expect(navLabels()).toContain('Admin')
-  })
-
   it('is neither listed nor fetched for anyone else, even at its URL', async () => {
     await page.viewport(1280, 800)
-    await openAt('/settings/admin', { admin: false })
+    await openAt('/settings/users', { admin: false })
 
-    expect(navLabels()).not.toContain('Admin')
-    expect(document.querySelector('[data-admin-user]')).toBeNull()
+    expect(groupLabels()).not.toContain('Instance')
+    expect(navLabels()).not.toContain('Users')
+    expect(navLabels()).not.toContain('Registration')
+    expect(dialog()?.querySelector('.ik-settings-users')).toBeNull()
     expect(requested.filter((path) => path.startsWith('/api/admin'))).toEqual([])
   })
 })
@@ -212,7 +185,7 @@ describe('Settings → Invites', () => {
   it('shows a hashed invite masked, and New invite only where the admin allows it', async () => {
     await page.viewport(390, 844)
     await openAt('/settings/invites', { admin: false })
-    const row = document.querySelector<HTMLElement>(`[data-invite-id="${hashedInvite.id}"]`)
+    const row = document.querySelector<HTMLElement>(`[data-row-id="${hashedInvite.id}"]`)
     expect(row?.textContent).toContain('THING-••••-••••-K7Q2')
     expect(
       [...dialog()!.querySelectorAll('button')].some((one) =>

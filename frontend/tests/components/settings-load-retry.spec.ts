@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, type mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -20,8 +20,7 @@ vi.mock('@inator/ui-kit/v2', async (original) => ({
 
 import { setTokensFromResponse, type User } from '../../src/api/client'
 import { useAuthStore } from '../../src/stores/auth'
-import InvitesSection from '../../src/views/settings/InvitesSection.vue'
-import TokensSection from '../../src/views/settings/TokensSection.vue'
+import { openSettings } from './settings-support'
 
 const misaka: User = {
   id: '019f71aa-0000-7000-8000-000000000001',
@@ -45,17 +44,13 @@ function listRequests(path: string): Request[] {
     .filter((request) => request.method === 'GET' && new URL(request.url).pathname.endsWith(path))
 }
 
-/** The heading of the list named `title`, or of the failure that stands in its place. */
-function heading(title: string): HTMLElement | undefined {
-  return [...document.body.querySelectorAll<HTMLElement>('h1, h2, h3, h4, p')].find(
-    (candidate) => candidate.textContent?.trim() === title,
+/** The notice a list that failed to load stands under, if it does. */
+function failure(): HTMLElement | undefined {
+  return (
+    [...document.body.querySelectorAll<HTMLElement>('.ik-inline-notice, [role="alert"]')].find(
+      (candidate) => candidate.textContent?.includes('temporarily unavailable'),
+    ) ?? undefined
   )
-}
-
-/** The words a failure stands in the list's place with, if it does. */
-function failure(title: string): HTMLElement | undefined {
-  const found = heading(`Couldn’t load ${title}`)
-  return found?.closest<HTMLElement>('.ik-card') ?? undefined
 }
 
 function tryAgainIn(block: HTMLElement | undefined): HTMLButtonElement {
@@ -95,40 +90,23 @@ describe('Settings: a list that fails to load', () => {
     wrapper = null
   })
 
-  it('says the tokens failed, with a Try again that asks again', async () => {
-    failingList('/tokens', 1)
-    wrapper = mount(TokensSection, { attachTo: document.body })
-    await flushPromises()
+  for (const [page, path] of [
+    ['tokens', '/tokens'],
+    ['invites', '/invites'],
+  ] as const) {
+    it(`says the ${page} failed, with a Try again that asks again`, async () => {
+      failingList(path, 1)
+      ;({ wrapper } = await openSettings(`/settings/${page}`))
 
-    // The tokens' place says so, in place of their list.
-    const block = failure('API tokens')
-    expect(block?.textContent).toContain('temporarily unavailable')
-    expect(heading('Tokens in this workspace')).toBeUndefined()
-    expect(listRequests('/tokens')).toHaveLength(1)
+      const block = failure()
+      expect(block, 'a notice says the list failed').toBeDefined()
+      expect(listRequests(path)).toHaveLength(1)
 
-    tryAgainIn(block).click()
-    await flushPromises()
+      tryAgainIn(block).click()
+      await flushPromises()
 
-    expect(listRequests('/tokens')).toHaveLength(2)
-    expect(failure('API tokens')).toBeUndefined()
-    expect(heading('Tokens in this workspace')).toBeDefined()
-  })
-
-  it('says the invites failed, with a Try again that asks again', async () => {
-    failingList('/invites', 1)
-    wrapper = mount(InvitesSection, { attachTo: document.body })
-    await flushPromises()
-
-    const block = failure('invites')
-    expect(block?.textContent).toContain('temporarily unavailable')
-    expect(heading('Invite codes')).toBeUndefined()
-    expect(listRequests('/invites')).toHaveLength(1)
-
-    tryAgainIn(block).click()
-    await flushPromises()
-
-    expect(listRequests('/invites')).toHaveLength(2)
-    expect(failure('invites')).toBeUndefined()
-    expect(heading('Invite codes')).toBeDefined()
-  })
+      expect(listRequests(path)).toHaveLength(2)
+      expect(failure()).toBeUndefined()
+    })
+  }
 })

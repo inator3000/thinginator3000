@@ -96,9 +96,91 @@
         "title": "AdminSettingsPatch",
         "type": "object"
       },
-      "AdminUserOut": {
+      "AdminUserPatch": {
         "additionalProperties": false,
         "properties": {
+          "is_admin": {
+            "title": "Is Admin",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_admin"
+        ],
+        "title": "AdminUserPatch",
+        "type": "object"
+      },
+      "AdminUserReasonsOut": {
+        "additionalProperties": false,
+        "description": "Why an action is off for the row, by action; null where it is on.",
+        "properties": {
+          "change_admin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Admin"
+          },
+          "delete": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delete"
+          },
+          "disable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disable"
+          },
+          "reset_password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reset Password"
+          }
+        },
+        "title": "AdminUserReasonsOut",
+        "type": "object"
+      },
+      "AdminUserRowOut": {
+        "additionalProperties": false,
+        "properties": {
+          "can_change_admin": {
+            "title": "Can Change Admin",
+            "type": "boolean"
+          },
+          "can_delete": {
+            "title": "Can Delete",
+            "type": "boolean"
+          },
+          "can_disable": {
+            "title": "Can Disable",
+            "type": "boolean"
+          },
+          "can_reset_password": {
+            "title": "Can Reset Password",
+            "type": "boolean"
+          },
           "created": {
             "anyOf": [
               {
@@ -133,6 +215,9 @@
             ],
             "title": "Last Seen"
           },
+          "reasons": {
+            "$ref": "#/components/schemas/AdminUserReasonsOut"
+          },
           "username": {
             "title": "Username",
             "type": "string"
@@ -144,23 +229,14 @@
           "created",
           "last_seen",
           "is_admin",
-          "disabled"
+          "disabled",
+          "can_disable",
+          "can_delete",
+          "can_change_admin",
+          "can_reset_password",
+          "reasons"
         ],
-        "title": "AdminUserOut",
-        "type": "object"
-      },
-      "AdminUserPatch": {
-        "additionalProperties": false,
-        "properties": {
-          "is_admin": {
-            "title": "Is Admin",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "is_admin"
-        ],
-        "title": "AdminUserPatch",
+        "title": "AdminUserRowOut",
         "type": "object"
       },
       "AppliedClassOut": {
@@ -6066,6 +6142,14 @@
       "WorkspaceMemberOut": {
         "additionalProperties": false,
         "properties": {
+          "can_change_role": {
+            "title": "Can Change Role",
+            "type": "boolean"
+          },
+          "can_remove": {
+            "title": "Can Remove",
+            "type": "boolean"
+          },
           "joined_at": {
             "anyOf": [
               {
@@ -6078,9 +6162,24 @@
             ],
             "title": "Joined At"
           },
+          "last_seen": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen"
+          },
           "personal_owner": {
             "title": "Personal Owner",
             "type": "boolean"
+          },
+          "reasons": {
+            "$ref": "#/components/schemas/WorkspaceMemberReasonsOut"
           },
           "role": {
             "$ref": "#/components/schemas/WorkspaceRoleName"
@@ -6103,10 +6202,44 @@
           "username",
           "role",
           "joined_at",
+          "last_seen",
           "you",
-          "personal_owner"
+          "personal_owner",
+          "can_remove",
+          "can_change_role",
+          "reasons"
         ],
         "title": "WorkspaceMemberOut",
+        "type": "object"
+      },
+      "WorkspaceMemberReasonsOut": {
+        "additionalProperties": false,
+        "description": "Why an action is off for the member, by action; null where it is on.",
+        "properties": {
+          "change_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Role"
+          },
+          "remove": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remove"
+          }
+        },
+        "title": "WorkspaceMemberReasonsOut",
         "type": "object"
       },
       "WorkspaceMemberRoleIn": {
@@ -7023,7 +7156,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/AdminUserOut"
+                    "$ref": "#/components/schemas/AdminUserRowOut"
                   },
                   "title": "Response List Users Api Admin Users Get",
                   "type": "array"
@@ -7475,6 +7608,7 @@
         ]
       },
       "patch": {
+        "description": "Make an account an admin or take the role (not one's own).",
         "operationId": "update_user_api_admin_users__user_id__patch",
         "parameters": [
           {
@@ -7502,7 +7636,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AdminUserOut"
+                  "$ref": "#/components/schemas/AdminUserRowOut"
                 }
               }
             },
@@ -7704,7 +7838,8 @@
                       "properties": {
                         "code": {
                           "enum": [
-                            "last_admin"
+                            "last_admin",
+                            "own_account"
                           ],
                           "type": "string"
                         },
@@ -7748,7 +7883,7 @@
                 }
               }
             },
-            "description": "Application error: last_admin"
+            "description": "Application error: last_admin, own_account"
           },
           "413": {
             "content": {
@@ -7911,7 +8046,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AdminUserOut"
+                  "$ref": "#/components/schemas/AdminUserRowOut"
                 }
               }
             },
@@ -8209,7 +8344,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AdminUserOut"
+                  "$ref": "#/components/schemas/AdminUserRowOut"
                 }
               }
             },
