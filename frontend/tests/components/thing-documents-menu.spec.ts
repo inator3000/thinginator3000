@@ -1,5 +1,7 @@
 // A document row downloads the file when the row is clicked; its ⋮ menu is a
-// separate control: opening it, renaming or deleting never downloads.
+// separate control: opening it, renaming or deleting never downloads. Delete
+// asks once, in a dialog that names the file.
+import { ConfirmHost } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ThingDocument } from '../../src/api/contracts'
@@ -51,8 +53,8 @@ afterEach(() => {
 async function openDocuments() {
   wrapper = mount(
     {
-      components: { ThingDocuments },
-      template: `<ThingDocuments thing-id="${LAMP}" />`,
+      components: { ThingDocuments, ConfirmHost },
+      template: `<ThingDocuments thing-id="${LAMP}" /><ConfirmHost />`,
     },
     { attachTo: document.body, global: { stubs: { transition: false } } },
   )
@@ -105,14 +107,52 @@ describe('a document row', () => {
     expect(document.body.querySelector('dialog.ik-modal[open]')).not.toBeNull()
     expect(api.fileBlob).not.toHaveBeenCalled()
   })
+})
 
-  it('deletes after the second Delete without downloading', async () => {
+/** The open confirmation, and its answer that reads `label`. */
+const question = () => document.body.querySelector('dialog.ik-confirm[open]')
+const answer = (label: string) =>
+  [...(question()?.querySelectorAll('button') ?? [])].find(
+    (button) => button.textContent?.trim() === label,
+  )
+const names = () =>
+  [...document.body.querySelectorAll('.t-docs__row .t-strong')].map((el) => el.textContent)
+
+describe('deleting a document', () => {
+  it('asks once, naming the file, and deletes it on Delete without downloading', async () => {
     await openDocuments()
     await choose('Delete')
-    expect(api.deleteDocument).not.toHaveBeenCalled()
-    await choose('Delete — sure?')
 
+    expect(question()?.textContent).toContain('Delete “Lamp manual.pdf”?')
+    expect(api.deleteDocument).not.toHaveBeenCalled()
+
+    api.documents.mockResolvedValue({ items: [], limit: 50 })
+    await press(answer('Delete'))
+
+    expect(api.deleteDocument).toHaveBeenCalledTimes(1)
     expect(api.deleteDocument).toHaveBeenCalledWith(LAMP, manual.id)
+    expect(names()).toEqual([])
     expect(api.fileBlob).not.toHaveBeenCalled()
+  })
+
+  it('deletes nothing on Cancel', async () => {
+    await openDocuments()
+    await choose('Delete')
+    await press(answer('Cancel'))
+
+    expect(api.deleteDocument).not.toHaveBeenCalled()
+    expect(names()).toEqual(['Lamp manual.pdf'])
+  })
+
+  it('says on the card when the delete fails', async () => {
+    api.deleteDocument.mockRejectedValue(new Error('Service unavailable'))
+    await openDocuments()
+    await choose('Delete')
+    await press(answer('Delete'))
+
+    expect(document.body.textContent).toMatch(
+      /Service unavailable|The document could not be deleted/,
+    )
+    expect(names()).toEqual(['Lamp manual.pdf'])
   })
 })

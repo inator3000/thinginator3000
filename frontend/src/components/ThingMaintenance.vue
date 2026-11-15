@@ -14,6 +14,7 @@ import {
   Row,
   RowTile,
   ToneChip,
+  useConfirmAction,
   useScopedLoader,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
@@ -37,7 +38,7 @@ const modalOpen = ref(false)
 const editing = ref<MaintenanceEntry | null>(null)
 const markingDone = ref(false)
 const actionError = ref('')
-const confirming = ref<string | null>(null)
+const confirmAction = useConfirmAction()
 
 const loader = useScopedLoader({
   scope: () => props.thingId || null,
@@ -77,28 +78,32 @@ function menu(entry: MaintenanceEntry) {
   return [
     ...(entry.done_on ? [] : [{ key: 'done', label: 'Mark done' }]),
     { key: 'edit', label: 'Edit' },
-    { key: 'delete', label: confirming.value === entry.id ? 'Delete — sure?' : 'Delete' },
+    { key: 'delete', label: 'Delete' },
   ]
 }
 
-async function onMenu(entry: MaintenanceEntry, key: string | number) {
+async function remove(entry: MaintenanceEntry) {
+  const yes = await confirmAction({
+    title: `Delete “${entry.title}”?`,
+    content: `${entryMeta(entry)}. The entry goes for everyone in this workspace.`,
+    confirmLabel: 'Delete',
+    tone: 'danger',
+  })
+  if (!yes) return
+  actionError.value = ''
+  try {
+    await api.deleteMaintenance(props.thingId, entry.id)
+    await saved()
+  } catch (error) {
+    actionError.value = requestFailureMessage(error, 'The entry could not be deleted')
+  }
+}
+
+function onMenu(entry: MaintenanceEntry, key: string | number) {
   const action = String(key)
   if (action === 'done') open(entry, true)
   else if (action === 'edit') open(entry)
-  else if (action === 'delete') {
-    if (confirming.value !== entry.id) {
-      confirming.value = entry.id
-      return
-    }
-    confirming.value = null
-    actionError.value = ''
-    try {
-      await api.deleteMaintenance(props.thingId, entry.id)
-      await saved()
-    } catch (error) {
-      actionError.value = requestFailureMessage(error, 'The entry could not be deleted')
-    }
-  }
+  else if (action === 'delete') void remove(entry)
 }
 </script>
 
@@ -119,7 +124,9 @@ async function onMenu(entry: MaintenanceEntry, key: string | number) {
     </CardContent>
     <CardEmpty v-else-if="!entries.length" @click="open(null)">Add maintenance</CardEmpty>
     <CardRows v-else>
-      <Row v-for="entry in entries" :key="entry.id" @activate="open(entry)">
+      <!-- data-row-id: the kit finds the row by it, so after a delete focus
+           goes to the ⋮ of the row now in its place. -->
+      <Row v-for="entry in entries" :key="entry.id" :data-row-id="entry.id" @activate="open(entry)">
         <template #leading>
           <RowTile
             :class="

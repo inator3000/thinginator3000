@@ -1,9 +1,10 @@
 // The Maintenance card: planned entries carry how soon they are due, the
 // header says what was spent, "Mark done" opens the form on today's date, an
-// empty card is one "Add maintenance" row, and a delete asks once more.
+// empty card is one "Add maintenance" row, and a delete asks once, in a dialog.
+import { ConfirmHost } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MaintenanceEntry } from '../../src/api/contracts'
 
 const BOILER = '019f0000-0000-7000-8000-0000000000b1'
@@ -71,8 +72,8 @@ afterEach(() => {
 async function openCard() {
   wrapper = mount(
     {
-      components: { ThingMaintenance },
-      template: `<ThingMaintenance thing-id="${BOILER}" />`,
+      components: { ThingMaintenance, ConfirmHost },
+      template: `<ThingMaintenance thing-id="${BOILER}" /><ConfirmHost />`,
     },
     { attachTo: document.body, global: { stubs: { transition: false } } },
   )
@@ -139,12 +140,50 @@ it('offers no "Mark done" on an entry already done', async () => {
   expect(labels).toEqual(['Edit', 'Delete'])
 })
 
-it('deletes only on the second click', async () => {
-  await openCard()
-  await choose('Descale', 'Delete')
-  expect(api.deleteMaintenance).not.toHaveBeenCalled()
-  await choose('Descale', 'Delete — sure?')
-  expect(api.deleteMaintenance).toHaveBeenCalledWith(BOILER, descale.id)
+/** The open confirmation, and its answer that reads `label`. */
+const question = () => document.body.querySelector('dialog.ik-confirm[open]')
+const answer = (label: string) =>
+  [...(question()?.querySelectorAll('button') ?? [])].find(
+    (candidate) => candidate.textContent?.trim() === label,
+  )
+const titles = () =>
+  [...document.body.querySelectorAll('.ik-row .t-strong')].map((el) => el.textContent)
+
+describe('deleting an entry', () => {
+  it('asks once, naming the entry, and deletes it on Delete', async () => {
+    await openCard()
+    await choose('Descale', 'Delete')
+
+    expect(question()?.textContent).toContain('Delete “Descale”?')
+    expect(question()?.textContent).toContain('30 Oct 2026 · €40')
+    expect(api.deleteMaintenance).not.toHaveBeenCalled()
+
+    api.maintenance.mockResolvedValue({ items: [burner], spent: [], limit: 500 })
+    await press(answer('Delete'))
+
+    expect(api.deleteMaintenance).toHaveBeenCalledTimes(1)
+    expect(api.deleteMaintenance).toHaveBeenCalledWith(BOILER, descale.id)
+    expect(titles()).toEqual(['Чистка пальника'])
+  })
+
+  it('deletes nothing on Cancel', async () => {
+    await openCard()
+    await choose('Descale', 'Delete')
+    await press(answer('Cancel'))
+
+    expect(api.deleteMaintenance).not.toHaveBeenCalled()
+    expect(titles()).toEqual(['Descale', 'Чистка пальника'])
+  })
+
+  it('says on the card when the delete fails', async () => {
+    api.deleteMaintenance.mockRejectedValue(new Error('Service unavailable'))
+    await openCard()
+    await choose('Descale', 'Delete')
+    await press(answer('Delete'))
+
+    expect(document.body.textContent).toMatch(/Service unavailable|The entry could not be deleted/)
+    expect(titles()).toEqual(['Descale', 'Чистка пальника'])
+  })
 })
 
 it('an empty card is one row that adds an entry', async () => {

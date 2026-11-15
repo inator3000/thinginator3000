@@ -14,6 +14,7 @@ import {
   Row,
   RowTile,
   ToneChip,
+  useConfirmAction,
   useScopedLoader,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
@@ -42,7 +43,7 @@ const limit = ref(50)
 const documentOpen = ref(false)
 const editingDocument = ref<ThingDocument | null>(null)
 const actionError = ref('')
-const confirming = ref<string | null>(null)
+const confirmAction = useConfirmAction()
 const full = computed(() => documents.value.length >= limit.value)
 const uploading = ref('')
 const problems = ref<string[]>([])
@@ -108,37 +109,36 @@ async function download(document: ThingDocument) {
   }
 }
 
-function menu(document: ThingDocument) {
-  return [
-    { key: 'download', label: 'Download' },
-    { key: 'edit', label: 'Rename or change kind' },
-    {
-      key: 'delete',
-      label: confirming.value === document.id ? 'Delete — sure?' : 'Delete',
-    },
-  ]
+const menu = [
+  { key: 'download', label: 'Download' },
+  { key: 'edit', label: 'Rename or change kind' },
+  { key: 'delete', label: 'Delete' },
+]
+
+async function remove(document: ThingDocument) {
+  const yes = await confirmAction({
+    title: `Delete “${document.name}”?`,
+    content: 'The file goes for everyone in this workspace.',
+    confirmLabel: 'Delete',
+    tone: 'danger',
+  })
+  if (!yes) return
+  actionError.value = ''
+  try {
+    await api.deleteDocument(props.thingId, document.id)
+    await saved()
+  } catch (error) {
+    actionError.value = requestFailureMessage(error, 'The document could not be deleted')
+  }
 }
 
-async function onMenu(document: ThingDocument, key: string | number) {
+function onMenu(document: ThingDocument, key: string | number) {
   const action = String(key)
   if (action === 'download') void download(document)
   else if (action === 'edit') {
     editingDocument.value = document
     documentOpen.value = true
-  } else if (action === 'delete') {
-    if (confirming.value !== document.id) {
-      confirming.value = document.id
-      return
-    }
-    confirming.value = null
-    actionError.value = ''
-    try {
-      await api.deleteDocument(props.thingId, document.id)
-      await saved()
-    } catch (error) {
-      actionError.value = requestFailureMessage(error, 'The document could not be deleted')
-    }
-  }
+  } else if (action === 'delete') void remove(document)
 }
 
 // Without documents the card hides in view mode, unless it has something to say.
@@ -173,9 +173,12 @@ useSideCard(() => answered.value)
       Add a manual, receipt or warranty card
     </CardEmpty>
     <CardRows v-else>
+      <!-- data-row-id: the kit finds the row by it, so after a delete focus
+           goes to the ⋮ of the row now in its place. -->
       <Row
         v-for="document in documents"
         :key="document.id"
+        :data-row-id="document.id"
         class="t-docs__row"
         @activate="download(document)"
       >
@@ -199,7 +202,7 @@ useSideCard(() => answered.value)
              button, so a menu there would download on every click. -->
         <template #actions>
           <ActionMenu
-            :options="menu(document)"
+            :options="menu"
             :aria-label="`${document.name} actions`"
             @select="(key: string | number) => onMenu(document, key)"
           />
