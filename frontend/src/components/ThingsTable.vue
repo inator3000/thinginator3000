@@ -3,6 +3,7 @@ import { computed, useSlots } from 'vue'
 import {
   ColumnPicker,
   type ColumnPickerOption,
+  Checkbox,
   DataTable,
   type DataTableSort,
   ToneChip,
@@ -23,9 +24,27 @@ const props = defineProps<{
   fields: ReadonlyMap<string, FieldInfo>
   sort: DataTableSort
   notes?: ReadonlyMap<string, string | null>
+  /**
+   * The Things page selecting: the ids picked. Each name has a checkbox in
+   * front of it, and is no link while it does. Left out, nothing is picked.
+   */
+  picked?: ReadonlySet<string>
 }>()
 const columns = defineModel<string[]>('columns', { required: true })
-const emit = defineEmits<{ sort: [sort: DataTableSort] }>()
+const emit = defineEmits<{
+  sort: [sort: DataTableSort]
+  /** A checkbox changed: with Shift held, the run since the last one picked. */
+  pick: [thing: ThingListItem, on: boolean, range: boolean]
+}>()
+// Was Shift held for the checkbox's click (read before its change)?
+let shift = false
+function readShift(event: MouseEvent) {
+  shift = event.shiftKey
+}
+// A shift-click picks a run; it does not select the text of the rows between.
+function noTextRun(event: MouseEvent) {
+  if (event.shiftKey) event.preventDefault()
+}
 defineSlots<{ actions?: (props: { thing: ThingListItem; index: number }) => unknown }>()
 const slots = useSlots()
 
@@ -60,7 +79,34 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
       @update:sort="emit('sort', $event)"
     >
       <template #cell="{ row, column, value: text }">
-        <RouterLink v-if="column.key === 'name'" :to="`/things/${row.id}`" class="t-table__name">
+        <span
+          v-if="column.key === 'name' && picked"
+          class="t-table__pick"
+          @click.capture="readShift"
+          @mousedown="noTextRun"
+        >
+          <!-- The name is the checkbox's label: a click on it picks the row too. -->
+          <Checkbox
+            :model-value="picked.has(row.id)"
+            @update:model-value="emit('pick', row, $event, shift)"
+          >
+            <span class="t-table__name">
+              <ThingThumb
+                :name="row.name"
+                :place="row.is_place"
+                :dim="row.status === 'gone'"
+                :cover="row.cover"
+                :size="28"
+              />
+              <span class="t-table__name-text t-table__name-text--plain">{{ text }}</span>
+            </span>
+          </Checkbox>
+        </span>
+        <RouterLink
+          v-else-if="column.key === 'name'"
+          :to="`/things/${row.id}`"
+          class="t-table__name"
+        >
           <ThingThumb
             :name="row.name"
             :place="row.is_place"
@@ -83,6 +129,13 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
 </template>
 
 <style scoped>
+.t-table__pick :deep(.ik-check) {
+  align-items: center;
+  max-width: 100%;
+}
+.t-table__name-text--plain {
+  text-decoration: none;
+}
 .t-table__bar {
   display: flex;
   justify-content: flex-end;

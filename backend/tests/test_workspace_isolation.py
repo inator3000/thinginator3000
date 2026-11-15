@@ -446,6 +446,17 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         )
                         for route in ADMIN_USER_ROUTES
                     },
+                    **{
+                        route: (
+                            "answers 200 with a result per Thing named, B's as a never-existing "
+                            "one (thing.not_found), so no refusal status for the probe to read; "
+                            "test_bulk_api compares B's ids, parent and list with absent ones"
+                        )
+                        for route in (
+                            "POST /api/things:bulk",
+                            "POST /api/lists/{list_id}/items:bulk",
+                        )
+                    },
                     "GET /api/things/{thing_id}/export": (
                         "a compressed ZIP, new on every answer (its export id and time): no "
                         "marker shows in it; test_exports_api reads one and asserts the 404"
@@ -537,6 +548,8 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 "POST /api/things/{thing_id}/documents",
                 "POST /api/imports/homebox",
                 "POST /api/imports/thinginator",
+                "POST /api/things:bulk",
+                "POST /api/lists/{list_id}/items:bulk",
             }
             # The runner proves something only if it reached the routes.
             assert len(report.probed) >= 18, report.probed

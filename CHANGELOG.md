@@ -78,6 +78,16 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   is its path from the top; on a narrow screen the outer places give way
   first and the nearest one stays readable («Кварт… › Коробка 3»), the
   whole path on hover.
+- **Selecting on the Things page** (owners and editors): Select in the
+  toolbar, a shift-click or a long press on a phone turns rows, cards or the
+  table's names into picks, a shift-click picks a run; Done or Esc leaves.
+  "Select all" picks every Thing loaded and says "N loaded of M" while the
+  search finds more. A bar at the foot of the window puts them all in a
+  static list (one picked, or a new one named there), moves them, sets their
+  status or deletes them (one question naming how many and up to five of
+  them; what they hold moves up). A toast says how it went Thing by Thing
+  ("Moved 4 of 5 to Garage; 1 failed: “Rack”: …"), and what failed stays
+  picked. A viewer has no Select.
 - **A Thing's page:** details, what is inside, where it lives (Move), purchase
   and warranty (its row reads "N days left", amber when it ends soon (30 days
   before its end unless the workspace says otherwise), "expired N
@@ -325,6 +335,15 @@ in `X-API-Token` and reach one workspace.
   /things/{id}/move`, `POST /things/{id}/duplicate`, `GET /things/{id}/events`, `GET /things/tags`, label
   numbers (`GET /things/by-asset/{asset}`, `GET /things/asset-ids/next`).
   A Thing and a place carry `contents_value`, what the Things inside cost.
+- Bulk: `POST /things:bulk` (`{action: move, ids, parent_id}`, `{action:
+  status, ids, status}`, `{action: delete, ids, children}`) and `POST
+  /lists/{id}/items:bulk` (`{thing_ids, note}`), up to 200 Things each named
+  once. Each Thing goes as its single route takes it, in its own
+  transaction, and answers in `results` (in the order named) as `done`,
+  `unchanged` (already in the list) or `failed` with that route's `code` and
+  `message`; one that fails changes nothing of the others. A list that is
+  not there or not static, or a move's parent the workspace does not have
+  (404 `thing.parent_not_found`), fails the whole request.
 - Classes and slots: `/classes`, `/classes/builtin`, `/things/{id}/classes`,
   `/things/{id}/fields`, `/things/{id}/slot`, `/things/{id}/slots/{field_id}`
   (with `/candidates`), `/things/{id}/builtin/{details|purchase}`.

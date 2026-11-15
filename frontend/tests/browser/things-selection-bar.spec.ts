@@ -1,0 +1,189 @@
+// The Things page selecting, painted: the bar stands at the foot of the
+// window over the list, inside the page's column, every action whole on it
+// (a phone's 390px included: the four actions a row of their own), and the
+// page never scrolls sideways for it. On a phone a long press picks a row.
+// Measured in Chromium with the kit's and the app's styles.
+import '@inator/ui-kit/style/core.css'
+import '@inator/ui-kit/v2.css'
+import '../../src/styles/tailwind.css'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { page } from 'vitest/browser'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+const api = vi.hoisted(() => ({
+  listThings: vi.fn(),
+  placeTree: vi.fn(),
+  tags: vi.fn(),
+  builtinClasses: vi.fn(),
+  classes: vi.fn(),
+  lists: vi.fn(),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import { workspaceStore } from '../../src/api/client'
+import ThingsView from '../../src/views/things/ThingsView.vue'
+
+const thing = (index: number) => ({
+  id: `019f0000-0000-7000-8000-${String(index).padStart(12, '0')}`,
+  parent_id: null,
+  name: `Server with a long name ${index}`,
+  asset_id: null,
+  asset_label: null,
+  is_place: false,
+  status: 'owned',
+  quantity: 1,
+  manufacturer: 'Supermicro',
+  model: 'SYS-5019',
+  serial_number: null,
+  purchased_at: null,
+  price: null,
+  currency: null,
+  warranty_until: null,
+  tags: [],
+  path: [{ id: 'p', name: 'Garage', is_place: true }],
+  children_count: 0,
+  slot_field_id: null,
+  classes: [],
+  missing_required: [],
+  hidden_fields: [],
+  cover: null,
+  created_at: '2026-10-01T10:00:00Z',
+  updated_at: '2026-10-01T10:00:00Z',
+  fields: {},
+})
+
+let wrapper: ReturnType<typeof mount> | undefined
+
+beforeEach(() => {
+  localStorage.clear()
+  workspaceStore.sync({
+    workspaces: [{ id: 'w1', name: 'Home', kind: 'personal', role: 'owner' }],
+    default_workspace_id: 'w1',
+  })
+  api.listThings.mockResolvedValue({
+    items: Array.from({ length: 30 }, (_, n) => thing(n + 1)),
+    next_cursor: 'next',
+    has_more: true,
+    total: 312,
+  })
+  api.placeTree.mockResolvedValue({ items: [] })
+  api.tags.mockResolvedValue([])
+  api.builtinClasses.mockResolvedValue({ items: [] })
+  api.classes.mockResolvedValue({ items: [] })
+  api.lists.mockResolvedValue({ items: [] })
+})
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  workspaceStore.clear()
+  document.body.innerHTML = ''
+})
+
+async function settle() {
+  await flushPromises()
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  await flushPromises()
+  await new Promise((resolve) => requestAnimationFrame(resolve))
+}
+
+async function openThings() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/things', component: ThingsView },
+      { path: '/things/:id', component: { template: '<p />' } },
+    ],
+  })
+  await router.push('/things')
+  await router.isReady()
+  // The app's frame pads a phone's page by 16px (AppScaffold): the column is that much narrower.
+  const host = document.createElement('div')
+  host.style.padding = window.innerWidth < 768 ? '16px' : '0'
+  document.body.append(host)
+  wrapper = mount(ThingsView, { attachTo: host, global: { plugins: [createPinia(), router] } })
+  await settle()
+}
+
+const button = (text: string, root: ParentNode = document) =>
+  [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+    (one) => one.textContent?.trim() === text,
+  )
+
+for (const [width, height] of [
+  [1280, 800],
+  [390, 844],
+]) {
+  it(`at ${width}px the bar stands at the window's foot with every action whole`, async () => {
+    await page.viewport(width, height)
+    await openThings()
+    button('Select')?.click()
+    await settle()
+    const bar = document.querySelector<HTMLElement>('.t-selbar')
+    expect(bar).not.toBeNull()
+    button('Select all loaded', bar!)?.click()
+    await settle()
+    expect(bar!.textContent).toContain('30 selected')
+    expect(bar!.textContent).toContain('30 loaded of 312')
+
+    // At the foot of the window while the list goes on under it.
+    const box = bar!.getBoundingClientRect()
+    expect(box.bottom).toBeLessThanOrEqual(window.innerHeight)
+    expect(box.bottom).toBeGreaterThan(window.innerHeight - 40)
+    // Inside the page's column: it never makes the column wider.
+    const column = bar!.parentElement!.getBoundingClientRect()
+    expect(box.left).toBeGreaterThanOrEqual(column.left)
+    expect(box.right).toBeLessThanOrEqual(column.right)
+    expect(column.right).toBeLessThanOrEqual(window.innerWidth - (width < 768 ? 16 : 0))
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+    // Every control inside the bar, none cut (the Status menu's rows are shut).
+    const controls = [...bar!.querySelectorAll<HTMLElement>('button')].filter((one) =>
+      one.checkVisibility(),
+    )
+    expect(controls.length).toBe(6)
+    for (const control of controls) {
+      const inner = control.getBoundingClientRect()
+      expect(inner.left, control.textContent ?? '').toBeGreaterThanOrEqual(box.left)
+      expect(inner.right, control.textContent ?? '').toBeLessThanOrEqual(box.right)
+      expect(control.scrollWidth, control.textContent ?? '').toBeLessThanOrEqual(
+        control.clientWidth + 1,
+      )
+      // Its words whole, not cut to "Add t…".
+      const label = control.querySelector<HTMLElement>('.ik-button__label')
+      if (label) {
+        expect(label.scrollWidth, label.textContent ?? '').toBeLessThanOrEqual(
+          label.clientWidth + 1,
+        )
+      }
+    }
+    // The four actions on one line.
+    const tops = new Set(
+      ['Add to list', 'Move', 'Status', 'Delete'].map((label) =>
+        Math.round(button(label, bar!)!.getBoundingClientRect().top),
+      ),
+    )
+    expect(tops.size).toBe(1)
+    // The floating Add thing makes room for it.
+    expect(document.querySelector('.ik-page-action--floating')).toBeNull()
+  })
+}
+
+it('on a phone a long press on a row picks it and enters selection', async () => {
+  await page.viewport(390, 844)
+  await openThings()
+  const row = document.querySelector<HTMLElement>('.t-thing-row')!
+  const main = row.querySelector<HTMLElement>('.ik-row__main')!
+  row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }))
+  await new Promise((resolve) => setTimeout(resolve, 650))
+  row.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }))
+  // The click the finger's lift makes does not undo the pick.
+  main.click()
+  await settle()
+  expect(main.getAttribute('aria-pressed')).toBe('true')
+  expect(document.querySelector('.t-selbar')?.textContent).toContain('1 selected')
+})

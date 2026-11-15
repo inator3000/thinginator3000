@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
 from app.application.lists import commands
+from app.contracts.bulk import BulkOut, ListItemsBulkIn
 from app.contracts.lists import (
     ListDeletedOut,
     ListIn,
@@ -191,6 +192,32 @@ async def add_list_item(
     """Puts a Thing in a static list, last, with an optional note."""
 
     return await commands.add_item(
+        list_id=list_id,
+        payload=payload,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.post(
+    "/lists/{list_id}/items:bulk",
+    response_model=BulkOut,
+    responses=error_responses(errors.LIST_NOT_FOUND, errors.LIST_NOT_STATIC),
+)
+async def add_list_items(
+    list_id: UUID,
+    payload: ListItemsBulkIn,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Puts up to 200 Things in a static list, last, in the order named, each
+    as ``POST /lists/{id}/items`` puts one, in its own transaction. One the
+    list holds already is ``unchanged`` (its note stays); one the workspace
+    does not have, or the list has no room for, fails alone
+    (thing.not_found, list.item_limit)."""
+
+    return await commands.add_items(
         list_id=list_id,
         payload=payload,
         workspace=workspace,

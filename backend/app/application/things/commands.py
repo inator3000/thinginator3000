@@ -54,7 +54,7 @@ _RECORDED_FIELDS = (
 )
 
 
-async def _owned_parent(db: AsyncSession, workspace_id: UUID, parent_id: UUID) -> Thing:
+async def owned_parent(db: AsyncSession, workspace_id: UUID, parent_id: UUID) -> Thing:
     return await workspace_owned_row_or_error(
         db,
         Thing,
@@ -94,7 +94,7 @@ async def create_thing(
         # asset id are checked under this lock.
         await tree.lock_tree(db, workspace_id)
         if payload.parent_id is not None:
-            parent = await _owned_parent(db, workspace_id, payload.parent_id)
+            parent = await owned_parent(db, workspace_id, payload.parent_id)
         if payload.slot_field_id is not None:
             slot = await slots.check_room(
                 db, workspace_id, payload.parent_id, payload.slot_field_id, None
@@ -319,7 +319,7 @@ async def move_thing(
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
         new_parent = None
         if payload.parent_id is not None:
-            new_parent = await _owned_parent(db, workspace_id, payload.parent_id)
+            new_parent = await owned_parent(db, workspace_id, payload.parent_id)
             if new_parent.id == thing.id or thing.id in await tree.ancestor_ids(
                 db, workspace_id, new_parent.id
             ):

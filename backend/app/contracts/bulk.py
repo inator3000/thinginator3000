@@ -1,0 +1,92 @@
+"""Request and response schemas of the bulk routes: one action over many Things,
+answered Thing by Thing."""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from typing import Annotated, Literal
+from uuid import UUID
+
+from inator_backend_kit import StrictRequestModel, StrictResponseModel, bounded_collection
+from pydantic import AfterValidator, Field
+
+from app.contracts.lists import ItemNote
+from app.contracts.things import ChildrenPolicy, ThingStatus
+
+# As many as the Things page loads at a time, four times over.
+BULK_MAX = 200
+
+
+def _once(ids: list[UUID]) -> list[UUID]:
+    if len(set(ids)) != len(ids):
+        raise ValueError("Each Thing is named once")
+    return ids
+
+
+BulkIds = Annotated[
+    list[UUID], bounded_collection(min_length=1, max_length=BULK_MAX), AfterValidator(_once)
+]
+
+
+class ThingBulkMoveIn(StrictRequestModel):
+    """Every Thing into one parent (``null``: the top level), out of any slot it
+    fills, as ``POST /things/{id}/move`` moves one."""
+
+    action: Literal["move"]
+    ids: BulkIds
+    parent_id: UUID | None
+
+
+class ThingBulkStatusIn(StrictRequestModel):
+    """Every Thing to one status, as ``PATCH /things/{id}`` sets it."""
+
+    action: Literal["status"]
+    ids: BulkIds
+    status: ThingStatus
+
+
+class ThingBulkDeleteIn(StrictRequestModel):
+    """Every Thing deleted, as ``DELETE /things/{id}`` deletes one. ``children``
+    applies to each that holds others; without it such a Thing fails with
+    thing.has_children and stays."""
+
+    action: Literal["delete"]
+    ids: BulkIds
+    children: ChildrenPolicy | None = None
+
+
+ThingBulkIn = Annotated[
+    ThingBulkMoveIn | ThingBulkStatusIn | ThingBulkDeleteIn, Field(discriminator="action")
+]
+
+
+class BulkOutcome(StrEnum):
+    DONE = "done"
+    # Nothing to do: already in the list.
+    UNCHANGED = "unchanged"
+    FAILED = "failed"
+
+
+class BulkResultOut(StrictResponseModel):
+    id: UUID
+    outcome: BulkOutcome
+    # A failure's code and message, as the single route would answer them.
+    code: str | None = None
+    message: str | None = None
+
+
+class BulkOut(StrictResponseModel):
+    """One result per Thing named, in the order named."""
+
+    done: int
+    unchanged: int
+    failed: int
+    results: list[BulkResultOut]
+
+
+class ListItemsBulkIn(StrictRequestModel):
+    """Things put in a static list, last, in the order named, each with the same
+    optional note. One already in the list stays as it is (``unchanged``)."""
+
+    thing_ids: BulkIds
+    note: ItemNote = None

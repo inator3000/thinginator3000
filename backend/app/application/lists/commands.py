@@ -13,14 +13,16 @@ from uuid import UUID
 
 from inator_backend_kit import workspace_owned_row_or_error
 from inator_backend_kit.context import OperationContext
+from inator_backend_kit.errors import ApplicationError
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.application import errors
+from app.application import bulk, errors
 from app.application.things import presenters
 from app.application.things.queries import checked_fields, get_owned_thing, order_by, thing_order
+from app.contracts.bulk import BulkOut, BulkOutcome, ListItemsBulkIn
 from app.contracts.lists import (
     MANUAL,
     MAX_ITEMS,
@@ -380,6 +382,38 @@ async def add_item(
         result = await _one_out(db, workspace_id, item)
         await uow.commit()
         return result
+
+
+async def add_items(
+    list_id: UUID,
+    payload: ListItemsBulkIn,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> BulkOut:
+    """Each Thing through ``add_item``, in its own transaction: one the list
+    holds already is ``unchanged``, one it has no room for or the workspace
+    does not have fails alone. A list that is not there, or not static, is the
+    request's failure: nothing is tried."""
+
+    await _owned_static(db, workspace.workspace_id, list_id, for_update=False)
+
+    async def one(thing_id: UUID) -> BulkOutcome:
+        try:
+            await add_item(
+                list_id=list_id,
+                payload=ListItemIn(thing_id=thing_id, note=payload.note),
+                workspace=workspace,
+                db=db,
+                uow_factory=uow_factory,
+            )
+        except ApplicationError as error:
+            if error.code == errors.LIST_ITEM_EXISTS:
+                return BulkOutcome.UNCHANGED
+            raise
+        return BulkOutcome.DONE
+
+    return bulk.summed(await bulk.each(payload.thing_ids, one))
 
 
 async def update_item(

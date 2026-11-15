@@ -5,6 +5,7 @@ import type {
   BuiltinBlock,
   BuiltinClass,
   BuiltinClassInput,
+  BulkResult,
   ChildrenPolicy,
   ClassDeleted,
   ClassInput,
@@ -37,6 +38,7 @@ import type {
   ThingClass,
   ThingDeleted,
   ThingDocument,
+  ThingBulkInput,
   ThingEventPage,
   ThingImport,
   ThingInput,
@@ -126,6 +128,9 @@ export const api = {
   duplicateThing: (id: string) => request<Thing>(`/things/${id}/duplicate`, { method: 'POST' }),
   deleteThing: (id: string, children?: ChildrenPolicy) =>
     request<ThingDeleted>(`/things/${id}`, { method: 'DELETE', query: { children } }),
+  /** One action over many Things; a result per Thing, in the order named. */
+  bulkThings: (data: ThingBulkInput) =>
+    request<BulkResult>('/things:bulk', { method: 'POST', json: data }),
   thingEvents: (
     id: string,
     query: { cursor?: string | null; limit?: number },
@@ -159,6 +164,11 @@ export const api = {
     request<ListItem>(`/lists/${id}/items`, {
       method: 'POST',
       json: { thing_id: thingId, note },
+    }),
+  addListItems: (id: string, thingIds: string[], note: string | null = null) =>
+    request<BulkResult>(`/lists/${id}/items:bulk`, {
+      method: 'POST',
+      json: { thing_ids: thingIds, note },
     }),
   updateListItem: (id: string, thingId: string, note: string | null) =>
     request<ListItem>(`/lists/${id}/items/${thingId}`, { method: 'PATCH', json: { note } }),

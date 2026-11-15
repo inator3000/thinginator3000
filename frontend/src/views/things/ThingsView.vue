@@ -14,6 +14,7 @@ import {
   FilterField,
   FilterToolbar,
   firstQueryValue,
+  IK_MOBILE_BREAKPOINT,
   Icon,
   InlineNotice,
   Loading,
@@ -23,12 +24,16 @@ import {
   Select,
   type SelectOption,
   useCursorPager,
+  useMediaQuery,
+  useRowSelection,
+  useSelectionMode,
 } from '@inator/ui-kit/v2'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Thing, ThingClass, ThingListItem, ThingStatus } from '../../api/contracts'
 import ExportModal from '../../components/ExportModal.vue'
 import ListsBar from '../../components/ListsBar.vue'
+import ThingsSelectionBar from '../../components/ThingsSelectionBar.vue'
 import ThingsTable from '../../components/ThingsTable.vue'
 import ImportModal from '../../components/ImportModal.vue'
 import SortControls from '../../components/SortControls.vue'
@@ -103,6 +108,7 @@ const place = ref(UUID.test(initialPlace) ? initialPlace : '')
 const adding = ref(false)
 const importing = ref(false)
 const settings = useSettingsStore()
+const canEdit = settings.canEdit()
 // Only owners import; owners and editors export. A viewer has no ⋮ menu here.
 const owner = ref(settings.isOwner())
 const canExport = ref(settings.canEdit())
@@ -228,8 +234,14 @@ function resetFilters() {
 
 const filtered = computed(() => !!(query.value.trim() || place.value))
 
+// After a bulk action the list comes again as long as it was (at most a
+// request's worth), so what failed is still there, picked.
+const PAGE = 50
+let refill = PAGE
 const pager = useCursorPager<ThingListItem>({
   fetchPage: async (cursor, { signal }) => {
+    const limit = cursor ? PAGE : refill
+    refill = PAGE
     const q = query.value.trim()
     try {
       const page = await api.listThings(
@@ -238,7 +250,7 @@ const pager = useCursorPager<ThingListItem>({
           within: place.value || undefined,
           ...sort.api.value,
           fields: askedFields.value.length ? askedFields.value : undefined,
-          limit: 50,
+          limit,
           cursor: cursor ?? undefined,
         },
         { signal },
@@ -261,6 +273,43 @@ const pager = useCursorPager<ThingListItem>({
         ),
 })
 const { items, loading, loadError, total, loaded } = pager
+
+// Selection, as in the kit's settings lists: Select (or a shift-click, or a
+// long press on a phone) enters it; a click or Enter/Space then picks a
+// Thing, a shift-click the run since the last one; Done or Esc leaves it.
+// "All" is every Thing loaded: the page loads them 50 at a time. Owners and
+// editors only: a viewer changes nothing, lists included, so has no Select.
+const phone = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
+const found = computed(() => items.value as ThingListItem[])
+const sel = useRowSelection(found, found, () => canEdit)
+const { selecting, toggleSelecting, onRow, press, unpress } = useSelectionMode(
+  sel,
+  phone,
+  (thing) => void router.push(`/things/${thing.id}`),
+)
+function pickedState(thing: ThingListItem): boolean | undefined {
+  return selecting.value ? sel.picked.value.has(thing.id) : undefined
+}
+// A shift-click picks; it does not select the text of the rows between.
+function noTextRun(event: MouseEvent) {
+  if (event.shiftKey && canEdit) event.preventDefault()
+}
+// Esc leaves selection unless a dialog over the page takes it.
+function onKey(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || !selecting.value || event.defaultPrevented) return
+  if (document.querySelector('dialog[open]')) return
+  toggleSelecting()
+}
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+// A bulk action ran: what failed stays picked, the rest is let go of (all
+// done: selecting ends), and the list loads again as long as it was.
+function bulkFinished(failed: string[]) {
+  sel.picked.value = new Set(failed)
+  if (!failed.length) selecting.value = false
+  refill = Math.min(200, Math.max(PAGE, items.value.length))
+  void pager.reset()
+}
 
 async function loadChoices() {
   try {
@@ -336,7 +385,6 @@ function reload() {
 }
 
 // What a dynamic list keeps of the page, and what picking one does to it.
-const canEdit = settings.canEdit()
 const pageState = computed<ThingsState>(() => ({
   q: query.value,
   place: place.value,
@@ -465,7 +513,7 @@ onMounted(() => {
           aria-label="More actions"
           @select="pageAction"
         />
-        <PageAction label="Add thing" @click="adding = true">
+        <PageAction v-if="!selecting" label="Add thing" @click="adding = true">
           <template #icon><Icon name="add" /></template>
         </PageAction>
       </template>
@@ -526,6 +574,18 @@ onMounted(() => {
             <template #trailing>
               <SortControls :sort="sort" :column-label="sortLabel" />
               <ViewToggle v-model="view" table />
+              <Button
+                v-if="canEdit"
+                size="toolbar"
+                variant="quiet"
+                class="t-select-toggle"
+                :aria-pressed="selecting"
+                :disabled="!selecting && !items.length"
+                :title="selecting ? 'Done selecting (Esc)' : 'Select things (or shift-click one)'"
+                @click="toggleSelecting"
+              >
+                {{ selecting ? 'Done' : 'Select' }}
+              </Button>
             </template>
           </FilterToolbar>
         </CardContent>
@@ -558,7 +618,9 @@ onMounted(() => {
           :options="columnOptions"
           :fields="fieldInfo"
           :sort="tableSort"
+          :picked="selecting ? sel.picked.value : undefined"
           @sort="sortTo($event.key, $event.direction)"
+          @pick="(thing, on, range) => sel.pick(thing, on, range)"
         />
       </Card>
       <Card v-else-if="view === 'rows'">
@@ -569,6 +631,14 @@ onMounted(() => {
             :thing="thing"
             meta="path"
             :figure="figure(thing)"
+            :selected="pickedState(thing)"
+            :pickable="canEdit"
+            @press="onRow($event, thing)"
+            @mousedown="noTextRun"
+            @pointerdown="press(thing)"
+            @pointerup="unpress"
+            @pointerleave="unpress"
+            @pointercancel="unpress"
           />
         </CardRows>
       </Card>
@@ -581,11 +651,27 @@ onMounted(() => {
               :thing="thing"
               meta="path"
               :figure="figure(thing)"
+              :selected="pickedState(thing)"
+              :pickable="canEdit"
+              @press="onRow($event, thing)"
+              @mousedown="noTextRun"
+              @hold="press(thing)"
+              @release="unpress"
             />
           </div>
         </CardContent>
       </Card>
       <AutoLoadMore :pager="pager" />
+      <ThingsSelectionBar
+        v-if="selecting"
+        :picked="sel.pickedItems.value"
+        :all-picked="sel.allPicked.value"
+        :loaded="items.length"
+        :total="total"
+        @pick-all="sel.pickAll"
+        @done="toggleSelecting"
+        @finish="bulkFinished"
+      />
     </div>
 
     <ThingFormModal v-model:show="adding" @saved="added" />

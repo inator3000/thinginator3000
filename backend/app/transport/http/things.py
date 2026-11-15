@@ -10,7 +10,8 @@ from inator_backend_kit.dependency_error_responses import cursor_error_responses
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
-from app.application.things import asset_ids, commands, duplicate, queries
+from app.application.things import asset_ids, bulk, commands, duplicate, queries
+from app.contracts.bulk import BulkOut, ThingBulkIn
 from app.contracts.things import (
     ChildrenPolicy,
     NextAssetIdOut,
@@ -158,6 +159,35 @@ async def create_thing(
 ):
     return await commands.create_thing(
         payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
+    )
+
+
+@router.post(
+    "/things:bulk",
+    response_model=BulkOut,
+    responses=error_responses(errors.PARENT_NOT_FOUND),
+)
+async def bulk_things(
+    payload: ThingBulkIn,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+    store: FileStore = Depends(get_file_store),
+):
+    """One action over up to 200 Things: ``move`` (into ``parent_id``, null for
+    the top level; a parent the workspace does not have fails the whole
+    request, 404 thing.parent_not_found), ``status`` or ``delete`` (with
+    ``children`` for those that hold others). Each Thing as its single route
+    would do it, in its own transaction: one that fails (thing.move_cycle,
+    thing.has_children, thing.not_found, …) fails alone, with that route's
+    code and message, and the others stay done. Results come in the order the
+    ids were named."""
+
+    return await bulk.run(
+        payload=payload,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+        store=store,
     )
 
 

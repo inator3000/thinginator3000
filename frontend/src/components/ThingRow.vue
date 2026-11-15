@@ -24,9 +24,27 @@ const props = withDefaults(
     draggable?: boolean
     /** A line of its own under the meta: the Thing's note in a static list. */
     note?: string
+    /**
+     * One of a list to pick from (the Things page selecting): a ring at the
+     * end, a check when picked. Left out, the row is not one to pick.
+     */
+    selected?: boolean
+    /** A press is the page's (`press`), not the way to the Thing's page. */
+    pickable?: boolean
   }>(),
-  { last: false, meta: 'sub', flag: '', figure: '', indent: 0, draggable: false, note: '' },
+  {
+    last: false,
+    meta: 'sub',
+    flag: '',
+    figure: '',
+    indent: 0,
+    draggable: false,
+    note: '',
+    selected: undefined,
+    pickable: false,
+  },
 )
+const emit = defineEmits<{ press: [event: MouseEvent] }>()
 // The row's own buttons (a static list's ↑ ↓ ⋮), outside its link, as the kit's Row puts them.
 defineSlots<{ actions?: () => unknown }>()
 const slots = useSlots()
@@ -45,6 +63,10 @@ const showsPath = computed(
   () => props.thing.path.length > 0 && (props.meta === 'path' || !sub.value),
 )
 const metaText = computed(() => (showsPath.value ? '' : sub.value))
+function activate(event: MouseEvent) {
+  if (props.pickable) emit('press', event)
+  else void router.push(`/things/${props.thing.id}`)
+}
 </script>
 
 <template>
@@ -54,7 +76,8 @@ const metaText = computed(() => (showsPath.value ? '' : sub.value))
     :draggable="draggable || undefined"
     @dragstart="onDragStart"
     @dragend="drag?.end()"
-    @activate="router.push(`/things/${thing.id}`)"
+    :selected="selected"
+    @activate="activate"
   >
     <template #leading>
       <ThingThumb
@@ -86,7 +109,7 @@ const metaText = computed(() => (showsPath.value ? '' : sub.value))
         <span v-else-if="thing.children_count" class="t-mono t-muted t-row__trailing">
           {{ insideText(thing.children_count) }}
         </span>
-        <Icon name="forward" :size="16" class="t-dim" />
+        <Icon v-if="selected === undefined" name="forward" :size="16" class="t-dim" />
       </span>
     </template>
     <template v-if="slots.actions" #actions><slot name="actions" /></template>

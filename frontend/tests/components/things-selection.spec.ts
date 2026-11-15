@@ -1,0 +1,416 @@
+// The Things page's selection mode: Select (or a shift-click) enters it, a
+// click then picks a Thing instead of opening it, a shift-click the run since
+// the last one, Esc or Done leaves it. "All" is every Thing loaded, said as
+// such while the search finds more. The bar at the foot puts them all in a
+// list, moves them, sets their status or deletes them, through the bulk
+// routes; the toast says how it went, Thing by Thing, and what failed stays
+// picked. A viewer has no Select.
+import { ConfirmHost, clearToasts, Toaster } from '@inator/ui-kit/v2'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { h } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter, type Router, RouterView } from 'vue-router'
+
+const api = vi.hoisted(() => ({
+  listThings: vi.fn(),
+  placeTree: vi.fn(),
+  tags: vi.fn(),
+  builtinClasses: vi.fn(),
+  classes: vi.fn(),
+  lists: vi.fn(),
+  createList: vi.fn(),
+  addListItems: vi.fn(),
+  bulkThings: vi.fn(),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import { workspaceStore } from '../../src/api/client'
+import ThingsView from '../../src/views/things/ThingsView.vue'
+
+const id = (name: string) => `019f0000-0000-7000-8000-${name.padStart(12, '0').slice(-12)}`
+const thing = (name: string, extra: Record<string, unknown> = {}) => ({
+  id: id(name),
+  parent_id: null,
+  name,
+  asset_id: null,
+  asset_label: null,
+  is_place: false,
+  status: 'owned',
+  quantity: 1,
+  manufacturer: null,
+  model: null,
+  serial_number: null,
+  purchased_at: null,
+  price: null,
+  currency: null,
+  warranty_until: null,
+  tags: [],
+  path: [],
+  children_count: 0,
+  slot_field_id: null,
+  classes: [],
+  missing_required: [],
+  hidden_fields: [],
+  cover: null,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+  fields: {},
+  ...extra,
+})
+const NAMES = ['amp', 'box', 'cable', 'drone']
+const WISHLIST = {
+  id: 'l1',
+  kind: 'static',
+  name: 'Wishlist',
+  item_count: 1,
+  q: null,
+  status: null,
+  place_id: null,
+  tag: null,
+  view: 'rows',
+  columns: [],
+  sort: 'manual',
+  sort_field: null,
+  direction: null,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+}
+const GARAGE = {
+  id: id('garage'),
+  name: 'Garage',
+  parent_id: null,
+  cover: null,
+  children: [],
+}
+
+let wrapper: ReturnType<typeof mount> | undefined
+let router: Router
+
+function as(role: 'owner' | 'viewer') {
+  workspaceStore.sync({
+    workspaces: [{ id: 'w1', name: 'Home', kind: 'personal', role }],
+    default_workspace_id: 'w1',
+  })
+}
+function page(names: string[], total = names.length) {
+  return {
+    items: names.map((name) => thing(name, name === 'box' ? { children_count: 2 } : {})),
+    next_cursor: null,
+    has_more: false,
+    total,
+  }
+}
+const results = (outcomes: Record<string, 'done' | 'unchanged' | 'failed'>) => {
+  const list = Object.entries(outcomes).map(([name, outcome]) => ({
+    id: id(name),
+    outcome,
+    code: outcome === 'failed' ? 'thing.move_cycle' : null,
+    message:
+      outcome === 'failed' ? 'A thing cannot be moved into itself or into a thing inside it' : null,
+  }))
+  const count = (one: string) => list.filter((r) => r.outcome === one).length
+  return {
+    done: count('done'),
+    unchanged: count('unchanged'),
+    failed: count('failed'),
+    results: list,
+  }
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  clearToasts()
+  as('owner')
+  api.listThings.mockResolvedValue(page(NAMES))
+  api.placeTree.mockResolvedValue({ items: [GARAGE] })
+  api.tags.mockResolvedValue([])
+  api.builtinClasses.mockResolvedValue({ items: [] })
+  api.classes.mockResolvedValue({ items: [] })
+  api.lists.mockResolvedValue({ items: [WISHLIST] })
+})
+
+afterEach(() => {
+  vi.clearAllMocks()
+  wrapper?.unmount()
+  wrapper = undefined
+  workspaceStore.clear()
+  clearToasts()
+  document.body.innerHTML = ''
+})
+
+async function settle() {
+  await flushPromises()
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  await flushPromises()
+}
+async function open(path = '/things') {
+  router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/things', component: ThingsView },
+      { path: '/things/:id', component: { render: () => h('p', 'thing page') } },
+    ],
+  })
+  await router.push(path)
+  wrapper = mount(
+    { render: () => [h(RouterView), h(ConfirmHost), h(Toaster)] },
+    { global: { plugins: [router, createPinia()] }, attachTo: document.body },
+  )
+  await settle()
+}
+
+const button = (text: string, root: ParentNode = document) =>
+  [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+    (one) => one.textContent?.trim() === text,
+  )
+const row = (name: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('.t-thing-row .ik-row__main')].find(
+    (one) => one.querySelector('.t-line')?.textContent?.trim() === name,
+  )
+const bar = () => document.querySelector<HTMLElement>('.t-selbar')
+const count = () => bar()?.querySelector('.t-selbar__count strong')?.textContent?.trim()
+const dialog = () => document.querySelector<HTMLElement>('dialog[open]')
+const toasts = () =>
+  [...document.querySelectorAll('.ik-toast__text')].map((one) => one.textContent?.trim())
+function click(element: HTMLElement | undefined | null, init: MouseEventInit = {}) {
+  expect(element).toBeTruthy()
+  element?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }))
+}
+async function selecting(...names: string[]) {
+  click(button('Select'))
+  await flushPromises()
+  for (const name of names) click(row(name))
+  await flushPromises()
+}
+
+describe('selecting Things', () => {
+  it('Select turns a click into a pick; Esc leaves, dropping what was picked', async () => {
+    await open()
+    expect(bar()).toBeNull()
+    await selecting('amp', 'cable')
+    expect(router.currentRoute.value.path).toBe('/things')
+    expect(count()).toBe('2 selected')
+    expect(row('amp')?.getAttribute('aria-pressed')).toBe('true')
+    expect(row('box')?.getAttribute('aria-pressed')).toBe('false')
+    // Picked again: let go.
+    click(row('amp'))
+    await flushPromises()
+    expect(count()).toBe('1 selected')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(bar()).toBeNull()
+    expect(row('cable')?.hasAttribute('aria-pressed')).toBe(false)
+    click(row('cable'))
+    await settle()
+    expect(router.currentRoute.value.path).toBe(`/things/${id('cable')}`)
+  })
+
+  it('a shift-click enters selection and picks the run since the last one', async () => {
+    await open()
+    click(row('amp'), { shiftKey: true })
+    await flushPromises()
+    expect(count()).toBe('1 selected')
+    click(row('cable'), { shiftKey: true })
+    await flushPromises()
+    expect(count()).toBe('3 selected')
+    expect(row('drone')?.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('all is every Thing loaded, and says so while the search finds more', async () => {
+    api.listThings.mockResolvedValue(page(NAMES, 9))
+    await open()
+    await selecting()
+    expect(bar()?.textContent).toContain('4 loaded of 9')
+    click(button('Select all loaded', bar() ?? document))
+    await flushPromises()
+    expect(count()).toBe('4 selected')
+    click(button('Clear', bar() ?? document))
+    await flushPromises()
+    expect(count()).toBe('0 selected')
+    expect(button('Move', bar() ?? document)?.disabled).toBe(true)
+  })
+
+  it('a viewer has no Select, and a shift-click opens the Thing', async () => {
+    as('viewer')
+    await open()
+    expect(button('Select')).toBeUndefined()
+    click(row('amp'), { shiftKey: true })
+    await settle()
+    expect(bar()).toBeNull()
+    expect(router.currentRoute.value.path).toBe(`/things/${id('amp')}`)
+  })
+
+  it('the table picks by a checkbox before each name, and the cards by the card', async () => {
+    await open('/things?view=table')
+    await selecting()
+    const boxes = document.querySelectorAll<HTMLInputElement>('.t-table__pick input')
+    expect(boxes).toHaveLength(4)
+    expect(document.querySelector('.ik-data-table a[href]')).toBeNull()
+    boxes[1].click()
+    await flushPromises()
+    expect(count()).toBe('1 selected')
+
+    await router.replace('/things?view=cards')
+    await settle()
+    const tiles = document.querySelectorAll<HTMLButtonElement>('button.t-tile')
+    expect(tiles).toHaveLength(4)
+    // The pick carries over the view it was made in.
+    expect(tiles[1].getAttribute('aria-pressed')).toBe('true')
+    click(tiles[0])
+    await flushPromises()
+    expect(count()).toBe('2 selected')
+  })
+})
+
+describe('the selection bar', () => {
+  it('Add to list puts them all in the list picked; one already in it is said, and selecting ends', async () => {
+    api.addListItems.mockResolvedValue(results({ amp: 'done', cable: 'unchanged' }))
+    await open()
+    await selecting('amp', 'cable')
+    click(button('Add to list', bar() ?? document))
+    await settle()
+    expect(dialog()?.textContent).toContain('Add 2 things to a list')
+    click(dialog()?.querySelector<HTMLElement>('[aria-label="Add to Wishlist"]'))
+    await settle()
+    expect(api.addListItems).toHaveBeenCalledWith('l1', [id('amp'), id('cable')], null)
+    expect(toasts()).toContain('Added 2 things to “Wishlist”; 1 was in it already')
+    expect(bar()).toBeNull()
+  })
+
+  it('Add to list makes a new list named there and puts them in it', async () => {
+    api.createList.mockResolvedValue({ ...WISHLIST, id: 'l2', name: 'To sell', item_count: 0 })
+    api.addListItems.mockResolvedValue(results({ drone: 'done' }))
+    await open()
+    await selecting('drone')
+    click(button('Add to list', bar() ?? document))
+    await settle()
+    const name = dialog()?.querySelector<HTMLInputElement>('input[aria-label="New list name"]')
+    expect(name).toBeTruthy()
+    if (name) {
+      name.value = 'To sell'
+      name.dispatchEvent(new Event('input'))
+    }
+    await flushPromises()
+    click(button('Create and add', dialog() ?? document))
+    await settle()
+    expect(api.createList).toHaveBeenCalledWith({ kind: 'static', name: 'To sell' })
+    expect(api.addListItems).toHaveBeenCalledWith('l2', [id('drone')], null)
+  })
+
+  it('Move moves them where picked; what failed is said by name and stays picked', async () => {
+    api.bulkThings.mockResolvedValue(results({ amp: 'done', box: 'failed' }))
+    // More than a page: the list comes again as long as it was, so what failed stays in it.
+    const more = Array.from({ length: 116 }, (_, n) => `z${String(n).padStart(3, '0')}`)
+    api.listThings.mockResolvedValue(page([...NAMES, ...more]))
+    await open()
+    await selecting('amp', 'box')
+    const asked = api.listThings.mock.calls.length
+    click(button('Move', bar() ?? document))
+    await settle()
+    const garage = [...(dialog()?.querySelectorAll<HTMLElement>('.ik-row__main') ?? [])].find(
+      (one) => one.textContent?.includes('Garage'),
+    )
+    click(garage)
+    await settle()
+    expect(api.bulkThings).toHaveBeenCalledWith({
+      action: 'move',
+      ids: [id('amp'), id('box')],
+      parent_id: id('garage'),
+    })
+    expect(toasts()).toContain(
+      'Moved 1 of 2 things to Garage; 1 failed: “box”: A thing cannot be moved into itself or into a thing inside it',
+    )
+    expect(count()).toBe('1 selected')
+    expect(row('box')?.getAttribute('aria-pressed')).toBe('true')
+    // The list comes again, as long as it was.
+    expect(api.listThings.mock.calls.length).toBeGreaterThan(asked)
+    expect(api.listThings.mock.calls.at(-1)?.[0]).toMatchObject({ limit: 120 })
+  })
+
+  it('a request refused whole says so in the dialog and changes nothing', async () => {
+    api.bulkThings.mockRejectedValue(new Error('Workspace role does not permit this operation'))
+    await open()
+    await selecting('amp')
+    click(button('Move', bar() ?? document))
+    await settle()
+    const top = [...(dialog()?.querySelectorAll<HTMLElement>('.ik-row__main') ?? [])].find((one) =>
+      one.textContent?.includes('Top level'),
+    )
+    // Already at the top level: "here now", not offered; Garage is.
+    expect(top?.hasAttribute('disabled')).toBe(true)
+    const garage = [...(dialog()?.querySelectorAll<HTMLElement>('.ik-row__main') ?? [])].find(
+      (one) => one.textContent?.includes('Garage'),
+    )
+    click(garage)
+    await settle()
+    expect(dialog()?.textContent).toContain('Workspace role does not permit this operation')
+    expect(count()).toBe('1 selected')
+  })
+
+  it('Status sets the one picked on them all', async () => {
+    api.bulkThings.mockResolvedValue(results({ amp: 'done', drone: 'done' }))
+    await open()
+    await selecting('amp', 'drone')
+    const trigger = button('Status', bar() ?? document)
+    click(trigger)
+    await flushPromises()
+    const menu = document.getElementById(trigger?.getAttribute('aria-controls') ?? '')
+    const wanted = [...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].find(
+      (one) => one.textContent?.trim() === 'Wanted',
+    )
+    click(wanted)
+    await settle()
+    expect(api.bulkThings).toHaveBeenCalledWith({
+      action: 'status',
+      ids: [id('amp'), id('drone')],
+      status: 'wanted',
+    })
+    expect(toasts()).toContain('Marked 2 things wanted')
+  })
+
+  it('Delete asks once, naming how many and which, then deletes them, what they hold moving up', async () => {
+    api.bulkThings.mockResolvedValue(results({ amp: 'done', box: 'done', cable: 'done' }))
+    await open()
+    await selecting('amp', 'box', 'cable')
+    click(button('Delete', bar() ?? document))
+    await flushPromises()
+    expect(dialog()?.querySelector('h2')?.textContent).toBe('Delete 3 things?')
+    expect(dialog()?.textContent).toContain('“amp”, “box”, “cable” disappear from your things.')
+    expect(dialog()?.textContent).toContain('What one of them holds moves up to where it is.')
+    click(button('Cancel', dialog() ?? document))
+    await settle()
+    expect(api.bulkThings).not.toHaveBeenCalled()
+    expect(count()).toBe('3 selected')
+
+    click(button('Delete', bar() ?? document))
+    await flushPromises()
+    click(button('Delete', dialog() ?? document))
+    await settle()
+    expect(api.bulkThings).toHaveBeenCalledWith({
+      action: 'delete',
+      ids: [id('amp'), id('box'), id('cable')],
+      children: 'move_to_parent',
+    })
+    expect(toasts()).toContain('Deleted 3 things')
+    expect(bar()).toBeNull()
+  })
+
+  it('Delete names five and counts the rest', async () => {
+    const many = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7']
+    api.listThings.mockResolvedValue(page(many))
+    await open()
+    await selecting()
+    click(button('Select all', bar() ?? document))
+    await flushPromises()
+    click(button('Delete', bar() ?? document))
+    await flushPromises()
+    expect(dialog()?.textContent).toContain(
+      '“a1”, “a2”, “a3”, “a4”, “a5” and 2 more disappear from your things.',
+    )
+  })
+})

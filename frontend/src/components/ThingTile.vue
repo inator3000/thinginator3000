@@ -4,7 +4,7 @@ import { RouterLink } from 'vue-router'
 import type { ThingSummary } from '../api/contracts'
 import { useThingDrag } from '../lib/thingDrag'
 import { insideText, makerModelText } from '../lib/things'
-import { ToneChip, useAuthedImage } from '@inator/ui-kit/v2'
+import { Icon, ToneChip, useAuthedImage } from '@inator/ui-kit/v2'
 import { images } from '../lib/files'
 import { isSquarePhoto } from '../lib/photos'
 import ThingAvatar from './ThingAvatar.vue'
@@ -20,9 +20,50 @@ const props = withDefaults(
     figure?: string
     /** Can be dragged into a slot of the page's Thing, or out of one. */
     draggable?: boolean
+    /**
+     * One of a list to pick from (the Things page selecting): the tile is a
+     * button with a mark at its top right, filled when picked. Left out, it
+     * is the link to the Thing's page.
+     */
+    selected?: boolean
+    /** A plain click on the link is the page's (`press`); a modified one opens a tab as ever. */
+    pickable?: boolean
   }>(),
-  { meta: 'sub', badge: '', figure: '', draggable: false },
+  {
+    meta: 'sub',
+    badge: '',
+    figure: '',
+    draggable: false,
+    selected: undefined,
+    pickable: false,
+  },
 )
+const emit = defineEmits<{
+  press: [event: MouseEvent]
+  /** A finger (or the pointer) went down on it, for a long press to pick it. */
+  hold: []
+  release: []
+}>()
+// A long press on a phone picks the tile: the link's own menu stays shut for a finger.
+let touched = false
+function down(event: PointerEvent) {
+  touched = event.pointerType === 'touch'
+  if (props.pickable) emit('hold')
+}
+function menu(event: MouseEvent) {
+  if (props.pickable && touched) event.preventDefault()
+}
+const picking = computed(() => props.selected !== undefined)
+// The link leaves a new tab (a modified or middle click) to the browser; a
+// plain click, or a shift-click to pick a run, is the page's when it picks.
+function follow(event: MouseEvent, navigate: (event: MouseEvent) => unknown) {
+  if (props.pickable && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    event.preventDefault()
+    emit('press', event)
+    return
+  }
+  void navigate(event)
+}
 const drag = useThingDrag()
 // A tile is a link, which the browser drags on its own: only a draggable one
 // carries the Thing, and it carries the tile's picture, not the link's.
@@ -58,49 +99,73 @@ const metaText = computed(() => sub.value || 'Top level')
 </script>
 
 <template>
-  <RouterLink
-    :to="`/things/${thing.id}`"
-    class="t-tile"
-    :class="{ 't-tile--wanted': wanted, 't-tile--gone': gone }"
-    @dragstart="onDragStart"
-    @dragend="drag?.end()"
-  >
-    <span class="t-tile__art">
-      <img
-        v-if="cover"
-        :src="cover"
-        alt=""
-        draggable="false"
-        class="t-tile__photo"
-        :class="{ 't-tile__photo--dim': gone, 't-tile__photo--square': square }"
-        @load="square = isSquarePhoto($event.target as HTMLImageElement)"
-      >
-      <ThingAvatar v-else :name="thing.name" :place="thing.is_place" :dim="gone" :size="52" />
+  <!-- Selecting, a button that picks it; otherwise the link to its page. -->
+  <RouterLink v-slot="{ href, navigate }" :to="`/things/${thing.id}`" custom>
+    <component
+      :is="picking ? 'button' : 'a'"
+      v-bind="picking ? { type: 'button', 'aria-pressed': selected } : { href }"
+      class="t-tile"
+      :class="{
+        't-tile--wanted': wanted,
+        't-tile--gone': gone,
+        't-tile--pick': picking,
+        't-tile--holdable': pickable,
+        't-tile--picked': selected,
+      }"
+      @click="picking ? emit('press', $event) : follow($event, navigate)"
+      @dragstart="onDragStart"
+      @dragend="drag?.end()"
+      @pointerdown="down"
+      @pointerup="emit('release')"
+      @pointerleave="emit('release')"
+      @pointercancel="emit('release')"
+      @contextmenu="menu"
+    >
       <span
-        v-if="badgeText"
-        class="t-tile__chip t-tile__badge"
-        :class="{ 't-tile__chip--warning': badgeWanted }"
+        v-if="picking"
+        class="t-tile__mark"
+        :class="{ 't-tile__mark--on': selected }"
+        aria-hidden="true"
       >
-        <ToneChip v-if="badgeWanted" tone="warning" compact>{{ badgeText }}</ToneChip>
-        <ToneChip v-else compact :color="STRONG">{{ badgeText }}</ToneChip>
+        <Icon v-if="selected" name="done" :size="14" />
       </span>
-      <span
-        v-if="quantityText"
-        class="t-tile__chip t-tile__quantity"
-        :title="`Quantity: ${thing.quantity}`"
-      >
-        <ToneChip compact :color="STRONG">{{ quantityText }}</ToneChip>
+      <span class="t-tile__art">
+        <img
+          v-if="cover"
+          :src="cover"
+          alt=""
+          draggable="false"
+          class="t-tile__photo"
+          :class="{ 't-tile__photo--dim': gone, 't-tile__photo--square': square }"
+          @load="square = isSquarePhoto($event.target as HTMLImageElement)"
+        >
+        <ThingAvatar v-else :name="thing.name" :place="thing.is_place" :dim="gone" :size="52" />
+        <span
+          v-if="badgeText"
+          class="t-tile__chip t-tile__badge"
+          :class="{ 't-tile__chip--warning': badgeWanted }"
+        >
+          <ToneChip v-if="badgeWanted" tone="warning" compact>{{ badgeText }}</ToneChip>
+          <ToneChip v-else compact :color="STRONG">{{ badgeText }}</ToneChip>
+        </span>
+        <span
+          v-if="quantityText"
+          class="t-tile__chip t-tile__quantity"
+          :title="`Quantity: ${thing.quantity}`"
+        >
+          <ToneChip compact :color="STRONG">{{ quantityText }}</ToneChip>
+        </span>
+        <span v-if="thing.asset_label" class="t-tile__chip t-tile__asset">
+          <ToneChip compact :color="STRONG">{{ thing.asset_label }}</ToneChip>
+        </span>
       </span>
-      <span v-if="thing.asset_label" class="t-tile__chip t-tile__asset">
-        <ToneChip compact :color="STRONG">{{ thing.asset_label }}</ToneChip>
+      <span class="t-tile__body">
+        <span class="t-tile__name">{{ thing.name }}</span>
+        <span v-if="figure" class="t-mono t-tile__meta" :title="figure">{{ figure }}</span>
+        <ThingPath v-else-if="showsPath" :path="thing.path" class="t-tile__meta" />
+        <span v-else class="t-tile__meta">{{ metaText }}</span>
       </span>
-    </span>
-    <span class="t-tile__body">
-      <span class="t-tile__name">{{ thing.name }}</span>
-      <span v-if="figure" class="t-mono t-tile__meta" :title="figure">{{ figure }}</span>
-      <ThingPath v-else-if="showsPath" :path="thing.path" class="t-tile__meta" />
-      <span v-else class="t-tile__meta">{{ metaText }}</span>
-    </span>
+    </component>
   </RouterLink>
 </template>
 
@@ -117,7 +182,42 @@ const metaText = computed(() => sub.value || 'Top level')
   background: var(--color-surface-2);
   color: inherit;
   text-decoration: none;
+  font: inherit;
+  text-align: left;
   transition: border-color 0.15s;
+}
+.t-tile--pick {
+  position: relative;
+  width: 100%;
+  cursor: pointer;
+  user-select: none;
+}
+.t-tile--holdable {
+  -webkit-touch-callout: none;
+}
+.t-tile--picked,
+.t-tile--picked:hover {
+  border-color: var(--color-brand);
+  background: color-mix(in srgb, var(--color-brand) 8%, var(--color-surface-2));
+}
+/* The pick mark over the frame's top right: a ring, filled with the brand and a check when picked. */
+.t-tile__mark {
+  position: absolute;
+  z-index: 1;
+  top: 13px;
+  right: 13px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--color-text-muted);
+  border-radius: 50%;
+  background: rgba(8, 9, 12, 0.72);
+  color: var(--color-brand-fg, #1a1207);
+}
+.t-tile__mark--on {
+  border-color: var(--color-brand);
+  background: var(--color-brand);
 }
 .t-tile:hover,
 .t-tile:focus-visible {
