@@ -4,7 +4,6 @@
 // documents follow it).
 import { computed, ref, watch, type Ref } from 'vue'
 import { useToast } from '@inator/ui-kit/v2'
-import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { BuiltinBlock, Thing, ThingClass, ThingRef } from '../api/contracts'
 import {
@@ -28,6 +27,7 @@ import {
 } from './thingFormBlocks'
 import { uploadEach } from './uploads'
 import { useSettingsStore } from '../stores/settings'
+import { saveFailureMessage } from './saveFailure'
 
 export type ThingFormSource = {
   /** The Thing being edited; none to add one. */
@@ -239,7 +239,7 @@ export function useThingFormState(
       }
       onSaved(saved)
     } catch (error) {
-      failure.value = requestFailureMessage(error, 'The thing could not be saved')
+      failure.value = saveFailureMessage(error, 'The thing could not be saved')
     } finally {
       saving.value = false
     }

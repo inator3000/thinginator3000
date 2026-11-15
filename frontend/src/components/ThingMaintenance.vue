@@ -21,7 +21,7 @@ import {
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { MaintenanceEntry, MaintenanceSpent } from '../api/contracts'
-import { useEditMode } from '../lib/editMode'
+import { useCanEdit, useEditMode } from '../lib/editMode'
 import { useSideCard } from '../lib/sideColumn'
 import { dueState, entryMeta, spentText } from '../lib/maintenance'
 import MaintenanceModal from './MaintenanceModal.vue'
@@ -32,6 +32,8 @@ const emit = defineEmits<{ changed: [] }>()
 
 // In view mode the card lists entries and nothing else: no add, no card without any.
 const edit = useEditMode()
+// A viewer reads the entries: no menu, and a row opens nothing.
+const canEdit = useCanEdit()
 const entries = ref<MaintenanceEntry[]>([])
 const spent = ref<MaintenanceSpent[]>([])
 const limit = ref(500)
@@ -125,7 +127,12 @@ function onMenu(entry: MaintenanceEntry, key: string | number) {
     </CardContent>
     <CardEmpty v-else-if="!entries.length" @click="open(null)">Add maintenance</CardEmpty>
     <CardRows v-else>
-      <Row v-for="entry in entries" :key="entry.id" @activate="open(entry)">
+      <Row
+        v-for="entry in entries"
+        :key="entry.id"
+        :interactive="canEdit"
+        @activate="canEdit && open(entry)"
+      >
         <template #leading>
           <RowTile
             :class="
@@ -145,7 +152,7 @@ function onMenu(entry: MaintenanceEntry, key: string | number) {
           }}</ToneChip>
           <span class="t-maint__when">{{ entryMeta(entry) }}</span>
         </span>
-        <template #actions>
+        <template v-if="canEdit" #actions>
           <ActionMenu
             :options="menu(entry)"
             :aria-label="`${entry.title} actions`"

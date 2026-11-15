@@ -125,6 +125,10 @@ vi.mock('../../src/api/client', async (original) => {
 
 import ThingHeader from '../../src/components/ThingHeader.vue'
 import ThingView from '../../src/views/things/ThingView.vue'
+import { inWorkspaceAs } from './workspace-role'
+
+// An editor's page, unless a test says otherwise.
+inWorkspaceAs('owner')
 
 let wrapper: ReturnType<typeof mount> | undefined
 /** The pane the page scrolls in, as the app shell's content pane does. */

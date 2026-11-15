@@ -9,11 +9,11 @@ import {
   InfoTip,
   Row,
   RowTile,
+  useReorder,
 } from '@inator/ui-kit/v2'
-import { ref, useId, useTemplateRef } from 'vue'
+import { nextTick, ref, useId } from 'vue'
 import type { FieldType, ThingClass } from '../api/contracts'
 import { emptyField, type FieldDraft } from '../lib/classes'
-import { moveItem, useFieldReorder } from '../lib/fieldReorder'
 import ClassFieldRow from './ClassFieldRow.vue'
 
 type StoredField = ThingClass['fields'][number]
@@ -31,8 +31,17 @@ const props = withDefaults(
     acceptsOptions?: { label: string; value: string }[]
     /** How the fields work, behind an ⓘ beside the title. */
     tip?: string
+    /** Read, not changed (a viewer): no handles, no menus, no "Add field". */
+    readonly?: boolean
   }>(),
-  { title: 'Fields', types: undefined, stored: () => [], acceptsOptions: () => [], tip: '' },
+  {
+    title: 'Fields',
+    types: undefined,
+    stored: () => [],
+    acceptsOptions: () => [],
+    tip: '',
+    readonly: false,
+  },
 )
 const fields = defineModel<FieldDraft[]>('fields', { required: true })
 
@@ -56,33 +65,44 @@ function usageText(field: FieldDraft): string {
   return ''
 }
 
-// Said to a screen reader as a field moves: where it is now.
-const spoken = ref('')
+// Put in order with the kit's reorder, by the handle: the field lifted under
+// the pointer, a dashed slot where it will land, the others sliding aside; a
+// finger at once on the handle. ↑ ↓ on a focused handle and the ⋮'s Move up
+// and down are the same move, told to a screen reader as a drop is. The
+// editor saves the order with the class.
 const hintId = useId()
-const card = useTemplateRef<InstanceType<typeof Card>>('card')
-function rows(): HTMLElement[] {
-  const root = card.value?.$el as HTMLElement | undefined
-  return [...(root?.querySelectorAll<HTMLElement>('[data-field-row]') ?? [])]
+const list = ref<HTMLElement | null>(null)
+const reorder = useReorder({
+  container: list,
+  enabled: () => !props.readonly,
+  handle: '.ik-reorder-handle',
+  label: (index) => fields.value[index]?.name.trim() || 'Field',
+  onMove: (from, to) => {
+    const moved = fields.value
+    moved.splice(to, 0, ...moved.splice(from, 1))
+  },
+})
+
+function onKey(event: KeyboardEvent, index: number) {
+  const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+  if (!by || event.ctrlKey || event.metaKey || event.shiftKey) return
+  event.preventDefault()
+  const to = index + by
+  if (to < 0 || to >= fields.value.length) return
+  // The row is moved in the page, and a moved node loses focus: the handle takes it back.
+  const handle = event.currentTarget as HTMLElement
+  reorder.move(index, to)
+  void nextTick(() => handle.focus())
 }
-function say(field: FieldDraft, index: number) {
-  spoken.value = `${field.name.trim() || 'Field'}: ${index + 1} of ${fields.value.length}`
-}
-const reorder = useFieldReorder(fields, rows, say)
 
 function onMenu(index: number, key: 'up' | 'down' | 'delete') {
-  const list = fields.value
-  if (key === 'delete') list.splice(index, 1)
-  else {
-    const to = key === 'up' ? index - 1 : index + 1
-    if (to < 0 || to >= list.length) return
-    moveItem(list, index, to)
-    say(list[to]!, to)
-  }
+  if (key === 'delete') fields.value.splice(index, 1)
+  else reorder.move(index, key === 'up' ? index - 1 : index + 1)
 }
 </script>
 
 <template>
-  <Card ref="card">
+  <Card>
     <CardHeader :title="title" :hint="String(fields.length)">
       <template v-if="tip" #title>
         {{ title }}
@@ -96,27 +116,28 @@ function onMenu(index: number, key: 'up' | 'down' | 'delete') {
       <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     </CardHeader>
     <CardEmpty v-if="!fields.length" :interactive="false">{{ empty }}</CardEmpty>
-    <ClassFieldRow
-      v-for="(field, index) in fields"
-      :key="field.key"
-      v-model:field="fields[index]!"
-      :index="index"
-      :count="fields.length"
-      :error="errors[field.key]"
-      :types="types"
-      :type-locked="typeLocked(field)"
-      :accepts-options="acceptsOptions"
-      :usage="usageText(field)"
-      :carried="reorder.carried.value === field.key"
-      :handle-hint="hintId"
-      data-field-row
-      @menu="(key) => onMenu(index, key)"
-      @grab="(event) => reorder.grab(event, field)"
-      @handle-key="(event) => reorder.onKey(event, index)"
-    />
+    <div ref="list" class="c-fields">
+      <ClassFieldRow
+        v-for="(field, index) in fields"
+        :key="field.key"
+        v-model:field="fields[index]!"
+        :index="index"
+        :count="fields.length"
+        :error="errors[field.key]"
+        :types="types"
+        :type-locked="typeLocked(field)"
+        :accepts-options="acceptsOptions"
+        :usage="usageText(field)"
+        :handle-hint="hintId"
+        :readonly="readonly"
+        v-bind="reorder.item(index)"
+        data-field-row
+        @menu="(key) => onMenu(index, key)"
+        @handle-key="(event) => onKey(event, index)"
+      />
+    </div>
     <span :id="hintId" class="c-spoken">Drag, or press up or down arrow, to move the field.</span>
-    <span class="c-spoken" aria-live="polite">{{ spoken }}</span>
-    <CardRows class="c-add">
+    <CardRows v-if="!readonly" class="c-add">
       <Row @activate="fields.push(emptyField())">
         <template #leading>
           <RowTile dashed><icons.add /></RowTile>
@@ -134,6 +155,12 @@ function onMenu(index: number, key: 'up' | 'down' | 'delete') {
 .c-add {
   border-top: 1px solid var(--color-border);
   padding-top: calc(var(--ik-card-step) / 2);
+}
+/* The fields one under another, as the card's own children were: the
+   kit's slot (the list's ::after) is drawn in this box. */
+.c-fields {
+  position: relative;
+  display: grid;
 }
 /* Words for a screen reader only. */
 .c-spoken {

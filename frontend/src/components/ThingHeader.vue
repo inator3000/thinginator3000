@@ -16,12 +16,26 @@ import ContentsValueChip from './ContentsValueChip.vue'
 const props = withDefaults(defineProps<{ thing: Thing; lists?: readonly ThingListRef[] }>(), {
   lists: () => [],
 })
-const emit = defineEmits<{ move: []; edit: []; menu: [key: string | number] }>()
+const emit = defineEmits<{
+  move: []
+  edit: []
+  menu: [key: string | number]
+  /** "not a SSD" pressed: make it one of the classes its slot asks for. */
+  fixClass: [classes: NonNullable<Thing['slot']>['accepts_classes']]
+}>()
 // The page's edit mode: the cards' pencils, empty fields and empty cards show while it is on.
 const edit = defineModel<boolean>('edit', { default: false })
 
+// A viewer of the workspace gets the page to read: no switch, no Move, no
+// Edit, and a ⋮ only with what is left for them.
 const settings = useSettingsStore()
-const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
+const canEdit = settings.canEdit()
+const menu = computed(() => thingMenu(props.thing, canEdit, edit.value))
+const offClassText = computed(() =>
+  props.thing.slot
+    ? `not a ${orList(props.thing.slot.accepts_classes.map((cls) => cls.name))}`
+    : '',
+)
 </script>
 
 <template>
@@ -49,6 +63,23 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
           <ToneChip v-for="cls in thing.classes" :key="cls.id" tone="brand" compact>{{
             cls.name
           }}</ToneChip>
+          <!-- In a slot of the Thing it is inside: which one, among its chips. -->
+          <ToneChip v-if="thing.slot" compact class="t-head__slot"
+            >Fills {{ thing.slot.field_name }} of its {{ thing.slot.class_name }}</ToneChip
+          >
+          <!-- Not of the class the slot asks for: an editor makes it one from here. -->
+          <template v-if="thing.slot?.off_class">
+            <button
+              v-if="canEdit"
+              type="button"
+              class="t-head__fix"
+              :title="`Add ${orList(thing.slot.accepts_classes.map((cls) => cls.name))} to ${thing.name}`"
+              @click="emit('fixClass', thing.slot.accepts_classes)"
+            >
+              <ToneChip tone="warning" compact>{{ offClassText }}</ToneChip>
+            </button>
+            <ToneChip v-else tone="warning" compact>{{ offClassText }}</ToneChip>
+          </template>
           <!-- Last, so on a phone it wraps alone and the class chips stay up. -->
           <ContentsValueChip
             v-if="hasContentsValue(thing.contents_value)"
@@ -64,31 +95,33 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
             ><span v-if="index < lists.length - 1" class="t-dim">,</span>
           </span>
         </nav>
-        <p v-if="thing.slot" class="t-head__slot">
-          <span class="t-muted">Fills</span>
-          <strong>{{ thing.slot.field_name }}</strong>
-          <span class="t-muted">of its {{ thing.slot.class_name }}</span>
-          <ToneChip v-if="thing.slot.off_class" tone="warning" compact>
-            not a {{ orList(thing.slot.accepts_classes.map((cls) => cls.name)) }}
-          </ToneChip>
-        </p>
       </div>
     </template>
     <!-- On the title's line; under the name when they need more than its 45%. -->
     <template #actions>
       <div class="t-head__actions">
-        <span class="t-head__mode">
-          <span class="t-head__mode-label" @click="edit = !edit">Edit mode</span>
-          <Toggle v-model="edit" aria-label="Edit mode" />
-        </span>
-        <!-- Icon buttons of the ⋮'s size and look beside it; the browser's own tooltip names them. -->
-        <Button icon-only aria-label="Move to" title="Move to" @click="emit('move')">
-          <template #icon><icons.move /></template>
-        </Button>
-        <Button icon-only aria-label="Edit" title="Edit" @click="emit('edit')">
-          <template #icon><icons.edit /></template>
-        </Button>
-        <ActionMenu :options="menu" aria-label="Thing actions" @select="emit('menu', $event)" />
+        <template v-if="canEdit">
+          <span class="t-head__mode">
+            <span class="t-head__mode-label" @click="edit = !edit">Edit mode</span>
+            <Toggle v-model="edit" aria-label="Edit mode" />
+          </span>
+          <!-- Icon buttons of the ⋮'s size and look beside it; the browser's own tooltip names them. -->
+          <Button icon-only aria-label="Move to" title="Move to" @click="emit('move')">
+            <template #icon><icons.move /></template>
+          </Button>
+          <!-- The pencil's strokes run corner to corner of its box, where the
+               arrows and the dots leave a margin: drawn a size down, it looks
+               the size of its neighbours. -->
+          <Button icon-only aria-label="Edit" title="Edit" @click="emit('edit')">
+            <template #icon><Icon name="edit" :size="14" /></template>
+          </Button>
+        </template>
+        <ActionMenu
+          v-if="menu.length"
+          :options="menu"
+          aria-label="Thing actions"
+          @select="emit('menu', $event)"
+        />
       </div>
     </template>
   </PageHeader>
@@ -143,13 +176,25 @@ const menu = computed(() => thingMenu(props.thing, settings.canEdit()))
   flex-wrap: wrap;
   gap: 6px;
 }
-.t-head__slot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-  margin: 0;
-  font-size: var(--inator-font-body);
+/* "not a SSD" as a button: the chip as it is, pressable. */
+.t-head__fix {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.t-head__fix:hover {
+  filter: brightness(1.15);
+}
+.t-head__fix:active {
+  filter: brightness(0.9);
+}
+.t-head__fix:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
 }
 .t-head__actions {
   display: flex;

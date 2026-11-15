@@ -287,7 +287,13 @@ describe('class values in the edit form', () => {
   it('sends only the values that changed, with the rest of the edit', async () => {
     api.updateThing.mockResolvedValue({ ...camera })
     await openForm()
-    expect(document.body.textContent).toContain('Slots Stand: filled on the thing')
+    // The slots by name; how they work is behind the ⓘ beside them, not in the form.
+    const slots = document.querySelector('.t-form__slots')
+    expect(slots?.textContent).toContain('Stand')
+    expect(slots?.querySelector('[aria-label="About slots"]')).not.toBeNull()
+    const form = document.querySelector('form')!.cloneNode(true) as HTMLElement
+    for (const tip of form.querySelectorAll('[role="tooltip"]')) tip.remove()
+    expect(form.textContent).not.toContain('Filled on the thing')
     await type('Size', ' 32 ')
     await press('Save')
 

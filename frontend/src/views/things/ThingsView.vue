@@ -589,7 +589,7 @@ onMounted(() => {
         <span v-else class="t-count-reserve" aria-hidden="true" />
       </template>
       <template #actions>
-        <PageAction v-if="!selecting" label="Add thing" @click="adding = true">
+        <PageAction v-if="canEdit && !selecting" label="Add thing" @click="adding = true">
           <template #icon><Icon name="add" /></template>
         </PageAction>
       </template>
@@ -705,7 +705,7 @@ onMounted(() => {
           description="Add the first one: a room, a box, or anything you own."
         >
           <template #actions>
-            <Button variant="primary" @click="adding = true">Add thing</Button>
+            <Button v-if="canEdit" variant="primary" @click="adding = true">Add thing</Button>
             <Button v-if="owner" variant="quiet" @click="importing = true">
               Import from a file
             </Button>

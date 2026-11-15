@@ -2,6 +2,8 @@
 // first marked field comes into view, its error with it, and takes focus, so
 // Save never looks as if it did nothing. And how slots work is behind an ⓘ
 // beside Fields, not a long notice beside the form.
+import { clearToasts, Toaster } from '@inator/ui-kit/v2'
+import { ApiError } from '@inator/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -19,6 +21,10 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 import ClassEditorView from '../../src/views/classes/ClassEditorView.vue'
+import { asRole, inWorkspaceAs } from './workspace-role'
+
+// An editor's page, unless a test says otherwise.
+inWorkspaceAs('owner')
 
 const SERVER = '019f0000-0000-7000-8000-0000000000c1'
 const field = (n: number, name: string) => ({
@@ -48,6 +54,7 @@ afterEach(() => {
   vi.clearAllMocks()
   wrapper?.unmount()
   wrapper = undefined
+  clearToasts()
   document.body.innerHTML = ''
 })
 
@@ -62,7 +69,7 @@ async function openEditor() {
   })
   await router.push(`/classes/${SERVER}`)
   wrapper = mount(
-    { template: '<router-view />' },
+    { components: { Toaster }, template: '<router-view /><Toaster />' },
     { attachTo: document.body, global: { plugins: [router, createPinia()] } },
   )
   await flushPromises()
@@ -133,5 +140,79 @@ describe('how slots work', () => {
     expect(document.body.querySelector('[role="tooltip"]')?.textContent).toContain(
       'Only required slots draw placeholders',
     )
+  })
+})
+
+describe('the Save button', () => {
+  it('says the class is saved once the server has it', async () => {
+    api.updateClass.mockResolvedValue({ ...server, name: 'Server' })
+    await openEditor()
+    await type(input('Field 1 name'), 'Host')
+    await press('Save changes')
+    expect(document.body.textContent).toContain('Server saved')
+  })
+
+  it('brings a refusal into view, focused, in words a viewer can act on', async () => {
+    const scrolled: Element[] = []
+    vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      scrolled.push(this)
+    })
+    api.updateClass.mockRejectedValue(
+      new ApiError(
+        new Response(null, { status: 403 }),
+        'Workspace role does not permit this operation',
+        {
+          detail: {
+            code: 'workspace_read_only',
+            message: 'Workspace role does not permit this operation',
+          },
+        },
+        'PATCH',
+      ),
+    )
+    await openEditor()
+    await type(input('Field 1 name'), 'Host')
+    await press('Save changes')
+
+    const notice = document.body.querySelector<HTMLElement>('.ik-notice--error')
+    expect(notice?.textContent).toContain('You can view this workspace but not edit it.')
+    expect(scrolled).toContain(notice)
+    expect(document.activeElement).toBe(notice)
+    expect(document.body.textContent).not.toContain('Server saved')
+  })
+
+  it('keeps the server’s own words for any other refusal', async () => {
+    api.updateClass.mockRejectedValue(
+      new ApiError(
+        new Response(null, { status: 409 }),
+        'A class named Server exists',
+        null,
+        'PATCH',
+      ),
+    )
+    await openEditor()
+    await type(input('Field 1 name'), 'Host')
+    await press('Save changes')
+    expect(document.body.querySelector('.ik-notice--error')?.textContent).toContain(
+      'A class named Server exists',
+    )
+  })
+})
+
+describe('a viewer of the workspace', () => {
+  it('reads the class: no Save, no ⋮, the form shut, and why', async () => {
+    asRole('viewer')
+    await openEditor()
+    const buttons = [...document.body.querySelectorAll('button')].map((node) =>
+      node.textContent?.trim(),
+    )
+    expect(buttons).not.toContain('Save changes')
+    expect(document.body.querySelector('[aria-label="Class actions"]')).toBeNull()
+    expect(input('Field 1 name').closest('fieldset')?.disabled).toBe(true)
+    expect(document.body.querySelector('[aria-label="Move Hostname"]')).toBeNull()
+    expect(document.body.textContent).not.toContain('Add field')
+    expect(document.body.textContent).toContain('You can view this workspace but not edit it.')
   })
 })

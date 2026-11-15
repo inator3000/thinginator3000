@@ -47,6 +47,10 @@ vi.mock('../../src/api/client', async (original) => {
 
 import BuiltinClassView from '../../src/views/classes/BuiltinClassView.vue'
 import ClassEditorView from '../../src/views/classes/ClassEditorView.vue'
+import { inWorkspaceAs } from './workspace-role'
+
+// An editor's page, unless a test says otherwise.
+inWorkspaceAs('owner')
 
 let wrapper: ReturnType<typeof mount> | undefined
 

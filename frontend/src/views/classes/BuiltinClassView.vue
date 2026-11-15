@@ -15,11 +15,14 @@ import {
   PageShell,
   ToggleField,
   useDiscardGuard,
+  useToast,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import { LEAVE_PROMPT } from '../../lib/classes'
 import { revealInvalid } from '../../lib/formFocus'
+import { READ_ONLY_TEXT, revealNotice, saveFailureMessage } from '../../lib/saveFailure'
+import { useSettingsStore } from '../../stores/settings'
 import type { BuiltinClass } from '../../api/contracts'
 import ClassFieldsCard from '../../components/ClassFieldsCard.vue'
 import RemoveFieldsModal from '../../components/RemoveFieldsModal.vue'
@@ -42,6 +45,10 @@ const saved = ref('')
 const saving = ref(false)
 const touched = ref(false)
 const confirmingSave = ref(false)
+const toast = useToast()
+// A viewer of the workspace reads the class: its form is shut, with no Save.
+const canEdit = useSettingsStore().canEdit()
+const failureNotice = useTemplateRef<{ $el: HTMLElement }>('failureNotice')
 
 const cls = computed(() => items.value.find((item) => item.key === route.params.block) ?? null)
 const subtitle = computed(() => {
@@ -112,8 +119,10 @@ async function save() {
     const result = await api.updateBuiltinClass(current.key, builtinPayload(current, draft.value))
     items.value = items.value.map((item) => (item.key === result.key ? result : item))
     reset()
+    toast.success(`${result.name} saved`)
   } catch (error) {
-    saveFailure.value = requestFailureMessage(error, 'The class could not be saved')
+    saveFailure.value = saveFailureMessage(error, 'The class could not be saved')
+    void revealNotice(() => failureNotice.value?.$el)
   } finally {
     confirmingSave.value = false
     saving.value = false
@@ -133,7 +142,7 @@ onMounted(async () => {
 
 // Leaving the page, a reload or closing the tab ask first while there are changes.
 useDiscardGuard({
-  dirty: () => dirty.value && !saving.value,
+  dirty: () => canEdit && dirty.value && !saving.value,
   prompt: LEAVE_PROMPT,
   route: true,
 })
@@ -155,17 +164,21 @@ useDiscardGuard({
 
     <template v-else>
       <PageHeader eyebrow="Class" :title="cls.name" :description="subtitle">
-        <template #actions>
+        <template v-if="canEdit" #actions>
           <Button variant="primary" :loading="saving" :disabled="!dirty" @click="requestSave">
             Save changes
           </Button>
         </template>
       </PageHeader>
 
-      <InlineNotice v-if="saveFailure" tone="error">{{ saveFailure }}</InlineNotice>
+      <InlineNotice v-if="!canEdit" tone="info">{{ READ_ONLY_TEXT }}</InlineNotice>
+      <InlineNotice v-if="saveFailure" ref="failureNotice" tone="error" tabindex="-1">{{
+        saveFailure
+      }}</InlineNotice>
 
       <div ref="form" class="t-cols">
-        <div class="t-stack">
+        <!-- A viewer's form is shut: every toggle and input in it disabled. -->
+        <fieldset class="t-stack c-form" :disabled="!canEdit">
           <Card>
             <CardHeader title="Built-in fields" :hint="`${shownCount} shown`" badge="Built-in" />
             <CardContent>
@@ -202,8 +215,9 @@ useDiscardGuard({
             :types="['text', 'number', 'url']"
             :stored="cls.custom_fields"
             :empty="`Fields of your own, after the built-in ones: every thing that shows ${cls.name} gets them.`"
+            :readonly="!canEdit"
           />
-        </div>
+        </fieldset>
 
         <div class="t-stack">
           <InlineNotice tone="info">
@@ -227,6 +241,12 @@ useDiscardGuard({
 </template>
 
 <style scoped>
+.c-form {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
 .b-desc {
   display: inline-flex;
   flex-wrap: wrap;

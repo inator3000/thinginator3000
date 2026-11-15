@@ -49,7 +49,7 @@ export function edgeScroll(y: number, top: number, bottom: number): number {
 /** The element that scrolls the page around `from`: the nearest ancestor
  * that overflows and may scroll (the app shell's content pane), else the
  * document. */
-export function scrollerOf(from: Element | null): Element | null {
+function scrollerOf(from: Element | null): Element | null {
   for (let el = from; el; el = el.parentElement) {
     const overflow = getComputedStyle(el).overflowY
     if ((overflow === 'auto' || overflow === 'scroll') && el.scrollHeight > el.clientHeight)

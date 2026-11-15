@@ -21,6 +21,10 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 import ThingsView from '../../src/views/things/ThingsView.vue'
+import { inWorkspaceAs } from './workspace-role'
+
+// An editor's page, unless a test says otherwise.
+inWorkspaceAs('owner')
 
 const thing = (name: string) => ({
   id: `019f0000-0000-7000-8000-${name.padStart(12, '0').slice(-12)}`,

@@ -126,6 +126,8 @@ onMounted(load)
 // Settings opens over this page: a warranty window saved there changes which
 // warranties the card lists (0 days after the end: no ended one at all).
 const settings = useSettingsStore()
+// A viewer of the workspace adds nothing from here.
+const canEdit = settings.canEdit()
 watch(
   () => settings.warrantyWindowsSaved,
   () => void load(),
@@ -135,7 +137,7 @@ watch(
 <template>
   <PageShell>
     <DashboardHeader :username="auth.user?.username ?? ''">
-      <template #actions>
+      <template v-if="canEdit" #actions>
         <PageAction label="Add thing" @click="adding = true">
           <template #icon><Icon name="add" /></template>
         </PageAction>
@@ -388,7 +390,9 @@ watch(
                   <CardAction v-if="board.classes.length" label="All classes" to="/classes">
                     <icons.next />
                   </CardAction>
-                  <CardAction v-else label="New class" to="/classes/new"><icons.add /></CardAction>
+                  <CardAction v-else-if="canEdit" label="New class" to="/classes/new"
+                    ><icons.add /></CardAction
+                  >
                 </template>
               </CardHeader>
               <CardContent v-if="board.classes.length">

@@ -23,7 +23,7 @@ import { requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
 import type { Photo } from '../api/contracts'
-import { useEditMode } from '../lib/editMode'
+import { useCanEdit, useEditMode } from '../lib/editMode'
 import { useSideCard } from '../lib/sideColumn'
 import { images } from '../lib/files'
 import { photoViewerItems } from '../lib/photos'
@@ -41,6 +41,8 @@ const emit = defineEmits<{ changed: [] }>()
 
 // In view mode the card shows photos and nothing else: no add, no card without any.
 const edit = useEditMode()
+// A viewer looks and downloads: no cover to set, nothing to delete.
+const canEdit = useCanEdit()
 const isMobile = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
 const photos = ref<Photo[]>([])
 const limit = ref(20)
@@ -153,7 +155,7 @@ const viewerActions = computed<PhotoViewerAction[]>(() => [
     key: 'cover',
     label: 'Set as cover',
     icon: icons.favourite,
-    hidden: !open.value || open.value.is_cover,
+    hidden: !canEdit || !open.value || open.value.is_cover,
   },
   { key: 'download', label: 'Download', icon: icons.download },
   {
@@ -161,6 +163,7 @@ const viewerActions = computed<PhotoViewerAction[]>(() => [
     label: 'Delete',
     icon: icons.delete,
     tone: 'danger',
+    hidden: !canEdit,
     confirm: {
       title: 'Delete this photo?',
       text: `It is removed from ${props.thingName} for good.`,

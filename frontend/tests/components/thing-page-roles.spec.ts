@@ -1,0 +1,357 @@
+// A Thing's page by who looks at it. An owner or an editor gets the Edit mode
+// switch, Move, Edit and the ⋮; Add class there waits for edit mode. A viewer
+// reads the page: no switch, no Move, no Edit, no ⋮, no ⋮ on a document or
+// a maintenance entry, and edit mode left on elsewhere does not open the
+// cards to them. A Thing in a slot says which one among its chips; "not a
+// SSD" there gives an editor the class in one tap (a choice when the slot
+// takes more than one), and a viewer just reads it. In edit mode the
+// quantity steps by one from its tile: shown at once, put back if refused.
+// A Save the role refuses says so in plain words, in view and focused.
+import { clearToasts } from '@inator/ui-kit/v2'
+import { ApiError } from '@inator/ui-kit/api'
+import { flushPromises } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const api = vi.hoisted(() => ({
+  settings: vi.fn(async () => ({ default_currency: 'EUR' })),
+  getThing: vi.fn(),
+  listThings: vi.fn(),
+  thingEvents: vi.fn(),
+  photos: vi.fn(),
+  documents: vi.fn(),
+  maintenance: vi.fn(),
+  thingLists: vi.fn(async () => ({ items: [] })),
+  applyClass: vi.fn(),
+  updateThing: vi.fn(),
+  tags: vi.fn(async () => []),
+  classes: vi.fn(async () => ({ items: [] })),
+  builtinClasses: vi.fn(async () => ({ items: [] })),
+  places: vi.fn(async () => ({ items: [] })),
+  placesTree: vi.fn(async () => ({ items: [] })),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import { asRole, inWorkspaceAs } from './workspace-role'
+import { byLabel, LAMP, openThingPage, thing } from './thing-page-support'
+
+inWorkspaceAs('owner')
+
+let wrapper: Awaited<ReturnType<typeof openThingPage>> | undefined
+let shown = thing()
+
+beforeEach(() => {
+  shown = thing()
+})
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  clearToasts()
+  document.body.innerHTML = ''
+  localStorage.clear()
+})
+
+async function open(overrides: Record<string, unknown> = {}, editMode = false) {
+  shown = thing(overrides)
+  if (editMode) localStorage.setItem('thinginator.editMode', 'on')
+  wrapper = await openThingPage(api, () => shown)
+}
+
+async function press(node: Element | null | undefined) {
+  if (!(node instanceof HTMLElement)) throw new Error('no such control')
+  node.click()
+  await flushPromises()
+}
+
+/** The ⋮'s rows, opened. */
+async function menuRows(): Promise<string[]> {
+  await press(byLabel('Thing actions'))
+  return [...document.body.querySelectorAll('[role="menuitem"]')].map(
+    (node) => node.textContent?.trim() ?? '',
+  )
+}
+
+const readOnly = (status: number) =>
+  new ApiError(
+    new Response(null, { status }),
+    'Workspace role does not permit this operation',
+    {
+      detail: {
+        code: 'workspace_read_only',
+        message: 'Workspace role does not permit this operation',
+      },
+    },
+    'PATCH',
+  )
+
+describe('the header of an editor', () => {
+  it('has the switch, Move, Edit and the ⋮; Add class there only in edit mode', async () => {
+    await open()
+    expect(byLabel('Edit mode')).not.toBeNull()
+    expect(byLabel('Move to')).not.toBeNull()
+    expect(byLabel('Edit')).not.toBeNull()
+    expect(await menuRows()).not.toContain('Add class')
+    wrapper?.unmount()
+    document.body.innerHTML = ''
+
+    await open({}, true)
+    expect(await menuRows()).toContain('Add class')
+  })
+})
+
+describe('the page of a viewer', () => {
+  beforeEach(() => asRole('viewer'))
+
+  it('offers no switch, no Move, no Edit and no ⋮', async () => {
+    await open()
+    expect(byLabel('Edit mode')).toBeNull()
+    expect(byLabel('Move to')).toBeNull()
+    expect(byLabel('Edit')).toBeNull()
+    expect(byLabel('Thing actions')).toBeNull()
+  })
+
+  it('stays in view mode when edit mode was left on: no pencils, no empty fields to set', async () => {
+    await open({ model: null }, true)
+    expect(document.body.querySelector('[aria-label="Edit details"]')).toBeNull()
+    expect(document.body.textContent).not.toContain('tap to set')
+  })
+
+  it('reads maintenance and history: no entry’s ⋮, no entry opened to edit, no bin', async () => {
+    // With a mouse an editor's entries have a bin on hover; a viewer's none.
+    const real = window.matchMedia.bind(window)
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) =>
+      query === '(hover: hover)'
+        ? Object.create(real(query), {
+            matches: { value: true },
+            addEventListener: { value: () => {} },
+            removeEventListener: { value: () => {} },
+          })
+        : real(query),
+    )
+    api.maintenance.mockResolvedValue({
+      items: [
+        {
+          id: 'm1',
+          thing_id: LAMP,
+          title: 'New bulb',
+          notes: null,
+          cost: null,
+          currency: null,
+          scheduled_on: '2026-12-01',
+          done_on: null,
+          created_at: '2026-11-01T00:00:00Z',
+          updated_at: '2026-11-01T00:00:00Z',
+        },
+      ],
+      spent: [],
+      limit: 500,
+    })
+    api.thingEvents.mockResolvedValue({
+      items: [
+        {
+          id: 'e1',
+          thing_id: LAMP,
+          event_type: 'created',
+          payload: {},
+          save_id: null,
+          created_by_id: null,
+          created_at: '2026-10-19T10:00:00Z',
+        },
+      ],
+      next_cursor: null,
+      has_more: false,
+    })
+    shown = thing()
+    wrapper = await openThingPage(
+      {
+        ...api,
+        maintenance: vi.fn(api.maintenance.getMockImplementation()),
+        thingEvents: vi.fn(api.thingEvents.getMockImplementation()),
+      } as never,
+      () => shown,
+    )
+    expect(document.body.textContent).toContain('New bulb')
+    expect(byLabel('New bulb actions')).toBeNull()
+    const entry = [...document.body.querySelectorAll('.ik-row')].find((node) =>
+      node.textContent?.includes('New bulb'),
+    )
+    expect(entry?.querySelector('button')).toBeNull()
+    expect(document.body.textContent).toContain('Added')
+    expect(byLabel('Delete entry')).toBeNull()
+  })
+
+  it('reads a document’s ⋮ as Open and Download only', async () => {
+    api.documents.mockResolvedValue({
+      items: [
+        {
+          id: 'd1',
+          thing_id: LAMP,
+          name: 'Manual.pdf',
+          kind: 'manual',
+          content_type: 'application/pdf',
+          size_bytes: 1000,
+          download_url: '/api/things/x/documents/d1/file',
+          created_at: '2026-10-19T10:00:00Z',
+        },
+      ],
+      limit: 50,
+    })
+    shown = thing({ documents_count: 1 })
+    wrapper = await openThingPage(
+      { ...api, documents: vi.fn(api.documents.getMockImplementation()) } as never,
+      () => shown,
+    )
+    await press(byLabel('Manual.pdf actions'))
+    const rows = [...document.body.querySelectorAll('[role="menuitem"]')].map((node) =>
+      node.textContent?.trim(),
+    )
+    expect(rows).toEqual(['Open', 'Download'])
+  })
+})
+
+describe('a Thing in a slot', () => {
+  const ssd = { id: 'c-ssd', name: 'SSD' }
+  const hdd = { id: 'c-hdd', name: 'HDD' }
+  const slot = (accepts: { id: string; name: string }[], off = true) => ({
+    slot: {
+      class_id: 'c-srv',
+      class_name: 'Server',
+      field_id: 'f-disk',
+      field_name: 'Disk',
+      accepts_classes: accepts,
+      off_class: off,
+    },
+  })
+  const chips = () =>
+    [
+      ...document.body.querySelectorAll(
+        '.t-head__chips .ik-tone-chip, .t-head__chips [class*="chip"]',
+      ),
+    ]
+      .map((node) => node.textContent?.trim())
+      .filter(Boolean)
+
+  it('says which slot among its chips', async () => {
+    await open(slot([ssd], false))
+    expect(chips()).toContain('Fills Disk of its Server')
+  })
+
+  it('gives an editor the one class its slot asks for from "not a SSD"', async () => {
+    api.applyClass.mockImplementation(async () => {
+      shown = thing({ ...slot([ssd], false), classes: [ssd] })
+      return structuredClone(shown)
+    })
+    await open(slot([ssd]))
+    await press(document.body.querySelector('button.t-head__fix'))
+
+    expect(api.applyClass).toHaveBeenCalledWith(LAMP, 'c-ssd')
+    expect(document.body.textContent).not.toContain('not a SSD')
+    expect(document.body.textContent).toContain('Lamp is a SSD now')
+  })
+
+  it('asks which when the slot takes more than one, and adds the one picked', async () => {
+    api.applyClass.mockImplementation(async () => {
+      shown = thing({ ...slot([ssd, hdd], false), classes: [hdd] })
+      return structuredClone(shown)
+    })
+    await open(slot([ssd, hdd]))
+    await press(document.body.querySelector('button.t-head__fix'))
+    expect(api.applyClass).not.toHaveBeenCalled()
+    const dialog = document.body.querySelector('dialog[open]')
+    expect(dialog?.textContent).toContain('SSD')
+    const hddRow = [...(dialog?.querySelectorAll('.ik-row__main') ?? [])].find((node) =>
+      node.textContent?.includes('HDD'),
+    )
+    await press(hddRow)
+
+    expect(api.applyClass).toHaveBeenCalledWith(LAMP, 'c-hdd')
+    await vi.waitFor(() => expect(document.body.querySelector('dialog[open]')).toBeNull())
+  })
+
+  it('says in plain words when the role refuses it', async () => {
+    api.applyClass.mockRejectedValue(readOnly(403))
+    await open(slot([ssd]))
+    await press(document.body.querySelector('button.t-head__fix'))
+    expect(document.body.textContent).toContain('You can view this workspace but not edit it.')
+  })
+
+  it('shows a viewer the warning as a chip, nothing to press', async () => {
+    asRole('viewer')
+    await open(slot([ssd]))
+    expect(document.body.querySelector('button.t-head__fix')).toBeNull()
+    expect(document.body.textContent).toContain('not a SSD')
+  })
+})
+
+describe('the quantity in edit mode', () => {
+  const value = () =>
+    [...document.body.querySelectorAll('.t-spec')]
+      .find((node) => node.querySelector('.t-spec__label')?.textContent === 'Quantity')
+      ?.querySelector('.t-spec__value')
+      ?.textContent?.trim()
+
+  it('steps by one from its tile, shown at once and saved', async () => {
+    let answer: (value: unknown) => void = () => {}
+    api.updateThing.mockImplementation(
+      (_id: string, patch: { quantity: number }) =>
+        new Promise((done) => {
+          answer = () => {
+            shown = thing({ quantity: patch.quantity })
+            done(structuredClone(shown))
+          }
+        }),
+    )
+    await open({ quantity: 2 }, true)
+    await press(byLabel('One more'))
+
+    expect(value()).toBe('×3')
+    expect(api.updateThing).toHaveBeenCalledWith(LAMP, { quantity: 3 })
+    answer(null)
+    await flushPromises()
+    expect(value()).toBe('×3')
+  })
+
+  it('does not go below one', async () => {
+    await open({ quantity: 1 }, true)
+    expect((byLabel('One fewer') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('puts the count back and says why when the save is refused', async () => {
+    api.updateThing.mockRejectedValue(readOnly(403))
+    await open({ quantity: 2 }, true)
+    await press(byLabel('One fewer'))
+
+    expect(value()).toBe('×2')
+    expect(document.body.textContent).toContain('You can view this workspace but not edit it.')
+  })
+
+  it('has no steps out of edit mode', async () => {
+    await open({ quantity: 2 })
+    expect(byLabel('One more')).toBeNull()
+  })
+})
+
+describe('the edit form refused for the role', () => {
+  it('says so in plain words, brought into view and focused', async () => {
+    const scrolled: Element[] = []
+    vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      scrolled.push(this)
+    })
+    api.updateThing.mockRejectedValue(readOnly(403))
+    await open()
+    await press(byLabel('Edit'))
+    const save = [...document.body.querySelectorAll('dialog[open] button')].find(
+      (node) => node.textContent?.trim() === 'Save',
+    )
+    await press(save)
+
+    const notice = document.body.querySelector<HTMLElement>('dialog[open] .ik-notice--error')
+    expect(notice?.textContent?.trim()).toBe('You can view this workspace but not edit it.')
+    expect(scrolled).toContain(notice)
+    expect(document.activeElement).toBe(notice)
+  })
+})

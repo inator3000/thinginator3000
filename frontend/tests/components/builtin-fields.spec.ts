@@ -116,6 +116,10 @@ vi.mock('../../src/api/client', async (original) => {
 import ThingFormModal from '../../src/components/ThingFormModal.vue'
 import BuiltinClassView from '../../src/views/classes/BuiltinClassView.vue'
 import ThingView from '../../src/views/things/ThingView.vue'
+import { inWorkspaceAs } from './workspace-role'
+
+// An editor's page, unless a test says otherwise.
+inWorkspaceAs('owner')
 
 let wrapper: ReturnType<typeof mount> | undefined
 

@@ -23,6 +23,7 @@ import ThingThumb from '../../components/ThingThumb.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
 import { moneyText } from '../../lib/contentsValue'
 import { nestedText } from '../../lib/things'
+import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
 
 const router = useRouter()
@@ -30,6 +31,8 @@ const nodes = ref<PlaceNode[]>([])
 const loading = ref(true)
 const failure = ref('')
 const adding = ref(false)
+// A viewer of the workspace adds no place.
+const canEdit = useSettingsStore().canEdit()
 // A phone row has no room for the value after the counts: it gets a line.
 const isPhone = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
 
@@ -75,7 +78,7 @@ onMounted(load)
       title="Places"
       :description="nodes.length ? `${nodes.length} places · ${topLevel} top level` : ''"
     >
-      <template #actions>
+      <template v-if="canEdit" #actions>
         <PageAction label="Add place" @click="adding = true">
           <template #icon><Icon name="add" /></template>
         </PageAction>
@@ -89,7 +92,7 @@ onMounted(load)
         title="No places yet"
         description="A room, a shelf, a box: anything that holds things. Places can hold places."
       >
-        <template #actions>
+        <template v-if="canEdit" #actions>
           <Button variant="primary" @click="adding = true">Add place</Button>
         </template>
       </EmptyState>

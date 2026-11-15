@@ -22,12 +22,13 @@ import { requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
 import type { ThingDocument } from '../api/contracts'
-import { useEditMode } from '../lib/editMode'
+import { useCanEdit, useEditMode } from '../lib/editMode'
 import { useSideCard } from '../lib/sideColumn'
 import { documentIcon, sizeText } from '../lib/files'
 import { DOCUMENT_KIND_LABELS, formatDate } from '../lib/things'
 import { uploadEach } from '../lib/uploads'
 import DocumentModal from './DocumentModal.vue'
+import DocumentPreviewModal from './DocumentPreviewModal.vue'
 import FileDropHint from './FileDropHint.vue'
 
 const props = defineProps<{
@@ -39,6 +40,8 @@ const emit = defineEmits<{ changed: [] }>()
 
 // In view mode the card lists documents and nothing else: no add, no card without any.
 const edit = useEditMode()
+// A viewer opens and downloads; renaming and deleting are an editor's.
+const canEdit = useCanEdit()
 const documents = ref<ThingDocument[]>([])
 const limit = ref(50)
 const documentOpen = ref(false)
@@ -110,11 +113,57 @@ async function download(document: ThingDocument) {
   }
 }
 
-const menu: ActionMenuOption[] = [
-  { key: 'download', label: 'Download' },
-  { key: 'edit', label: 'Rename or change kind' },
-  { key: 'delete', label: 'Delete', tone: 'danger' },
-]
+// A tap on a document shows it: a picture or a text file in a dialog over the
+// page, a PDF in the browser's own viewer in a tab of its own (it pages and
+// zooms there, and a phone hands it to its PDF app). Anything else downloads.
+const previewing = ref(false)
+const previewed = ref<ThingDocument | null>(null)
+const opensInTab = (document: ThingDocument) => document.content_type === 'application/pdf'
+const previews = (document: ThingDocument) =>
+  document.content_type.startsWith('image/') || document.content_type === 'text/plain'
+
+async function show(document: ThingDocument) {
+  actionError.value = ''
+  if (previews(document)) {
+    previewed.value = document
+    previewing.value = true
+  } else if (opensInTab(document)) await openInTab(document)
+  else await download(document)
+}
+
+async function openInTab(document: ThingDocument) {
+  // Opened in the click itself, so no pop-up blocker stops it; the file
+  // goes into it once it is here.
+  const tab = window.open('', '_blank')
+  try {
+    const file = await api.fileBlob(document.download_url)
+    if (!tab) {
+      downloadBlob(file, document.name)
+      return
+    }
+    const url = URL.createObjectURL(new Blob([file], { type: 'application/pdf' }))
+    tab.location.href = url
+    // The tab has read it by then; a reload there is a download away.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  } catch (error) {
+    tab?.close()
+    actionError.value = requestFailureMessage(error, 'The document could not be opened')
+  }
+}
+
+function menu(document: ThingDocument): ActionMenuOption[] {
+  return [
+    ...(previews(document) ? [{ key: 'show', label: 'Preview' }] : []),
+    ...(opensInTab(document) ? [{ key: 'show', label: 'Open' }] : []),
+    { key: 'download', label: 'Download' },
+    ...(canEdit
+      ? [
+          { key: 'edit', label: 'Rename or change kind' },
+          { key: 'delete', label: 'Delete', tone: 'danger' as const },
+        ]
+      : []),
+  ]
+}
 
 async function remove(document: ThingDocument) {
   const yes = await confirmAction({
@@ -135,7 +184,8 @@ async function remove(document: ThingDocument) {
 
 function onMenu(document: ThingDocument, key: string | number) {
   const action = String(key)
-  if (action === 'download') void download(document)
+  if (action === 'show') void show(document)
+  else if (action === 'download') void download(document)
   else if (action === 'edit') {
     editingDocument.value = document
     documentOpen.value = true
@@ -178,7 +228,7 @@ useSideCard(() => answered.value)
         v-for="document in documents"
         :key="document.id"
         class="t-docs__row"
-        @activate="download(document)"
+        @activate="show(document)"
       >
         <template #leading>
           <RowTile :class="`t-docs__icon--${documentIcon(document.content_type)}`">
@@ -200,7 +250,7 @@ useSideCard(() => answered.value)
              button, so a menu there would download on every click. -->
         <template #actions>
           <ActionMenu
-            :options="menu"
+            :options="menu(document)"
             :aria-label="`${document.name} actions`"
             @select="(key: string | number) => onMenu(document, key)"
           />
@@ -228,6 +278,7 @@ useSideCard(() => answered.value)
       :document="editingDocument"
       @saved="saved"
     />
+    <DocumentPreviewModal v-model:show="previewing" :document="previewed" />
   </Card>
 </template>
 

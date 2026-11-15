@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Card, CardAction, CardContent, CardHeader, icons } from '@inator/ui-kit/v2'
+import { Button, Card, CardAction, CardContent, CardHeader, icons } from '@inator/ui-kit/v2'
 import type { Thing } from '../api/contracts'
 import type { ThingFormFocus } from '../lib/thingForm'
 import { detailSpecs, firstFocus, shownSpecs } from '../lib/thingSpecs'
@@ -11,9 +11,16 @@ import LinkValue from './LinkValue.vue'
 // ones as a dashed "tap to set"; in view mode only the filled ones, and no
 // card without any.
 const props = defineProps<{ thing: Thing }>()
-const emit = defineEmits<{ edit: [focus: ThingFormFocus] }>()
+const emit = defineEmits<{
+  edit: [focus: ThingFormFocus]
+  /** The quantity's − or + pressed: the count it should become. */
+  quantity: [next: number]
+}>()
 
 const edit = useEditMode()
+// In edit mode the quantity steps by one from its tile, down to one: the
+// form is a long way round for "I bought another".
+const stepped = (spec: { focus: string }) => edit.value && spec.focus === 'quantity'
 const specs = computed(() => detailSpecs(props.thing))
 const shown = computed(() => shownSpecs(specs.value, edit.value))
 </script>
@@ -30,12 +37,31 @@ const shown = computed(() => shownSpecs(specs.value, edit.value))
     <CardContent>
       <div v-if="shown.length" class="t-specs">
         <template v-for="spec in shown" :key="spec.focus">
-          <div v-if="spec.value" class="t-spec">
+          <div v-if="spec.value" class="t-spec" :class="{ 't-qty': stepped(spec) }">
             <span class="t-spec__label">{{ spec.label }}</span>
             <span class="t-spec__value"
               ><LinkValue v-if="spec.link" :url="spec.value" />
               <template v-else>{{ spec.value }}</template></span
             >
+            <span v-if="stepped(spec)" class="t-qty__steps">
+              <Button
+                size="small"
+                variant="quiet"
+                class="t-qty__step"
+                aria-label="One fewer"
+                :disabled="thing.quantity <= 1"
+                @click="emit('quantity', thing.quantity - 1)"
+                >−</Button
+              >
+              <Button
+                size="small"
+                variant="quiet"
+                class="t-qty__step"
+                aria-label="One more"
+                @click="emit('quantity', thing.quantity + 1)"
+                >+</Button
+              >
+            </span>
           </div>
           <button
             v-else
@@ -56,3 +82,22 @@ const shown = computed(() => shownSpecs(specs.value, edit.value))
     </CardContent>
   </Card>
 </template>
+
+<style scoped>
+/* The quantity's tile with its − and + at its end, level with its value. */
+.t-qty {
+  position: relative;
+}
+.t-qty__steps {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  gap: 2px;
+}
+.t-qty__step {
+  min-width: 28px;
+  font-size: 16px;
+  font-weight: 600;
+}
+</style>

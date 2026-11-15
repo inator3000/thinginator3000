@@ -19,6 +19,10 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 import ClassEditorView from '../../src/views/classes/ClassEditorView.vue'
+import { inWorkspaceAs } from './workspace-role'
+
+// An editor's page, unless a test says otherwise.
+inWorkspaceAs('owner')
 
 const CPU = '019f0000-0000-7000-8000-0000000000c1'
 const processor = {

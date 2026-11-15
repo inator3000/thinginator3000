@@ -1,9 +1,9 @@
-// A class's fields put in another order by their handles, in Chromium with
-// the kit's and the app's styles, at a desktop's width and a phone's: a
-// press on a handle and a move carry the field past the rows whose middles
-// the pointer crosses, a mouse and a finger alike; on a focused handle ↑ and
-// ↓ move it one place and focus stays on it. The order is the one the class
-// saves.
+// A class's fields put in another order by their handles with the kit's
+// reorder, in Chromium with the kit's and the app's styles, at a desktop's
+// width and a phone's: a press on a handle and a move lift a copy of the
+// field (its name in it) and drop it past the rows whose middles the pointer
+// crossed, a mouse and a finger alike; on a focused handle ↑ and ↓ move it
+// one place and focus stays on it. The order is the one the class saves.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -53,19 +53,24 @@ async function carry(name: string, y: () => number, pointerType: 'mouse' | 'touc
   const box = handle(name).getBoundingClientRect()
   const x = box.left + box.width / 2
   const start = box.top + box.height / 2
-  const init = { pointerId: 7, pointerType, isPrimary: true, bubbles: true, clientX: x }
+  const init = { pointerId: 7, pointerType, isPrimary: true, bubbles: true, button: 0, clientX: x }
   handle(name).dispatchEvent(new PointerEvent('pointerdown', { ...init, clientY: start }))
   await flushPromises()
+  // Past the dead zone first: the field is lifted, the others make room.
+  window.dispatchEvent(new PointerEvent('pointermove', { ...init, clientY: start + 8 }))
   const end = y()
   for (let step = 1; step <= 8; step += 1) {
     const at = start + ((end - start) * step) / 8
-    document
-      .elementFromPoint(x, at)
-      ?.dispatchEvent(new PointerEvent('pointermove', { ...init, clientY: at }))
+    window.dispatchEvent(new PointerEvent('pointermove', { ...init, clientY: at }))
     await flushPromises()
   }
-  document.body.dispatchEvent(new PointerEvent('pointerup', { ...init, clientY: end }))
+  // Held: a copy of the field under the pointer, with its name, not the placeholder.
+  const lifted = document.querySelector<HTMLElement>('body > .ik-reorder-lifted')
+  expect(lifted?.querySelector<HTMLInputElement>('input')?.value).toBe(name)
+  window.dispatchEvent(new PointerEvent('pointerup', { ...init, clientY: end }))
   await flushPromises()
+  // The order changes once the drop has settled.
+  await expect.poll(() => document.querySelector('body > .ik-reorder-lifted')).toBeNull()
 }
 
 describe.each([
@@ -85,7 +90,7 @@ describe.each([
       },
       'mouse',
     )
-    expect(order(fields)).toEqual(['RAM', 'Storage', 'CPU', 'Hostname'])
+    await expect.poll(() => order(fields)).toEqual(['RAM', 'Storage', 'CPU', 'Hostname'])
     // The rows on the page are in that order too.
     const shown = [...document.querySelectorAll<HTMLInputElement>('[data-field-row] input')]
       .filter((input) => input.getAttribute('aria-label')?.endsWith(' name'))
@@ -102,7 +107,7 @@ describe.each([
     await flushPromises()
     expect(getComputedStyle(handle('Hostname')).touchAction).toBe('none')
     await carry('Hostname', () => row(0).getBoundingClientRect().top + 4, 'touch')
-    expect(order(fields)).toEqual(['Hostname', 'CPU', 'RAM', 'Storage'])
+    await expect.poll(() => order(fields)).toEqual(['Hostname', 'CPU', 'RAM', 'Storage'])
   })
 
   it('moves the field on a focused handle with ↑ and ↓, keeping focus there', async () => {
@@ -125,7 +130,8 @@ describe.each([
     await flushPromises()
     expect(order(fields)).toEqual(['RAM', 'CPU', 'Storage'])
     expect(document.activeElement).toBe(handle('CPU'))
-    expect(document.body.textContent).toContain('CPU: 2 of 3')
+    // Told to a screen reader as a drop is.
+    await expect.poll(() => document.body.textContent).toContain('CPU moved to position 2 of 3')
   })
 
   it('keeps the handle beside the menu, level with the name input', async () => {

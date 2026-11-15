@@ -1,5 +1,7 @@
-// A document row downloads the file when the row is clicked; its ⋮ menu is a
-// separate control: opening it, renaming or deleting never downloads. Delete
+// A PDF's row opens the file in a tab of its own when the row is clicked; a
+// picture's or a text file's shows it in a dialog over the page, with
+// Download at hand. The ⋮ menu is a separate control: opening it, renaming
+// or deleting never downloads. Delete
 // asks once, in a dialog that names the file.
 import { ConfirmHost } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -34,6 +36,10 @@ vi.mock('@inator/ui-kit/runtime', async (original) => ({
 }))
 
 import ThingDocuments from '../../src/components/ThingDocuments.vue'
+import { inWorkspaceAs } from './workspace-role'
+
+// An editor's page, unless a test says otherwise.
+inWorkspaceAs('owner')
 
 let wrapper: ReturnType<typeof mount> | undefined
 
@@ -50,7 +56,9 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function openDocuments() {
+const openDocuments = () => openDocumentsNamed('Lamp manual.pdf')
+
+async function openDocumentsNamed(name: string) {
   wrapper = mount(
     {
       components: { ThingDocuments, ConfirmHost },
@@ -59,7 +67,7 @@ async function openDocuments() {
     { attachTo: document.body, global: { stubs: { transition: false } } },
   )
   await flushPromises()
-  expect(document.body.textContent).toContain('Lamp manual.pdf')
+  expect(document.body.textContent).toContain(name)
 }
 
 async function press(element: Element | null | undefined) {
@@ -83,12 +91,25 @@ async function choose(label: string) {
 }
 
 describe('a document row', () => {
-  it('downloads once when the row itself is clicked', async () => {
+  it('opens a PDF in a tab of its own when the row itself is clicked, downloading nothing', async () => {
+    const tab = { location: { href: '' }, close: vi.fn() }
+    const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
     await openDocuments()
     await press(document.body.querySelector('.t-docs__row .ik-row__main'))
 
+    // Opened in the click, before the file is fetched: no pop-up blocker stops it.
+    expect(open).toHaveBeenCalledTimes(1)
     expect(api.fileBlob).toHaveBeenCalledTimes(1)
     expect(api.fileBlob).toHaveBeenCalledWith(manual.download_url)
+    expect(tab.location.href).toMatch(/^blob:/)
+    expect(runtime.downloadBlob).not.toHaveBeenCalled()
+  })
+
+  it('downloads the PDF once when a pop-up blocker refuses the tab', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    await openDocuments()
+    await press(document.body.querySelector('.t-docs__row .ik-row__main'))
+
     expect(runtime.downloadBlob).toHaveBeenCalledTimes(1)
   })
 
@@ -154,5 +175,59 @@ describe('deleting a document', () => {
       /Service unavailable|The document could not be deleted/,
     )
     expect(names()).toEqual(['Lamp manual.pdf'])
+  })
+})
+
+describe('a preview', () => {
+  const doc = (n: number, name: string, type: string): ThingDocument => ({
+    ...manual,
+    id: `019f0000-0000-7000-8000-0000000000e${n}`,
+    name,
+    kind: null,
+    content_type: type,
+    download_url: `/api/things/${LAMP}/documents/e${n}/file`,
+  })
+  const row = (name: string) =>
+    [...document.body.querySelectorAll('.t-docs__row')]
+      .find((node) => node.textContent?.includes(name))
+      ?.querySelector('.ik-row__main')
+  const dialog = () => document.body.querySelector('dialog[open]')
+
+  it('shows a picture in a dialog, with Download there', async () => {
+    const receipt = doc(1, 'Receipt.jpg', 'image/jpeg')
+    api.documents.mockResolvedValue({ items: [receipt], limit: 50 })
+    api.fileBlob.mockResolvedValue(new Blob(['jpeg'], { type: 'image/jpeg' }))
+    const open = vi.spyOn(window, 'open')
+    await openDocumentsNamed('Receipt.jpg')
+    await press(row('Receipt.jpg'))
+
+    expect(open).not.toHaveBeenCalled()
+    expect(api.fileBlob).toHaveBeenCalledWith(receipt.download_url)
+    const image = dialog()?.querySelector('img')
+    expect(image?.getAttribute('src')).toMatch(/^blob:/)
+    expect(image?.getAttribute('alt')).toBe('Receipt.jpg')
+    expect(runtime.downloadBlob).not.toHaveBeenCalled()
+    const download = [...(dialog()?.querySelectorAll('button') ?? [])].find(
+      (node) => node.textContent?.trim() === 'Download',
+    )
+    await press(download)
+    expect(runtime.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'Receipt.jpg')
+  })
+
+  it('shows a text file as its text', async () => {
+    api.documents.mockResolvedValue({ items: [doc(2, 'Notes.txt', 'text/plain')], limit: 50 })
+    api.fileBlob.mockResolvedValue(new Blob(['Torque: 25 Nm'], { type: 'text/plain' }))
+    await openDocumentsNamed('Notes.txt')
+    await press(row('Notes.txt'))
+    expect(dialog()?.querySelector('pre')?.textContent).toBe('Torque: 25 Nm')
+  })
+
+  it('says so in the dialog when the file cannot be read', async () => {
+    api.documents.mockResolvedValue({ items: [doc(3, 'Photo.png', 'image/png')], limit: 50 })
+    api.fileBlob.mockRejectedValue(new Error('offline'))
+    await openDocumentsNamed('Photo.png')
+    await press(row('Photo.png'))
+    expect(dialog()?.querySelector('.ik-notice--error')).not.toBeNull()
+    expect(dialog()?.querySelector('img')).toBeNull()
   })
 })

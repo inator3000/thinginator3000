@@ -210,7 +210,7 @@ describe('the page menu', () => {
 
   it('offers every status but the current one, under one "Mark as" row', () => {
     for (const status of ['owned', 'wanted', 'gone'] as const) {
-      const menu = thingMenu(thing({ status }))
+      const menu = thingMenu(thing({ status }), true)
       const markAs = menu.find((option) => !('type' in option) && option.key === 'status')
       expect(
         markAs && 'children' in markAs ? markAs.children?.map((c) => 'key' in c && c.key) : null,
@@ -218,16 +218,25 @@ describe('the page menu', () => {
         ['owned', 'wanted', 'gone'].filter((other) => other !== status).map((s) => `status:${s}`),
       )
     }
-    expect(keys(thingMenu(thing()))).toEqual([
+    // An editor in view mode: Add class waits for edit mode, as the page's
+    // other class actions do.
+    expect(keys(thingMenu(thing(), true))).toEqual([
       'move',
       'inside',
-      'class',
       'duplicate',
+      'list',
       'status',
       'status:wanted',
       'status:gone',
+      'export',
       'delete',
     ])
+    expect(keys(thingMenu(thing(), true, true))).toContain('class')
+  })
+
+  it('offers a viewer nothing: every row of it changes the Thing', () => {
+    expect(thingMenu(thing(), false)).toEqual([])
+    expect(thingMenu(thing(), false, true)).toEqual([])
   })
 
   it('sets Delete apart from the rows above it', () => {

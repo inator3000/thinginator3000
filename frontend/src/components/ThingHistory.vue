@@ -14,7 +14,7 @@ import {
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { ThingEvent } from '../api/contracts'
-import { useEditMode } from '../lib/editMode'
+import { useCanEdit, useEditMode } from '../lib/editMode'
 import { type HistoryRows, historyRows } from '../lib/history'
 import { whenText } from '../lib/things'
 import ThingTimeline from './ThingTimeline.vue'
@@ -36,7 +36,9 @@ const showEdits = useEditMode()
 // With a mouse an entry's bin shows on hover in either mode; a touch screen
 // has no hover, so there the bin stands in the time's place in edit mode only.
 const hover = useMediaQuery('(hover: hover)')
-const deletable = computed(() => hover.value || showEdits.value)
+// A viewer deletes no entry.
+const canEdit = useCanEdit()
+const deletable = computed(() => canEdit && (hover.value || showEdits.value))
 
 // Entries deleted here leave the list at once; a failed delete brings the
 // entry back where it was. The pager's own pages stay as loaded.

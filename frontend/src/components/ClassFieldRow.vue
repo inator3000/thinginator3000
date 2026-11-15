@@ -26,10 +26,10 @@ const props = withDefaults(
     acceptsOptions?: { label: string; value: string }[]
     /** "3 values", "2 things in it": what deleting the field touches. */
     usage?: string
-    /** Being carried to another place by its handle. */
-    carried?: boolean
     /** The id of what says how the handle moves the field. */
     handleHint?: string
+    /** Read, not changed (a viewer): no handle and no menu. */
+    readonly?: boolean
   }>(),
   {
     error: '',
@@ -37,15 +37,14 @@ const props = withDefaults(
     typeLocked: false,
     acceptsOptions: () => [],
     usage: '',
-    carried: false,
     handleHint: undefined,
+    readonly: false,
   },
 )
 const field = defineModel<FieldDraft>('field', { required: true })
 const emit = defineEmits<{
   menu: [key: 'up' | 'down' | 'delete']
-  /** The handle pressed (to carry the field) and a key on it (↑ ↓ move it). */
-  grab: [event: PointerEvent]
+  /** A key on the handle (↑ ↓ move the field); the kit's reorder hears its press. */
   handleKey: [event: KeyboardEvent]
 }>()
 
@@ -82,7 +81,7 @@ function setType(type: FieldType | null) {
 </script>
 
 <template>
-  <div class="c-field" :class="{ 'c-field--error': error, 'c-field--carried': carried }">
+  <div class="c-field" :class="{ 'c-field--error': error }">
     <div class="c-field__top">
       <Field label="Field name" :error="error">
         <TextInput
@@ -101,15 +100,14 @@ function setType(type: FieldType | null) {
           @update:model-value="setType"
         />
       </Field>
-      <div class="c-field__menu">
+      <div v-if="!readonly" class="c-field__menu">
         <button
           type="button"
-          class="c-field__handle"
+          class="c-field__handle ik-reorder-handle"
           :aria-label="`Move ${field.name.trim() || `field ${index + 1}`}`"
           aria-roledescription="drag handle"
           :aria-describedby="handleHint"
           title="Drag, or press ↑ ↓, to move"
-          @pointerdown="emit('grab', $event)"
           @keydown="emit('handleKey', $event)"
         >
           <Icon name="drag" :size="18" />
@@ -235,13 +233,8 @@ function setType(type: FieldType | null) {
     color: var(--color-text);
   }
 }
-.c-field--carried {
-  position: relative;
-  z-index: 1;
-  background: var(--color-surface-raised);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
-}
-.c-field--carried .c-field__handle {
+/* Lifted by the kit's reorder: the copy under the pointer is held. */
+.ik-reorder-lifted .c-field__handle {
   cursor: grabbing;
 }
 .c-field__slot {

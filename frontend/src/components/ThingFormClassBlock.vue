@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { CardAction, FormGrid, FormSection, FormStack, icons } from '@inator/ui-kit/v2'
+import {
+  CardAction,
+  FormGrid,
+  FormSection,
+  FormStack,
+  Icon,
+  icons,
+  InfoTip,
+} from '@inator/ui-kit/v2'
 import type { FormClass } from '../lib/thingFormBlocks'
 import ClassFieldInput from './ClassFieldInput.vue'
 
@@ -43,11 +51,19 @@ const emit = defineEmits<{ remove: []; undo: []; limits: [] }>()
           :field="field"
         />
       </FormGrid>
+      <!-- The slots by name; how they work is behind the ⓘ, not in the form's way. -->
       <p v-if="block.slots.length" class="t-form__slots">
-        Slots {{ block.slots.join(', ') }}: filled on the thing's page<template v-if="block.applied"
-          >; how many this thing has is set from the slots button above and saved on its
-          own</template
-        >.
+        <span class="t-form__slots-title">Slots</span>
+        <span>{{ block.slots.join(', ') }}</span>
+        <InfoTip class="t-form__slots-tip" aria-label="About slots">
+          <template #trigger>
+            <Icon name="info" :size="15" />
+          </template>
+          Filled on the thing's page<template v-if="block.applied"
+            >; how many this thing has is set from the slots button above and saved on its
+            own</template
+          >.
+        </InfoTip>
       </p>
     </FormStack>
   </FormSection>
@@ -55,8 +71,19 @@ const emit = defineEmits<{ remove: []; undo: []; limits: [] }>()
 
 <style scoped>
 .t-form__slots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
   margin: 0;
   color: var(--color-text-muted);
   font-size: 13px;
+}
+.t-form__slots-title {
+  color: var(--color-text);
+  font-weight: 600;
+}
+.t-form__slots-tip {
+  color: var(--color-text-muted);
 }
 </style>

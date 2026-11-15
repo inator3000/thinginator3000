@@ -13,7 +13,6 @@ import {
   SectionHeader,
   useToast,
 } from '@inator/ui-kit/v2'
-import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type {
   AppliedClass,
@@ -25,6 +24,7 @@ import type {
 import AddClassModal from '../../components/AddClassModal.vue'
 import ClassBlock from '../../components/ClassBlock.vue'
 import DeleteThingModal from '../../components/DeleteThingModal.vue'
+import FixClassModal from '../../components/FixClassModal.vue'
 import FillSlotModal from '../../components/FillSlotModal.vue'
 import AddToListModal from '../../components/AddToListModal.vue'
 import MoveModal from '../../components/MoveModal.vue'
@@ -49,7 +49,8 @@ import {
   usePastedImages,
 } from '../../lib/pageDrop'
 import type { ThingFormFocus } from '../../lib/thingForm'
-import { provideEditMode, useEditModeChoice } from '../../lib/editMode'
+import { provideCanEdit, provideEditMode, useEditModeChoice } from '../../lib/editMode'
+import { saveFailureMessage } from '../../lib/saveFailure'
 import { provideSideColumn } from '../../lib/sideColumn'
 import { type DraggedThing, provideThingDrag } from '../../lib/thingDrag'
 import { useThingPage } from '../../lib/thingPage'
@@ -147,7 +148,16 @@ const sortable = computed(
 )
 
 // Edit mode stays as the user left it, on this Thing and the next (view mode at first).
-const editMode = useEditModeChoice()
+// A viewer of the workspace is never in it, and no card offers them a change.
+const canEdit = settings.canEdit()
+provideCanEdit(canEdit)
+const editChoice = useEditModeChoice()
+const editMode = computed({
+  get: () => canEdit && editChoice.value,
+  set: (on: boolean) => {
+    editChoice.value = on
+  },
+})
 provideEditMode(editMode)
 // A Thing dragged from Inside into a slot, or out of a slot: the cards do the
 // asking, the page does the move.
@@ -235,7 +245,7 @@ async function dropIntoSlot(field: ThingField & { slot: SlotState }, dragged: Dr
   try {
     await api.moveThing(dragged.id, thing.value.id, field.id)
   } catch (error) {
-    toast.error(requestFailureMessage(error, `${dragged.name} could not go into ${field.name}`))
+    toast.error(saveFailureMessage(error, `${dragged.name} could not go into ${field.name}`))
     return
   }
   await refresh()
@@ -245,11 +255,75 @@ async function dropInside(dragged: DraggedThing) {
   try {
     await api.setSlot(dragged.id, null)
   } catch (error) {
-    toast.error(requestFailureMessage(error, `${dragged.name} could not leave its slot`))
+    toast.error(saveFailureMessage(error, `${dragged.name} could not leave its slot`))
     return
   }
   await refresh()
 }
+
+// "not a SSD" on a Thing in a slot: the class its slot asks for, added in one
+// tap; a choice first when the slot takes more than one.
+type SlotClass = NonNullable<NonNullable<typeof thing.value>['slot']>['accepts_classes'][number]
+const fixClasses = ref<readonly SlotClass[]>([])
+const fixingClass = ref(false)
+const fixBusy = ref('')
+const fixFailure = ref('')
+function fixClass(classes: readonly SlotClass[]) {
+  fixFailure.value = ''
+  if (classes.length === 1) void addSlotClass(classes[0]!)
+  else {
+    fixClasses.value = classes
+    fixingClass.value = true
+  }
+}
+async function addSlotClass(cls: SlotClass) {
+  const target = thing.value
+  if (!target || fixBusy.value) return
+  fixBusy.value = cls.id
+  fixFailure.value = ''
+  try {
+    const next = await api.applyClass(target.id, cls.id)
+    // Not busy first: the dialog does not close while it is.
+    fixBusy.value = ''
+    fixingClass.value = false
+    applied(next)
+    toast.success(`${target.name} is a ${cls.name} now`)
+  } catch (error) {
+    fixBusy.value = ''
+    const text = saveFailureMessage(error, `${cls.name} could not be added`)
+    if (fixingClass.value) fixFailure.value = text
+    else toast.error(text)
+  }
+}
+
+// The quantity's − and +: the tile shows the new count at once, the server
+// is told, and a refusal puts back the count it last confirmed. Presses in a
+// row each send their count; only the last one's answer is taken.
+let quantityAsk = 0
+let confirmedQuantity: number | null = null
+async function stepQuantity(next: number) {
+  const target = thing.value
+  if (!target || next < 1) return
+  const ask = ++quantityAsk
+  confirmedQuantity ??= target.quantity
+  target.quantity = next
+  try {
+    const saved = await api.updateThing(target.id, { quantity: next })
+    if (ask !== quantityAsk) return
+    confirmedQuantity = null
+    applied(saved)
+  } catch (error) {
+    if (ask !== quantityAsk) return
+    if (thing.value?.id === target.id && confirmedQuantity !== null)
+      thing.value.quantity = confirmedQuantity
+    confirmedQuantity = null
+    toast.error(saveFailureMessage(error, 'The quantity could not be changed'))
+  }
+}
+watch(thingId, () => {
+  quantityAsk += 1
+  confirmedQuantity = null
+})
 
 // The slots dialog opens over the form, from a class block's own button there.
 function openLimits(classId: string) {
@@ -263,7 +337,8 @@ function openLimits(classId: string) {
 const photosCard = useTemplateRef<InstanceType<typeof ThingPhotos>>('photosCard')
 const documentsCard = useTemplateRef<InstanceType<typeof ThingDocuments>>('documentsCard')
 const toast = useToast()
-const loaded = () => !!thing.value
+// A viewer adds nothing: no drop, no paste.
+const loaded = () => !!thing.value && canEdit
 const drop = usePageFileDrop(loaded, (files, target) => {
   const routed = routeDrop(files, target)
   if (routed.photos.length) photosCard.value?.addFiles(routed.photos)
@@ -309,6 +384,7 @@ function afterDelete() {
         @move="moving = true"
         @edit="edit()"
         @menu="onMenu"
+        @fix-class="fixClass"
       />
 
       <InlineNotice v-if="statusError && !markingStatus" tone="error">{{
@@ -331,7 +407,12 @@ function afterDelete() {
         />
 
         <div class="t-stack t-cols__main">
-          <ThingDetailsCard v-if="thing.details_shown" :thing="thing" @edit="edit" />
+          <ThingDetailsCard
+            v-if="thing.details_shown"
+            :thing="thing"
+            @edit="edit"
+            @quantity="stepQuantity"
+          />
 
           <div v-if="classBlocks.length" class="t-parts">
             <SectionHeader
@@ -410,6 +491,14 @@ function afterDelete() {
       <DeleteThingModal v-model:show="deleting" :thing="thing" @deleted="afterDelete" />
       <ExportModal v-model:show="exporting" :thing="thing" />
       <AddClassModal v-model:show="addingClass" :thing="thing" @applied="applied" />
+      <FixClassModal
+        v-model:show="fixingClass"
+        :name="thing.name"
+        :classes="fixClasses"
+        :busy="fixBusy"
+        :failure="fixFailure"
+        @pick="addSlotClass"
+      />
       <FillSlotModal
         v-model:show="filling"
         :thing="thing"

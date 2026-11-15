@@ -42,6 +42,8 @@ import {
   LEAVE_PROMPT,
 } from '../../lib/classes'
 import { revealInvalid } from '../../lib/formFocus'
+import { READ_ONLY_TEXT, revealNotice, saveFailureMessage } from '../../lib/saveFailure'
+import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
 
 // How an item field (a slot) works, behind the ⓘ beside Fields.
@@ -160,6 +162,9 @@ async function loadMembers(id: string) {
 }
 
 const toast = useToast()
+// A viewer of the workspace reads the class: its form is shut, with no Save and no Delete.
+const canEdit = useSettingsStore().canEdit()
+const failureNotice = useTemplateRef<{ $el: HTMLElement }>('failureNotice')
 // Which class the editor is on: another class or leaving the page starts a
 // new one, and a save or delete still on its way belongs to the old one (its
 // answer goes nowhere, its busy state does not follow).
@@ -260,6 +265,8 @@ async function save() {
     original.value = result
     draft.value = draftFromClass(result)
     remember()
+    // Said once it is in: the button's spinner stops, and the page alone would not tell.
+    toast.success(target ? `${result.name} saved` : `${result.name} created`)
     if (!target) {
       created = result.id
       await router.replace(`/classes/${result.id}`)
@@ -272,8 +279,10 @@ async function save() {
       )
       return
     }
-    failure.value = requestFailureMessage(error, 'The class could not be saved')
+    failure.value = saveFailureMessage(error, 'The class could not be saved')
     confirmingSave.value = false
+    // The notice is at the top of the page; the user may be far down the fields.
+    void revealNotice(() => failureNotice.value?.$el)
   } finally {
     if (!movedOn()) saving.value = false
   }
@@ -297,7 +306,7 @@ async function removeClass() {
       toast.warning(`${name} could not be deleted.`)
       return
     }
-    deleteFailure.value = requestFailureMessage(error, 'The class could not be deleted')
+    deleteFailure.value = saveFailureMessage(error, 'The class could not be deleted')
   } finally {
     if (!movedOn()) deleteBusy.value = false
   }
@@ -306,7 +315,7 @@ async function removeClass() {
 // Leaving the page, another class's editor, a reload or closing the tab ask
 // first while there are changes (a save or a delete navigates on its own).
 useDiscardGuard({
-  dirty: () => dirty.value && !saving.value && !deleting.value,
+  dirty: () => canEdit && dirty.value && !saving.value && !deleting.value,
   prompt: LEAVE_PROMPT,
   route: true,
 })
@@ -328,7 +337,7 @@ useDiscardGuard({
 
     <template v-else>
       <PageHeader eyebrow="Class" :title="draft.name.trim() || 'New class'" :description="subtitle">
-        <template #actions>
+        <template v-if="canEdit" #actions>
           <Button
             variant="primary"
             :loading="saving"
@@ -346,7 +355,10 @@ useDiscardGuard({
         </template>
       </PageHeader>
 
-      <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+      <InlineNotice v-if="!canEdit" tone="info">{{ READ_ONLY_TEXT }}</InlineNotice>
+      <InlineNotice v-if="failure" ref="failureNotice" tone="error" tabindex="-1">{{
+        failure
+      }}</InlineNotice>
       <InlineNotice v-if="staleSave" tone="warning">
         {{ staleSave }}
         <template #actions>
@@ -356,7 +368,8 @@ useDiscardGuard({
 
       <!-- A new class has nothing for the side column yet: the form takes the width. -->
       <div ref="form" class="t-cols" :class="{ 't-cols--single': !original }">
-        <div class="t-stack">
+        <!-- A viewer's form is shut: every input and button in it disabled. -->
+        <fieldset class="t-stack c-form" :disabled="!canEdit">
           <Card v-if="!classId">
             <CardHeader title="Start from" hint="a starting point you can change" />
             <CardContent>
@@ -412,9 +425,10 @@ useDiscardGuard({
             :stored="original?.fields"
             :accepts-options="acceptsOptions"
             :tip="SLOTS_TIP"
+            :readonly="!canEdit"
             empty="No fields yet. Text and number fields hold a value; an item slot holds other things (a Server's RAM)."
           />
-        </div>
+        </fieldset>
 
         <div v-if="original" class="t-stack">
           <Card>
@@ -508,6 +522,12 @@ useDiscardGuard({
 .c-template--on {
   border-color: var(--color-brand);
   color: var(--color-brand);
+}
+.c-form {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 .c-text {
   margin: 0;

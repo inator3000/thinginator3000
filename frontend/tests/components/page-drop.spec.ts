@@ -104,6 +104,10 @@ import { defineComponent, h } from 'vue'
 import { usePageFileDrop, usePastedImages } from '../../src/lib/pageDrop'
 import ThingView from '../../src/views/things/ThingView.vue'
 import { clearImageCache } from '../../src/lib/files'
+import { inWorkspaceAs } from './workspace-role'
+
+// An editor's page, unless a test says otherwise.
+inWorkspaceAs('owner')
 
 let wrapper: ReturnType<typeof mount> | undefined
 let router: Router

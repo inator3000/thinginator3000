@@ -22,9 +22,12 @@ import { api } from '../../api/client'
 import type { BuiltinClass, ThingClass } from '../../api/contracts'
 import ThingAvatar from '../../components/ThingAvatar.vue'
 import { classSummary } from '../../lib/classes'
+import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
 
 const router = useRouter()
+// A viewer of the workspace creates no class.
+const canEdit = useSettingsStore().canEdit()
 const classes = ref<ThingClass[]>([])
 // Details and Purchase & warranty, listed first when shown.
 const builtins = ref<BuiltinClass[]>([])
@@ -70,7 +73,7 @@ onMounted(load)
     >
       <template #actions>
         <ToggleField v-model="showBuiltin" label="Show built-in" class="c-builtin" />
-        <PageAction label="New class" to="/classes/new">
+        <PageAction v-if="canEdit" label="New class" to="/classes/new">
           <template #icon><Icon name="add" /></template>
         </PageAction>
       </template>
@@ -118,7 +121,7 @@ onMounted(load)
           title="No classes of your own yet"
           description="A class is a template: a Server has a CPU, RAM and a PSU, a Display a size. Give a thing a class and its fields and slots appear on its page."
         >
-          <template #actions>
+          <template v-if="canEdit" #actions>
             <Button variant="primary" @click="router.push('/classes/new')">New class</Button>
           </template>
         </EmptyState>

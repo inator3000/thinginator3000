@@ -5,6 +5,18 @@ import { useStoredChoice } from '@inator/ui-kit/v2'
 // mode a card shows what is recorded and nothing else (no pencil, no empty
 // fields, no empty cards); the header's "Edit mode" switch opens it all up.
 const KEY: InjectionKey<Ref<boolean>> = Symbol('thing-edit-mode')
+// Whether the user may change anything here at all: a viewer of the
+// workspace reads the page and is offered nothing that writes.
+const CAN_EDIT: InjectionKey<boolean> = Symbol('thing-can-edit')
+
+export function provideCanEdit(canEdit: boolean) {
+  provide(CAN_EDIT, canEdit)
+}
+
+/** Whether the user may edit. A card on its own (a test, a preview) may. */
+export function useCanEdit(): boolean {
+  return inject(CAN_EDIT, true)
+}
 
 export function provideEditMode(edit: Ref<boolean>) {
   provide(KEY, edit)

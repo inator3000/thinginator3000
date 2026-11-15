@@ -21,6 +21,8 @@ vi.mock('../../src/api/client', async (original) => {
 
 import ThingPhotos from '../../src/components/ThingPhotos.vue'
 import { clearImageCache } from '../../src/lib/files'
+import { defineComponent, h } from 'vue'
+import { provideCanEdit } from '../../src/lib/editMode'
 
 let wrapper: ReturnType<typeof mount> | undefined
 let created = 0
@@ -55,15 +57,19 @@ function photo(index: number) {
   }
 }
 
-async function card(count: number) {
+async function card(count: number, canEdit = true) {
   api.photos.mockResolvedValue({
     items: Array.from({ length: count }, (_, i) => photo(i)),
     limit: 20,
   })
-  wrapper = mount(ThingPhotos, {
-    props: { thingId: THING, thingName: 'EVA-00' },
-    attachTo: document.body,
+  // The page says whether the user may edit; a viewer's page says no.
+  const Page = defineComponent({
+    setup() {
+      provideCanEdit(canEdit)
+      return () => h(ThingPhotos, { thingId: THING, thingName: 'EVA-00' })
+    },
   })
+  wrapper = mount(Page, { attachTo: document.body })
   await flushPromises()
   const buttons = [...document.body.querySelectorAll<HTMLButtonElement>('.t-photos-card button')]
   return {
@@ -129,6 +135,18 @@ describe('the Photos card', () => {
     expect(dialog.textContent).toContain('IMG_3.jpg')
     expect(dialog.querySelector('[aria-label="Set as cover"]')).toBeTruthy()
     expect(dialog.querySelector('[aria-label="Delete"]')).toBeTruthy()
+  })
+
+  it('opens a photo for a viewer with Download only: no cover to set, nothing to delete', async () => {
+    vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue(undefined)
+    const { photos } = await card(3, false)
+    photos[1].click()
+    await flushPromises()
+    const dialog = document.body.querySelector<HTMLDialogElement>('dialog.ik-photo-viewer')!
+    expect(dialog.open).toBe(true)
+    expect(dialog.querySelector('[aria-label="Set as cover"]')).toBeNull()
+    expect(dialog.querySelector('[aria-label="Delete"]')).toBeNull()
+    expect(dialog.querySelector('[aria-label="Download"]')).toBeTruthy()
   })
 
   it('counts the photos and follows the scroll', async () => {
