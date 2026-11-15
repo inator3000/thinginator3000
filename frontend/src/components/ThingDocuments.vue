@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import {
   ActionMenu,
+  type ActionMenuOption,
   Card,
   CardAction,
   CardContent,
@@ -109,10 +110,10 @@ async function download(document: ThingDocument) {
   }
 }
 
-const menu = [
+const menu: ActionMenuOption[] = [
   { key: 'download', label: 'Download' },
   { key: 'edit', label: 'Rename or change kind' },
-  { key: 'delete', label: 'Delete' },
+  { key: 'delete', label: 'Delete', tone: 'danger' },
 ]
 
 async function remove(document: ThingDocument) {

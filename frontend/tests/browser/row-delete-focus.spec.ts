@@ -1,4 +1,4 @@
-// Deleting a maintenance entry or a document by keyboard: ⋮, Delete, then
+// Deleting a maintenance entry, a document or a list by keyboard: ⋮, Delete, then
 // Delete in the confirmation. Focus does not drop to the page once the row is
 // gone: it goes to the ⋮ of the row now in its place (the one above when the
 // last row went), or to the card's heading when no row is left. Cancel puts
@@ -11,6 +11,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { h } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import type { MaintenanceEntry, ThingDocument } from '../../src/api/contracts'
 
 const BOILER = '019f0000-0000-7000-8000-0000000000b1'
@@ -21,14 +22,19 @@ const api = vi.hoisted(() => ({
   documents: vi.fn(),
   deleteDocument: vi.fn(),
   settings: vi.fn(),
+  lists: vi.fn(),
+  deleteList: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
   return { ...real, api: { ...real.api, ...api } }
 })
 
+import { workspaceStore } from '../../src/api/client'
 import ThingDocuments from '../../src/components/ThingDocuments.vue'
 import ThingMaintenance from '../../src/components/ThingMaintenance.vue'
+import ListsView from '../../src/views/lists/ListsView.vue'
+import { WISHLIST } from '../components/lists-support'
 
 const entry = (n: number, title: string): MaintenanceEntry => ({
   id: `019f0000-0000-7000-8000-0000000000e${n}`,
@@ -64,6 +70,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   api.deleteMaintenance.mockResolvedValue({ ok: true })
   api.deleteDocument.mockResolvedValue({ ok: true })
+  api.deleteList.mockResolvedValue({ ok: true })
   api.settings.mockResolvedValue({ default_currency: 'EUR' })
 })
 
@@ -82,7 +89,7 @@ async function mountCard(card: 'maintenance' | 'documents') {
 }
 
 const trigger = (name: string) =>
-  document.querySelector<HTMLElement>(`[aria-label="${name} actions"]`)
+  document.querySelector<HTMLElement>(`button[aria-label="${name} actions"]`)
 const question = () => document.querySelector('dialog.ik-confirm[open]')
 
 /** Waits for what follows a key: the menu, the dialog, the reload and focus moving. */
@@ -162,5 +169,39 @@ describe('documents', () => {
     await until(() => !trigger('Receipt.pdf'))
     expect(api.deleteDocument).toHaveBeenCalledTimes(1)
     await until(() => document.activeElement === trigger('Manual.pdf'))
+  })
+})
+
+describe('lists', () => {
+  it('puts focus on the next list’s ⋮ once a list is deleted', async () => {
+    const packing = { ...WISHLIST, id: 'l-pack', name: 'Packing' }
+    api.lists.mockResolvedValue({ items: [packing, WISHLIST] })
+    workspaceStore.sync({
+      workspaces: [{ id: 'w1', name: 'Home', kind: 'personal', role: 'owner' }],
+      default_workspace_id: 'w1',
+    })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:rest(.*)*', component: ListsView }],
+    })
+    await router.push('/lists')
+    wrapper = mount(() => [h(RouterView), h(ConfirmHost)], {
+      attachTo: document.body,
+      global: { plugins: [router] },
+    })
+    await flushPromises()
+
+    trigger('Packing: list')?.focus()
+    await userEvent.keyboard('{Enter}')
+    await until(() => document.activeElement?.getAttribute('role') === 'menuitem')
+    await userEvent.keyboard('{End}')
+    await userEvent.keyboard('{Enter}')
+    await until(() => !!question())
+    expect(question()?.textContent).toContain('Delete “Packing”?')
+    await confirmDelete()
+
+    await until(() => !trigger('Packing: list'))
+    expect(api.deleteList).toHaveBeenCalledWith('l-pack')
+    await until(() => document.activeElement === trigger('Wishlist: list'))
   })
 })

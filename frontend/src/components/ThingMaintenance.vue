@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import {
   ActionMenu,
+  type ActionMenuOption,
   Card,
   CardAction,
   CardContent,
@@ -74,11 +75,11 @@ async function saved() {
   emit('changed')
 }
 
-function menu(entry: MaintenanceEntry) {
+function menu(entry: MaintenanceEntry): ActionMenuOption[] {
   return [
     ...(entry.done_on ? [] : [{ key: 'done', label: 'Mark done' }]),
     { key: 'edit', label: 'Edit' },
-    { key: 'delete', label: 'Delete' },
+    { key: 'delete', label: 'Delete', tone: 'danger' },
   ]
 }
 
