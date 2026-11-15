@@ -368,6 +368,10 @@ describe('the quantity in edit mode', () => {
     // The first count is saved, the second refused: the page reads the server's 3.
     expect(value()).toBe('×3')
     expect(document.body.textContent).toContain('You can view this workspace but not edit it.')
+    // The Thing on the page: no name before the words.
+    expect(
+      [...document.querySelectorAll('.ik-toast__text')].map((node) => node.textContent?.trim()),
+    ).toContain('You can view this workspace but not edit it.')
   })
 
   it('sends a press on the next Thing while the last one’s count is on its way, and both counts', async () => {
@@ -431,16 +435,80 @@ describe('the quantity in edit mode', () => {
     await press(byLabel('One more'))
     reread()
     await flushPromises()
-    // The press was made on the ×3 shown: its ×4 is sent once the re-read is in,
-    // and stays on the tile while it is on its way, not the ×2 read.
+    // The refusal put the saved ×2 back, so the press made ×3: sent once the
+    // re-read is in, and on the tile while it is on its way.
     expect(api.updateThing.mock.calls.map((call) => call[1])).toEqual([
       { quantity: 3 },
-      { quantity: 4 },
+      { quantity: 3 },
     ])
-    expect(value()).toBe('×4')
+    expect(value()).toBe('×3')
     answer()
     await flushPromises()
-    expect(value()).toBe('×4')
+    expect(value()).toBe('×3')
+  })
+
+  it('leaves the Thing the page moved to during a re-read alone', async () => {
+    const DESK = '019f0000-0000-7000-8000-0000000000e9'
+    let rereadLamp: () => void = () => {}
+    api.updateThing.mockRejectedValueOnce(readOnly(403))
+    api.updateThing.mockImplementation(async (id: string, patch: { quantity: number }) =>
+      structuredClone(thing({ id, quantity: patch.quantity })),
+    )
+    await open({ quantity: 2 }, true)
+    const lamp = structuredClone(shown)
+    api.getThing.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          rereadLamp = () => done(lamp)
+        }),
+    )
+    await press(byLabel('One more'))
+    // The re-read is on its way: another press, then the page goes to Desk.
+    await press(byLabel('One more'))
+    shown = thing({ id: DESK, name: 'Desk', quantity: 5 })
+    await thingPageRouter().push(`/things/${DESK}`)
+    await flushPromises()
+    rereadLamp()
+    await flushPromises()
+
+    // Lamp's pressed count is not put on Desk's tile.
+    expect(value()).toBe('×5')
+  })
+
+  it('shows the last saved count when the re-read after a refusal fails, and no "Saved"', async () => {
+    let answerFirst: () => void = () => {}
+    let refuse: () => void = () => {}
+    api.updateThing.mockImplementationOnce(
+      (_id: string, patch: { quantity: number }) =>
+        new Promise((done) => {
+          answerFirst = () => {
+            shown = thing({ quantity: patch.quantity })
+            done(structuredClone(shown))
+          }
+        }),
+    )
+    api.updateThing.mockImplementationOnce(
+      () =>
+        new Promise((_done, fail) => {
+          refuse = () => fail(readOnly(403))
+        }),
+    )
+    await open({ quantity: 2 }, true)
+    // ×3 is on its way when ×4 is pressed; ×3 is saved and ×4 sent, ×5 is
+    // pressed meanwhile, then ×4 is refused.
+    await press(byLabel('One more'))
+    await press(byLabel('One more'))
+    answerFirst()
+    await flushPromises()
+    await press(byLabel('One more'))
+    api.getThing.mockRejectedValueOnce(new Error('offline'))
+    refuse()
+    await flushPromises()
+
+    // The last count the server answered, not one pressed after it.
+    expect(value()).toBe('×3')
+    expect(document.body.textContent).toContain('You can view this workspace but not edit it.')
+    expect(document.body.textContent).not.toContain('Saved, but')
   })
 
   it('tells which Thing a refused count was for, and leaves the Thing on the page alone', async () => {

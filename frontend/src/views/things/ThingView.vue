@@ -300,12 +300,15 @@ async function addSlotClass(cls: SlotClass) {
 // server is told, one request at a time for each Thing; presses made
 // meanwhile send their latest count once it answers, so the last count
 // pressed is the one saved, on this Thing and on one the page has left. A
-// refusal re-reads the Thing on the page: it shows what the server holds.
+// refusal puts back the last count the server answered and re-reads the
+// Thing on the page: it shows what the server holds, even if the re-read fails.
 const wantedQuantity = new Map<string, number>()
 const sendingQuantity = new Set<string>()
+const savedQuantity = new Map<string, number>()
 function stepQuantity(next: number) {
   const target = thing.value
   if (!target || next < 1) return
+  if (!sendingQuantity.has(target.id)) savedQuantity.set(target.id, target.quantity)
   target.quantity = next
   wantedQuantity.set(target.id, next)
   if (!sendingQuantity.has(target.id)) void sendQuantity(target.id, target.name)
@@ -317,6 +320,7 @@ async function sendQuantity(id: string, name: string) {
       const sending = wantedQuantity.get(id)!
       wantedQuantity.delete(id)
       const saved = await api.updateThing(id, { quantity: sending })
+      savedQuantity.set(id, saved.quantity)
       if (!wantedQuantity.has(id) && thing.value?.id === id) applied(saved)
     }
   } catch (error) {
@@ -325,7 +329,10 @@ async function sendQuantity(id: string, name: string) {
     const message = saveFailureMessage(error, 'The quantity could not be changed')
     toast.error(thing.value?.id === id ? message : `${name}: ${message}`)
     if (thing.value?.id === id) {
-      await refresh()
+      const known = savedQuantity.get(id)
+      if (known !== undefined) thing.value.quantity = known
+      // Nothing was saved: a quiet re-read, not the modals' "Saved, but…" refresh.
+      await loader.load()
       // A press made during the re-read: its count stays on the tile while it is sent.
       const pressed = wantedQuantity.get(id)
       if (pressed !== undefined && thing.value?.id === id) thing.value.quantity = pressed
