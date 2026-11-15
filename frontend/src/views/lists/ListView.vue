@@ -13,6 +13,7 @@ import {
   FormStack,
   Icon,
   icons,
+  IK_MOBILE_BREAKPOINT,
   InlineNotice,
   Loading,
   Modal,
@@ -25,6 +26,7 @@ import {
   TextInput,
   requestFailureMessage,
   useConfirmAction,
+  useMediaQuery,
   useReorder,
   useToast,
 } from '@inator/ui-kit/v2'
@@ -221,15 +223,22 @@ async function move(from: number, to: number) {
   }
 }
 // Dragged into place with the kit's reorder: a row by its handle, a card
-// anywhere on it (a finger after a long press). The arrows and the ⋮'s
+// (and a row on a phone) anywhere on it (a finger after a long press). The arrows and the ⋮'s
 // moves are the same move, said to a screen reader as a drop is.
 const reorderable = computed(() => canEdit && manual.value)
 const itemName = (index: number) => items.value[index]?.thing.name ?? ''
+// On a phone a row keeps only its ⋮, so the name, meta and note have the
+// row's width: no handle and no arrows beside it. Its moves are in the ⋮,
+// and the row is dragged as a card is (a finger after a long press).
+const narrow = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
 const rowsList = ref<InstanceType<typeof CardRows> | null>(null)
 const rowOrder = useReorder({
   container: () => rowsList.value?.$el as HTMLElement | undefined,
   enabled: reorderable,
-  handle: '.ik-reorder-handle',
+  // Read by the kit at each press and each render, so it follows the width.
+  get handle() {
+    return narrow.value ? undefined : '.ik-reorder-handle'
+  },
   label: itemName,
   onMove: (from, to) => void move(from, to),
 })
@@ -244,15 +253,15 @@ const order = computed(() => (view.value === 'cards' ? tileOrder : rowOrder))
 
 function itemMenu(index: number): ActionMenuOption[] {
   const last = items.value.length - 1
+  // A card has no arrows beside it, nor a row on a phone: one place either
+  // way is in its menu.
+  const steps = manual.value && (view.value === 'cards' || (view.value === 'rows' && narrow.value))
+  const [earlier, later] =
+    view.value === 'cards' ? ['Move earlier', 'Move later'] : ['Move up', 'Move down']
   return [
     { label: 'Edit note', key: 'note' },
-    // A card has no arrows beside it: one place either way is in its menu.
-    ...(manual.value && view.value === 'cards' && index > 0
-      ? [{ label: 'Move earlier', key: 'earlier' }]
-      : []),
-    ...(manual.value && view.value === 'cards' && index < last
-      ? [{ label: 'Move later', key: 'later' }]
-      : []),
+    ...(steps && index > 0 ? [{ label: earlier, key: 'earlier' }] : []),
+    ...(steps && index < last ? [{ label: later, key: 'later' }] : []),
     ...(manual.value && index > 0 ? [{ label: 'Move to top', key: 'top' }] : []),
     ...(manual.value && index < last ? [{ label: 'Move to bottom', key: 'bottom' }] : []),
     { type: 'divider', key: 'before-remove' },
@@ -486,10 +495,11 @@ const subtitle = computed(() => {
                 meta="path"
                 :figure="figure(item.thing)"
                 :note="item.note ?? ''"
+                link
               >
                 <template v-if="canEdit" #actions>
                   <span class="l-actions">
-                    <template v-if="manual">
+                    <template v-if="manual && !narrow">
                       <span
                         class="l-handle ik-reorder-handle"
                         role="img"

@@ -34,6 +34,12 @@ const props = withDefaults(
     selected?: boolean
     /** A press is the page's (`press`), not the way to the Thing's page. */
     pickable?: boolean
+    /**
+     * A link to the Thing's page rather than a button: a new tab on a middle
+     * click, and a finger's long press is the kit's reorder pick-up, which
+     * leaves a button inside an item to the button.
+     */
+    link?: boolean
   }>(),
   {
     last: false,
@@ -45,6 +51,7 @@ const props = withDefaults(
     note: '',
     selected: undefined,
     pickable: false,
+    link: false,
   },
 )
 const emit = defineEmits<{ press: [event: MouseEvent] }>()
@@ -66,9 +73,10 @@ const showsPath = computed(
   () => props.thing.path.length > 0 && (props.meta === 'path' || !sub.value),
 )
 const metaText = computed(() => (showsPath.value ? '' : sub.value))
+const to = computed(() => (props.link && !props.pickable ? `/things/${props.thing.id}` : undefined))
 function activate(event: MouseEvent) {
   if (props.pickable) emit('press', event)
-  else void router.push(`/things/${props.thing.id}`)
+  else if (!to.value) void router.push(`/things/${props.thing.id}`)
 }
 </script>
 
@@ -76,6 +84,7 @@ function activate(event: MouseEvent) {
   <Row
     class="t-thing-row"
     :indent="indent"
+    :to="to"
     :draggable="draggable || undefined"
     @dragstart="onDragStart"
     @dragend="drag?.end()"

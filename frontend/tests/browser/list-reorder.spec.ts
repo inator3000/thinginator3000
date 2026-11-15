@@ -1,18 +1,21 @@
 // A static list put in its own order by dragging, in Chromium with the kit's
 // and the app's styles, at a desktop's width and a phone's: in Cards a card
 // carries its ⋮ and its note inside its frame, and is dragged by itself (a
-// mouse, the kit's reorder) to where a slot shows it will land; in Rows a
-// row by its handle, a finger at once. The server is sent the new order;
-// the drop does not open the Thing. A viewer drags nothing.
+// mouse, the kit's reorder) to where a slot shows it will land. In Rows on a
+// desktop a row has its handle, ↑, ↓ and ⋮ beside it and is dragged by the
+// handle, a finger at once; on a phone only its ⋮, so the name, meta and note
+// have the row, the moves are in the ⋮ and a finger drags the row after a
+// long press. The server is sent the new order; the drop does not open the
+// Thing. A viewer drags nothing.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ConfirmHost, REORDER_LONG_PRESS_MS } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { h } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { createMemoryHistory, createRouter, type Router, RouterView } from 'vue-router'
 import { item, WISHLIST } from '../components/lists-support'
 
@@ -78,6 +81,18 @@ const handle = (name: string) => {
   if (!found) throw new Error(`no handle for ${name}`)
   return found
 }
+const row = (name: string) => {
+  const found = [...document.querySelectorAll<HTMLElement>('.l-item')].find(
+    (one) => one.querySelector('.t-line')?.textContent === name,
+  )
+  if (!found) throw new Error(`no row for ${name}`)
+  return found
+}
+/** The buttons beside a row (and its handle), by what they say, in order. */
+const actionsOf = (name: string) => [
+  ...row(name).querySelectorAll('.ik-row__actions :is(button, [role="img"])[aria-label]'),
+]
+const rowActions = (name: string) => actionsOf(name).map((one) => one.getAttribute('aria-label'))
 const middle = (el: Element) => {
   const box = el.getBoundingClientRect()
   return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
@@ -88,16 +103,21 @@ const inside = (inner: DOMRect, outer: DOMRect) =>
   inner.top >= outer.top &&
   inner.bottom <= outer.bottom
 
-/** A press at `from`, a move in steps to `to()` (read once the drag is on), as a mouse or a finger. Not let go. */
+/**
+ * A press at `from`, held still for `hold` ms, then a move in steps to `to()`
+ * (read once the drag is on), as a mouse or a finger. Not let go.
+ */
 async function press(
   from: Element,
   at: { x: number; y: number },
   to: () => { x: number; y: number },
   pointerType: 'mouse' | 'touch',
+  hold = 0,
 ) {
   const init = { pointerId: 9, pointerType, isPrimary: true, bubbles: true, button: 0 }
   from.dispatchEvent(new PointerEvent('pointerdown', { ...init, clientX: at.x, clientY: at.y }))
   await flushPromises()
+  if (hold) await new Promise((done) => setTimeout(done, hold))
   // Past the dead zone first: the drag is on, the others start making room.
   window.dispatchEvent(
     new PointerEvent('pointermove', { ...init, clientX: at.x, clientY: at.y + 8 }),
@@ -206,27 +226,6 @@ describe.each([
     expect(router.currentRoute.value.path).toBe('/lists/l-wish')
   })
 
-  it('drags a row by its handle, a finger at once, below the third', async () => {
-    await page.viewport(width, height)
-    await open('rows')
-    expect(getComputedStyle(handle('Lens')).touchAction).toBe('none')
-    const letGo = await press(
-      handle('Lens'),
-      middle(handle('Lens')),
-      () => {
-        const row = handle('Tripod').getBoundingClientRect()
-        return { x: middle(handle('Lens')).x, y: row.top + row.height / 2 + 6 }
-      },
-      'touch',
-    )
-    letGo()
-    await expect.poll(() => api.reorderList.mock.calls.length).toBe(1)
-    expect(api.reorderList).toHaveBeenCalledWith(
-      'l-wish',
-      ['Amp', 'Tripod', 'Lens', 'Bag'].map(idOf),
-    )
-  })
-
   it('lets a viewer drag nothing', async () => {
     as('viewer')
     await page.viewport(width, height)
@@ -237,5 +236,105 @@ describe.each([
     letGo()
     await flushPromises()
     expect(api.reorderList).not.toHaveBeenCalled()
+  })
+})
+
+describe('a list’s Rows on a phone (390)', () => {
+  beforeEach(() => page.viewport(390, 844))
+
+  it('gives the name, meta and note most of the row: only the ⋮ is beside them', async () => {
+    await open('rows')
+    for (const one of ITEMS) {
+      const name = one.thing.name
+      expect(rowActions(name)).toEqual([`${name}: list item actions`])
+      const whole = row(name).querySelector('.ik-row')!.getBoundingClientRect().width
+      const text = row(name).querySelector('.ik-row__content')!.getBoundingClientRect().width
+      expect(text / whole).toBeGreaterThanOrEqual(0.6)
+    }
+  })
+
+  it('has the moves in the ⋮: up, down, to the top, to the bottom', async () => {
+    await open('rows')
+    const menu = row('Tripod').querySelector<HTMLElement>('[aria-haspopup="menu"]')!
+    menu.click()
+    await flushPromises()
+    const list = document.getElementById(menu.getAttribute('aria-controls') ?? '')!
+    const options = [...list.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+    expect(options.map((one) => one.textContent?.trim())).toEqual([
+      'Edit note',
+      'Move up',
+      'Move down',
+      'Move to top',
+      'Move to bottom',
+      'Remove from list',
+    ])
+    options.find((one) => one.textContent?.trim() === 'Move up')!.click()
+    await expect.poll(() => api.reorderList.mock.calls.length).toBe(1)
+    expect(api.reorderList).toHaveBeenCalledWith(
+      'l-wish',
+      ['Lens', 'Tripod', 'Amp', 'Bag'].map(idOf),
+    )
+  })
+
+  it('drags a row with a finger after a long press on it, below the third', async () => {
+    await open('rows')
+    const name = row('Lens').querySelector('.t-line')!
+    const letGo = await press(
+      name,
+      middle(name),
+      () => {
+        const third = row('Tripod').getBoundingClientRect()
+        return { x: middle(name).x, y: third.top + third.height / 2 + 6 }
+      },
+      'touch',
+      REORDER_LONG_PRESS_MS + 50,
+    )
+    expect(lifted()).toContain('Lens')
+    letGo()
+    await expect.poll(() => api.reorderList.mock.calls.length).toBe(1)
+    expect(api.reorderList).toHaveBeenCalledWith(
+      'l-wish',
+      ['Amp', 'Tripod', 'Lens', 'Bag'].map(idOf),
+    )
+    expect(router.currentRoute.value.path).toBe('/lists/l-wish')
+  })
+})
+
+describe('a list’s Rows on a desktop (1280)', () => {
+  beforeEach(() => page.viewport(1280, 800))
+
+  it('has the handle, ↑, ↓ and ⋮ beside each row, shown under the pointer', async () => {
+    await open('rows')
+    expect(rowActions('Tripod')).toEqual([
+      'Drag Tripod to move it',
+      'Move Tripod up',
+      'Move Tripod down',
+      'Tripod: list item actions',
+    ])
+    const actions = row('Tripod').querySelector<HTMLElement>('.ik-row__actions')!
+    await userEvent.hover(row('Tripod').querySelector('.t-line')!)
+    await expect.poll(() => getComputedStyle(actions).opacity).toBe('1')
+    for (const one of actionsOf('Tripod'))
+      expect(one.getBoundingClientRect().width).toBeGreaterThan(0)
+  })
+
+  it('drags a row by its handle, a finger at once, below the third', async () => {
+    await open('rows')
+    expect(getComputedStyle(handle('Lens')).touchAction).toBe('none')
+    const letGo = await press(
+      handle('Lens'),
+      middle(handle('Lens')),
+      () => {
+        const third = handle('Tripod').getBoundingClientRect()
+        return { x: middle(handle('Lens')).x, y: third.top + third.height / 2 + 6 }
+      },
+      'touch',
+    )
+    letGo()
+    await expect.poll(() => api.reorderList.mock.calls.length).toBe(1)
+    expect(api.reorderList).toHaveBeenCalledWith(
+      'l-wish',
+      ['Amp', 'Tripod', 'Lens', 'Bag'].map(idOf),
+    )
   })
 })
