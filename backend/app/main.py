@@ -40,8 +40,6 @@ from db.session import dispose_database, get_session
 
 # Seconds between two looks for a queued import while none waits.
 IMPORT_POLL_SECONDS = 2.0
-# The lifetime Settings → Invites preselected before admins could set it.
-INVITE_DEFAULT_EXPIRES_IN = "30d"
 workers = SupervisedWorkers()
 
 
@@ -90,10 +88,24 @@ app.include_router(api_router)
 # session. The kit answers it; this lists it in the OpenAPI document.
 declare_dependency_error_responses(get_db, DATABASE_BUSY_RESPONSE)
 
-auth = create_auth_bundle(
+# The instance admin's accounts and settings: one config the bundle and
+# Thinginator's account routes (app/transport/http/admin.py) are both built
+# from, so what the bundle is given reaches both.
+admin_config = AdminConfig(
     user_model=User,
-    invite_model=InviteCode,
+    setting_model=KitSetting,
+    get_db=_deps.get_db,
+    get_current_user=_deps.get_jwt_user,
+    session_model=BrowserSession,
     token_model=ApiToken,
+    # The lifetime Settings → Invites preselected before admins could set it.
+    invite_default_expires_in="30d",
+    invite_has_expiry=hasattr(InviteCode, "expires_at"),
+)
+auth = create_auth_bundle(
+    user_model=admin_config.user_model,
+    invite_model=InviteCode,
+    token_model=admin_config.token_model,
     dependencies=_deps,
     token_prefix="thing_",
     profile_fields=("avatar_url", "locale", "email"),
@@ -106,34 +118,20 @@ auth = create_auth_bundle(
     token_requires_password=True,
     # Invites read THING-XXXX-XXXX-XXXX and are stored only hashed.
     invite_code_prefix="THING",
-    invite_default_expires_in=INVITE_DEFAULT_EXPIRES_IN,
-    setting_model=KitSetting,
+    invite_default_expires_in=admin_config.invite_default_expires_in,
+    invite_max_expires_in=admin_config.invite_max_expires_in,
+    setting_model=admin_config.setting_model,
+    delete_user_fn=admin_config.delete_user_fn,
     # The first account registers with BOOTSTRAP_CODE and is the admin. With
     # no account and no code the app refuses to start; once accounts exist
     # the variable is ignored.
     bootstrap=bootstrap_from_env(),
     browser_session=browser_session_config_from_env(
         cookie_name="thinginator_refresh_token",
-        session_model=BrowserSession,
+        session_model=admin_config.session_model,
     ),
 )
-# The bundle's /admin with Thinginator's account rules (app/transport/http/admin.py),
-# configured as the bundle configures its own.
-auth = replace(
-    auth,
-    admin_router=admin_routes.create_router(
-        AdminConfig(
-            user_model=User,
-            setting_model=KitSetting,
-            get_db=_deps.get_db,
-            get_current_user=_deps.get_jwt_user,
-            session_model=BrowserSession,
-            token_model=ApiToken,
-            invite_default_expires_in=INVITE_DEFAULT_EXPIRES_IN,
-            invite_has_expiry=hasattr(InviteCode, "expires_at"),
-        )
-    ),
-)
+auth = replace(auth, admin_router=admin_routes.create_router(admin_config))
 setup_inator_app(
     app,
     auth=auth,

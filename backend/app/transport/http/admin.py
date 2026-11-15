@@ -1,12 +1,15 @@
 """``/admin``: backend-kit's admin router with Thinginator's account rules.
 
 The routes that answer account rows (the list, disable, enable, the admin
-role) are Thinginator's here: each row says what the admin may do to it
-(``app/application/accounts/rules.py``), and the admin role refuses the
-caller's own demotion. They call the kit's :class:`AdminService`, so its own
-refusals (``last_admin``, ``own_account``) and its transaction are unchanged.
-The password reset, the delete and the instance settings are the kit's routes
-as they are.
+role) are Thinginator's here: each is one call into
+``app/application/accounts/rules.py``, which runs the kit's
+:class:`AdminService` command (its refusals and transaction unchanged) and
+says on each row what the admin may do to it. The password reset, the delete
+and the instance settings are the kit's routes as they are.
+
+Until backend-kit's admin answers the row flags itself, the kit's four routes
+are taken out of its router; one it no longer has fails the app at start
+instead of leaving the kit's next to Thinginator's.
 """
 
 from __future__ import annotations
@@ -49,10 +52,16 @@ def _refusals(*codes: str) -> dict[int | str, dict[str, Any]]:
     return application_error_responses(ADMIN_ERROR_CATALOG, *codes)
 
 
-def create_router(cfg: AdminConfig) -> APIRouter:
-    """The kit's admin router for ``cfg``, its account-row routes Thinginator's."""
-
-    kit = create_admin_router(cfg)
+def _without_replaced(kit: APIRouter) -> APIRouter:
+    found = {
+        (route.path, method)
+        for route in kit.routes
+        if isinstance(route, APIRoute)
+        for method in route.methods
+    }
+    missing = _REPLACED - found
+    if missing:
+        raise RuntimeError(f"backend-kit's admin router no longer has {sorted(missing)}")
     kit.routes = [
         route
         for route in kit.routes
@@ -61,6 +70,12 @@ def create_router(cfg: AdminConfig) -> APIRouter:
             and any((route.path, method) in _REPLACED for method in route.methods)
         )
     ]
+    return kit
+
+
+def create_router(cfg: AdminConfig) -> APIRouter:
+    """The kit's admin router for ``cfg``, its account-row routes Thinginator's."""
+
     router = APIRouter()
 
     async def require_admin(user: Any = Depends(cfg.get_current_user)) -> Any:
@@ -75,18 +90,15 @@ def create_router(cfg: AdminConfig) -> APIRouter:
         DependencyErrorResponse(403, "The caller is not an admin", codes=(ADMIN_REQUIRED,)),
     )
 
-    async def rows(db: AsyncSession, actor_id: Any, *users: Any) -> list[AdminUserRowOut]:
-        admins = await rules.enabled_admins(db)
-        return [rules.account_row(user, actor_id=actor_id, admins=admins) for user in users]
+    def service(db: AsyncSession = Depends(cfg.get_db)) -> AdminService:
+        return AdminService.for_session(cfg, db)
 
     @router.get("/admin/users", response_model=list[AdminUserRowOut], tags=["admin"])
     async def list_users(
         admin: Any = Depends(require_admin),
-        db: AsyncSession = Depends(cfg.get_db),
+        accounts: AdminService = Depends(service),
     ) -> list[AdminUserRowOut]:
-        actor_id = admin.id
-        users = await AdminService.for_session(cfg, db).list_users()
-        return await rows(db, actor_id, *users)
+        return await rules.list_users(accounts, actor_id=admin.id)
 
     @router.post(
         "/admin/users/{user_id}/disable",
@@ -97,11 +109,9 @@ def create_router(cfg: AdminConfig) -> APIRouter:
     async def disable_user(
         user_id: str,
         admin: Any = Depends(require_admin),
-        db: AsyncSession = Depends(cfg.get_db),
+        accounts: AdminService = Depends(service),
     ) -> AdminUserRowOut:
-        actor_id = admin.id
-        user = await AdminService.for_session(cfg, db).disable_user(user_id, actor_id=actor_id)
-        return (await rows(db, actor_id, user))[0]
+        return await rules.disable_user(accounts, user_id, actor_id=admin.id)
 
     @router.post(
         "/admin/users/{user_id}/enable",
@@ -112,11 +122,9 @@ def create_router(cfg: AdminConfig) -> APIRouter:
     async def enable_user(
         user_id: str,
         admin: Any = Depends(require_admin),
-        db: AsyncSession = Depends(cfg.get_db),
+        accounts: AdminService = Depends(service),
     ) -> AdminUserRowOut:
-        actor_id = admin.id
-        user = await AdminService.for_session(cfg, db).enable_user(user_id)
-        return (await rows(db, actor_id, user))[0]
+        return await rules.enable_user(accounts, user_id, actor_id=admin.id)
 
     @router.patch(
         "/admin/users/{user_id}",
@@ -128,18 +136,15 @@ def create_router(cfg: AdminConfig) -> APIRouter:
         user_id: str,
         payload: AdminUserPatch,
         admin: Any = Depends(require_admin),
-        db: AsyncSession = Depends(cfg.get_db),
+        accounts: AdminService = Depends(service),
     ) -> AdminUserRowOut:
         """Make an account an admin or take the role (not one's own)."""
 
-        actor_id = admin.id
-        rules.refuse_own_admin_role(user_id, actor_id=actor_id, is_admin=payload.is_admin)
-        user = await AdminService.for_session(cfg, db).update_user(
-            user_id, is_admin=payload.is_admin
+        return await rules.set_admin(
+            accounts, user_id, is_admin=payload.is_admin, actor_id=admin.id
         )
-        return (await rows(db, actor_id, user))[0]
 
-    router.include_router(kit)
+    router.include_router(_without_replaced(create_admin_router(cfg)))
     return router
 
 
