@@ -18,6 +18,8 @@ const props = withDefaults(
     badge?: string
     /** On the second line, in place of what it is or where it lives: what the list is sorted by. */
     figure?: string
+    /** A line of its own under the meta: the Thing's note in a static list. */
+    note?: string
     /** Can be dragged into a slot of the page's Thing, or out of one. */
     draggable?: boolean
     /**
@@ -33,6 +35,7 @@ const props = withDefaults(
     meta: 'sub',
     badge: '',
     figure: '',
+    note: '',
     draggable: false,
     selected: undefined,
     pickable: false,
@@ -164,6 +167,7 @@ const metaText = computed(() => sub.value || 'Top level')
         <span v-if="figure" class="t-mono t-tile__meta" :title="figure">{{ figure }}</span>
         <ThingPath v-else-if="showsPath" :path="thing.path" class="t-tile__meta" />
         <span v-else class="t-tile__meta">{{ metaText }}</span>
+        <span v-if="note" class="t-tile__note" :title="note">{{ note }}</span>
       </span>
     </component>
   </RouterLink>
@@ -321,6 +325,15 @@ const metaText = computed(() => sub.value || 'Top level')
 }
 .t-tile--gone .t-tile__name {
   color: var(--color-text-muted);
+}
+.t-tile__note {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-style: italic;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .t-tile__meta {
   overflow: hidden;

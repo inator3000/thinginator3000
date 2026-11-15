@@ -25,6 +25,7 @@ import {
   TextInput,
   requestFailureMessage,
   useConfirmAction,
+  useReorder,
   useToast,
 } from '@inator/ui-kit/v2'
 import { isApiError } from '@inator/ui-kit/api'
@@ -219,31 +220,39 @@ async function move(from: number, to: number) {
     }
   }
 }
-const dragging = ref<number | null>(null)
-const over = ref<number | null>(null)
-function dragStart(event: DragEvent, index: number) {
-  dragging.value = index
-  event.dataTransfer?.setData('text/plain', items.value[index]?.thing.name ?? '')
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
-}
-function dragOver(index: number) {
-  if (dragging.value !== null) over.value = index
-}
-function drop(index: number) {
-  const from = dragging.value
-  dragging.value = null
-  over.value = null
-  if (from !== null) void move(from, index)
-}
-function dragEnd() {
-  dragging.value = null
-  over.value = null
-}
+// Dragged into place with the kit's reorder: a row by its handle, a card
+// anywhere on it (a finger after a long press). The arrows and the ⋮'s
+// moves are the same move, said to a screen reader as a drop is.
+const reorderable = computed(() => canEdit && manual.value)
+const itemName = (index: number) => items.value[index]?.thing.name ?? ''
+const rowsList = ref<InstanceType<typeof CardRows> | null>(null)
+const rowOrder = useReorder({
+  container: () => rowsList.value?.$el as HTMLElement | undefined,
+  enabled: reorderable,
+  handle: '.ik-reorder-handle',
+  label: itemName,
+  onMove: (from, to) => void move(from, to),
+})
+const tilesGrid = ref<HTMLElement | null>(null)
+const tileOrder = useReorder({
+  container: tilesGrid,
+  enabled: reorderable,
+  label: itemName,
+  onMove: (from, to) => void move(from, to),
+})
+const order = computed(() => (view.value === 'cards' ? tileOrder : rowOrder))
 
 function itemMenu(index: number): ActionMenuOption[] {
   const last = items.value.length - 1
   return [
     { label: 'Edit note', key: 'note' },
+    // A card has no arrows beside it: one place either way is in its menu.
+    ...(manual.value && view.value === 'cards' && index > 0
+      ? [{ label: 'Move earlier', key: 'earlier' }]
+      : []),
+    ...(manual.value && view.value === 'cards' && index < last
+      ? [{ label: 'Move later', key: 'later' }]
+      : []),
     ...(manual.value && index > 0 ? [{ label: 'Move to top', key: 'top' }] : []),
     ...(manual.value && index < last ? [{ label: 'Move to bottom', key: 'bottom' }] : []),
     { type: 'divider', key: 'before-remove' },
@@ -254,8 +263,10 @@ function itemAction(key: string | number, index: number) {
   const item = items.value[index]
   if (!item) return
   if (key === 'note') openNote(item)
-  else if (key === 'top') void move(index, 0)
-  else if (key === 'bottom') void move(index, items.value.length - 1)
+  else if (key === 'earlier') order.value.move(index, index - 1)
+  else if (key === 'later') order.value.move(index, index + 1)
+  else if (key === 'top') order.value.move(index, 0)
+  else if (key === 'bottom') order.value.move(index, items.value.length - 1)
   else if (key === 'remove') void remove(item)
 }
 
@@ -436,7 +447,7 @@ const subtitle = computed(() => {
                   variant="quiet"
                   :disabled="index === 0"
                   :aria-label="`Move ${thing.name} up`"
-                  @click="move(index, index - 1)"
+                  @click="order.move(index, index - 1)"
                 >
                   <template #icon><icons.up /></template>
                 </Button>
@@ -446,7 +457,7 @@ const subtitle = computed(() => {
                   variant="quiet"
                   :disabled="index === items.length - 1"
                   :aria-label="`Move ${thing.name} down`"
-                  @click="move(index, index + 1)"
+                  @click="order.move(index, index + 1)"
                 >
                   <template #icon><icons.down /></template>
                 </Button>
@@ -463,17 +474,12 @@ const subtitle = computed(() => {
         </Card>
 
         <Card v-else-if="view === 'rows'">
-          <CardRows>
+          <CardRows ref="rowsList">
             <div
               v-for="(item, index) in items"
               :key="item.thing.id"
               class="l-item"
-              :class="{
-                'l-item--over': over === index && dragging !== index,
-                'l-item--dragging': dragging === index,
-              }"
-              @dragover.prevent="dragOver(index)"
-              @drop.prevent="drop(index)"
+              v-bind="rowOrder.item(index)"
             >
               <ThingRow
                 :thing="item.thing"
@@ -485,13 +491,10 @@ const subtitle = computed(() => {
                   <span class="l-actions">
                     <template v-if="manual">
                       <span
-                        class="l-handle"
-                        draggable="true"
+                        class="l-handle ik-reorder-handle"
                         role="img"
                         :aria-label="`Drag ${item.thing.name} to move it`"
                         :title="'Drag to move'"
-                        @dragstart="dragStart($event, index)"
-                        @dragend="dragEnd"
                         ><Icon name="drag" :size="18" /></span
                       >
                       <Button
@@ -500,7 +503,7 @@ const subtitle = computed(() => {
                         variant="quiet"
                         :disabled="index === 0"
                         :aria-label="`Move ${item.thing.name} up`"
-                        @click="move(index, index - 1)"
+                        @click="rowOrder.move(index, index - 1)"
                       >
                         <template #icon><icons.up /></template>
                       </Button>
@@ -510,7 +513,7 @@ const subtitle = computed(() => {
                         variant="quiet"
                         :disabled="index === items.length - 1"
                         :aria-label="`Move ${item.thing.name} down`"
-                        @click="move(index, index + 1)"
+                        @click="rowOrder.move(index, index + 1)"
                       >
                         <template #icon><icons.down /></template>
                       </Button>
@@ -531,33 +534,31 @@ const subtitle = computed(() => {
 
         <Card v-else>
           <CardContent>
-            <div class="t-tiles">
+            <div ref="tilesGrid" class="t-tiles">
+              <!-- The card is the Thing's tile; its note and its ⋮ are on it,
+                   the ⋮ over the picture's top right corner, outside the
+                   tile's link. -->
               <div
                 v-for="(item, index) in items"
                 :key="item.thing.id"
                 class="l-tile"
-                :class="{
-                  'l-item--over': over === index && dragging !== index,
-                  'l-item--dragging': dragging === index,
-                }"
-                :draggable="canEdit && manual ? 'true' : undefined"
-                @dragstart="dragStart($event, index)"
-                @dragend="dragEnd"
-                @dragover.prevent="dragOver(index)"
-                @drop.prevent="drop(index)"
+                v-bind="tileOrder.item(index)"
               >
-                <ThingTile :thing="item.thing" meta="path" :figure="figure(item.thing)" />
-                <div v-if="item.note || canEdit" class="l-tile__foot">
-                  <span class="l-tile__note">{{ item.note }}</span>
+                <ThingTile
+                  :thing="item.thing"
+                  meta="path"
+                  :figure="figure(item.thing)"
+                  :note="item.note ?? ''"
+                />
+                <span v-if="canEdit" class="l-tile__menu">
                   <ActionMenu
-                    v-if="canEdit"
                     :options="itemMenu(index)"
                     :aria-label="`${item.thing.name}: list item actions`"
                     variant="quiet"
                     size="small"
                     @select="itemAction($event, index)"
                   />
-                </div>
+                </span>
               </div>
             </div>
           </CardContent>
@@ -615,15 +616,6 @@ const subtitle = computed(() => {
   justify-content: space-between;
   gap: 8px 16px;
 }
-.l-item {
-  border-top: 2px solid transparent;
-}
-.l-item--over {
-  border-top-color: var(--color-brand);
-}
-.l-item--dragging {
-  opacity: 0.5;
-}
 .l-actions {
   display: inline-flex;
   align-items: center;
@@ -635,35 +627,25 @@ const subtitle = computed(() => {
   width: 28px;
   height: 28px;
   color: var(--color-text-muted);
-  cursor: grab;
 }
-/* A finger does not drag: ↑ and ↓ move a Thing there. */
-@media (pointer: coarse) {
-  .l-handle {
-    display: none;
-  }
-}
+/* A card lifted by the kit's reorder keeps the tile's corner. */
 .l-tile {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  position: relative;
   min-width: 0;
-  border-top: 2px solid transparent;
+  --ik-reorder-radius: 12px;
 }
-.l-tile__foot {
+/* The ⋮ on the card, over the picture's top right corner (the tile's 8px
+   inside and the chips' 7px), on the chips' near-black ground so it reads
+   over a white product shot. */
+.l-tile__menu {
+  position: absolute;
+  z-index: 1;
+  top: 13px;
+  right: 13px;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  min-height: 28px;
-}
-.l-tile__note {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--color-text-muted);
-  font-size: 13px;
-  font-style: italic;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border-radius: 999px;
+  background: rgba(8, 9, 12, 0.72);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(6px);
 }
 </style>

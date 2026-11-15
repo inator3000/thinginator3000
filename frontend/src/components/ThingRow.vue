@@ -52,7 +52,7 @@ const router = useRouter()
 const drag = useThingDrag()
 // A photo dragged out of a row that is not draggable is the browser's own drag, not a Thing's.
 function onDragStart(event: DragEvent) {
-  if (props.draggable) drag?.start(event, props.thing)
+  if (props.draggable) drag?.start(event, props.thing, event.currentTarget as Element | null)
 }
 const away = computed(() => props.thing.status !== 'owned')
 // Wanted is a wishlist: its chip says so, and only what is gone fades.

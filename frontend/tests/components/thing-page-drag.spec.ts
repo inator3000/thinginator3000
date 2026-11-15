@@ -208,6 +208,12 @@ function dragStart(from: ReturnType<typeof row>) {
   return dataTransfer
 }
 
+/** The text of the lifted copy the pointer was given to carry (none: the browser's own picture). */
+function carried(dataTransfer: ReturnType<typeof dragStart>) {
+  const [picture] = dataTransfer.setDragImage.mock.calls[0] ?? []
+  return (picture as Element | undefined)?.querySelector('.ik-reorder-lifted')?.textContent ?? null
+}
+
 /** The pointer, with the Thing, at `clientY` over the page. */
 async function dragOver(clientY: number) {
   document.dispatchEvent(new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY }))
@@ -234,8 +240,8 @@ describe('dragging on the Thing page', () => {
 
     const dataTransfer = dragStart(row('Crucial'))
     expect(dataTransfer.setData).toHaveBeenCalledWith(THING_DRAG_TYPE, CRUCIAL)
-    // A row is carried as the browser pictures it.
-    expect(dataTransfer.setDragImage).not.toHaveBeenCalled()
+    // A row is carried lifted, as the kit's reorder lifts a list's row.
+    expect(carried(dataTransfer)).toContain('Crucial')
     await flushPromises()
     expect(ramSlot().classes()).toContain('c-slot--target')
     drop(ramSlot().element)
@@ -269,8 +275,8 @@ describe('dragging on the Thing page', () => {
     expect(wrapper!.findAll('.t-thing-row')).toHaveLength(0)
 
     const dataTransfer = dragStart(tile('Crucial'))
-    // The pointer carries the tile's picture, not the link's.
-    expect(dataTransfer.setDragImage).toHaveBeenCalledWith(tile('Crucial').element, 30, 20)
+    // The pointer carries the tile lifted, not the link's address or the photo.
+    expect(carried(dataTransfer)).toContain('Crucial')
     await flushPromises()
     expect(ramSlot().classes()).toContain('c-slot--target')
     drop(ramSlot().element)

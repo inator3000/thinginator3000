@@ -2,6 +2,7 @@
 // a slot back to Inside, or from one slot to another. The page keeps what is
 // in flight; a slot or the Inside card asks whether it can take it. A touch
 // screen has no drag: the fill sheet lists what is inside instead.
+import { setLiftedDragImage } from '@inator/ui-kit/v2'
 import { inject, type InjectionKey, provide, type Ref, ref } from 'vue'
 import type { ThingSummary } from '../api/contracts'
 
@@ -19,8 +20,9 @@ export type DraggedThing = {
 export type ThingDrag = {
   /** What is being dragged, while it is. */
   dragging: Ref<DraggedThing | null>
-  /** `image` is what the pointer carries, when the browser's own picture of
-   * the source will not do (a tile is a link: it would carry the link). */
+  /** `image` is what the pointer carries: the row or tile, lifted as the
+   * kit's reorder lifts an item (the browser's own picture of a tile is
+   * the link's address, or the photo under the pointer). */
   start: (event: DragEvent, thing: ThingSummary, image?: Element | null) => void
   end: () => void
 }
@@ -92,11 +94,8 @@ export function provideThingDrag(): ThingDrag {
       // the page's cards read `dragging`, which a dragover can see.
       event.dataTransfer?.setData(THING_DRAG_TYPE, thing.id)
       if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
-      if (image && event.dataTransfer?.setDragImage) {
-        // Held where it was taken, as the browser holds a row.
-        const rect = image.getBoundingClientRect()
-        event.dataTransfer.setDragImage(image, event.clientX - rect.left, event.clientY - rect.top)
-      }
+      // Held where it was taken, raised with the kit's shadow.
+      if (image) setLiftedDragImage(event, image)
       dragging.value = {
         id: thing.id,
         name: thing.name,

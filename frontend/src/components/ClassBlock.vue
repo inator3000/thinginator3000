@@ -222,7 +222,11 @@ function freeText(field: SlotField): string {
           />
         </template>
       </CardRows>
-      <CardContent v-if="view === 'cards' && field.slot.children.length" v-bind="zone(field)">
+      <CardContent
+        v-if="view === 'cards' && field.slot.children.length"
+        :class="{ 'c-slot--over': over === field.id }"
+        v-bind="zone(field)"
+      >
         <div class="t-tiles">
           <ThingTile
             v-for="child in children(field)"
@@ -357,6 +361,14 @@ function freeText(field: SlotField): string {
 }
 .c-slot--over > .c-slot__row::before {
   background: color-mix(in srgb, var(--color-brand) 16%, transparent);
+}
+/* The slot it is over is where it will go: outlined as the kit's reorder
+   outlines the slot an item will land in, dashed in the brand, tinted. */
+.c-slot--over {
+  border-radius: 10px;
+  outline: 1.5px dashed color-mix(in srgb, var(--color-brand) 75%, transparent);
+  outline-offset: -1.5px;
+  background: color-mix(in srgb, var(--color-brand) 9%, transparent);
 }
 .c-slot__drop {
   font-size: 12.5px;
