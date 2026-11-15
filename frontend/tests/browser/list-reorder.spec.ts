@@ -300,6 +300,55 @@ describe('a list’s Rows on a phone (390)', () => {
   })
 })
 
+describe('a list’s Rows when the screen turns', () => {
+  it('drags a row after a long press once a wide screen turns narrow', async () => {
+    await page.viewport(1280, 800)
+    await open('rows')
+    await page.viewport(390, 844)
+    await expect.poll(() => rowActions('Lens')).toEqual(['Lens: list item actions'])
+    const name = row('Lens').querySelector('.t-line')!
+    const letGo = await press(
+      name,
+      middle(name),
+      () => {
+        const third = row('Tripod').getBoundingClientRect()
+        return { x: middle(name).x, y: third.top + third.height / 2 + 6 }
+      },
+      'touch',
+      REORDER_LONG_PRESS_MS + 50,
+    )
+    expect(lifted()).toContain('Lens')
+    letGo()
+    await expect.poll(() => api.reorderList.mock.calls.length).toBe(1)
+    expect(api.reorderList).toHaveBeenCalledWith(
+      'l-wish',
+      ['Amp', 'Tripod', 'Lens', 'Bag'].map(idOf),
+    )
+  })
+
+  it('drags a row by its handle once a narrow screen turns wide', async () => {
+    await page.viewport(390, 844)
+    await open('rows')
+    await page.viewport(1280, 800)
+    await expect.poll(() => rowActions('Lens')[0]).toBe('Drag Lens to move it')
+    const letGo = await press(
+      handle('Lens'),
+      middle(handle('Lens')),
+      () => {
+        const third = handle('Tripod').getBoundingClientRect()
+        return { x: middle(handle('Lens')).x, y: third.top + third.height / 2 + 6 }
+      },
+      'touch',
+    )
+    letGo()
+    await expect.poll(() => api.reorderList.mock.calls.length).toBe(1)
+    expect(api.reorderList).toHaveBeenCalledWith(
+      'l-wish',
+      ['Amp', 'Tripod', 'Lens', 'Bag'].map(idOf),
+    )
+  })
+})
+
 describe('a list’s Rows on a desktop (1280)', () => {
   beforeEach(() => page.viewport(1280, 800))
 
