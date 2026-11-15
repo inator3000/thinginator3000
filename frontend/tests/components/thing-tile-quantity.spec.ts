@@ -95,9 +95,10 @@ describe("a tile's quantity", () => {
     const placed = tile(summary(bare))
     expect(placed.frame).toContain('×2')
     expect(placed.body).toContain('Rack')
+    // A Thing with no place has no line to say so: "Top level" said nothing.
     const top = tile(summary({ ...bare, parent_id: null, path: [] }))
     expect(top.frame).toContain('×2')
-    expect(top.body).toContain('Top level')
+    expect(top.body).toBe('Lanberg Rackowa szafa')
   })
 
   it('sits beside a status and an asset ID on the frame', () => {

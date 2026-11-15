@@ -22,7 +22,10 @@ const props = withDefaults(
     indent?: number
     /** Can be dragged into a slot of the page's Thing, or out of one. */
     draggable?: boolean
-    /** A line of its own under the meta: the Thing's note in a static list. */
+    /**
+     * The Thing's note in a static list: a line of its own under the meta,
+     * marked with the note icon, up to two lines and the whole of it on hover.
+     */
     note?: string
     /**
      * One of a list to pick from (the Things page selecting): a ring at the
@@ -100,7 +103,10 @@ function activate(event: MouseEvent) {
       <ThingPath v-if="showsPath" :path="thing.path" />
       <span v-else-if="metaText" class="t-line">{{ metaText }}</span>
     </span>
-    <span v-if="note" class="t-line t-row__note">{{ note }}</span>
+    <span v-if="note" class="t-row__note" :title="note">
+      <Icon name="note" :size="14" class="t-row__note-icon" />
+      <span class="t-row__note-text">{{ note }}</span>
+    </span>
     <template #trailing>
       <span class="t-trail">
         <span v-if="figure" class="t-mono t-strong t-row__trailing t-row__total" :title="figure">{{
@@ -117,9 +123,29 @@ function activate(event: MouseEvent) {
 </template>
 
 <style scoped>
+/* As on a tile: the list's own word on the Thing, in the body text colour
+   and upright, apart from the meta above it. */
 .t-row__note {
-  color: var(--color-text-muted);
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  min-width: 0;
+  margin-top: 2px;
+  color: var(--color-text);
   font-size: 13px;
-  font-style: italic;
+  line-height: 1.35;
+}
+.t-row__note-icon {
+  flex: none;
+  margin-top: 1.5px;
+  color: var(--color-text-muted);
+}
+.t-row__note-text {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 </style>

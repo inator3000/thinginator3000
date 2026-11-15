@@ -110,6 +110,52 @@ describe('a static list', () => {
     expect(api.listItems).toHaveBeenCalledWith('l-wish', { fields: [], sort: 'manual' })
   })
 
+  // Misaka: on a card the note ran into "Top level" above it, both the same
+  // dim line. A Thing with no place says nothing about it; one with a place
+  // shows the path; the note is a line of its own, the whole of it in its title.
+  for (const view of ['rows', 'cards'] as const)
+    it(`as ${view}, shows where a Thing lives only when it has a place, and its note apart`, async () => {
+      const long = 'A long note about this one that says a lot more than two lines of a card hold'
+      const rack = [
+        { id: '019f0000-0000-7000-8000-0000000000a1', name: 'Kitchen', is_place: true },
+        { id: '019f0000-0000-7000-8000-0000000000a2', name: 'Rack', is_place: true },
+      ]
+      const lens = item('Lens', 0, long)
+      api.getList.mockResolvedValue({ ...WISHLIST, view })
+      api.listItems.mockResolvedValue({
+        items: [
+          { ...lens, thing: { ...lens.thing, path: rack } },
+          item('Amp', 1),
+          item('Cap', 2, 'black'),
+        ],
+        total: 3,
+      })
+      await open()
+      const [card, row] =
+        view === 'cards' ? ['.t-tile', '.t-tile__note'] : ['.t-thing-row', '.t-row__note']
+      const shown = [...document.querySelectorAll<HTMLElement>(card)]
+      expect(shown).toHaveLength(3)
+      const [placed, bare, noted] = shown
+      expect(document.body.textContent).not.toContain('Top level')
+      expect(placed.querySelector('.t-path')?.textContent?.replace(/\u00a0/g, ' ')).toBe(
+        'Kitchen › Rack',
+      )
+      expect(bare.querySelector('.t-path')).toBeNull()
+      expect(bare.querySelector(row)).toBeNull()
+      for (const [one, text] of [
+        [placed, long],
+        [noted, 'black'],
+      ] as const) {
+        const note = one.querySelector<HTMLElement>(row)
+        expect(note?.textContent?.trim()).toBe(text)
+        expect(note?.title).toBe(text)
+        expect(note?.querySelector('svg')).not.toBeNull()
+      }
+      // Its own line, not part of the path's.
+      expect(placed.querySelector('.t-path')?.contains(placed.querySelector(row))).toBe(false)
+      expect(placed.querySelector(row)?.contains(placed.querySelector('.t-path'))).toBe(false)
+    })
+
   it('has Add things in its header, then the ⋮ in the corner: Rename and Delete list', async () => {
     await open()
     const actions = [

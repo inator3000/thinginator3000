@@ -18,7 +18,10 @@ const props = withDefaults(
     badge?: string
     /** On the second line, in place of what it is or where it lives: what the list is sorted by. */
     figure?: string
-    /** A line of its own under the meta: the Thing's note in a static list. */
+    /**
+     * The Thing's note in a static list: a line of its own under the meta,
+     * marked with the note icon, up to two lines and the whole of it on hover.
+     */
     note?: string
     /** Can be dragged into a slot of the page's Thing, or out of one. */
     draggable?: boolean
@@ -94,11 +97,11 @@ const cover = useAuthedImage(images, () => props.thing.cover?.thumbnail_url)
 const square = ref(false)
 watch(cover, () => (square.value = false))
 const sub = computed(() => makerModelText(props.thing))
-// The path when asked for, or when there is nothing else to say.
+// The path when asked for, or when there is nothing else to say. A Thing
+// with no place has no path to show: the line says what it is, or is left out.
 const showsPath = computed(
   () => props.thing.path.length > 0 && (props.meta === 'path' || !sub.value),
 )
-const metaText = computed(() => sub.value || 'Top level')
 </script>
 
 <template>
@@ -166,8 +169,11 @@ const metaText = computed(() => sub.value || 'Top level')
         <span class="t-tile__name">{{ thing.name }}</span>
         <span v-if="figure" class="t-mono t-tile__meta" :title="figure">{{ figure }}</span>
         <ThingPath v-else-if="showsPath" :path="thing.path" class="t-tile__meta" />
-        <span v-else class="t-tile__meta">{{ metaText }}</span>
-        <span v-if="note" class="t-tile__note" :title="note">{{ note }}</span>
+        <span v-else-if="sub" class="t-tile__meta">{{ sub }}</span>
+        <span v-if="note" class="t-tile__note" :title="note">
+          <Icon name="note" :size="13" class="t-tile__note-icon" />
+          <span class="t-tile__note-text">{{ note }}</span>
+        </span>
       </span>
     </component>
   </RouterLink>
@@ -326,14 +332,31 @@ const metaText = computed(() => sub.value || 'Top level')
 .t-tile--gone .t-tile__name {
   color: var(--color-text-muted);
 }
+/* The note is the list's own word on the Thing, not more of its meta: the
+   body text colour, upright, a little apart from the line above and marked
+   with the note icon. */
 .t-tile__note {
-  overflow: hidden;
-  color: var(--color-text-muted);
+  display: flex;
+  gap: 5px;
+  align-items: flex-start;
+  min-width: 0;
+  margin-top: 4px;
+  color: var(--color-text);
   font-size: 12px;
-  font-style: italic;
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
+}
+.t-tile__note-icon {
+  flex: none;
+  margin-top: 1.5px;
+  color: var(--color-text-muted);
+}
+.t-tile__note-text {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .t-tile__meta {
   overflow: hidden;
