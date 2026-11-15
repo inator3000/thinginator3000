@@ -104,7 +104,7 @@ import { defineComponent, h } from 'vue'
 import { usePageFileDrop, usePastedImages } from '../../src/lib/pageDrop'
 import ThingView from '../../src/views/things/ThingView.vue'
 import { clearImageCache } from '../../src/lib/files'
-import { inWorkspaceAs } from './workspace-role'
+import { asRole, inWorkspaceAs } from './workspace-role'
 
 // An editor's page, unless a test says otherwise.
 inWorkspaceAs('owner')
@@ -468,6 +468,19 @@ describe('files dropped on the Thing page', () => {
       'second.pdf',
     ])
     expect(documentsCard().textContent).not.toContain('Uploading')
+  })
+})
+
+describe('files and images for a viewer of the workspace', () => {
+  it('are none of the page’s business: a drop and a paste upload nothing', async () => {
+    asRole('viewer')
+    await openLamp()
+    drag('drop', pageHeader(), [image(), pdf()])
+    const event = pasteOn(document.body, [new File(['png'], 'image.png', { type: 'image/png' })])
+    await flushPromises()
+    expect(api.uploadPhoto).not.toHaveBeenCalled()
+    expect(api.uploadDocument).not.toHaveBeenCalled()
+    expect(event.defaultPrevented).toBe(false)
   })
 })
 

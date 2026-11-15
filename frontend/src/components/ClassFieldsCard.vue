@@ -71,7 +71,7 @@ function usageText(field: FieldDraft): string {
 // and down are the same move, told to a screen reader as a drop is. The
 // editor saves the order with the class.
 const hintId = useId()
-const list = ref<HTMLElement | null>(null)
+const list = ref<HTMLFieldSetElement | null>(null)
 const reorder = useReorder({
   container: list,
   enabled: () => !props.readonly,
@@ -116,7 +116,8 @@ function onMenu(index: number, key: 'up' | 'down' | 'delete') {
       <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     </CardHeader>
     <CardEmpty v-if="!fields.length" :interactive="false">{{ empty }}</CardEmpty>
-    <div ref="list" class="c-fields">
+    <!-- Read only: every input of the fields shut; the ⓘ in the header stays open. -->
+    <fieldset ref="list" class="c-fields" :disabled="readonly">
       <ClassFieldRow
         v-for="(field, index) in fields"
         :key="field.key"
@@ -135,7 +136,7 @@ function onMenu(index: number, key: 'up' | 'down' | 'delete') {
         @menu="(key) => onMenu(index, key)"
         @handle-key="(event) => onKey(event, index)"
       />
-    </div>
+    </fieldset>
     <span :id="hintId" class="c-spoken">Drag, or press up or down arrow, to move the field.</span>
     <CardRows v-if="!readonly" class="c-add">
       <Row @activate="fields.push(emptyField())">
@@ -161,6 +162,10 @@ function onMenu(index: number, key: 'up' | 'down' | 'delete') {
 .c-fields {
   position: relative;
   display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 /* Words for a screen reader only. */
 .c-spoken {

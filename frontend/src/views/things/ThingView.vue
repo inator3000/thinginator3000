@@ -296,33 +296,40 @@ async function addSlotClass(cls: SlotClass) {
   }
 }
 
-// The quantity's − and +: the tile shows the new count at once, the server
-// is told, and a refusal puts back the count it last confirmed. Presses in a
-// row each send their count; only the last one's answer is taken.
-let quantityAsk = 0
-let confirmedQuantity: number | null = null
+// The quantity's − and +: the tile shows the new count at once and the
+// server is told, one request at a time; presses made meanwhile send their
+// latest count once it answers, so the last count pressed is the one saved.
+// A refusal re-reads the Thing: the page shows what the server holds.
+let wantedQuantity: number | null = null
+let sendingQuantity = false
 async function stepQuantity(next: number) {
   const target = thing.value
   if (!target || next < 1) return
-  const ask = ++quantityAsk
-  confirmedQuantity ??= target.quantity
   target.quantity = next
+  wantedQuantity = next
+  if (sendingQuantity) return
+  sendingQuantity = true
+  const id = target.id
   try {
-    const saved = await api.updateThing(target.id, { quantity: next })
-    if (ask !== quantityAsk) return
-    confirmedQuantity = null
-    applied(saved)
+    while (wantedQuantity !== null) {
+      const sending = wantedQuantity
+      wantedQuantity = null
+      const saved = await api.updateThing(id, { quantity: sending })
+      if (thing.value?.id !== id) return
+      if (wantedQuantity === null) applied(saved)
+    }
   } catch (error) {
-    if (ask !== quantityAsk) return
-    if (thing.value?.id === target.id && confirmedQuantity !== null)
-      thing.value.quantity = confirmedQuantity
-    confirmedQuantity = null
+    wantedQuantity = null
+    if (thing.value?.id !== id) return
     toast.error(saveFailureMessage(error, 'The quantity could not be changed'))
+    await refresh()
+  } finally {
+    sendingQuantity = false
   }
 }
+// Another Thing: what was wanted for this one is not sent to it.
 watch(thingId, () => {
-  quantityAsk += 1
-  confirmedQuantity = null
+  wantedQuantity = null
 })
 
 // The slots dialog opens over the form, from a class block's own button there.

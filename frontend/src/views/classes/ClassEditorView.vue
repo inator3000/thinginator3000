@@ -368,8 +368,7 @@ useDiscardGuard({
 
       <!-- A new class has nothing for the side column yet: the form takes the width. -->
       <div ref="form" class="t-cols" :class="{ 't-cols--single': !original }">
-        <!-- A viewer's form is shut: every input and button in it disabled. -->
-        <fieldset class="t-stack c-form" :disabled="!canEdit">
+        <div class="t-stack">
           <Card v-if="!classId">
             <CardHeader title="Start from" hint="a starting point you can change" />
             <CardContent>
@@ -398,24 +397,27 @@ useDiscardGuard({
 
           <Card>
             <CardContent padding="even">
-              <FormStack>
-                <Field label="Name" :error="errors.name">
-                  <TextInput
-                    v-model="draft.name"
-                    maxlength="120"
-                    placeholder="Server, Phone, Memory module…"
-                  />
-                </Field>
-                <Field label="Description" optional>
-                  <TextArea
-                    v-model="draft.description"
-                    :min-rows="2"
-                    :max-rows="8"
-                    maxlength="2000"
-                    placeholder="What things of this class are"
-                  />
-                </Field>
-              </FormStack>
+              <!-- A viewer's inputs are shut; the cards' ⓘ tips stay outside, readable. -->
+              <fieldset class="c-form" :disabled="!canEdit">
+                <FormStack>
+                  <Field label="Name" :error="errors.name">
+                    <TextInput
+                      v-model="draft.name"
+                      maxlength="120"
+                      placeholder="Server, Phone, Memory module…"
+                    />
+                  </Field>
+                  <Field label="Description" optional>
+                    <TextArea
+                      v-model="draft.description"
+                      :min-rows="2"
+                      :max-rows="8"
+                      maxlength="2000"
+                      placeholder="What things of this class are"
+                    />
+                  </Field>
+                </FormStack>
+              </fieldset>
             </CardContent>
           </Card>
 
@@ -428,7 +430,7 @@ useDiscardGuard({
             :readonly="!canEdit"
             empty="No fields yet. Text and number fields hold a value; an item slot holds other things (a Server's RAM)."
           />
-        </fieldset>
+        </div>
 
         <div v-if="original" class="t-stack">
           <Card>

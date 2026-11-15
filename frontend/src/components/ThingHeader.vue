@@ -36,6 +36,11 @@ const offClassText = computed(() =>
     ? `not a ${orList(props.thing.slot.accepts_classes.map((cls) => cls.name))}`
     : '',
 )
+// One class: added at once; several: a choice first.
+const fixText = computed(() => {
+  const accepts = props.thing.slot?.accepts_classes ?? []
+  return accepts.length === 1 ? `Add ${accepts[0]!.name}` : 'Add a class…'
+})
 </script>
 
 <template>
@@ -67,18 +72,20 @@ const offClassText = computed(() =>
           <ToneChip v-if="thing.slot" compact class="t-head__slot"
             >Fills {{ thing.slot.field_name }} of its {{ thing.slot.class_name }}</ToneChip
           >
-          <!-- Not of the class the slot asks for: an editor makes it one from here. -->
+          <!-- Not of the class the slot asks for: said as a chip; an editor makes
+               it one with the small button beside it. -->
           <template v-if="thing.slot?.off_class">
-            <button
+            <ToneChip tone="warning" compact>{{ offClassText }}</ToneChip>
+            <Button
               v-if="canEdit"
-              type="button"
+              size="small"
+              variant="soft"
               class="t-head__fix"
-              :title="`Add ${orList(thing.slot.accepts_classes.map((cls) => cls.name))} to ${thing.name}`"
               @click="emit('fixClass', thing.slot.accepts_classes)"
+              >{{
+                fixText
+              }}</Button
             >
-              <ToneChip tone="warning" compact>{{ offClassText }}</ToneChip>
-            </button>
-            <ToneChip v-else tone="warning" compact>{{ offClassText }}</ToneChip>
           </template>
           <!-- Last, so on a phone it wraps alone and the class chips stay up. -->
           <ContentsValueChip
@@ -174,27 +181,8 @@ const offClassText = computed(() =>
 .t-head__chips {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
-}
-/* "not a SSD" as a button: the chip as it is, pressable. */
-.t-head__fix {
-  display: inline-flex;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  font: inherit;
-  cursor: pointer;
-}
-.t-head__fix:hover {
-  filter: brightness(1.15);
-}
-.t-head__fix:active {
-  filter: brightness(0.9);
-}
-.t-head__fix:focus-visible {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 2px;
 }
 .t-head__actions {
   display: flex;

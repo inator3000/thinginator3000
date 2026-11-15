@@ -177,34 +177,38 @@ useDiscardGuard({
       }}</InlineNotice>
 
       <div ref="form" class="t-cols">
-        <!-- A viewer's form is shut: every toggle and input in it disabled. -->
-        <fieldset class="t-stack c-form" :disabled="!canEdit">
+        <div class="t-stack">
           <Card>
             <CardHeader title="Built-in fields" :hint="`${shownCount} shown`" badge="Built-in" />
             <CardContent>
-              <FormStack :gap="8">
-                <ToggleField
-                  v-for="field in cls.fields"
-                  :key="field.key"
-                  :label="field.name"
-                  :model-value="field.hideable ? !draft.hidden.includes(field.key) : true"
-                  :disabled="!field.hideable"
-                  @update:model-value="(shown) => setShown(field.key, shown)"
-                >
-                  <template #description>
-                    <span class="b-desc">
-                      <span>{{ TYPE_LABELS[field.type] ?? field.type }}</span>
-                      <template v-if="!field.hideable">
-                        <span class="b-lock">
-                          <Icon name="lock" :size="12" />
-                          {{ LOCKED_REASON[field.key] ?? 'Always shown' }}
-                        </span>
-                      </template>
-                      <span v-else-if="draft.hidden.includes(field.key)">Hidden · values kept</span>
-                    </span>
-                  </template>
-                </ToggleField>
-              </FormStack>
+              <!-- A viewer's toggles are shut. -->
+              <fieldset class="c-form" :disabled="!canEdit">
+                <FormStack :gap="8">
+                  <ToggleField
+                    v-for="field in cls.fields"
+                    :key="field.key"
+                    :label="field.name"
+                    :model-value="field.hideable ? !draft.hidden.includes(field.key) : true"
+                    :disabled="!field.hideable"
+                    @update:model-value="(shown) => setShown(field.key, shown)"
+                  >
+                    <template #description>
+                      <span class="b-desc">
+                        <span>{{ TYPE_LABELS[field.type] ?? field.type }}</span>
+                        <template v-if="!field.hideable">
+                          <span class="b-lock">
+                            <Icon name="lock" :size="12" />
+                            {{ LOCKED_REASON[field.key] ?? 'Always shown' }}
+                          </span>
+                        </template>
+                        <span v-else-if="draft.hidden.includes(field.key)"
+                          >Hidden · values kept</span
+                        >
+                      </span>
+                    </template>
+                  </ToggleField>
+                </FormStack>
+              </fieldset>
             </CardContent>
           </Card>
 
@@ -217,7 +221,7 @@ useDiscardGuard({
             :empty="`Fields of your own, after the built-in ones: every thing that shows ${cls.name} gets them.`"
             :readonly="!canEdit"
           />
-        </fieldset>
+        </div>
 
         <div class="t-stack">
           <InlineNotice tone="info">

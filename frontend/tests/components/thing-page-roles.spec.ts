@@ -313,6 +313,63 @@ describe('the quantity in edit mode', () => {
     expect(value()).toBe('×3')
   })
 
+  it('sends one count at a time, and the last one pressed once the first is answered', async () => {
+    const answers: Array<() => void> = []
+    api.updateThing.mockImplementation(
+      (_id: string, patch: { quantity: number }) =>
+        new Promise((done) => {
+          answers.push(() => {
+            shown = thing({ quantity: patch.quantity })
+            done(structuredClone(shown))
+          })
+        }),
+    )
+    await open({ quantity: 2 }, true)
+    await press(byLabel('One more'))
+    await press(byLabel('One more'))
+    await press(byLabel('One more'))
+    // Shown at once; only the first count is on its way.
+    expect(value()).toBe('×5')
+    expect(api.updateThing.mock.calls.map((call) => call[1])).toEqual([{ quantity: 3 }])
+
+    answers.shift()?.()
+    await flushPromises()
+    // The presses made meanwhile: their last count, once.
+    expect(api.updateThing.mock.calls.map((call) => call[1])).toEqual([
+      { quantity: 3 },
+      { quantity: 5 },
+    ])
+    expect(value()).toBe('×5')
+    answers.shift()?.()
+    await flushPromises()
+    expect(value()).toBe('×5')
+  })
+
+  it('shows what the server holds when a later count is refused', async () => {
+    let calls = 0
+    let answerFirst: () => void = () => {}
+    api.updateThing.mockImplementation((_id: string, patch: { quantity: number }) => {
+      calls += 1
+      if (calls === 1)
+        return new Promise((done) => {
+          answerFirst = () => {
+            shown = thing({ quantity: patch.quantity })
+            done(structuredClone(shown))
+          }
+        })
+      return Promise.reject(readOnly(403))
+    })
+    await open({ quantity: 2 }, true)
+    await press(byLabel('One more'))
+    await press(byLabel('One more'))
+    answerFirst()
+    await flushPromises()
+
+    // The first count is saved, the second refused: the page reads the server's 3.
+    expect(value()).toBe('×3')
+    expect(document.body.textContent).toContain('You can view this workspace but not edit it.')
+  })
+
   it('does not go below one', async () => {
     await open({ quantity: 1 }, true)
     expect((byLabel('One fewer') as HTMLButtonElement).disabled).toBe(true)

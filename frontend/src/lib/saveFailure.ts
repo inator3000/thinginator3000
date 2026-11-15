@@ -1,5 +1,7 @@
 // A save the server refused: said in words the user can act on, and shown
 // where they are looking rather than somewhere below the fold.
+// App-local until the kit has both: ui-kit#252
+// (https://gitea.misaka.ai/inator3000/ui-kit/issues/252); then this file goes.
 import { nextTick } from 'vue'
 import { ApiError, requestFailureMessage } from '@inator/ui-kit/api'
 
