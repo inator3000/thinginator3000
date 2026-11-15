@@ -1,6 +1,6 @@
 // The Things page selecting, painted: the bar stands at the foot of the
 // window over the list, inside the page's column, every action whole on it
-// (a phone's 390px included: the four actions a row of their own), and the
+// (a phone's 390px included: the six actions two rows of three), and the
 // page never scrolls sideways for it. On a phone a long press picks a row.
 // Measured in Chromium with the kit's and the app's styles.
 import '@inator/ui-kit/style/core.css'
@@ -145,7 +145,8 @@ for (const [width, height] of [
     const controls = [...bar!.querySelectorAll<HTMLElement>('button')].filter((one) =>
       one.checkVisibility(),
     )
-    expect(controls.length).toBe(6)
+    // The count's two (all, Done) and the six actions.
+    expect(controls.length).toBe(8)
     for (const control of controls) {
       const inner = control.getBoundingClientRect()
       expect(inner.left, control.textContent ?? '').toBeGreaterThanOrEqual(box.left)
@@ -161,13 +162,14 @@ for (const [width, height] of [
         )
       }
     }
-    // The four actions on one line.
-    const tops = new Set(
-      ['Add to list', 'Move', 'Status', 'Delete'].map((label) =>
-        Math.round(button(label, bar!)!.getBoundingClientRect().top),
-      ),
-    )
-    expect(tops.size).toBe(1)
+    // The six actions on one line, on a phone two lines of three.
+    const top = (label: string) => Math.round(button(label, bar!)!.getBoundingClientRect().top)
+    const rows = [
+      ['Add to list', 'Add class', 'Move'],
+      ['Status', 'Export', 'Delete'],
+    ].map((row) => new Set(row.map(top)))
+    expect(rows.every((row) => row.size === 1)).toBe(true)
+    expect([...rows[0]!][0] === [...rows[1]!][0]).toBe(width >= 768)
     // The floating Add thing makes room for it.
     expect(document.querySelector('.ik-page-action--floating')).toBeNull()
   })
