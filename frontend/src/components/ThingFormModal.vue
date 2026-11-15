@@ -36,7 +36,7 @@ const props = withDefaults(
     initial?: Partial<ThingDraft>
     /** A card's pencil: open at this field's section and focus the field. */
     focus?: ThingFormFocus | null
-    /** An owner adding: "Import from a file" under the form, which emits `import`. */
+    /** An owner adding: "Import from a file" first in the footer, which emits `import`. */
     canImport?: boolean
   }>(),
   { thing: null, parent: null, initial: () => ({}), focus: null, canImport: false },
@@ -295,16 +295,14 @@ async function submit() {
     </form>
     <template #footer="{ requestClose }">
       <ModalFooter>
-        <template v-if="canImport && !editing" #meta>
-          <Button
-            variant="quiet"
-            size="small"
-            :disabled="saving"
-            @click="importInstead(requestClose)"
-          >
-            Import from a file
-          </Button>
-        </template>
+        <Button
+          v-if="canImport && !editing"
+          variant="quiet"
+          :disabled="saving"
+          @click="importInstead(requestClose)"
+        >
+          Import from a file
+        </Button>
         <Button :disabled="saving" @click="requestClose">Cancel</Button>
         <Button variant="primary" :loading="saving" @click="submit">{{
           editing ? 'Save' : 'Add thing'
