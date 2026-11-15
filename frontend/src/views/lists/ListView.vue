@@ -648,4 +648,10 @@ const subtitle = computed(() => {
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(6px);
 }
+
+/* The ⋮ fills the disc: its hover, open fill and focus ring are round too,
+   not the button's own rounded square on it. */
+.l-tile__menu :deep(.ik-button) {
+  --ik-button-radius: 999px;
+}
 </style>

@@ -169,6 +169,19 @@ describe.each([
     }
   })
 
+  it('has each card’s ⋮ round on its disc, so its hover and focus ring are not a square', async () => {
+    await page.viewport(width, height)
+    await open('cards')
+    const disc = tile('Lens').querySelector('.l-tile__menu')!
+    const button = disc.querySelector<HTMLElement>('[aria-label="Lens: list item actions"]')!
+    const box = button.getBoundingClientRect()
+    // The button covers the disc, and its corners are as round as half its side.
+    expect(inside(disc.getBoundingClientRect(), box)).toBe(true)
+    expect(parseFloat(getComputedStyle(button).borderTopLeftRadius)).toBeGreaterThanOrEqual(
+      box.height / 2,
+    )
+  })
+
   it('drags a card to the third place, the slot showing it there first; the server gets the new order', async () => {
     await page.viewport(width, height)
     await open('cards')
