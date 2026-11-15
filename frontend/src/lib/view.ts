@@ -41,19 +41,24 @@ export function useThingView({ table = true }: { table?: boolean } = {}) {
   return view
 }
 
-export type ThingSortField = 'name' | 'added' | 'price' | 'warranty'
+export type ThingSortField = 'name' | 'added' | 'bought' | 'price' | 'warranty'
 export type ThingSortDirection = 'asc' | 'desc'
-const SORT_FIELDS: readonly ThingSortField[] = ['name', 'added', 'price', 'warranty']
+const SORT_FIELDS: readonly ThingSortField[] = ['name', 'added', 'bought', 'price', 'warranty']
 const SORT_DIRECTIONS: readonly ThingSortDirection[] = ['asc', 'desc']
-// Where a field starts when it is picked: A–Z, the newest, the dearest, the one ending soonest.
+// Where a field starts when it is picked: A–Z, the newest, the last bought, the dearest, the one ending
+// soonest.
 const NATURAL_DIRECTION: Record<ThingSortField, ThingSortDirection> = {
   name: 'asc',
   added: 'desc',
+  bought: 'desc',
   price: 'desc',
   warranty: 'asc',
 }
 // The built-in field a sort goes by, where the workspace may hide it (price always shows).
-const SORT_COLUMNS: Partial<Record<ThingSortField, string>> = { warranty: 'warranty_until' }
+const SORT_COLUMNS: Partial<Record<ThingSortField, string>> = {
+  bought: 'purchased_at',
+  warranty: 'warranty_until',
+}
 
 function isOneOf<T extends string>(choices: readonly T[], value: string | null | undefined) {
   return (choices as readonly (string | null | undefined)[]).includes(value)
@@ -86,9 +91,10 @@ export function useStoredSort(key: string) {
   return { field, direction, pick, offered, leaveOut }
 }
 
-/** What a price or warranty sort goes by, where a list can show it beside the Thing (nothing for another sort). */
+/** What a price, bought or warranty sort goes by, where a list can show it beside the Thing (nothing for another sort). */
 export function sortFigure(field: string, thing: ThingSummary): string {
   if (field === 'price') return thingTotal(thing)
+  if (field === 'bought') return formatDate(thing.purchased_at)
   if (field === 'warranty') return formatDate(thing.warranty_until)
   return ''
 }
@@ -137,6 +143,19 @@ function sortKey(
       directions: ['asc', direction, direction],
     }
   }
+  // As the server's column sorts: no date after the others either way, then
+  // the date, then the name and the id from the start.
+  if (field === 'bought') {
+    return {
+      key: [
+        thing.purchased_at === null ? 1 : 0,
+        thing.purchased_at ?? '',
+        { collate: thing.name.trim().toLowerCase() },
+        thing.id,
+      ],
+      directions: ['asc', direction, 'asc', 'asc'],
+    }
+  }
   return {
     key: [{ collate: thing.name.trim().toLowerCase() }, thing.id],
     directions: [direction, direction],
@@ -178,7 +197,6 @@ const COLUMN_SORTS: readonly string[] = [
   'maker',
   'model',
   'serial',
-  'bought',
   'class',
   'place',
 ]

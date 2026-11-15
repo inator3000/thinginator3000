@@ -67,13 +67,14 @@ function tile(label: string): HTMLAnchorElement | null {
 describe('dashboard count tiles', () => {
   it('link Things, Places, Wanted and Gone to what they count', async () => {
     const router = await open()
-    expect(tile('Things')?.getAttribute('href')).toBe('/things')
+    // The counts leave the places out (they have a tile of their own); so do the lists they open.
+    expect(tile('Things')?.getAttribute('href')).toBe('/things?q=-is:place')
     expect(tile('Places')?.getAttribute('href')).toBe('/places')
-    expect(tile('Wanted')?.getAttribute('href')).toBe('/things?q=status:wanted')
-    expect(tile('Gone')?.getAttribute('href')).toBe('/things?q=status:gone')
+    expect(tile('Wanted')?.getAttribute('href')).toBe('/things?q=status:wanted+-is:place')
+    expect(tile('Gone')?.getAttribute('href')).toBe('/things?q=status:gone+-is:place')
 
     tile('Wanted')?.click()
     await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe('/things?q=status:wanted')
+    expect(router.currentRoute.value.query.q).toBe('status:wanted -is:place')
   })
 })

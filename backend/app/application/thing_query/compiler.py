@@ -42,6 +42,7 @@ KEYS = {
     "status": "status",
     "tag": "tag",
     "place": "place",
+    "is": "is",
     "name": "name",
     "maker": "manufacturer",
     "manufacturer": "manufacturer",
@@ -167,6 +168,8 @@ class _Compiler:
             return self.tag(node)
         if about == "place":
             return self.place(node)
+        if about == "is":
+            return self.kind(node)
         if about == "name":
             self._ops(node, (":", "="), "name")
             value = name_key(node.value or "")
@@ -252,6 +255,15 @@ class _Compiler:
                 Tag, (Tag.id == ThingTag.tag_id) & (Tag.workspace_id == ThingTag.workspace_id)
             ).where(Tag.name_key.in_(keys))
         )
+
+    def kind(self, node: Condition) -> ColumnElement[bool]:
+        """``is:place``: the Thing is a place (``-is:place``: it is not)."""
+
+        self._ops(node, (":", "="), "is")
+        for value, span in self._choices(node):
+            if value.strip().casefold() != "place":
+                raise _fail(f'is: takes place, not "{value}"', span)
+        return Thing.is_place.is_(True)
 
     def place(self, node: Condition) -> ColumnElement[bool]:
         """Anywhere inside a place whose name has (``:``) or is (``=``) the value."""

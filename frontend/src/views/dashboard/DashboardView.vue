@@ -159,9 +159,14 @@ watch(
       <Loading v-if="loading" label="Loading…" />
 
       <template v-else-if="board">
-        <!-- Each count opens what it counts: the list, the places, the list of a status. -->
+        <!-- Each count opens what it counts: the things (places are counted apart), the places, the things of a status. -->
         <MetricGrid :columns="4">
-          <MetricCard label="Things" :value="board.things" to="/things" compact>
+          <MetricCard
+            label="Things"
+            :value="board.things"
+            :to="{ path: '/things', query: { q: '-is:place' } }"
+            compact
+          >
             <template #meta>{{
               board.added_last_7_days ? `+${board.added_last_7_days} this week` : 'none new this week'
             }}</template>
@@ -173,7 +178,7 @@ watch(
             label="Wanted"
             :value="board.status_counts.wanted"
             tone="brand"
-            :to="{ path: '/things', query: { q: 'status:wanted' } }"
+            :to="{ path: '/things', query: { q: 'status:wanted -is:place' } }"
             compact
           >
             <template #meta>to get later</template>
@@ -181,7 +186,7 @@ watch(
           <MetricCard
             label="Gone"
             :value="board.status_counts.gone"
-            :to="{ path: '/things', query: { q: 'status:gone' } }"
+            :to="{ path: '/things', query: { q: 'status:gone -is:place' } }"
             compact
           >
             <template #meta>sold, given, thrown</template>
@@ -200,7 +205,9 @@ watch(
             <Card>
               <CardHeader title="Recently added">
                 <template #actions>
-                  <CardAction label="All things" to="/things"><icons.next /></CardAction>
+                  <CardAction label="All things" :to="{ path: '/things', query: { q: '' } }"
+                    ><icons.next /></CardAction
+                  >
                 </template>
               </CardHeader>
               <CardContent v-if="board.recently_added.length" class="t-tiles t-dash__recent">

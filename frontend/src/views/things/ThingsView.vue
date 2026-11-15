@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   AutoLoadMore,
@@ -41,13 +41,16 @@ import ThingTile from '../../components/ThingTile.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
 import { hiddenColumns } from '../../lib/builtin'
 import {
+  type PlacesShown,
   type QueryProblem,
   type QueryVocabulary,
   queryClass,
+  queryPlaces,
   queryProblem,
   queryTerm,
   refName,
   withQueryClass,
+  withQueryPlaces,
   withQueryTerm,
 } from '../../lib/thingQuery'
 import { type ThingsState, withFilters } from '../../lib/lists'
@@ -81,23 +84,48 @@ const sortLabel = computed(() =>
 )
 // The class fields the list asks values of: the table's, only while it shows.
 const askedFields = computed(() => (view.value === 'table' ? fieldColumns(columns.value) : []))
+// The number fields of the classes, offered in the Sort menu beside the built-in sorts.
+const fieldSorts = computed(() =>
+  [...fieldInfo.value]
+    .filter(([, info]) => info.number)
+    .map(([key, info]) => ({
+      value: key,
+      label: info.label,
+      menuLabel: `${info.className} · ${info.label}`,
+    })),
+)
 
 const STATUSES: readonly string[] = ['owned', 'wanted', 'gone']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-// The query is the one truth for the class, the status, the tag and the
-// place: each filter beside the field shows its top-level term and writes it.
-// An address from before (`?status=wanted&tag=lab`, a tag's link on a
-// Thing's page) comes in as those terms; a stale or hand-edited status is
-// dropped, not sent.
+// The query is the one truth for the class, the status, the tag, the
+// place and whether places show: each filter beside the field shows its
+// top-level term and writes it. An address from before
+// (`?status=wanted&tag=lab`, a tag's link on a Thing's page) comes in as
+// those terms; a stale or hand-edited status is dropped, not sent.
+// Things opens on what one owns, without the places that hold it: an
+// address that says nothing of what to find (the menu's Things), and only
+// that. Its address leaves the query out; any other query, the empty one
+// of All things included, is said (`?q=`).
+const DEFAULT_QUERY = 'status:owned -is:place'
 const initialStatus = firstQueryValue(route.query.status) ?? ''
-const query = ref(
-  withFilters(
-    firstQueryValue(route.query.q) ?? '',
-    STATUSES.includes(initialStatus) ? initialStatus : null,
-    (firstQueryValue(route.query.tag) ?? '').slice(0, 64) || null,
-  ),
+// A dynamic list opened from the Lists page (`?list=<id>`): the list comes
+// first and its search with it, so the first request is already the list's.
+const listAsked = !!firstQueryValue(route.query.list)
+const saysWhatToFind = ['q', 'status', 'tag', 'place', 'list'].some(
+  (key) => route.query[key] !== undefined,
 )
+const query = ref(
+  saysWhatToFind
+    ? withFilters(
+        firstQueryValue(route.query.q) ?? '',
+        STATUSES.includes(initialStatus) ? initialStatus : null,
+        (firstQueryValue(route.query.tag) ?? '').slice(0, 64) || null,
+      )
+    : DEFAULT_QUERY,
+)
+// Until the list asked for has come (or is known not to), nothing is asked of the server.
+const holding = ref(listAsked)
 // A place by its id, from an address or a view saved before the query took
 // `place=`: searched within until the Place filter picks another.
 const initialPlace = firstQueryValue(route.query.place) ?? ''
@@ -122,6 +150,16 @@ const statusOptions: SelectOption<'' | ThingStatus>[] = [
   { value: 'wanted', label: 'Wanted' },
   { value: 'gone', label: 'Gone' },
 ]
+const placesOptions: SelectOption<PlacesShown>[] = [
+  { value: '', label: 'With places' },
+  { value: 'without', label: 'Without places' },
+  { value: 'only', label: 'Only places' },
+]
+const placesShown = computed(() => queryPlaces(query.value))
+function pickPlaces(value: PlacesShown) {
+  letGoOfCount()
+  query.value = withQueryPlaces(query.value, value)
+}
 const placeOptions = ref<{ value: string; label: string }[]>([{ value: '', label: 'Everywhere' }])
 const placeNames = ref(new Map<string, string>())
 const tagOptions = ref<{ value: string; label: string }[]>([{ value: '', label: 'Any tag' }])
@@ -206,8 +244,38 @@ const knownClass = computed(() =>
   classOptions.value.some((option) => option.value && option.value === queryClassRef.value),
 )
 const activeFilters = computed(
-  () => [status.value, placePicked.value, tag.value, knownClass.value].filter(Boolean).length,
+  () =>
+    [status.value, placePicked.value, tag.value, knownClass.value, placesShown.value].filter(
+      Boolean,
+    ).length,
 )
+// The filters set, as chips under the toolbar: each says what it keeps and
+// its × takes it out of the query.
+const filterChips = computed(() => {
+  const chips: { key: string; label: string; remove: () => void }[] = []
+  if (knownClass.value) {
+    const name = vocabulary.value.classes.find((item) => refName(item.name) === queryClassRef.value)
+    chips.push({
+      key: 'class',
+      label: name?.name ?? queryClassRef.value,
+      remove: () => pickClass(''),
+    })
+  }
+  if (status.value) {
+    const label = statusOptions.find((option) => option.value === status.value)?.label ?? ''
+    chips.push({ key: 'status', label, remove: () => pickStatus('') })
+  }
+  if (placesShown.value) {
+    const label = placesShown.value === 'without' ? 'No places' : 'Places only'
+    chips.push({ key: 'places', label, remove: () => pickPlaces('') })
+  }
+  if (placePicked.value) {
+    const label = placeOptions.value.find((option) => option.value === placePicked.value)?.label
+    chips.push({ key: 'place', label: `In ${label ?? 'a place'}`, remove: () => pickPlace('') })
+  }
+  if (tag.value) chips.push({ key: 'tag', label: `#${tag.value}`, remove: () => pickTag('') })
+  return chips
+})
 
 function resetFilters() {
   letGoOfCount()
@@ -217,10 +285,12 @@ function resetFilters() {
   if (status.value) next = withQueryTerm(next, 'status', null)
   if (tag.value) next = withQueryTerm(next, 'tag', null)
   if (placePicked.value) next = withQueryTerm(next, 'place', null)
+  if (placesShown.value) next = withQueryPlaces(next, '')
   query.value = next
 }
 
 const filtered = computed(() => !!(query.value.trim() || place.value))
+const workspaceEmpty = ref(false)
 
 // After a bulk action the list comes again as long as it was (at most a
 // request's worth), so what failed is still there, picked.
@@ -244,6 +314,12 @@ const pager = useCursorPager<ThingListItem>({
         { signal },
       )
       sentProblem.value = null
+      // Nothing owned outside the places on arrival: is there anything at
+      // all? An empty workspace offers its first Thing and the import.
+      workspaceEmpty.value =
+        !cursor && !page.items.length && q === DEFAULT_QUERY && !place.value
+          ? !(await api.listThings({ limit: 1 }, { signal })).items.length
+          : false
       return page
     } catch (error) {
       const found = problemOf(error, q)
@@ -338,9 +414,9 @@ watch(query, () => {
 })
 // Typed and tapped a row at once: the search must not land on the next page.
 onBeforeUnmount(() => clearTimeout(searchTimer))
-// Back or forward to another query of this page.
+// Back or forward to another query of this page; the address without one is the default.
 watch(
-  () => firstQueryValue(route.query.q) ?? '',
+  () => (route.query.q === undefined ? DEFAULT_QUERY : (firstQueryValue(route.query.q) ?? '')),
   (next) => {
     if (route.path === '/things' && next !== query.value.trim()) query.value = next
   },
@@ -355,11 +431,13 @@ function imported() {
 }
 
 function reload() {
+  if (holding.value) return
+  const q = query.value.trim()
   void router.replace({
     path: '/things',
     query: {
       ...route.query,
-      q: query.value.trim() || undefined,
+      q: q === DEFAULT_QUERY ? undefined : q,
       // In the query now, where an older link had them.
       status: undefined,
       tag: undefined,
@@ -483,8 +561,18 @@ async function loadClasses() {
   }
 }
 
+// The list asked for has been applied, or is not there: the page asks for what it now shows.
+async function listSettled() {
+  if (!holding.value) return
+  // The watchers of what the list changed run first; the one request is this.
+  await nextTick()
+  holding.value = false
+  clearTimeout(searchTimer)
+  reload()
+}
+
 onMounted(() => {
-  void pager.reset()
+  if (!holding.value) void pager.reset()
   void loadChoices()
   void loadClasses()
 })
@@ -512,6 +600,7 @@ onMounted(() => {
         :plain="plainPage"
         @apply="applyState"
         @reset="resetPage"
+        @settled="listSettled"
       />
       <Card>
         <CardContent padding="compact">
@@ -539,6 +628,14 @@ onMounted(() => {
                 @update:model-value="pickStatus($event ?? '')"
               />
             </FilterField>
+            <FilterField label="Places">
+              <Select
+                :model-value="placesShown"
+                :options="placesOptions"
+                aria-label="Places"
+                @update:model-value="pickPlaces($event ?? '')"
+              />
+            </FilterField>
             <FilterField label="Place">
               <ComboBox
                 :model-value="placePicked"
@@ -558,7 +655,7 @@ onMounted(() => {
             <!-- The kit's trailing group wraps on its own: the toggle goes under
                the sort where a phone's line has no room for both. -->
             <template #trailing>
-              <SortControls :sort="sort" :column-label="sortLabel" />
+              <SortControls :sort="sort" :column-label="sortLabel" :field-sorts="fieldSorts" />
               <ViewToggle v-model="view" table />
               <Button
                 v-if="canEdit"
@@ -574,15 +671,28 @@ onMounted(() => {
               </Button>
             </template>
           </FilterToolbar>
+          <ul v-if="filterChips.length" class="t-filter-chips" aria-label="Filters set">
+            <li v-for="chip in filterChips" :key="chip.key">
+              <button
+                type="button"
+                class="t-filter-chip"
+                :aria-label="`Remove filter ${chip.label}`"
+                @click="chip.remove"
+              >
+                <span>{{ chip.label }}</span>
+                <Icon name="close" :size="14" />
+              </button>
+            </li>
+          </ul>
         </CardContent>
       </Card>
 
       <InlineNotice v-if="loadError" tone="error">{{ loadError }}</InlineNotice>
 
-      <Loading v-if="loading && !items.length" label="Loading things…" />
+      <Loading v-if="(holding || loading) && !items.length" label="Loading things…" />
       <Card v-else-if="!items.length && !loadError">
         <EmptyState
-          v-if="filtered"
+          v-if="filtered && !workspaceEmpty"
           title="Nothing matches"
           description="Try another word, or clear a filter."
           compact
@@ -675,6 +785,38 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.t-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.t-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 2px 6px 2px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.t-filter-chip:hover {
+  border-color: var(--color-border-strong, var(--color-border));
+}
+.t-filter-chip:active {
+  background: var(--color-surface-3, var(--color-surface-2));
+}
+.t-filter-chip:focus-visible {
+  outline: 2px solid var(--color-focus, currentColor);
+  outline-offset: 2px;
+}
 .t-count-pending,
 .t-count-reserve {
   display: inline-block;

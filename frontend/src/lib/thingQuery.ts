@@ -21,6 +21,7 @@ const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'status', detail: 'owned, wanted or gone' },
   { key: 'tag', detail: 'Things with a tag' },
   { key: 'place', detail: 'Anywhere inside a place' },
+  { key: 'is', detail: 'is:place: the places; -is:place: the rest' },
   { key: 'name', detail: 'Name has the text' },
   { key: 'maker', detail: 'Manufacturer has the text' },
   { key: 'model', detail: 'Model has the text' },
@@ -324,6 +325,7 @@ export function suggestions(
     if (key === 'status') return offer([...STATUSES], 'Status')
     if (key === 'tag') return offer(vocabulary.tags, 'Tag')
     if (key === 'place') return offer(vocabulary.places, 'Place')
+    if (key === 'is') return offer(['place'], 'Places')
     return []
   }
   if (op !== undefined) return []
@@ -374,12 +376,19 @@ function unquote(value: string): string {
 }
 
 /** The `<key>:` and `<key>=` terms that stand on their own at the top level:
- * not in a group, not negated, not one side of an OR. */
-function topTerms(text: string, key: string): KeyTerm[] {
+ * not in a group, not one side of an OR, and not negated (`negated`: negated
+ * by one `-`, which the term's span then takes in). */
+function topTerms(text: string, key: string, negated = false): KeyTerm[] {
   const tokens = tokenize(text).filter((token) => token.kind !== 'space')
   const piece = (index: number) => {
     const token = tokens[index]
     return token ? text.slice(token.start, token.end) : ''
+  }
+  // A `-` right before the token at `index`.
+  const minus = (index: number) => {
+    const before = tokens[index - 1]
+    const token = tokens[index]
+    return !!before && !!token && piece(index - 1) === '-' && before.end === token.start
   }
   const out: KeyTerm[] = []
   let depth = 0
@@ -391,12 +400,24 @@ function topTerms(text: string, key: string): KeyTerm[] {
     const value = tokens[index + 2]
     if (!op || op.kind !== 'op' || !value || value.kind !== 'value') return
     if (![':', '='].includes(piece(index + 1))) return
-    const before = tokens[index - 1]
-    if (before && before.kind === 'logic' && before.end === token.start) return
-    if (piece(index - 1) === 'OR' || piece(index + 3) === 'OR') return
-    out.push({ op: piece(index + 1), raw: piece(index + 2), start: token.start, end: value.end })
+    const first = negated ? index - 1 : index
+    if (negated && (!minus(index) || minus(index - 1))) return
+    const before = tokens[first - 1]
+    if (!negated && before && before.kind === 'logic' && before.end === token.start) return
+    if (piece(first - 1) === 'OR' || piece(index + 3) === 'OR') return
+    const start = (tokens[first] as QueryToken).start
+    out.push({ op: piece(index + 1), raw: piece(index + 2), start, end: value.end })
   })
   return out
+}
+
+/** `text` without `terms`, its spaces closed up. */
+function withoutTerms(text: string, terms: readonly KeyTerm[]): string {
+  let out = text
+  // Back to front, so each term's indices still hold.
+  for (const found of [...terms].sort((a, b) => b.start - a.start))
+    out = `${out.slice(0, found.start)}${out.slice(found.end)}`
+  return out.replace(/\s{2,}/gu, ' ').trim()
 }
 
 /** What a filter beside the field shows for `key`: the value of the query's
@@ -448,4 +469,30 @@ export function withQueryTerm(
  * the front, or taken out for null; the rest stays as typed. */
 export function withQueryClass(text: string, ref: string | null): string {
   return withQueryTerm(text, 'class', ref)
+}
+
+/** Whether a query keeps places out, only them, or both. */
+export type PlacesShown = 'without' | 'only' | ''
+
+const isPlace = (term: KeyTerm) => unquote(term.raw).toLowerCase() === 'place'
+
+/** What the Places filter shows: `without` for the query's one top-level
+ * `-is:place`, `only` for its one `is:place`, else ''. */
+export function queryPlaces(text: string): PlacesShown {
+  const without = topTerms(text, 'is', true).filter(isPlace)
+  const only = topTerms(text, 'is').filter(isPlace)
+  if (without.length === 1 && !only.length) return 'without'
+  if (only.length === 1 && !without.length) return 'only'
+  return ''
+}
+
+/** The query with its top-level `is:place` and `-is:place` taken out and,
+ * for `shown`, one put in at the end; the rest stays as typed. */
+export function withQueryPlaces(text: string, shown: PlacesShown): string {
+  const out = withoutTerms(text, [
+    ...topTerms(text, 'is', true).filter(isPlace),
+    ...topTerms(text, 'is').filter(isPlace),
+  ])
+  const term = shown === 'without' ? '-is:place' : shown === 'only' ? 'is:place' : ''
+  return [out, term].filter(Boolean).join(' ')
 }

@@ -30,7 +30,9 @@ import { byName, listInput, showsList, stateOf, type ThingsState } from '../lib/
 // toolbar under it does not move as the lists load. Static lists, picked by
 // hand, open on their own page and are not chips here.
 const props = defineProps<{ state: ThingsState; canEdit: boolean; plain: boolean }>()
-const emit = defineEmits<{ apply: [state: ThingsState]; reset: [] }>()
+// `settled`: the lists have come (or could not), and the list `?list=` asks
+// for, if there is one, is applied.
+const emit = defineEmits<{ apply: [state: ThingsState]; reset: []; settled: [] }>()
 
 const toast = useToast()
 const confirmAction = useConfirmAction()
@@ -58,10 +60,12 @@ async function load() {
     views.value = (await api.lists()).items.filter((one) => one.kind === 'dynamic')
   } catch {
     // No lists to offer; the page works without them.
+    emit('settled')
     return
   }
   const asked = views.value.find((one) => one.id === route.query.list)
   if (asked) choose(asked)
+  emit('settled')
 }
 onMounted(load)
 

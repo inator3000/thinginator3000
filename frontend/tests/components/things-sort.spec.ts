@@ -28,6 +28,7 @@ const thing = (
   quantity = 1,
   currency: string | null = 'EUR',
   warranty: string | null = null,
+  bought: string | null = null,
 ) => ({
   id: `019f0000-0000-7000-8000-${name.padStart(12, '0').slice(-12)}`,
   parent_id: null,
@@ -39,7 +40,7 @@ const thing = (
   quantity,
   manufacturer: null,
   model: null,
-  purchased_at: null,
+  purchased_at: bought,
   price,
   currency: price === null ? null : currency,
   warranty_until: warranty,
@@ -343,7 +344,7 @@ describe('sorting by warranty', () => {
   it('is not offered while the workspace hides the warranty field', async () => {
     api.builtinClasses.mockResolvedValue(builtins(['warranty_until', 'vendor']))
     const { view } = await open()
-    expect(offered(view)).toEqual(['name', 'added', 'price'])
+    expect(offered(view)).toEqual(['name', 'added', 'bought', 'price'])
   })
 
   it('a list sorted by a hidden warranty goes back to names', async () => {
@@ -369,6 +370,124 @@ describe('sorting by warranty', () => {
   })
 })
 
+describe('sorting by the day bought', () => {
+  const offered = (view: NonNullable<typeof wrapper>) =>
+    (view.findComponent(SelectChip).props('options') as { value: string }[]).map(
+      (option) => option.value,
+    )
+
+  it('starts with the last bought and shows each day', async () => {
+    api.listThings.mockResolvedValue({
+      items: [thing('drill', null, 1, 'EUR', null, '2026-04-02'), thing('box', null)],
+      next_cursor: null,
+      has_more: false,
+      total: 2,
+    })
+    const { router, view } = await open()
+    await pickField(view, 'bought')
+    expect(lastAsked()).toMatchObject({ sort: 'bought', direction: 'desc' })
+    expect(router.currentRoute.value.query).toMatchObject({ sort: 'bought', direction: 'desc' })
+    expect(view.find('.t-thing-row [title="2 Apr 2026"]').exists()).toBe(true)
+  })
+
+  it('is not offered while the workspace hides the day bought', async () => {
+    api.builtinClasses.mockResolvedValue(builtins(['purchased_at']))
+    const { view } = await open()
+    expect(offered(view)).not.toContain('bought')
+  })
+
+  it("offers the classes' number fields, and sorts by one on the server", async () => {
+    api.classes.mockResolvedValueOnce({
+      items: [
+        {
+          id: 'c1',
+          name: 'Server',
+          fields: [
+            { id: 'f1', name: 'RAM', type: 'number', unit: 'GB' },
+            { id: 'f2', name: 'Hostname', type: 'text' },
+            { id: 'f3', name: 'GPU', type: 'item' },
+          ],
+        },
+      ],
+    })
+    const { router, view } = await open()
+    const options = view.findComponent(SelectChip).props('options') as {
+      value: string
+      menuLabel: string
+    }[]
+    expect(options.filter((one) => one.value.includes('.'))).toEqual([
+      expect.objectContaining({ value: 'server.ram', menuLabel: 'Server · RAM' }),
+    ])
+    await pickField(view, 'server.ram')
+    expect(lastAsked()).toMatchObject({ sort: 'field', sort_field: 'server.ram', direction: 'asc' })
+    expect(router.currentRoute.value.query).toMatchObject({ sort: 'server.ram' })
+  })
+})
+
+describe('what the page opens on', () => {
+  const found = () => [
+    ...((wrapper?.element as Element).querySelectorAll<HTMLButtonElement>('.t-filter-chip') ?? []),
+  ]
+  const chips = () => found().map((one) => one.textContent?.trim())
+  const chip = (label: string) => found().find((one) => one.textContent?.trim() === label)
+
+  it('shows what one owns without the places, said as chips, with a clean address', async () => {
+    const { router } = await open()
+    expect(api.listThings.mock.calls[0]?.[0]).toMatchObject({ q: 'status:owned -is:place' })
+    expect(router.currentRoute.value.query).toEqual({})
+    expect(chips()).toEqual(['Owned', 'No places'])
+
+    chip('No places')?.click()
+    await settled()
+    expect(lastAsked()).toMatchObject({ q: 'status:owned' })
+    expect(router.currentRoute.value.query.q).toBe('status:owned')
+
+    chip('Owned')?.click()
+    await settled()
+    expect(lastAsked()?.q).toBeUndefined()
+    // Everything, said in the address: a reload or Back does not bring the defaults back.
+    expect(router.currentRoute.value.query.q).toBe('')
+    expect(chips()).toEqual([])
+  })
+
+  it('Back to the address that says nothing brings the defaults back', async () => {
+    const { router } = await open()
+    await router.push('/things?q=lamp')
+    await settled()
+    expect(lastAsked()).toMatchObject({ q: 'lamp' })
+    router.back()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await settled()
+    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place' })
+    expect(chips()).toEqual(['Owned', 'No places'])
+  })
+
+  it('an address that says what to find is left as it is', async () => {
+    await open('/things?q=')
+    expect(lastAsked()?.q).toBeUndefined()
+    api.listThings.mockClear()
+    wrapper?.unmount()
+    await open('/things?tag=lab')
+    expect(api.listThings.mock.calls[0]?.[0]).toMatchObject({ q: 'tag:lab' })
+  })
+
+  it('the Places filter writes -is:place, is:place or neither', async () => {
+    const { view } = await open('/things?q=')
+    view.findComponent(FilterToolbar).vm.$emit('update:showFilters', true)
+    await flushPromises()
+    const places = (view.element as Element).querySelector<HTMLSelectElement>(
+      'select[aria-label="Places"]',
+    )
+    if (!places) throw new Error('no Places filter')
+    const only = [...places.options].find((option) => option.text === 'Only places')
+    places.value = only?.value ?? ''
+    places.dispatchEvent(new Event('change'))
+    await settled()
+    expect(lastAsked()).toMatchObject({ q: 'is:place' })
+    expect(chips()).toEqual(['Places only'])
+  })
+})
+
 describe('the detailed filters', () => {
   /** Picks the row of a native select by what it says, as a user would. */
   async function choose(select: HTMLSelectElement | null, label: string) {
@@ -380,7 +499,7 @@ describe('the detailed filters', () => {
   }
 
   it('asks for the status picked, and for any status again', async () => {
-    const { router, view } = await open('/things')
+    const { router, view } = await open('/things?q=')
     view.findComponent(FilterToolbar).vm.$emit('update:showFilters', true)
     await flushPromises()
     // The filters are in the kit's panel, a popover of the page's own tree (not on the body).
@@ -394,12 +513,12 @@ describe('the detailed filters', () => {
     await choose(status(), 'Any status')
     await settled()
     expect(lastAsked()?.q).toBeUndefined()
-    expect(router.currentRoute.value.query).not.toHaveProperty('q')
+    expect(router.currentRoute.value.query.q).toBe('')
   })
 
   it('narrows the tags to what is typed, and lets any tag through again', async () => {
     api.tags.mockResolvedValue([{ name: 'Light' }, { name: 'Lamp' }, { name: 'Tool' }])
-    const { router, view } = await open('/things')
+    const { router, view } = await open('/things?q=')
     view.findComponent(FilterToolbar).vm.$emit('update:showFilters', true)
     await flushPromises()
     const tag = view
@@ -419,7 +538,7 @@ describe('the detailed filters', () => {
     await tag.find('.ik-combo__option').trigger('click')
     await settled()
     expect(lastAsked()?.q).toBeUndefined()
-    expect(router.currentRoute.value.query).not.toHaveProperty('q')
+    expect(router.currentRoute.value.query.q).toBe('')
   })
 
   it('asks for the place picked by its whole name, and everywhere again', async () => {
@@ -430,7 +549,7 @@ describe('the detailed filters', () => {
         { id: '1b7c4d8f-3b5c-4d2e-8f9a-23456789abcd', name: 'Shelf', parent_id: shed },
       ],
     })
-    const { router, view } = await open('/things')
+    const { router, view } = await open('/things?q=')
     view.findComponent(FilterToolbar).vm.$emit('update:showFilters', true)
     await flushPromises()
     const place = view
@@ -450,7 +569,7 @@ describe('the detailed filters', () => {
     await place.find('.ik-combo__option').trigger('click')
     await settled()
     expect(lastAsked()?.q).toBeUndefined()
-    expect(router.currentRoute.value.query).not.toHaveProperty('q')
+    expect(router.currentRoute.value.query.q).toBe('')
   })
 })
 

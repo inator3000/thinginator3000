@@ -22,6 +22,7 @@ field says ROG. Quote a phrase to match it as one piece: `"rack 2"`.
 | `status:owned`, `status:owned\|wanted` | Things of that status (owned, wanted, gone); `\|` is "either" |
 | `tag:lab`, `tag:*`, `!tag` | Things with the tag (whole name, any case), any tag, none |
 | `place:garage` | Things anywhere inside a place whose name has "garage"; `place=garage` for the whole name |
+| `is:place`, `-is:place` | The places themselves; every Thing that is not a place |
 | `name:rack`, `name="rack 2"` | Name has the text, name is the text |
 | `maker:`, `model:`, `serial:` | The same for those fields; `maker:*` filled, `!maker` empty |
 
@@ -95,7 +96,16 @@ that shares its name with another is searched by its id instead, as
 `?place=<id>`, so only the path picked comes). A `place:` term finds every
 place whose name holds the value and shows no place picked. An older link's `?status=` and `?tag=` come in as those
 terms; a `?place=<id>` still searches within that place until another is
-picked.
+picked. The Places filter shows and writes one top-level `-is:place`
+("Without places") or `is:place` ("Only places"). Each filter set shows as
+a chip under the toolbar, and its × takes the term out.
+
+The page opens on `status:owned -is:place` (what one owns, not the places
+that hold it) when its address says nothing of what to find: no `q`,
+`status`, `tag`, `place` or `list`. That address leaves the default query
+out; any other query is said in it, the empty one too (`?q=`, as All
+things writes it), so a reload or Back keeps it. A dynamic list opened by
+`?list=<id>` is applied before the page asks for any Thing.
 
 The Things page underlines that span in red and says the message in a panel
 over the page under the field (under the suggestions when they are open),

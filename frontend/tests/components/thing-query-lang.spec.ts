@@ -5,11 +5,13 @@ import { describe, expect, it } from 'vitest'
 import {
   codePointIndex,
   queryClass,
+  queryPlaces,
   queryTerm,
   queryProblem,
   suggestions,
   tokenize,
   withQueryClass,
+  withQueryPlaces,
   withQueryTerm,
 } from '../../src/lib/thingQuery'
 
@@ -249,5 +251,27 @@ describe('the status, tag and place filters', () => {
     expect(withQueryTerm('-status:gone asus', 'status', 'owned')).toBe(
       '-status:gone asus status:owned',
     )
+  })
+})
+
+describe('the Places filter', () => {
+  it('shows a top-level -is:place as without, is:place as only, anything else as neither', () => {
+    expect(queryPlaces('status:owned -is:place')).toBe('without')
+    expect(queryPlaces('lamp IS:"Place"')).toBe('only')
+    expect(queryPlaces('lamp')).toBe('')
+    // Both at once, an OR, a group or a double minus: the query's own logic.
+    expect(queryPlaces('is:place -is:place')).toBe('')
+    expect(queryPlaces('-is:place OR tag:x')).toBe('')
+    expect(queryPlaces('(-is:place tag:x)')).toBe('')
+    expect(queryPlaces('--is:place')).toBe('')
+  })
+
+  it('writes one term at the end and takes out those it shows, the rest as typed', () => {
+    expect(withQueryPlaces('status:owned', 'without')).toBe('status:owned -is:place')
+    expect(withQueryPlaces('-is:place status:owned', 'only')).toBe('status:owned is:place')
+    expect(withQueryPlaces('lamp -is:place tag:x', '')).toBe('lamp tag:x')
+    expect(withQueryPlaces('', 'without')).toBe('-is:place')
+    // A negated status stays: only is:place is the filter's.
+    expect(withQueryPlaces('-status:gone -is:place', '')).toBe('-status:gone')
   })
 })

@@ -25,7 +25,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   («кабель» finds «Кабель USB-C», «strasse» finds «Straße»); each word must
   match. The search is also a query language, read by the server
   ([`docs/thing-query.md`](docs/thing-query.md)): `class:server`,
-  `status:owned|wanted`, `tag:x`, `place:garage`, `server.motherboard:asus`,
+  `status:owned|wanted`, `tag:x`, `place:garage`, `is:place` (the places;
+  `-is:place` the rest), `server.motherboard:asus`,
   `gpu.vram>=12`, `!server.motherboard` (empty), `server.gpu:*` (a filled
   slot), `OR`, parentheses, `-` to leave out, `"quoted text"`; spaces and
   punctuation in a class or field name are written `_` (`node_js_box.size_in`).
@@ -43,7 +44,11 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   in code points) it is about. A query is at most 500 characters, 40 terms
   and 8 levels of parentheses. The Things list filters by class (writing
   `class:x` into the query), status, place and tag
-  (a tag on a Thing's page opens it filtered by that tag) and shows rows,
+  (a tag on a Thing's page opens it filtered by that tag) and whether places
+  show (`-is:place`, `is:place`); each filter set is a chip under the toolbar
+  that its × takes out. The page opens on what one owns without the places
+  (`status:owned -is:place`) unless its address says what to find; All
+  things shows everything (`?q=`). It shows rows,
   cards or a **table**. The table's columns are Name (with its picture),
   Class, Place, Status and Qty to begin with; Columns adds, removes and
   reorders them, among them maker, model, serial, price, bought, warranty
@@ -57,13 +62,16 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   screen, the table scrolls sideways inside its card with the name held at
   the left, on a phone as on a desktop. The address keeps the view, columns
   and sort (`?view=table&cols=name,server.ram&sort=server.ram`), so a link
-  opens the same table. **Lists** (`/lists`, a Lists page in the menu), for
+  opens the same table. The Sort menu offers Name, Recently added, Bought
+(the last bought first), Price and Warranty ends, and each class's number
+fields (`Server · RAM`). **Lists** (`/lists`, a Lists page in the menu), for
   the whole workspace: owners and editors make, rename and delete them,
   viewers use them. A *dynamic* list is a saved search: it keeps a name, the
   search, filters, view, columns and sort, and finds its Things anew each
   time; chips above the Things toolbar apply one, lit while the page shows
   exactly it, and the page is saved as one ("Save as list") or into the one
-  picked ("Update"). A *static* list holds Things put in by hand (from its
+  picked ("Update"). One opened from the Lists page is applied before the
+  page asks for a Thing, so the list never shows every Thing first. A *static* list holds Things put in by hand (from its
   page, or "Add to list…" on a Thing's page, which also names the lists it
   is in), each once with a short note, in an order of its own that owners
   and editors drag or move up and down (`PUT /lists/{id}/order`, refused as

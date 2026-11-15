@@ -281,6 +281,28 @@ describe('the Things table', () => {
 })
 
 describe('saved views', () => {
+  it('a list opened from the Lists page is asked for from the first request, never all things first', async () => {
+    let answer: (value: { items: (typeof VIEW)[] }) => void = () => {}
+    api.lists.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    await open('/things?list=v1')
+    // The lists are still coming: nothing is asked, and no Thing is shown.
+    expect(api.listThings).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('Loading things')
+    answer({ items: [VIEW] })
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await flushPromises()
+    const asked = api.listThings.mock.calls.map((call) => call[0]?.q)
+    expect(asked.length).toBeGreaterThan(0)
+    expect(asked.every((q) => q === 'class:server status:owned')).toBe(true)
+  })
+
+  it('a list that is not there lets the page load what its address says', async () => {
+    api.lists.mockResolvedValue({ items: [] })
+    await open('/things?list=gone')
+    expect(api.listThings).toHaveBeenCalled()
+  })
+
   it('applies a list opened from the Lists page; the address then says its state', async () => {
     api.lists.mockResolvedValue({
       items: [VIEW, { ...VIEW, id: 'l-static', kind: 'static', name: 'Wishlist' }],
@@ -302,7 +324,7 @@ describe('saved views', () => {
 
   it('a chip applies its view and is lit while the page shows it; Save as list waits for a change', async () => {
     api.lists.mockResolvedValue({ items: [VIEW] })
-    await open('/things')
+    await open('/things?q=')
     expect(chip('All things')?.getAttribute('aria-pressed')).toBe('true')
     chip('Big servers')?.click()
     await flushPromises()

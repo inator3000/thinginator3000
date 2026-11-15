@@ -333,6 +333,21 @@ async def test_keys_for_status_tag_place_and_name(api_database) -> None:
     assert await _invalid(alice, "status:owned|") == ("Put a value on each side of |", "")
 
 
+async def test_is_place_finds_places_and_minus_is_place_the_rest(api_database) -> None:
+    alice = await member(api_database, "alice")
+    garage = await alice.thing("Garage", is_place=True)
+    shelf = await alice.thing("Shelf", is_place=True, parent_id=garage["id"])
+    await alice.thing("Drill", parent_id=shelf["id"])
+    await alice.thing("Lamp", status="wanted")
+
+    assert await _names(alice, "is:place") == ["Garage", "Shelf"]
+    assert await _names(alice, "IS=Place") == ["Garage", "Shelf"]
+    assert await _names(alice, "-is:place") == ["Drill", "Lamp"]
+    # What the Things page opens with.
+    assert await _names(alice, "status:owned -is:place") == ["Drill"]
+    assert await _invalid(alice, "is:box") == ('is: takes place, not "box"', "box")
+
+
 async def test_a_query_never_reaches_another_workspace(api_database) -> None:
     alice = await member(api_database, "alice")
     bob = await member(api_database, "bob")

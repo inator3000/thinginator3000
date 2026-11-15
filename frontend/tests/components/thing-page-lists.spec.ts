@@ -280,4 +280,17 @@ describe('a list sorted in the page', () => {
     expect(order('price', 'desc')).toEqual(['adata 16GB', 'Kingston 8GB', 'Corsair 32GB'])
     expect(order('warranty', 'desc').at(0)).toBe('adata 16GB')
   })
+
+  it('sorts by the day bought as the server does: none last either way, a tie by name', () => {
+    const bought = [
+      summary(40, 'zeta', { purchased_at: '2025-05-01' }),
+      summary(41, 'never'),
+      summary(42, 'Alpha', { purchased_at: '2025-05-01' }),
+      summary(43, 'old', { purchased_at: '2019-01-02' }),
+    ] as unknown as ThingSummary[]
+    const names = (direction: 'asc' | 'desc') =>
+      sortThings(bought, 'bought', direction).map((thing) => thing.name)
+    expect(names('desc')).toEqual(['Alpha', 'zeta', 'old', 'never'])
+    expect(names('asc')).toEqual(['old', 'Alpha', 'zeta', 'never'])
+  })
 })
