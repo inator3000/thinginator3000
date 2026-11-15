@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   SettingsAccountPage,
@@ -15,7 +15,6 @@ import {
   usePasswordChange,
   useToast,
   useTokenManager,
-  type KitInviteSettings,
   type SettingsDialogSection,
 } from '@inator/ui-kit/v2'
 import { kit, transport } from '../../api/client'
@@ -136,20 +135,9 @@ const invites = useInviteManager({
           : 'Invite revocation failed',
     ),
 })
-// What the admin set: whether this account may make invites and their default
-// lifetime. Until it answers, the page's own; the server refuses the rest.
-const inviteSettings = ref<KitInviteSettings | null>(null)
-let inviteSettingsAsked = false
-function askInviteSettings() {
-  if (inviteSettingsAsked) return
-  inviteSettingsAsked = true
-  void kit.inviteSettings().then(
-    (settings) => {
-      inviteSettings.value = settings
-    },
-    () => {},
-  )
-}
+// What the admin set (may this account create invites, their default lifetime),
+// read by the page as it opens and each time "+ New invite" opens.
+const inviteSettings = () => kit.inviteSettings()
 </script>
 
 <template>
@@ -173,7 +161,6 @@ function askInviteSettings() {
         :manager="tokens"
         :base-url="origin"
         column-label="Workspace"
-        require-current-password
       >
         <template #column="{ token }">{{ actsIn(token.workspace_id) }}</template>
       </SettingsTokensPage>
@@ -182,9 +169,7 @@ function askInviteSettings() {
         :manager="invites"
         :base-url="origin"
         code-prefix="THING"
-        :can-create="inviteSettings?.can_create ?? true"
-        :default-expiry="inviteSettings?.default_expires_in || '30d'"
-        @vue:mounted="askInviteSettings"
+        :settings="inviteSettings"
       />
       <WorkspaceGeneral v-else-if="section === 'general' && activeId" :id="activeId" />
       <WorkspaceMembers

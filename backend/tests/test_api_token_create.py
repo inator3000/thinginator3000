@@ -1,4 +1,7 @@
-"""Minting an API token through Thinginator's own app needs the current password."""
+"""Minting an API token through Thinginator's own app needs a signed-in session, no password.
+
+Misaka: an account that signs in through OIDC has no password to give.
+"""
 
 from __future__ import annotations
 
@@ -61,30 +64,41 @@ async def _listed_names(access_token: str) -> list[str]:
 
 
 @pytest.mark.asyncio
-async def test_a_token_without_the_current_password_is_refused(access_token: str) -> None:
-    status, body = await _create_token(access_token)
-
-    assert status == 422
-    assert ["body", "currentPassword"] in [error["loc"] for error in body["detail"]]
-    assert await _listed_names(access_token) == []
-
-
-@pytest.mark.asyncio
-async def test_a_token_with_a_wrong_password_is_refused_and_not_stored(
+async def test_a_signed_in_user_mints_a_listed_token_without_a_password(
     access_token: str,
 ) -> None:
-    status, body = await _create_token(access_token, currentPassword="not-the-password")
-
-    assert status == 400
-    assert body["detail"]["code"] == "current_password_invalid"
-    assert await _listed_names(access_token) == []
-
-
-@pytest.mark.asyncio
-async def test_the_current_password_mints_a_listed_token(access_token: str) -> None:
-    status, created = await _create_token(access_token, currentPassword=PASSWORD)
+    status, created = await _create_token(access_token)
 
     assert status == 200, created
     assert created["name"] == "home assistant"
     assert created["plaintext"].startswith("thing_")
     assert await _listed_names(access_token) == ["home assistant"]
+
+
+@pytest.mark.asyncio
+async def test_an_older_client_s_password_is_ignored(access_token: str) -> None:
+    # The kit's dialog before ui-kit 1.68 sent one, right or wrong.
+    status, created = await _create_token(access_token, currentPassword="not-the-password")
+
+    assert status == 200, created
+    assert await _listed_names(access_token) == ["home assistant"]
+
+
+@pytest.mark.asyncio
+async def test_the_quick_start_s_whoami_answers_the_new_token_alone(access_token: str) -> None:
+    """The token dialog's quick start is `curl -H "X-API-Token: …" <origin>/api/tokens/whoami`."""
+    status, created = await _create_token(access_token)
+    assert status == 200, created
+
+    status, me, _cookies = await app_request(
+        "GET", "/api/tokens/whoami", headers={"X-API-Token": created["plaintext"]}
+    )
+    assert status == 200, me
+    assert me["username"].startswith("tokens-")
+    assert (me["via"], me["token_name"]) == ("api_token", "home assistant")
+    assert me["workspace_id"]
+
+    status, refused, _cookies = await app_request(
+        "GET", "/api/tokens/whoami", headers={"X-API-Token": "thing_not-a-token"}
+    )
+    assert status == 401, refused

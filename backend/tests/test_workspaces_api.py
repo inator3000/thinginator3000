@@ -16,7 +16,7 @@ from sqlalchemy import func, select, update
 from db.models import Thing, ThingFile, ThingImport, WorkspaceInvite, WorkspaceMembership
 from tests.app_http import app_request, app_request_raw
 from tests.files_support import image_bytes, multipart
-from tests.things_support import PASSWORD, Member, member
+from tests.things_support import Member, member
 
 pytestmark = pytest.mark.asyncio
 
@@ -39,6 +39,11 @@ async def personal_id(who: Member) -> str:
     return personal["id"]
 
 
+async def personal_name(who: Member) -> str:
+    """A new account's own workspace is named after it (backend-kit 1.12)."""
+    return f"{(await who.ok('GET', '/api/auth/me'))['username']}'s workspace"
+
+
 async def joined(owner: Member, guest: Member, workspace_id: str, role: str = "editor") -> None:
     invite = await owner.ok("POST", f"/api/workspaces/{workspace_id}/invites", {"role": role})
     await guest.ok("POST", f"/api/workspace-invites/{invite['code']}/accept")
@@ -51,7 +56,7 @@ async def test_a_new_workspace_is_shared_owned_by_its_creator_and_listed(api_dat
     assert (created["kind"], created["role"]) == ("shared", "owner")
 
     listed = await alice.ok("GET", "/api/workspaces")
-    assert {one["name"] for one in listed["workspaces"]} == {"Personal", "Workshop"}
+    assert {one["name"] for one in listed["workspaces"]} == {await personal_name(alice), "Workshop"}
     me = await alice.ok("GET", "/api/auth/me")
     assert created["id"] in {one["id"] for one in me["workspaces"]}
 
@@ -247,9 +252,7 @@ async def test_a_removed_member_loses_the_workspace_and_its_tokens(api_database)
     space = workshop["id"]
     await joined(alice, bob, space, "editor")
     bob_id = (await bob.ok("GET", "/api/auth/me"))["id"]
-    status, token, _ = await call_in(
-        bob, space, "POST", "/api/tokens", {"name": "script", "currentPassword": PASSWORD}
-    )
+    status, token, _ = await call_in(bob, space, "POST", "/api/tokens", {"name": "script"})
     assert status in (200, 201), token
     status, _body, _ = await app_request(
         "GET", "/api/things", headers={"x-api-token": token["plaintext"]}, client_host=bob.host
@@ -375,7 +378,7 @@ async def test_deleting_a_workspace_takes_everything_in_it_and_needs_its_name(
     assert storage["store"].open(UUID(space), file_ids[0], next(iter(_variants()))) is None
     assert files_dir is None or not any(files_dir.glob(f"**/{file_ids[0]}*"))
     assert {one["name"] for one in (await bob.ok("GET", "/api/workspaces"))["workspaces"]} == {
-        "Personal"
+        await personal_name(bob)
     }
 
 
@@ -387,9 +390,7 @@ def _variants():
 
 async def test_an_api_token_cannot_manage_workspaces(api_database) -> None:
     alice = await member(api_database, "alice")
-    status, token, _ = await alice.call(
-        "POST", "/api/tokens", {"name": "script", "currentPassword": PASSWORD}
-    )
+    status, token, _ = await alice.call("POST", "/api/tokens", {"name": "script"})
     assert status in (200, 201), token
     headers = {"x-api-token": token["plaintext"]}
     status, _body, _ = await app_request(

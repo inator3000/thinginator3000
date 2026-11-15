@@ -17,7 +17,6 @@ import {
 import type { Thing, ThingRef, ThingStatus } from '../api/contracts'
 import { DOCUMENT_ACCEPT } from '../lib/files'
 import { revealInvalid, useFormFocus } from '../lib/formFocus'
-import { revealNotice } from '../lib/saveFailure'
 import { STATUS_LABELS, STATUS_NOTE_MAX, statusNotePlaceholder } from '../lib/things'
 import type { ThingDraft, ThingFormFocus } from '../lib/thingForm'
 import { useThingFormState } from '../lib/thingFormState'
@@ -139,12 +138,10 @@ async function importInstead(requestClose: () => Promise<boolean>) {
 }
 
 // A Save the form refused shows why: the first field it marked, scrolled to and focused.
-// A Save the server refused shows why where the user is: the notice comes into view, focused.
-const failureNotice = useTemplateRef<{ $el: HTMLElement }>('failureNotice')
+// A Save the server refused shows why where the user is: its notice is revealed.
 async function submit() {
   await save()
   if (Object.keys(errors.value).length) void revealInvalid(form.value)
-  else if (failure.value) void revealNotice(() => failureNotice.value?.$el)
 }
 </script>
 
@@ -294,9 +291,7 @@ async function submit() {
         />
 
         <ThingFormNotes :draft="draft" :tag-options="tagOptions" :lit="flashing === 'notes'" />
-        <InlineNotice v-if="failure" ref="failureNotice" tone="error" tabindex="-1">{{
-          failure
-        }}</InlineNotice>
+        <InlineNotice v-if="failure" tone="error" reveal>{{ failure }}</InlineNotice>
       </FormStack>
     </form>
     <template #footer="{ requestClose }">

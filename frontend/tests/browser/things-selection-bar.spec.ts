@@ -124,7 +124,7 @@ for (const [width, height] of [
     await openThings()
     button('Select')?.click()
     await settle()
-    const bar = document.querySelector<HTMLElement>('.t-selbar')
+    const bar = document.querySelector<HTMLElement>('.ik-selection-bar')
     expect(bar).not.toBeNull()
     button('Select all loaded', bar!)?.click()
     await settle()
@@ -135,11 +135,17 @@ for (const [width, height] of [
     const box = bar!.getBoundingClientRect()
     expect(box.bottom).toBeLessThanOrEqual(window.innerHeight)
     expect(box.bottom).toBeGreaterThan(window.innerHeight - 40)
-    // Inside the page's column: it never makes the column wider.
-    const column = bar!.parentElement!.getBoundingClientRect()
-    expect(box.left).toBeGreaterThanOrEqual(column.left)
-    expect(box.right).toBeLessThanOrEqual(column.right)
-    expect(column.right).toBeLessThanOrEqual(window.innerWidth - (width < 768 ? 16 : 0))
+    // A surface of its own, never as wide as the card under it (Misaka
+    // 17/19): inside the page's column on a desktop, 8px from a phone's
+    // edges. The kit teleports it to the body.
+    const column = document.querySelector<HTMLElement>('.ik-page')!.getBoundingClientRect()
+    if (width < 768) {
+      expect(Math.round(box.left)).toBe(8)
+      expect(Math.round(window.innerWidth - box.right)).toBe(8)
+    } else {
+      expect(box.left).toBeGreaterThan(column.left)
+      expect(box.right).toBeLessThan(column.right)
+    }
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
     // Every control inside the bar, none cut (the Status menu's rows are shut).
     const controls = [...bar!.querySelectorAll<HTMLElement>('button')].filter((one) =>
@@ -162,14 +168,10 @@ for (const [width, height] of [
         )
       }
     }
-    // The six actions on one line, on a phone two lines of three.
+    // The six actions on one line, a phone's too (the kit's bar: icon over word).
     const top = (label: string) => Math.round(button(label, bar!)!.getBoundingClientRect().top)
-    const rows = [
-      ['Add to list', 'Add class', 'Move'],
-      ['Status', 'Export', 'Delete'],
-    ].map((row) => new Set(row.map(top)))
-    expect(rows.every((row) => row.size === 1)).toBe(true)
-    expect([...rows[0]!][0] === [...rows[1]!][0]).toBe(width >= 768)
+    const line = ['Add to list', 'Add class', 'Move', 'Status', 'Export', 'Delete'].map(top)
+    expect(new Set(line).size).toBe(1)
     // The floating Add thing makes room for it.
     expect(document.querySelector('.ik-page-action--floating')).toBeNull()
   })
@@ -187,5 +189,5 @@ it('on a phone a long press on a row picks it and enters selection', async () =>
   main.click()
   await settle()
   expect(main.getAttribute('aria-pressed')).toBe('true')
-  expect(document.querySelector('.t-selbar')?.textContent).toContain('1 selected')
+  expect(document.querySelector('.ik-selection-bar')?.textContent).toContain('1 selected')
 })

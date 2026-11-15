@@ -107,36 +107,19 @@ describe('Settings API token creation', () => {
     wrapper = null
   })
 
-  it('asks for the current password and sends nothing without it', async () => {
+  it('creates a token without asking for a password and shows a quick start that works', async () => {
     ;({ wrapper } = await openSettings('/settings/tokens'))
 
     await openTokenDialog()
-
-    const field = passwordField()
-    expect(field?.name).toBe('current-password')
-    expect(field?.autocomplete).toBe('current-password')
-    button('Create token', dialog()).click()
-    await flushPromises()
-    expect(tokenCreates()).toEqual([])
-    expect(dialog().textContent).toContain('Enter your current password')
-  })
-
-  it('sends the typed password as currentPassword', async () => {
-    ;({ wrapper } = await openSettings('/settings/tokens'))
-
-    await openTokenDialog()
-    await fill(passwordField(), 'my-current-password')
+    expect(passwordField()).toBeNull()
     button('Create token', dialog()).click()
     await flushPromises()
 
     const [sent, ...more] = tokenCreates()
     expect(more).toEqual([])
     expect(sent?.headers.get('authorization')).toBe('Bearer this-tab-access-token')
-    expect(await sent?.json()).toEqual({
-      name: 'home assistant',
-      expiresIn: '90d',
-      currentPassword: 'my-current-password',
-    })
+    expect(await sent?.json()).toEqual({ name: 'home assistant', expiresIn: '90d' })
     expect(document.body.textContent).toContain(created.plaintext)
+    expect(document.body.textContent).toContain(`${window.location.origin}/api/tokens/whoami`)
   })
 })

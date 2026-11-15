@@ -1,6 +1,6 @@
 // How the Things list is sorted: the toolbar's two controls, what the list
 // then asks the API for, the address, and what is remembered between visits.
-import { ComboBox, FilterToolbar, SegmentedPicker, SelectChip } from '@inator/ui-kit/v2'
+import { ComboBox, FilterToolbar, SelectChip, SortDirectionButton } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -131,10 +131,7 @@ function pickField(view: NonNullable<typeof wrapper>, field: string) {
 }
 
 function pickDirection(view: NonNullable<typeof wrapper>, direction: string) {
-  const picker = view
-    .findAllComponents(SegmentedPicker)
-    .find((one) => one.props('ariaLabel') === 'Sort direction')
-  picker?.vm.$emit('update:modelValue', direction)
+  view.findComponent(SortDirectionButton).vm.$emit('update:modelValue', direction)
   return flushPromises()
 }
 

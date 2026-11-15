@@ -141,9 +141,7 @@ async def _seed(
     )
     await _send(client, "PATCH", f"/api/things/{lamp['id']}", {"status": "wanted"})
     spare = await _send(client, "POST", "/api/things", {"name": f"{label} spare"})
-    api_token = await _send(
-        client, "POST", "/api/tokens", {"name": f"{label} token", "currentPassword": PASSWORD}
-    )
+    api_token = await _send(client, "POST", "/api/tokens", {"name": f"{label} token"})
     # The photo and the document hang from the lamp (B) or the shelf (A: A's
     # spare is deleted by the DELETE probe before the file DELETEs run).
     owner = {"lamp": lamp, "shelf": shelf}[files_on]["id"]

@@ -223,8 +223,10 @@ describe.each([
     expect(options().length).toBeGreaterThan(0)
     const field = control().getBoundingClientRect()
     const list = listbox().closest('[popover]')!.getBoundingClientRect()
-    expect(Math.round(list.left)).toBe(Math.round(field.left))
-    expect(Math.round(list.right)).toBe(Math.round(field.right))
+    // As wide as the field, under it: the kit places the popover on whole
+    // pixels, so its edges sit within a pixel of the field's.
+    expect(list.width).toBeCloseTo(field.width, 1)
+    expect(Math.abs(list.left - field.left)).toBeLessThan(1)
     for (const option of options()) {
       expect(option.getBoundingClientRect().right).toBeLessThanOrEqual(list.right)
       for (const part of option.children) {

@@ -14,7 +14,7 @@ import pytest
 
 from tests.app_http import app_request
 from tests.test_workspaces_api import call_in, joined, personal_id
-from tests.things_support import PASSWORD, member
+from tests.things_support import member
 
 pytestmark = pytest.mark.asyncio
 
@@ -154,9 +154,7 @@ async def test_a_member_row_says_when_they_were_last_seen(api_database) -> None:
     space = (await alice.ok("POST", "/api/workspaces", {"name": "Workshop"}))["id"]
     await joined(alice, bob, space, "editor")
     bob_id = await user_id(bob)
-    status, token, _ = await call_in(
-        bob, space, "POST", "/api/tokens", {"name": "script", "currentPassword": PASSWORD}
-    )
+    status, token, _ = await call_in(bob, space, "POST", "/api/tokens", {"name": "script"})
     assert status in (200, 201), token
 
     before = datetime.now(UTC).replace(microsecond=0)

@@ -1,8 +1,7 @@
-// A save the server refused: said in words the user can act on, and shown
-// where they are looking rather than somewhere below the fold.
-// App-local until the kit has both: ui-kit#252
-// (https://gitea.misaka.ai/inator3000/ui-kit/issues/252); then this file goes.
-import { nextTick } from 'vue'
+// A save the server refused, said in words the user can act on. Showing it
+// where the user is looking is the kit's `InlineNotice reveal` (1.68.0); the
+// role refusal's words stay app-local until the kit has them: ui-kit#252
+// (https://gitea.misaka.ai/inator3000/ui-kit/issues/252), then this file goes.
 import { ApiError, requestFailureMessage } from '@inator/ui-kit/api'
 
 /** What a viewer of the workspace is told when a change is refused for their role. */
@@ -22,15 +21,4 @@ function isReadOnlyFailure(error: unknown): boolean {
 /** Why a change failed: the role's refusal in plain words, else the kit's message. */
 export function saveFailureMessage(error: unknown, fallback: string): string {
   return isReadOnlyFailure(error) ? READ_ONLY_TEXT : requestFailureMessage(error, fallback)
-}
-
-/** A failure notice just rendered: brought into view and focused, so a screen
- * reader reads it and the user sees what happened to the Save they pressed. */
-export async function revealNotice(element: () => HTMLElement | null | undefined) {
-  // It renders on the next tick of the failure that asked for it.
-  await nextTick()
-  const notice = element()
-  if (!notice) return
-  notice.scrollIntoView({ block: 'center', behavior: 'smooth' })
-  notice.focus({ preventScroll: true })
 }

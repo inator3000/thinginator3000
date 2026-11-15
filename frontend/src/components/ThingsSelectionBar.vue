@@ -6,6 +6,7 @@ import {
   Button,
   Icon,
   Modal,
+  SelectionBar,
   useConfirmAction,
   useToast,
 } from '@inator/ui-kit/v2'
@@ -30,9 +31,8 @@ const props = defineProps<{
   picked: readonly ThingListItem[]
   /** Every loaded Thing is picked. */
   allPicked: boolean
-  loaded: number
-  /** How many the search finds, loaded or not; null while unknown. */
-  total: number | null
+  /** "8 loaded of 214" while the search finds more than is loaded (`useRowSelection`'s `loadedOf`). */
+  loadedOf: string
 }>()
 const emit = defineEmits<{
   pickAll: [on: boolean]
@@ -53,12 +53,6 @@ const failure = ref('')
 const count = computed(() => props.picked.length)
 const ids = computed(() => props.picked.map((thing) => thing.id))
 const names = computed(() => new Map(props.picked.map((thing) => [thing.id, thing.name])))
-// What "all" can reach: the loaded Things, said as such while the search finds more.
-const scope = computed(() =>
-  props.total !== null && props.total > props.loaded
-    ? `${props.loaded} loaded of ${props.total}`
-    : '',
-)
 // Where they all are now: the place Move marks "here now", if they share one.
 const commonParent = computed(() => {
   const parents = new Set(props.picked.map((thing) => thing.parent_id ?? null))
@@ -225,26 +219,18 @@ function openMove() {
 </script>
 
 <template>
-  <div class="t-selbar" role="toolbar" aria-label="Selected things">
-    <div class="t-selbar__lead">
-      <span class="t-selbar__count" aria-live="polite">
-        <strong>{{ count }} selected</strong>
-        <span v-if="scope" class="t-selbar__scope">{{ scope }}</span>
-      </span>
-      <Button size="small" variant="quiet" :disabled="busy" @click="emit('pickAll', !allPicked)">
-        {{ allPicked ? 'Clear' : scope ? 'Select all loaded' : 'Select all' }}
-      </Button>
-      <Button
-        size="small"
-        variant="quiet"
-        class="t-selbar__done"
-        :disabled="busy"
-        @click="emit('done')"
-      >
-        Done
-      </Button>
-    </div>
-    <div class="t-selbar__actions">
+  <!-- The kit's bar: its own surface fixed to the window's bottom, inset
+       from the column, whatever the list's length (Misaka 17/19). -->
+  <SelectionBar
+    :count="count"
+    :all-picked="allPicked"
+    :loaded-of="loadedOf"
+    :busy="busy"
+    label="Selected things"
+    @pick-all="emit('pickAll', $event)"
+    @done="emit('done')"
+  >
+    <template #actions>
       <Button size="small" :disabled="!count || busy" @click="openList">
         <template #icon><Icon name="lists" /></template>
         Add to list
@@ -276,8 +262,8 @@ function openMove() {
         <template #icon><Icon name="delete" /></template>
         Delete
       </Button>
-    </div>
-  </div>
+    </template>
+  </SelectionBar>
 
   <PickListModal
     v-model:show="listing"
@@ -314,84 +300,13 @@ function openMove() {
 </template>
 
 <style scoped>
-/* At the foot of the window while the page scrolls under it, inside the
-   page's column (sticky, not fixed: the sidebar keeps its place). */
-.t-selbar {
-  position: sticky;
-  z-index: 20;
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  padding: 8px 10px 8px 14px;
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-surface-raised, var(--color-surface-2));
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
-}
-.t-selbar__lead,
-.t-selbar__actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.t-selbar__count {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-right: 4px;
-  color: var(--color-text-strong);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.t-selbar__scope {
-  color: var(--color-text-dim);
-  font-size: 12px;
-}
-/* A phone: the count (how many loaded under it), all and Done on one line;
-   the six actions under them in two rows of three, each its icon over its word. */
-@media (max-width: 767px) {
-  .t-selbar {
-    padding: 6px 6px 4px;
-    gap: 2px;
-  }
-  .t-selbar__lead {
-    flex: 1 1 100%;
-    padding-left: 8px;
-  }
-  .t-selbar__count {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
-    min-width: 0;
-    line-height: 1.25;
-  }
-  .t-selbar__scope {
-    font-size: 11px;
-  }
-  .t-selbar__done {
-    margin-left: auto;
-  }
-  .t-selbar__actions {
-    flex: 1 1 100%;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 2px;
-  }
-  .t-selbar__actions :deep(.ik-button) {
-    flex-direction: column;
-    gap: 3px;
-    width: 100%;
-    min-width: 0;
-    height: auto;
-    padding: 6px 2px;
-    border-color: transparent;
-    background: none;
-    font-size: 11.5px;
+/* Six actions on a 390px phone: the kit's equal columns (56px) are narrower
+   than "Add to list" (59px), and its word was cut. Each column at least as
+   wide as its word, the rest shared equally. App-local until the kit's bar
+   does it (ui-kit#255); the bar is teleported, so the rule is global. */
+@media (width <= 767px) {
+  :global(.ik-selection-bar__actions) {
+    grid-auto-columns: minmax(min-content, 1fr);
   }
 }
 </style>

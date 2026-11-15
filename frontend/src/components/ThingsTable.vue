@@ -29,6 +29,11 @@ const props = defineProps<{
    * front of it, and is no link while it does. Left out, nothing is picked.
    */
   picked?: ReadonlySet<string>
+  /**
+   * Attributes on each row's `<tr>`: a List's `useReorder` item, so a move
+   * with ↑/↓ is told "position N of M".
+   */
+  rowAttrs?: (thing: ThingListItem, index: number) => Record<string, unknown>
 }>()
 const columns = defineModel<string[]>('columns', { required: true })
 const emit = defineEmits<{
@@ -75,6 +80,7 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
       :row-key="(thing) => thing.id"
       :value="value"
       :sort="sort"
+      :row-attrs="rowAttrs"
       aria-label="Things"
       @update:sort="emit('sort', $event)"
     >

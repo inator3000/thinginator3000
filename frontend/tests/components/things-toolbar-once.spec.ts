@@ -108,7 +108,8 @@ const all = (selector: string) => [...document.body.querySelectorAll(selector)]
 /** The page's Sort and toggle, once each and in the toolbar, not in the header. */
 function expectOnceEach() {
   const sortChips = all('button[aria-label^="Sort by"]')
-  const directions = all('[aria-label="Sort direction"]')
+  // One arrow, named by the direction it shows.
+  const directions = all('.ik-sort-direction')
   const toggles = all('[aria-label="Rows, cards or table"]')
   expect(sortChips, 'Sort by').toHaveLength(1)
   expect(directions, 'Sort direction').toHaveLength(1)

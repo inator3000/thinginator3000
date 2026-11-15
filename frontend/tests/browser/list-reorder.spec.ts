@@ -6,7 +6,8 @@
 // handle, a finger at once; on a phone only its ⋮, so the name, meta and note
 // have the row, the moves are in the ⋮ and a finger drags the row after a
 // long press. The server is sent the new order; the drop does not open the
-// Thing. A viewer drags nothing.
+// Thing. A viewer drags nothing. In Table a row's ↑/↓ is told "position N
+// of M", as in the other views.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -52,7 +53,7 @@ function as(role: 'owner' | 'viewer') {
   })
 }
 
-async function open(view: 'rows' | 'cards') {
+async function open(view: 'rows' | 'cards' | 'table') {
   api.getList.mockResolvedValue({ ...WISHLIST, view, item_count: ITEMS.length })
   router = createRouter({
     history: createMemoryHistory(),
@@ -445,6 +446,27 @@ describe('a list’s Rows on a desktop (1280)', () => {
     expect(api.reorderList).toHaveBeenCalledWith(
       'l-wish',
       ['Amp', 'Tripod', 'Lens', 'Bag'].map(idOf),
+    )
+  })
+})
+
+describe('a list’s Table on a desktop (1280)', () => {
+  beforeEach(() => page.viewport(1280, 800))
+
+  it('tells a move with ↓ as "position N of M" and sends the new order', async () => {
+    await open('table')
+    const down = [...document.querySelectorAll<HTMLButtonElement>('button')].find(
+      (one) => one.getAttribute('aria-label') === 'Move Amp down',
+    )
+    expect(down).toBeDefined()
+    down!.click()
+    await expect
+      .poll(() => document.querySelector('.ik-reorder-status')?.textContent ?? '')
+      .toBe('Amp moved to position 3 of 4')
+    await expect.poll(() => api.reorderList.mock.calls.length).toBe(1)
+    expect(api.reorderList).toHaveBeenCalledWith(
+      'l-wish',
+      ['Lens', 'Tripod', 'Amp', 'Bag'].map(idOf),
     )
   })
 })

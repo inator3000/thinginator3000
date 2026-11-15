@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { icons, SegmentedPicker, SelectChip } from '@inator/ui-kit/v2'
+import { SelectChip, SortDirectionButton } from '@inator/ui-kit/v2'
 import { computed } from 'vue'
 import type { Ref } from 'vue'
 import type { StoredSort, ThingSortDirection, ThingSortField } from '../lib/view'
@@ -47,14 +47,6 @@ function pick(value: string) {
     props.sort.sortBy(value, 'asc')
   else props.sort.pick(value as ThingSortField)
 }
-const directions: {
-  value: ThingSortDirection
-  label: string
-  icon: typeof icons.up
-}[] = [
-  { value: 'asc', label: 'Asc', icon: icons.up },
-  { value: 'desc', label: 'Desc', icon: icons.down },
-]
 </script>
 
 <template>
@@ -66,12 +58,6 @@ const directions: {
       aria-label="Sort by"
       @update:model-value="pick"
     />
-    <SegmentedPicker
-      v-model="sort.direction.value"
-      :options="directions"
-      aria-label="Sort direction"
-      size="small"
-      fit="content"
-    />
+    <SortDirectionButton v-model="sort.direction.value" />
   </div>
 </template>

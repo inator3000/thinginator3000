@@ -96,10 +96,6 @@ auth = create_auth_bundle(
     after_register_fn=provision_personal_workspace,
     me_extra_fn=workspace_me_extra,
     get_current_workspace=get_jwt_workspace,
-    # Minting an API token asks for the account's current password: a token
-    # outlives the browser session that creates it. Each attempt spends the
-    # client's login budget (the kit default, 30 a minute), which this needs.
-    token_requires_password=True,
     # Invites read THING-XXXX-XXXX-XXXX and are stored only hashed.
     invite_code_prefix="THING",
     # The lifetime Settings → Invites preselected before admins could set it.

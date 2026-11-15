@@ -42,7 +42,7 @@ import {
   LEAVE_PROMPT,
 } from '../../lib/classes'
 import { revealInvalid } from '../../lib/formFocus'
-import { READ_ONLY_TEXT, revealNotice, saveFailureMessage } from '../../lib/saveFailure'
+import { READ_ONLY_TEXT, saveFailureMessage } from '../../lib/saveFailure'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
 
@@ -164,7 +164,6 @@ async function loadMembers(id: string) {
 const toast = useToast()
 // A viewer of the workspace reads the class: its form is shut, with no Save and no Delete.
 const canEdit = useSettingsStore().canEdit()
-const failureNotice = useTemplateRef<{ $el: HTMLElement }>('failureNotice')
 // Which class the editor is on: another class or leaving the page starts a
 // new one, and a save or delete still on its way belongs to the old one (its
 // answer goes nowhere, its busy state does not follow).
@@ -281,8 +280,6 @@ async function save() {
     }
     failure.value = saveFailureMessage(error, 'The class could not be saved')
     confirmingSave.value = false
-    // The notice is at the top of the page; the user may be far down the fields.
-    void revealNotice(() => failureNotice.value?.$el)
   } finally {
     if (!movedOn()) saving.value = false
   }
@@ -356,9 +353,8 @@ useDiscardGuard({
       </PageHeader>
 
       <InlineNotice v-if="!canEdit" tone="info">{{ READ_ONLY_TEXT }}</InlineNotice>
-      <InlineNotice v-if="failure" ref="failureNotice" tone="error" tabindex="-1">{{
-        failure
-      }}</InlineNotice>
+      <!-- At the top of the page, while the user may be far down the fields: revealed. -->
+      <InlineNotice v-if="failure" tone="error" reveal>{{ failure }}</InlineNotice>
       <InlineNotice v-if="staleSave" tone="warning">
         {{ staleSave }}
         <template #actions>

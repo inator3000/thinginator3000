@@ -243,8 +243,8 @@ fields (`Server · RAM`). **Lists** (`/lists`, a Lists page in the menu), for
   password (a one-time link, 24 hours, at `/reset-password`), disable (signed
   out everywhere, its API tokens deleted, no sign-in) or enable. The
   registration mode (invite only, open, closed), who may create invites
-  (everyone or admins) and a new invite's default lifetime (30 days unless
-  changed). An install that already had accounts makes its oldest account
+  (admins only unless an admin chose everyone) and a new invite's default
+  lifetime (30 days unless changed). An install that already had accounts makes its oldest account
   the admin when it migrates (only if none was one).
 - **Settings is a dialog over the page** you are on (`/settings/<section>`, a
   link to any screen of it works, Escape or × goes back to the page; on a
@@ -264,7 +264,12 @@ fields (`Server · RAM`). **Lists** (`/lists`, a Lists page in the menu), for
   while an import into it runs. Any member leaves it, except its last owner;
   the question says the API tokens that act in it stop working. A personal
   workspace cannot be deleted, and its owner can neither leave it nor be
-  removed or demoted.
+  removed or demoted. A new account's own workspace is named after it
+  ("misaka's workspace"); one made before keeps its name.
+- **API tokens** are created without the account's password (an account
+  that signs in through OIDC has none); the new token's quick start is a
+  request that works as shown, `curl -H "X-API-Token: …"
+  <origin>/api/tokens/whoami`.
 
 ### Running it yourself
 
@@ -338,7 +343,10 @@ fields (`Server · RAM`). **Lists** (`/lists`, a Lists page in the menu), for
 ### API
 
 All routes are under `/api`, documented in `docs/openapi.json`; API tokens go
-in `X-API-Token` and reach one workspace.
+in `X-API-Token` and reach one workspace. `GET /tokens/whoami` answers a
+token alone with its account (`username`), `via`, `token_name`,
+`token_expires_at` and `workspace_id`; `POST /tokens` takes no
+`currentPassword` (one sent is ignored).
 
 - Things: `GET`/`POST /things` (search `q`, `parent_id`, `within`, `status`
   (repeat it for several: `status=owned&status=wanted`),

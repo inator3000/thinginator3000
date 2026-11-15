@@ -21,8 +21,8 @@ import {
   PageAction,
   PageHeader,
   PageShell,
-  SegmentedPicker,
   SelectChip,
+  SortDirectionButton,
   TextInput,
   requestFailureMessage,
   useConfirmAction,
@@ -101,10 +101,6 @@ const sortOptions = computed(() => {
   const label = tableColumns([sortKey.value], fieldInfo.value)[0]?.label ?? sortKey.value
   return [...SORTS, { value: sortKey.value, label, menuLabel: label }]
 })
-const directions = [
-  { value: 'asc' as const, label: 'Asc', icon: icons.up },
-  { value: 'desc' as const, label: 'Desc', icon: icons.down },
-]
 // Where a sort starts, as on the Things page.
 const FIRST_DIRECTION: Record<string, ThingSortDirection> = { added: 'desc', price: 'desc' }
 
@@ -249,7 +245,19 @@ const tileOrder = useReorder({
   label: itemName,
   onMove: (from, to) => void move(from, to),
 })
-const order = computed(() => (view.value === 'cards' ? tileOrder : rowOrder))
+// The Table view's rows: moved with their ↑/↓ only (no handle there, so no
+// drag), and told "position N of M" as the other views are.
+const thingsTable = ref<InstanceType<typeof ThingsTable> | null>(null)
+const tableOrder = useReorder({
+  container: () => thingsTable.value?.$el as HTMLElement | undefined,
+  enabled: reorderable,
+  handle: '.ik-reorder-handle',
+  label: itemName,
+  onMove: (from, to) => void move(from, to),
+})
+const order = computed(() =>
+  view.value === 'cards' ? tileOrder : view.value === 'table' ? tableOrder : rowOrder,
+)
 
 function itemMenu(index: number): ActionMenuOption[] {
   const last = items.value.length - 1
@@ -409,13 +417,9 @@ const subtitle = computed(() => {
                   aria-label="Sort by"
                   @update:model-value="pickSort(String($event))"
                 />
-                <SegmentedPicker
+                <SortDirectionButton
                   v-if="!manual"
                   :model-value="direction"
-                  :options="directions"
-                  aria-label="Sort direction"
-                  size="small"
-                  fit="content"
                   @update:model-value="sortTo(sortKey, $event)"
                 />
               </div>
@@ -439,6 +443,8 @@ const subtitle = computed(() => {
 
         <Card v-else-if="view === 'table'">
           <ThingsTable
+            ref="thingsTable"
+            :row-attrs="(_thing, index) => tableOrder.item(index)"
             :columns="columns"
             :items="things"
             :options="columnOptions"
@@ -566,6 +572,7 @@ const subtitle = computed(() => {
                     :aria-label="`${item.thing.name}: list item actions`"
                     variant="quiet"
                     size="small"
+                    shape="round"
                     @select="itemAction($event, index)"
                   />
                 </span>
@@ -657,11 +664,5 @@ const subtitle = computed(() => {
   background: rgba(8, 9, 12, 0.72);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(6px);
-}
-
-/* The ⋮ fills the disc: its hover, open fill and focus ring are round too,
-   not the button's own rounded square on it. */
-.l-tile__menu :deep(.ik-button) {
-  --ik-button-radius: 999px;
 }
 </style>

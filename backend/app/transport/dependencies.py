@@ -35,7 +35,9 @@ _workspace_dependencies = create_workspace_dependency_bundle(
     workspace_model=Workspace,
     membership_model=WorkspaceMembership,
     dependencies=_deps,
-    personal_workspace_name=lambda _user: "Personal",
+    # A new personal workspace is "<name>'s workspace" (backend-kit 1.12's
+    # default), so a switcher shared with others tells them apart. An existing
+    # one keeps its name.
 )
 
 jwt_workspace_config: WorkspaceConfig = _workspace_dependencies.jwt_config

@@ -347,7 +347,7 @@ const { items, loading, loadError, total, loaded } = pager
 // editors only: a viewer changes nothing, lists included, so has no Select.
 const phone = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
 const found = computed(() => items.value as ThingListItem[])
-const sel = useRowSelection(found, found, () => canEdit)
+const sel = useRowSelection(found, found, () => canEdit, { total })
 const { selecting, toggleSelecting, onRow, press, unpress } = useSelectionMode(
   sel,
   phone,
@@ -768,8 +768,7 @@ onMounted(() => {
         v-model:busy="bulkBusy"
         :picked="sel.pickedItems.value"
         :all-picked="sel.allPicked.value"
-        :loaded="items.length"
-        :total="total"
+        :loaded-of="sel.loadedOf.value"
         @pick-all="sel.pickAll"
         @done="toggleSelecting"
         @finish="bulkFinished"

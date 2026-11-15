@@ -21,7 +21,7 @@ import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import { LEAVE_PROMPT } from '../../lib/classes'
 import { revealInvalid } from '../../lib/formFocus'
-import { READ_ONLY_TEXT, revealNotice, saveFailureMessage } from '../../lib/saveFailure'
+import { READ_ONLY_TEXT, saveFailureMessage } from '../../lib/saveFailure'
 import { useSettingsStore } from '../../stores/settings'
 import type { BuiltinClass } from '../../api/contracts'
 import ClassFieldsCard from '../../components/ClassFieldsCard.vue'
@@ -48,7 +48,6 @@ const confirmingSave = ref(false)
 const toast = useToast()
 // A viewer of the workspace reads the class: its form is shut, with no Save.
 const canEdit = useSettingsStore().canEdit()
-const failureNotice = useTemplateRef<{ $el: HTMLElement }>('failureNotice')
 
 const cls = computed(() => items.value.find((item) => item.key === route.params.block) ?? null)
 const subtitle = computed(() => {
@@ -122,7 +121,6 @@ async function save() {
     toast.success(`${result.name} saved`)
   } catch (error) {
     saveFailure.value = saveFailureMessage(error, 'The class could not be saved')
-    void revealNotice(() => failureNotice.value?.$el)
   } finally {
     confirmingSave.value = false
     saving.value = false
@@ -172,9 +170,7 @@ useDiscardGuard({
       </PageHeader>
 
       <InlineNotice v-if="!canEdit" tone="info">{{ READ_ONLY_TEXT }}</InlineNotice>
-      <InlineNotice v-if="saveFailure" ref="failureNotice" tone="error" tabindex="-1">{{
-        saveFailure
-      }}</InlineNotice>
+      <InlineNotice v-if="saveFailure" tone="error" reveal>{{ saveFailure }}</InlineNotice>
 
       <div ref="form" class="t-cols">
         <div class="t-stack">

@@ -177,8 +177,8 @@ const row = (name: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('.t-thing-row .ik-row__main')].find(
     (one) => one.querySelector('.t-line')?.textContent?.trim() === name,
   )
-const bar = () => document.querySelector<HTMLElement>('.t-selbar')
-const count = () => bar()?.querySelector('.t-selbar__count strong')?.textContent?.trim()
+const bar = () => document.querySelector<HTMLElement>('.ik-selection-bar')
+const count = () => bar()?.querySelector('.ik-selection-bar__count strong')?.textContent?.trim()
 const dialog = () => document.querySelector<HTMLElement>('dialog[open]')
 const toasts = () =>
   [...document.querySelectorAll('.ik-toast__text')].map((one) => one.textContent?.trim())
