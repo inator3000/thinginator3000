@@ -332,6 +332,43 @@ describe('the selection bar', () => {
     expect(api.listThings.mock.calls.at(-1)?.[0]).toMatchObject({ limit: 120 })
   })
 
+  it('while an action runs nothing leaves selection, and the list loads again once it ends', async () => {
+    let answer: (body: unknown) => void = () => {}
+    api.bulkThings.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    await open()
+    await selecting('amp', 'drone')
+    const trigger = button('Status', bar() ?? document)
+    click(trigger)
+    await flushPromises()
+    const menu = document.getElementById(trigger?.getAttribute('aria-controls') ?? '')
+    click(
+      [...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].find(
+        (one) => one.textContent?.trim() === 'Gone',
+      ),
+    )
+    await flushPromises()
+    const asked = api.listThings.mock.calls.length
+    // Done (the bar's and the toolbar's) and Esc wait for it.
+    const dones = [...document.querySelectorAll<HTMLButtonElement>('button')].filter(
+      (one) => one.textContent?.trim() === 'Done',
+    )
+    expect(dones).toHaveLength(2)
+    for (const done of dones) {
+      expect(done.disabled).toBe(true)
+      click(done)
+    }
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(bar()).not.toBeNull()
+
+    answer(results({ amp: 'done', drone: 'done' }))
+    await settle()
+    expect(toasts()).toContain('Marked 2 things gone')
+    expect(api.listThings.mock.calls.length).toBeGreaterThan(asked)
+    expect(bar()).toBeNull()
+    expect(button('Select')?.disabled).toBe(false)
+  })
+
   it('a request refused whole says so in the dialog and changes nothing', async () => {
     api.bulkThings.mockRejectedValue(new Error('Workspace role does not permit this operation'))
     await open()

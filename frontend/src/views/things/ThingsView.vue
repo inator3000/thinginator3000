@@ -294,9 +294,13 @@ function pickedState(thing: ThingListItem): boolean | undefined {
 function noTextRun(event: MouseEvent) {
   if (event.shiftKey && canEdit) event.preventDefault()
 }
+// A bulk action is running: selection stays until it has finished, so its
+// result reaches the page (`bulkFinished`) and the list loads again.
+const bulkBusy = ref(false)
 // Esc leaves selection unless a dialog over the page takes it.
 function onKey(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !selecting.value || event.defaultPrevented) return
+  if (bulkBusy.value) return
   if (document.querySelector('dialog[open]')) return
   toggleSelecting()
 }
@@ -580,7 +584,7 @@ onMounted(() => {
                 variant="quiet"
                 class="t-select-toggle"
                 :aria-pressed="selecting"
-                :disabled="!selecting && !items.length"
+                :disabled="selecting ? bulkBusy : !items.length"
                 :title="selecting ? 'Done selecting (Esc)' : 'Select things (or shift-click one)'"
                 @click="toggleSelecting"
               >
@@ -664,6 +668,7 @@ onMounted(() => {
       <AutoLoadMore :pager="pager" />
       <ThingsSelectionBar
         v-if="selecting"
+        v-model:busy="bulkBusy"
         :picked="sel.pickedItems.value"
         :all-picked="sel.allPicked.value"
         :loaded="items.length"

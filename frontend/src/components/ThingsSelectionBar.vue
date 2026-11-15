@@ -20,7 +20,9 @@ import PlacePicker from './PlacePicker.vue'
 // are picked of those loaded, all or none, and what can be done to them all
 // at once: Add to list, Move, Status, Delete. Each goes through a bulk route
 // a Thing at a time; the toast says what came of it, and `finish` hands the
-// page the ids that failed, which stay picked.
+// page the ids that failed, which stay picked. While an action runs
+// (`busy`, the page's too) nothing leaves selection: the page must be there
+// to take `finish` and load the list again.
 const props = defineProps<{
   picked: readonly ThingListItem[]
   /** Every loaded Thing is picked. */
@@ -38,7 +40,7 @@ const emit = defineEmits<{
 
 const toast = useToast()
 const confirmAction = useConfirmAction()
-const busy = ref(false)
+const busy = defineModel<boolean>('busy', { default: false })
 const listing = ref(false)
 const moving = ref(false)
 const failure = ref('')
@@ -197,7 +199,13 @@ function openMove() {
       <Button size="small" variant="quiet" :disabled="busy" @click="emit('pickAll', !allPicked)">
         {{ allPicked ? 'Clear' : scope ? 'Select all loaded' : 'Select all' }}
       </Button>
-      <Button size="small" variant="quiet" class="t-selbar__done" @click="emit('done')">
+      <Button
+        size="small"
+        variant="quiet"
+        class="t-selbar__done"
+        :disabled="busy"
+        @click="emit('done')"
+      >
         Done
       </Button>
     </div>
