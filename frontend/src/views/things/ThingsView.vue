@@ -25,6 +25,7 @@ import {
   useMediaQuery,
   useRowSelection,
   useSelectionMode,
+  ToneChip,
 } from '@inator/ui-kit/v2'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
@@ -105,8 +106,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 // those terms; a stale or hand-edited status is dropped, not sent.
 // Things opens on what one owns, without the places that hold it: an
 // address that says nothing of what to find (the menu's Things), and only
-// that. Its address leaves the query out; any other query, the empty one
-// of All things included, is said (`?q=`).
+// that. Its address leaves the query out while nothing else in it says
+// what to find (a place picked by its id, `?place=`, does); any other
+// query, the empty one of All things included, is said (`?q=`).
 const DEFAULT_QUERY = 'status:owned -is:place'
 const initialStatus = firstQueryValue(route.query.status) ?? ''
 // A dynamic list opened from the Lists page (`?list=<id>`): the list comes
@@ -437,7 +439,7 @@ function reload() {
     path: '/things',
     query: {
       ...route.query,
-      q: q === DEFAULT_QUERY ? undefined : q,
+      q: q === DEFAULT_QUERY && !place.value ? undefined : q,
       // In the query now, where an older link had them.
       status: undefined,
       tag: undefined,
@@ -673,14 +675,14 @@ onMounted(() => {
           </FilterToolbar>
           <ul v-if="filterChips.length" class="t-filter-chips" aria-label="Filters set">
             <li v-for="chip in filterChips" :key="chip.key">
+              <!-- The kit's chip in a button without chrome of its own, as InfoTip's trigger. -->
               <button
                 type="button"
                 class="t-filter-chip"
                 :aria-label="`Remove filter ${chip.label}`"
                 @click="chip.remove"
               >
-                <span>{{ chip.label }}</span>
-                <Icon name="close" :size="14" />
+                <ToneChip>{{ chip.label }} <Icon name="close" :size="12" /></ToneChip>
               </button>
             </li>
           </ul>
@@ -795,26 +797,17 @@ onMounted(() => {
 }
 .t-filter-chip {
   display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 28px;
-  padding: 2px 6px 2px 10px;
-  border: 1px solid var(--color-border);
+  padding: 0;
+  border: 0;
   border-radius: 999px;
-  background: var(--color-surface-2);
-  color: var(--color-text);
+  background: none;
+  color: inherit;
   font: inherit;
-  font-size: 0.8125rem;
   cursor: pointer;
 }
-.t-filter-chip:hover {
-  border-color: var(--color-border-strong, var(--color-border));
-}
-.t-filter-chip:active {
-  background: var(--color-surface-3, var(--color-surface-2));
-}
 .t-filter-chip:focus-visible {
-  outline: 2px solid var(--color-focus, currentColor);
+  outline: 2px solid
+    color-mix(in srgb, var(--color-brand, var(--color-text-muted)) 55%, transparent);
   outline-offset: 2px;
 }
 .t-count-pending,

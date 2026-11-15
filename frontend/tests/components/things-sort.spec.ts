@@ -462,6 +462,40 @@ describe('what the page opens on', () => {
     expect(chips()).toEqual(['Owned', 'No places'])
   })
 
+  it('a place picked by its id keeps the defaults in the address, so reopening it finds the same', async () => {
+    const garage = '0f6a3c7e-2a4b-4c1d-9e8f-123456789abc'
+    const shed = '1b7c4d8f-3b5c-4d2e-8f9a-23456789abcd'
+    const box = '2c8d5e9a-4c6d-4e3f-9a0b-3456789abcde'
+    api.placeTree.mockResolvedValue({
+      items: [
+        { id: garage, name: 'Garage', parent_id: null },
+        { id: shed, name: 'Shed', parent_id: null },
+        { id: box, name: 'Box', parent_id: garage },
+        { id: '3d9e6f0b-5d7e-4f4a-8b1c-456789abcdef', name: 'Box', parent_id: shed },
+      ],
+    })
+    const { router, view } = await open()
+    view.findComponent(FilterToolbar).vm.$emit('update:showFilters', true)
+    await flushPromises()
+    const place = view
+      .findAllComponents(ComboBox)
+      .find((node) => node.find('input').attributes('aria-label') === 'Place')
+    place?.vm.$emit('update:modelValue', box)
+    await settled()
+    // Two places of that name: searched within the one picked, by its id.
+    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place', within: box })
+    const written = router.currentRoute.value.fullPath
+    expect(router.currentRoute.value.query).toMatchObject({ place: box })
+
+    api.listThings.mockClear()
+    wrapper?.unmount()
+    await open(written)
+    expect(api.listThings.mock.calls[0]?.[0]).toMatchObject({
+      q: 'status:owned -is:place',
+      within: box,
+    })
+  })
+
   it('an address that says what to find is left as it is', async () => {
     await open('/things?q=')
     expect(lastAsked()?.q).toBeUndefined()

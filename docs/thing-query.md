@@ -103,7 +103,8 @@ a chip under the toolbar, and its × takes the term out.
 The page opens on `status:owned -is:place` (what one owns, not the places
 that hold it) when its address says nothing of what to find: no `q`,
 `status`, `tag`, `place` or `list`. That address leaves the default query
-out; any other query is said in it, the empty one too (`?q=`, as All
+out (unless a place is picked by its id, `?place=`, which says what to
+find too); any other query is said in it, the empty one too (`?q=`, as All
 things writes it), so a reload or Back keeps it. A dynamic list opened by
 `?list=<id>` is applied before the page asks for any Thing.
 
