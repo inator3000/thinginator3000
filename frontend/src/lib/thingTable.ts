@@ -33,7 +33,8 @@ const BUILTIN_COLUMNS: Record<string, BuiltinColumn> = {
   warranty: { label: 'Warranty', hiddenWith: 'warranty_until' },
 }
 export const DEFAULT_COLUMNS: readonly string[] = ['name', 'class', 'place', 'status', 'quantity']
-const MAX_COLUMNS = 40
+/** At most this many columns, and class fields a list asks values of (the server's own limit). */
+export const MAX_COLUMNS = 40
 const FIELD_PATH = /^[\p{L}\p{N}_-]{1,200}\.[\p{L}\p{N}_-]{1,200}$/u
 
 function isFieldColumn(key: string): boolean {
@@ -198,7 +199,8 @@ export function withSortColumns(columns: readonly string[], sorted: readonly str
 /**
  * What a Thing has of the field the list is sorted by, named (`Cores · 16`,
  * `RAM · 64 GB`): a line for a card or a row in place of where it lives. Empty
- * for a sort by its name or place, or when the Thing has no value.
+ * for a sort by its name or place, by a built-in field the workspace leaves out
+ * of the Thing's pages, or when the Thing has no value.
  */
 export function sortLine(
   thing: ThingListItem,
@@ -210,7 +212,9 @@ export function sortLine(
     const added = formatDate(thing.created_at)
     return added ? `Added · ${added}` : ''
   }
-  const label = BUILTIN_COLUMNS[key]?.label ?? fields.get(key)?.label
+  const builtin = BUILTIN_COLUMNS[key]
+  if (builtin?.hiddenWith && thing.hidden_fields.includes(builtin.hiddenWith)) return ''
+  const label = builtin?.label ?? fields.get(key)?.label
   const text = label ? cellText(thing, key, fields) : null
   return text ? `${label} · ${text}` : ''
 }

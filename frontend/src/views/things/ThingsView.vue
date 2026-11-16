@@ -67,6 +67,7 @@ import { type ThingsState, withFilters } from '../../lib/lists'
 import {
   classFieldColumns,
   fieldColumns,
+  MAX_COLUMNS,
   pickerOptions,
   sortColumns,
   sortLine,
@@ -144,12 +145,12 @@ const sortedColumns = computed(() =>
 )
 // The class fields the list asks values of: the table's, only while it shows.
 const tableFields = computed(() => (view.value === 'table' ? fieldColumns(columns.value) : []))
-// And those the query `q` sorts by, for the cards' and rows' line and the table's column (a
-// change of them is a change of the query, which loads the list anew).
+// And first those the query `q` sorts by, for the cards' and rows' line and the table's column
+// (a change of them is a change of the query, which loads the list anew).
 const askedFields = (q: string) =>
-  [...new Set([...tableFields.value, ...fieldColumns(querySorts(q).map((one) => one.key))])].slice(
+  [...new Set([...fieldColumns(querySorts(q).map((one) => one.key)), ...tableFields.value])].slice(
     0,
-    40,
+    MAX_COLUMNS,
   )
 
 const STATUSES: readonly string[] = ['owned', 'wanted', 'gone']

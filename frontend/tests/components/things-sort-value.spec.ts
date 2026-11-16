@@ -31,7 +31,7 @@ vi.mock('../../src/api/client', async (original) => {
 import { workspaceStore } from '../../src/api/client'
 import ThingsView from '../../src/views/things/ThingsView.vue'
 
-const thing = (name: string, fields: Record<string, string | null>) => ({
+const thing = (name: string, fields: Record<string, string | null>, hidden: string[] = []) => ({
   id: `019f0000-0000-7000-8000-${name.padStart(12, '0').slice(-12)}`,
   parent_id: null,
   name,
@@ -42,7 +42,7 @@ const thing = (name: string, fields: Record<string, string | null>) => ({
   quantity: 1,
   manufacturer: 'AMD',
   model: null,
-  serial_number: null,
+  serial_number: 'SN-1',
   purchased_at: null,
   price: null,
   currency: null,
@@ -56,7 +56,7 @@ const thing = (name: string, fields: Record<string, string | null>) => ({
   slot_field_id: null,
   classes: [{ id: 'c1', name: 'CPU' }],
   missing_required: [],
-  hidden_fields: [],
+  hidden_fields: hidden,
   cover: null,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
@@ -88,7 +88,8 @@ beforeEach(() => {
     return {
       items: [
         thing('ryzen', asked({ 'cpu.cores': '16', 'cpu.cache': '128' })),
-        thing('mystery', asked({})),
+        // Its workspace leaves the serial number out of its pages.
+        thing('mystery', asked({}), ['serial_number']),
       ],
       next_cursor: null,
       has_more: false,
@@ -194,6 +195,14 @@ describe('a list sorted by a class field', () => {
     await open('/things?view=cards&q=sort:added:desc')
     expect(lastQuery()?.fields).toBeUndefined()
     expect(cardLines().ryzen).toBe('Added · 1 Jan 2026')
+  })
+
+  it("a built-in field the Thing's pages leave out stays out: that Thing keeps its path", async () => {
+    await open('/things?q=sort:serial')
+    const lines = rowLines()
+    expect(lines.ryzen).toBe('Serial · SN-1')
+    expect(lines.mystery).toContain('Kitchen')
+    expect(lines.mystery).not.toContain('SN-1')
   })
 
   it('a sort by name leaves the path on every card and row, and asks for no field', async () => {
