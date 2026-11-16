@@ -45,10 +45,17 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   and 8 levels of parentheses. The Things list filters by class (writing
   `class:x` into the query), status, place and tag
   (a tag on a Thing's page opens it filtered by that tag) and whether places
-  show (`-is:place`, `is:place`); each filter set is a chip under the toolbar
-  that its × takes out. The page opens on what one owns without the places
-  (`status:owned -is:place`) unless its address says what to find; All
-  things shows everything (`?q=`). It shows rows,
+  show (`-is:place`, `is:place`). Every key takes `any`, no filter on it
+  (`status:any`, `is:any`, `server.gpu:any`; `key:"any"` is the value "any",
+  `-key:any` is refused), which also lets go of the terms before it about
+  that key. The page opens with its search box empty on the workspace's
+  **default search** (Settings → General, set by owners and editors,
+  `PUT /api/workspaces/{id}/default-search`, read in `GET /api/settings`;
+  `status:owned -is:place` until set, '' for everything): a typed term about
+  a key replaces the default's (`status:wanted`, `is:place`, `status:any`),
+  the count says "· default search" with the query in its tooltip, and an
+  address with a query of its own, a list or All things (`?q=`) searches by
+  that alone. It shows rows,
   cards or a **table**. The table's columns are Name (with its picture),
   Class, Place, Status and Qty to begin with; Columns adds, removes and
   reorders them, among them maker, model, serial, price, bought, warranty

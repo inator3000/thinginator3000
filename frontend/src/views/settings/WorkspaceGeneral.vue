@@ -13,12 +13,15 @@ import {
   useMediaQuery,
   useToast,
 } from '@inator/ui-kit/v2'
+import { isApiError } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { WorkspaceDetail } from '../../api/contracts'
 import DeleteWorkspaceModal from '../../components/DeleteWorkspaceModal.vue'
 import ExportModal from '../../components/ExportModal.vue'
 import ImportModal from '../../components/ImportModal.vue'
+import ThingQueryInput from '../../components/ThingQueryInput.vue'
 import { currencyChoices } from '../../lib/currency'
+import { type QueryProblem, type QueryVocabulary, queryProblem } from '../../lib/thingQuery'
 import { contentsSummary, switchWorkspace } from '../../lib/workspaces'
 import { useAuthStore } from '../../stores/auth'
 import { useSettingsStore } from '../../stores/settings'
@@ -55,6 +58,7 @@ async function load() {
     detail.value = answer
     soonDays.value = answer.warranty_soon_days
     endedDays.value = answer.warranty_ended_days
+    searchDraft.value = answer.default_search
   } catch (error) {
     loadError.value = requestFailureMessage(error, 'The workspace could not be loaded')
   } finally {
@@ -149,6 +153,57 @@ async function saveWindow(field: WarrantyWindow) {
 
 function daysText(days: number, after = ''): string {
   return `${days} ${days === 1 ? 'day' : 'days'}${after}`
+}
+
+// The default search of the Things page: its owners and editors set it, in
+// the search's own field (its colours, suggestions and syntax help); the
+// server reads it as a search and says where it is wrong.
+const canSearchEdit = computed(
+  () => detail.value?.role === 'owner' || detail.value?.role === 'editor',
+)
+const searchDraft = ref('')
+const savingSearch = ref(false)
+const searchSent = ref<(QueryProblem & { text: string }) | null>(null)
+const searchProblem = computed(() =>
+  searchSent.value && searchSent.value.text === searchDraft.value.trim() ? searchSent.value : null,
+)
+const searchChanged = computed(
+  () => !!detail.value && searchDraft.value.trim() !== detail.value.default_search,
+)
+const vocabulary = ref<QueryVocabulary>({ classes: [], tags: [], places: [] })
+async function loadVocabulary() {
+  try {
+    const [classes, tags, tree] = await Promise.all([api.classes(), api.tags(), api.placeTree()])
+    vocabulary.value = {
+      classes: classes.items.map((item) => ({ name: item.name, fields: item.fields })),
+      tags: tags.map((item) => item.name),
+      places: [...new Set(tree.items.map((item) => item.name))],
+    }
+  } catch {
+    // Keys are still suggested; names wait for another visit.
+  }
+}
+watch(canSearchEdit, (now) => {
+  if (now) void loadVocabulary()
+})
+async function saveSearch() {
+  if (!detail.value || !canSearchEdit.value || !searchChanged.value || savingSearch.value) return
+  const text = searchDraft.value.trim()
+  savingSearch.value = true
+  try {
+    const saved = await api.setDefaultSearch(props.id, text)
+    detail.value = { ...detail.value, default_search: saved.default_search }
+    searchDraft.value = saved.default_search
+    searchSent.value = null
+    settings.adoptDefaultSearch(props.id, saved.default_search)
+    toast.success(saved.default_search ? 'Default search saved' : 'Things now opens on everything')
+  } catch (error) {
+    const found = isApiError(error) && error.status === 422 ? queryProblem(text, error.body) : null
+    if (found) searchSent.value = { ...found, text }
+    else toast.error(requestFailureMessage(error, 'The default search could not be saved'))
+  } finally {
+    savingSearch.value = false
+  }
 }
 
 const exporting = ref(false)
@@ -328,6 +383,35 @@ function openDelete() {
           </form>
           <span v-else class="t-workspace-value">{{ daysText(detail.warranty_ended_days) }}</span>
         </SettingsRow>
+        <SettingsRow
+          label="Default search"
+          :layout="canSearchEdit ? 'stacked' : 'inline'"
+          :description="
+            canSearchEdit
+              ? 'Things opens with it, the search box empty. What is typed replaces its term on the same key; key:any drops it. Empty: everything.'
+              : 'Things opens with it. The workspace’s owners and editors change it.'
+          "
+        >
+          <form v-if="canSearchEdit" class="t-workspace-search" @submit.prevent="saveSearch">
+            <ThingQueryInput
+              v-model="searchDraft"
+              :vocabulary="vocabulary"
+              :problem="searchProblem"
+              placeholder="Everything"
+              aria-label="Default search"
+            />
+            <Button
+              v-if="searchChanged"
+              type="submit"
+              size="small"
+              variant="primary"
+              :loading="savingSearch"
+            >
+              Save
+            </Button>
+          </form>
+          <code v-else class="t-workspace-value">{{ detail.default_search || 'Everything' }}</code>
+        </SettingsRow>
         <SettingsRow label="Contents">
           <template #meta>{{ summary }}</template>
           <Button v-if="owner" size="small" @click="importing = true">Import</Button>
@@ -368,6 +452,16 @@ function openDelete() {
   align-items: center;
   gap: 8px;
   width: min(200px, 100%);
+}
+.t-workspace-search {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+.t-workspace-search > :first-child {
+  flex: 1;
+  min-width: 0;
 }
 .t-workspace-value {
   color: var(--color-text-strong);

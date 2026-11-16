@@ -53,6 +53,7 @@ import type {
   WorkspaceInvitePreview,
   WorkspaceMember,
   WorkspacePatch,
+  DefaultSearch,
   WorkspaceRole,
   WorkspaceSettings,
   WorkspaceSummary,
@@ -320,6 +321,13 @@ export const api = {
     request<WorkspaceSummary>(`/workspaces/${id}`, {
       method: 'PATCH',
       json: data,
+      workspace: false,
+    }),
+  /** Its owners and editors; a query it cannot search by is a 422 `thing.query_invalid`. */
+  setDefaultSearch: (id: string, defaultSearch: string) =>
+    request<DefaultSearch>(`/workspaces/${id}/default-search`, {
+      method: 'PUT',
+      json: { default_search: defaultSearch },
       workspace: false,
     }),
   /** `confirmName`: the workspace's name as the user typed it; the server compares. */

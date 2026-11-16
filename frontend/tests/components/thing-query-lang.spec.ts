@@ -10,6 +10,8 @@ import {
   queryProblem,
   suggestions,
   tokenize,
+  withDefaultSearch,
+  withQueryAny,
   withQueryClass,
   withQueryPlaces,
   withQueryTerm,
@@ -164,12 +166,25 @@ describe('suggestions', () => {
     expect(offered('class:‸').map((item) => item.then)).toEqual([
       'class:server ‸',
       'class:memory_module ‸',
+      'class:any ‸',
     ])
     expect(offered('status:w‸').map((item) => item.then)).toEqual(['status:wanted ‸'])
     expect(offered('status:owned|g‸').map((item) => item.then)).toEqual(['status:owned|gone ‸'])
     expect(offered('tag:la‸').map((item) => item.then)).toEqual(['tag:lab ‸', 'tag:"Lab spares" ‸'])
     expect(offered('-place:r‸').map((item) => item.then)).toEqual(['-place:"Rack 2" ‸'])
-    expect(offered('server.gpu:‸').map((item) => item.then)).toEqual(['server.gpu:* ‸'])
+    expect(offered('server.gpu:‸').map((item) => item.then)).toEqual([
+      'server.gpu:* ‸',
+      'server.gpu:any ‸',
+    ])
+    // Every key, a field of any kind too, takes any: no filter on it. Not
+    // after -, which it cannot leave out, nor as one side of |.
+    expect(offered('status:a‸').map((item) => item.then)).toEqual(['status:any ‸'])
+    for (const key of ['is', 'tag', 'place', 'name', 'maker', 'manufacturer', 'model', 'serial'])
+      expect(offered(`${key}:‸`).map((item) => item.then)).toContain(`${key}:any ‸`)
+    expect(offered('server.ram_gb:‸').map((item) => item.then)).toEqual(['server.ram_gb:any ‸'])
+    expect(offered('-status:‸').map((item) => item.label)).not.toContain('any')
+    expect(offered('status:owned|a‸')).toEqual([])
+    expect(offered('colour:‸')).toEqual([])
     // What is typed in full needs nothing more.
     expect(offered('status:gone‸')).toEqual([])
     expect(offered('server.ram_gb>=‸')).toEqual([])
@@ -273,5 +288,68 @@ describe('the Places filter', () => {
     expect(withQueryPlaces('', 'without')).toBe('-is:place')
     // A negated status stays: only is:place is the filter's.
     expect(withQueryPlaces('-status:gone -is:place', '')).toBe('-status:gone')
+  })
+})
+
+describe('the default search', () => {
+  const base =
+    'status:owned -is:place class:gpu tag:lab place=rack name:eva maker:asus model:x1 serial:* server.ram_gb>=8'
+
+  it('is sent alone while nothing is typed, and what is typed comes after it', () => {
+    expect(withDefaultSearch('status:owned -is:place', '')).toBe('status:owned -is:place')
+    expect(withDefaultSearch('status:owned -is:place', '  lamp ')).toBe(
+      'status:owned -is:place lamp',
+    )
+    expect(withDefaultSearch('', 'lamp')).toBe('lamp')
+  })
+
+  it.each([
+    ['status:wanted', 'status:owned'],
+    ['is:place', '-is:place'],
+    ['class:server', 'class:gpu'],
+    ['!tag', 'tag:lab'],
+    ['place:shed', 'place=rack'],
+    ['name:rack', 'name:eva'],
+    ['manufacturer:hp', 'maker:asus'],
+    ['model:t480', 'model:x1'],
+    ['serial:abc', 'serial:*'],
+    ['Server.RAM_GB<4', 'server.ram_gb>=8'],
+  ])('a typed %s takes the place of the default’s %s, the rest kept', (typed, replaced) => {
+    const sent = withDefaultSearch(base, typed)
+    expect(sent).toBe(`${base.replace(`${replaced} `, '').replace(` ${replaced}`, '')} ${typed}`)
+  })
+
+  it.each([
+    'status',
+    'is',
+    'class',
+    'tag',
+    'place',
+    'name',
+    'maker',
+    'model',
+    'serial',
+    'server.ram_gb',
+  ])('%s:any drops the default’s term on the key', (key) => {
+    const sent = withDefaultSearch(base, `${key}:any`)
+    expect(sent.endsWith(` ${key}:any`)).toBe(true)
+    expect(sent.split(' ').filter((term) => term.replace(/^-/u, '').startsWith(key))).toEqual([
+      `${key}:any`,
+    ])
+  })
+
+  it('keeps a term of the default that is about another key as well', () => {
+    expect(withDefaultSearch('(status:owned OR tag:lab) -is:place', 'status:gone')).toBe(
+      '-is:place status:gone',
+    )
+    expect(withDefaultSearch('status:owned OR tag:lab', 'tag:old')).toBe('tag:old')
+    expect(withDefaultSearch('status:owned "is:place"', 'is:any')).toBe(
+      'status:owned "is:place" is:any',
+    )
+  })
+
+  it('a filter cleared over it writes key:any in place of the typed term', () => {
+    expect(withQueryAny('lamp status:wanted', 'status')).toBe('lamp status:any')
+    expect(withQueryAny('', 'is')).toBe('is:any')
   })
 })

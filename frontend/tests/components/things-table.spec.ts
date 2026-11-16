@@ -13,6 +13,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type Router, RouterView } from 'vue-router'
 
 const api = vi.hoisted(() => ({
+  // The workspace's default search, as a workspace starts with it.
+  settings: vi.fn(async () => ({
+    default_currency: 'EUR',
+    warranty_soon_days: 30,
+    warranty_ended_days: 7,
+    default_search: 'status:owned -is:place',
+  })),
   listThings: vi.fn(),
   placeTree: vi.fn(),
   tags: vi.fn(),
@@ -295,6 +302,21 @@ describe('saved views', () => {
     const asked = api.listThings.mock.calls.map((call) => call[0]?.q)
     expect(asked.length).toBeGreaterThan(0)
     expect(asked.every((q) => q === 'class:server status:owned')).toBe(true)
+  })
+
+  it('a list picked over the default search searches by its own query; All things by none', async () => {
+    api.lists.mockResolvedValue({ items: [VIEW] })
+    await open('/things')
+    expect(lastQuery()).toMatchObject({ q: 'status:owned -is:place' })
+    chip('Big servers')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await flushPromises()
+    expect(lastQuery()).toMatchObject({ q: 'class:server status:owned' })
+    expect(document.querySelector('.t-default-search')).toBeNull()
+    chip('All things')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await flushPromises()
+    expect(lastQuery()?.q).toBeUndefined()
   })
 
   it('a list that is not there lets the page load what its address says', async () => {

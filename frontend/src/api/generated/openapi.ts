@@ -772,8 +772,9 @@ export interface paths {
         };
         /**
          * Get Settings
-         * @description The workspace's settings: ``default_currency`` (ISO 4217) and its
-         *     warranty windows (``warranty_soon_days``, ``warranty_ended_days``).
+         * @description The workspace's settings: ``default_currency`` (ISO 4217), its
+         *     warranty windows (``warranty_soon_days``, ``warranty_ended_days``) and the
+         *     ``default_search`` of its Things page.
          */
         get: operations["get_settings_api_settings_get"];
         /**
@@ -1579,6 +1580,29 @@ export interface paths {
         patch: operations["update_workspace_api_workspaces__workspace_id__patch"];
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/default-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Default Search
+         * @description Set the query the workspace's Things page lays its search box over (its
+         *     owners and editors). A query the workspace cannot search by is refused as
+         *     a search is (422 ``thing.query_invalid``, with the span it is about);
+         *     '' searches everything.
+         */
+        put: operations["set_default_search_api_workspaces__workspace_id__default_search_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/invites": {
         parameters: {
             query?: never;
@@ -2084,6 +2108,16 @@ export interface components {
             warranties_ending: components["schemas"]["WarrantyOut"][];
             /** Warranty Soon Days */
             warranty_soon_days: number;
+        };
+        /** DefaultSearchIn */
+        DefaultSearchIn: {
+            /** Default Search */
+            default_search: string;
+        };
+        /** DefaultSearchOut */
+        DefaultSearchOut: {
+            /** Default Search */
+            default_search: string;
         };
         /**
          * DocumentKind
@@ -3680,6 +3714,8 @@ export interface components {
             created_at: string | null;
             /** Default Currency */
             default_currency: string;
+            /** Default Search */
+            default_search: string;
             /** Delete Blocked */
             delete_blocked: ("personal" | "not_owner") | null;
             /** Id */
@@ -3857,6 +3893,8 @@ export interface components {
         WorkspaceSettingsOut: {
             /** Default Currency */
             default_currency: string;
+            /** Default Search */
+            default_search: string;
             /** Warranty Ended Days */
             warranty_ended_days: number;
             /** Warranty Soon Days */
@@ -18043,6 +18081,144 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "workspace.owner_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: workspace.not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace.not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body was not received in time */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body is larger than 1048576 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_too_large";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    set_default_search_api_workspaces__workspace_id__default_search_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefaultSearchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefaultSearchOut"];
+                };
+            };
+            /** @description The access token is missing, invalid or expired, or its session has ended */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Application error: workspace.editor_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace.editor_required";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

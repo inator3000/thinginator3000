@@ -148,6 +148,10 @@ class WorkspaceDetailOut(StrictResponseModel):
     # end; an ended one stays on the dashboard this many days after it.
     warranty_soon_days: int
     warranty_ended_days: int
+    # The query the Things page lays its search box over: a typed term about
+    # a key replaces this one's (``key:any`` drops it). Until someone sets it,
+    # ``status:owned -is:place``; '' searches everything.
+    default_search: str
     created_at: datetime | None
     contents: WorkspaceContentsOut
     members: list[WorkspaceMemberOut]
@@ -167,7 +171,19 @@ class WorkspaceInvitePreviewOut(StrictResponseModel):
     already_member: bool
 
 
+class DefaultSearchIn(StrictRequestModel):
+    # In the Things search language; '' for everything. Read as a search is:
+    # one longer than a search may be is refused with the search's message.
+    default_search: str = Field(max_length=2000)
+
+
+class DefaultSearchOut(StrictResponseModel):
+    default_search: str
+
+
 __all__ = [
+    "DefaultSearchIn",
+    "DefaultSearchOut",
     "WorkspaceContentsOut",
     "WorkspaceCreateIn",
     "WorkspaceDeleteIn",

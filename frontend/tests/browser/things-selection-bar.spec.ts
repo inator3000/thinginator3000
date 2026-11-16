@@ -13,6 +13,13 @@ import { page } from 'vitest/browser'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 const api = vi.hoisted(() => ({
+  // The workspace's default search, as a workspace starts with it.
+  settings: vi.fn(async () => ({
+    default_currency: 'EUR',
+    warranty_soon_days: 30,
+    warranty_ended_days: 7,
+    default_search: 'status:owned -is:place',
+  })),
   listThings: vi.fn(),
   placeTree: vi.fn(),
   tags: vi.fn(),

@@ -357,6 +357,8 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
             <dd>numbers: &gt; &lt; &gt;= &lt;= = !=</dd>
             <dt>!server.board</dt>
             <dd>field or slot empty; server.gpu:* filled</dd>
+            <dt>status:any</dt>
+            <dd>no filter on a key, any key (is:any, tag:any…); key:"any" is the word</dd>
             <dt>a OR b, ( )</dt>
             <dd>either; group with parentheses</dd>
             <dt>-tag:old</dt>

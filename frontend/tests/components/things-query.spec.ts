@@ -12,6 +12,13 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 const api = vi.hoisted(() => ({
   lists: vi.fn(async () => ({ items: [] })),
+  // The workspace's default search, as a workspace starts with it.
+  settings: vi.fn(async () => ({
+    default_currency: 'EUR',
+    warranty_soon_days: 30,
+    warranty_ended_days: 7,
+    default_search: 'status:owned -is:place',
+  })),
   listThings: vi.fn(),
   placeTree: vi.fn(),
   tags: vi.fn(),
@@ -197,7 +204,7 @@ describe('the search field', () => {
   it('suggests values after class: and status:', async () => {
     await openThings()
     await typeInto('class:')
-    expect(options()).toEqual(['server', 'memory_module'])
+    expect(options()).toEqual(['server', 'memory_module', 'any'])
     await typeInto('status:w')
     expect(options()).toEqual(['wanted'])
     await typeInto('place:r')
@@ -205,7 +212,7 @@ describe('the search field', () => {
   })
 
   it('leaves plain words alone: Enter searches, Escape closes the list', async () => {
-    await openThings()
+    await openThings('/things?q=')
     await typeInto('cable')
     expect(options()).toEqual([])
     expect(field()?.getAttribute('aria-expanded')).toBe('false')
@@ -242,7 +249,8 @@ describe('the search field', () => {
         detail: {
           code: 'thing.query_invalid',
           message: 'There is no class "srv"',
-          params: { start: 6, end: 9 },
+          // Of what was sent: the default search, then what was typed.
+          params: { start: 29, end: 32 },
         },
       }),
     )
@@ -264,8 +272,27 @@ describe('the search field', () => {
     expect(document.body.querySelector('.t-query__problem')).toBeNull()
     await debounce()
     await flushPromises()
-    expect(lastQuery()).toBe('class:server')
+    expect(lastQuery()).toBe('status:owned -is:place class:server')
     expect(document.body.querySelector('.t-query__problem')).toBeNull()
+  })
+
+  it("says so when what the server could not read is the default search's", async () => {
+    await openThings()
+    api.listThings.mockRejectedValueOnce(
+      rejected({
+        detail: {
+          code: 'thing.query_invalid',
+          message: 'There is no key "colour"',
+          params: { start: 0, end: 6 },
+        },
+      }),
+    )
+    await typeInto('lamp')
+    await debounce()
+    await flushPromises()
+    expect(document.body.querySelector('.t-query__problem')?.textContent).toBe(
+      'In the default search: There is no key "colour"',
+    )
   })
 
   it('has a short syntax help', async () => {
@@ -273,6 +300,9 @@ describe('the search field', () => {
     const help = document.body.querySelector('[data-testid="query-help"]')
     expect(help?.textContent).toContain('gpu.vram>=12')
     expect(help?.textContent).toContain('!server.board')
+    // No filter on a key, and how it differs from the value "any".
+    expect(help?.textContent).toContain('status:any')
+    expect(help?.textContent).toContain('key:"any"')
     expect(document.body.querySelector('button[aria-label="Search syntax"]')).not.toBeNull()
   })
 })
@@ -364,7 +394,7 @@ describe('the Status, Place and Tag filters', () => {
     document.body.querySelector('.ik-filter-toolbar__count')?.textContent?.trim() ?? ''
 
   it('show what the typed query names, as the Class filter does, and count it', async () => {
-    await openThings('/things')
+    await openThings('/things?q=')
     await typeInto('status:wanted tag:LAB place="rack 2" asus')
     await debounce()
     await flushPromises()
@@ -395,7 +425,7 @@ describe('the Status, Place and Tag filters', () => {
   })
 
   it('show no place for place:, which finds every place whose name holds the value', async () => {
-    await openThings('/things')
+    await openThings('/things?q=')
     await typeInto('place:"rack 2"')
     await debounce()
     await flushPromises()
@@ -431,7 +461,7 @@ describe('the Status, Place and Tag filters', () => {
   })
 
   it('leave a negated or either-or term to the query: it is sent, not shown as picked', async () => {
-    await openThings('/things')
+    await openThings('/things?q=')
     await typeInto('-status:wanted -tag:lab status:owned|gone')
     await debounce()
     await flushPromises()

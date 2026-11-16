@@ -13,7 +13,7 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, and_, func, literal, not_, or_, select, true
 from sqlalchemy.orm import aliased
 
-from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef
+from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef, ref_key
 from app.application.thing_query.syntax import (
     All,
     Any,
@@ -23,6 +23,7 @@ from app.application.thing_query.syntax import (
     QueryError,
     Span,
     Text,
+    walk,
 )
 from app.contracts.asset_ids import parse_asset_id
 from db.models import (
@@ -104,7 +105,7 @@ class _Compiler:
 
     def node(self, node: Node) -> ColumnElement[bool]:
         if isinstance(node, All):
-            return and_(*(self.node(item) for item in node.items))
+            return and_(*(self.node(item) for item in without_overridden(node.items)))
         if isinstance(node, Any):
             return or_(*(self.node(item) for item in node.items))
         if isinstance(node, Not):
@@ -160,6 +161,8 @@ class _Compiler:
                 "to search for this text, put it in quotes",
                 node.key_spans[0],
             )
+        if node.op == "any":
+            return true()
         if about == "class":
             return self.of_class(node)
         if about == "status":
@@ -304,6 +307,8 @@ class _Compiler:
         item = found.find_field(field_name)
         if item is None:
             raise _fail(f'{found.name} has no field "{field_name}"', node.key_spans[1])
+        if node.op == "any":
+            return true()
         has_class = Thing.id.in_(
             select(ThingClassLink.thing_id).where(
                 ThingClassLink.workspace_id == self.workspace_id,
@@ -388,6 +393,36 @@ class _Compiler:
         return Thing.id.in_(filling.where(named))
 
 
+def term_key(node: Condition) -> str:
+    """What a term is about, the same however it is written: ``maker`` and
+    ``manufacturer`` are one key, a class field any case with its spaces as ``_``."""
+
+    if len(node.key) == 2:
+        return ".".join(ref_key(part) for part in node.key)
+    key = node.key[0].casefold()
+    return KEYS.get(key, key)
+
+
+def keys_of(node: Node) -> set[str]:
+    """The keys the terms of ``node`` are about, however deep."""
+
+    return {term_key(item) for item in walk(node) if isinstance(item, Condition)}
+
+
+def without_overridden(items: tuple[Node, ...]) -> list[Node]:
+    """Terms side by side, without those a later ``key:any`` lets go of: each
+    earlier term about that key alone (``status:wanted status:any`` is
+    ``status:any``). A term about other keys too, such as an OR of a status
+    and a tag, stays."""
+
+    dropped: set[int] = set()
+    for at, item in enumerate(items):
+        if isinstance(item, Condition) and item.op == "any":
+            key = term_key(item)
+            dropped.update(index for index in range(at) if keys_of(items[index]) == {key})
+    return [item for index, item in enumerate(items) if index not in dropped]
+
+
 def compile_query(node: Node | None, catalog: Catalog, workspace_id: UUID) -> ColumnElement[bool]:
     """``node`` as a condition on ``Thing`` within ``workspace_id``; a query
     with no terms matches every Thing. Raises ``QueryError`` for a name the
@@ -398,4 +433,4 @@ def compile_query(node: Node | None, catalog: Catalog, workspace_id: UUID) -> Co
     return _Compiler(catalog, workspace_id).node(node)
 
 
-__all__ = ["KEYS", "compile_query", "number"]
+__all__ = ["KEYS", "compile_query", "keys_of", "number", "term_key", "without_overridden"]

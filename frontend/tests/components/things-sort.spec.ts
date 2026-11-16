@@ -8,6 +8,13 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 const api = vi.hoisted(() => ({
   lists: vi.fn(),
+  // The workspace's default search, as a workspace starts with it.
+  settings: vi.fn(async () => ({
+    default_currency: 'EUR',
+    warranty_soon_days: 30,
+    warranty_ended_days: 7,
+    default_search: 'status:owned -is:place',
+  })),
   listThings: vi.fn(),
   placeTree: vi.fn(),
   tags: vi.fn(),
@@ -20,6 +27,8 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 import { thingTotal } from '../../src/lib/things'
+import { workspaceStore } from '../../src/api/client'
+import { useSettingsStore } from '../../src/stores/settings'
 import ThingsView from '../../src/views/things/ThingsView.vue'
 
 const thing = (
@@ -422,41 +431,94 @@ describe('sorting by the day bought', () => {
 })
 
 describe('what the page opens on', () => {
-  const found = () => [
-    ...((wrapper?.element as Element).querySelectorAll<HTMLButtonElement>('.t-filter-chip') ?? []),
-  ]
-  const chips = () => found().map((one) => one.textContent?.trim())
-  const chip = (label: string) => found().find((one) => one.textContent?.trim() === label)
+  const box = () =>
+    (wrapper?.element as Element).querySelector<HTMLInputElement>(
+      'input[aria-label="Search things"]',
+    )
+  async function type(text: string) {
+    const input = box() as HTMLInputElement
+    input.value = text
+    input.dispatchEvent(new Event('input'))
+    await settled()
+  }
+  const hint = () =>
+    (wrapper?.element as Element).querySelector<HTMLAnchorElement>('.t-default-search')
 
-  it('shows what one owns without the places, said as chips, with a clean address', async () => {
-    const { router } = await open()
+  it('opens on the default search, the box empty, the address clean, no chips', async () => {
+    const { router, view } = await open()
     expect(api.listThings.mock.calls[0]?.[0]).toMatchObject({ q: 'status:owned -is:place' })
     expect(router.currentRoute.value.query).toEqual({})
-    expect(chips()).toEqual(['Owned', 'No places'])
-
-    chip('No places')?.click()
-    await settled()
-    expect(lastAsked()).toMatchObject({ q: 'status:owned' })
-    expect(router.currentRoute.value.query.q).toBe('status:owned')
-
-    chip('Owned')?.click()
-    await settled()
-    expect(lastAsked()?.q).toBeUndefined()
-    // Everything, said in the address: a reload or Back does not bring the defaults back.
-    expect(router.currentRoute.value.query.q).toBe('')
-    expect(chips()).toEqual([])
+    expect(box()?.value).toBe('')
+    // The filters are said once, by the search; nothing under it repeats them.
+    expect(view.find('[aria-label="Filters set"]').exists()).toBe(false)
+    expect(view.text()).not.toContain('No places')
+    // The count says the default applies, its query a hover away, its setting a click.
+    expect(view.text()).toContain('2 things · default search')
+    expect(hint()?.title).toBe('Default search: status:owned -is:place')
+    expect(hint()?.getAttribute('href')).toBe('/settings/general')
   })
 
-  it('Back to the address that says nothing brings the defaults back', async () => {
+  it("a typed term about a key replaces the default's term on it; key:any drops it", async () => {
+    const { router } = await open()
+    await type('lamp')
+    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place lamp' })
+    expect(router.currentRoute.value.query).toMatchObject({ q: 'lamp', default: '1' })
+    await type('status:wanted')
+    expect(lastAsked()).toMatchObject({ q: '-is:place status:wanted' })
+    await type('is:place')
+    expect(lastAsked()).toMatchObject({ q: 'status:owned is:place' })
+    await type('status:any is:any')
+    expect(lastAsked()).toMatchObject({ q: 'status:any is:any' })
+    await type('')
+    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place' })
+    expect(router.currentRoute.value.query).toEqual({})
+  })
+
+  it('a reload of what was typed over the default searches the same', async () => {
+    await open('/things?q=status%3Awanted&default=1')
+    expect(api.listThings.mock.calls[0]?.[0]).toMatchObject({ q: '-is:place status:wanted' })
+    expect(box()?.value).toBe('status:wanted')
+  })
+
+  it('the default search the workspace set is the one asked for, from the first request', async () => {
+    api.settings.mockResolvedValueOnce({
+      default_currency: 'EUR',
+      warranty_soon_days: 30,
+      warranty_ended_days: 7,
+      default_search: 'tag:lab',
+    })
+    const { view } = await open()
+    expect(api.listThings.mock.calls[0]?.[0]).toMatchObject({ q: 'tag:lab' })
+    expect(hint()?.title).toBe('Default search: tag:lab')
+    await type('tag:old')
+    expect(lastAsked()).toMatchObject({ q: 'tag:old' })
+    expect(view.text()).toContain('default search')
+  })
+
+  it('a default saved in Settings over the page applies at once', async () => {
+    await open()
+    const settings = useSettingsStore()
+    settings.adoptDefaultSearch(String(workspaceStore.activeWorkspaceId ?? ''), 'status:gone')
+    await settled()
+    expect(lastAsked()).toMatchObject({ q: 'status:gone' })
+    settings.adoptDefaultSearch(String(workspaceStore.activeWorkspaceId ?? ''), '')
+    await settled()
+    expect(lastAsked()?.q).toBeUndefined()
+    // Everything: nothing for the count to say.
+    expect(hint()).toBeNull()
+  })
+
+  it('Back to the address that says nothing brings the default search back', async () => {
     const { router } = await open()
     await router.push('/things?q=lamp')
     await settled()
     expect(lastAsked()).toMatchObject({ q: 'lamp' })
+    expect(hint()).toBeNull()
     router.back()
     await new Promise((resolve) => setTimeout(resolve, 50))
     await settled()
     expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place' })
-    expect(chips()).toEqual(['Owned', 'No places'])
+    expect(box()?.value).toBe('')
   })
 
   it('a place picked by its id keeps the defaults in the address, so reopening it finds the same', async () => {
@@ -515,7 +577,33 @@ describe('what the page opens on', () => {
     places.dispatchEvent(new Event('change'))
     await settled()
     expect(lastAsked()).toMatchObject({ q: 'is:place' })
-    expect(chips()).toEqual(['Places only'])
+  })
+
+  it('over the default, the filters show its terms and clearing one undoes it', async () => {
+    const { router, view } = await open()
+    view.findComponent(FilterToolbar).vm.$emit('update:showFilters', true)
+    await flushPromises()
+    const select = (label: string) =>
+      (view.element as Element).querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)
+    const shown = (label: string) => {
+      const found = select(label)
+      return found?.options[found.selectedIndex]?.text
+    }
+    expect([shown('Status'), shown('Places')]).toEqual(['Owned', 'Without places'])
+    const pick = async (label: string, text: string) => {
+      const found = select(label) as HTMLSelectElement
+      found.value = [...found.options].find((option) => option.text === text)?.value ?? ''
+      found.dispatchEvent(new Event('change'))
+      await settled()
+    }
+    await pick('Places', 'With places')
+    expect(lastAsked()).toMatchObject({ q: 'status:owned is:any' })
+    await pick('Status', 'Any status')
+    expect(lastAsked()).toMatchObject({ q: 'is:any status:any' })
+    expect([shown('Status'), shown('Places')]).toEqual(['Any status', 'With places'])
+    expect(router.currentRoute.value.query).toMatchObject({ default: '1' })
+    await pick('Status', 'Wanted')
+    expect(lastAsked()).toMatchObject({ q: 'is:any status:wanted' })
   })
 })
 

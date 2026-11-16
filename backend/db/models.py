@@ -77,6 +77,10 @@ class BrowserSession(UUIDv7BrowserSessionMixin, Base):
 DEFAULT_CURRENCY = "EUR"
 WARRANTY_SOON_DAYS = 30
 WARRANTY_ENDED_DAYS = 7
+# What the Things page shows before anything is typed, for a workspace that
+# has not set its own (``workspaces.default_search`` NULL): what one owns,
+# without the places that hold it.
+DEFAULT_SEARCH = "status:owned -is:place"
 
 
 class Workspace(UUIDv7UserWorkspaceMixin, Base):
@@ -107,6 +111,9 @@ class Workspace(UUIDv7UserWorkspaceMixin, Base):
     warranty_ended_days: Mapped[int] = mapped_column(
         Integer, default=WARRANTY_ENDED_DAYS, server_default=str(WARRANTY_ENDED_DAYS)
     )
+    # The query the Things page lays its search box over; NULL is
+    # ``DEFAULT_SEARCH``, '' searches everything.
+    default_search: Mapped[str | None] = mapped_column(String(500), nullable=True)
     memberships: Mapped[list[WorkspaceMembership]] = relationship(
         back_populates="workspace", cascade="all, delete-orphan"
     )

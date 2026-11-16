@@ -128,6 +128,7 @@ export type WorkspaceSettings = Component<'WorkspaceSettingsOut'>
 
 export type WorkspaceSummary = Component<'WorkspaceSummaryOut'>
 export type WorkspaceDetail = Component<'WorkspaceDetailOut'>
+export type DefaultSearch = Component<'DefaultSearchOut'>
 export type WorkspaceMember = Component<'WorkspaceMemberOut'>
 export type WorkspaceRole = Component<'WorkspaceRoleName'>
 export type WorkspaceInvite = Component<'WorkspaceInviteOut'>

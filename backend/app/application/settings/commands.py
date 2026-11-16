@@ -1,4 +1,5 @@
-"""A workspace's settings: its default currency and warranty windows."""
+"""A workspace's settings: its default currency, warranty windows and the
+default search of its Things page."""
 
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.settings import WorkspaceSettingsIn, WorkspaceSettingsOut
 from app.ports.persistence import UnitOfWorkFactory
-from db.models import Workspace
+from db.models import DEFAULT_SEARCH, Workspace
 
 
 async def default_currency(db: AsyncSession, workspace_id: UUID) -> str:
@@ -26,7 +27,14 @@ def _out(row: Workspace) -> WorkspaceSettingsOut:
         default_currency=row.default_currency,
         warranty_soon_days=row.warranty_soon_days,
         warranty_ended_days=row.warranty_ended_days,
+        default_search=default_search(row),
     )
+
+
+def default_search(row: Workspace) -> str:
+    """The query the workspace's Things page lays its search box over."""
+
+    return DEFAULT_SEARCH if row.default_search is None else row.default_search
 
 
 async def get_settings(workspace: OperationContext, db: AsyncSession) -> WorkspaceSettingsOut:

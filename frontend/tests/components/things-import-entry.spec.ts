@@ -16,7 +16,12 @@ const api = vi.hoisted(() => ({
   classes: vi.fn(async () => ({ items: [] })),
   builtinClasses: vi.fn(async () => ({ items: [] })),
   imports: vi.fn(async () => ({ items: [] })),
-  settings: vi.fn(async () => ({ default_currency: 'EUR' })),
+  settings: vi.fn(async () => ({
+    default_currency: 'EUR',
+    warranty_soon_days: 30,
+    warranty_ended_days: 7,
+    default_search: 'status:owned -is:place',
+  })),
   nextAssetId: vi.fn(async () => ({ label: null })),
 }))
 vi.mock('../../src/api/client', async (original) => {

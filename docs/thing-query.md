@@ -28,6 +28,30 @@ field says ROG. Quote a phrase to match it as one piece: `"rack 2"`.
 
 `class`, `status` and `tag` also take `a|b|c`.
 
+### `key:any`: no filter on a key
+
+Every key, a class field's too, takes `any`: `status:any`, `is:any`,
+`class:any`, `tag:any`, `place:any`, `name:any`, `maker:any`, `model:any`,
+`serial:any`, `server.motherboard:any`. It is no filter on that key, and it
+lets go of the terms before it about that key alone: `status:wanted
+status:any` finds every status (a term after it narrows again). It is how a
+search undoes the workspace's default search for a key (below).
+
+- `key:*` is different: the key has a value (`tag:*`, any tag).
+- `key:"any"`, quoted, is the value "any" (`name:"any"`).
+- `-key:any` leaves nothing out and is refused; so is `key=any`.
+
+## The default search
+
+The Things page lays what is typed in its search box over the workspace's
+**default search** (Settings → General; owners and editors change it), at
+first `status:owned -is:place`: what one owns, without the places. A typed
+term about a key replaces the default's terms about it (`status:wanted`
+replaces `status:owned`, `is:place` replaces `-is:place`, `status:any`
+drops it); the default's other terms stay. An empty default searches
+everything. Saved searches, dynamic lists and links with a query of their
+own (`?q=`) search by that query alone.
+
 ## Class fields
 
 A class field is `<class>.<field>`, in any case, every run of spaces or

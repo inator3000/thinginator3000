@@ -16,6 +16,9 @@ class WorkspaceSettingsOut(StrictResponseModel):
     # end; an ended one stays on the dashboard this many days after it.
     warranty_soon_days: int
     warranty_ended_days: int
+    # The query the Things page lays its search box over (owners and editors
+    # change it: PUT /api/workspaces/{id}/default-search).
+    default_search: str
 
 
 class WorkspaceSettingsIn(StrictRequestModel):

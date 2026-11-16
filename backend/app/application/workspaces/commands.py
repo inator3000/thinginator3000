@@ -34,11 +34,14 @@ import anyio
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application import errors
+from app.application import errors, thing_query
 from app.application.classes import starter
 from app.application.files.cleanup import remove_stored
 from app.application.imports.preview import is_active
+from app.application.settings.commands import default_search
 from app.contracts.workspaces import (
+    DefaultSearchIn,
+    DefaultSearchOut,
     WorkspaceContentsOut,
     WorkspaceDetailOut,
     WorkspaceInviteCreatedOut,
@@ -67,6 +70,7 @@ from db.models import (
 )
 
 OWNER = "owner"
+EDITOR = "editor"
 INVITE_CODE_BYTES = 24
 
 
@@ -325,6 +329,7 @@ async def detail(db: AsyncSession, user: Any, workspace_id: UUID) -> WorkspaceDe
         default_currency=workspace.default_currency,
         warranty_soon_days=workspace.warranty_soon_days,
         warranty_ended_days=workspace.warranty_ended_days,
+        default_search=default_search(workspace),
         created_at=_aware(workspace.created_at),
         contents=await _contents(db, workspace_id),
         members=members,
@@ -380,6 +385,33 @@ async def update(
         result = summary(found.workspace, found.membership)
         await uow.commit()
         return result
+
+
+async def set_default_search(
+    db: AsyncSession,
+    user: Any,
+    workspace_id: UUID,
+    payload: DefaultSearchIn,
+    uow_factory: UnitOfWorkFactory,
+) -> DefaultSearchOut:
+    """Its owners and editors, who search and change its Things, set the query
+    the Things page lays its search box over. It is read as a search is, so
+    one the workspace could not search by is refused with the search's
+    ``thing.query_invalid`` and span."""
+
+    text = payload.default_search.strip()
+    async with uow_factory() as uow:
+        found = await _membership(db, user, workspace_id, for_update=True)
+        if found.membership.role not in (OWNER, EDITOR):
+            raise errors.workspace_editor_required()
+        try:
+            await thing_query.condition(db, workspace_id, text)
+        except thing_query.QueryError as error:
+            raise errors.query_invalid(error.message, error.start, error.end) from None
+        found.workspace.default_search = text
+        await db.flush()
+        await uow.commit()
+        return DefaultSearchOut(default_search=text)
 
 
 async def delete_workspace(

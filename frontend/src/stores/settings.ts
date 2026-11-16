@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api, workspaceStore } from '../api/client'
+import { DEFAULT_SEARCH } from '../lib/thingQuery'
 import { WARRANTY_SOON_DAYS } from '../lib/things'
 
 /** Until the workspace's own answers: what every workspace starts with. */
@@ -14,6 +15,8 @@ export const useSettingsStore = defineStore('settings', () => {
   // on the dashboard this many days after it.
   const warrantySoonDays = ref(WARRANTY_SOON_DAYS)
   const warrantyEndedDays = ref(FALLBACK_WARRANTY_ENDED_DAYS)
+  // What the Things page lays its search box over (Settings → General).
+  const defaultSearch = ref(DEFAULT_SEARCH)
   const loadedFor = ref<string | null>(null)
   let pending: Promise<void> | null = null
 
@@ -31,6 +34,7 @@ export const useSettingsStore = defineStore('settings', () => {
         defaultCurrency.value = settings.default_currency
         warrantySoonDays.value = settings.warranty_soon_days
         warrantyEndedDays.value = settings.warranty_ended_days
+        defaultSearch.value = settings.default_search
         loadedFor.value = key
       })
       .catch(() => undefined)
@@ -74,8 +78,15 @@ export const useSettingsStore = defineStore('settings', () => {
     warrantyWindowsSaved.value += 1
   }
 
+  /** A workspace's default search as Settings → General just saved it: the
+   * Things page under the dialog searches by it at once when it is the active one's. */
+  function adoptDefaultSearch(workspaceId: string, text: string): void {
+    if (workspaceId === workspaceKey()) defaultSearch.value = text
+  }
+
   return {
     defaultCurrency,
+    defaultSearch,
     warrantySoonDays,
     warrantyEndedDays,
     warrantyWindowsSaved,
@@ -84,5 +95,6 @@ export const useSettingsStore = defineStore('settings', () => {
     canEdit,
     adoptDefaultCurrency,
     adoptWarrantyWindows,
+    adoptDefaultSearch,
   }
 })

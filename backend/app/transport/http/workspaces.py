@@ -15,6 +15,8 @@ from app import config
 from app.application import errors
 from app.application.workspaces import commands
 from app.contracts.workspaces import (
+    DefaultSearchIn,
+    DefaultSearchOut,
     WorkspaceCreateIn,
     WorkspaceDeleteIn,
     WorkspaceDetailOut,
@@ -48,6 +50,7 @@ router.include_router(create_workspaces_router(jwt_workspace_config))
 
 NOT_FOUND = errors.WORKSPACE_NOT_FOUND
 OWNER = errors.WORKSPACE_OWNER_REQUIRED
+EDITOR = errors.WORKSPACE_EDITOR_REQUIRED
 
 
 @router.post(
@@ -104,6 +107,28 @@ async def update_workspace(
     (``warranty_soon_days``, ``warranty_ended_days``: 0..365; its owners only)."""
 
     return await commands.update(db, user, workspace_id, payload, mutation_uow_factory(db))
+
+
+@router.put(
+    "/workspaces/{workspace_id}/default-search",
+    response_model=DefaultSearchOut,
+    tags=["workspaces"],
+    responses=error_responses(NOT_FOUND, EDITOR, errors.QUERY_INVALID),
+)
+async def set_default_search(
+    workspace_id: UUID,
+    payload: DefaultSearchIn,
+    user: Any = Depends(get_jwt_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Set the query the workspace's Things page lays its search box over (its
+    owners and editors). A query the workspace cannot search by is refused as
+    a search is (422 ``thing.query_invalid``, with the span it is about);
+    '' searches everything."""
+
+    return await commands.set_default_search(
+        db, user, workspace_id, payload, mutation_uow_factory(db)
+    )
 
 
 @router.delete(

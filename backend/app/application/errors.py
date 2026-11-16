@@ -405,6 +405,7 @@ def import_busy(retry_after_seconds: int) -> UnavailableError:
 
 WORKSPACE_NOT_FOUND = "workspace.not_found"
 WORKSPACE_OWNER_REQUIRED = "workspace.owner_required"
+WORKSPACE_EDITOR_REQUIRED = "workspace.editor_required"
 WORKSPACE_PERSONAL = "workspace.personal"
 WORKSPACE_LAST_OWNER = "workspace.last_owner"
 WORKSPACE_CONFIRM_MISMATCH = "workspace.confirm_mismatch"
@@ -421,6 +422,12 @@ def workspace_not_found() -> NotFoundError:
 
 def workspace_owner_required() -> ForbiddenError:
     return ForbiddenError(WORKSPACE_OWNER_REQUIRED, "Only an owner of the workspace can do this")
+
+
+def workspace_editor_required() -> ForbiddenError:
+    return ForbiddenError(
+        WORKSPACE_EDITOR_REQUIRED, "Only an owner or an editor of the workspace can do this"
+    )
 
 
 def workspace_personal() -> ConflictError:

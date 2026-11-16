@@ -67,6 +67,7 @@ function detail(over: Partial<WorkspaceDetail> = {}): WorkspaceDetail {
     default_currency: 'EUR',
     warranty_soon_days: 30,
     warranty_ended_days: 7,
+    default_search: 'status:owned -is:place',
     created_at: '2026-10-01T10:00:00Z',
     contents: { things: 214, places: 12, classes: 9, photos: 30, documents: 2, file_bytes: 0 },
     members: [
@@ -362,6 +363,76 @@ describe('a workspace’s General page', () => {
     const patch = sent().find((request) => request.method === 'PATCH')
     expect(await patch?.json()).toEqual({ warranty_soon_days: 365 })
     expect(mocks.error).not.toHaveBeenCalled()
+  })
+
+  describe('the default search', () => {
+    const field = () =>
+      row('Default search').querySelector<HTMLInputElement>('input[aria-label="Default search"]')
+    const puts = () => sent().filter((request) => request.method === 'PUT')
+    const saving = (body: object, status = 200) => ({
+      [`PUT /api/workspaces/${office.id}/default-search`]: () => Response.json(body, { status }),
+    })
+
+    it('an editor changes it in the search’s own field, and clears it for everything', async () => {
+      await open(detail({ role: 'editor' }), saving({ default_search: 'tag:lab' }))
+      expect(field()?.value).toBe('status:owned -is:place')
+      expect(row('Default search').querySelector('[data-testid="query-help"]')).not.toBeNull()
+      expect(row('Default search').querySelector('button[type="submit"]')).toBeNull()
+
+      await fill(field(), ' tag:lab ')
+      button('Save', row('Default search')).click()
+      await flushPromises()
+      expect(await Promise.all(puts().map((request) => request.json()))).toEqual([
+        { default_search: 'tag:lab' },
+      ])
+      expect(mocks.success).toHaveBeenLastCalledWith('Default search saved')
+      expect(field()?.value).toBe('tag:lab')
+      expect(row('Default search').querySelector('button[type="submit"]')).toBeNull()
+
+      answer({
+        [`GET /api/workspaces/${office.id}`]: () => Response.json(detail({ role: 'editor' })),
+        ...saving({ default_search: '' }),
+      })
+      await fill(field(), '')
+      button('Save', row('Default search')).click()
+      await flushPromises()
+      expect(mocks.success).toHaveBeenLastCalledWith('Things now opens on everything')
+    })
+
+    it('says under the field where the server could not read it, and keeps it', async () => {
+      await open(
+        detail(),
+        saving(
+          {
+            detail: {
+              code: 'thing.query_invalid',
+              message: 'There is no key "colour"',
+              params: { start: 0, end: 6 },
+            },
+          },
+          422,
+        ),
+      )
+      await fill(field(), 'colour:red')
+      button('Save', row('Default search')).click()
+      await flushPromises()
+      expect(document.body.querySelector('.t-query__problem')?.textContent).toBe(
+        'There is no key "colour"',
+      )
+      expect(field()?.getAttribute('aria-invalid')).toBe('true')
+      expect(mocks.error).not.toHaveBeenCalled()
+      expect(mocks.success).not.toHaveBeenCalled()
+      expect(field()?.value).toBe('colour:red')
+    })
+
+    it('a viewer reads it and is told who changes it', async () => {
+      await open(detail({ role: 'viewer' }))
+      expect(field()).toBeNull()
+      expect(row('Default search').querySelector('code')?.textContent).toBe(
+        'status:owned -is:place',
+      )
+      expect(row('Default search').textContent).toContain('owners and editors change it')
+    })
   })
 
   it('deletes it only once its name is typed, then starts over in the default workspace', async () => {

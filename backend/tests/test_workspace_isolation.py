@@ -477,6 +477,9 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 },
                 bodies={
                     "PATCH /api/workspaces/{workspace_id}": {"name": "probe workspace"},
+                    "PUT /api/workspaces/{workspace_id}/default-search": {
+                        "default_search": "status:any"
+                    },
                     "DELETE /api/workspaces/{workspace_id}": {"confirm_name": "probe doomed"},
                     "PATCH /api/workspaces/{workspace_id}/members/{user_id}": {"role": "owner"},
                     "POST /api/workspaces/{workspace_id}/invites": {"role": "viewer"},

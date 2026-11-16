@@ -25,7 +25,6 @@ import {
   useMediaQuery,
   useRowSelection,
   useSelectionMode,
-  ToneChip,
 } from '@inator/ui-kit/v2'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
@@ -45,11 +44,14 @@ import {
   type PlacesShown,
   type QueryProblem,
   type QueryVocabulary,
+  keysAbout,
   queryClass,
   queryPlaces,
   queryProblem,
   queryTerm,
   refName,
+  withDefaultSearch,
+  withQueryAny,
   withQueryClass,
   withQueryPlaces,
   withQueryTerm,
@@ -99,32 +101,34 @@ const fieldSorts = computed(() =>
 const STATUSES: readonly string[] = ['owned', 'wanted', 'gone']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-// The query is the one truth for the class, the status, the tag, the
+// The query sent is the one truth for the class, the status, the tag, the
 // place and whether places show: each filter beside the field shows its
-// top-level term and writes it. An address from before
+// top-level term and writes it into what is typed. An address from before
 // (`?status=wanted&tag=lab`, a tag's link on a Thing's page) comes in as
 // those terms; a stale or hand-edited status is dropped, not sent.
-// Things opens on what one owns, without the places that hold it: an
-// address that says nothing of what to find (the menu's Things), and only
-// that. Its address leaves the query out while nothing else in it says
-// what to find (a place picked by its id, `?place=`, does); any other
-// query, the empty one of All things included, is said (`?q=`).
-const DEFAULT_QUERY = 'status:owned -is:place'
+// Things opens on the workspace's default search (Settings → General), the
+// box empty: what is typed is laid over it (`withDefaultSearch`), a term
+// about a key in place of the default's. So does an address that says
+// nothing of what to find (the menu's Things), and one that says it is
+// typed over the default (`?default=1`, the typed query as `q`). Any other
+// query, the empty one of All things included, is searched by alone (`?q=`).
 const initialStatus = firstQueryValue(route.query.status) ?? ''
 // A dynamic list opened from the Lists page (`?list=<id>`): the list comes
 // first and its search with it, so the first request is already the list's.
 const listAsked = !!firstQueryValue(route.query.list)
-const saysWhatToFind = ['q', 'status', 'tag', 'place', 'list'].some(
-  (key) => route.query[key] !== undefined,
-)
+function onDefault(): boolean {
+  const saysWhatToFind = ['q', 'status', 'tag', 'place', 'list'].some(
+    (key) => route.query[key] !== undefined,
+  )
+  return firstQueryValue(route.query.default) === '1' || !saysWhatToFind
+}
+const overDefault = ref(onDefault())
 const query = ref(
-  saysWhatToFind
-    ? withFilters(
-        firstQueryValue(route.query.q) ?? '',
-        STATUSES.includes(initialStatus) ? initialStatus : null,
-        (firstQueryValue(route.query.tag) ?? '').slice(0, 64) || null,
-      )
-    : DEFAULT_QUERY,
+  withFilters(
+    firstQueryValue(route.query.q) ?? '',
+    STATUSES.includes(initialStatus) ? initialStatus : null,
+    (firstQueryValue(route.query.tag) ?? '').slice(0, 64) || null,
+  ),
 )
 // Until the list asked for has come (or is known not to), nothing is asked of the server.
 const holding = ref(listAsked)
@@ -135,6 +139,17 @@ const place = ref(UUID.test(initialPlace) ? initialPlace : '')
 const adding = ref(false)
 const importing = ref(false)
 const settings = useSettingsStore()
+// What is asked of the server: the typed query, over the default search when the page is on it.
+const sentQuery = computed(() =>
+  overDefault.value ? withDefaultSearch(settings.defaultSearch, query.value) : query.value.trim(),
+)
+// A filter cleared over the default search undoes the default's term on its
+// key too (`key:any`); otherwise it takes the typed term out.
+function cleared(text: string, key: string): string {
+  return overDefault.value && keysAbout(settings.defaultSearch).has(key)
+    ? withQueryAny(text, key)
+    : withQueryTerm(text, key, null)
+}
 const canEdit = settings.canEdit()
 // Import and Export live in Settings → General → Contents. Only owners
 // import: they also get "Import from a file" where things are added (the
@@ -157,10 +172,11 @@ const placesOptions: SelectOption<PlacesShown>[] = [
   { value: 'without', label: 'Without places' },
   { value: 'only', label: 'Only places' },
 ]
-const placesShown = computed(() => queryPlaces(query.value))
+const placesShown = computed(() => queryPlaces(sentQuery.value))
 function pickPlaces(value: PlacesShown) {
   letGoOfCount()
-  query.value = withQueryPlaces(query.value, value)
+  const next = withQueryPlaces(withQueryTerm(query.value, 'is', null), value)
+  query.value = value ? next : cleared(next, 'is')
 }
 const placeOptions = ref<{ value: string; label: string }[]>([{ value: '', label: 'Everywhere' }])
 const placeNames = ref(new Map<string, string>())
@@ -173,36 +189,36 @@ const classOptions = computed(() => [
 // The query is the one truth for the class: the selector shows its top-level
 // class:x and writes class:x into it.
 const queryClassRef = computed(() => {
-  const ref = queryClass(query.value)
+  const ref = queryClass(sentQuery.value)
   return ref ? refName(ref) : ''
 })
 function pickClass(value: string) {
   letGoOfCount()
-  query.value = withQueryClass(query.value, value || null)
+  query.value = value ? withQueryClass(query.value, value) : cleared(query.value, 'class')
 }
 const status = computed<'' | ThingStatus>(() => {
-  const value = queryTerm(query.value, 'status')?.value.toLowerCase() ?? ''
+  const value = queryTerm(sentQuery.value, 'status')?.value.toLowerCase() ?? ''
   return STATUSES.includes(value) ? (value as ThingStatus) : ''
 })
 function pickStatus(value: '' | ThingStatus) {
   letGoOfCount()
-  query.value = withQueryTerm(query.value, 'status', value || null)
+  query.value = value ? withQueryTerm(query.value, 'status', value) : cleared(query.value, 'status')
 }
 // A tag matches its whole name in any case, as the server reads it.
 const tag = computed(() => {
-  const value = queryTerm(query.value, 'tag')?.value.toLowerCase()
+  const value = queryTerm(sentQuery.value, 'tag')?.value.toLowerCase()
   return tagOptions.value.find((o) => o.value && o.value.toLowerCase() === value)?.value ?? ''
 })
 function pickTag(value: string) {
   letGoOfCount()
-  query.value = withQueryTerm(query.value, 'tag', value || null)
+  query.value = value ? withQueryTerm(query.value, 'tag', value) : cleared(query.value, 'tag')
 }
 // The place the query's `place=` names by its whole name (`place:` finds
 // every place whose name holds the value, so it shows no one place); the
 // first of several of that name, which the query finds all of.
 const placePicked = computed(() => {
   if (place.value) return place.value
-  const term = queryTerm(query.value, 'place')
+  const term = queryTerm(sentQuery.value, 'place')
   if (term?.op !== '=') return ''
   const value = term.value.toLowerCase()
   if (!value) return ''
@@ -218,12 +234,12 @@ function pickPlace(id: string) {
     ? [...placeNames.value.values()].filter((other) => other.toLowerCase() === name).length
     : 0
   place.value = namesakes > 1 ? id : ''
-  query.value = withQueryTerm(
-    query.value,
-    'place',
-    namesakes === 1 ? (placeNames.value.get(id) ?? null) : null,
-    '=',
-  )
+  const named = namesakes === 1 ? (placeNames.value.get(id) ?? null) : null
+  query.value = named
+    ? withQueryTerm(query.value, 'place', named, '=')
+    : id
+      ? withQueryTerm(query.value, 'place', null)
+      : cleared(query.value, 'place')
 }
 // The server's complaint about the query it was sent; shown while the field still holds it.
 const sentProblem = ref<(QueryProblem & { query: string }) | null>(null)
@@ -235,6 +251,14 @@ const problem = computed<QueryProblem | null>(() => {
 })
 function problemOf(error: unknown, q: string): QueryProblem | null {
   return isApiError(error) && error.status === 422 ? queryProblem(q, error.body) : null
+}
+// The server read `sent`, the default search's terms before what was typed:
+// a complaint about the typed part points into the field, one about the
+// default's says so.
+function typedProblem(found: QueryProblem, sent: string, typed: string): QueryProblem {
+  const lead = sent.length - typed.length
+  if (found.start >= lead) return { ...found, start: found.start - lead, end: found.end - lead }
+  return { message: `In the default search: ${found.message}`, start: 0, end: 0 }
 }
 /** A ComboBox hands over one value, several, or nothing; a filter keeps one, '' for all. */
 function pickedValue(value: string | string[] | null): string {
@@ -251,44 +275,13 @@ const activeFilters = computed(
       Boolean,
     ).length,
 )
-// The filters set, as chips under the toolbar: each says what it keeps and
-// its × takes it out of the query.
-const filterChips = computed(() => {
-  const chips: { key: string; label: string; remove: () => void }[] = []
-  if (knownClass.value) {
-    const name = vocabulary.value.classes.find((item) => refName(item.name) === queryClassRef.value)
-    chips.push({
-      key: 'class',
-      label: name?.name ?? queryClassRef.value,
-      remove: () => pickClass(''),
-    })
-  }
-  if (status.value) {
-    const label = statusOptions.find((option) => option.value === status.value)?.label ?? ''
-    chips.push({ key: 'status', label, remove: () => pickStatus('') })
-  }
-  if (placesShown.value) {
-    const label = placesShown.value === 'without' ? 'No places' : 'Places only'
-    chips.push({ key: 'places', label, remove: () => pickPlaces('') })
-  }
-  if (placePicked.value) {
-    const label = placeOptions.value.find((option) => option.value === placePicked.value)?.label
-    chips.push({ key: 'place', label: `In ${label ?? 'a place'}`, remove: () => pickPlace('') })
-  }
-  if (tag.value) chips.push({ key: 'tag', label: `#${tag.value}`, remove: () => pickTag('') })
-  return chips
-})
-
+// Back to the default search's filters, or none without it.
 function resetFilters() {
   letGoOfCount()
   place.value = ''
   let next = query.value
-  if (queryClassRef.value) next = withQueryClass(next, null)
-  if (status.value) next = withQueryTerm(next, 'status', null)
-  if (tag.value) next = withQueryTerm(next, 'tag', null)
-  if (placePicked.value) next = withQueryTerm(next, 'place', null)
-  if (placesShown.value) next = withQueryPlaces(next, '')
-  query.value = next
+  for (const key of ['class', 'status', 'tag', 'place']) next = withQueryTerm(next, key, null)
+  query.value = withQueryPlaces(withQueryTerm(next, 'is', null), '')
 }
 
 const filtered = computed(() => !!(query.value.trim() || place.value))
@@ -302,7 +295,10 @@ const pager = useCursorPager<ThingListItem>({
   fetchPage: async (cursor, { signal }) => {
     const limit = cursor ? PAGE : refill
     refill = PAGE
-    const q = query.value.trim()
+    // The first request already carries the workspace's own default search.
+    if (overDefault.value) await settings.load()
+    const typed = query.value.trim()
+    const q = sentQuery.value
     try {
       const page = await api.listThings(
         {
@@ -319,13 +315,13 @@ const pager = useCursorPager<ThingListItem>({
       // Nothing owned outside the places on arrival: is there anything at
       // all? An empty workspace offers its first Thing and the import.
       workspaceEmpty.value =
-        !cursor && !page.items.length && q === DEFAULT_QUERY && !place.value
+        !cursor && !page.items.length && overDefault.value && !typed && !place.value
           ? !(await api.listThings({ limit: 1 }, { signal })).items.length
           : false
       return page
     } catch (error) {
       const found = problemOf(error, q)
-      if (found) sentProblem.value = { ...found, query: q }
+      if (found) sentProblem.value = { ...typedProblem(found, q, typed), query: typed }
       throw error
     }
   },
@@ -416,13 +412,33 @@ watch(query, () => {
 })
 // Typed and tapped a row at once: the search must not land on the next page.
 onBeforeUnmount(() => clearTimeout(searchTimer))
-// Back or forward to another query of this page; the address without one is the default.
+// Back or forward to another query of this page; the address without one is the default search.
 watch(
-  () => (route.query.q === undefined ? DEFAULT_QUERY : (firstQueryValue(route.query.q) ?? '')),
+  () => {
+    const q = firstQueryValue(route.query.q)
+    return `${onDefault() ? 1 : 0}${q ?? ''}`
+  },
   (next) => {
-    if (route.path === '/things' && next !== query.value.trim()) query.value = next
+    if (route.path !== '/things') return
+    const over = next.startsWith('1')
+    const q = next.slice(1)
+    if (over === overDefault.value && q === query.value.trim()) return
+    overDefault.value = over
+    query.value = q
   },
 )
+// The default search saved in Settings (a dialog over this page) applies at once.
+watch(
+  () => settings.defaultSearch,
+  () => {
+    if (overDefault.value) reload()
+  },
+)
+// On or off it at once, not once the typing pause has passed: one request.
+watch(overDefault, () => {
+  clearTimeout(searchTimer)
+  reload()
+})
 watch([place, sort.field, sort.direction, sort.column], reload)
 watch(() => askedFields.value.join(','), reload)
 
@@ -439,7 +455,10 @@ function reload() {
     path: '/things',
     query: {
       ...route.query,
-      q: q === DEFAULT_QUERY && !place.value ? undefined : q,
+      // Over the default search: what is typed, said to be over it unless
+      // nothing else is said. Without it: the query, even an empty one.
+      q: overDefault.value ? q || undefined : q,
+      default: overDefault.value && (q || place.value) ? '1' : undefined,
       // In the query now, where an older link had them.
       status: undefined,
       tag: undefined,
@@ -458,7 +477,7 @@ function reload() {
 
 // What a dynamic list keeps of the page, and what picking one does to it.
 const pageState = computed<ThingsState>(() => ({
-  q: query.value,
+  q: sentQuery.value,
   place: place.value,
   view: view.value,
   columns: columns.value,
@@ -467,12 +486,15 @@ const pageState = computed<ThingsState>(() => ({
 }))
 const plainPage = computed(
   () =>
+    !overDefault.value &&
     !query.value.trim() &&
     !place.value &&
     sort.key.value === 'name' &&
     sort.direction.value === 'asc',
 )
+// A list's query is searched by alone, as All things' empty one.
 function applyState(next: ThingsState) {
+  overDefault.value = false
   query.value = next.q
   place.value = UUID.test(next.place) ? next.place : ''
   view.value = next.view
@@ -532,6 +554,9 @@ watch(problem, async (now) => {
     // The line stays, empty.
   }
 })
+// Over a default search that filters: the count says so, its query in the
+// link's tooltip, the link to where it is set (Settings → General).
+const defaultShown = computed(() => overDefault.value && !!settings.defaultSearch.trim())
 const subtitle = computed(() => {
   if (typeof total.value === 'number') return counted(total.value, filtered.value)
   if (!problem.value) return ''
@@ -585,7 +610,19 @@ onMounted(() => {
     <PageHeader title="Things" :description="subtitle">
       <template #description>
         <span v-if="countPending" class="t-count-pending" aria-hidden="true" />
-        <template v-else-if="subtitle">{{ subtitle }}</template>
+        <template v-else-if="subtitle"
+          >{{ subtitle
+          }}<template v-if="defaultShown">
+            ·
+            <RouterLink
+              class="t-default-search"
+              to="/settings/general"
+              :title="`Default search: ${settings.defaultSearch}`"
+              :aria-label="`Default search: ${settings.defaultSearch}. Change it in Settings`"
+              >default search</RouterLink
+            ></template
+          ></template
+        >
         <span v-else class="t-count-reserve" aria-hidden="true" />
       </template>
       <template #actions>
@@ -673,19 +710,6 @@ onMounted(() => {
               </Button>
             </template>
           </FilterToolbar>
-          <ul v-if="filterChips.length" class="t-filter-chips" aria-label="Filters set">
-            <li v-for="chip in filterChips" :key="chip.key">
-              <!-- The kit's chip in a button without chrome of its own, as InfoTip's trigger. -->
-              <button
-                type="button"
-                class="t-filter-chip"
-                :aria-label="`Remove filter ${chip.label}`"
-                @click="chip.remove"
-              >
-                <ToneChip>{{ chip.label }} <Icon name="close" :size="12" /></ToneChip>
-              </button>
-            </li>
-          </ul>
         </CardContent>
       </Card>
 
@@ -786,29 +810,17 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.t-filter-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.t-filter-chip {
-  display: inline-flex;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: none;
+/* The count's "default search": quiet as the line, a link on a closer look. */
+.t-default-search {
   color: inherit;
-  font: inherit;
-  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
 }
-.t-filter-chip:focus-visible {
-  outline: 2px solid
-    color-mix(in srgb, var(--color-brand, var(--color-text-muted)) 40%, transparent);
-  outline-offset: 2px;
+.t-default-search:hover {
+  color: var(--color-text-strong);
+  text-decoration-style: solid;
 }
+
 .t-count-pending,
 .t-count-reserve {
   display: inline-block;

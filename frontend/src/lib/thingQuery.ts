@@ -15,6 +15,10 @@ export interface QueryToken {
 
 export const QUERY_MAX_LENGTH = 500
 
+/** What the Things page searches by before anything is typed, until the
+ * workspace sets its own default search: what one owns, without the places. */
+export const DEFAULT_SEARCH = 'status:owned -is:place'
+
 /** The keys of one part and what each searches. */
 const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'class', detail: 'Things of a class' },
@@ -228,7 +232,9 @@ export function queryPhrase(text: string): string {
 /** A value as the query writes it: quoted if it has a space, a quote, a
  * parenthesis or a `|` (which unquoted is "either"), or is `*` ("any"). */
 function queryValue(value: string): string {
-  return /[\s"()\\|]/u.test(value) || value === '' || value === '*' ? queryPhrase(value) : value
+  return /[\s"()\\|]/u.test(value) || value === '' || value === '*' || /^any$/iu.test(value)
+    ? queryPhrase(value)
+    : value
 }
 
 function insideQuote(text: string, caret: number): boolean {
@@ -265,6 +271,7 @@ export function suggestions(
   let end = caret
   while (end < text.length && !isSpace(text[end]) && !'()'.includes(text[end] as string)) end += 1
   let word = text.slice(start, caret)
+  const negated = word.startsWith('-')
   // A leading - or ! belongs to the term, not to the key.
   while (word.startsWith('-')) {
     start += 1
@@ -300,21 +307,30 @@ export function suggestions(
     const bar = value.lastIndexOf('|')
     const valuePrefix = value.slice(bar + 1).toLowerCase()
     const lead = `${word.slice(0, word.length - value.length)}${bar >= 0 ? value.slice(0, bar + 1) : ''}`
-    const offer = (values: string[], detail: string) =>
-      values
+    // `key:any`, last: no filter on the key (not after -, which it cannot leave out).
+    const anyOffer =
+      op === ':' && !negated && bar < 0 && 'any'.startsWith(valuePrefix) && valuePrefix !== 'any'
+        ? [replace(`${lead}any`, 'any', 'No filter on this key', ' ')]
+        : []
+    const offer = (values: string[], detail: string) => [
+      ...values
         .filter((candidate) => candidate.toLowerCase().startsWith(valuePrefix))
         .filter((candidate) => candidate.toLowerCase() !== valuePrefix)
-        .slice(0, limit)
-        .map((candidate) => replace(`${lead}${queryValue(candidate)}`, candidate, detail, ' '))
+        .slice(0, limit - anyOffer.length)
+        .map((candidate) => replace(`${lead}${queryValue(candidate)}`, candidate, detail, ' ')),
+      ...anyOffer,
+    ]
     if (field !== undefined) {
       const found = classes.find((item) => item.ref === head.toLowerCase())
       const item = found?.fields.find(
         (candidate) => refName(candidate.name) === field.toLowerCase(),
       )
-      if (!item || op !== ':' || item.type === 'number') return []
-      return '*'.startsWith(valuePrefix) && valuePrefix === ''
-        ? [replace(`${lead}*`, '*', 'Filled: any value', ' ')]
-        : []
+      if (!item || op !== ':') return []
+      const filled =
+        item.type !== 'number' && valuePrefix === ''
+          ? [replace(`${lead}*`, '*', 'Filled: any value', ' ')]
+          : []
+      return [...filled, ...anyOffer]
     }
     const key = head.toLowerCase()
     if (key === 'class')
@@ -326,6 +342,7 @@ export function suggestions(
     if (key === 'tag') return offer(vocabulary.tags, 'Tag')
     if (key === 'place') return offer(vocabulary.places, 'Place')
     if (key === 'is') return offer(['place'], 'Places')
+    if (QUERY_KEYS.some((known) => known.key === key) || KEY_ALIASES.has(key)) return anyOffer
     return []
   }
   if (op !== undefined) return []
@@ -495,4 +512,78 @@ export function withQueryPlaces(text: string, shown: PlacesShown): string {
   ])
   const term = shown === 'without' ? '-is:place' : shown === 'only' ? 'is:place' : ''
   return [out, term].filter(Boolean).join(' ')
+}
+
+// -- the default search ------------------------------------------------------
+
+/** What a key is about, as the server reads it: `maker` and `manufacturer`
+ * are one, a class field (`server.board`) any case. */
+function keyAbout(text: string, tokens: QueryToken[], index: number): string {
+  const piece = (at: number) => {
+    const token = tokens[at] as QueryToken
+    return text.slice(token.start, token.end).toLowerCase()
+  }
+  const key = piece(index)
+  if (tokens[index + 1]?.kind === 'dot' && tokens[index + 2]?.kind === 'key')
+    return `${key}.${piece(index + 2)}`
+  return key === 'manufacturer' ? 'maker' : key
+}
+
+/** The keys the terms of `text` are about, however deep. */
+export function keysAbout(text: string): Set<string> {
+  const tokens = tokenize(text).filter((token) => token.kind !== 'space')
+  const out = new Set<string>()
+  tokens.forEach((token, index) => {
+    // The field half of `class.field` is read with its class.
+    if (token.kind === 'key' && tokens[index - 1]?.kind !== 'dot')
+      out.add(keyAbout(text, tokens, index))
+  })
+  return out
+}
+
+/** The terms that stand side by side at the top level of `text` (an OR and
+ * what it joins are one, a group is one), each as written. */
+function sideBySide(text: string): string[] {
+  const tokens = tokenize(text)
+  const out: string[] = []
+  let depth = 0
+  let start = -1
+  let end = -1
+  let joined = false
+  tokens.forEach((token, index) => {
+    if (token.kind === 'space') return
+    const piece = text.slice(token.start, token.end)
+    const or = token.kind === 'logic' && piece === 'OR'
+    const spaced = tokens[index - 1]?.kind === 'space'
+    if (start < 0) start = token.start
+    else if (depth === 0 && spaced && !or && !joined) {
+      out.push(text.slice(start, end))
+      start = token.start
+    }
+    joined = or
+    if (token.kind === 'logic' && piece === '(') depth += 1
+    if (token.kind === 'logic' && piece === ')') depth -= 1
+    end = token.end
+  })
+  if (start >= 0) out.push(text.slice(start, end))
+  return out
+}
+
+/**
+ * The query the Things page sends: what is typed, laid over the workspace's
+ * default search. A typed term about a key takes the place of the default's
+ * terms about it (`status:wanted` of `status:owned`, `is:place` of
+ * `-is:place`, `status:any` drops it); the default's other terms stay, first.
+ */
+export function withDefaultSearch(base: string, typed: string): string {
+  const said = keysAbout(typed)
+  const kept = sideBySide(base).filter((term) => ![...keysAbout(term)].some((key) => said.has(key)))
+  return [...kept, typed.trim()].filter(Boolean).join(' ')
+}
+
+/** The query with its top-level `key:`/`key=` terms taken out and `key:any`
+ * put at the end: no filter on the key, the default search's term on it
+ * dropped too. */
+export function withQueryAny(text: string, key: string): string {
+  return [withQueryTerm(text, key, null), `${key}:any`].filter(Boolean).join(' ')
 }

@@ -10,6 +10,9 @@ Grammar (``docs/thing-query.md`` explains it for users)::
     unary   := '-' unary | primary      a leading '-' negates
     primary := '(' all ')' | term
     term    := '"text"' | word | '!' key | key op value
+                                        ``key:*`` has a value, ``key:any`` is no
+                                        filter on the key (``key:"any"`` is the
+                                        value "any")
     key     := name ('.' name)?         ``status``, ``server.motherboard``
     op      := ':' | '=' | '!=' | '<' | '<=' | '>' | '>='
 
@@ -26,7 +29,7 @@ MAX_LENGTH = 500
 MAX_DEPTH = 8
 MAX_TERMS = 40
 
-Op = Literal[":", "=", "!=", "<", "<=", ">", ">=", "filled", "empty"]
+Op = Literal[":", "=", "!=", "<", "<=", ">", ">=", "filled", "empty", "any"]
 COMPARISONS: tuple[str, ...] = ("!=", ">=", "<=", ":", "=", "<", ">")
 
 # A key's name: letters, digits, ``_`` and ``-`` of any alphabet, with a
@@ -67,8 +70,9 @@ class Text:
 @dataclass(frozen=True)
 class Condition:
     """``key op value``. ``key`` has one part (``status``) or two
-    (``class``, ``field``); ``op`` is ``filled`` for ``key:*`` and ``empty`` for
-    ``!key``, which carry no value."""
+    (``class``, ``field``); ``op`` is ``filled`` for ``key:*``, ``empty`` for
+    ``!key`` and ``any`` for ``key:any`` (no filter on the key), which carry
+    no value."""
 
     key: tuple[str, ...]
     op: Op
@@ -224,6 +228,14 @@ class _Parser:
         item = self._primary()
         if dashes % 2 == 0:
             return item
+        if isinstance(item, Condition) and item.op == "any":
+            written = ".".join(item.key)
+            raise QueryError(
+                f"{written}:any is no filter on {written}, so it leaves nothing out:"
+                f" write {written}:any, without -",
+                start,
+                item.span.end,
+            )
         return Not(item, Span(start, item.span.end))
 
     def _primary(self) -> Node:
@@ -287,6 +299,12 @@ class _Parser:
             if op != ":":
                 raise QueryError("* (any value) goes after :, as in key:*", start, span.end)
             return Condition(key, "filled", None, span, key_spans, None)
+        if value_span.end - value_span.start == 3 and value.casefold() == "any":
+            if op != ":":
+                raise QueryError(
+                    "any (no filter on the key) goes after :, as in key:any", start, span.end
+                )
+            return Condition(key, "any", None, span, key_spans, None)
         return Condition(key, op, value, span, key_spans, value_span)
 
 

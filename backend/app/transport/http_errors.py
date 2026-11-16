@@ -94,6 +94,7 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.EXPORT_BUSY: _busy(),
     errors.WORKSPACE_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.WORKSPACE_OWNER_REQUIRED: application_error_http_spec(ErrorKind.FORBIDDEN),
+    errors.WORKSPACE_EDITOR_REQUIRED: application_error_http_spec(ErrorKind.FORBIDDEN),
     errors.WORKSPACE_PERSONAL: application_error_http_spec(ErrorKind.CONFLICT),
     errors.WORKSPACE_LAST_OWNER: application_error_http_spec(ErrorKind.CONFLICT),
     errors.WORKSPACE_CONFIRM_MISMATCH: _unprocessable(),
