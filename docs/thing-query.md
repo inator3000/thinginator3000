@@ -80,7 +80,9 @@ Thing itself.
   has with nothing typed takes the typed terms out; the controls never
   write `sort:any`. A table header writes the same term. An older address's
   `?sort=price&direction=desc` opens as that term; the sort is not
-  remembered apart from the search.
+  remembered apart from the search. The search alone decides it: a sort by
+  a built-in field the workspace hides (`sort:warranty`) still orders the
+  list, the menu showing it as its chosen row.
 - In the default search it sorts the page until a typed `sort:` replaces it
   or `sort:any` drops it. A dynamic list keeps it in its query; one saved
   sorted by a class field before `sort:` (`sort=field`) opens with that

@@ -174,11 +174,13 @@ if (sortAsked && !querySorts(query.value).length) {
   query.value = withQuerySort(query.value, sortAsked.key, sortAsked.direction)
 }
 if (route.query.sort !== undefined || route.query.direction !== undefined) {
+  const q = query.value.trim()
   void router.replace({
     query: {
       ...route.query,
-      q: overDefault.value ? query.value || undefined : query.value,
-      default: overDefault.value && query.value ? '1' : undefined,
+      // As `reload` says them.
+      q: overDefault.value ? q || undefined : q,
+      default: overDefault.value && (q || route.query.place) ? '1' : undefined,
       sort: undefined,
       direction: undefined,
     },

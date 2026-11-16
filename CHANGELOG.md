@@ -66,7 +66,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   drops it), and is offered, coloured and listed in the search help. The
   Sort menu and its arrow show the search's first `sort:` term (the
   default search's while the box says none) and write it in the box, as
-  the filters write theirs; picking the default order takes it out. It shows rows,
+  the filters write theirs; picking the default order takes it out. A
+  hidden built-in field's `sort:` term (`sort:warranty`) still sorts. It shows rows,
   cards or a **table**. The table's columns are Name (with its picture),
   Class, Place, Status and Qty to begin with; Columns adds, removes and
   reorders them, among them maker, model, serial, price, bought, warranty

@@ -314,6 +314,21 @@ describe('sorting by warranty', () => {
     expect(offered(view)).toEqual(['name', 'added', 'bought', 'price'])
   })
 
+  it('a sort: by a hidden warranty still orders the list: the search decides, the menu shows it', async () => {
+    api.builtinClasses.mockResolvedValue(builtins(['warranty_until']))
+    const { view } = await open('/things?sort=warranty&direction=desc&q=lamp')
+    expect(box()?.value).toBe('lamp sort:warranty:desc')
+    expect(lastAsked()).toMatchObject({ q: 'lamp sort:warranty:desc' })
+    expect(offered(view)).toEqual(['name', 'added', 'bought', 'price', 'warranty'])
+    expect(menu(view).props('modelValue')).toBe('warranty')
+  })
+
+  it('an older address keeps a place over the default when its sort is the default order', async () => {
+    const place = '2c8d5e9a-4c6d-4e3f-9a0b-3456789abcde'
+    const { router } = await open(`/things?default=1&place=${place}&sort=name&direction=asc`)
+    expect(router.currentRoute.value.query).toEqual({ default: '1', place })
+  })
+
   it('stays offered when the built-in classes cannot be read, and the filters still fill', async () => {
     api.builtinClasses.mockRejectedValue(new Error('offline'))
     api.tags.mockResolvedValue([{ name: 'Light' }])
