@@ -254,7 +254,11 @@ function placeMirror() {
   const fieldBox = box.getBoundingClientRect()
   // Measured on screen, laid out unscaled: a dialog still scaling in as the
   // field mounts (Settings → General) would otherwise shift the copy for good.
-  const scale = box.offsetWidth ? fieldBox.width / box.offsetWidth : 1
+  // offsetWidth is whole pixels: within one of the box, nothing is scaled.
+  const scale =
+    box.offsetWidth && Math.abs(fieldBox.width - box.offsetWidth) >= 1
+      ? fieldBox.width / box.offsetWidth
+      : 1
   const left = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.borderLeftWidth)
   const right = Number.parseFloat(style.paddingRight) + Number.parseFloat(style.borderRightWidth)
   const width = inputBox.width / scale
