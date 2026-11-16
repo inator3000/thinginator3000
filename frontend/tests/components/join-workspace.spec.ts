@@ -177,10 +177,12 @@ describe('an invite link', () => {
   })
 
   it('joined but the page under it keeps its edits: no second join, the dialog offers Open', async () => {
+    // Another workspace is called Office too: Open goes to the one joined.
+    const twin = { ...office, id: '019f71aa-0000-7000-8000-0000000000a9' }
     answer({
       'GET /api/workspace-invites/abc': () => Response.json(preview),
       'POST /api/workspace-invites/abc/accept': () => Response.json(office),
-      'GET /api/auth/me': () => Response.json(user([home, office])),
+      'GET /api/auth/me': () => Response.json(user([home, twin, office])),
     })
     const router = await openAt('abc')
     // The page's leave question answered "Keep editing".
@@ -197,6 +199,52 @@ describe('an invite link', () => {
     await flushPromises()
     const joins = sent().filter((one) => one.method === 'POST')
     expect(joins).toHaveLength(1)
+    expect(useAuthStore().activeWorkspaceId).toBe(office.id)
+    expect(router.currentRoute.value.path).toBe('/')
+  })
+
+  it('stays "Join Office as editor?" while it joins, until it closes', async () => {
+    let release: (value: Response) => void = () => undefined
+    answer({
+      'GET /api/workspace-invites/abc': () => Response.json(preview),
+      'POST /api/workspace-invites/abc/accept': () => Response.json(office),
+    })
+    const fetcher = mocks.fetcher.getMockImplementation()
+    mocks.fetcher.mockImplementation(async (input: unknown, init?: RequestInit) =>
+      path(toRequest([input, init])) === '/api/auth/me'
+        ? new Promise<Response>((resolve) => {
+            release = resolve
+          })
+        : fetcher?.(input, init),
+    )
+    await openAt('abc')
+    press('Accept')
+    await flushPromises()
+    expect(dialog()?.textContent).toContain('Join Office as editor?')
+    release(Response.json(user([home, office])))
+    await flushPromises()
+    expect(useAuthStore().activeWorkspaceId).toBe(office.id)
+  })
+
+  it('joined but the workspaces could not be read again: says so, and Open tries again', async () => {
+    let me = () => new Response(null, { status: 500 })
+    answer({
+      'GET /api/workspace-invites/abc': () => Response.json(preview),
+      'POST /api/workspace-invites/abc/accept': () => Response.json(office),
+      'GET /api/auth/me': () => me(),
+    })
+    const router = await openAt('abc')
+    press('Accept')
+    await flushPromises()
+    expect(dialog()?.textContent).toContain('Already in Office')
+    expect(dialog()?.textContent).toContain(
+      'You joined Office, but your workspaces could not be loaded.',
+    )
+    expect(mocks.success).not.toHaveBeenCalled()
+    me = () => Response.json(user([home, office]))
+    press('Open Office')
+    await flushPromises()
+    expect(sent().filter((one) => one.method === 'POST')).toHaveLength(1)
     expect(useAuthStore().activeWorkspaceId).toBe(office.id)
     expect(router.currentRoute.value.path).toBe('/')
   })

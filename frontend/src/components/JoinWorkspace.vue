@@ -63,11 +63,26 @@ watch(
 )
 
 // Already in it: open it, when its name tells which one it is.
+const known = (id: string) => (auth.user?.workspaces ?? []).some((one) => String(one.id) === id)
+
 async function open() {
-  const name = invite.value?.workspace_name
-  const same = (auth.user?.workspaces ?? []).filter((one) => one.name === name)
-  const id = joined.value ?? (same.length === 1 ? same[0]?.id : null)
-  if (id) await switchWorkspace(router, auth.setActiveWorkspace, String(id))
+  joinError.value = ''
+  let id = joined.value
+  if (id && !known(id)) {
+    // Joined, but the list of workspaces was not read again then.
+    await auth.refreshMe().catch(() => undefined)
+    if (!known(id)) {
+      joinError.value = 'Your workspaces could not be loaded. Try again.'
+      return
+    }
+  }
+  if (!id) {
+    const same = (auth.user?.workspaces ?? []).filter(
+      (one) => one.name === invite.value?.workspace_name,
+    )
+    id = same.length === 1 && same[0] ? String(same[0].id) : null
+  }
+  if (id) await switchWorkspace(router, auth.setActiveWorkspace, id)
   else await modal.close()
 }
 
@@ -76,17 +91,28 @@ async function accept() {
   joining.value = true
   joinError.value = ''
   try {
-    const workspace = await api.acceptWorkspaceInvite(code.value)
-    // Joined: the invite is used up whatever the switch does next.
+    let workspace: Awaited<ReturnType<typeof api.acceptWorkspaceInvite>>
+    try {
+      workspace = await api.acceptWorkspaceInvite(code.value)
+    } catch (error) {
+      joinError.value = requestFailureMessage(error, 'You could not join the workspace')
+      return
+    }
+    // Joined: the invite is used up whatever happens next. From here on a
+    // stop leaves the dialog as "Already in <workspace>" with Open.
     joined.value = workspace.id
-    status.value = 'member'
-    await auth.refreshMe()
+    try {
+      await auth.refreshMe()
+    } catch {
+      status.value = 'member'
+      joinError.value = `You joined ${workspace.name}, but your workspaces could not be loaded. Open it to try again.`
+      return
+    }
     toast.success(`You joined ${workspace.name}`)
-    // Edits kept on the page under it stop the switch: the dialog stays,
-    // "Already in <workspace>" with Open.
-    await switchWorkspace(router, auth.setActiveWorkspace, workspace.id)
-  } catch (error) {
-    joinError.value = requestFailureMessage(error, 'You could not join the workspace')
+    // Edits kept on the page under it stop the switch.
+    if (!(await switchWorkspace(router, auth.setActiveWorkspace, workspace.id))) {
+      status.value = 'member'
+    }
   } finally {
     joining.value = false
   }
