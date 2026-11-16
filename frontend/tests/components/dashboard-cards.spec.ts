@@ -296,8 +296,20 @@ describe('Customize', () => {
       can_edit: true,
     }))
     const times = (key: string, title: string) => text(card(key)).split(title).length - 1
-    const titles = { warranties_ending: 'Warranties ending', paid: 'What it cost', c1: 'Servers' }
-    for (const [key, title] of Object.entries(titles)) expect(times(key, title)).toBe(1)
+    // Every card with a header of its own (Counts has none), and a list's card.
+    const titles = {
+      recently_added: 'Recently added',
+      places: 'Places',
+      paid: 'What it cost',
+      warranties_ending: 'Warranties ending',
+      maintenance_due: 'Maintenance due',
+      needs_attention: 'Needs attention',
+      classes: 'Classes',
+      c1: 'Servers',
+    }
+    // A card with nothing to say (nothing due) is left out until Customize.
+    for (const [key, title] of Object.entries(titles))
+      if (card(key)) expect(times(key, title)).toBe(1)
 
     button('Customize').click()
     await flushPromises()
@@ -309,6 +321,7 @@ describe('Customize', () => {
     button('Done').click()
     await flushPromises()
     for (const [key, title] of Object.entries(titles)) {
+      if (!card(key)) continue
       expect(card(key)?.querySelector('.t-dash-slot__bar')).toBeNull()
       expect(times(key, title)).toBe(1)
     }
