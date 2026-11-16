@@ -29,7 +29,7 @@ from uuid import UUID
 import anyio
 from inator_backend_kit import close_clean_read_transaction
 from inator_backend_kit.context import OperationContext
-from sqlalchemy import Select, exists, select
+from sqlalchemy import Select, exists, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -317,7 +317,16 @@ async def public_list(
         result = await _public_out(token, db, the_list)
         now = utc_now()
         if share.last_viewed_at is None or now - share.last_viewed_at >= VIEW_STAMP_EVERY:
-            share.last_viewed_at = now
+            # A link turned off or replaced meanwhile matches no row: no stamp, no error.
+            await db.execute(
+                update(ListShare)
+                .where(
+                    ListShare.list_id == share.list_id,
+                    ListShare.token_hash == share.token_hash,
+                )
+                .values(last_viewed_at=now)
+                .execution_options(synchronize_session=False)
+            )
             await uow.commit()
         return result
 

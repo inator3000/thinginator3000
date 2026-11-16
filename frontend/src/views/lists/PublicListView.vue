@@ -140,21 +140,26 @@ function price(thing: PublicThing): string {
   margin: 0 auto;
   min-height: 100dvh;
 }
+/* The app's photo frames (ThingThumb, ThingTile): the kit's inset surface,
+   the whole photo a little way in from the edge, never cropped. */
 .p-thumb {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 40px;
   height: 40px;
+  padding: 3px;
   border-radius: 8px;
   overflow: hidden;
-  background: var(--color-surface-muted, rgba(127, 127, 127, 0.12));
+  background: var(--color-surface-inset);
 }
 .p-thumb img,
 .p-tile__photo img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  border-radius: 3px;
+  object-fit: contain;
+  object-position: center;
 }
 .p-tiles {
   display: grid;
@@ -169,7 +174,8 @@ function price(thing: PublicThing): string {
   align-items: center;
   justify-content: center;
   aspect-ratio: 4 / 3;
-  background: var(--color-surface-muted, rgba(127, 127, 127, 0.12));
+  padding: 6px;
+  background: var(--color-surface-inset);
 }
 .p-tile__body {
   display: flex;
