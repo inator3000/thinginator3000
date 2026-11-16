@@ -36,7 +36,7 @@ function pick(value: string) {
 </script>
 
 <template>
-  <div class="t-sort" :title="term">
+  <div class="t-sort">
     <span class="t-muted t-sort__caption">Sort</span>
     <SelectChip
       :model-value="chosen"

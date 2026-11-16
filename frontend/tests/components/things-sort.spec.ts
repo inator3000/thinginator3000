@@ -443,7 +443,6 @@ describe('sort: in the search', () => {
       'server.ram',
     ])
     expect(options.at(-1)?.label).toBe('Custom')
-    expect(view.find('.t-sort').attributes('title')).toBe('sort:server.ram:desc')
     // Reached without a hover too: a tip a tap or a key opens, named with the term.
     expect(tipTerm(view)).toBe('sort:server.ram:desc')
     expect(arrow(view).props('modelValue')).toBe('desc')
@@ -452,14 +451,12 @@ describe('sort: in the search', () => {
     await settled()
     expect(box()?.value).toBe('sort:server.ram')
     expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place sort:server.ram' })
-    expect(view.find('.t-sort').attributes('title')).toBe('sort:server.ram')
 
     // A general sort replaces it, the tooltip gone with Custom.
     await pickField(view, 'price')
     await settled()
     expect(box()?.value).toBe('sort:price:desc')
     expect(menu(view).props('options')).toHaveLength(5)
-    expect(view.find('.t-sort').attributes('title')).toBeUndefined()
     expect(tipTerm(view)).toBeUndefined()
   })
 
