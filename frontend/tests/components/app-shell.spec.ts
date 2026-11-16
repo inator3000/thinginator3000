@@ -300,6 +300,26 @@ describe('the app frame', () => {
       expect(opened, 'the New workspace dialog is open').toBeInstanceOf(HTMLDialogElement)
       expect(opened?.querySelector('input[aria-label="Name"]')).toBeInstanceOf(HTMLInputElement)
     })
+
+    it('switches from the Settings switcher in place and opens Settings again on the same page', async () => {
+      const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
+      const router = await openAt('/settings/general', [home, office])
+      dialog()
+        ?.querySelector<HTMLElement>('.ik-settings-dialog__switcher .ik-action-menu__trigger')
+        ?.click()
+      await flushPromises()
+      // The switcher's own menu, not the account menu's (also in the page).
+      const other = [
+        ...(dialog()?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []),
+      ].find((item) => item.textContent?.includes('Office'))
+      expect(other, "Settings' switcher lists Office").toBeInstanceOf(HTMLElement)
+      other?.click()
+      await flushPromises()
+      expect(useAuthStore().activeWorkspaceId).toBe(office.id)
+      expect(router.currentRoute.value.path).toBe('/settings/general')
+      expect(dialog(), 'Settings is open again').toBeInstanceOf(HTMLElement)
+      expect(assign).not.toHaveBeenCalled()
+    })
   })
 
   it('opens the old Settings address as the dialog over the Dashboard', async () => {

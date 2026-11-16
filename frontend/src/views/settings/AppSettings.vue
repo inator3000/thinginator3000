@@ -66,8 +66,8 @@ const sections = computed<SettingsDialogSection[]>(() => [
   ...(auth.user?.is_admin ? [settingsSections.users, settingsSections.registration] : []),
 ])
 
-// The pages and stores hold the old workspace's data: the app starts over on
-// the same Settings page in the other one.
+// In place: the page under it goes to the Dashboard (its leave question
+// first), and Settings opens again on the same page in the other workspace.
 function selectWorkspace(id: string | number) {
   void switchWorkspace(
     router,

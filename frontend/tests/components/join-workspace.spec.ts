@@ -175,4 +175,29 @@ describe('an invite link', () => {
     expect(useAuthStore().activeWorkspaceId).toBe(office.id)
     expect(router.currentRoute.value.path).toBe('/')
   })
+
+  it('joined but the page under it keeps its edits: no second join, the dialog offers Open', async () => {
+    answer({
+      'GET /api/workspace-invites/abc': () => Response.json(preview),
+      'POST /api/workspace-invites/abc/accept': () => Response.json(office),
+      'GET /api/auth/me': () => Response.json(user([home, office])),
+    })
+    const router = await openAt('abc')
+    // The page's leave question answered "Keep editing".
+    let keep = true
+    router.beforeEach((to) => !(keep && to.path === '/'))
+    press('Accept')
+    await flushPromises()
+    expect(mocks.success).toHaveBeenCalledWith('You joined Office')
+    expect(useAuthStore().activeWorkspaceId).toBe(home.id)
+    expect(dialog()?.textContent).toContain('Already in Office')
+    expect(buttons()).toEqual(['Close', 'Open Office'])
+    keep = false
+    press('Open Office')
+    await flushPromises()
+    const joins = sent().filter((one) => one.method === 'POST')
+    expect(joins).toHaveLength(1)
+    expect(useAuthStore().activeWorkspaceId).toBe(office.id)
+    expect(router.currentRoute.value.path).toBe('/')
+  })
 })

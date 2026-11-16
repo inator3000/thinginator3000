@@ -29,6 +29,8 @@ const invite = ref<WorkspaceInvitePreview | null>(null)
 const status = ref<JoinWorkspaceStatus>('loading')
 const message = ref('')
 const joining = ref(false)
+// The workspace joined: Open goes there once the invite is used up.
+const joined = ref<string | null>(null)
 const joinError = ref('')
 
 // The words stay as they were while the dialog goes out.
@@ -37,6 +39,7 @@ watch(
   async (next) => {
     if (!next) return
     invite.value = null
+    joined.value = null
     status.value = 'loading'
     message.value = ''
     joinError.value = ''
@@ -63,9 +66,9 @@ watch(
 async function open() {
   const name = invite.value?.workspace_name
   const same = (auth.user?.workspaces ?? []).filter((one) => one.name === name)
-  if (same.length === 1 && same[0]) {
-    await switchWorkspace(router, auth.setActiveWorkspace, String(same[0].id))
-  } else await modal.close()
+  const id = joined.value ?? (same.length === 1 ? same[0]?.id : null)
+  if (id) await switchWorkspace(router, auth.setActiveWorkspace, String(id))
+  else await modal.close()
 }
 
 async function accept() {
@@ -74,10 +77,14 @@ async function accept() {
   joinError.value = ''
   try {
     const workspace = await api.acceptWorkspaceInvite(code.value)
+    // Joined: the invite is used up whatever the switch does next.
+    joined.value = workspace.id
+    status.value = 'member'
     await auth.refreshMe()
-    if (await switchWorkspace(router, auth.setActiveWorkspace, workspace.id)) {
-      toast.success(`You joined ${workspace.name}`)
-    }
+    toast.success(`You joined ${workspace.name}`)
+    // Edits kept on the page under it stop the switch: the dialog stays,
+    // "Already in <workspace>" with Open.
+    await switchWorkspace(router, auth.setActiveWorkspace, workspace.id)
   } catch (error) {
     joinError.value = requestFailureMessage(error, 'You could not join the workspace')
   } finally {
