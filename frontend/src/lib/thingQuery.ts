@@ -688,7 +688,7 @@ export function querySorts(text: string): QuerySort[] {
 }
 
 /** The term `sort` writes for `key` in `direction` (`sort:server.ram:desc`). */
-export function sortTerm(key: string, direction: 'asc' | 'desc'): string {
+function sortTerm(key: string, direction: 'asc' | 'desc'): string {
   return `sort:${key}${direction === 'desc' ? ':desc' : ''}`
 }
 

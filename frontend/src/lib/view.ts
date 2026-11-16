@@ -222,7 +222,7 @@ const COLUMN_SORTS: readonly string[] = [
 const FIELD_PATH = /^[\p{L}\p{N}_-]{1,200}\.[\p{L}\p{N}_-]{1,200}$/u
 
 /** Whether a sort key is a class field's (`server.ram`). */
-export function isFieldSort(value: string | null | undefined): value is string {
+function isFieldSort(value: string | null | undefined): value is string {
   return !!value && FIELD_PATH.test(value)
 }
 
