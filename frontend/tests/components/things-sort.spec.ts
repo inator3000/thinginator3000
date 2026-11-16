@@ -1,5 +1,5 @@
-// How the Things list is sorted: the toolbar's two controls, what the list
-// then asks the API for, the address, and what is remembered between visits.
+// How the Things list is sorted: the query's `sort:` terms, which the toolbar's
+// two controls show and write, as the filters do theirs (docs/thing-query.md).
 import { ComboBox, FilterToolbar, SelectChip, SortDirectionButton } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
@@ -144,162 +144,122 @@ function pickDirection(view: NonNullable<typeof wrapper>, direction: string) {
   return flushPromises()
 }
 
+const box = () =>
+  (wrapper?.element as Element).querySelector<HTMLInputElement>('input[aria-label="Search things"]')
+async function type(text: string) {
+  const input = box() as HTMLInputElement
+  input.value = text
+  input.dispatchEvent(new Event('input'))
+  await settled()
+}
+const menu = (view: NonNullable<typeof wrapper>) => view.findComponent(SelectChip)
+const arrow = (view: NonNullable<typeof wrapper>) => view.findComponent(SortDirectionButton)
+
 describe('sorting the Things list', () => {
-  it('starts by name, A to Z, with nothing added to the address', async () => {
-    const { router } = await open()
-    expect(lastAsked()).toMatchObject({ sort: 'name', direction: 'asc' })
+  it('starts by name, A to Z, with the box and the address empty', async () => {
+    const { router, view } = await open()
+    expect(lastAsked()).toMatchObject({
+      q: 'status:owned -is:place',
+      sort: 'name',
+      direction: 'asc',
+    })
+    expect(box()?.value).toBe('')
+    expect(menu(view).props('modelValue')).toBe('name')
+    expect(arrow(view).props('modelValue')).toBe('asc')
     expect(router.currentRoute.value.query).toEqual({})
   })
 
-  it('picking a field asks for it, starting at its natural direction, and says so in the address', async () => {
+  it('picking a field writes its sort: term in the box, at its natural direction', async () => {
     const { router, view } = await open()
 
     await pickField(view, 'price')
-    expect(lastAsked()).toMatchObject({ sort: 'price', direction: 'desc' })
-    expect(router.currentRoute.value.query).toMatchObject({ sort: 'price', direction: 'desc' })
-    expect(api.listThings).toHaveBeenCalledTimes(2)
-
-    await pickDirection(view, 'asc')
-    expect(lastAsked()).toMatchObject({ sort: 'price', direction: 'asc' })
-    expect(router.currentRoute.value.query).toMatchObject({ sort: 'price', direction: 'asc' })
+    await settled()
+    expect(box()?.value).toBe('sort:price:desc')
+    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place sort:price:desc' })
+    expect(router.currentRoute.value.query).toEqual({ q: 'sort:price:desc', default: '1' })
+    expect(arrow(view).props('modelValue')).toBe('desc')
 
     await pickField(view, 'added')
-    expect(lastAsked()).toMatchObject({ sort: 'added', direction: 'desc' })
+    await settled()
+    expect(box()?.value).toBe('sort:added:desc')
+
+    // The order the page has with nothing typed: the box says nothing of it.
+    await pickField(view, 'name')
+    await settled()
+    expect(box()?.value).toBe('')
+    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place' })
+    expect(router.currentRoute.value.query).toEqual({})
+  })
+
+  it('the arrow writes the direction into the term, for names too', async () => {
+    const { view } = await open()
+    await type('lamp sort:price:desc')
+
+    await pickDirection(view, 'asc')
+    await settled()
+    expect(box()?.value).toBe('lamp sort:price')
+    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place lamp sort:price' })
 
     await pickField(view, 'name')
-    expect(lastAsked()).toMatchObject({ sort: 'name', direction: 'asc' })
-    expect(router.currentRoute.value.query.sort).toBeUndefined()
-    expect(router.currentRoute.value.query.direction).toBeUndefined()
-  })
-
-  it('the direction flips on its own and shows in the address, for names too', async () => {
-    const { router, view } = await open()
-
     await pickDirection(view, 'desc')
-    expect(lastAsked()).toMatchObject({ sort: 'name', direction: 'desc' })
-    expect(router.currentRoute.value.query).toMatchObject({ sort: 'name', direction: 'desc' })
+    await settled()
+    expect(box()?.value).toBe('lamp sort:name:desc')
+    await pickDirection(view, 'asc')
+    await settled()
+    expect(box()?.value).toBe('lamp')
   })
 
-  it('remembers the choice for the next visit', async () => {
+  it('the sort is the query: the next visit opens on the default order', async () => {
     const first = await open()
     await pickField(first.view, 'price')
-    await pickDirection(first.view, 'asc')
+    await settled()
     first.view.unmount()
     wrapper = undefined
-    api.listThings.mockClear()
 
-    const { router } = await open()
-    expect(lastAsked()).toMatchObject({ sort: 'price', direction: 'asc' })
-    // The address says so too: a link copied here opens in this order, and it costs no second load.
-    expect(router.currentRoute.value.query).toMatchObject({ sort: 'price', direction: 'asc' })
-    expect(api.listThings).toHaveBeenCalledTimes(1)
-  })
-
-  it('a menu link that drops the sort from the address gets it back', async () => {
-    const { router, view } = await open()
-    await pickField(view, 'price')
-    api.listThings.mockClear()
-
-    await router.push('/things')
-    await flushPromises()
-    expect(router.currentRoute.value.query).toMatchObject({ sort: 'price', direction: 'desc' })
-    expect(api.listThings).not.toHaveBeenCalled()
-
-    // And it left no entry the same as this one: one Back leaves the list.
-    router.back()
-    await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/dashboard')
-  })
-
-  it('Back still leaves the list when an older entry names another sort', async () => {
-    const { router, view } = await open('/things?view=cards')
-    await router.push('/things')
-    await flushPromises()
-    await pickField(view, 'price')
-
-    router.back()
-    await flushPromises()
-    expect(router.currentRoute.value.query).toEqual({
-      view: 'cards',
-      sort: 'price',
-      direction: 'desc',
-    })
-
-    router.back()
-    await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/dashboard')
-  })
-
-  it('a remembered sort joins the address without an entry of its own, and keeps its filters', async () => {
-    localStorage.setItem('thinginator.sort.field', 'price')
-    localStorage.setItem('thinginator.sort.direction', 'asc')
-    const { router } = await open('/things?q=lamp')
-    expect(router.currentRoute.value.query).toEqual({ q: 'lamp', sort: 'price', direction: 'asc' })
-
-    router.back()
-    await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/dashboard')
-  })
-
-  it.each([
-    ['/things?sort=weight&direction=asc', { sort: 'price', direction: 'asc' }],
-    ['/things?sort=price&direction=sideways', { sort: 'price', direction: 'desc' }],
-    ['/things?sort=added&direction=sideways', { sort: 'added', direction: 'desc' }],
-  ])('a half-stale address %s is put right', async (url, address) => {
-    localStorage.setItem('thinginator.sort.field', 'price')
-    localStorage.setItem('thinginator.sort.direction', 'asc')
-    const { router } = await open(url)
-    expect(router.currentRoute.value.query).toEqual(address)
-  })
-
-  it('a wholly stale address is emptied', async () => {
-    const { router } = await open('/things?sort=weight&direction=sideways')
-    expect(router.currentRoute.value.query).toEqual({})
+    const { view } = await open()
+    expect(box()?.value).toBe('')
+    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place' })
+    expect(menu(view).props('modelValue')).toBe('name')
   })
 
   it('leaving for a Thing keeps its own address', async () => {
     const { router, view } = await open()
     await pickField(view, 'price')
+    await settled()
 
     await router.push('/things/019f')
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/things/019f')
   })
 
-  it('a shared link opens as it was sent, and is remembered like any choice', async () => {
-    localStorage.setItem('thinginator.sort.field', 'price')
-    const first = await open('/things?sort=added&direction=asc')
-    expect(lastAsked()).toMatchObject({ sort: 'added', direction: 'asc' })
-    first.view.unmount()
-    wrapper = undefined
-
-    await open()
-    expect(lastAsked()).toMatchObject({ sort: 'added', direction: 'asc' })
+  it.each([
+    ['/things?sort=added&direction=asc', 'sort:added'],
+    ['/things?sort=price', 'sort:price:desc'],
+    ['/things?sort=price&direction=sideways', 'sort:price:desc'],
+    ['/things?sort=maker&direction=desc', 'sort:maker:desc'],
+    ['/things?sort=name&direction=asc', ''],
+    ['/things?sort=weight&direction=sideways', ''],
+  ])('an address from before sort: (%s) opens with the term in the box', async (url, term) => {
+    const { router, view } = await open(url)
+    expect(box()?.value).toBe(term)
+    expect(lastAsked()?.q).toBe(['status:owned -is:place', term].filter(Boolean).join(' '))
+    expect(router.currentRoute.value.query).not.toHaveProperty('sort')
+    expect(router.currentRoute.value.query).not.toHaveProperty('direction')
+    expect(menu(view).props('modelValue')).toBe(term ? term.split(':')[1] : 'name')
   })
 
-  it('a link naming only the field starts at its natural direction', async () => {
-    await open('/things?sort=price')
-    expect(lastAsked()).toMatchObject({ sort: 'price', direction: 'desc' })
-  })
-
-  it('a stale or hand-edited address is dropped, not sent', async () => {
-    await open('/things?sort=weight&direction=sideways')
-    expect(lastAsked()).toMatchObject({ sort: 'name', direction: 'asc' })
-  })
-
-  it('search and filters go along with the sort, and the sort survives them', async () => {
+  it('an older link with search and filters keeps them, the sort a term after them', async () => {
     // An older link's status comes in as the query's status:owned.
     const { router, view } = await open('/things?sort=price&direction=asc&q=lamp&status=owned')
-    expect(lastAsked()).toMatchObject({
-      sort: 'price',
-      direction: 'asc',
-      q: 'lamp status:owned',
-    })
+    expect(lastAsked()).toMatchObject({ q: 'lamp status:owned sort:price' })
     expect(lastAsked()?.status).toBeUndefined()
 
     await pickDirection(view, 'desc')
-    expect(lastAsked()).toMatchObject({ direction: 'desc', q: 'lamp status:owned' })
-    expect(router.currentRoute.value.query).toMatchObject({ q: 'lamp status:owned' })
+    await settled()
+    expect(lastAsked()).toMatchObject({ q: 'lamp status:owned sort:price:desc' })
+    expect(router.currentRoute.value.query).toMatchObject({
+      q: 'lamp status:owned sort:price:desc',
+    })
     expect(router.currentRoute.value.query).not.toHaveProperty('status')
   })
 
@@ -308,7 +268,7 @@ describe('sorting the Things list', () => {
     expect(view.text()).not.toContain('₴1,260')
     expect(view.text()).toContain('3 inside')
 
-    await pickField(view, 'price')
+    await type('sort:price')
     expect(view.find('.t-thing-row [title="₴1,260"]').exists()).toBe(true)
     // No price to show: what is inside keeps its place.
     expect(view.text()).toContain('3 inside')
@@ -319,6 +279,7 @@ describe('sorting the Things list', () => {
     expect(view.find('.t-tile [title="₴1,260"]').exists()).toBe(true)
 
     await pickField(view, 'name')
+    await settled()
     expect(view.text()).not.toContain('₴1,260')
   })
 })
@@ -330,13 +291,13 @@ describe('sorting by warranty', () => {
     )
 
   it('starts with the warranty ending soonest and shows each end date', async () => {
-    const { router, view } = await open()
+    const { view } = await open()
     expect(offered(view)).toContain('warranty')
     expect(view.text()).not.toContain('1 Mar 2027')
 
     await pickField(view, 'warranty')
-    expect(lastAsked()).toMatchObject({ sort: 'warranty', direction: 'asc' })
-    expect(router.currentRoute.value.query).toMatchObject({ sort: 'warranty', direction: 'asc' })
+    await settled()
+    expect(box()?.value).toBe('sort:warranty')
     expect(view.find('.t-thing-row [title="1 Mar 2027"]').exists()).toBe(true)
     // No warranty to show: what is inside keeps its place.
     expect(view.text()).toContain('3 inside')
@@ -353,20 +314,12 @@ describe('sorting by warranty', () => {
     expect(offered(view)).toEqual(['name', 'added', 'bought', 'price'])
   })
 
-  it('a list sorted by a hidden warranty goes back to names', async () => {
-    api.builtinClasses.mockResolvedValue(builtins(['warranty_until']))
-    const { router } = await open('/things?sort=warranty&direction=desc&q=lamp')
-    expect(lastAsked()).toMatchObject({ sort: 'name', direction: 'asc', q: 'lamp' })
-    expect(router.currentRoute.value.query).toEqual({ q: 'lamp' })
-    expect(localStorage.getItem('thinginator.sort.field')).not.toContain('warranty')
-  })
-
   it('stays offered when the built-in classes cannot be read, and the filters still fill', async () => {
     api.builtinClasses.mockRejectedValue(new Error('offline'))
     api.tags.mockResolvedValue([{ name: 'Light' }])
     const { view } = await open('/things?sort=warranty')
     expect(offered(view)).toContain('warranty')
-    expect(lastAsked()).toMatchObject({ sort: 'warranty', direction: 'asc' })
+    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place sort:warranty' })
     view.findComponent(FilterToolbar).vm.$emit('update:showFilters', true)
     await flushPromises()
     const tagOptions = view
@@ -389,10 +342,10 @@ describe('sorting by the day bought', () => {
       has_more: false,
       total: 2,
     })
-    const { router, view } = await open()
+    const { view } = await open()
     await pickField(view, 'bought')
-    expect(lastAsked()).toMatchObject({ sort: 'bought', direction: 'desc' })
-    expect(router.currentRoute.value.query).toMatchObject({ sort: 'bought', direction: 'desc' })
+    await settled()
+    expect(box()?.value).toBe('sort:bought:desc')
     expect(view.find('.t-thing-row [title="2 Apr 2026"]').exists()).toBe(true)
   })
 
@@ -428,45 +381,99 @@ describe('sorting by the day bought', () => {
 })
 
 describe('sort: in the search', () => {
-  const box = () =>
-    (wrapper?.element as Element).querySelector<HTMLInputElement>(
-      'input[aria-label="Search things"]',
-    )
-  async function type(text: string) {
-    const input = box() as HTMLInputElement
-    input.value = text
-    input.dispatchEvent(new Event('input'))
-    await settled()
-  }
-  const chip = (view: NonNullable<typeof wrapper>) => view.findComponent(SelectChip)
-
-  it('the menu says the search sorts, without the arrow, and names its terms', async () => {
+  it('a typed sort: term sets the menu and the arrow as it is typed', async () => {
     const { view } = await open()
-    await type('sort:server.ram:desc sort:name')
-    expect(lastAsked()).toMatchObject({
-      q: 'status:owned -is:place sort:server.ram:desc sort:name',
-    })
-    expect(chip(view).props('modelValue')).toBe('search')
-    const options = chip(view).props('options') as { value: string; disabled?: boolean }[]
-    expect(options.find((one) => one.value === 'search')).toMatchObject({ disabled: true })
-    expect(view.findComponent(SortDirectionButton).exists()).toBe(false)
-    expect(view.find('.t-sort').attributes('title')).toBe(
-      'Sorted by sort:server.ram:desc sort:name in the search',
-    )
+    await type('lamp sort:price:desc')
+    expect(menu(view).props('modelValue')).toBe('price')
+    expect(arrow(view).props('modelValue')).toBe('desc')
+
+    await type('lamp sort:added')
+    expect(menu(view).props('modelValue')).toBe('added')
+    expect(arrow(view).props('modelValue')).toBe('asc')
+
+    await type('lamp')
+    expect(menu(view).props('modelValue')).toBe('name')
   })
 
-  it('picking a sort in the menu takes the terms out of the box and sorts by it', async () => {
+  it("a class field's sort shows its field, chosen, in the menu; the arrow still turns it", async () => {
+    api.classes.mockResolvedValueOnce({
+      items: [
+        {
+          id: 'c1',
+          name: 'Server',
+          fields: [{ id: 'f1', name: 'RAM', type: 'number', unit: 'GB' }],
+        },
+      ],
+    })
     const { view } = await open()
-    await type('lamp sort:price')
+    await type('sort:server.ram:desc')
+    expect(menu(view).props('modelValue')).toBe('server.ram')
+    const options = menu(view).props('options') as { value: string; label: string }[]
+    expect(options.map((one) => one.value)).toEqual([
+      'name',
+      'added',
+      'bought',
+      'price',
+      'warranty',
+      'server.ram',
+    ])
+    expect(options.at(-1)?.label).toBe('RAM')
+    expect(arrow(view).props('modelValue')).toBe('desc')
+
+    await pickDirection(view, 'asc')
+    await settled()
+    expect(box()?.value).toBe('sort:server.ram')
+    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place sort:server.ram' })
+  })
+
+  it('with several sort: terms the controls show the first and change only it', async () => {
+    const { view } = await open()
+    await type('sort:price lamp sort:name:desc')
+    expect(menu(view).props('modelValue')).toBe('price')
+    expect(arrow(view).props('modelValue')).toBe('asc')
+
     await pickField(view, 'added')
     await settled()
-    expect(box()?.value).toBe('lamp')
-    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place lamp', sort: 'added' })
-    expect(chip(view).props('modelValue')).toBe('added')
-    expect(view.findComponent(SortDirectionButton).exists()).toBe(true)
+    expect(box()?.value).toBe('sort:added:desc sort:name:desc lamp')
+    await pickDirection(view, 'asc')
+    await settled()
+    expect(box()?.value).toBe('sort:added sort:name:desc lamp')
+    expect(lastAsked()).toMatchObject({
+      q: 'status:owned -is:place sort:added sort:name:desc lamp',
+    })
   })
 
-  it("a default search's sort holds until the box says its own; a menu pick lets go of it", async () => {
+  it("a default search's sort shows in the controls; a pick writes its own term over it, never sort:any", async () => {
+    api.settings.mockResolvedValueOnce({
+      default_currency: 'EUR',
+      warranty_soon_days: 30,
+      warranty_ended_days: 7,
+      default_search: 'status:owned sort:price',
+    })
+    const { view } = await open()
+    expect(box()?.value).toBe('')
+    expect(menu(view).props('modelValue')).toBe('price')
+    // Its own direction, A to Z here, not the dearest first a pick of Price starts at.
+    expect(arrow(view).props('modelValue')).toBe('asc')
+
+    await pickField(view, 'name')
+    await settled()
+    expect(box()?.value).toBe('sort:name')
+    expect(lastAsked()).toMatchObject({ q: 'status:owned sort:name' })
+
+    // The default's own order again: the box says nothing, the default sorts.
+    await pickField(view, 'price')
+    await settled()
+    expect(box()?.value).toBe('')
+    expect(lastAsked()).toMatchObject({ q: 'status:owned sort:price' })
+
+    await pickDirection(view, 'desc')
+    await settled()
+    expect(box()?.value).toBe('sort:price:desc')
+    expect(lastAsked()).toMatchObject({ q: 'status:owned sort:price:desc' })
+  })
+
+  it('sort:any typed still reads: the default lets go and the list goes by names', async () => {
     api.settings.mockResolvedValueOnce({
       default_currency: 'EUR',
       warranty_soon_days: 30,
@@ -474,15 +481,13 @@ describe('sort: in the search', () => {
       default_search: 'status:owned sort:price:desc',
     })
     const { view } = await open()
-    expect(chip(view).props('modelValue')).toBe('search')
-    await type('sort:bought')
-    expect(lastAsked()).toMatchObject({ q: 'status:owned sort:bought' })
-    await pickField(view, 'name')
-    await settled()
-    // The default's own sort would order the list again: sort:any lets go of it.
-    expect(box()?.value).toBe('sort:any')
+    await type('sort:any')
     expect(lastAsked()).toMatchObject({ q: 'status:owned sort:any', sort: 'name' })
-    expect(chip(view).props('modelValue')).toBe('name')
+    expect(menu(view).props('modelValue')).toBe('name')
+
+    await pickField(view, 'added')
+    await settled()
+    expect(box()?.value).toBe('sort:added:desc')
   })
 
   it('an address from before sort: (?sort=server.ram) opens with the term in the box', async () => {
@@ -495,16 +500,6 @@ describe('sort: in the search', () => {
 })
 
 describe('what the page opens on', () => {
-  const box = () =>
-    (wrapper?.element as Element).querySelector<HTMLInputElement>(
-      'input[aria-label="Search things"]',
-    )
-  async function type(text: string) {
-    const input = box() as HTMLInputElement
-    input.value = text
-    input.dispatchEvent(new Event('input'))
-    await settled()
-  }
   const hint = () =>
     (wrapper?.element as Element).querySelector<HTMLAnchorElement>('.t-default-search')
 

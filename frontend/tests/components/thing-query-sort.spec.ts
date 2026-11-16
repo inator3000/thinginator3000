@@ -10,6 +10,7 @@ import {
   suggestions,
   withDefaultSearch,
   withQuerySort,
+  withQuerySorts,
   withQueryTerm,
 } from '../../src/lib/thingQuery'
 
@@ -111,6 +112,18 @@ describe('the sort the search says', () => {
     expect(withQueryTerm('lamp sort:server.ram:desc', 'sort', null)).toBe('lamp')
   })
 
+  it("writes the search's sorts where the first stood, the rest as typed", () => {
+    const sorts = [
+      { key: 'added', direction: 'desc' as const },
+      { key: 'name', direction: 'asc' as const },
+    ]
+    expect(withQuerySorts('sort:price lamp sort:name:desc tag:a', sorts)).toBe(
+      'sort:added:desc sort:name lamp tag:a',
+    )
+    expect(withQuerySorts('lamp', sorts)).toBe('lamp sort:added:desc sort:name')
+    expect(withQuerySorts('lamp sort:any', sorts.slice(0, 1))).toBe('lamp sort:added:desc')
+  })
+
   it("a typed sort takes the place of the default search's", () => {
     const base = 'status:owned sort:price:desc'
     expect(withDefaultSearch(base, 'sort:server.ram')).toBe('status:owned sort:server.ram')
@@ -138,20 +151,26 @@ describe('a dynamic list saved sorted by a class field', () => {
     updated_at: '2026-01-01T00:00:00Z',
   } as ThingList
 
-  it('reads as its search sorting by that field, the Sort menu at Name', () => {
+  it('reads as its search sorting by that field, the page sorted by that term', () => {
     const state = stateOf(saved)
     expect(state).toMatchObject({
       q: 'class:server sort:server.ram:desc',
-      sort: 'name',
-      direction: 'asc',
+      sort: 'server.ram',
+      direction: 'desc',
     })
     expect(showsList(state, saved)).toBe(true)
     // Saved again, the sort is in its search.
     expect(listInput('Big servers', state)).toMatchObject({
       q: 'class:server sort:server.ram:desc',
-      sort: 'name',
-      sort_field: null,
     })
+  })
+
+  it('a menu sort saved beside the search reads as a term in it too; names A to Z as none', () => {
+    const priced = { ...saved, sort: 'price', sort_field: null, direction: 'desc' } as ThingList
+    expect(stateOf(priced)).toMatchObject({ q: 'class:server sort:price:desc', sort: 'price' })
+    expect(showsList(stateOf(priced), priced)).toBe(true)
+    const named = { ...saved, sort: 'name', sort_field: null, direction: 'asc' } as ThingList
+    expect(stateOf(named)).toMatchObject({ q: 'class:server', sort: 'name', direction: 'asc' })
   })
 
   it("keeps its search's own sort where it has one", () => {

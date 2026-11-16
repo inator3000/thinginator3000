@@ -438,7 +438,7 @@ function sortOffers(
   const keys = [...SORT_KEYS, ...fields]
   if (keys.some((one) => one.key === prefix)) return ways(value, '')
   const anyOffer = 'any'.startsWith(prefix)
-    ? [replace(`${lead}any`, 'any', 'The order the Sort menu picks', ' ')]
+    ? [replace(`${lead}any`, 'any', 'Lets go of the sorts before it', ' ')]
     : []
   return [
     ...keys
@@ -696,6 +696,21 @@ export function sortTerm(key: string, direction: 'asc' | 'desc'): string {
 export function withQuerySort(text: string, key: string, direction: 'asc' | 'desc'): string {
   const out = withQueryTerm(text, 'sort', null)
   return [out, sortTerm(key, direction)].filter(Boolean).join(' ')
+}
+
+/** The query with its top-level `sort:` terms replaced by `sorts`: where the
+ * first of them stood, else at the end; none takes them out. */
+export function withQuerySorts(text: string, sorts: readonly QuerySort[]): string {
+  const terms = topTerms(text, 'sort')
+  const put = sorts.map((one) => sortTerm(one.key, one.direction)).join(' ')
+  if (!terms.length) return [text.trim(), put].filter(Boolean).join(' ')
+  let out = text
+  // Back to front, so each term's indices still hold.
+  for (let index = terms.length - 1; index >= 0; index -= 1) {
+    const found = terms[index] as KeyTerm
+    out = `${out.slice(0, found.start)}${index === 0 ? put : ''}${out.slice(found.end)}`
+  }
+  return out.replace(/\s{2,}/gu, ' ').trim()
 }
 
 /**

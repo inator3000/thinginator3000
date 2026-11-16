@@ -1,6 +1,6 @@
 import { firstQueryValue, useStoredChoice } from '@inator/ui-kit/v2'
 import { computed, ref, watch } from 'vue'
-import { type LocationQuery, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import { type LocationQuery, useRoute, useRouter } from 'vue-router'
 import type { ThingSortKey, ThingSummary } from '../api/contracts'
 import { lineTotal } from './currency'
 import { formatDate, thingTotal } from './things'
@@ -60,8 +60,21 @@ const SORT_COLUMNS: Partial<Record<ThingSortField, string>> = {
   warranty: 'warranty_until',
 }
 
+/** Where a sort by `key` starts when it is picked (A to Z for any but the menu's own fields). */
+export function naturalDirection(key: string): ThingSortDirection {
+  return isOneOf(SORT_FIELDS, key) ? NATURAL_DIRECTION[key as ThingSortField] : 'asc'
+}
+
 function isOneOf<T extends string>(choices: readonly T[], value: string | null | undefined) {
   return (choices as readonly (string | null | undefined)[]).includes(value)
+}
+
+/** The menu's fields whose column the workspace's pages show (`hidden`, its columns left out). */
+export function offeredSorts(hidden: readonly string[]): ThingSortField[] {
+  return SORT_FIELDS.filter((one) => {
+    const column = SORT_COLUMNS[one]
+    return !column || !hidden.includes(column)
+  })
 }
 
 /**
@@ -77,12 +90,7 @@ export function useStoredSort(key: string) {
   }
   /** The fields offered: not one whose column the workspace's pages leave out. */
   const hidden = ref<readonly string[]>([])
-  const offered = computed(() =>
-    SORT_FIELDS.filter((one) => {
-      const column = SORT_COLUMNS[one]
-      return !column || !hidden.value.includes(column)
-    }),
-  )
+  const offered = computed(() => offeredSorts(hidden.value))
   /** Leaves out the sorts by these `columns`; a list sorted by one goes back to names. */
   const leaveOut = (columns: readonly string[]) => {
     hidden.value = columns
@@ -187,8 +195,18 @@ export function sortThings<T extends ThingSummary>(
   return keyed.map(({ thing }) => thing)
 }
 
-/** What SortControls changes. */
+/** A sort of Things remembered between visits (a Thing's Inside, a class's slots). */
 export type StoredSort = ReturnType<typeof useStoredSort>
+
+/** What SortControls shows and changes: a stored sort, or the Things page's `sort:` term. */
+export interface SortModel {
+  /** A field of the menu's, or any other sort key (`maker`, `server.ram`). */
+  field: { readonly value: string }
+  direction: { value: ThingSortDirection }
+  /** The menu's fields on offer. */
+  offered: { readonly value: readonly string[] }
+  pick(value: string): void
+}
 
 // A table's column sorts beside the menu's: its built-in columns. A class field's
 // (`server.ram`) is a `sort:` term in the query.
@@ -220,71 +238,18 @@ export function apiSort(key: string): { sort: ThingSortKey; sort_field?: string 
 }
 
 /**
- * How the Things list is sorted: remembered between visits, and `?sort=price&direction=asc`
- * in the address (a shared link opens as it was sent). A stale or hand-edited value is dropped.
- * A table's header may sort by any of its built-in columns (`?sort=maker`): that one holds for
- * the visit and the address, not between visits; picking a sort in the menu leaves it.
- * An address from before `sort:` (`?sort=server.ram`) leaves its class field in `fieldAsked`,
- * for the page to write into its query.
+ * The sort an address from before `sort:` asked for (`?sort=price&direction=desc`,
+ * `?sort=maker`, `?sort=server.ram`), for the page to write into its query: null
+ * for none, the default order (names A to Z), or a stale or hand-edited one.
  */
-export function useThingSort() {
-  const route = useRoute()
-  const sort = useStoredSort('thinginator.sort')
-  const { field, direction } = sort
-  /** A column sort from the table's header, over `field`. */
-  const column = ref<string | null>(null)
-  const pick = (next: ThingSortField) => {
-    column.value = null
-    sort.pick(next)
-  }
-  /** Sorts by a table column's `key` in `toward`. */
-  const sortBy = (key: string, toward: ThingSortDirection) => {
-    if (isOneOf(SORT_FIELDS, key)) {
-      column.value = null
-      field.value = key as ThingSortField
-    } else if (isColumnSort(key)) {
-      column.value = key
-    } else {
-      return
-    }
-    direction.value = toward
-  }
-  const key = computed(() => column.value ?? field.value)
-
-  const askedField = firstQueryValue(route.query.sort)
-  const askedDirection = firstQueryValue(route.query.direction)
-  const fieldAsked = isFieldSort(askedField)
-    ? {
-        key: askedField.toLowerCase(),
-        direction: (askedDirection === 'desc' ? 'desc' : 'asc') as ThingSortDirection,
-      }
-    : null
-  if (isOneOf(SORT_FIELDS, askedField)) pick(askedField as ThingSortField)
-  else if (isColumnSort(askedField)) sortBy(askedField, 'asc')
-  if (!fieldAsked && isOneOf(SORT_DIRECTIONS, askedDirection))
-    direction.value = askedDirection as ThingSortDirection
-
-  /** For the address: nothing while the list is sorted as it is by default. */
-  const query = computed(() =>
-    key.value === 'name' && direction.value === 'asc'
-      ? { sort: undefined, direction: undefined }
-      : { sort: key.value, direction: direction.value },
-  )
-  /** For `GET /things`. */
-  const api = computed(() => ({ ...apiSort(key.value), direction: direction.value }))
-  // The address says how the list is sorted on a return visit too, and a menu link that would
-  // drop it stays where it is instead of adding an entry the same as this one. A replace, because
-  // the same guard sees a Back onto an older entry: redirected by a push, Back would never leave.
-  const agrees = (asked: LocationQuery) =>
-    asked.sort === query.value.sort && asked.direction === query.value.direction
-  const page = route.path
-  onBeforeRouteUpdate((to) => {
-    if (to.path === page && !agrees(to.query)) {
-      return { path: to.path, query: { ...to.query, ...query.value }, replace: true }
-    }
-  })
-  if (!agrees(route.query)) {
-    void useRouter().replace({ query: { ...route.query, ...query.value } })
-  }
-  return { ...sort, pick, sortBy, column, key, query, api, fieldAsked }
+export function askedSort(
+  asked: LocationQuery,
+): { key: string; direction: ThingSortDirection } | null {
+  const key = firstQueryValue(asked.sort)?.toLowerCase()
+  if (!key || !(isOneOf(SORT_FIELDS, key) || isColumnSort(key) || isFieldSort(key))) return null
+  const way = firstQueryValue(asked.direction)
+  const direction = isOneOf(SORT_DIRECTIONS, way)
+    ? (way as ThingSortDirection)
+    : naturalDirection(key)
+  return key === 'name' && direction === 'asc' ? null : { key, direction }
 }

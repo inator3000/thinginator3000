@@ -63,9 +63,10 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   without the value last either way, then by name. It stands on its own
   (not in `( )`, beside OR or after `-`), comes before `sort=` beside it,
   may sit in the default search (a typed `sort:` replaces it, `sort:any`
-  drops it), and is offered, coloured and listed in the search help. While
-  it orders the list the Sort menu says "From search" (the terms in its
-  tooltip, no arrow); a pick there takes them out of the box. It shows rows,
+  drops it), and is offered, coloured and listed in the search help. The
+  Sort menu and its arrow show the search's first `sort:` term (the
+  default search's while the box says none) and write it in the box, as
+  the filters write theirs; picking the default order takes it out. It shows rows,
   cards or a **table**. The table's columns are Name (with its picture),
   Class, Place, Status and Qty to begin with; Columns adds, removes and
   reorders them, among them maker, model, serial, price, bought, warranty
@@ -81,8 +82,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   screen, the table scrolls sideways inside its card with the name held at
   the left, on a phone as on a desktop. The address keeps the view, columns
   and sort (`?view=table&cols=name,server.ram&q=sort:server.ram`), so a link
-  opens the same table; an older link's `?sort=server.ram` opens as that
-  `sort:` term. The Sort menu offers Name, Recently added, Bought
+  opens the same table; an older link's `?sort=server.ram` or
+  `?sort=price&direction=desc` opens as that `sort:` term. The Sort menu offers Name, Recently added, Bought
 (the last bought first), Price and Warranty ends; a class field sorts by
 `sort:`, and a dynamic list saved sorted by one opens with it in its
 search. **Lists** (`/lists`, a Lists page in the menu), for

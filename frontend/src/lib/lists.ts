@@ -1,7 +1,7 @@
 import type { ListInput, ListPatch, ThingList } from '../api/contracts'
 import { querySorts, withQuerySort, withQueryTerm } from './thingQuery'
 import { DEFAULT_COLUMNS } from './thingTable'
-import { apiSort, type ThingSortDirection, type ThingView } from './view'
+import { apiSort, askedSort, type ThingSortDirection, type ThingView } from './view'
 
 /** What the Things page shows, as a dynamic list keeps it. */
 export interface ThingsState {
@@ -53,13 +53,20 @@ export function stateOf(list: ThingList): ThingsState {
     sort: sortKey(list),
     direction,
   }
-  // A search saved sorted by a class field, from before `sort:`: that sort
-  // reads as one in its query (unless it says its own), the Sort menu at Name.
-  if (list.kind === 'dynamic' && list.sort === 'field' && list.sort_field) {
-    const sorted = querySorts(q).length ? q : withQuerySort(q, list.sort_field, direction)
-    return { ...state, q: sorted, sort: 'name', direction: 'asc' }
-  }
-  return state
+  if (list.kind !== 'dynamic') return state
+  // A search's sort is its first `sort:` term; one saved beside it, from
+  // before `sort:`, reads as a term in it (unless it says its own).
+  const first = querySorts(q)[0]
+  if (first) return { ...state, sort: first.key, direction: first.direction }
+  const kept = askedSort({ sort: state.sort, direction })
+  return kept
+    ? {
+        ...state,
+        q: withQuerySort(q, kept.key, kept.direction),
+        sort: kept.key,
+        direction: kept.direction,
+      }
+    : { ...state, sort: 'name', direction: 'asc' }
 }
 
 /** A sort key as a list's body keeps it: `manual`, or a sort with its field and direction. */

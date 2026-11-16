@@ -239,10 +239,10 @@ describe('the Things table', () => {
     await flushPromises()
     expect(lastQuery()).toMatchObject({ q: 'status:owned -is:place sort:server.ram:desc' })
     expect(header('RAM')?.getAttribute('aria-sort')).toBe('descending')
-    // The menu's Sort says the search sorts; a built-in column's header takes the term out.
+    // The menu's Sort shows the field's sort; Name's header, the order with nothing typed, takes the term out.
     expect(
       document.querySelector('button[aria-label^="Sort by"]')?.getAttribute('aria-label'),
-    ).toBe('Sort by: From search')
+    ).toBe('Sort by: RAM')
     header('Name')?.querySelector('button')?.click()
     await new Promise((resolve) => setTimeout(resolve, 300))
     await flushPromises()
@@ -421,8 +421,8 @@ describe('saved views', () => {
       tag: null,
       view: 'table',
       columns: ['name', 'server.ram', 'status'],
-      sort: 'status',
-      sort_field: null,
+      sort: 'field',
+      sort_field: 'server.ram',
       direction: 'asc',
     })
     expect(chip('By RAM')?.getAttribute('aria-pressed')).toBe('true')

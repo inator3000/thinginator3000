@@ -71,12 +71,16 @@ Thing itself.
 - `sort:` stands on its own at the top of the query: in `( )` (even around
   the whole query), beside `OR` or after `-` it is refused. `sort:any` lets
   go of the sorts before it.
-- It comes before the list's own sort (`sort=` beside the query, the Sort
-  menu): while the search has one the menu says *From search*, with its
-  terms in a tooltip and no direction arrow; picking a sort there takes the
-  `sort:` terms out of the search box (over a default search that sorts, it
-  writes `sort:any`). A class field's table header writes `sort:<field>`
-  into the search, the built-in columns' headers take it out.
+- It comes before the list's own sort (`sort=` beside the query). On the
+  Things page the search is the one truth for the sort, as for the filters:
+  the Sort menu and its arrow show the first `sort:` term of what is
+  searched (the default search's while the box says none, Name A to Z
+  without any; a class field's or a column's by its name) and write it in
+  the box, the other terms kept as tie-breakers. Picking the order the page
+  has with nothing typed takes the typed terms out; the controls never
+  write `sort:any`. A table header writes the same term. An older address's
+  `?sort=price&direction=desc` opens as that term; the sort is not
+  remembered apart from the search.
 - In the default search it sorts the page until a typed `sort:` replaces it
   or `sort:any` drops it. A dynamic list keeps it in its query; one saved
   sorted by a class field before `sort:` (`sort=field`) opens with that

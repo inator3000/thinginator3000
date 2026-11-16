@@ -43,6 +43,7 @@ import { hiddenColumns } from '../../lib/builtin'
 import {
   type PlacesShown,
   type QueryProblem,
+  type QuerySort,
   type QueryVocabulary,
   keysAbout,
   queryClass,
@@ -51,7 +52,6 @@ import {
   queryProblem,
   queryTerm,
   refName,
-  sortTerm,
   DEFAULT_SEARCH,
   QUERY_MAX_LENGTH,
   withDefaultSearch,
@@ -59,6 +59,7 @@ import {
   withQueryClass,
   withQueryPlaces,
   withQuerySort,
+  withQuerySorts,
   withQueryTerm,
 } from '../../lib/thingQuery'
 import { type ThingsState, withFilters } from '../../lib/lists'
@@ -71,10 +72,12 @@ import {
 } from '../../lib/thingTable'
 import { placePathOptions } from '../../lib/things'
 import {
-  isFieldSort,
+  askedSort,
+  naturalDirection,
+  offeredSorts,
+  type SortModel,
   sortFigure,
   type ThingSortDirection,
-  useThingSort,
   useThingView,
 } from '../../lib/view'
 import { useSettingsStore } from '../../stores/settings'
@@ -83,9 +86,7 @@ import '../../styles/things.css'
 const route = useRoute()
 const router = useRouter()
 const view = useThingView()
-const sort = useThingSort()
-const figure = (thing: ThingListItem) =>
-  searchSorts.value.length ? '' : sortFigure(sort.key.value, thing)
+const figure = (thing: ThingListItem) => sortFigure(shownSort.value.key, thing)
 const { columns, query: columnsQuery } = useThingColumns()
 // The workspace's classes (the search's names, the table's field columns) and
 // the built-in fields its pages leave out (not offered as columns).
@@ -93,18 +94,43 @@ const classList = ref<ThingClass[]>([])
 const hiddenBuiltins = ref<string[]>([])
 const fieldInfo = computed(() => classFieldColumns(classList.value))
 const columnOptions = computed(() => pickerOptions(fieldInfo.value, hiddenBuiltins.value))
-// The search's own `sort:` terms order the list over the Sort menu; the table's
-// header shows the first of them.
+// The query sent is the one truth for the sort too, as for the filters: the Sort
+// menu, its arrow and the table's header show its first `sort:` term (the
+// default search's while what is typed says none; names A to Z without any)
+// and write the typed ones. Its other terms stay, the ties' order. A pick of
+// the order the page has with nothing typed takes the typed terms out.
+const DEFAULT_SORT: QuerySort = { key: 'name', direction: 'asc' }
 const searchSorts = computed(() => querySorts(sentQuery.value))
-const fromSearch = computed(() =>
-  searchSorts.value.map((one) => sortTerm(one.key, one.direction)).join(' '),
-)
-const tableSort = computed(() => {
-  const first = searchSorts.value[0]
-  return first ?? { key: sort.key.value, direction: sort.direction.value }
+const shownSort = computed(() => searchSorts.value[0] ?? DEFAULT_SORT)
+const baseSorts = computed(() => {
+  const sorts = overDefault.value ? querySorts(baseSearch.value) : []
+  return sorts.length ? sorts : [DEFAULT_SORT]
 })
-const sortLabel = computed(() =>
-  sort.column.value ? (tableColumns([sort.column.value], fieldInfo.value)[0]?.label ?? '') : '',
+function sortTo(key: string, direction: ThingSortDirection) {
+  const next = [{ key: key.toLowerCase(), direction }, ...searchSorts.value.slice(1)]
+  const base = baseSorts.value
+  const asBase =
+    next.length === base.length &&
+    next.every((one, i) => one.key === base[i]?.key && one.direction === base[i]?.direction)
+  query.value = asBase
+    ? withQueryTerm(query.value, 'sort', null)
+    : withQuerySorts(query.value, next)
+}
+const sort: SortModel = {
+  field: computed(() => shownSort.value.key),
+  direction: computed({
+    get: () => shownSort.value.direction,
+    set: (direction) => sortTo(shownSort.value.key, direction),
+  }),
+  offered: computed(() => offeredSorts(hiddenBuiltins.value)),
+  // The base order's own field goes back to it; another starts at its natural direction.
+  pick: (key) => {
+    const base = baseSorts.value[0] as QuerySort
+    sortTo(key, key === base.key ? base.direction : naturalDirection(key))
+  },
+}
+const sortLabel = computed(
+  () => tableColumns([shownSort.value.key], fieldInfo.value)[0]?.label ?? '',
 )
 // The class fields the list asks values of: the table's, only while it shows.
 const askedFields = computed(() => (view.value === 'table' ? fieldColumns(columns.value) : []))
@@ -141,16 +167,20 @@ const query = ref(
     (firstQueryValue(route.query.tag) ?? '').slice(0, 64) || null,
   ),
 )
-// An address from before `sort:` sorted by a class field (`?sort=server.ram`): a term in the search now.
-if (sort.fieldAsked) {
-  query.value = withQuerySort(query.value, sort.fieldAsked.key, sort.fieldAsked.direction)
-  // And in the address, as a reload would write it, so that it says the same.
+// An address from before `sort:` (`?sort=price&direction=desc`): a term in the search
+// now, unless the search says its own, and in the address as a reload would write it.
+const sortAsked = askedSort(route.query)
+if (sortAsked && !querySorts(query.value).length) {
+  query.value = withQuerySort(query.value, sortAsked.key, sortAsked.direction)
+}
+if (route.query.sort !== undefined || route.query.direction !== undefined) {
   void router.replace({
     query: {
       ...route.query,
-      q: query.value,
-      default: overDefault.value ? '1' : undefined,
-      ...sort.query.value,
+      q: overDefault.value ? query.value || undefined : query.value,
+      default: overDefault.value && query.value ? '1' : undefined,
+      sort: undefined,
+      direction: undefined,
     },
   })
 }
@@ -345,7 +375,9 @@ const pager = useCursorPager<ThingListItem>({
           {
             q: q || undefined,
             within: place.value || undefined,
-            ...sort.api.value,
+            // The query's `sort:` terms order the list; without them, names A to Z.
+            sort: 'name',
+            direction: 'asc',
             fields: askedFields.value.length ? askedFields.value : undefined,
             limit,
             cursor: cursor ?? undefined,
@@ -439,7 +471,6 @@ async function loadChoices() {
     ])
     if (builtins) {
       hiddenBuiltins.value = hiddenColumns(builtins.items)
-      sort.leaveOut(hiddenBuiltins.value)
     }
     placeOptions.value = [{ value: '', label: 'Everywhere' }, ...placePathOptions(tree.items)]
     placeNames.value = new Map(tree.items.map((item) => [item.id, item.name]))
@@ -491,7 +522,7 @@ watch(overDefault, () => {
   clearTimeout(searchTimer)
   reload()
 })
-watch([place, sort.field, sort.direction, sort.column], reload)
+watch(place, reload)
 watch(() => askedFields.value.join(','), reload)
 
 // What an import brought shows at once, with its places and tags in the filters.
@@ -515,7 +546,9 @@ function reload() {
       status: undefined,
       tag: undefined,
       place: place.value || undefined,
-      ...sort.query.value,
+      // In the query now, where an older link had them.
+      sort: undefined,
+      direction: undefined,
       // Said here too: a list changes these at once, and each replace
       // starts from the address as it was before any of them.
       view: view.value === 'rows' ? undefined : view.value,
@@ -533,17 +566,10 @@ const pageState = computed<ThingsState>(() => ({
   place: place.value,
   view: view.value,
   columns: columns.value,
-  sort: sort.key.value,
-  direction: sort.direction.value,
+  sort: shownSort.value.key,
+  direction: shownSort.value.direction,
 }))
-const plainPage = computed(
-  () =>
-    !overDefault.value &&
-    !query.value.trim() &&
-    !place.value &&
-    sort.key.value === 'name' &&
-    sort.direction.value === 'asc',
-)
+const plainPage = computed(() => !overDefault.value && !query.value.trim() && !place.value)
 // A list's query is searched by alone, as All things' empty one.
 function applyState(next: ThingsState) {
   overDefault.value = false
@@ -551,22 +577,7 @@ function applyState(next: ThingsState) {
   place.value = UUID.test(next.place) ? next.place : ''
   view.value = next.view
   columns.value = next.columns
-  // Its query's own `sort:` terms stay: they come with it.
-  if (isFieldSort(next.sort)) sortTo(next.sort, next.direction)
-  else sort.sortBy(next.sort, next.direction)
-}
-// A class field's header sorts by a `sort:` term in the search; any other
-// sort takes the search's terms out, as a pick in the Sort menu does.
-function sortTo(key: string, direction: ThingSortDirection) {
-  if (isFieldSort(key)) {
-    query.value = withQuerySort(query.value, key.toLowerCase(), direction)
-    return
-  }
-  leaveSearchSort()
-  sort.sortBy(key, direction)
-}
-function leaveSearchSort() {
-  if (searchSorts.value.length) query.value = cleared(query.value, 'sort')
+  // Its sort is in its query (`stateOf`).
 }
 function resetPage() {
   applyState({
@@ -772,12 +783,7 @@ onMounted(() => {
             <!-- The kit's trailing group wraps on its own: the toggle goes under
                the sort where a phone's line has no room for both. -->
             <template #trailing>
-              <SortControls
-                :sort="sort"
-                :column-label="sortLabel"
-                :from-search="fromSearch"
-                @leave-search="leaveSearchSort"
-              />
+              <SortControls :sort="sort" :label="sortLabel" />
               <ViewToggle v-model="view" table />
               <Button
                 v-if="canEdit"
@@ -825,7 +831,7 @@ onMounted(() => {
           :items="items"
           :options="columnOptions"
           :fields="fieldInfo"
-          :sort="tableSort"
+          :sort="shownSort"
           :picked="selecting ? sel.picked.value : undefined"
           @sort="sortTo($event.key, $event.direction)"
           @pick="(thing, on, range) => sel.pick(thing, on, range)"
