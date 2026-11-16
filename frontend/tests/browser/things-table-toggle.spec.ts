@@ -1,6 +1,7 @@
-// The Things page between Rows and Table: the header, the saved views and
-// the toolbar above the list stay exactly where they are (Columns is in the
-// table's own card, not the toolbar), at a desktop's width and a phone's;
+// The Things page between Rows, Cards and Table: the header, the toolbar and
+// the results' head (the list switcher, the count, and Columns with the
+// table) stay exactly where they are, at a desktop's width and a phone's;
+// the head is one line under the toolbar, a long list name cut short;
 // the table scrolls sideways inside its card, never the page, with the name
 // held at the left. Measured in Chromium with the kit's and the app's styles.
 import '@inator/ui-kit/style/core.css'
@@ -117,7 +118,7 @@ const NINE = 'name,class,place,status,quantity,server.ram,server.motherboard,mak
 // Every column: wider than a desktop's card.
 const ALL = `${NINE},serial,price,bought,warranty`
 
-async function openThings(cols = NINE) {
+async function openThings(cols = NINE, list = '') {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -125,20 +126,23 @@ async function openThings(cols = NINE) {
       { path: '/things/:id', component: { template: '<p />' } },
     ],
   })
-  await router.push(`/things?cols=${cols}`)
+  await router.push(`/things?cols=${cols}${list ? `&list=${list}` : ''}`)
   await router.isReady()
+  // Measured in the app's own type: no font swap moves anything mid-test.
+  await Promise.all([document.fonts.load('13px Inter'), document.fonts.load('600 13px Inter')])
   const host = document.createElement('div')
   document.body.append(host)
   wrapper = mount(ThingsView, { attachTo: host, global: { plugins: [createPinia(), router] } })
   await settle()
 }
 
-/** Where every control above the list stands: the page's title, the saved views, the toolbar's parts. */
+/** Where every control above the list stands: the page's title, the toolbar's parts, the results' head. */
 function above() {
   const boxes: Record<string, string> = {}
   const selectors = {
     title: '.ik-page-header',
-    views: '.t-views',
+    head: '.t-results__head',
+    lists: '.t-results__head [aria-haspopup="menu"]',
     search: 'input[aria-label="Search things"]',
     sort: 'button[aria-label^="Sort by"]',
     toggle: '[aria-label="Rows, cards or table"]',
@@ -152,7 +156,7 @@ function above() {
   return boxes
 }
 
-async function show(label: 'Rows' | 'Table') {
+async function show(label: 'Rows' | 'Cards' | 'Table') {
   const segment = [
     ...document.querySelectorAll<HTMLElement>(
       '[aria-label="Rows, cards or table"] [role="radio"], [aria-label="Rows, cards or table"] button',
@@ -175,8 +179,63 @@ for (const [width, height] of [
     await show('Table')
     expect(document.querySelector('.ik-data-table')).not.toBeNull()
     expect(above()).toEqual(rows)
+    await show('Cards')
+    expect(document.querySelector('.t-tiles')).not.toBeNull()
+    expect(above()).toEqual(rows)
     await show('Rows')
     expect(above()).toEqual(rows)
+  })
+
+  it(`at ${width}px the results' head is one line under the toolbar, a long list name cut short`, async () => {
+    await page.viewport(width, height)
+    const name = 'Servers in the garage rack that still need their RAM counted and labelled'
+    api.lists.mockResolvedValue({
+      items: [
+        {
+          id: 'v1',
+          kind: 'dynamic',
+          item_count: null,
+          name,
+          q: 'class:server',
+          status: null,
+          place_id: null,
+          tag: null,
+          view: 'table',
+          columns: NINE.split(','),
+          sort: 'name',
+          sort_field: null,
+          direction: 'asc',
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      ],
+    })
+    await openThings(NINE, 'v1')
+    expect(document.querySelector('.ik-data-table')).not.toBeNull()
+    const head = document.querySelector<HTMLElement>('.t-results__head')!
+    const toolbar = document.querySelector('.ik-filter-toolbar')!.getBoundingClientRect()
+    const lists = head.querySelector<HTMLElement>('[aria-haspopup="menu"]')!
+    const label = lists.querySelector<HTMLElement>('.ik-button__label')!
+    expect(label.textContent?.trim()).toBe(name)
+    expect(head.getBoundingClientRect().top).toBeGreaterThanOrEqual(toolbar.bottom)
+    // One line: every part of the head on the same row, the name cut short.
+    const parts = [
+      lists,
+      head.querySelector('.t-results__count')!,
+      head.querySelector('.ik-column-picker')!,
+    ]
+    const rows = parts.map((one) => {
+      const box = one.getBoundingClientRect()
+      return Math.round(box.top + box.height / 2)
+    })
+    expect(new Set(rows).size).toBe(1)
+    expect(head.getBoundingClientRect().height).toBeLessThan(
+      lists.getBoundingClientRect().height * 2,
+    )
+    expect(label.scrollWidth).toBeGreaterThan(label.clientWidth)
+    expect(head.querySelector('.t-results__count')?.textContent).toContain('4 things')
+    expect(head.scrollWidth).toBeLessThanOrEqual(head.clientWidth)
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
   })
 
   it(`at ${width}px the table scrolls inside its card with the name held, and the page does not`, async () => {

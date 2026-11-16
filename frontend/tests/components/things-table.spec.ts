@@ -1,8 +1,10 @@
-// The Things page's Table view and saved views. The table asks the server
+// The Things page's Table view, the head over its results, and saved views. The table asks the server
 // for the class fields it shows and sorts by a header there (a class
 // field's as sort=field); the address keeps view, columns and sort, so a
-// link opens the same table. A dynamic list's chip applies its search, filters,
-// view, columns and sort, is lit while the page shows exactly that, and
+// link opens the same table. Rows, Cards and Table share one head: the list
+// switcher, the count, and Columns with the table. A dynamic list chosen in
+// the switcher applies its search, filters, view, columns and sort, is
+// checked while the page shows exactly that, and
 // owners and editors save the page as a view (columns kept) or into the one
 // picked; a viewer only uses them.
 import { ConfirmHost } from '@inator/ui-kit/v2'
@@ -170,12 +172,29 @@ const header = (label: string) =>
   [...document.querySelectorAll<HTMLElement>('.ik-data-table thead th')].find(
     (th) => th.textContent?.trim() === label,
   )
-const chip = (name: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>('.t-views__chip')].find(
-    (button) => button.textContent?.trim() === name,
-  )
-const chips = () =>
-  [...document.querySelectorAll('.t-views__chip')].map((one) => one.textContent?.trim())
+/** The list switcher at the head of the results. */
+const switcher = () =>
+  document.querySelector<HTMLButtonElement>('.t-results__head [aria-haspopup="menu"]')
+/** The switcher menu's rows: the lists (radios), then what an editor can do. */
+const listRows = () => {
+  const menu = document.getElementById(switcher()?.getAttribute('aria-controls') ?? '')
+  return [
+    ...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]') ?? []),
+  ]
+}
+/** The lists the switcher offers, by name. */
+const lists = () =>
+  listRows()
+    .filter((row) => row.getAttribute('role') === 'menuitemradio')
+    .map((row) => row.textContent?.trim())
+/** The list the page shows: the switcher's checked row; its button names it too. */
+function shown() {
+  const row = listRows().find((one) => one.getAttribute('aria-checked') === 'true')
+  return row ? (row.textContent?.trim() ?? '') : null
+}
+/** Does the switcher's menu offer a row that starts with `label`? */
+const offers = (label: string) =>
+  listRows().some((row) => row.textContent?.trim().startsWith(label))
 /** A button of the open dialog (the name dialog or a confirmation) that reads `label`. */
 const dialogButton = (label: string) =>
   [...(document.querySelector('dialog[open]')?.querySelectorAll('button') ?? [])].find(
@@ -186,17 +205,15 @@ async function settle() {
   await new Promise((resolve) => setTimeout(resolve, 300))
   await flushPromises()
 }
-/** Opens a view's ⋮ menu and presses the row that starts with `label`. */
-async function pick(view: string, label: string) {
-  const trigger = document.querySelector<HTMLElement>(`[aria-label="${view}: list actions"]`)
+/** Opens the switcher and presses the row that starts with `label`. */
+async function choose(label: string) {
+  const trigger = switcher()
   expect(trigger).not.toBeNull()
   trigger?.click()
   await flushPromises()
-  const menu = document.getElementById(trigger?.getAttribute('aria-controls') ?? '')
-  const row = [...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].find((one) =>
-    one.textContent?.trim().startsWith(label),
-  )
-  expect(row).toBeDefined()
+  expect(trigger?.getAttribute('aria-expanded')).toBe('true')
+  const row = listRows().find((one) => one.textContent?.trim().startsWith(label))
+  expect(row, label).toBeDefined()
   row?.click()
   await settle()
 }
@@ -287,6 +304,61 @@ describe('the Things table', () => {
   })
 })
 
+describe('the results head', () => {
+  for (const view of ['rows', 'cards', 'table'] as const) {
+    it(`heads ${view} with the list switcher and the count; Columns with the table only`, async () => {
+      api.lists.mockResolvedValue({ items: [VIEW] })
+      await open(`/things?view=${view}&q=`)
+      const head = document.querySelector<HTMLElement>('.t-results__head')
+      expect(head).not.toBeNull()
+      expect(head?.querySelector('[aria-haspopup="menu"]')).toBe(switcher())
+      expect(switcher()?.textContent?.trim()).toBe('All things')
+      expect(head?.textContent).toContain('2 things')
+      const columns = [...(head?.querySelectorAll('button') ?? [])].some(
+        (one) => one.textContent?.trim() === 'Columns',
+      )
+      expect(columns).toBe(view === 'table')
+      // The count is said once, in the head.
+      expect(document.body.textContent?.split('2 things').length).toBe(2)
+      // One Columns on the page, not a second in the table's own bar.
+      expect(
+        [...document.querySelectorAll('button')].filter(
+          (one) => one.textContent?.trim() === 'Columns',
+        ).length,
+      ).toBe(view === 'table' ? 1 : 0)
+    })
+  }
+
+  it('the lists are picked in the results head, under the search: no row of them above it', async () => {
+    api.lists.mockResolvedValue({ items: [VIEW, DISKS] })
+    await open('/things')
+    const search = document.querySelector('input[aria-label="Search things"]')
+    expect(search).not.toBeNull()
+    const named = (text: string) =>
+      [...document.querySelectorAll<HTMLElement>('button, a')].filter(
+        (one) => one.textContent?.trim() === text && !one.closest('[role="menu"]'),
+      )
+    // Nothing on the page outside the switcher's menu offers a list by name.
+    expect(named('Big servers')).toEqual([])
+    expect(named('Disks')).toEqual([])
+    expect(named('All things')).toEqual([switcher()])
+    expect(search && switcher() && search.compareDocumentPosition(switcher() as Node)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+  })
+
+  it('a list that matches nothing keeps its head, so another list can be chosen', async () => {
+    api.lists.mockResolvedValue({ items: [VIEW, DISKS] })
+    await open('/things')
+    api.listThings.mockResolvedValue({ items: [], next_cursor: null, has_more: false, total: 0 })
+    await choose('Disks')
+    expect(document.body.textContent).toContain('Nothing matches')
+    expect(shown()).toBe('Disks')
+    await choose('All things')
+    expect(lastQuery()?.q).toBeUndefined()
+  })
+})
+
 describe('saved views', () => {
   it('a list opened from the Lists page is asked for from the first request, never all things first', async () => {
     let answer: (value: { items: (typeof VIEW)[] }) => void = () => {}
@@ -309,14 +381,10 @@ describe('saved views', () => {
     api.lists.mockResolvedValue({ items: [VIEW] })
     await open('/things')
     expect(lastQuery()).toMatchObject({ q: 'status:owned -is:place' })
-    chip('Big servers')?.click()
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    await flushPromises()
+    await choose('Big servers')
     expect(lastQuery()).toMatchObject({ q: 'class:server status:owned sort:server.ram:desc' })
     expect(document.querySelector('.t-default-search')).toBeNull()
-    chip('All things')?.click()
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    await flushPromises()
+    await choose('All things')
     expect(lastQuery()?.q).toBeUndefined()
   })
 
@@ -331,9 +399,9 @@ describe('saved views', () => {
       items: [VIEW, { ...VIEW, id: 'l-static', kind: 'static', name: 'Wishlist' }],
     })
     await open('/things?list=v1')
-    expect(chip('Big servers')?.getAttribute('aria-pressed')).toBe('true')
-    // A static list is no chip: it has its own page.
-    expect(chip('Wishlist')).toBeUndefined()
+    expect(shown()).toBe('Big servers')
+    // A static list is not offered: it has its own page.
+    expect(lists()).toEqual(['All things', 'Big servers'])
     // A list saved with a status beside its search shows it in the search.
     expect(lastQuery()).toMatchObject({
       q: 'class:server status:owned sort:server.ram:desc',
@@ -344,15 +412,13 @@ describe('saved views', () => {
     expect(router.currentRoute.value.query.view).toBe('table')
   })
 
-  it('a chip applies its view and is lit while the page shows it; Save as list waits for a change', async () => {
+  it('a list chosen applies its view and is checked while the page shows it; Save as list waits for a change', async () => {
     api.lists.mockResolvedValue({ items: [VIEW] })
     await open('/things?q=')
-    expect(chip('All things')?.getAttribute('aria-pressed')).toBe('true')
-    chip('Big servers')?.click()
-    await flushPromises()
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    await flushPromises()
-    expect(chip('Big servers')?.getAttribute('aria-pressed')).toBe('true')
+    expect(shown()).toBe('All things')
+    await choose('Big servers')
+    expect(shown()).toBe('Big servers')
+    expect(switcher()?.textContent?.trim()).toBe('Big servers')
     expect(headers()).toEqual(['Name', 'RAM', 'Status'])
     // A view saved with a status beside its search shows it in the search.
     expect(lastQuery()).toMatchObject({
@@ -360,7 +426,7 @@ describe('saved views', () => {
       sort: 'name',
       fields: ['server.ram'],
     })
-    expect(button('Save as list')).toBeUndefined()
+    expect(offers('Save as list')).toBe(false)
     // A view applied by its link is lit the same.
     expect(router.currentRoute.value.query).toMatchObject({
       view: 'table',
@@ -371,11 +437,10 @@ describe('saved views', () => {
   it('an owner saves the page as a view with its columns, and saves a change into the picked one', async () => {
     api.lists.mockResolvedValue({ items: [VIEW] })
     await open('/things')
-    chip('Big servers')?.click()
-    await flushPromises()
+    await choose('Big servers')
     header('Status')?.querySelector('button')?.click()
     await flushPromises()
-    expect(chip('Big servers')?.getAttribute('aria-pressed')).toBe('false')
+    expect(shown()).toBeNull()
 
     api.updateList.mockResolvedValue({
       ...VIEW,
@@ -383,8 +448,7 @@ describe('saved views', () => {
       sort_field: null,
       direction: 'asc',
     })
-    button('Update “Big servers”')?.click()
-    await flushPromises()
+    await choose('Update “Big servers”')
     expect(api.updateList).toHaveBeenCalledWith(
       'v1',
       expect.objectContaining({
@@ -393,13 +457,12 @@ describe('saved views', () => {
         sort_field: null,
       }),
     )
-    expect(chip('Big servers')?.getAttribute('aria-pressed')).toBe('true')
+    expect(shown()).toBe('Big servers')
 
     header('RAM')?.querySelector('button')?.click()
     await flushPromises()
     api.createList.mockImplementation(async (body) => ({ ...VIEW, ...body, id: 'v2' }))
-    button('Save as list')?.click()
-    await flushPromises()
+    await choose('Save as list')
     const name = document.querySelector<HTMLInputElement>('input[aria-label="Name"]')
     expect(name).not.toBeNull()
     if (name) {
@@ -425,43 +488,39 @@ describe('saved views', () => {
       sort_field: 'server.ram',
       direction: 'asc',
     })
-    expect(chip('By RAM')?.getAttribute('aria-pressed')).toBe('true')
+    expect(shown()).toBe('By RAM')
   })
 
-  it('a viewer applies views and is offered no Save, Update or view menu', async () => {
+  it('a viewer applies views and is offered no Save, Update, Rename, Share or Delete', async () => {
     as('viewer')
     api.lists.mockResolvedValue({ items: [VIEW] })
     await open('/things')
-    chip('Big servers')?.click()
-    await flushPromises()
-    expect(chip('Big servers')?.getAttribute('aria-pressed')).toBe('true')
-    expect(document.querySelector('[aria-label="Big servers: list actions"]')).toBeNull()
+    await choose('Big servers')
+    expect(shown()).toBe('Big servers')
+    expect(['Rename', 'Share link', 'Delete'].filter(offers)).toEqual([])
     header('Status')?.querySelector('button')?.click()
     await flushPromises()
-    expect(button('Save as list')).toBeUndefined()
-    expect(button('Update')).toBeUndefined()
+    expect(offers('Save as list')).toBe(false)
+    expect(offers('Update')).toBe(false)
   })
 
   it('All things un-picks the view: the plain page offers no Update of it', async () => {
     api.lists.mockResolvedValue({ items: [VIEW] })
     await open('/things')
-    chip('Big servers')?.click()
-    await settle()
-    expect(chip('Big servers')?.getAttribute('aria-pressed')).toBe('true')
-    chip('All things')?.click()
-    await settle()
-    expect(chip('All things')?.getAttribute('aria-pressed')).toBe('true')
-    expect(button('Update')).toBeUndefined()
-    expect(button('Save as list')).toBeDefined()
+    await choose('Big servers')
+    expect(shown()).toBe('Big servers')
+    await choose('All things')
+    expect(shown()).toBe('All things')
+    expect(offers('Update')).toBe(false)
+    expect(offers('Save as list')).toBe(true)
   })
 
-  it('an owner renames the lit view: one PATCH of its name, the chip relabelled in name order', async () => {
+  it('an owner renames the lit view: one PATCH of its name, the list relabelled in name order', async () => {
     api.lists.mockResolvedValue({ items: [VIEW, DISKS] })
     await open('/things')
-    chip('Big servers')?.click()
-    await settle()
+    await choose('Big servers')
     api.updateList.mockResolvedValue({ ...VIEW, name: 'Zed servers' })
-    await pick('Big servers', 'Rename')
+    await choose('Rename')
     const name = document.querySelector<HTMLInputElement>('input[aria-label="Name"]')
     expect(name?.value).toBe('Big servers')
     if (name) {
@@ -474,36 +533,33 @@ describe('saved views', () => {
     expect(api.updateList).toHaveBeenCalledTimes(1)
     expect(api.updateList).toHaveBeenCalledWith('v1', { name: 'Zed servers' })
     expect(api.createList).not.toHaveBeenCalled()
-    expect(chips()).toEqual(['All things', 'Disks', 'Zed servers'])
+    expect(lists()).toEqual(['All things', 'Disks', 'Zed servers'])
   })
 
-  it('deleting a view asks first: declined, nothing is sent; confirmed, it is deleted and its chip goes', async () => {
+  it('deleting a view asks first: declined, nothing is sent; confirmed, it is deleted and leaves the switcher', async () => {
     api.lists.mockResolvedValue({ items: [VIEW, DISKS] })
     await open('/things')
-    chip('Big servers')?.click()
-    await settle()
+    await choose('Big servers')
     api.deleteList.mockResolvedValue(undefined)
 
-    await pick('Big servers', 'Delete')
+    await choose('Delete')
     expect(dialogButton('Delete')).toBeDefined()
     dialogButton('Cancel')?.click()
     await settle()
     expect(api.deleteList).not.toHaveBeenCalled()
-    expect(chips()).toEqual(['All things', 'Big servers', 'Disks'])
+    expect(lists()).toEqual(['All things', 'Big servers', 'Disks'])
 
-    await pick('Big servers', 'Delete')
+    await choose('Delete')
     dialogButton('Delete')?.click()
     await settle()
     expect(api.deleteList).toHaveBeenCalledWith('v1')
-    expect(chips()).toEqual(['All things', 'Disks'])
+    expect(lists()).toEqual(['All things', 'Disks'])
   })
 
   it('a viewer of a workspace with no views sees All things alone, and nothing to save', async () => {
     as('viewer')
     await open('/things?view=table')
-    expect(
-      [...document.querySelectorAll('.t-views__chip')].map((one) => one.textContent?.trim()),
-    ).toEqual(['All things'])
-    expect(button('Save as list')).toBeUndefined()
+    expect(lists()).toEqual(['All things'])
+    expect(offers('Save as list')).toBe(false)
   })
 })

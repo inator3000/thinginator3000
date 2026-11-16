@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { h } from 'vue'
 import {
   ActionMenu,
+  type ActionMenuItem,
   type ActionMenuOption,
   Button,
   Field,
@@ -20,16 +22,17 @@ import type { ThingList } from '../api/contracts'
 import ShareListModal from './ShareListModal.vue'
 import { byName, listInput, showsList, stateOf, type ThingsState } from '../lib/lists'
 
-// The workspace's dynamic lists (saved searches) above the Things toolbar,
-// as chips: All things, then each list by name. A chip is lit while the
-// page shows exactly what its list saved (so a link to that state lights it
-// too); a press applies it, and so does `?list=<id>` (a list opened from the
-// Lists page). Owners and editors save the page as a new list ("Save as
-// list", while no list matches), save it into the list last picked
-// ("Update"), and rename or delete the lit one from its ⋮. A viewer uses
-// them; the row stays even with none saved (All things alone), so the
-// toolbar under it does not move as the lists load. Static lists, picked by
-// hand, open on their own page and are not chips here.
+// The workspace's dynamic lists (saved searches), switched between at the
+// head of the Things page's results: its button names the list the page
+// shows (All things while it shows none), and its menu offers All things,
+// then each list by name, the one shown checked. A list is shown while the
+// page shows exactly what it saved (so a link to that state checks it too);
+// choosing it applies it, and so does `?list=<id>` (a list opened from the
+// Lists page). Under a line, owners and editors save the page as a new list
+// ("Save as list…", while no list matches), save it into the list last
+// picked ("Update"), and rename, share or delete the one shown. A viewer
+// switches; with none saved the menu holds All things alone. Static lists,
+// picked by hand, open on their own page and are not here.
 const props = defineProps<{ state: ThingsState; canEdit: boolean; plain: boolean }>()
 // `settled`: the lists have come (or could not), and the list `?list=` asks
 // for, if there is one, is applied.
@@ -75,12 +78,51 @@ function choose(view: ThingList) {
   emit('apply', stateOf(view))
 }
 
-const menu: ActionMenuOption[] = [
-  { label: 'Rename', key: 'rename' },
-  { label: 'Share link…', key: 'share' },
-  { type: 'divider', key: 'before-delete' },
-  { label: 'Delete', key: 'delete', tone: 'danger' },
-]
+// The menu's own keys: a list's is its id, which none of these is.
+const ALL = ':all'
+const SAVE = ':save'
+const UPDATE = ':update'
+const RENAME = ':rename'
+const SHARE = ':share'
+const DELETE = ':delete'
+const addIcon = () => h(Icon, { name: 'add', size: 16 })
+const menu = computed<ActionMenuOption[]>(() => {
+  const shown = lit.value
+  const lists: ActionMenuOption[] = [
+    { key: ALL, label: 'All things', checked: props.plain && !shown },
+    ...views.value.map((view) => ({
+      key: view.id,
+      label: view.name,
+      checked: shown?.id === view.id,
+    })),
+  ]
+  if (!props.canEdit) return lists
+  const actions: ActionMenuOption[] = shown
+    ? [
+        { key: RENAME, label: 'Rename…' },
+        { key: SHARE, label: 'Share link…' },
+        { type: 'divider', key: 'before-delete' },
+        { key: DELETE, label: 'Delete', tone: 'danger' },
+      ]
+    : [
+        ...(changed.value
+          ? [{ key: UPDATE, label: `Update “${changed.value.name}”` } satisfies ActionMenuItem]
+          : []),
+        { key: SAVE, label: 'Save as list…', icon: addIcon },
+      ]
+  return [...lists, { type: 'divider', key: 'actions' }, ...actions]
+})
+function select(key: string | number) {
+  const shown = lit.value
+  if (key === ALL) reset()
+  else if (key === SAVE) openName('save')
+  else if (key === UPDATE && changed.value) void update(changed.value)
+  else if (shown && (key === RENAME || key === SHARE || key === DELETE)) void act(key, shown)
+  else {
+    const view = views.value.find((one) => one.id === key)
+    if (view) choose(view)
+  }
+}
 // The public link of the list in use (its dialog).
 const sharing = ref<ThingList | null>(null)
 const shareShown = computed({
@@ -93,9 +135,9 @@ function shared(id: string, on: boolean) {
   views.value = views.value.map((one) => (one.id === id ? { ...one, shared: on } : one))
 }
 async function act(key: string | number, view: ThingList) {
-  if (key === 'rename') openName('rename', view)
-  if (key === 'share') sharing.value = view
-  if (key !== 'delete') return
+  if (key === RENAME) openName('rename', view)
+  if (key === SHARE) sharing.value = view
+  if (key !== DELETE) return
   const yes = await confirmAction({
     title: `Delete “${view.name}”?`,
     content: 'The list goes for everyone in this workspace. The Things stay as they are.',
@@ -161,45 +203,18 @@ async function submitName() {
 </script>
 
 <template>
-  <nav class="t-views" aria-label="Lists">
-    <Button
-      class="t-views__chip"
-      size="small"
-      :variant="plain && !lit ? 'soft' : 'quiet'"
-      :aria-pressed="plain && !lit"
-      @click="reset"
-    >
-      All things
-    </Button>
-    <span v-for="view in views" :key="view.id" class="t-views__item">
-      <Button
-        class="t-views__chip"
-        size="small"
-        :variant="lit?.id === view.id ? 'soft' : 'quiet'"
-        :aria-pressed="lit?.id === view.id"
-        @click="choose(view)"
-      >
-        {{ view.name }}
-      </Button>
-      <ActionMenu
-        v-if="canEdit && lit?.id === view.id"
-        :options="menu"
-        :aria-label="`${view.name}: list actions`"
-        variant="quiet"
-        size="small"
-        @select="act($event, view)"
-      />
-    </span>
-    <template v-if="canEdit && !lit">
-      <Button v-if="changed" size="small" variant="quiet" @click="update(changed)">
-        Update “{{ changed.name }}”
-      </Button>
-      <Button size="small" variant="quiet" @click="openName('save')">
-        <template #icon><Icon name="add" /></template>
-        Save as list
-      </Button>
-    </template>
-  </nav>
+  <ActionMenu
+    class="t-lists"
+    :options="menu"
+    :label="lit?.name ?? 'All things'"
+    aria-label="Lists"
+    variant="quiet"
+    size="small"
+    align="start"
+    @select="select"
+  >
+    <template #icon><Icon name="expand" :size="16" /></template>
+  </ActionMenu>
 
   <Modal
     v-model:show="naming"
@@ -241,20 +256,16 @@ async function submitName() {
 </template>
 
 <style scoped>
-.t-views {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.t-views__item {
-  display: inline-flex;
-  align-items: center;
+/* A switcher: the name, its chevron after it; a long name ends in an
+   ellipsis past half its line or 24rem. */
+.t-lists {
   flex: none;
+  min-width: 0;
+  max-width: min(24rem, 50%);
 }
-.t-views__chip {
-  flex: none;
+.t-lists :deep(.ik-action-menu__trigger) {
+  flex-direction: row-reverse;
+  max-width: 100%;
+  font-weight: 600;
 }
 </style>

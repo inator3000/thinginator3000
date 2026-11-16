@@ -7,6 +7,7 @@ import {
   Card,
   CardContent,
   CardRows,
+  ColumnPicker,
   ComboBox,
   EmptyState,
   FilterField,
@@ -29,7 +30,7 @@ import {
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Thing, ThingClass, ThingListItem, ThingStatus } from '../../api/contracts'
-import ListsBar from '../../components/ListsBar.vue'
+import ListSwitcher from '../../components/ListSwitcher.vue'
 import ThingsSelectionBar from '../../components/ThingsSelectionBar.vue'
 import ThingsTable from '../../components/ThingsTable.vue'
 import ImportModal from '../../components/ImportModal.vue'
@@ -642,11 +643,10 @@ const subtitle = computed(() => {
   return held ? counted(held.total, held.filtered) : ''
 })
 // Until the count comes (on arrival, and while a new search or filter loads)
-// its line holds a placeholder of its height, so the filters under the
-// header stay where they are.
+// the results' head shows a placeholder where it will stand.
 // A query the server could not read brings no count, so nothing waits for
-// one; the line keeps the last count, or holds its height empty, as it does
-// when the list fails to load.
+// one; the head keeps the last count, or none, as it does when the list
+// fails to load.
 const countPending = computed(
   () =>
     total.value === null && !loadError.value && !problem.value && (loading.value || !loaded.value),
@@ -685,28 +685,7 @@ onMounted(() => {
 
 <template>
   <PageShell>
-    <PageHeader title="Things" :description="subtitle">
-      <template #description>
-        <span v-if="countPending" class="t-count-pending" aria-hidden="true" />
-        <template v-else-if="subtitle"
-          >{{ subtitle
-          }}<template v-if="defaultShown">
-            ·
-            <RouterLink
-              class="t-default-search"
-              to="/settings/general"
-              :title="defaultTitle"
-              :aria-label="`${defaultTitle}. Change it in Settings`"
-              >{{
-                unreadableDefault?.text === settings.defaultSearch
-                  ? 'default search unreadable'
-                  : 'default search'
-              }}</RouterLink
-            ></template
-          ></template
-        >
-        <span v-else class="t-count-reserve" aria-hidden="true" />
-      </template>
+    <PageHeader title="Things">
       <template #actions>
         <PageAction v-if="canEdit && !selecting" label="Add thing" @click="adding = true">
           <template #icon><Icon name="add" /></template>
@@ -715,14 +694,6 @@ onMounted(() => {
     </PageHeader>
 
     <div class="t-stack">
-      <ListsBar
-        :state="pageState"
-        :can-edit="canEdit"
-        :plain="plainPage"
-        @apply="applyState"
-        @reset="resetPage"
-        @settled="listSettled"
-      />
       <Card>
         <CardContent padding="compact">
           <FilterToolbar
@@ -802,41 +773,74 @@ onMounted(() => {
 
       <InlineNotice v-if="loadError" tone="error">{{ loadError }}</InlineNotice>
 
-      <Loading v-if="(holding || loading) && !items.length" label="Loading things…" />
-      <Card v-else-if="!items.length && !loadError">
-        <EmptyState
-          v-if="filtered && !workspaceEmpty"
-          title="Nothing matches"
-          description="Try another word, or clear a filter."
-          compact
-        />
-        <EmptyState
-          v-else
-          title="No things yet"
-          description="Add the first one: a room, a box, or anything you own."
-        >
-          <template #actions>
-            <Button v-if="canEdit" variant="primary" @click="adding = true">Add thing</Button>
-            <Button v-if="owner" variant="quiet" @click="importing = true">
-              Import from a file
-            </Button>
-          </template>
-        </EmptyState>
-      </Card>
-      <Card v-else-if="view === 'table'">
+      <!-- The results under one head, the same in each view: the list shown
+           (a switcher), the count, and the table's Columns. -->
+      <Card class="t-results">
+        <div class="t-results__head">
+          <ListSwitcher
+            :state="pageState"
+            :can-edit="canEdit"
+            :plain="plainPage"
+            @apply="applyState"
+            @reset="resetPage"
+            @settled="listSettled"
+          />
+          <span class="t-results__count">
+            <span v-if="countPending" class="t-count-pending" aria-hidden="true" />
+            <template v-else-if="subtitle"
+              >{{ subtitle
+              }}<template v-if="defaultShown">
+                ·
+                <RouterLink
+                  class="t-default-search"
+                  to="/settings/general"
+                  :title="defaultTitle"
+                  :aria-label="`${defaultTitle}. Change it in Settings`"
+                  >{{
+                    unreadableDefault?.text === settings.defaultSearch
+                      ? 'default search unreadable'
+                      : 'default search'
+                  }}</RouterLink
+                ></template
+              ></template
+            >
+          </span>
+          <ColumnPicker v-if="view === 'table'" v-model="columns" :options="columnOptions" />
+        </div>
+        <Loading v-if="(holding || loading) && !items.length" label="Loading things…" />
+        <template v-else-if="!items.length && !loadError">
+          <EmptyState
+            v-if="filtered && !workspaceEmpty"
+            title="Nothing matches"
+            description="Try another word, or clear a filter."
+            compact
+          />
+          <EmptyState
+            v-else
+            title="No things yet"
+            description="Add the first one: a room, a box, or anything you own."
+          >
+            <template #actions>
+              <Button v-if="canEdit" variant="primary" @click="adding = true">Add thing</Button>
+              <Button v-if="owner" variant="quiet" @click="importing = true">
+                Import from a file
+              </Button>
+            </template>
+          </EmptyState>
+        </template>
         <ThingsTable
+          v-else-if="view === 'table'"
           v-model:columns="columns"
           :items="items"
           :options="columnOptions"
           :fields="fieldInfo"
           :sort="shownSort"
           :picked="selecting ? sel.picked.value : undefined"
+          :column-picker="false"
           @sort="sortTo($event.key, $event.direction)"
           @pick="(thing, on, range) => sel.pick(thing, on, range)"
         />
-      </Card>
-      <Card v-else-if="view === 'rows'">
-        <CardRows>
+        <CardRows v-else-if="view === 'rows' && items.length">
           <ThingRow
             v-for="thing in items"
             :key="thing.id"
@@ -853,9 +857,7 @@ onMounted(() => {
             @pointercancel="unpress"
           />
         </CardRows>
-      </Card>
-      <Card v-else>
-        <CardContent>
+        <CardContent v-else-if="items.length">
           <div class="t-tiles">
             <ThingTile
               v-for="thing in items"
@@ -897,6 +899,31 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* The results' head: one line at any width. The switcher keeps its room up
+   to half the line (a longer name ends in an ellipsis), Columns its own; the
+   count gives way. */
+.t-results__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 6px 12px 6px 6px;
+  border-bottom: 1px solid var(--color-border);
+}
+.t-results__count {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t-results__head :deep(.ik-column-picker) {
+  flex: none;
+}
+
 /* The count's "default search": quiet as the line, a link on a closer look. */
 .t-default-search {
   color: inherit;
@@ -908,8 +935,7 @@ onMounted(() => {
   text-decoration-style: solid;
 }
 
-.t-count-pending,
-.t-count-reserve {
+.t-count-pending {
   display: inline-block;
   width: 5.5em;
   height: 0.9em;

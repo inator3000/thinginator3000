@@ -14,27 +14,32 @@ import { STATUS_TONES } from '../lib/things'
 import ThingThumb from './ThingThumb.vue'
 
 // The Things page's table: a row per Thing, the columns chosen above it
-// (Columns), the name held at the left as it scrolls sideways. A header
+// (Columns, the page's or the table's own bar), the name held at the left as it scrolls sideways. A header
 // press asks the page to sort the list by that column on the server.
 // A static list's table adds each Thing's note (`notes`, by Thing id) after
 // the chosen columns, and its own buttons for a row (`actions`) last.
-const props = defineProps<{
-  items: readonly ThingListItem[]
-  options: readonly ColumnPickerOption[]
-  fields: ReadonlyMap<string, FieldInfo>
-  sort: DataTableSort
-  notes?: ReadonlyMap<string, string | null>
-  /**
-   * The Things page selecting: the ids picked. Each name has a checkbox in
-   * front of it, and is no link while it does. Left out, nothing is picked.
-   */
-  picked?: ReadonlySet<string>
-  /**
-   * Attributes on each row's `<tr>`: a List's `useReorder` item, so a move
-   * with ↑/↓ is told "position N of M".
-   */
-  rowAttrs?: (thing: ThingListItem, index: number) => Record<string, unknown>
-}>()
+const props = withDefaults(
+  defineProps<{
+    items: readonly ThingListItem[]
+    options: readonly ColumnPickerOption[]
+    fields: ReadonlyMap<string, FieldInfo>
+    sort: DataTableSort
+    notes?: ReadonlyMap<string, string | null>
+    /**
+     * The Things page selecting: the ids picked. Each name has a checkbox in
+     * front of it, and is no link while it does. Left out, nothing is picked.
+     */
+    picked?: ReadonlySet<string>
+    /**
+     * Attributes on each row's `<tr>`: a List's `useReorder` item, so a move
+     * with ↑/↓ is told "position N of M".
+     */
+    rowAttrs?: (thing: ThingListItem, index: number) => Record<string, unknown>
+    /** `false`: Columns stands in the page's own head over the table, not in a bar of the table's. */
+    columnPicker?: boolean
+  }>(),
+  { columnPicker: true },
+)
 const columns = defineModel<string[]>('columns', { required: true })
 const emit = defineEmits<{
   sort: [sort: DataTableSort]
@@ -71,7 +76,7 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
 
 <template>
   <div class="t-table">
-    <div class="t-table__bar">
+    <div v-if="columnPicker" class="t-table__bar">
       <ColumnPicker v-model="columns" :options="options" />
     </div>
     <DataTable

@@ -1,5 +1,5 @@
-// The Things page's header says each thing once: the count under the title,
-// one "Add thing" (a button in the row on a desktop, a floating one on a
+// The Things page says each thing once: the count at the head of the
+// results (not under the title), one "Add thing" (a button in the row on a desktop, a floating one on a
 // phone, never both), and no rows-or-cards toggle of its own: the toolbar
 // holds the one toggle on every width.
 import { flushPromises, mount } from '@vue/test-utils'
@@ -123,7 +123,8 @@ describe('the Things header', () => {
   it('on a desktop: the count once, one Add thing in the row, the toggle left to the toolbar', async () => {
     await open()
     expect(document.body.querySelector('h1')?.textContent?.trim()).toBe('Things')
-    expect(header().textContent).toContain('2 things')
+    expect(header().textContent).not.toContain('2 things')
+    expect(document.querySelector('.t-results__head')?.textContent).toContain('2 things')
     expect(document.body.textContent?.split('2 things').length).toBe(2)
     expect(named(document.body, 'Add thing')).toHaveLength(1)
     expect(header().contains(named(document.body, 'Add thing')[0] ?? null)).toBe(true)

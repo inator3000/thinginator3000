@@ -2,8 +2,8 @@
 // styles: a query the server cannot read is said in a panel over the page,
 // so neither the toolbar nor the header under the title moves; the panel of
 // suggestions is as wide as the field, edge to edge; the complaint is the
-// field's description and is spoken as it comes; and the "N things" line
-// keeps its place and its last number while the query is wrong.
+// field's description and is spoken as it comes; and the "N things" count
+// at the results' head keeps its last number while the query is wrong.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -144,7 +144,7 @@ const search = () => document.querySelector<HTMLInputElement>('input[aria-label=
 const control = () => search().closest('.ik-control')!
 const toolbar = () => document.querySelector('.ik-filter-toolbar')!
 const header = () => document.querySelector('.ik-page-header')!
-const description = () => document.querySelector('.ik-page-header__description')
+const description = () => document.querySelector('.t-results__count')
 const box = (element: Element) => {
   const { left, top, width, height } = element.getBoundingClientRect()
   return { left, top, width, height }
@@ -215,7 +215,7 @@ describe.each([
     expect(visibleText(MESSAGE)).toBe(true)
     expect(box(toolbar())).toEqual(toolbarBefore)
     expect(box(header())).toEqual(headerBefore)
-    // The line under the title keeps the last count the server gave.
+    // The results' head keeps the last count the server gave.
     expect(description()?.textContent).toContain('2 things match')
 
     // The bad part keeps its red underline.
@@ -279,7 +279,7 @@ it('gives the complaint to assistive technology', async () => {
   expect(live.some((region) => region.textContent?.trim() === MESSAGE)).toBe(true)
 })
 
-it('arriving with a query it cannot read, holds the line with the unfiltered count', async () => {
+it('arriving with a query it cannot read, holds the unfiltered count', async () => {
   await openThings()
   const headerShown = box(header())
   wrapper?.unmount()
@@ -292,7 +292,7 @@ it('arriving with a query it cannot read, holds the line with the unfiltered cou
   expect(box(header())).toEqual(headerShown)
 })
 
-it('holds the line when the list fails to load', async () => {
+it('holds its place when the list fails to load', async () => {
   await openThings()
   const headerShown = box(header())
   api.listThings.mockRejectedValue(new Error('offline'))
@@ -341,7 +341,7 @@ describe('the complaint as a tip, the field not in hand', () => {
 })
 
 type Listing = { q?: string; status?: string[]; within?: string; tag?: string }
-/** The last request made without the query: the count the line falls back to. */
+/** The last request made without the query: the count the head falls back to. */
 const lastCounting = () =>
   api.listThings.mock.calls.map(([params]) => params as Listing).findLast((params) => !params.q)
 
@@ -370,7 +370,7 @@ it('lets go of the count it holds when another filter changes', async () => {
   expect(description()?.textContent?.trim()).toBe('2 things match')
 
   // Status: owned writes status:owned into the query, which stays unreadable.
-  // The 2 counted another search: the line counts without the query.
+  // The 2 counted another search: the head counts without the query.
   const status = document.querySelector<HTMLSelectElement>('select[aria-label="Status"]')!
   // The kit's Select keeps an option's place in its value; pick it by its words.
   status.value = [...status.options].find((option) => option.text.trim() === 'Owned')!.value

@@ -1,7 +1,7 @@
-// The Things page while its list loads: the "N things" line under the title
-// holds a placeholder of its own height until the count comes, so the search
-// and filters under the header stay where they were when the list arrives,
-// and again while a new search loads. Measured in Chromium with the kit's
+// The Things page while its list loads: the "N things" count in the
+// results' head holds a placeholder until the count comes, and neither the
+// search above nor the head moves when the list arrives, nor again while a
+// new search loads. Measured in Chromium with the kit's
 // and the app's styles, the API answering late.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
@@ -107,6 +107,8 @@ async function openThings() {
   })
   await router.push('/things')
   await router.isReady()
+  // Measured in the app's own type: no font swap moves anything mid-test.
+  await Promise.all([document.fonts.load('13px Inter'), document.fonts.load('600 13px Inter')])
   const host = document.createElement('div')
   document.body.append(host)
   wrapper = mount(ThingsView, { attachTo: host, global: { plugins: [createPinia(), router] } })
@@ -116,18 +118,24 @@ async function openThings() {
 
 const search = () => document.querySelector<HTMLInputElement>('input[aria-label="Search things"]')!
 const top = () => search().getBoundingClientRect().top
-const description = () => document.querySelector('.ik-page-header__description')
+const description = () => document.querySelector('.t-results__count')
+const head = () => document.querySelector('.t-results__head')!.getBoundingClientRect()
+const switcher = () =>
+  document.querySelector('.t-results__head [aria-haspopup="menu"]')!.getBoundingClientRect()
 
 it('keeps the search where it is when the list arrives', async () => {
   await openThings()
   expect(api.listThings).toHaveBeenCalled()
   const loading = top()
-  // The line is there, holding no number yet.
+  const [headBefore, switcherBefore] = [head(), switcher()]
+  // The count's place is there, holding no number yet.
   expect(description()?.textContent?.trim()).toBe('')
 
   await release()
   expect(description()?.textContent).toContain('2 things')
   expect(top()).toBe(loading)
+  expect(head().height).toBe(headBefore.height)
+  expect(switcher().toJSON()).toEqual(switcherBefore.toJSON())
 })
 
 it('keeps the search where it is while a new search loads', async () => {
