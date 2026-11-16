@@ -92,5 +92,15 @@ describe('the settings store', () => {
     expect(settings.defaultSearch).toBe('status:owned')
     expect(settings.defaultCurrency).toBe('PLN')
     expect(settings.warrantySoonDays).toBe(60)
+
+    // Back in Home, whose late answer was dropped: it is read again.
+    auth.setActiveWorkspace(home.id)
+    const again = settings.load()
+    await flushPromises()
+    held.forEach((release) => release())
+    await again
+    expect(asked).toEqual([home.id, office.id, home.id])
+    expect(settings.defaultSearch).toBe('tag:lab')
+    expect(settings.defaultCurrency).toBe('USD')
   })
 })
