@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   ActionMenu,
@@ -77,14 +77,15 @@ function choose(view: ThingList) {
   emit('apply', stateOf(view))
 }
 
-// The menu's own keys: a list's is its id, which none of these is.
+// The menu's own keys: a list's is its id, which none of these is. No row
+// has an icon: one would set every label in by an icon's width, and the menu
+// with a list's actions would start at another edge.
 const ALL = ':all'
 const SAVE = ':save'
 const UPDATE = ':update'
 const RENAME = ':rename'
 const SHARE = ':share'
 const DELETE = ':delete'
-const addIcon = () => h(Icon, { name: 'add', size: 16 })
 const menu = computed<ActionMenuOption[]>(() => {
   const shown = lit.value
   const lists: ActionMenuOption[] = [
@@ -107,7 +108,7 @@ const menu = computed<ActionMenuOption[]>(() => {
         ...(changed.value
           ? [{ key: UPDATE, label: `Update “${changed.value.name}”` } satisfies ActionMenuItem]
           : []),
-        { key: SAVE, label: 'Save as list…', icon: addIcon },
+        { key: SAVE, label: 'Save as list…' },
       ]
   return [...lists, { type: 'divider', key: 'actions' }, ...actions]
 })
