@@ -4028,10 +4028,6 @@
             "title": "Name",
             "type": "string"
           },
-          "show_price": {
-            "title": "Show Price",
-            "type": "boolean"
-          },
           "things": {
             "items": {
               "$ref": "#/components/schemas/PublicThingOut"
@@ -4056,7 +4052,6 @@
           "name",
           "kind",
           "view",
-          "show_price",
           "things",
           "truncated"
         ],
@@ -4093,6 +4088,17 @@
         "additionalProperties": false,
         "description": "A Thing as a list's public link shows it: nothing that names where it\nis, what else it holds, or how to find it in the workspace.",
         "properties": {
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -4138,7 +4144,8 @@
           "status",
           "note",
           "price",
-          "photo_url"
+          "photo_url",
+          "link"
         ],
         "title": "PublicThingOut",
         "type": "object"
@@ -30419,7 +30426,7 @@
     },
     "/api/public/lists/{token}": {
       "get": {
-        "description": "The list a public link opens: its name and, for each of its Things,\nthe name, status, cover and the list's note, a price where the list\nshows prices. A link that opens nothing is the same 404 every time.",
+        "description": "The list a public link opens: its name and, for each of its Things,\nthe name, status, cover and the list's note, its price and where-to-buy\nLink. A link that opens nothing is the same 404 every time.",
         "operationId": "public_list_api_public_lists__token__get",
         "parameters": [
           {

@@ -116,12 +116,14 @@ async function copy() {
     <FormStack v-else>
       <p class="t-share__text">
         <template v-if="share">
-          Anyone with this link sees the list's name and its Things' names, photos, status and
-          notes, without an account. Not where they are, or anything else in this workspace.
+          Anyone with this link sees the list's name and its Things' names, photos, status, notes,
+          prices and where-to-buy links, without an account. Not where they are, or anything else in
+          this workspace.
         </template>
         <template v-else>
           A link anyone can open without an account: they see the list's name and its Things' names,
-          photos, status and notes. Not where they are, or anything else in this workspace.
+          photos, status, notes, prices and where-to-buy links. Not where they are, or anything else
+          in this workspace.
         </template>
       </p>
       <p v-if="list.kind === 'dynamic'" class="t-share__text">

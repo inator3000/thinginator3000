@@ -289,10 +289,13 @@ class PublicThingOut(StrictResponseModel):
     status: ThingStatus
     # The list item's own note (a static list's), not the Thing's notes.
     note: str | None
-    # Only where the list shows prices and the workspace does not hide them.
+    # The Thing's own price while it shows its Purchase block.
     price: PublicMoneyOut | None
     # The cover's thumbnail, through the link.
     photo_url: str | None
+    # The Thing's Link, an ``http(s)`` address only, while it shows its
+    # Purchase block and the workspace does not hide the field.
+    link: str | None
 
 
 class PublicListOut(StrictResponseModel):
@@ -300,7 +303,6 @@ class PublicListOut(StrictResponseModel):
     kind: ListKind
     # ``table`` reads as ``rows``.
     view: Literal["rows", "cards"]
-    show_price: bool
     things: list[PublicThingOut]
     # More Things than a link shows (a dynamic list that finds a great many).
     truncated: bool

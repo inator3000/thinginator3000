@@ -82,8 +82,8 @@ class PublicListHeaders:
 )
 async def public_list(token: str, db: AsyncSession = Depends(get_db)):
     """The list a public link opens: its name and, for each of its Things,
-    the name, status, cover and the list's note, a price where the list
-    shows prices. A link that opens nothing is the same 404 every time."""
+    the name, status, cover and the list's note, its price and where-to-buy
+    Link. A link that opens nothing is the same 404 every time."""
 
     return await shares.public_list(token, db, mutation_uow_factory(db), SECURITY.secret)
 

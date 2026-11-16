@@ -1,17 +1,20 @@
 """A list's public link: owners and editors turn it on, copy it again, replace
 it and turn it off; anyone holding it reads the list's name and its Things'
-names, statuses, covers and notes without an account, and nothing that
+names, statuses, covers, notes, prices and where-to-buy Links without an
+account, and nothing that
 names the workspace, a Thing's place, tags or fields. A link that does not
 open a list answers the same 404 every time."""
 
 from __future__ import annotations
 
 import json
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy import update
 
 from app.application.lists import shares
+from db.models import Thing
 from tests.app_http import app_request_raw
 from tests.export_support import fetch_export, import_own
 from tests.files_support import image_bytes
@@ -21,8 +24,8 @@ from tests.things_support import member
 pytestmark = pytest.mark.asyncio
 
 # Keys a link's page may hold; anything else leaks something of the workspace.
-PUBLIC_LIST_KEYS = {"name", "kind", "view", "show_price", "things", "truncated"}
-PUBLIC_THING_KEYS = {"name", "status", "note", "price", "photo_url"}
+PUBLIC_LIST_KEYS = {"name", "kind", "view", "things", "truncated"}
+PUBLIC_THING_KEYS = {"name", "status", "note", "price", "photo_url", "link"}
 
 
 def _token(path: str) -> str:
@@ -55,6 +58,8 @@ async def _wishlist(alice):
         status="wanted",
         price="129.90",
         currency="EUR",
+        link="https://shop.example/makita",
+        vendor="Private shop",
         serial_number="SN-PRIVATE-1",
         notes="the drawer key is under the mat",
     )
@@ -62,7 +67,7 @@ async def _wishlist(alice):
     wishlist = await alice.ok(
         "POST",
         "/api/lists",
-        {"name": "Birthday", "kind": "static", "view": "table", "columns": ["name", "price"]},
+        {"name": "Birthday", "kind": "static", "view": "table", "columns": ["name", "status"]},
     )
     await alice.ok(
         "POST", f"/api/lists/{wishlist['id']}/items", {"thing_id": drill["id"], "note": "blue one"}
@@ -92,6 +97,8 @@ async def test_a_link_opens_the_list_without_an_account_and_shows_nothing_else(
     assert set(first) == PUBLIC_THING_KEYS
     assert (first["status"], first["note"]) == ("wanted", "blue one")
     assert first["price"] == {"amount": "129.90", "currency": "EUR"}
+    assert first["link"] == "https://shop.example/makita"
+    assert (page["things"][1]["price"], page["things"][1]["link"]) == (None, None)
     text = json.dumps(page)
     for private in (
         drill["id"],
@@ -103,6 +110,7 @@ async def test_a_link_opens_the_list_without_an_account_and_shows_nothing_else(
         "power-tools",
         "SN-PRIVATE-1",
         "drawer key",
+        "Private shop",
     ):
         assert private not in text, private
     assert headers["cache-control"] == "no-store"
@@ -240,24 +248,55 @@ async def test_another_workspace_cannot_share_the_list(api_database) -> None:
     assert status == 404
 
 
-async def test_a_price_shows_only_where_the_list_shows_prices_and_the_thing_shows_its_own(
+async def test_price_and_link_show_whatever_the_lists_columns_while_the_thing_shows_them(
     api_database,
 ) -> None:
     alice = await member(api_database, "alice")
     wishlist, drill, *_ = await _wishlist(alice)
     token = _token((await alice.ok("PUT", f"/api/lists/{wishlist['id']}/share"))["path"])
-    assert (await _public(token))[1]["show_price"] is True
 
-    await alice.ok("PATCH", f"/api/lists/{wishlist['id']}", {"columns": ["name", "status"]})
-    page = (await _public(token))[1]
-    assert page["show_price"] is False
-    assert all(thing["price"] is None for thing in page["things"])
+    await alice.ok("PATCH", f"/api/lists/{wishlist['id']}", {"columns": ["name"]})
+    first = (await _public(token))[1]["things"][0]
+    assert first["price"] == {"amount": "129.90", "currency": "EUR"}, (
+        "the list's columns are its own"
+    )
+    assert first["link"] == "https://shop.example/makita"
 
-    await alice.ok("PATCH", f"/api/lists/{wishlist['id']}", {"columns": ["name", "price"]})
-    await alice.ok("PATCH", f"/api/things/{drill['id']}", {"purchase_shown": False})
-    page = (await _public(token))[1]
-    assert page["show_price"] is True
-    assert page["things"][0]["price"] is None, "a Thing without its Purchase block keeps it"
+    await alice.ok(
+        "PUT", "/api/classes/builtin/purchase", {"hidden_fields": ["link"], "fields": []}
+    )
+    first = (await _public(token))[1]["things"][0]
+    assert first["link"] is None, "a workspace that hides Link hides it on the link too"
+    assert first["price"] is not None
+
+    await alice.ok("PUT", "/api/classes/builtin/purchase", {"hidden_fields": [], "fields": []})
+    # Removing the block clears its values; should a hidden block still hold
+    # some, the link reads none of them either.
+    async with api_database.session_factory() as db:
+        await db.execute(
+            update(Thing).where(Thing.id == UUID(drill["id"])).values(purchase_shown=False)
+        )
+        await db.commit()
+    first = (await _public(token))[1]["things"][0]
+    assert (first["price"], first["link"]) == (None, None), "no Purchase block, neither of them"
+
+
+@pytest.mark.parametrize(
+    "stored",
+    ["javascript:alert(1)", "data:text/html,<b>x</b>", "ftp://shop.example/a", "shop.example"],
+)
+async def test_a_link_reads_a_thing_link_only_as_a_web_address(api_database, stored) -> None:
+    alice = await member(api_database, "alice")
+    wishlist, drill, *_ = await _wishlist(alice)
+    token = _token((await alice.ok("PUT", f"/api/lists/{wishlist['id']}/share"))["path"])
+    # Written past the API's own check, as a value saved before it was.
+    async with api_database.session_factory() as db:
+        await db.execute(update(Thing).where(Thing.id == UUID(drill["id"])).values(link=stored))
+        await db.commit()
+
+    first = (await _public(token))[1]["things"][0]
+    assert first["link"] is None
+    assert first["price"] is not None
 
 
 async def test_a_dynamic_list_link_shows_what_its_search_finds_now(api_database) -> None:

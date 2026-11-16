@@ -16,6 +16,7 @@ import { isApiError } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { PublicList, PublicThing } from '../../api/contracts'
 import { formatMoney } from '../../lib/currency'
+import { linkParts } from '../../lib/links'
 import { STATUS_LABELS, STATUS_TONES } from '../../lib/things'
 
 // A list's public link (/l/<token>): read without an account, outside the
@@ -66,6 +67,11 @@ const description = computed(() => {
 function price(thing: PublicThing): string {
   return thing.price ? formatMoney(thing.price.amount, thing.price.currency) : ''
 }
+// The Thing's Link, where to buy it: the server sends only an http(s) one, and
+// the page checks again. A new tab, no referrer, and no endorsement for a search engine.
+function buy(thing: PublicThing) {
+  return linkParts(thing.link)
+}
 </script>
 
 <template>
@@ -97,6 +103,27 @@ function price(thing: PublicThing): string {
               <span v-if="thing.note" class="t-meta"
                 ><span class="t-line">{{ thing.note }}</span></span
               >
+              <a
+                v-if="buy(thing)"
+                class="p-buy"
+                :href="buy(thing)?.href"
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                :title="thing.link ?? undefined"
+                ><span>Where to buy</span
+                ><span class="p-buy__site t-line">{{ buy(thing)?.site }}</span
+                ><Icon label="opens in a new tab"
+                  ><svg
+                    viewBox="0 0 16 16"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M5 11 11 5M6 5h5v5" fill="none" /></svg
+                  ></Icon
+                ></a
+              >
               <span class="p-tile__foot">
                 <ToneChip :tone="STATUS_TONES[thing.status]" compact>
                   {{ STATUS_LABELS[thing.status] }}
@@ -118,6 +145,27 @@ function price(thing: PublicThing): string {
               <span class="t-line t-strong">{{ thing.name }}</span>
               <span v-if="thing.note" class="t-meta"
                 ><span class="t-line">{{ thing.note }}</span></span
+              >
+              <a
+                v-if="buy(thing)"
+                class="p-buy"
+                :href="buy(thing)?.href"
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                :title="thing.link ?? undefined"
+                ><span>Where to buy</span
+                ><span class="p-buy__site t-line">{{ buy(thing)?.site }}</span
+                ><Icon label="opens in a new tab"
+                  ><svg
+                    viewBox="0 0 16 16"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M5 11 11 5M6 5h5v5" fill="none" /></svg
+                  ></Icon
+                ></a
               >
               <template #trailing>
                 <span v-if="price(thing)" class="p-price">{{ price(thing) }}</span>
@@ -194,6 +242,25 @@ function price(thing: PublicThing): string {
 .p-price {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.p-buy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--color-brand);
+  font-size: 13px;
+  text-decoration: none;
+}
+.p-buy:hover span:first-child {
+  text-decoration: underline;
+}
+.p-buy__site {
+  color: var(--color-text-muted);
+}
+.p-buy__site::before {
+  content: '· ';
 }
 .p-more {
   text-align: center;

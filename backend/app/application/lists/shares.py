@@ -8,10 +8,11 @@ lookup key; the server can rebuild the link to show it again, and a copy of
 the database alone opens nothing. A new ``JWT_SECRET`` ends every link.
 
 Whoever holds the link reads the list's name and, for each of its Things,
-the name, status, cover thumbnail and the list item's own note, with a
-price only where the list shows prices and the workspace does not hide
-them: never a Thing's id, place, tags, fields or notes, other photos or
-originals. A link that does not open a list (malformed, replaced, turned
+the name, status, cover thumbnail and the list item's own note, and from
+its Purchase & warranty block (while the Thing shows it) the price and the
+Link as a where-to-buy address (only an ``http(s)`` one, unless the
+workspace hides the field): never a Thing's id, place,
+tags, fields or notes, other photos or originals. A link that does not open a list (malformed, replaced, turned
 off, its list deleted) is the same 404 every time.
 """
 
@@ -40,6 +41,7 @@ from app.application.files.presenters import PHOTO
 from app.application.lists.commands import _owned, static_list_items
 from app.application.things import presenters
 from app.application.things.queries import filtered, order_by, query_order, thing_order
+from app.contracts.links import web_link
 from app.contracts.lists import ListKind, ListShareOut, PublicListOut, ViewMode
 from app.contracts.things import SortDirection, ThingSort
 from app.ports.files import FileStore, StoredObject, Variant
@@ -258,29 +260,32 @@ async def _shown(db: AsyncSession, the_list: ThingList) -> list[_Shown]:
 
 async def _public_out(token: str, db: AsyncSession, the_list: ThingList) -> PublicListOut:
     hidden = await class_state.hidden_columns(db, the_list.workspace_id)
-    show_price = "price" in (the_list.columns or []) and "price" not in hidden
     shown = await _shown(db, the_list)
-    # A Thing that leaves its Purchase block out keeps its price private too.
-    priced = (
-        set(
-            (
+    # A Thing that leaves its Purchase block out keeps its price and Link private too.
+    purchase = (
+        {
+            thing_id: link
+            for thing_id, link in (
                 await db.execute(
-                    select(Thing.id).where(
+                    select(Thing.id, Thing.link).where(
                         Thing.workspace_id == the_list.workspace_id,
                         Thing.id.in_([one.summary["id"] for one in shown]),
                         Thing.purchase_shown,
                     )
                 )
-            ).scalars()
-        )
-        if show_price and shown
-        else set()
+            ).all()
+        }
+        if shown
+        else {}
     )
     things = []
     for one in shown[:PUBLIC_MAX_THINGS]:
         summary = one.summary
         cover = summary.get("cover")
-        price = summary.get("price") if summary["id"] in priced else None
+        # A workspace cannot hide the price (``builtin.PURCHASE``); the list's
+        # Price column is how its own pages show it, not what the link reads.
+        price = summary.get("price") if summary["id"] in purchase else None
+        link = purchase.get(summary["id"]) if "link" not in hidden else None
         things.append(
             {
                 "name": summary["name"],
@@ -292,6 +297,8 @@ async def _public_out(token: str, db: AsyncSession, the_list: ThingList) -> Publ
                     else None
                 ),
                 "photo_url": (f"/api/public/lists/{token}/photos/{cover['id']}" if cover else None),
+                # Only a web address: a value saved before Links were checked may be anything.
+                "link": web_link(link) if link else None,
             }
         )
     return PublicListOut.model_validate(
@@ -299,7 +306,6 @@ async def _public_out(token: str, db: AsyncSession, the_list: ThingList) -> Publ
             "name": the_list.name,
             "kind": the_list.kind,
             "view": ViewMode.CARDS if the_list.view == ViewMode.CARDS else ViewMode.ROWS,
-            "show_price": show_price,
             "things": things,
             "truncated": len(shown) > PUBLIC_MAX_THINGS,
         }

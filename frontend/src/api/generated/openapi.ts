@@ -918,8 +918,8 @@ export interface paths {
         /**
          * Public List
          * @description The list a public link opens: its name and, for each of its Things,
-         *     the name, status, cover and the list's note, a price where the list
-         *     shows prices. A link that opens nothing is the same 404 every time.
+         *     the name, status, cover and the list's note, its price and where-to-buy
+         *     Link. A link that opens nothing is the same 404 every time.
          */
         get: operations["public_list_api_public_lists__token__get"];
         put?: never;
@@ -3216,8 +3216,6 @@ export interface components {
             kind: components["schemas"]["ListKind"];
             /** Name */
             name: string;
-            /** Show Price */
-            show_price: boolean;
             /** Things */
             things: components["schemas"]["PublicThingOut"][];
             /** Truncated */
@@ -3241,6 +3239,8 @@ export interface components {
          *     is, what else it holds, or how to find it in the workspace.
          */
         PublicThingOut: {
+            /** Link */
+            link: string | null;
             /** Name */
             name: string;
             /** Note */

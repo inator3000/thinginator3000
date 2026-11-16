@@ -103,6 +103,9 @@ describe('the share dialog', () => {
 
     await pick('Wishlist: list actions', 'Share link')
     expect(linkField()).toBeNull()
+    expect(document.querySelector('dialog[open]')?.textContent).toContain(
+      'prices and where-to-buy links',
+    )
     topButton('Create link')?.click()
     await settle()
 
@@ -173,7 +176,6 @@ describe('the link page', () => {
     name: 'Birthday',
     kind: 'static',
     view: 'rows',
-    show_price: true,
     truncated: false,
     things: [
       {
@@ -182,12 +184,21 @@ describe('the link page', () => {
         note: 'blue one',
         price: { amount: '129.90', currency: 'EUR' },
         photo_url: `/api/public/lists/${TOKEN}/photos/p1`,
+        link: 'https://www.shop.example/makita?ref=1',
       },
-      { name: 'Desk lamp', status: 'owned', note: null, price: null, photo_url: null },
+      {
+        name: 'Desk lamp',
+        status: 'owned',
+        note: null,
+        price: null,
+        photo_url: null,
+        // Never sent by the server; the page still makes no link of it.
+        link: 'javascript:alert(1)',
+      },
     ],
   }
 
-  it('shows the list, its photos and prices, and nothing that leads into the app', async () => {
+  it('shows the list, its photos, prices and where to buy, and nothing that leads into the app', async () => {
     api.publicList.mockResolvedValue(page)
     await open(`/l/${TOKEN}`)
     expect(api.publicList).toHaveBeenCalledWith(TOKEN)
@@ -198,13 +209,36 @@ describe('the link page', () => {
     expect(text).toMatch(/129[.,]90/)
     const images = [...document.querySelectorAll('img')].map((one) => one.getAttribute('src'))
     expect(images).toEqual([`/api/public/lists/${TOKEN}/photos/p1`])
-    expect(document.querySelectorAll('a[href]')).toHaveLength(0)
+    // The one way out is where to buy a Thing, in a new tab that is not the app's.
+    const links = [...document.querySelectorAll('a[href]')]
+    expect(links).toHaveLength(1)
+    expect(links[0]?.getAttribute('href')).toBe('https://www.shop.example/makita?ref=1')
+    expect(links[0]?.textContent).toContain('Where to buy')
+    expect(links[0]?.textContent).toContain('shop.example')
+    expect(links[0]?.getAttribute('target')).toBe('_blank')
+    expect(links[0]?.getAttribute('rel')?.split(' ').sort()).toEqual([
+      'nofollow',
+      'noopener',
+      'noreferrer',
+    ])
+    expect(text).not.toContain('javascript:')
     expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toContain(
       'noindex',
     )
     expect(document.head.querySelector('meta[name="referrer"]')?.getAttribute('content')).toBe(
       'no-referrer',
     )
+  })
+
+  it('shows where to buy in cards too', async () => {
+    api.publicList.mockResolvedValue({ ...page, view: 'cards' })
+    await open(`/l/${TOKEN}`)
+    const links = [...document.querySelectorAll('a[href]')]
+    expect(links.map((one) => one.getAttribute('href'))).toEqual([
+      'https://www.shop.example/makita?ref=1',
+    ])
+    expect(links[0]?.getAttribute('rel')).toContain('nofollow')
+    expect(document.body.textContent).toMatch(/129[.,]90/)
   })
 
   it('says plainly when the link no longer opens a list', async () => {
