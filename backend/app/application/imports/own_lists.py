@@ -3,7 +3,7 @@
 All of them in one transaction, after the last Thing. A static list's Things
 are the ones this import made, or a previous import of the same export (by
 their ``import_ref``); one whose Thing is not here (skipped for its asset id)
-is left out with a warning. A list with the same name and the same settings
+is left out with a warning. A list with the same name, description and settings
 (and, for a static one, the same Things in the same order with the same notes)
 is that list; any other gets a new one, under its name or, when a list with
 other settings has it, with a number after it (``Wishlist (2)``). So a run that
@@ -107,6 +107,7 @@ def _renamed_query(text: str, renamed: dict[str, str]) -> tuple[str, bool]:
 def _signature(row, items: tuple) -> tuple:
     return (
         row.kind,
+        row.description,
         row.q,
         row.status,
         row.place_id,

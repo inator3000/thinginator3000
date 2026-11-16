@@ -105,6 +105,28 @@ async def test_an_export_carries_the_description_there_and_back(api_database, st
     assert (lists["Gifts"]["description"], lists["Plain"]["description"]) == (ADDRESS, None)
 
 
+async def test_an_export_into_a_list_of_another_description_makes_a_new_one(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    await alice.ok(
+        "POST", "/api/lists", {"kind": "static", "name": "Gifts", "description": ADDRESS}
+    )
+    export = (await fetch_export(alice)).raw
+    bob = await member(api_database, "bob")
+    await bob.ok("POST", "/api/lists", {"kind": "static", "name": "Gifts"})
+
+    for _run in range(2):
+        status, preview = await upload_own(bob, export)
+        assert status == 201, preview
+        await bob.ok("POST", f"/api/imports/{preview['id']}/start", {})
+        assert await run_queued_import(api_database)
+
+    lists = await _lists(bob)
+    assert sorted(lists) == ["Gifts", "Gifts (2)"], "the same export again makes no third"
+    assert (lists["Gifts"]["description"], lists["Gifts (2)"]["description"]) == (None, ADDRESS)
+
+
 async def test_an_imported_description_is_made_to_fit(api_database, storage) -> None:
     bob = await member(api_database, "bob")
     things = [{"id": "t1", "name": "Thing 1"}]

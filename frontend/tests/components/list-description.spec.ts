@@ -32,6 +32,7 @@ const HOSTILE = [
   'Apt 4 <img src=x onerror="alert(1)"><b>bold</b>',
   'Track it at https://shop.example/track?id=1&x=2. Or javascript:alert(1)',
   'data:text/html,<script>alert(1)</script> and (https://www.example.org/a)',
+  'See https://en.wikipedia.org/wiki/Mercury_(planet), then (https://x.example/b_(c)).',
 ].join('\n')
 
 let wrapper: ReturnType<typeof mount> | undefined
@@ -75,6 +76,8 @@ function expectSafe(paragraph: HTMLElement | null) {
   expect(links.map((one) => one.getAttribute('href'))).toEqual([
     'https://shop.example/track?id=1&x=2',
     'https://www.example.org/a',
+    'https://en.wikipedia.org/wiki/Mercury_(planet)',
+    'https://x.example/b_(c)',
   ])
   for (const link of links) {
     expect(link.getAttribute('target')).toBe('_blank')
