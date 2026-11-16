@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AppScaffold, InlineNotice, menuItem, navIcons, PageRouterView } from '@inator/ui-kit/v2'
 import '@inator/ui-kit/style/core.css'
+import JoinWorkspace from './components/JoinWorkspace.vue'
 import NewWorkspaceModal from './components/NewWorkspaceModal.vue'
 import { newWorkspaceOpen, switchWorkspace } from './lib/workspaces'
 import { useAuthStore } from './stores/auth'
@@ -62,6 +63,8 @@ const brandColors = { primary: '#ff7a1a', primaryHover: '#ff9a4d', primaryPresse
     <AppSettings />
     <!-- Settings → Workspaces' "New workspace" opens it over the dialog. -->
     <NewWorkspaceModal v-model:show="newWorkspaceOpen" />
+    <!-- An invite's link, /join/<code>. -->
+    <JoinWorkspace />
   </AppScaffold>
 </template>
 

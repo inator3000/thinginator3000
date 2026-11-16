@@ -45,7 +45,14 @@ function signIn(workspaces: Workspace[] = []) {
   } as unknown as User)
 }
 
-const page = { template: '<p>page</p>' }
+// Counts its mounts: in another workspace the page loads its data again.
+let pageMounts = 0
+const page = {
+  template: '<p>page</p>',
+  setup() {
+    pageMounts += 1
+  },
+}
 
 // A page with unsaved edits whose leave question was answered "Keep editing".
 const kept = {
@@ -164,9 +171,9 @@ describe('the app frame', () => {
       sessionStorage.clear()
     })
 
-    it('switches the workspace and starts over on the Dashboard', async () => {
+    it('switches the workspace in place and starts over on the Dashboard', async () => {
       const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
-      await openAt('/things', [home, office])
+      const router = await openAt('/things', [home, office])
       block()?.click()
       await flushPromises()
       const radios = items().filter((item) => item.getAttribute('role') === 'menuitemradio')
@@ -179,15 +186,21 @@ describe('the app frame', () => {
         ['Home', 'true'],
         ['Office', 'false'],
       ])
+      const mounts = pageMounts
       radios[1]?.click()
       await flushPromises()
       expect(useAuthStore().activeWorkspaceId).toBe(office.id)
-      expect(assign).toHaveBeenCalledWith('/')
+      expect(router.currentRoute.value.path).toBe('/')
+      // In place: the page mounts again in Office, nothing reloads.
+      expect(pageMounts).toBe(mounts + 1)
+      expect(block()?.textContent).toContain('Office')
+      expect(assign).not.toHaveBeenCalled()
     })
 
     it('switches from the Dashboard too, where going home is no move at all', async () => {
       const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
       await openAt('/', [home, office])
+      const mounts = pageMounts
       block()?.click()
       await flushPromises()
       items()
@@ -195,7 +208,9 @@ describe('the app frame', () => {
         ?.click()
       await flushPromises()
       expect(useAuthStore().activeWorkspaceId).toBe(office.id)
-      expect(assign).toHaveBeenCalledWith('/')
+      // The Dashboard was on screen: it mounts again in Office.
+      expect(pageMounts).toBe(mounts + 1)
+      expect(assign).not.toHaveBeenCalled()
     })
 
     it('keeps the workspace when the open page is not left', async () => {

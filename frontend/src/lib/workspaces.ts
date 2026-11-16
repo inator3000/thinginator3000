@@ -52,10 +52,12 @@ export function workspaceInviteLink(code: string, origin = window.location.origi
 }
 
 /**
- * Work in workspace `id`: the pages and stores hold the old workspace's data, so
- * the app starts over on the Dashboard (or at `to`: Settings switched from its
- * header opens again on the same page). The open page's leave question comes
- * first: kept edits stay in the workspace they belong to.
+ * Work in workspace `id`, in place: the open page's leave question comes first
+ * (kept edits stay in the workspace they belong to), then the app is on the
+ * Dashboard (or at `to`: Settings switched from its header opens again on the
+ * same page) in the new workspace. The kit's AppScaffold mounts the page and
+ * Settings' screen again, so they load its data; nothing reloads, and a dialog
+ * closing over it keeps its animation.
  */
 export async function switchWorkspace(
   router: Router,
@@ -66,7 +68,7 @@ export async function switchWorkspace(
   const failure = await router.push('/')
   if (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) return false
   setActive(id)
-  window.location.assign(to)
+  if (to !== '/') await router.replace(to).catch(() => undefined)
   return true
 }
 

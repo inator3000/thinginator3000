@@ -83,12 +83,13 @@ export const router = createRouter({
       fallback: '/',
       meta: { title: 'Settings', requiresAuth: true },
     }),
-    {
-      // A workspace invite's link.
-      path: '/join/:code',
-      component: () => import('./views/settings/JoinWorkspaceView.vue'),
+    // A workspace invite's link: a dialog over the page (App.vue's
+    // JoinWorkspace); opened from no page it stands over the Dashboard.
+    modalRoute('/join/:code', {
+      name: 'join',
+      fallback: '/',
       meta: { title: 'Join a workspace', requiresAuth: true },
-    },
+    }),
     {
       path: '/:pathMatch(.*)*',
       component: NotFoundPage,

@@ -177,7 +177,7 @@ afterEach(() => {
 })
 
 describe('New workspace', () => {
-  it('makes the workspace and starts over in it', async () => {
+  it('makes the workspace and starts over in it, in place, with a toast', async () => {
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
     answer({
       'POST /api/workspaces': () => Response.json(garage, { status: 201 }),
@@ -202,7 +202,8 @@ describe('New workspace', () => {
     expect(await create?.json()).toEqual({ name: 'Garage' })
     expect(useAuthStore().activeWorkspaceId).toBe(garage.id)
     expect(memory.currentRoute.value.path).toBe('/')
-    expect(assign).toHaveBeenCalledWith('/')
+    expect(assign).not.toHaveBeenCalled()
+    expect(mocks.success).toHaveBeenCalledWith('Garage created')
   })
 
   it('says why a workspace was not made and stays on the dialog', async () => {
@@ -435,7 +436,7 @@ describe('a workspace’s General page', () => {
     })
   })
 
-  it('deletes it only once its name is typed, then starts over in the default workspace', async () => {
+  it('deletes it only once its name is typed, then starts over in the default workspace, in place', async () => {
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
     useAuthStore().setActiveWorkspace(office.id)
     const memory = await open(detail(), {
@@ -458,10 +459,11 @@ describe('a workspace’s General page', () => {
     expect(await removal?.json()).toEqual({ confirm_name: 'Office' })
     expect(useAuthStore().activeWorkspaceId).toBe(home.id)
     expect(memory.currentRoute.value.path).toBe('/')
-    expect(assign).toHaveBeenCalledWith('/')
+    expect(assign).not.toHaveBeenCalled()
+    expect(mocks.success).toHaveBeenCalledWith('Office deleted')
   })
 
-  it('leaves only once the member says so, then starts over in the default workspace', async () => {
+  it('leaves only once the member says so, then starts over in the default workspace, in place', async () => {
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
     useAuthStore().setActiveWorkspace(office.id)
     const memory = await open(detail({ leave_blocked: null }), {
@@ -480,7 +482,7 @@ describe('a workspace’s General page', () => {
     ])
     expect(useAuthStore().activeWorkspaceId).toBe(home.id)
     expect(memory.currentRoute.value.path).toBe('/')
-    expect(assign).toHaveBeenCalledWith('/')
+    expect(assign).not.toHaveBeenCalled()
   })
 
   it('warns before leaving that the API tokens acting in it stop working', async () => {

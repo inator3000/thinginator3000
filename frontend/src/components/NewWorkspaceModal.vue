@@ -9,6 +9,7 @@ import {
   ModalFooter,
   TextInput,
   requestFailureMessage,
+  useToast,
 } from '@inator/ui-kit/v2'
 import { api } from '../api/client'
 import { useAuthStore } from '../stores/auth'
@@ -18,6 +19,7 @@ import { switchWorkspace } from '../lib/workspaces'
 const show = defineModel<boolean>('show', { required: true })
 const auth = useAuthStore()
 const router = useRouter()
+const toast = useToast()
 
 const name = ref('')
 const busy = ref(false)
@@ -40,7 +42,9 @@ async function create() {
     await auth.refreshMe()
     name.value = ''
     show.value = false
-    await switchWorkspace(router, auth.setActiveWorkspace, workspace.id)
+    if (await switchWorkspace(router, auth.setActiveWorkspace, workspace.id)) {
+      toast.success(`${workspace.name} created`)
+    }
   } catch (error) {
     failure.value = requestFailureMessage(error, 'The workspace could not be created')
   } finally {
