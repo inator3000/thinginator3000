@@ -99,6 +99,8 @@ const { columns, query: columnsQuery } = useThingColumns()
 // the built-in fields its pages leave out (not offered as columns).
 const classList = ref<ThingClass[]>([])
 const hiddenBuiltins = ref<string[]>([])
+// What the search suggests, and how it reads Details and Purchase over the default.
+const vocabulary = ref<QueryVocabulary>({ classes: [], tags: [], places: [] })
 const fieldInfo = computed(() => classFieldColumns(classList.value))
 const columnOptions = computed(() => pickerOptions(fieldInfo.value, hiddenBuiltins.value))
 // The query sent is the one truth for the sort too, as for the filters: the Sort
@@ -107,10 +109,10 @@ const columnOptions = computed(() => pickerOptions(fieldInfo.value, hiddenBuilti
 // and write the typed ones. Its other terms stay, the ties' order. A pick of
 // the order the page has with nothing typed takes the typed terms out.
 const DEFAULT_SORT: QuerySort = { key: 'name', direction: 'asc' }
-const searchSorts = computed(() => querySorts(sentQuery.value))
+const searchSorts = computed(() => querySorts(sentQuery.value, vocabulary.value))
 const shownSort = computed(() => searchSorts.value[0] ?? DEFAULT_SORT)
 const baseSorts = computed(() => {
-  const sorts = overDefault.value ? querySorts(baseSearch.value) : []
+  const sorts = overDefault.value ? querySorts(baseSearch.value, vocabulary.value) : []
   return sorts.length ? sorts : [DEFAULT_SORT]
 })
 function sortTo(key: string, direction: ThingSortDirection) {
@@ -149,10 +151,12 @@ const tableFields = computed(() => (view.value === 'table' ? fieldColumns(column
 // And first those the query `q` sorts by, for the cards' and rows' line and the table's column
 // (a change of them is a change of the query, which loads the list anew).
 const askedFields = (q: string) =>
-  [...new Set([...fieldColumns(querySorts(q).map((one) => one.key)), ...tableFields.value])].slice(
-    0,
-    MAX_COLUMNS,
-  )
+  [
+    ...new Set([
+      ...fieldColumns(querySorts(q, vocabulary.value).map((one) => one.key)),
+      ...tableFields.value,
+    ]),
+  ].slice(0, MAX_COLUMNS)
 
 const STATUSES: readonly string[] = ['owned', 'wanted', 'gone']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -219,8 +223,6 @@ const settings = useSettingsStore()
 // renamed or deleted since it was saved) gives way to the built-in one, and
 // the count line says so, so the page everyone lands on still loads.
 const unreadableDefault = ref<{ text: string; message: string } | null>(null)
-// What the search suggests, and how it reads Details and Purchase over the default.
-const vocabulary = ref<QueryVocabulary>({ classes: [], tags: [], places: [] })
 const baseSearch = computed(() =>
   unreadableDefault.value?.text === settings.defaultSearch
     ? DEFAULT_SEARCH

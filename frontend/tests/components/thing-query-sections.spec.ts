@@ -122,6 +122,11 @@ describe('one key however it is written', () => {
     expect(withDefaultSearch('purchase.vendor:kabel', 'purchase.shop:any', mine)).toBe(
       'purchase.vendor:kabel purchase.shop:any',
     )
+    // A sort by it is the class's field, not the built-in column.
+    expect(querySorts('sort:details.model:desc', mine)).toEqual([
+      { key: 'details.model', direction: 'desc' },
+    ])
+    expect(querySorts('sort:details.model')).toEqual([{ key: 'model', direction: 'asc' }])
     // Without them it is the built-in field.
     expect(withDefaultSearch('purchase.vendor:kabel', 'purchase.shop:any')).toBe(
       'purchase.shop:any',

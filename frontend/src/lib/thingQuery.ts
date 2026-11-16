@@ -792,7 +792,7 @@ export interface QuerySort {
 
 /** The query's top-level `sort:` terms in order, as the server orders by
  * them: `sort:any` lets go of those before it. */
-export function querySorts(text: string): QuerySort[] {
+export function querySorts(text: string, vocabulary?: QueryVocabulary): QuerySort[] {
   let out: QuerySort[] = []
   for (const term of topTerms(text, 'sort')) {
     if (term.op !== ':') continue
@@ -805,8 +805,8 @@ export function querySorts(text: string): QuerySort[] {
     const way = raw.slice(colon + 1)
     out.push(
       colon >= 0 && (way === 'asc' || way === 'desc')
-        ? { key: sortKey(raw.slice(0, colon)), direction: way }
-        : { key: sortKey(raw), direction: 'asc' },
+        ? { key: sortKey(raw.slice(0, colon), vocabulary), direction: way }
+        : { key: sortKey(raw, vocabulary), direction: 'asc' },
     )
   }
   return out
@@ -814,10 +814,10 @@ export function querySorts(text: string): QuerySort[] {
 
 /** A sort key as the Sort menu knows it: `purchase.price` is `price`,
  * `details.manufacturer` and `manufacturer` are `maker`. */
-function sortKey(key: string): string {
+function sortKey(key: string, vocabulary?: QueryVocabulary): string {
   const [section = '', field] = key.split('.')
   if (field === undefined) return key === 'manufacturer' ? 'maker' : key
-  return sectionField(section, field)?.sort ?? key
+  return builtinField(section, field, vocabulary)?.sort ?? key
 }
 
 /** The term `sort` writes for `key` in `direction` (`sort:server.ram:desc`). */
