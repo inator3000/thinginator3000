@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import {
+  Button,
   Card,
   CardContent,
   CardRows,
@@ -9,7 +10,6 @@ import {
   Icon,
   Loading,
   Modal,
-  ModalFooter,
   PageHeader,
   PageShell,
   Row,
@@ -78,7 +78,6 @@ function price(thing: PublicThing): string {
 // Each Thing's Link, where to buy it, only when it is an http(s) address: the
 // server sends no other, and the page checks again rather than show one as text.
 const buyable = computed(() => list.value?.things.map((thing) => !!linkParts(thing.link)) ?? [])
-const REL = 'noopener noreferrer nofollow'
 // A tile opens its Thing in a dialog: the photo, the name in full, the price
 // and the way to the shop. Closing it puts the focus back on the tile.
 const opened = ref<number | null>(null)
@@ -163,7 +162,11 @@ const shownLink = computed(() => linkParts(shown.value?.link))
         >
           <div v-if="shown" class="p-thing">
             <div class="p-thing__photo">
-              <img v-if="shown.photo_url" :src="shown.photo_url" alt="">
+              <img
+                v-if="shown.photo_large_url ?? shown.photo_url"
+                :src="shown.photo_large_url ?? shown.photo_url ?? ''"
+                alt=""
+              >
               <ThingAvatar v-else :name="shown.name" :size="96" />
             </div>
             <div class="p-thing__details">
@@ -175,21 +178,21 @@ const shownLink = computed(() => linkParts(shown.value?.link))
               </span>
               <span v-if="price(shown)" class="p-thing__price">{{ price(shown) }}</span>
               <p v-if="shown.note" class="p-thing__note">{{ shown.note }}</p>
+              <!-- The Thing's actions: Buy now; a Reserve beside it later. -->
+              <div v-if="shownLink" class="p-thing__actions">
+                <Button
+                  variant="primary"
+                  size="large"
+                  :href="shownLink.href"
+                  new-tab
+                  nofollow
+                  class="p-thing__buy"
+                  >Buy at {{ shownLink.site }} <span aria-hidden="true">↗</span
+                  ><span class="p-sr"> (opens in a new tab)</span></Button
+                >
+              </div>
             </div>
           </div>
-          <!-- The dialog's actions: Buy now; a Reserve beside it later. -->
-          <template v-if="shownLink" #footer>
-            <ModalFooter>
-              <a
-                class="ik-button ik-button--primary ik-button--neutral ik-button--large p-buy-button"
-                :href="shownLink.href"
-                target="_blank"
-                :rel="REL"
-                ><span class="ik-button__label">Buy at {{ shownLink.site }}</span
-                ><span aria-hidden="true">↗</span><span class="p-sr"> (opens in a new tab)</span></a
-              >
-            </ModalFooter>
-          </template>
         </Modal>
       </template>
     </PageShell>
@@ -281,17 +284,25 @@ const shownLink = computed(() => linkParts(shown.value?.link))
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
-/* A long shop name is cut, never wider than the dialog. */
-.p-buy-button {
-  max-width: 100%;
+.p-thing__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-self: stretch;
+  margin-top: 6px;
+}
+.p-thing__buy {
+  width: 100%;
 }
 @media (max-width: 640px) {
   .p-thing {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
   }
+  /* A sheet keeps the price and the shop's button in view under the photo. */
   .p-thing__photo {
-    aspect-ratio: 4 / 3;
+    aspect-ratio: auto;
+    height: min(26dvh, 220px);
   }
 }
 .p-sr {

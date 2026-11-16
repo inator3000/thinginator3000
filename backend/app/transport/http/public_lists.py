@@ -120,3 +120,39 @@ async def public_list_photo(
     )
     response.headers["Cache-Control"] = shares.PUBLIC_PHOTO_CACHE
     return response
+
+
+@router.get(
+    "/public/lists/{token}/photos/{photo_id}/large",
+    response_class=Response,
+    responses={
+        200: {
+            "description": "The cover at the size the page's dialog shows",
+            "content": {"image/webp": {"schema": {"type": "string", "format": "binary"}}},
+        },
+        **error_responses(errors.LIST_SHARE_NOT_FOUND),
+    },
+    dependencies=[Depends(public_list_photo_rate_limit)],
+    openapi_extra={"security": []},
+)
+async def public_list_photo_large(
+    request: Request,
+    token: str,
+    photo_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    store: FileStore = Depends(get_file_store),
+):
+    """The cover of a Thing the list shows now at up to 1280px, upright and
+    without metadata (its thumbnail while that cannot be made); never an
+    original. Counts with the thumbnails toward the photos' rate."""
+
+    stored = await shares.public_photo(token, photo_id, db, store, SECURITY.secret, large=True)
+    response = stored_file_response(
+        stored,
+        request=request,
+        media_type=media.THUMBNAIL_TYPE,
+        file_name="cover.webp",
+        cache=FileCache.NO_STORE,
+    )
+    response.headers["Cache-Control"] = shares.PUBLIC_PHOTO_CACHE
+    return response

@@ -303,6 +303,8 @@ class PublicThingOut(StrictResponseModel):
     price: PublicMoneyOut | None
     # The cover's thumbnail, through the link.
     photo_url: str | None
+    # The same cover larger (up to 1280px, never the original), for the dialog.
+    photo_large_url: str | None
     # The Thing's Link, an ``http(s)`` address only, while it shows its
     # Purchase block and the workspace does not hide the field.
     link: str | None

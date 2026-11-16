@@ -202,8 +202,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   and its Link as "Where to buy" (`link`, an `http(s)` address only, unless
   the workspace hides the Link field), without an account; never where a Thing is, its tags, fields, notes, other photos or
   originals, or anything else in the workspace. In cards each Thing is the
-  app's tile and opens in a dialog (a sheet on a phone): its photo, its
-  name in full, the price, the note and "Buy at <site> ↗" for its Link. A
+  app's tile and opens in a dialog (a sheet on a phone): its photo larger
+  (`photo_large_url`, up to 1280px, upright and without metadata, made from
+  the original the first time a link shows it and kept beside it as the
+  photo's `preview`; never the original), its name in full, the price, the
+  note and "Buy at <site> ↗" for its Link. A
   saved search's link shows what it finds now. The link can be copied again, replaced (the old one
   stops working at once) or turned off; every link that opens nothing is
   the same 404. The Lists page marks a shared list for every member; a

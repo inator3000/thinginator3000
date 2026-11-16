@@ -72,6 +72,8 @@ async def test_the_check_reports_drift_and_delete_removes_only_old_orphans(
     assert status == 201, preview
     [workspace_dir] = [path for path in store.root.iterdir() if not path.name.startswith(".")]
     workspace_id = UUID(hex=workspace_dir.name)
+    # The preview a public link made of the photo is the photo's, not drift.
+    store.write(workspace_id, UUID(photo["id"]), {Variant.PREVIEW: b"p"})
     for path in _tree(store.root):
         _age(path)
 
@@ -79,7 +81,11 @@ async def test_the_check_reports_drift_and_delete_removes_only_old_orphans(
     # an interrupted write, an archive of a forgotten import, and a document
     # whose file a partial restore lost.
     orphan = uuid4()
-    store.write(workspace_id, orphan, {Variant.ORIGINAL: b"x", Variant.THUMBNAIL: b"y"})
+    store.write(
+        workspace_id,
+        orphan,
+        {Variant.ORIGINAL: b"x", Variant.THUMBNAIL: b"y", Variant.PREVIEW: b"z"},
+    )
     for variant in Variant:
         _age(store.path(workspace_id, orphan, variant))
     in_flight = uuid4()
@@ -97,7 +103,7 @@ async def test_the_check_reports_drift_and_delete_removes_only_old_orphans(
     status, report = await _check(api_database, store.root)
     assert status == 1
     assert "thing-files" in report and "imports" in report
-    assert "unreferenced files: 2" in report  # the orphan's original and thumbnail
+    assert "unreferenced files: 3" in report  # the orphan's original, thumbnail and preview
     assert "stale temporary files: 1" in report
     assert "rows whose file is missing: 1" in report
     assert str(lost) in report
@@ -110,11 +116,12 @@ async def test_the_check_reports_drift_and_delete_removes_only_old_orphans(
     assert removed == {
         store.path(workspace_id, orphan, Variant.ORIGINAL),
         store.path(workspace_id, orphan, Variant.THUMBNAIL),
+        store.path(workspace_id, orphan, Variant.PREVIEW),
         leftover,
         forgotten,
     }
     # What rows name, the import waiting for its start and the fresh upload stay.
-    assert len(list(store.root.glob(f"*/{UUID(photo['id']).hex}.*"))) == 2
+    assert len(list(store.root.glob(f"*/{UUID(photo['id']).hex}.*"))) == 3
     assert archives.path(workspace_id, UUID(preview["id"])).exists()
     assert store.path(workspace_id, in_flight, Variant.ORIGINAL).exists()
     assert (await alice.ok("GET", f"/api/things/{lamp['id']}/documents"))["items"]

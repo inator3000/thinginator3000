@@ -44,16 +44,21 @@ class ArchiveVariant(StrEnum):
     ZIP = "zip"
 
 
+def _variants(role: str) -> tuple[list[Variant], list[Variant]]:
+    """The variants a file's row requires, and those it may have."""
+
+    if role == PHOTO:
+        return [Variant.ORIGINAL, Variant.THUMBNAIL], [Variant.PREVIEW]
+    return [Variant.ORIGINAL], []
+
+
 def targets(session_factory: async_sessionmaker[AsyncSession], root: Path) -> list[ReconcileTarget]:
     async def thing_files() -> list[StoredFileRef]:
         async with session_factory() as db:
             rows = await db.execute(select(ThingFile.workspace_id, ThingFile.id, ThingFile.role))
+            # A photo's preview is made only once a public link shows it.
             return [
-                StoredFileRef.of(
-                    workspace_id,
-                    file_id,
-                    [Variant.ORIGINAL, Variant.THUMBNAIL] if role == PHOTO else [Variant.ORIGINAL],
-                )
+                StoredFileRef.of(workspace_id, file_id, *_variants(role))
                 for workspace_id, file_id, role in rows
             ]
 

@@ -30,12 +30,14 @@ from uuid import UUID
 import anyio
 from inator_backend_kit import close_clean_read_transaction
 from inator_backend_kit.context import OperationContext
+from inator_backend_kit.errors import InsufficientStorageError, InvalidInputError
 from sqlalchemy import Select, exists, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application import errors, thing_query
 from app.application.classes import state as class_state
+from app.application.files import media
 from app.application.files import presenters as files
 from app.application.files.presenters import PHOTO
 from app.application.lists.commands import _owned, static_list_items
@@ -297,6 +299,9 @@ async def _public_out(token: str, db: AsyncSession, the_list: ThingList) -> Publ
                     else None
                 ),
                 "photo_url": (f"/api/public/lists/{token}/photos/{cover['id']}" if cover else None),
+                "photo_large_url": (
+                    f"/api/public/lists/{token}/photos/{cover['id']}/large" if cover else None
+                ),
                 # Only a web address: a value saved before Links were checked may be anything.
                 "link": web_link(link) if link else None,
             }
@@ -356,9 +361,16 @@ async def _in_list(db: AsyncSession, the_list: ThingList, thing_id: UUID) -> boo
 
 
 async def public_photo(
-    token: str, photo_id: UUID, db: AsyncSession, store: FileStore, secret: str
+    token: str,
+    photo_id: UUID,
+    db: AsyncSession,
+    store: FileStore,
+    secret: str,
+    *,
+    large: bool = False,
 ) -> StoredObject:
-    """The cover thumbnail of a Thing the list shows now; anything else is the link's 404."""
+    """The cover of a Thing the list shows now, its thumbnail or (``large``)
+    its preview; anything else is the link's 404. Never the original."""
 
     _share, the_list = await _resolve(token, db, secret)
     workspace_id = the_list.workspace_id
@@ -376,12 +388,46 @@ async def public_photo(
     cover = (await files.covers(db, workspace_id, [photo.thing_id])).get(photo.thing_id)
     if cover is None or cover["id"] != photo.id:
         raise errors.list_share_not_found()
-    stored = await anyio.to_thread.run_sync(store.open, workspace_id, photo.id, Variant.THUMBNAIL)
+    # The files are read with no transaction open (a preview is a decode).
+    file_id = photo.id
+    await close_clean_read_transaction(db)
+    stored = None
+    if large:
+        stored = await _preview(store, workspace_id, file_id)
+    if stored is None:
+        stored = await anyio.to_thread.run_sync(
+            store.open, workspace_id, file_id, Variant.THUMBNAIL
+        )
     if stored is None:
         raise errors.list_share_not_found()
-    try:
-        await close_clean_read_transaction(db)
-    except BaseException:
-        stored.close()
-        raise
     return stored
+
+
+async def _preview(store: FileStore, workspace_id: UUID, photo_id: UUID) -> StoredObject | None:
+    """The photo's stored preview, made from its original the first time a
+    link asks for it. ``None`` (the caller shows the thumbnail) when it cannot
+    be made or kept: no original, a photo the decoder no longer takes, a full
+    disk."""
+
+    stored = await anyio.to_thread.run_sync(store.open, workspace_id, photo_id, Variant.PREVIEW)
+    if stored is not None:
+        return stored
+    original = await anyio.to_thread.run_sync(store.read, workspace_id, photo_id, Variant.ORIGINAL)
+    if original is None:
+        return None
+    try:
+        preview = await media.decode_preview(original)
+        await anyio.to_thread.run_sync(store.check_free_space)
+        await anyio.to_thread.run_sync(
+            store.write, workspace_id, photo_id, {Variant.PREVIEW: preview}
+        )
+    except InvalidInputError, InsufficientStorageError, OSError:
+        return None
+    # The photo deleted meanwhile: its preview goes with it.
+    if (
+        await anyio.to_thread.run_sync(store.read, workspace_id, photo_id, Variant.THUMBNAIL)
+        is None
+    ):
+        await anyio.to_thread.run_sync(store.remove, workspace_id, photo_id)
+        return None
+    return await anyio.to_thread.run_sync(store.open, workspace_id, photo_id, Variant.PREVIEW)

@@ -184,6 +184,7 @@ describe('the link page', () => {
         note: 'blue one',
         price: { amount: '129.90', currency: 'EUR' },
         photo_url: `/api/public/lists/${TOKEN}/photos/p1`,
+        photo_large_url: `/api/public/lists/${TOKEN}/photos/p1/large`,
         link: 'https://www.shop.example/makita?ref=1',
       },
       {
@@ -192,6 +193,7 @@ describe('the link page', () => {
         note: null,
         price: null,
         photo_url: null,
+        photo_large_url: null,
         // Never sent by the server; the page still makes no link of it.
         link: 'javascript:alert(1)',
       },
@@ -255,8 +257,12 @@ describe('the link page', () => {
     expect(text).toContain('Makita DHP484')
     expect(text).toMatch(/129[.,]90/)
     expect(text).toContain('blue one')
-    expect(dialog()?.querySelector('img')?.getAttribute('src')).toBe(
+    // The tile keeps the thumbnail; the dialog shows the cover larger.
+    expect(tile('Makita DHP484')?.querySelector('img')?.getAttribute('src')).toBe(
       `/api/public/lists/${TOKEN}/photos/p1`,
+    )
+    expect(dialog()?.querySelector('img')?.getAttribute('src')).toBe(
+      `/api/public/lists/${TOKEN}/photos/p1/large`,
     )
     const links = [...(dialog()?.querySelectorAll('a[href]') ?? [])]
     expect(links).toHaveLength(1)

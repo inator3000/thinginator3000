@@ -35,6 +35,12 @@ DECODER = photos.PhotoDecoder(refuse=unsupported_file, thumbnail_edge=THUMBNAIL_
 # at every decode).
 MAX_DECODED_PIXELS = DECODER.max_decoded_pixels
 THUMBNAIL_TYPE = photos.VARIANT_TYPE
+# A list's public link shows a Thing's cover larger in its dialog: a WebP of
+# at most this edge, upright and without metadata (never the original).
+PREVIEW_EDGE = 1280
+PREVIEW_DECODER = photos.PhotoDecoder(
+    refuse=unsupported_file, thumbnail_edge=THUMBNAIL_EDGE, preview_edge=PREVIEW_EDGE
+)
 _DECODE_SLOTS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, anyio.CapacityLimiter] = (
     weakref.WeakKeyDictionary()
 )
@@ -71,6 +77,16 @@ async def decode_photo(data: bytes) -> Photo:
     return await anyio.to_thread.run_sync(photo, data, limiter=_decode_slot())
 
 
+async def decode_preview(data: bytes) -> bytes:
+    """The preview of a stored photo (``PREVIEW_EDGE``, no metadata), made on
+    a worker thread one decode at a time, as ``decode_photo``."""
+
+    made = await anyio.to_thread.run_sync(PREVIEW_DECODER.decode, data, limiter=_decode_slot())
+    if made.preview is None:  # the decoder always makes one with a preview edge
+        raise unsupported_file()
+    return made.preview
+
+
 def document_type(data: bytes) -> str:
     """The media type a document is stored and served with, from its bytes."""
 
@@ -98,11 +114,13 @@ __all__ = [
     "DECODER",
     "MAX_DECODED_PIXELS",
     "PDF_TYPE",
+    "PREVIEW_EDGE",
     "TEXT_TYPE",
     "THUMBNAIL_TYPE",
     "Photo",
     "clean_name",
     "decode_photo",
+    "decode_preview",
     "document_type",
     "download_name",
     "photo",

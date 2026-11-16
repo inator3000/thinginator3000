@@ -25,7 +25,7 @@ pytestmark = pytest.mark.asyncio
 
 # Keys a link's page may hold; anything else leaks something of the workspace.
 PUBLIC_LIST_KEYS = {"name", "description", "kind", "view", "things", "truncated"}
-PUBLIC_THING_KEYS = {"name", "status", "note", "price", "photo_url", "link"}
+PUBLIC_THING_KEYS = {"name", "status", "note", "price", "photo_url", "photo_large_url", "link"}
 
 
 def _token(path: str) -> str:
@@ -124,6 +124,7 @@ async def test_a_link_opens_the_list_without_an_account_and_shows_nothing_else(
     assert "IMG_0001" not in photo_headers.get("content-disposition", "")
     assert "immutable" not in photo_headers["cache-control"]
     assert page["things"][1]["photo_url"] is None
+    assert page["things"][1]["photo_large_url"] is None
 
 
 async def test_a_link_shows_photos_only_of_covers_of_things_in_the_list(
@@ -156,9 +157,77 @@ async def test_a_link_shows_photos_only_of_covers_of_things_in_the_list(
         assert status == 404, other["name"]
         assert json.loads(body)["detail"]["code"] == "list_share.not_found"
 
+    assert (await _photo(f"{base}/{uploaded['cover']['id']}/large"))[0] == 200
+    for other in (uploaded["second"], uploaded["outside"], bobs_photo):
+        status, _headers, body = await _photo(f"{base}/{other['id']}/large")
+        assert status == 404, other["name"]
+        assert json.loads(body)["detail"]["code"] == "list_share.not_found"
+
     # Taken out of the list, its cover goes with it.
     await alice.ok("DELETE", f"/api/lists/{wishlist['id']}/items/{drill['id']}")
     assert (await _photo(f"{base}/{uploaded['cover']['id']}"))[0] == 404
+    assert (await _photo(f"{base}/{uploaded['cover']['id']}/large"))[0] == 404
+
+
+async def test_the_dialog_gets_the_cover_larger_upright_and_without_metadata(
+    api_database, storage
+) -> None:
+    from io import BytesIO
+
+    from PIL import Image
+
+    alice = await member(api_database, "alice")
+    wishlist, drill, _lamp, _garage = await _wishlist(alice)
+    # Stored 2000x1500 on its side (EXIF 6) with a GPS position.
+    original = image_bytes("red", (2000, 1500), "JPEG", exif_orientation=6)
+    status, photo = await alice.upload(
+        f"/api/things/{drill['id']}/photos", original, "IMG_0002.jpg"
+    )
+    assert status == 201, photo
+    share = await alice.ok("PUT", f"/api/lists/{wishlist['id']}/share")
+    token = _token(share["path"])
+    _status, page, _ = await _public(token)
+    large_url = page["things"][0]["photo_large_url"]
+    assert large_url == f"/api/public/lists/{token}/photos/{photo['id']}/large"
+
+    status, headers, body = await _photo(large_url)
+    assert status == 200
+    assert headers["content-type"] == "image/webp", "never the original"
+    assert body != original
+    image = Image.open(BytesIO(body))
+    assert image.size == (960, 1280), "upright, its long edge 1280px"
+    assert not image.getexif(), "no EXIF, no GPS"
+    _status, _thumb_headers, thumbnail = await _photo(page["things"][0]["photo_url"])
+    assert max(Image.open(BytesIO(thumbnail)).size) == 480, "the tile keeps the thumbnail"
+    assert headers["referrer-policy"] == "no-referrer"
+    assert headers["x-robots-tag"] == "noindex, nofollow"
+    assert "immutable" not in headers["cache-control"]
+    assert "IMG_0002" not in headers.get("content-disposition", "")
+    assert (await _photo(large_url))[2] == body, "made once, then kept"
+
+    # Turned off, the link's large cover is the same 404 as the list.
+    await alice.call("DELETE", f"/api/lists/{wishlist['id']}/share")
+    status, _headers, gone = await _photo(large_url)
+    assert status == 404
+    assert json.loads(gone)["detail"]["code"] == "list_share.not_found"
+
+
+async def test_a_deleted_photo_takes_its_public_preview_with_it(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    wishlist, drill, _lamp, _garage = await _wishlist(alice)
+    status, photo = await alice.upload(
+        f"/api/things/{drill['id']}/photos", image_bytes("red", (900, 600)), "a.png"
+    )
+    assert status == 201
+    token = _token((await alice.ok("PUT", f"/api/lists/{wishlist['id']}/share"))["path"])
+    large = f"/api/public/lists/{token}/photos/{photo['id']}/large"
+    assert (await _photo(large))[0] == 200
+    previews = lambda: list(storage["store"].root.rglob(f"{UUID(photo['id']).hex}.preview"))
+    assert len(previews()) == 1
+    status, _body, _ = await alice.call("DELETE", f"/api/things/{drill['id']}/photos/{photo['id']}")
+    assert status == 200
+    assert previews() == []
+    assert (await _photo(large))[0] == 404
 
 
 async def test_regenerating_ends_the_old_link_and_turning_off_ends_the_link(api_database) -> None:
@@ -352,6 +421,27 @@ async def test_a_long_lists_covers_do_not_use_up_its_readers_budget(
     assert [(await _photo(url, host=host))[0] for url in covers] == [200] * 4
     assert (await _public(token, host=host))[0] == 200, "the covers took none of its budget"
     assert (await _public(token, host=host))[0] == 429
+
+
+async def test_large_covers_count_toward_the_photos_rate(
+    api_database, storage, monkeypatch
+) -> None:
+    from app.transport.http.public_lists import public_list_photo_rate_limit
+
+    monkeypatch.setattr(public_list_photo_rate_limit, "_limit", 3, raising=True)
+    alice = await member(api_database, "alice")
+    wishlist, drill, _lamp, _garage = await _wishlist(alice)
+    status, _photo_out = await alice.upload(
+        f"/api/things/{drill['id']}/photos", image_bytes("red"), "red.png"
+    )
+    assert status == 201
+    token = _token((await alice.ok("PUT", f"/api/lists/{wishlist['id']}/share"))["path"])
+    first = (await _public(token))[1]["things"][0]
+    host = f"viewer-{uuid4().hex[:8]}"
+    urls = [first["photo_url"], first["photo_large_url"], first["photo_large_url"]]
+    assert [(await _photo(url, host=host))[0] for url in urls] == [200, 200, 200]
+    assert (await _photo(first["photo_large_url"], host=host))[0] == 429
+    assert (await _photo(first["photo_url"], host=host))[0] == 429
 
 
 async def test_the_owner_sees_when_the_link_was_last_opened(api_database) -> None:

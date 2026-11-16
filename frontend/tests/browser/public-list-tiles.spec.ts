@@ -109,6 +109,31 @@ describe('a tile', () => {
   })
 })
 
+describe('the dialog', () => {
+  it('puts Buy at <site> in the details column, under the name and the price', async () => {
+    await open(1280)
+    tiles()[0]?.focus()
+    await userEvent.keyboard('{Enter}')
+    await settle()
+    const box = (element: Element | null | undefined) => {
+      if (!element) throw new Error('missing')
+      return element.getBoundingClientRect()
+    }
+    const at = dialog()
+    const buy = box(at?.querySelector('a[href]'))
+    const name = box(at?.querySelector('h2'))
+    const price = box(
+      [...(at?.querySelectorAll('span') ?? [])].find((one) =>
+        /^€129[.,]90$/.test(one.textContent?.trim() ?? ''),
+      ),
+    )
+    expect(Math.round(buy.left)).toBe(Math.round(name.left))
+    expect(buy.left).toBeGreaterThan(box(at).left + box(at).width / 3)
+    expect(buy.top).toBeGreaterThanOrEqual(price.bottom)
+    expect(buy.bottom).toBeLessThanOrEqual(box(at).bottom)
+  })
+})
+
 describe('the tiles', () => {
   it.each([[1280], [390]])('of a row are one height at %ipx', async (width) => {
     await open(width)

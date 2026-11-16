@@ -77,6 +77,7 @@ ADMIN_USER_ROUTES = (
 PUBLIC_LIST_ROUTES = (
     "GET /api/public/lists/{token}",
     "GET /api/public/lists/{token}/photos/{photo_id}",
+    "GET /api/public/lists/{token}/photos/{photo_id}/large",
 )
 
 

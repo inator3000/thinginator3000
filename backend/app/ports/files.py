@@ -12,10 +12,12 @@ from inator_backend_kit.file_storage import StoredObject
 
 
 class Variant(StrEnum):
-    """The stored objects of one file: the bytes as uploaded, a photo's thumbnail."""
+    """The stored objects of one file: the bytes as uploaded, a photo's
+    thumbnail, and its preview (made when a public link first shows it)."""
 
     ORIGINAL = "orig"
     THUMBNAIL = "thumb"
+    PREVIEW = "preview"
 
 
 @dataclass(frozen=True, slots=True)
