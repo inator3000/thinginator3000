@@ -254,4 +254,37 @@ describe('an invite link', () => {
     expect(useAuthStore().activeWorkspaceId).toBe(office.id)
     expect(router.currentRoute.value.path).toBe('/')
   })
+
+  it('going out after a join, its buttons stay busy; the next invite link asks afresh', async () => {
+    const garage = { ...office, id: '019f71aa-0000-7000-8000-0000000000a3', name: 'Garage' }
+    answer({
+      'GET /api/workspace-invites/abc': () => Response.json(preview),
+      'POST /api/workspace-invites/abc/accept': () => Response.json(office),
+      'GET /api/workspace-invites/def': () =>
+        Response.json({ ...preview, workspace_name: 'Garage' }),
+      'POST /api/workspace-invites/def/accept': () => Response.json(garage),
+      'GET /api/auth/me': () => Response.json(user([home, office, garage])),
+    })
+    const router = await openAt('abc')
+    press('Accept')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/')
+    const closing = [
+      ...document.body.querySelectorAll<HTMLButtonElement>('dialog .ik-modal-footer button'),
+    ]
+    expect(closing.length, 'the dialog is still going out').toBeGreaterThan(0)
+    expect(closing.every((one) => one.disabled)).toBe(true)
+
+    await router.push('/join/def')
+    await flushPromises()
+    expect(dialog()?.textContent).toContain('Join Garage as editor?')
+    press('Accept')
+    await flushPromises()
+    expect(
+      sent()
+        .filter((one) => one.method === 'POST')
+        .map(path),
+    ).toEqual(['/api/workspace-invites/abc/accept', '/api/workspace-invites/def/accept'])
+    expect(useAuthStore().activeWorkspaceId).toBe(garage.id)
+  })
 })
