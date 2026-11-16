@@ -73,6 +73,11 @@ ADMIN_USER_ROUTES = (
         for action in ("disable", "enable", "password-reset")
     ),
 )
+# Read with a public link's token, not with a workspace or an account.
+PUBLIC_LIST_ROUTES = (
+    "GET /api/public/lists/{token}",
+    "GET /api/public/lists/{token}/photos/{photo_id}",
+)
 
 
 async def _send(client: ProbeClient, method: str, path: str, body: Any = None, **query: str) -> Any:
@@ -190,6 +195,8 @@ async def _seed(
         "/api/dashboard/cards",
         {"list_id": view["id"], "aggregate": "count", "title": f"{label} card"},
     )
+    # A public link on the list, so its share routes answer the owner.
+    await _send(client, "PUT", f"/api/lists/{view['id']}/share")
     me = await _send(client, "GET", "/api/auth/me")
     (workspace,) = (await _send(client, "GET", "/api/workspaces"))["workspaces"]
     invite = await _send(
@@ -334,6 +341,13 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                             {"thing_id": thing["id"]},
                         )
                     return {"list_id": fresh["id"], "thing_id": thing["id"]}
+                # A list's link changes under each control: a fresh shared list of A's.
+                if "/api/lists/{list_id}/share" in route:
+                    fresh = await _send(
+                        client_a, "POST", "/api/lists", {"name": f"probe share {uuid4().hex[:6]}"}
+                    )
+                    await _send(client_a, "PUT", f"/api/lists/{fresh['id']}/share")
+                    return {"list_id": fresh["id"]}
                 # The two controls that take what they name away get rows of
                 # their own: a shared workspace of A's, one with a member to remove.
                 # Removing a card takes it away: a fresh one of A's.
@@ -446,6 +460,14 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                             "GET /api/workspace-invites/{code}",
                             "POST /api/workspace-invites/{code}/accept",
                         )
+                    },
+                    **{
+                        route: (
+                            "a public link's token is the capability to read its list, by "
+                            "design, with no workspace or account; test_list_shares_api covers "
+                            "replaced and turned-off links and photos outside the list"
+                        )
+                        for route in PUBLIC_LIST_ROUTES
                     },
                     **{
                         route: (
@@ -573,6 +595,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 "DELETE /api/invites/{code}",
                 "DELETE /api/invites/by-id/{invite_id}",
                 *ADMIN_USER_ROUTES,
+                *PUBLIC_LIST_ROUTES,
                 "POST /api/things/{thing_id}/photos",
                 "POST /api/things/{thing_id}/documents",
                 "POST /api/imports/homebox",

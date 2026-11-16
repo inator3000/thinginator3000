@@ -144,3 +144,8 @@ export function listSummary(list: ThingList): string {
   ].filter(Boolean)
   return [found.length ? found.join(' ') : 'All things', ...shown].join(' · ')
 }
+
+/** A public link's address on this app's origin, from the `/l/<token>` path the API gives. */
+export function publicListLink(path: string, origin = window.location.origin): string {
+  return `${origin}${path}`
+}

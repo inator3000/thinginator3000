@@ -37,6 +37,8 @@ import type {
   ListItem,
   ListItems,
   ListPatch,
+  ListShare,
+  PublicList,
   ThingList,
   ThingListRef,
   Tag,
@@ -176,6 +178,19 @@ export const api = {
   updateList: (id: string, data: ListPatch) =>
     request<ThingList>(`/lists/${id}`, { method: 'PATCH', json: data }),
   deleteList: (id: string) => request<{ id: string }>(`/lists/${id}`, { method: 'DELETE' }),
+  // A list's public link: its owners and editors read and change it (a viewer gets a 403).
+  listShare: (id: string, init: ApiRequestOptions = {}) =>
+    request<ListShare>(`/lists/${id}/share`, init),
+  shareList: (id: string) => request<ListShare>(`/lists/${id}/share`, { method: 'PUT' }),
+  regenerateListShare: (id: string) =>
+    request<ListShare>(`/lists/${id}/share/regenerate`, { method: 'POST' }),
+  unshareList: (id: string) => request<void>(`/lists/${id}/share`, { method: 'DELETE' }),
+  /** What a public link opens, read without an account; a link that opens nothing is a 404. */
+  publicList: (token: string, init: ApiRequestOptions = {}) =>
+    request<PublicList>(`/public/lists/${encodeURIComponent(token)}`, {
+      ...init,
+      workspace: false,
+    }),
   /**
    * A static list's Things, in its sort or the one `sort` asks for this once,
    * with the class fields `fields` names.

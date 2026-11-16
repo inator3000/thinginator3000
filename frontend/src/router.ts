@@ -26,6 +26,12 @@ export const router = createRouter({
       meta: { title: 'Reset password', public: true },
     },
     {
+      // A list's public link: no account, no app frame (App.vue's public slot).
+      path: '/l/:token',
+      component: () => import('./views/lists/PublicListView.vue'),
+      meta: { title: 'Shared list', public: true },
+    },
+    {
       path: '/',
       component: () => import('./views/dashboard/DashboardView.vue'),
       meta: { title: 'Dashboard', requiresAuth: true },

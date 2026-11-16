@@ -44,7 +44,7 @@ from app.contracts.lists import (
 )
 from app.contracts.things import SortDirection, ThingSort
 from app.ports.persistence import UnitOfWorkFactory
-from db.models import ListItem, Thing, ThingList, name_key, utc_now
+from db.models import ListItem, ListShare, Thing, ThingList, name_key, utc_now
 
 MAX_LISTS = 100
 
@@ -62,7 +62,7 @@ _STATE = ("q", "status", "place_id", "tag", "view", "columns", "sort", "sort_fie
 _FILTERS = ("q", "status", "place_id", "tag")
 
 
-def _out(the_list: ThingList, item_count: int | None) -> ListOut:
+def _out(the_list: ThingList, item_count: int | None, shared: bool) -> ListOut:
     return ListOut.model_validate(
         {
             "id": the_list.id,
@@ -70,6 +70,7 @@ def _out(the_list: ThingList, item_count: int | None) -> ListOut:
             "name": the_list.name,
             **{name: getattr(the_list, name) for name in _STATE},
             "item_count": item_count if the_list.kind == ListKind.STATIC else None,
+            "shared": shared,
             "created_at": the_list.created_at,
             "updated_at": the_list.updated_at,
         }
@@ -102,6 +103,11 @@ async def _owned_static(
 
 async def _item_count(db: AsyncSession, list_id: UUID) -> int:
     return (await db.execute(select(func.count()).where(ListItem.list_id == list_id))).scalar_one()
+
+
+async def _shared(db: AsyncSession, list_id: UUID) -> bool:
+    found = await db.execute(select(ListShare.list_id).where(ListShare.list_id == list_id))
+    return found.scalar_one_or_none() is not None
 
 
 async def _name_free(
@@ -159,12 +165,19 @@ async def list_lists(workspace: OperationContext, db: AsyncSession) -> ListListO
             )
         ).all()
     )
-    return ListListOut(items=[_out(one, counts.get(one.id, 0)) for one in lists])
+    shared = set(
+        (
+            await db.execute(
+                select(ListShare.list_id).where(ListShare.workspace_id == workspace_id)
+            )
+        ).scalars()
+    )
+    return ListListOut(items=[_out(one, counts.get(one.id, 0), one.id in shared) for one in lists])
 
 
 async def get_list(list_id: UUID, workspace: OperationContext, db: AsyncSession) -> ListOut:
     the_list = await _owned(db, workspace.workspace_id, list_id, for_update=False)
-    return _out(the_list, await _item_count(db, the_list.id))
+    return _out(the_list, await _item_count(db, the_list.id), await _shared(db, the_list.id))
 
 
 async def create_list(
@@ -189,7 +202,7 @@ async def create_list(
         db.add(the_list)
         await _flush(db)
         await db.refresh(the_list)
-        result = _out(the_list, 0)
+        result = _out(the_list, 0, False)
         await uow.commit()
         return result
 
@@ -221,7 +234,7 @@ async def update_list(
             await _place_exists(db, workspace_id, payload.place_id)
         await _flush(db)
         await db.refresh(the_list)
-        result = _out(the_list, await _item_count(db, the_list.id))
+        result = _out(the_list, await _item_count(db, the_list.id), await _shared(db, the_list.id))
         await uow.commit()
         return result
 

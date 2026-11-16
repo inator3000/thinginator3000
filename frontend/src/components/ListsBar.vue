@@ -17,6 +17,7 @@ import {
 } from '@inator/ui-kit/v2'
 import { api } from '../api/client'
 import type { ThingList } from '../api/contracts'
+import ShareListModal from './ShareListModal.vue'
 import { byName, listInput, showsList, stateOf, type ThingsState } from '../lib/lists'
 
 // The workspace's dynamic lists (saved searches) above the Things toolbar,
@@ -76,10 +77,24 @@ function choose(view: ThingList) {
 
 const menu: ActionMenuOption[] = [
   { label: 'Rename', key: 'rename' },
+  { label: 'Share link…', key: 'share' },
+  { type: 'divider', key: 'before-delete' },
   { label: 'Delete', key: 'delete', tone: 'danger' },
 ]
+// The public link of the list in use (its dialog).
+const sharing = ref<ThingList | null>(null)
+const shareShown = computed({
+  get: () => sharing.value !== null,
+  set: (open) => {
+    if (!open) sharing.value = null
+  },
+})
+function shared(id: string, on: boolean) {
+  views.value = views.value.map((one) => (one.id === id ? { ...one, shared: on } : one))
+}
 async function act(key: string | number, view: ThingList) {
   if (key === 'rename') openName('rename', view)
+  if (key === 'share') sharing.value = view
   if (key !== 'delete') return
   const yes = await confirmAction({
     title: `Delete “${view.name}”?`,
@@ -217,6 +232,12 @@ async function submitName() {
       </ModalFooter>
     </template>
   </Modal>
+  <ShareListModal
+    v-if="canEdit && sharing"
+    v-model:show="shareShown"
+    :list="sharing"
+    @shared="shared(sharing.id, $event)"
+  />
 </template>
 
 <style scoped>

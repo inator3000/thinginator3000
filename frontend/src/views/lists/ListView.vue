@@ -35,6 +35,7 @@ import { api } from '../../api/client'
 import type { ListItem, ThingClass, ThingList } from '../../api/contracts'
 import AddThingsModal from '../../components/AddThingsModal.vue'
 import ListNameModal from '../../components/ListNameModal.vue'
+import ShareListModal from '../../components/ShareListModal.vue'
 import ThingRow from '../../components/ThingRow.vue'
 import ThingsTable from '../../components/ThingsTable.vue'
 import ThingTile from '../../components/ThingTile.vue'
@@ -347,6 +348,7 @@ async function saveNote() {
 
 const pageMenu: ActionMenuOption[] = [
   { label: 'Rename', key: 'rename' },
+  { label: 'Share link…', key: 'share' },
   { type: 'divider', key: 'before-delete' },
   { label: 'Delete list', key: 'delete', tone: 'danger' },
 ]
@@ -355,8 +357,13 @@ async function rename(name: string) {
   if (!list.value) return
   list.value = await api.updateList(list.value.id, { name })
 }
+const sharing = ref(false)
+function shared(on: boolean) {
+  if (list.value) list.value = { ...list.value, shared: on }
+}
 async function pageAction(key: string | number) {
   if (key === 'rename') renaming.value = true
+  if (key === 'share') sharing.value = true
   if (key !== 'delete' || !list.value) return
   const doomed = list.value
   const yes = await confirmAction({
@@ -377,7 +384,8 @@ async function pageAction(key: string | number) {
 }
 const subtitle = computed(() => {
   const count = list.value?.item_count ?? items.value.length
-  return `${count} ${count === 1 ? 'thing' : 'things'} · picked by hand`
+  const things = `${count} ${count === 1 ? 'thing' : 'things'} · picked by hand`
+  return list.value?.shared ? `${things} · shared by link` : things
 })
 </script>
 
@@ -589,6 +597,7 @@ const subtitle = computed(() => {
         :in-list="inList"
         @added="added"
       />
+      <ShareListModal v-if="canEdit" v-model:show="sharing" :list="list" @shared="shared" />
       <ListNameModal
         v-model:show="renaming"
         title="Rename list"

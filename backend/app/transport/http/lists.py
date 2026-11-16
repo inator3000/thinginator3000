@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from inator_backend_kit.context import OperationContext
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
-from app.application.lists import commands
+from app.application.lists import commands, shares
 from app.contracts.bulk import BulkOut, ListItemsBulkIn
 from app.contracts.lists import (
     ListDeletedOut,
@@ -24,11 +24,17 @@ from app.contracts.lists import (
     ListOrderOut,
     ListOut,
     ListPatch,
+    ListShareOut,
     ListSort,
     ThingListsOut,
 )
 from app.contracts.things import SortDirection
-from app.transport.dependencies import get_db, get_thing_context, mutation_uow_factory
+from app.transport.dependencies import (
+    SECURITY,
+    get_db,
+    get_thing_context,
+    mutation_uow_factory,
+)
 from app.transport.http_errors import error_responses
 
 router = APIRouter(tags=["lists"])
@@ -274,6 +280,76 @@ async def remove_list_item(
         db=db,
         uow_factory=mutation_uow_factory(db),
     )
+
+
+_SHARE_ERRORS = (errors.LIST_NOT_FOUND, errors.WORKSPACE_EDITOR_REQUIRED)
+
+
+@router.get(
+    "/lists/{list_id}/share",
+    response_model=ListShareOut,
+    responses=error_responses(*_SHARE_ERRORS, errors.LIST_NOT_SHARED),
+)
+async def get_list_share(
+    list_id: UUID,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """The list's public link, for owners and editors; a viewer sees only
+    ``shared`` on the list."""
+
+    return await shares.get_share(list_id, workspace, db, SECURITY.secret)
+
+
+@router.put(
+    "/lists/{list_id}/share",
+    response_model=ListShareOut,
+    responses=error_responses(*_SHARE_ERRORS),
+)
+async def share_list(
+    list_id: UUID,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Turns the list's public link on: anyone holding it reads the list's
+    name and its Things' names, statuses, covers and notes, without an
+    account. A list that has one keeps it."""
+
+    return await shares.share_on(list_id, workspace, db, mutation_uow_factory(db), SECURITY.secret)
+
+
+@router.post(
+    "/lists/{list_id}/share/regenerate",
+    response_model=ListShareOut,
+    responses=error_responses(*_SHARE_ERRORS, errors.LIST_NOT_SHARED),
+)
+async def regenerate_list_share(
+    list_id: UUID,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """A new link in place of the list's link; the old one stops working at once."""
+
+    return await shares.regenerate(
+        list_id, workspace, db, mutation_uow_factory(db), SECURITY.secret
+    )
+
+
+@router.delete(
+    "/lists/{list_id}/share",
+    status_code=204,
+    response_class=Response,
+    responses=error_responses(*_SHARE_ERRORS),
+)
+async def unshare_list(
+    list_id: UUID,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Turns the list's public link off; it stops working at once."""
+
+    await shares.share_off(list_id, workspace, db, mutation_uow_factory(db))
+    return Response(status_code=204)
 
 
 @router.put(

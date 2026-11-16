@@ -1,0 +1,328 @@
+"""A list's public link: owners and editors turn it on, copy it again, replace
+it and turn it off; anyone holding it reads the list's name and its Things'
+names, statuses, covers and notes without an account, and nothing that
+names the workspace, a Thing's place, tags or fields. A link that does not
+open a list answers the same 404 every time."""
+
+from __future__ import annotations
+
+import json
+from uuid import uuid4
+
+import pytest
+
+from app.application.lists import shares
+from tests.app_http import app_request_raw
+from tests.export_support import fetch_export, import_own
+from tests.files_support import image_bytes
+from tests.test_lists_api import _joined
+from tests.things_support import member
+
+pytestmark = pytest.mark.asyncio
+
+# Keys a link's page may hold; anything else leaks something of the workspace.
+PUBLIC_LIST_KEYS = {"name", "kind", "view", "show_price", "things", "truncated"}
+PUBLIC_THING_KEYS = {"name", "status", "note", "price", "photo_url"}
+
+
+def _token(path: str) -> str:
+    assert path.startswith("/l/"), path
+    return path.removeprefix("/l/")
+
+
+async def _public(token: str, *, host: str | None = None) -> tuple[int, dict, dict[str, str]]:
+    status, headers, body = await app_request_raw(
+        "GET", f"/api/public/lists/{token}", client_host=host or f"anon-{uuid4().hex[:8]}"
+    )
+    return status, json.loads(body) if body else {}, {k.lower(): v for k, v in headers}
+
+
+async def _photo(url: str) -> tuple[int, dict[str, str], bytes]:
+    status, headers, body = await app_request_raw("GET", url, client_host=f"anon-{uuid4().hex[:8]}")
+    return status, {k.lower(): v for k, v in headers}, body
+
+
+async def _wishlist(alice):
+    """A static wishlist of two Things, one in a place with tags and a photo."""
+
+    garage = await alice.thing("Secret garage", is_place=True)
+    drill = await alice.thing(
+        "Makita DHP484",
+        parent_id=garage["id"],
+        tags=["power-tools"],
+        status="wanted",
+        price="129.90",
+        currency="EUR",
+        serial_number="SN-PRIVATE-1",
+        notes="the drawer key is under the mat",
+    )
+    lamp = await alice.thing("Desk lamp", status="wanted")
+    wishlist = await alice.ok(
+        "POST",
+        "/api/lists",
+        {"name": "Birthday", "kind": "static", "view": "table", "columns": ["name", "price"]},
+    )
+    await alice.ok(
+        "POST", f"/api/lists/{wishlist['id']}/items", {"thing_id": drill["id"], "note": "blue one"}
+    )
+    await alice.ok("POST", f"/api/lists/{wishlist['id']}/items", {"thing_id": lamp["id"]})
+    return wishlist, drill, lamp, garage
+
+
+async def test_a_link_opens_the_list_without_an_account_and_shows_nothing_else(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    wishlist, drill, lamp, garage = await _wishlist(alice)
+    status, photo = await alice.upload(
+        f"/api/things/{drill['id']}/photos", image_bytes("red", (64, 48), "JPEG"), "IMG_0001.jpg"
+    )
+    assert status == 201, photo
+
+    share = await alice.ok("PUT", f"/api/lists/{wishlist['id']}/share")
+    status, page, headers = await _public(_token(share["path"]))
+
+    assert status == 200, page
+    assert set(page) == PUBLIC_LIST_KEYS
+    assert (page["name"], page["kind"], page["view"]) == ("Birthday", "static", "rows")
+    assert [thing["name"] for thing in page["things"]] == ["Makita DHP484", "Desk lamp"]
+    first = page["things"][0]
+    assert set(first) == PUBLIC_THING_KEYS
+    assert (first["status"], first["note"]) == ("wanted", "blue one")
+    assert first["price"] == {"amount": "129.90", "currency": "EUR"}
+    text = json.dumps(page)
+    for private in (
+        drill["id"],
+        lamp["id"],
+        garage["id"],
+        wishlist["id"],
+        "IMG_0001",
+        "Secret garage",
+        "power-tools",
+        "SN-PRIVATE-1",
+        "drawer key",
+    ):
+        assert private not in text, private
+    assert headers["cache-control"] == "no-store"
+    assert headers["x-robots-tag"] == "noindex, nofollow"
+    assert headers["referrer-policy"] == "no-referrer"
+
+    status, photo_headers, body = await _photo(first["photo_url"])
+    assert status == 200
+    assert photo_headers["content-type"] == "image/webp", "the thumbnail, never the original"
+    assert body[:4] == b"RIFF"
+    assert "IMG_0001" not in photo_headers.get("content-disposition", "")
+    assert "immutable" not in photo_headers["cache-control"]
+    assert page["things"][1]["photo_url"] is None
+
+
+async def test_a_link_shows_photos_only_of_covers_of_things_in_the_list(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    wishlist, drill, _lamp, _garage = await _wishlist(alice)
+    stranger_thing = await alice.thing("Not in the list")
+    uploaded = {}
+    for name, thing, color in (
+        ("cover", drill, "red"),
+        ("second", drill, "blue"),
+        ("outside", stranger_thing, "green"),
+    ):
+        status, uploaded[name] = await alice.upload(
+            f"/api/things/{thing['id']}/photos", image_bytes(color), f"{name}.png"
+        )
+        assert status == 201
+    bob = await member(api_database, "bob")
+    bobs_thing = await bob.thing("Bob's")
+    _status, bobs_photo = await bob.upload(
+        f"/api/things/{bobs_thing['id']}/photos", image_bytes("black"), "bob.png"
+    )
+    token = _token((await alice.ok("PUT", f"/api/lists/{wishlist['id']}/share"))["path"])
+    base = f"/api/public/lists/{token}/photos"
+
+    assert (await _photo(f"{base}/{uploaded['cover']['id']}"))[0] == 200
+    for other in (uploaded["second"], uploaded["outside"], bobs_photo):
+        status, _headers, body = await _photo(f"{base}/{other['id']}")
+        assert status == 404, other["name"]
+        assert json.loads(body)["detail"]["code"] == "list_share.not_found"
+
+    # Taken out of the list, its cover goes with it.
+    await alice.ok("DELETE", f"/api/lists/{wishlist['id']}/items/{drill['id']}")
+    assert (await _photo(f"{base}/{uploaded['cover']['id']}"))[0] == 404
+
+
+async def test_regenerating_ends_the_old_link_and_turning_off_ends_the_link(api_database) -> None:
+    alice = await member(api_database, "alice")
+    wishlist, *_ = await _wishlist(alice)
+    url = f"/api/lists/{wishlist['id']}/share"
+
+    first = await alice.ok("PUT", url)
+    assert await alice.ok("PUT", url) == first, "turning it on again keeps the link"
+    assert await alice.ok("GET", url) == first, "the link can be copied again"
+    assert (await alice.ok("GET", f"/api/lists/{wishlist['id']}"))["shared"] is True
+
+    second = await alice.ok("POST", f"{url}/regenerate")
+    assert second["path"] != first["path"]
+    assert (await _public(_token(first["path"])))[0] == 404
+    assert (await _public(_token(second["path"])))[0] == 200
+
+    status, _body, _ = await alice.call("DELETE", url)
+    assert status == 204
+    gone, body, headers = await _public(_token(second["path"]))
+    assert gone == 404
+    assert headers["cache-control"] == "no-store"
+    assert (await alice.call("GET", url))[0] == 404
+    assert (await alice.ok("GET", "/api/lists"))["items"][0]["shared"] is False
+
+    # Every miss reads the same: unknown, malformed, replaced, turned off.
+    misses = [body]
+    for token in ("A" * 43, "short", _token(first["path"]), "A" * 42 + "!"):
+        status, miss, _ = await _public(token)
+        assert status == 404
+        misses.append(miss)
+    assert all(miss == misses[0] for miss in misses)
+
+
+async def test_a_deleted_list_ends_its_link(api_database) -> None:
+    alice = await member(api_database, "alice")
+    wishlist, *_ = await _wishlist(alice)
+    token = _token((await alice.ok("PUT", f"/api/lists/{wishlist['id']}/share"))["path"])
+    await alice.ok("DELETE", f"/api/lists/{wishlist['id']}")
+    assert (await _public(token))[0] == 404
+
+
+async def test_a_new_server_secret_ends_every_link(api_database, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from app.transport.http import public_lists
+
+    alice = await member(api_database, "alice")
+    wishlist, *_ = await _wishlist(alice)
+    token = _token((await alice.ok("PUT", f"/api/lists/{wishlist['id']}/share"))["path"])
+    assert (await _public(token))[0] == 200
+    monkeypatch.setattr(public_lists, "SECURITY", SimpleNamespace(secret="another-" * 8))
+    assert (await _public(token))[0] == 404
+
+
+async def test_a_viewer_sees_that_a_list_is_shared_but_not_its_link(api_database) -> None:
+    alice = await member(api_database, "alice")
+    wishlist, *_ = await _wishlist(alice)
+    url = f"/api/lists/{wishlist['id']}/share"
+    share = await alice.ok("PUT", url)
+    viewer = await _joined(api_database, alice, "vera", "viewer")
+
+    for method, path in (
+        ("GET", url),
+        ("PUT", url),
+        ("POST", f"{url}/regenerate"),
+        ("DELETE", url),
+    ):
+        status, body = await viewer(method, path)
+        assert status == 403, (method, body)
+    status, listed = await viewer("GET", "/api/lists")
+    assert status == 200
+    assert listed["items"][0]["shared"] is True
+    assert _token(share["path"]) not in json.dumps(listed)
+    assert (await _public(_token(share["path"])))[0] == 200, "the viewer's tries changed nothing"
+
+    editor = await _joined(api_database, alice, "eddie", "editor")
+    status, body = await editor("GET", url)
+    assert (status, body["path"]) == (200, share["path"])
+
+
+async def test_another_workspace_cannot_share_the_list(api_database) -> None:
+    alice = await member(api_database, "alice")
+    wishlist, *_ = await _wishlist(alice)
+    mallory = await member(api_database, "mallory")
+    status, _body, _ = await mallory.call("PUT", f"/api/lists/{wishlist['id']}/share")
+    assert status == 404
+
+
+async def test_a_price_shows_only_where_the_list_shows_prices_and_the_thing_shows_its_own(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    wishlist, drill, *_ = await _wishlist(alice)
+    token = _token((await alice.ok("PUT", f"/api/lists/{wishlist['id']}/share"))["path"])
+    assert (await _public(token))[1]["show_price"] is True
+
+    await alice.ok("PATCH", f"/api/lists/{wishlist['id']}", {"columns": ["name", "status"]})
+    page = (await _public(token))[1]
+    assert page["show_price"] is False
+    assert all(thing["price"] is None for thing in page["things"])
+
+    await alice.ok("PATCH", f"/api/lists/{wishlist['id']}", {"columns": ["name", "price"]})
+    await alice.ok("PATCH", f"/api/things/{drill['id']}", {"purchase_shown": False})
+    page = (await _public(token))[1]
+    assert page["show_price"] is True
+    assert page["things"][0]["price"] is None, "a Thing without its Purchase block keeps it"
+
+
+async def test_a_dynamic_list_link_shows_what_its_search_finds_now(api_database) -> None:
+    alice = await member(api_database, "alice")
+    await alice.thing("Router", tags=["homelab"])
+    await alice.thing("Toaster", tags=["kitchen"])
+    servers = await alice.ok("POST", "/api/lists", {"name": "Homelab", "tag": "homelab"})
+    token = _token((await alice.ok("PUT", f"/api/lists/{servers['id']}/share"))["path"])
+    assert [t["name"] for t in (await _public(token))[1]["things"]] == ["Router"]
+
+    await alice.thing("Switch", tags=["homelab"])
+    page = (await _public(token))[1]
+    assert (page["kind"], [t["name"] for t in page["things"]]) == ("dynamic", ["Router", "Switch"])
+    assert "homelab" not in json.dumps(page), "the search itself stays private"
+
+
+async def test_a_link_is_rate_limited_per_client(api_database, monkeypatch) -> None:
+    from app.transport.http.public_lists import public_list_rate_limit
+
+    monkeypatch.setattr(public_list_rate_limit, "_limit", 3, raising=True)
+    host = f"busy-{uuid4().hex[:8]}"
+    statuses = [(await _public("A" * 43, host=host))[0] for _ in range(4)]
+    assert statuses == [404, 404, 404, 429]
+    status, _body, headers = await _public("A" * 43, host=host)
+    assert status == 429
+    assert headers["x-robots-tag"] == "noindex, nofollow"
+    assert (await _public("A" * 43))[0] == 404, "another client is not held back"
+
+
+async def test_the_link_page_is_not_kept_indexed_or_sent_on() -> None:
+    status, headers, _body = await app_request_raw("GET", f"/l/{'A' * 43}")
+    headers = {k.lower(): v for k, v in headers}
+    assert headers["x-robots-tag"] == "noindex, nofollow"
+    assert headers["referrer-policy"] == "no-referrer"
+    assert headers["cache-control"] == "no-store"
+    assert status in (200, 404)
+
+
+async def test_an_export_carries_no_link_and_an_imported_list_is_not_shared(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    wishlist, *_ = await _wishlist(alice)
+    share = await alice.ok("PUT", f"/api/lists/{wishlist['id']}/share")
+    export = await fetch_export(alice)
+    token = _token(share["path"])
+    assert token not in export.document_text()
+    assert shares.hash_token(token) not in export.document_text()
+
+    bob = await member(api_database, "bob")
+    await import_own(api_database, bob, export.raw)
+    (imported,) = (await bob.ok("GET", "/api/lists"))["items"]
+    assert (imported["name"], imported["shared"]) == ("Birthday", False)
+    assert (await _public(token))[0] == 200, "alice's link still opens alice's list"
+
+
+async def test_the_token_is_kept_only_as_its_hash(api_database) -> None:
+    from sqlalchemy import select
+
+    from db.models import ListShare
+
+    alice = await member(api_database, "alice")
+    wishlist, *_ = await _wishlist(alice)
+    token = _token((await alice.ok("PUT", f"/api/lists/{wishlist['id']}/share"))["path"])
+    async with api_database.session_factory() as db:
+        row = (await db.execute(select(ListShare))).scalar_one()
+    assert token not in (row.nonce, row.token_hash)
+    assert row.token_hash == shares.hash_token(token)
+    # Without the server's secret the stored nonce rebuilds no working link.
+    assert shares.make_token("x" * 64, row.nonce) != token

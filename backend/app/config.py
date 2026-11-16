@@ -56,3 +56,7 @@ THING_IMPORT_MAX_THINGS = int(os.getenv("THING_IMPORT_MAX_THINGS", "20000"))
 
 # Exports each client may start per minute (README "Export").
 THING_EXPORT_RATE_PER_MINUTE = int(os.getenv("THING_EXPORT_RATE_PER_MINUTE", "6"))
+
+# Requests a minute one client may make to public list links (a link's page
+# and its covers): the token is the only credential there.
+THING_PUBLIC_LIST_RATE_PER_MINUTE = int(os.getenv("THING_PUBLIC_LIST_RATE_PER_MINUTE", "60"))

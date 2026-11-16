@@ -39,6 +39,8 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.SORT_FIELD_INVALID: _unprocessable(),
     errors.FIELDS_INVALID: _unprocessable(),
     errors.LIST_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
+    errors.LIST_NOT_SHARED: application_error_http_spec(ErrorKind.NOT_FOUND),
+    errors.LIST_SHARE_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.LIST_NAME_TAKEN: application_error_http_spec(ErrorKind.CONFLICT),
     errors.LIST_LIMIT: application_error_http_spec(ErrorKind.CONFLICT),
     errors.LIST_NOT_STATIC: application_error_http_spec(ErrorKind.CONFLICT),

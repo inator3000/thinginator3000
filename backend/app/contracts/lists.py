@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
@@ -184,6 +185,8 @@ class ListOut(StrictResponseModel):
     direction: SortDirection | None
     # How many Things a static list holds; a dynamic one's are found when shown.
     item_count: int | None
+    # Whether the list has a public link; only owners and editors read the link.
+    shared: bool
     created_at: datetime
     updated_at: datetime
 
@@ -261,3 +264,43 @@ class ThingListRefOut(StrictResponseModel):
 class ThingListsOut(StrictResponseModel):
     # The static lists holding the Thing, by name.
     items: list[ThingListRefOut]
+
+
+class ListShareOut(StrictResponseModel):
+    """A list's public link, for its owners and editors."""
+
+    # ``/l/<token>`` on the app's own origin; the same until a new link replaces it.
+    path: str
+    created_at: datetime
+    # When someone last opened it, to the hour; none yet.
+    last_viewed_at: datetime | None
+
+
+class PublicMoneyOut(StrictResponseModel):
+    amount: Decimal
+    currency: str | None
+
+
+class PublicThingOut(StrictResponseModel):
+    """A Thing as a list's public link shows it: nothing that names where it
+    is, what else it holds, or how to find it in the workspace."""
+
+    name: str
+    status: ThingStatus
+    # The list item's own note (a static list's), not the Thing's notes.
+    note: str | None
+    # Only where the list shows prices and the workspace does not hide them.
+    price: PublicMoneyOut | None
+    # The cover's thumbnail, through the link.
+    photo_url: str | None
+
+
+class PublicListOut(StrictResponseModel):
+    name: str
+    kind: ListKind
+    # ``table`` reads as ``rows``.
+    view: Literal["rows", "cards"]
+    show_price: bool
+    things: list[PublicThingOut]
+    # More Things than a link shows (a dynamic list that finds a great many).
+    truncated: bool

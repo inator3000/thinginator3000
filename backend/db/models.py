@@ -846,6 +846,43 @@ DASHBOARD_BUILTINS = (
 DASHBOARD_AGGREGATES = ("count", "sum", "avg", "top")
 
 
+class ListShare(WorkspaceOwnedMixin, Base):
+    """A list's public link: anyone holding it reads the list's name and its
+    Things' names, statuses, covers and notes (``/l/<token>``), without an
+    account. A list has one link or none; a new one replaces it (the old
+    one stops working at once), turning it off deletes the row, and it goes
+    with its list.
+
+    The token is an HMAC of ``nonce`` under the app's ``JWT_SECRET``, so the
+    server can show the link again; the database holds the nonce and the
+    token's sha256 (``token_hash``, the lookup key), never the token, and a
+    copy of it alone opens nothing. Exports leave shares out: a restored
+    list is not shared."""
+
+    __tablename__ = "list_shares"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["list_id", "workspace_id"],
+            ["lists.id", "lists.workspace_id"],
+            name="fk_list_shares_list_workspace",
+            ondelete="CASCADE",
+        ),
+    )
+
+    list_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    nonce: Mapped[str] = mapped_column(String(43))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    # Of the current token: a new link starts again.
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+    created_by_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    # When someone last opened it, to the hour at most (written once an hour).
+    last_viewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class DashboardCard(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
     """A card of the workspace's dashboard, shared by its members, at
     ``position`` and shown unless ``hidden``.

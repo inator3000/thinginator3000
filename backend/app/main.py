@@ -31,6 +31,7 @@ from app.transport.dependencies import (
     provision_personal_workspace,
     workspace_me_extra,
 )
+from app.transport.http.public_lists import PublicListHeaders
 from app.transport.http.router import router as api_router
 from app.transport.http_errors import APPLICATION_ERROR_CATALOG
 from db.models import ApiToken, BrowserSession, InviteCode, KitSetting, User
@@ -126,3 +127,6 @@ setup_inator_app(
     # 503 while the file store's filesystem is below DISK_RESERVE_BYTES.
     readiness_checks=(get_file_store().guard.readiness_check, workers.readiness_check),
 )
+# Outside the kit's delivery headers: a public list link's page and API are
+# never kept, indexed or sent on as a referrer (app/transport/http/public_lists.py).
+app.add_middleware(PublicListHeaders)

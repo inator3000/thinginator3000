@@ -471,6 +471,8 @@ def workspace_already_member() -> ConflictError:
 
 
 LIST_NOT_FOUND = "list.not_found"
+LIST_NOT_SHARED = "list.not_shared"
+LIST_SHARE_NOT_FOUND = "list_share.not_found"
 LIST_NAME_TAKEN = "list.name_taken"
 LIST_LIMIT = "list.limit"
 LIST_NOT_STATIC = "list.not_static"
@@ -485,6 +487,15 @@ LIST_ORDER_STALE = "list.order_stale"
 def list_not_found() -> NotFoundError:
     # Another workspace's list answers like one that never existed.
     return NotFoundError(LIST_NOT_FOUND, "List not found")
+
+
+def list_not_shared() -> NotFoundError:
+    return NotFoundError(LIST_NOT_SHARED, "The list has no public link")
+
+
+def list_share_not_found() -> NotFoundError:
+    # Malformed, replaced, turned off or its list deleted: the same answer every time.
+    return NotFoundError(LIST_SHARE_NOT_FOUND, "This link does not open a list")
 
 
 def list_name_taken() -> ConflictError:

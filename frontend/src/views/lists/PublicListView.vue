@@ -1,0 +1,196 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import {
+  Card,
+  CardRows,
+  EmptyState,
+  Icon,
+  Loading,
+  PageHeader,
+  PageShell,
+  Row,
+  ToneChip,
+} from '@inator/ui-kit/v2'
+import { isApiError } from '@inator/ui-kit/api'
+import { api } from '../../api/client'
+import type { PublicList, PublicThing } from '../../api/contracts'
+import { formatMoney } from '../../lib/currency'
+import { STATUS_LABELS, STATUS_TONES } from '../../lib/things'
+
+// A list's public link (/l/<token>): read without an account, outside the
+// app's frame, with no way into the workspace. The page is never indexed and
+// sends no referrer, from its own <meta> as well as the server's headers.
+const route = useRoute()
+const list = ref<PublicList | null>(null)
+const loading = ref(true)
+const gone = ref(false)
+const failure = ref('')
+
+const META = { robots: 'noindex, nofollow', referrer: 'no-referrer' }
+const added: HTMLMetaElement[] = []
+
+async function load() {
+  loading.value = true
+  try {
+    list.value = await api.publicList(String(route.params.token))
+  } catch (error) {
+    if (isApiError(error) && error.status === 404) gone.value = true
+    else if (isApiError(error) && error.status === 429)
+      failure.value = 'Too many requests from here. Try again in a minute.'
+    else failure.value = 'The list could not be loaded. Try again in a moment.'
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(() => {
+  for (const [name, content] of Object.entries(META)) {
+    const meta = document.createElement('meta')
+    meta.name = name
+    meta.content = content
+    document.head.appendChild(meta)
+    added.push(meta)
+  }
+  void load()
+})
+onBeforeUnmount(() => {
+  for (const meta of added.splice(0)) meta.remove()
+})
+
+const count = computed(() => list.value?.things.length ?? 0)
+const description = computed(() => {
+  const things = `${count.value}${list.value?.truncated ? '+' : ''} ${count.value === 1 ? 'thing' : 'things'}`
+  return list.value?.kind === 'dynamic' ? `${things} · updates by itself` : things
+})
+function price(thing: PublicThing): string {
+  return thing.price ? formatMoney(thing.price.amount, thing.price.currency) : ''
+}
+</script>
+
+<template>
+  <div class="p-public">
+    <PageShell>
+      <Loading v-if="loading" label="Loading the list…" />
+      <Card v-else-if="gone">
+        <EmptyState
+          title="This link doesn't work any more"
+          description="It was turned off or replaced by a new one. Ask whoever sent it for a new link."
+        />
+      </Card>
+      <Card v-else-if="!list">
+        <EmptyState title="Something went wrong" :description="failure" />
+      </Card>
+      <template v-else>
+        <PageHeader eyebrow="Shared list" :title="list.name" :description="description" />
+        <Card v-if="!list.things.length">
+          <EmptyState title="Nothing here yet" description="The list is empty for now." />
+        </Card>
+        <div v-else-if="list.view === 'cards'" class="p-tiles">
+          <Card v-for="(thing, index) in list.things" :key="index" class="p-tile">
+            <div class="p-tile__photo">
+              <img v-if="thing.photo_url" :src="thing.photo_url" alt="" loading="lazy">
+              <Icon v-else name="inventory" :size="28" class="t-dim" />
+            </div>
+            <div class="p-tile__body">
+              <span class="t-line t-strong">{{ thing.name }}</span>
+              <span v-if="thing.note" class="t-meta"
+                ><span class="t-line">{{ thing.note }}</span></span
+              >
+              <span class="p-tile__foot">
+                <ToneChip :tone="STATUS_TONES[thing.status]" compact>
+                  {{ STATUS_LABELS[thing.status] }}
+                </ToneChip>
+                <span v-if="price(thing)" class="p-price">{{ price(thing) }}</span>
+              </span>
+            </div>
+          </Card>
+        </div>
+        <Card v-else>
+          <CardRows>
+            <Row v-for="(thing, index) in list.things" :key="index" :interactive="false">
+              <template #leading>
+                <span class="p-thumb">
+                  <img v-if="thing.photo_url" :src="thing.photo_url" alt="" loading="lazy">
+                  <Icon v-else name="inventory" :size="18" class="t-dim" />
+                </span>
+              </template>
+              <span class="t-line t-strong">{{ thing.name }}</span>
+              <span v-if="thing.note" class="t-meta"
+                ><span class="t-line">{{ thing.note }}</span></span
+              >
+              <template #trailing>
+                <span v-if="price(thing)" class="p-price">{{ price(thing) }}</span>
+                <ToneChip :tone="STATUS_TONES[thing.status]" compact>
+                  {{ STATUS_LABELS[thing.status] }}
+                </ToneChip>
+              </template>
+            </Row>
+          </CardRows>
+        </Card>
+        <p v-if="list.truncated" class="p-more t-muted">The list holds more than a link shows.</p>
+      </template>
+    </PageShell>
+  </div>
+</template>
+
+<style scoped>
+.p-public {
+  max-width: 880px;
+  margin: 0 auto;
+  min-height: 100dvh;
+}
+.p-thumb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--color-surface-muted, rgba(127, 127, 127, 0.12));
+}
+.p-thumb img,
+.p-tile__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.p-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px;
+}
+.p-tile {
+  overflow: hidden;
+}
+.p-tile__photo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 4 / 3;
+  background: var(--color-surface-muted, rgba(127, 127, 127, 0.12));
+}
+.p-tile__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px 14px;
+  min-width: 0;
+}
+.p-tile__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+.p-price {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.p-more {
+  text-align: center;
+  margin: 0;
+}
+</style>

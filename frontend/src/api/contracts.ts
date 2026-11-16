@@ -94,6 +94,9 @@ export type ListInput = JsonRequest<'/api/lists', 'post'>
 export type ListPatch = JsonRequest<'/api/lists/{list_id}', 'patch'>
 export type ListItem = Component<'ListItemOut'>
 export type ListItems = Component<'ListItemsOut'>
+export type ListShare = Component<'ListShareOut'>
+export type PublicList = Component<'PublicListOut'>
+export type PublicThing = Component<'PublicThingOut'>
 export type ThingListRef = Component<'ThingListRefOut'>
 
 export type ThingClass = Component<'ClassOut'>

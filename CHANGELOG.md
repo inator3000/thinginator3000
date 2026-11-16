@@ -168,6 +168,19 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   sees it. Without a saved layout the dashboard is the one it always was
   (migration `0024_dashboard_cards`, a new table: existing workspaces get no
   rows and keep their page). Two columns from 1024px, one on a phone.
+- **Public list links.** An owner or editor turns on a list's public link
+  (its ⋮ → Share link…): anyone holding `/l/<token>` sees the list's name
+  and, for each Thing, its name, status, cover thumbnail and the list's
+  note, and its price where the list shows the Price column, without an
+  account; never where a Thing is, its tags, fields, notes, other photos or
+  originals, or anything else in the workspace. A saved search's link shows
+  what it finds now. The link can be copied again, replaced (the old one
+  stops working at once) or turned off; every link that opens nothing is
+  the same 404. The Lists page marks a shared list for every member; a
+  viewer cannot read the link. Links are not exported, so an imported list
+  is not shared (migration `0025_list_shares`, a new table: no list is
+  shared until someone turns it on). The token is an HMAC under
+  `JWT_SECRET`: a new `JWT_SECRET` ends every link.
 - **Classes and slots.** A class (Server, Phone, Camera; starter templates
   included; a workspace being created starts with Desktop PC, Laptop,
   Server, Phone, Display, Memory module and Drive, their RAM and storage
@@ -393,6 +406,15 @@ token alone with its account (`username`), `via`, `token_name`,
   /things/{id}/move`, `POST /things/{id}/duplicate`, `GET /things/{id}/events`, `GET /things/tags`, label
   numbers (`GET /things/by-asset/{asset}`, `GET /things/asset-ids/next`).
   A Thing and a place carry `contents_value`, what the Things inside cost.
+- Public list links: `GET`/`PUT`/`DELETE /lists/{id}/share` and `POST
+  /lists/{id}/share/regenerate` (owners and editors; `{path, created_at,
+  last_viewed_at}`; a list without one is 404 `list.not_shared`); `shared` on
+  every list. `GET /public/lists/{token}` (no credentials: `{name, kind,
+  view, show_price, truncated, things: [{name, status, note, price,
+  photo_url}]}`) and its covers, `GET /public/lists/{token}/photos/{id}`;
+  at most `THING_PUBLIC_LIST_RATE_PER_MINUTE` (60) per client (429), `no-store`,
+  `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`; anything a link
+  does not open is 404 `list_share.not_found`.
 - Bulk: `POST /things:bulk` (`{action: move, ids, parent_id}`, `{action:
   status, ids, status}`, `{action: delete, ids, children}`, `{action: class,
   ids, class_id}`: a class the workspace does not have fails the whole

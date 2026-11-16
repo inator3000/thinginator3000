@@ -157,7 +157,7 @@ describe('a static list', () => {
       expect(placed.querySelector(row)?.contains(placed.querySelector('.t-path'))).toBe(false)
     })
 
-  it('has Add things in its header, then the ⋮ in the corner: Rename and Delete list', async () => {
+  it('has Add things in its header, then the ⋮ in the corner: Rename, Share link and Delete list', async () => {
     await open()
     const actions = [
       ...document.querySelectorAll<HTMLElement>('.ik-page-header__actions > :not([hidden])'),
@@ -174,7 +174,7 @@ describe('a static list', () => {
     const rows = [...(list?.querySelectorAll('[role="menuitem"]') ?? [])].map((one) =>
       one.textContent?.trim(),
     )
-    expect(rows).toEqual(['Rename', 'Delete list'])
+    expect(rows).toEqual(['Rename', 'Share link…', 'Delete list'])
   })
 
   it('moves a Thing down, and the server is sent the whole new order', async () => {

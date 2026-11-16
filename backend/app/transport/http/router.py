@@ -11,6 +11,7 @@ from app.transport.http import (
     lists,
     maintenance,
     places,
+    public_lists,
     settings,
     thing_classes,
     thing_slots,
@@ -34,3 +35,4 @@ router.include_router(imports.router, prefix="/api")
 router.include_router(exports.router, prefix="/api")
 router.include_router(settings.router, prefix="/api")
 router.include_router(lists.router, prefix="/api")
+router.include_router(public_lists.router, prefix="/api")

@@ -17,6 +17,7 @@ import {
   PageShell,
   Row,
   SectionHeader,
+  ToneChip,
   requestFailureMessage,
   useConfirmAction,
   useToast,
@@ -24,6 +25,7 @@ import {
 import { api } from '../../api/client'
 import type { ThingList } from '../../api/contracts'
 import ListNameModal from '../../components/ListNameModal.vue'
+import ShareListModal from '../../components/ShareListModal.vue'
 import { byName, listPath, listSummary } from '../../lib/lists'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
@@ -77,12 +79,27 @@ async function rename(name: string) {
   lists.value = byName(lists.value.map((one) => (one.id === saved.id ? saved : one)))
 }
 
+// The public link of one list: its dialog, and the badge it leaves on the row.
+const sharing = ref<ThingList | null>(null)
+const shareShown = computed({
+  get: () => sharing.value !== null,
+  set: (open) => {
+    if (!open) sharing.value = null
+  },
+})
+function shared(id: string, on: boolean) {
+  lists.value = lists.value.map((one) => (one.id === id ? { ...one, shared: on } : one))
+}
+
 const menu: ActionMenuOption[] = [
   { label: 'Rename', key: 'rename' },
+  { label: 'Share link…', key: 'share' },
+  { type: 'divider', key: 'before-delete' },
   { label: 'Delete', key: 'delete', tone: 'danger' },
 ]
 async function act(key: string | number, list: ThingList) {
   if (key === 'rename') renaming.value = list
+  if (key === 'share') sharing.value = list
   if (key !== 'delete') return
   const yes = await confirmAction({
     title: `Delete “${list.name}”?`,
@@ -142,6 +159,7 @@ const sections = computed(() => [
               <span class="t-line t-strong">{{ list.name }}</span>
               <span class="t-meta"><span class="t-line">{{ listSummary(list) }}</span></span>
               <template #trailing>
+                <ToneChip v-if="list.shared" tone="info" compact>Shared</ToneChip>
                 <Icon name="forward" :size="16" class="t-dim" />
               </template>
               <template v-if="canEdit" #actions>
@@ -194,6 +212,12 @@ const sections = computed(() => [
       action="Rename"
       :initial="renaming?.name ?? ''"
       :save="rename"
+    />
+    <ShareListModal
+      v-if="canEdit && sharing"
+      v-model:show="shareShown"
+      :list="sharing"
+      @shared="shared(sharing.id, $event)"
     />
   </PageShell>
 </template>
