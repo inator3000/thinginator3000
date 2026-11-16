@@ -330,8 +330,8 @@ describe('the search field', () => {
         detail: {
           code: 'thing.query_invalid',
           message: 'There is no class "nope"',
-          // Of "tag:lab class:nope": the typed part's.
-          params: { start: 14, end: 18 },
+          // Of "tag:lab class:nope": the typed term, from the typed part's first character.
+          params: { start: 8, end: 18 },
         },
       }),
     )
