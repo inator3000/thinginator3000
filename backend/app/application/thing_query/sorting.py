@@ -1,0 +1,127 @@
+"""``sort:`` terms: how a query orders the Things it finds.
+
+``sort:price`` sorts from the smallest, ``sort:price:desc`` from the largest
+(``:asc`` says the first). A key is one of ``SORT_KEYS`` or a class field
+as the query names it (``server.ram``). Several ``sort:`` terms break ties in
+the order they are written; ``sort:any`` lets go of those before it, as
+``key:any`` does of any key. A ``sort:`` term finds nothing: it stands on
+its own at the top of the query, not in ``( )``, beside ``OR`` or after ``-``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef
+from app.application.thing_query.syntax import All, Condition, Node, QueryError, Span, walk
+
+# What ``sort:`` sorts by besides class fields: the Sort menu's, then the table's columns.
+SORT_KEYS = (
+    "name",
+    "added",
+    "bought",
+    "price",
+    "warranty",
+    "status",
+    "quantity",
+    "maker",
+    "model",
+    "serial",
+    "class",
+    "place",
+)
+_ALIASES = {"manufacturer": "maker"}
+DIRECTIONS = ("asc", "desc")
+
+
+@dataclass(frozen=True)
+class SortTerm:
+    """One ``sort:`` term: a key of ``SORT_KEYS``, or a class field (``found``)."""
+
+    key: str | None
+    found: tuple[ClassRef, FieldRef] | None
+    descending: bool
+    span: Span
+
+
+def is_sort(node: Node) -> bool:
+    return isinstance(node, Condition) and len(node.key) == 1 and node.key[0].casefold() == "sort"
+
+
+def _fail(message: str, span: Span) -> QueryError:
+    return QueryError(message, span.start, span.end)
+
+
+def _top_items(node: Node) -> tuple[Node, ...]:
+    return node.items if isinstance(node, All) else (node,)
+
+
+def names_fields(node: Node | None) -> bool:
+    """Whether a ``sort:`` term of ``node`` names a class field."""
+
+    return node is not None and any(
+        is_sort(item) and "." in (item.value or "") for item in _top_items(node)
+    )
+
+
+def _resolve(node: Condition, catalog: Catalog) -> SortTerm:
+    assert node.value is not None and node.value_span is not None
+    span = node.value_span
+    quoted = span.end - span.start != len(node.value)
+    key, colon, direction = node.value.rpartition(":")
+    if not colon or direction.casefold() not in DIRECTIONS:
+        key, direction = node.value, "asc"
+    # Where the key stands, for a message about it alone.
+    key_span = span if quoted else Span(span.start, span.start + len(key))
+    if "." in key:
+        class_name, _, field_name = key.partition(".")
+        found = catalog.find(class_name)
+        if found is None:
+            raise _fail(f'There is no class "{class_name}"', key_span)
+        item = found.find_field(field_name)
+        if item is None:
+            raise _fail(f'{found.name} has no field "{field_name}"', key_span)
+        if item.type == "item":
+            raise _fail(
+                f"{found.name}.{item.name} is a slot: sort by a field with a value", key_span
+            )
+        return SortTerm(None, (found, item), direction.casefold() == "desc", node.span)
+    name = _ALIASES.get(key.casefold(), key.casefold())
+    if name not in SORT_KEYS:
+        raise _fail(
+            f'There is no sort "{key}". Sort by {", ".join(SORT_KEYS)} or a class field '
+            "(class.field), with :desc for the largest first",
+            key_span,
+        )
+    return SortTerm(name, None, direction.casefold() == "desc", node.span)
+
+
+def sort_terms(node: Node | None, catalog: Catalog) -> list[SortTerm]:
+    """The ``sort:`` terms of ``node`` in order, each resolved in ``catalog``;
+    ``[]`` when the query names no sort (or lets go of it with ``sort:any``).
+    Raises ``QueryError`` for one out of place or naming no sort."""
+
+    if node is None:
+        return []
+    top = _top_items(node)
+    for item in walk(node):
+        if is_sort(item) and not any(item is one for one in top):
+            raise _fail(
+                "sort: stands on its own: not in ( ), beside OR or after -",
+                item.span,  # type: ignore[union-attr]
+            )
+    out: list[SortTerm] = []
+    for item in top:
+        if not is_sort(item):
+            continue
+        assert isinstance(item, Condition)
+        if item.op == "any":
+            out = []
+            continue
+        if item.op != ":" or item.value is None:
+            raise _fail("sort takes :, as in sort:price or sort:price:desc", item.span)
+        out.append(_resolve(item, catalog))
+    return out
+
+
+__all__ = ["DIRECTIONS", "SORT_KEYS", "SortTerm", "is_sort", "names_fields", "sort_terms"]

@@ -402,7 +402,7 @@ describe('sorting by the day bought', () => {
     expect(offered(view)).not.toContain('bought')
   })
 
-  it("offers the classes' number fields, and sorts by one on the server", async () => {
+  it('the menu offers the general sorts alone, whatever fields the classes have', async () => {
     api.classes.mockResolvedValueOnce({
       items: [
         {
@@ -411,22 +411,86 @@ describe('sorting by the day bought', () => {
           fields: [
             { id: 'f1', name: 'RAM', type: 'number', unit: 'GB' },
             { id: 'f2', name: 'Hostname', type: 'text' },
-            { id: 'f3', name: 'GPU', type: 'item' },
           ],
         },
       ],
     })
-    const { router, view } = await open()
-    const options = view.findComponent(SelectChip).props('options') as {
-      value: string
-      menuLabel: string
-    }[]
-    expect(options.filter((one) => one.value.includes('.'))).toEqual([
-      expect.objectContaining({ value: 'server.ram', menuLabel: 'Server · RAM' }),
+    const { view } = await open()
+    const options = view.findComponent(SelectChip).props('options') as { value: string }[]
+    expect(options.map((one) => one.value)).toEqual([
+      'name',
+      'added',
+      'bought',
+      'price',
+      'warranty',
     ])
-    await pickField(view, 'server.ram')
-    expect(lastAsked()).toMatchObject({ sort: 'field', sort_field: 'server.ram', direction: 'asc' })
-    expect(router.currentRoute.value.query).toMatchObject({ sort: 'server.ram' })
+  })
+})
+
+describe('sort: in the search', () => {
+  const box = () =>
+    (wrapper?.element as Element).querySelector<HTMLInputElement>(
+      'input[aria-label="Search things"]',
+    )
+  async function type(text: string) {
+    const input = box() as HTMLInputElement
+    input.value = text
+    input.dispatchEvent(new Event('input'))
+    await settled()
+  }
+  const chip = (view: NonNullable<typeof wrapper>) => view.findComponent(SelectChip)
+
+  it('the menu says the search sorts, without the arrow, and names its terms', async () => {
+    const { view } = await open()
+    await type('sort:server.ram:desc sort:name')
+    expect(lastAsked()).toMatchObject({
+      q: 'status:owned -is:place sort:server.ram:desc sort:name',
+    })
+    expect(chip(view).props('modelValue')).toBe('search')
+    const options = chip(view).props('options') as { value: string; disabled?: boolean }[]
+    expect(options.find((one) => one.value === 'search')).toMatchObject({ disabled: true })
+    expect(view.findComponent(SortDirectionButton).exists()).toBe(false)
+    expect(view.find('.t-sort').attributes('title')).toBe(
+      'Sorted by sort:server.ram:desc sort:name in the search',
+    )
+  })
+
+  it('picking a sort in the menu takes the terms out of the box and sorts by it', async () => {
+    const { view } = await open()
+    await type('lamp sort:price')
+    await pickField(view, 'added')
+    await settled()
+    expect(box()?.value).toBe('lamp')
+    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place lamp', sort: 'added' })
+    expect(chip(view).props('modelValue')).toBe('added')
+    expect(view.findComponent(SortDirectionButton).exists()).toBe(true)
+  })
+
+  it("a default search's sort holds until the box says its own; a menu pick lets go of it", async () => {
+    api.settings.mockResolvedValueOnce({
+      default_currency: 'EUR',
+      warranty_soon_days: 30,
+      warranty_ended_days: 7,
+      default_search: 'status:owned sort:price:desc',
+    })
+    const { view } = await open()
+    expect(chip(view).props('modelValue')).toBe('search')
+    await type('sort:bought')
+    expect(lastAsked()).toMatchObject({ q: 'status:owned sort:bought' })
+    await pickField(view, 'name')
+    await settled()
+    // The default's own sort would order the list again: sort:any lets go of it.
+    expect(box()?.value).toBe('sort:any')
+    expect(lastAsked()).toMatchObject({ q: 'status:owned sort:any', sort: 'name' })
+    expect(chip(view).props('modelValue')).toBe('name')
+  })
+
+  it('an address from before sort: (?sort=server.ram) opens with the term in the box', async () => {
+    const { router } = await open('/things?sort=server.ram&direction=desc')
+    expect(box()?.value).toBe('sort:server.ram:desc')
+    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place sort:server.ram:desc' })
+    expect(lastAsked()).not.toHaveProperty('sort_field')
+    expect(router.currentRoute.value.query.sort).toBeUndefined()
   })
 })
 

@@ -52,6 +52,35 @@ drops it); the default's other terms stay. An empty default searches
 everything. Saved searches, dynamic lists and links with a query of their
 own (`?q=`) search by that query alone.
 
+## Sorting: `sort:`
+
+A `sort:` term orders what the rest of the query finds; it finds every
+Thing itself.
+
+- `sort:price` sorts from the smallest (earliest, A first); `sort:price:desc`
+  from the largest, `sort:price:asc` says the first.
+- The keys: `name`, `added`, `bought`, `price` (the total of its quantity),
+  `warranty`, `status`, `quantity`, `maker`, `model`, `serial`, `class` (the
+  first applied) and `place` (the one it is directly in), or a class field
+  named as in a field filter: `sort:server.ram:desc` (a number field as a
+  number, text in any case; a slot has no value and is refused).
+- Things without the value come last either way; equal ones by name, then
+  in a fixed order, so pages hold together.
+- More `sort:` terms break ties in the order written:
+  `sort:server.ram:desc sort:name`.
+- `sort:` stands on its own at the top of the query: in `( )`, beside `OR`
+  or after `-` it is refused. `sort:any` lets go of the sorts before it.
+- It comes before the list's own sort (`sort=` beside the query, the Sort
+  menu): while the search has one the menu says *From search*, with its
+  terms in a tooltip and no direction arrow; picking a sort there takes the
+  `sort:` terms out of the search box (over a default search that sorts, it
+  writes `sort:any`). A class field's table header writes `sort:<field>`
+  into the search, the built-in columns' headers take it out.
+- In the default search it sorts the page until a typed `sort:` replaces it
+  or `sort:any` drops it. A dynamic list keeps it in its query; one saved
+  sorted by a class field before `sort:` (`sort=field`) opens with that
+  sort in its search. A static list keeps its own order: it has no query.
+
 ## Class fields
 
 A class field is `<class>.<field>`, in any case, every run of spaces or
@@ -161,6 +190,7 @@ names, in order (the columns a table of its results would show first).
 The Things table names its class-field columns the same way
 (`thing_query.find_path(catalog, "server.ram")`): `GET /things?fields=server.ram`
 returns each Thing's value of that field, and `sort=field&sort_field=server.ram`
+(or `sort:server.ram` in the query, `thing_query.sort_terms(node, catalog)`)
 sorts by it (a number field as a number, text in any case, Things without a
 value last in both directions). A dynamic list keeps its query as text, its
 columns and its sort by the same paths; a field renamed or deleted since

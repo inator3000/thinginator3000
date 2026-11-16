@@ -1,5 +1,5 @@
 import type { ListInput, ListPatch, ThingList } from '../api/contracts'
-import { withQueryTerm } from './thingQuery'
+import { querySorts, withQuerySort, withQueryTerm } from './thingQuery'
 import { DEFAULT_COLUMNS } from './thingTable'
 import { apiSort, type ThingSortDirection, type ThingView } from './view'
 
@@ -43,14 +43,23 @@ function sortKey(list: Pick<ThingList, 'sort' | 'sort_field'>): string {
 
 /** A list as the page's state. */
 export function stateOf(list: ThingList): ThingsState {
-  return {
-    q: withFilters(list.q, list.status, list.tag),
+  const q = withFilters(list.q, list.status, list.tag)
+  const direction = list.direction ?? (DESCENDING.has(list.sort) ? 'desc' : 'asc')
+  const state = {
+    q,
     place: list.place_id ?? '',
     view: list.view,
     columns: list.columns.length ? [...list.columns] : [...DEFAULT_COLUMNS],
     sort: sortKey(list),
-    direction: list.direction ?? (DESCENDING.has(list.sort) ? 'desc' : 'asc'),
+    direction,
   }
+  // A search saved sorted by a class field, from before `sort:`: that sort
+  // reads as one in its query (unless it says its own), the Sort menu at Name.
+  if (list.kind === 'dynamic' && list.sort === 'field' && list.sort_field) {
+    const sorted = querySorts(q).length ? q : withQuerySort(q, list.sort_field, direction)
+    return { ...state, q: sorted, sort: 'name', direction: 'asc' }
+  }
+  return state
 }
 
 /** A sort key as a list's body keeps it: `manual`, or a sort with its field and direction. */

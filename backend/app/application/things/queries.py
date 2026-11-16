@@ -10,7 +10,7 @@ from uuid import UUID
 from inator_backend_kit import workspace_owned_row_or_error
 from inator_backend_kit.context import OperationContext
 from inator_backend_kit.pagination import CursorCodec, CursorShapeMismatch, apply_keyset
-from sqlalchemy import ColumnElement, Numeric, Select, case, func, select
+from sqlalchemy import ColumnElement, Numeric, Select, case, func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -52,8 +52,10 @@ class _SortKeys:
     types: tuple[type, ...]
     # The keys of a listed Thing; ``None``: the database's, selected with it.
     key: Callable[[Thing], tuple] | None
-    # A column sort by a number field: its value travels in a cursor as text.
-    numeric: bool = False
+    # With the database's keys, how each travels in a cursor: ``rank`` 0 or 1
+    # (missing last), ``number`` a field's number as text, ``cents`` a price
+    # total, ``plain`` as it is.
+    kinds: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -149,23 +151,80 @@ def _column_order(
         (missing, value_key, Thing.name_key, Thing.id),
         (int, value_type, str, UUID),
         None,
-        numeric,
+        ("rank", "number" if numeric else "plain", "plain", "plain"),
     )
     # Missing last either way; equal values by name, A to Z.
     return _order(keys, f"{sort.value}_{direction.value}", "asc", direction.value, "asc", "asc")
 
 
+def _term_keys(
+    term: thing_query.SortTerm, workspace_id: UUID
+) -> tuple[ColumnElement[Any], ColumnElement[Any], type, str]:
+    """A ``sort:`` term's ``(missing, value)`` keys, the value's cursor type and kind."""
+
+    if term.found is not None:
+        missing, value_key, value_type, numeric = columns.sort_columns(
+            ThingSort.FIELD, workspace_id, term.found
+        )
+        return missing, value_key, value_type, "number" if numeric else "plain"
+    if term.key == "name":
+        return literal(0), Thing.name_key, str, "plain"
+    if term.key == "added":
+        return literal(0), Thing.created_at, datetime, "plain"
+    if term.key == "price":
+        missing, cents, _ = _BY_PRICE.columns
+        return missing, cents, int, "cents"
+    if term.key == "warranty":
+        missing, until, _ = _BY_WARRANTY.columns
+        return missing, until, date, "plain"
+    # The table's columns, each the column sort of its name.
+    missing, value_key, value_type, _ = columns.sort_columns(
+        ThingSort(term.key), workspace_id, None
+    )
+    return missing, value_key, value_type, "plain"
+
+
+def query_order(terms: list[thing_query.SortTerm], workspace_id: UUID) -> _Order:
+    """How the query's ``sort:`` terms order Things: by each in turn, those
+    without its value after the rest in both directions, then by name and id."""
+
+    found: list[ColumnElement[Any]] = []
+    types: list[type] = []
+    kinds: list[str] = []
+    directions: list[str] = []
+    for term in terms:
+        missing, value_key, value_type, kind = _term_keys(term, workspace_id)
+        found += [missing, value_key]
+        types += [int, value_type]
+        kinds += ["rank", kind]
+        directions += ["asc", "desc" if term.descending else "asc"]
+    keys = _SortKeys(
+        (*found, Thing.name_key, Thing.id),
+        (*types, str, UUID),
+        None,
+        (*kinds, "plain", "plain"),
+    )
+    # The query is in the cursor's own query; its sort is named by its keys.
+    return _order(keys, f"query_{len(terms)}", *directions, "asc", "asc")
+
+
 def _cursor_values(order: _Order, cursor: str, query: dict) -> tuple:
     values = order.codec.decode(cursor, query=query)
     if order.keys.key is None:
-        if values[0] not in (0, 1):
-            raise CursorShapeMismatch("Column cursor rank is out of range")
-        if not order.keys.numeric:
-            return values
-        number = columns.number_from_cursor(values[1])
-        if number is None:
-            raise CursorShapeMismatch("Column cursor number is out of range")
-        return values[0], number, *values[2:]
+        out = list(values)
+        for at, kind in enumerate(order.keys.kinds):
+            if kind == "rank" and out[at] not in (0, 1):
+                raise CursorShapeMismatch("Column cursor rank is out of range")
+            if kind == "number":
+                number = columns.number_from_cursor(out[at])
+                if number is None:
+                    raise CursorShapeMismatch("Column cursor number is out of range")
+                out[at] = number
+            if kind == "cents":
+                if not 0 <= out[at] < PRICE_CENTS_LIMIT:
+                    raise CursorShapeMismatch("Price cursor keys are out of range")
+                out[at] = Decimal(out[at])
+        return tuple(out)
     if order.keys is _BY_WARRANTY:
         if values[0] not in (0, 1):
             raise CursorShapeMismatch("Warranty cursor rank is out of range")
@@ -336,8 +395,12 @@ async def list_things(
         statement = await filtered(
             select(Thing), db, workspace_id, q=q, within=within, statuses=statuses, tag=tag
         )
+        terms = await thing_query.sort_of(db, workspace_id, q) if q else []
     except thing_query.QueryError as error:
         raise query_invalid(error.message, error.start, error.end) from None
+    # The query's own sort comes before the one asked beside it.
+    if terms:
+        order = query_order(terms, workspace_id)
     if parent_id is not None:
         statement = statement.where(Thing.parent_id == parent_id)
     if top_level:
@@ -393,10 +456,15 @@ async def list_things(
     next_cursor = None
     if has_more and items:
         if by_columns:
-            rank, value_key, name, last_id = rows[limit - 1][1:]
-            if order.keys.numeric:
-                value_key = columns.number_for_cursor(value_key)
-            firsts = [int(rank), value_key, name]
+            *found, last_id = rows[limit - 1][1:]
+            firsts = [
+                int(value)
+                if kind in ("rank", "cents")
+                else columns.number_for_cursor(value)
+                if kind == "number"
+                else value
+                for value, kind in zip(found, order.keys.kinds, strict=False)
+            ]
         else:
             *firsts, last_id = order.keys.key(items[-1])
         next_cursor = order.codec.encode(*firsts, UUID(str(last_id)), query=query)

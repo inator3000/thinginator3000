@@ -30,6 +30,28 @@ const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'maker', detail: 'Manufacturer has the text' },
   { key: 'model', detail: 'Model has the text' },
   { key: 'serial', detail: 'Serial number has the text' },
+  { key: 'sort', detail: 'Order: sort:price:desc, sort:class.field' },
+]
+
+/** What `sort:` orders by besides class fields, as the server reads it
+ * (`backend/app/application/thing_query/sorting.py`). */
+const SORT_KEYS: readonly { key: string; detail: string }[] = [
+  { key: 'name', detail: 'Name' },
+  { key: 'added', detail: 'When it was added' },
+  { key: 'bought', detail: 'Purchase date' },
+  { key: 'price', detail: 'Price, the total of its quantity' },
+  { key: 'warranty', detail: 'When the warranty ends' },
+  { key: 'status', detail: 'Status' },
+  { key: 'quantity', detail: 'Quantity' },
+  { key: 'maker', detail: 'Manufacturer' },
+  { key: 'model', detail: 'Model' },
+  { key: 'serial', detail: 'Serial number' },
+  { key: 'class', detail: 'First class' },
+  { key: 'place', detail: 'The place it is directly in' },
+]
+const SORT_WAYS: readonly [string, string][] = [
+  ['desc', 'Largest, latest or Z first'],
+  ['asc', 'Smallest, earliest or A first'],
 ]
 const KEY_ALIASES = new Set(['manufacturer'])
 const STATUSES = ['owned', 'wanted', 'gone'] as const
@@ -302,6 +324,10 @@ export function suggestions(
   if (!keyed) return []
   const [, head = '', field, op, value] = keyed
 
+  if (op !== undefined && value !== undefined && !bang && field === undefined) {
+    if (head.toLowerCase() === 'sort')
+      return negated || op !== ':' ? [] : sortOffers(word, value, classes, replace, limit)
+  }
   if (op !== undefined && value !== undefined && !bang) {
     // A value after key: complete the part after the last |.
     const bar = value.lastIndexOf('|')
@@ -378,6 +404,49 @@ export function suggestions(
     .filter((item) => KEY_NAME.test(item.ref) && item.ref.startsWith(lower))
     .map((item) => replace(`${item.ref}.`, `${item.ref}.`, `Fields of ${item.name}`))
   return [...keys, ...ofClasses].slice(0, limit)
+}
+
+type Replace = (insert: string, label?: string, detail?: string, tail?: string) => QuerySuggestion
+
+/** After `sort:`: its keys and the classes' fields that have a value, then
+ * `:desc` and `:asc` once a key is whole. */
+function sortOffers(
+  word: string,
+  value: string,
+  classes: { name: string; ref: string; fields: { name: string; type: string }[] }[],
+  replace: Replace,
+  limit: number,
+): QuerySuggestion[] {
+  const lead = word.slice(0, word.length - value.length)
+  const colon = value.lastIndexOf(':')
+  const ways = (key: string, prefix: string) =>
+    SORT_WAYS.filter(([way]) => way.startsWith(prefix) && way !== prefix).map(([way, detail]) =>
+      replace(`${lead}${key}:${way}`, `${key}:${way}`, detail, ' '),
+    )
+  if (colon >= 0) return ways(value.slice(0, colon), value.slice(colon + 1).toLowerCase())
+  const prefix = value.toLowerCase()
+  const fields = classes.flatMap((cls) =>
+    KEY_NAME.test(cls.ref)
+      ? cls.fields
+          .filter((item) => item.type !== 'item' && KEY_NAME.test(refName(item.name)))
+          .map((item) => ({
+            key: `${cls.ref}.${refName(item.name)}`,
+            detail: `${cls.name} · ${item.name}`,
+          }))
+      : [],
+  )
+  const keys = [...SORT_KEYS, ...fields]
+  if (keys.some((one) => one.key === prefix)) return ways(value, '')
+  const anyOffer = 'any'.startsWith(prefix)
+    ? [replace(`${lead}any`, 'any', 'The order the Sort menu picks', ' ')]
+    : []
+  return [
+    ...keys
+      .filter((one) => one.key.startsWith(prefix))
+      .slice(0, limit - anyOffer.length)
+      .map((one) => replace(`${lead}${one.key}`, one.key, one.detail)),
+    ...anyOffer,
+  ]
 }
 
 interface KeyTerm {
@@ -586,4 +655,89 @@ export function withDefaultSearch(base: string, typed: string): string {
  * dropped too. */
 export function withQueryAny(text: string, key: string): string {
   return [withQueryTerm(text, key, null), `${key}:any`].filter(Boolean).join(' ')
+}
+
+// -- sort: ------------------------------------------------------------------
+
+export interface QuerySort {
+  /** A key of SORT_KEYS or a class field (`server.ram`), lower case. */
+  key: string
+  direction: 'asc' | 'desc'
+}
+
+/** The query's top-level `sort:` terms in order, as the server orders by
+ * them: `sort:any` lets go of those before it. */
+export function querySorts(text: string): QuerySort[] {
+  let out: QuerySort[] = []
+  for (const term of topTerms(text, 'sort')) {
+    if (term.op !== ':') continue
+    const raw = unquote(term.raw).toLowerCase()
+    if (raw === 'any' && !term.raw.startsWith('"')) {
+      out = []
+      continue
+    }
+    const colon = raw.lastIndexOf(':')
+    const way = raw.slice(colon + 1)
+    out.push(
+      colon >= 0 && (way === 'asc' || way === 'desc')
+        ? { key: raw.slice(0, colon), direction: way }
+        : { key: raw, direction: 'asc' },
+    )
+  }
+  return out
+}
+
+/** The term `sort` writes for `key` in `direction` (`sort:server.ram:desc`). */
+export function sortTerm(key: string, direction: 'asc' | 'desc'): string {
+  return `sort:${key}${direction === 'desc' ? ':desc' : ''}`
+}
+
+/** The query with its top-level `sort:` terms replaced by one for `key`, at the end. */
+export function withQuerySort(text: string, key: string, direction: 'asc' | 'desc'): string {
+  const out = withQueryTerm(text, 'sort', null)
+  return [out, sortTerm(key, direction)].filter(Boolean).join(' ')
+}
+
+/**
+ * The query's pieces for its colours: those of `tokenize`, with a `sort:`
+ * term's value taken apart as the server reads it, its class field coloured
+ * as a key (`sort:` `server` `.` `ram`) and its direction as a value (`:desc`).
+ */
+export function highlightTokens(text: string): QueryToken[] {
+  const tokens = tokenize(text)
+  const out: QueryToken[] = []
+  tokens.forEach((token, index) => {
+    const op = tokens[index - 1]
+    const key = tokens[index - 2]
+    const sorted =
+      token.kind === 'value' &&
+      op?.kind === 'op' &&
+      text.slice(op.start, op.end) === ':' &&
+      key?.kind === 'key' &&
+      tokens[index - 3]?.kind !== 'dot' &&
+      text.slice(key.start, key.end).toLowerCase() === 'sort' &&
+      text[token.start] !== '"'
+    if (!sorted) {
+      out.push(token)
+      return
+    }
+    const raw = text.slice(token.start, token.end)
+    const colon = raw.lastIndexOf(':')
+    const way = raw.slice(colon + 1).toLowerCase()
+    const keyEnd = colon >= 0 && (way === 'asc' || way === 'desc') ? token.start + colon : token.end
+    const dot = text.indexOf('.', token.start)
+    const push = (kind: QueryToken['kind'], start: number, end: number) => {
+      if (end > start) out.push({ kind, start, end })
+    }
+    if (dot >= 0 && dot < keyEnd) {
+      push('key', token.start, dot)
+      push('dot', dot, dot + 1)
+      push('key', dot + 1, keyEnd)
+    } else push('key', token.start, keyEnd)
+    if (keyEnd < token.end) {
+      push('op', keyEnd, keyEnd + 1)
+      push('value', keyEnd + 1, token.end)
+    }
+  })
+  return out
 }

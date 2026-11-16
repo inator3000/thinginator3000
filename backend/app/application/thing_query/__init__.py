@@ -27,6 +27,7 @@ from app.application.thing_query.catalog import (
     ref_key,
 )
 from app.application.thing_query.compiler import KEYS, compile_query
+from app.application.thing_query.sorting import SORT_KEYS, SortTerm, names_fields, sort_terms
 from app.application.thing_query.syntax import (
     MAX_DEPTH,
     MAX_LENGTH,
@@ -49,7 +50,7 @@ def names_classes(node: Node | None) -> bool:
 
     if node is None:
         return False
-    return any(
+    return names_fields(node) or any(
         isinstance(item, Condition) and (len(item.key) == 2 or item.key[0].casefold() == "class")
         for item in walk(node)
     )
@@ -61,6 +62,14 @@ async def condition(db: AsyncSession, workspace_id: UUID, text: str) -> ColumnEl
     node = parse(text)
     catalog = await load_catalog(db, workspace_id) if names_classes(node) else Catalog()
     return compile_query(node, catalog, workspace_id)
+
+
+async def sort_of(db: AsyncSession, workspace_id: UUID, text: str) -> list[SortTerm]:
+    """The ``sort:`` terms of ``text`` within ``workspace_id``, in order."""
+
+    node = parse(text)
+    catalog = await load_catalog(db, workspace_id) if names_fields(node) else Catalog()
+    return sort_terms(node, catalog)
 
 
 def find_path(catalog: Catalog, path: str) -> tuple[ClassRef, FieldRef] | None:
@@ -94,6 +103,7 @@ __all__ = [
     "MAX_DEPTH",
     "MAX_LENGTH",
     "MAX_TERMS",
+    "SORT_KEYS",
     "All",
     "Any",
     "Catalog",
@@ -103,6 +113,7 @@ __all__ = [
     "Node",
     "Not",
     "QueryError",
+    "SortTerm",
     "Span",
     "Text",
     "compile_query",
@@ -113,5 +124,7 @@ __all__ = [
     "parse",
     "ref_key",
     "referenced_fields",
+    "sort_of",
+    "sort_terms",
     "walk",
 ]

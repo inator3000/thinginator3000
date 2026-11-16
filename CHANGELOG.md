@@ -55,23 +55,37 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   a key replaces the default's (`status:wanted`, `is:place`, `status:any`),
   the count says "· default search" with the query in its tooltip, and an
   address with a query of its own, a list or All things (`?q=`) searches by
-  that alone. It shows rows,
+  that alone. **`sort:` in the query** orders what it finds:
+  `sort:server.ram:desc` by a class field (a number as a number, text in any
+  case), `sort:price` by one of name, added, bought, price, warranty, status,
+  quantity, maker, model, serial, class or place, ascending unless it says
+  `:desc`; more `sort:` terms break ties in the order written, Things
+  without the value last either way, then by name. It stands on its own
+  (not in `( )`, beside OR or after `-`), comes before `sort=` beside it,
+  may sit in the default search (a typed `sort:` replaces it, `sort:any`
+  drops it), and is offered, coloured and listed in the search help. While
+  it orders the list the Sort menu says "From search" (the terms in its
+  tooltip, no arrow); a pick there takes them out of the box. It shows rows,
   cards or a **table**. The table's columns are Name (with its picture),
   Class, Place, Status and Qty to begin with; Columns adds, removes and
   reorders them, among them maker, model, serial, price, bought, warranty
   and any class field (`server.ram`, grouped by class, found by a search);
   an empty cell shows "—". A header sorts the list by its column on the
-  server (`GET /things?sort=field&sort_field=server.ram`; also `status`,
-  `quantity`, `maker`, `model`, `serial`, `bought`, `class`, `place`): a
+  server (a class field's header writes `sort:server.ram` into the search;
+  `GET /things?sort=field&sort_field=server.ram` still sorts by one, and
+  `status`, `quantity`, `maker`, `model`, `serial`, `bought`, `class`,
+  `place` are the built-in columns'): a
   number field as a number, text in any case, Things without the value last
   either way, equal ones by name. `fields=server.ram` (repeated, at most 40)
   puts each Thing's values of those fields in `fields`. Wider than the
   screen, the table scrolls sideways inside its card with the name held at
   the left, on a phone as on a desktop. The address keeps the view, columns
-  and sort (`?view=table&cols=name,server.ram&sort=server.ram`), so a link
-  opens the same table. The Sort menu offers Name, Recently added, Bought
-(the last bought first), Price and Warranty ends, and each class's number
-fields (`Server · RAM`). **Lists** (`/lists`, a Lists page in the menu), for
+  and sort (`?view=table&cols=name,server.ram&q=sort:server.ram`), so a link
+  opens the same table; an older link's `?sort=server.ram` opens as that
+  `sort:` term. The Sort menu offers Name, Recently added, Bought
+(the last bought first), Price and Warranty ends; a class field sorts by
+`sort:`, and a dynamic list saved sorted by one opens with it in its
+search. **Lists** (`/lists`, a Lists page in the menu), for
   the whole workspace: owners and editors make, rename and delete them,
   viewers use them. A *dynamic* list is a saved search: it keeps a name, the
   search, filters, view, columns and sort, and finds its Things anew each

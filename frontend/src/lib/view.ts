@@ -190,7 +190,8 @@ export function sortThings<T extends ThingSummary>(
 /** What SortControls changes. */
 export type StoredSort = ReturnType<typeof useStoredSort>
 
-// A table's column sorts beside the four above: a built-in column, or a class field (`server.ram`).
+// A table's column sorts beside the menu's: its built-in columns. A class field's
+// (`server.ram`) is a `sort:` term in the query.
 const COLUMN_SORTS: readonly string[] = [
   'status',
   'quantity',
@@ -202,9 +203,14 @@ const COLUMN_SORTS: readonly string[] = [
 ]
 const FIELD_PATH = /^[\p{L}\p{N}_-]{1,200}\.[\p{L}\p{N}_-]{1,200}$/u
 
-/** A sort only the table's headers give: a column's (`maker`) or a class field's (`server.ram`). */
+/** Whether a sort key is a class field's (`server.ram`). */
+export function isFieldSort(value: string | null | undefined): value is string {
+  return !!value && FIELD_PATH.test(value)
+}
+
+/** A sort only the table's headers give: a built-in column's (`maker`). */
 function isColumnSort(value: string | null | undefined): value is string {
-  return !!value && (COLUMN_SORTS.includes(value) || FIELD_PATH.test(value))
+  return !!value && COLUMN_SORTS.includes(value)
 }
 
 /** What `GET /things` is asked for to sort by `key`. */
@@ -216,8 +222,10 @@ export function apiSort(key: string): { sort: ThingSortKey; sort_field?: string 
 /**
  * How the Things list is sorted: remembered between visits, and `?sort=price&direction=asc`
  * in the address (a shared link opens as it was sent). A stale or hand-edited value is dropped.
- * A table's header may sort by any of its columns (`?sort=server.ram`): that one holds for
+ * A table's header may sort by any of its built-in columns (`?sort=maker`): that one holds for
  * the visit and the address, not between visits; picking a sort in the menu leaves it.
+ * An address from before `sort:` (`?sort=server.ram`) leaves its class field in `fieldAsked`,
+ * for the page to write into its query.
  */
 export function useThingSort() {
   const route = useRoute()
@@ -245,9 +253,15 @@ export function useThingSort() {
 
   const askedField = firstQueryValue(route.query.sort)
   const askedDirection = firstQueryValue(route.query.direction)
+  const fieldAsked = isFieldSort(askedField)
+    ? {
+        key: askedField.toLowerCase(),
+        direction: (askedDirection === 'desc' ? 'desc' : 'asc') as ThingSortDirection,
+      }
+    : null
   if (isOneOf(SORT_FIELDS, askedField)) pick(askedField as ThingSortField)
   else if (isColumnSort(askedField)) sortBy(askedField, 'asc')
-  if (isOneOf(SORT_DIRECTIONS, askedDirection))
+  if (!fieldAsked && isOneOf(SORT_DIRECTIONS, askedDirection))
     direction.value = askedDirection as ThingSortDirection
 
   /** For the address: nothing while the list is sorted as it is by default. */
@@ -272,5 +286,5 @@ export function useThingSort() {
   if (!agrees(route.query)) {
     void useRouter().replace({ query: { ...route.query, ...query.value } })
   }
-  return { ...sort, pick, sortBy, column, key, query, api }
+  return { ...sort, pick, sortBy, column, key, query, api, fieldAsked }
 }

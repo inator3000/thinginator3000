@@ -14,6 +14,7 @@ from sqlalchemy import ColumnElement, and_, func, literal, not_, or_, select, tr
 from sqlalchemy.orm import aliased
 
 from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef, ref_key
+from app.application.thing_query.sorting import sort_terms
 from app.application.thing_query.syntax import (
     All,
     Any,
@@ -49,6 +50,8 @@ KEYS = {
     "manufacturer": "manufacturer",
     "model": "model",
     "serial": "serial_number",
+    # Orders what the rest finds (``sorting.py``); finds every Thing.
+    "sort": "sort",
 }
 # The text columns ``maker:``, ``model:`` and ``serial:`` read.
 _COLUMNS = {
@@ -161,7 +164,7 @@ class _Compiler:
                 "to search for this text, put it in quotes",
                 node.key_spans[0],
             )
-        if node.op == "any":
+        if node.op == "any" or about == "sort":
             return true()
         if about == "class":
             return self.of_class(node)
@@ -430,6 +433,8 @@ def compile_query(node: Node | None, catalog: Catalog, workspace_id: UUID) -> Co
 
     if node is None:
         return true()
+    # Its sort is read where the Things are ordered; a wrong one is wrong here too.
+    sort_terms(node, catalog)
     return _Compiler(catalog, workspace_id).node(node)
 
 

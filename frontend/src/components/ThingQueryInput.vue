@@ -24,8 +24,8 @@ import {
   type QueryProblem,
   type QuerySuggestion,
   type QueryVocabulary,
+  highlightTokens,
   suggestions,
-  tokenize,
 } from '../lib/thingQuery'
 
 const props = withDefaults(
@@ -89,7 +89,7 @@ interface Piece {
 const pieces = computed<Piece[]>(() => {
   const text = model.value
   const cuts = new Set<number>([0, text.length])
-  const tokens = tokenize(text)
+  const tokens = highlightTokens(text)
   for (const token of tokens) {
     cuts.add(token.start)
     cuts.add(token.end)
@@ -379,6 +379,11 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
             <dd>either; group with parentheses</dd>
             <dt>-tag:old</dt>
             <dd>leave out; "rack 2" in quotes</dd>
+            <dt>sort:server.ram:desc</dt>
+            <dd>
+              order by a field or by name, added, bought, price, warranty…; :desc largest first;
+              more sort: break ties
+            </dd>
           </dl>
         </div>
       </InfoTip>
