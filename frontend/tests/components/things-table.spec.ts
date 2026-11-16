@@ -217,6 +217,16 @@ async function choose(label: string) {
   row?.click()
   await settle()
 }
+/** Writes `text` into the search box, as typed, and waits for the page to search by it. */
+async function typeSearch(text: string) {
+  const input = document.querySelector<HTMLInputElement>('input[aria-label="Search things"]')
+  expect(input).not.toBeNull()
+  if (input) {
+    input.value = text
+    input.dispatchEvent(new Event('input'))
+  }
+  await settle()
+}
 const button = (text: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find((one) =>
     one.textContent?.trim().startsWith(text),
@@ -554,6 +564,41 @@ describe('saved views', () => {
     await settle()
     expect(api.deleteList).toHaveBeenCalledWith('v1')
     expect(lists()).toEqual(['All things', 'Disks'])
+  })
+
+  it('the switcher names All things for an empty search box, the default search applied', async () => {
+    api.lists.mockResolvedValue({ items: [VIEW] })
+    await open('/things')
+    expect(lastQuery()).toMatchObject({ q: 'status:owned -is:place' })
+    expect(switcher()?.textContent?.trim()).toBe('All things')
+    expect(shown()).toBe('All things')
+  })
+
+  it('a search no list saved is a Custom search: named so, nothing checked', async () => {
+    api.lists.mockResolvedValue({ items: [VIEW] })
+    await open('/things?q=class:disk')
+    expect(switcher()?.textContent?.trim()).toBe('Custom search')
+    expect(shown()).toBeNull()
+    expect(offers('Save as list')).toBe(true)
+    await typeSearch('')
+    expect(switcher()?.textContent?.trim()).toBe('All things')
+    expect(shown()).toBe('All things')
+  })
+
+  it('a list opened, its search changed: Custom search, its Update still offered', async () => {
+    api.lists.mockResolvedValue({ items: [VIEW] })
+    await open('/things?list=v1')
+    expect(switcher()?.textContent?.trim()).toBe('Big servers')
+    expect(shown()).toBe('Big servers')
+    await typeSearch('class:server status:owned sort:server.ram:desc rack')
+    expect(switcher()?.textContent?.trim()).toBe('Custom search')
+    expect(shown()).toBeNull()
+    expect(offers('Update “Big servers”')).toBe(true)
+    expect(offers('Save as list')).toBe(true)
+    // Typed back to the list's own search, the list is shown again.
+    await typeSearch('class:server status:owned sort:server.ram:desc')
+    expect(switcher()?.textContent?.trim()).toBe('Big servers')
+    expect(shown()).toBe('Big servers')
   })
 
   it('a viewer of a workspace with no views sees All things alone, and nothing to save', async () => {

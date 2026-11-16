@@ -568,7 +568,8 @@ const pageState = computed<ThingsState>(() => ({
   sort: shownSort.value.key,
   direction: shownSort.value.direction,
 }))
-const plainPage = computed(() => !overDefault.value && !query.value.trim() && !place.value)
+// All things: nothing in the search box and no place, the default search or none.
+const plainPage = computed(() => !query.value.trim() && !place.value)
 // A list's query is searched by alone, as All things' empty one.
 function applyState(next: ThingsState) {
   overDefault.value = false
@@ -857,7 +858,7 @@ onMounted(() => {
             @pointercancel="unpress"
           />
         </CardRows>
-        <CardContent v-else-if="items.length">
+        <CardContent v-else-if="items.length" padding="even">
           <div class="t-tiles">
             <ThingTile
               v-for="thing in items"
@@ -922,6 +923,12 @@ onMounted(() => {
 }
 .t-results__head :deep(.ik-column-picker) {
   flex: none;
+}
+/* Under the head, Rows start as far below it as they end above the card's
+   foot; Cards' tiles are inset evenly (`padding="even"`). The table keeps its
+   own head right under it. */
+.t-results__head + :deep(.ik-card__rows) {
+  padding-top: calc(var(--ik-card-step) / 2);
 }
 
 /* The count's "default search": quiet as the line, a link on a closer look. */

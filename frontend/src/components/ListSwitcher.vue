@@ -23,7 +23,8 @@ import { byName, listInput, showsList, stateOf, type ThingsState } from '../lib/
 
 // The workspace's dynamic lists (saved searches), switched between at the
 // head of the Things page's results: its button names the list the page
-// shows (All things while it shows none), and its menu offers All things,
+// shows, All things while the search box is empty (the default search may
+// apply), Custom search for any other search; its menu offers All things,
 // then each list by name, the one shown checked. A list is shown while the
 // page shows exactly what it saved (so a link to that state checks it too);
 // choosing it applies it, and so does `?list=<id>` (a list opened from the
@@ -42,6 +43,7 @@ const confirmAction = useConfirmAction()
 const route = useRoute()
 const views = ref<ThingList[]>([])
 const lit = computed(() => views.value.find((view) => showsList(props.state, view)) ?? null)
+const title = computed(() => lit.value?.name ?? (props.plain ? 'All things' : 'Custom search'))
 // The list picked last; once the page differs from it, "Update" saves the page into it.
 const picked = ref<string | null>(null)
 const changed = computed(() => {
@@ -206,7 +208,7 @@ async function submitName() {
   <ActionMenu
     class="t-lists"
     :options="menu"
-    :label="lit?.name ?? 'All things'"
+    :label="title"
     aria-label="Lists"
     variant="quiet"
     size="small"

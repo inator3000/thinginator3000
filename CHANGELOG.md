@@ -94,7 +94,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   viewers use them. A *dynamic* list is a saved search: it keeps a name, the
   search, filters, view, columns and sort, and finds its Things anew each
   time; the switcher at the head of the Things results (beside the count)
-  applies one, checked while the page shows exactly it, and the page is saved
+  applies one, checked while the page shows exactly it (it reads All things
+  while the search box is empty, Custom search for any other search), and the page is saved
   as one ("Save as list…") or into the one picked ("Update"). One opened from the Lists page is applied before the
   page asks for a Thing, so the list never shows every Thing first. A *static* list holds Things put in by hand (from its
   page, or "Add to list…" on a Thing's page, which also names the lists it
