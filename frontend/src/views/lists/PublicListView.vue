@@ -285,10 +285,6 @@ const shownLink = computed(() => linkParts(shown.value?.link))
 .p-buy-button {
   max-width: 100%;
 }
-.p-buy-button .ik-button__label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 @media (max-width: 640px) {
   .p-thing {
     grid-template-columns: minmax(0, 1fr);
