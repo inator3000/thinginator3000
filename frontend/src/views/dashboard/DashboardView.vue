@@ -1,57 +1,76 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
+  Button,
   Card,
-  CardAction,
   CardContent,
-  CardEmpty,
-  CardHeader,
-  CardRows,
   DashboardHeader,
   EmptyState,
   Icon,
-  icons,
   InlineNotice,
   Loading,
   localDateKey,
-  MetricCard,
-  MetricGrid,
   PageAction,
   PageShell,
-  RankedBarRow,
-  Row,
   SearchInput,
-  ToneChip,
+  useReorder,
+  useToast,
 } from '@inator/ui-kit/v2'
-import { requestFailureMessage } from '@inator/ui-kit/api'
+import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
-import type { Dashboard, PlaceSummary, Thing } from '../../api/contracts'
-import ThingThumb from '../../components/ThingThumb.vue'
+import type { Dashboard, DashboardCard, PlaceSummary, Thing } from '../../api/contracts'
+import DashboardBuiltinCard from '../../components/dashboard/DashboardBuiltinCard.vue'
+import DashboardCardDialog from '../../components/dashboard/DashboardCardDialog.vue'
+import DashboardListCard from '../../components/dashboard/DashboardListCard.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
-import ThingTile from '../../components/ThingTile.vue'
-import { formatMoney } from '../../lib/currency'
-import { dueChip } from '../../lib/maintenance'
-import { formatDate, WARRANTY_SOON_DAYS, warrantyState } from '../../lib/things'
+import {
+  cardTitle,
+  column,
+  defaultCards,
+  layoutBody,
+  MAX_LIST_CARDS,
+  moveWithin,
+} from '../../lib/dashboard'
 import { useAuthStore } from '../../stores/auth'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
 
 const router = useRouter()
 const auth = useAuthStore()
+const toast = useToast()
 
 const board = ref<Dashboard | null>(null)
 const places = ref<PlaceSummary[]>([])
+// The workspace's layout: every card in its order, hidden ones too.
+const cards = ref<DashboardCard[]>(defaultCards())
+const layoutEditable = ref(false)
 const loading = ref(true)
 const failure = ref('')
 const query = ref('')
 const adding = ref(false)
 
+async function loadCards() {
+  try {
+    const body = await api.dashboardCards()
+    cards.value = body.cards
+    layoutEditable.value = body.can_edit
+  } catch {
+    // Without its layout the dashboard is the built-in one, and cannot be customized now.
+    cards.value = defaultCards()
+    layoutEditable.value = false
+  }
+}
+
 async function load() {
   failure.value = ''
   try {
     // Overdue and days left count on the browser's calendar, like each row's chip.
-    const [summary, top] = await Promise.all([api.dashboard(localDateKey()), api.places()])
+    const [summary, top] = await Promise.all([
+      api.dashboard(localDateKey()),
+      api.places(),
+      loadCards(),
+    ])
     board.value = summary
     places.value = top.items
   } catch (error) {
@@ -70,82 +89,244 @@ function added(thing: Thing) {
   void router.push(`/things/${thing.id}`)
 }
 
-const expired = computed(
-  () => board.value?.warranties_ending.filter((item) => item.days_left < 0).length ?? 0,
-)
-
-function addedBadge(iso: string) {
-  const day = new Date(iso)
-  const today = new Date()
-  if (day.toDateString() === today.toDateString()) return 'Today'
-  return day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-}
-
-/** Under a due entry's title: the day, what it will cost, then its Thing (cut first). */
-function dueMeta(item: Dashboard['maintenance_due'][number]) {
-  const cost = formatMoney(item.cost, item.currency)
-  return [formatDate(item.scheduled_on), cost, item.thing.name].filter(Boolean).join(' · ')
-}
-
-// The workspace's "Warranty ends soon" that "Warranties ending" was picked
-// with: how far ahead it looks, and from when its chips are amber.
-const soonDays = computed(() => board.value?.warranty_soon_days ?? WARRANTY_SOON_DAYS)
-/** "next 30 days": how far ahead the list looks. */
-const warrantyWindow = computed(() => {
-  const days = soonDays.value
-  if (days === 0) return 'today'
-  return days === 1 ? 'next day' : `next ${days} days`
-})
-const noWarrantyText = computed(() =>
-  warrantyWindow.value === 'today'
-    ? 'Nothing ends today.'
-    : `Nothing ends in the ${warrantyWindow.value}.`,
-)
-
-/** The chip of a warranty row: the Thing page's wording, short. */
-function warrantyChip(days: number) {
-  if (days < 0) return 'expired'
-  if (days === 0) return 'today'
-  return days === 1 ? '1 day' : `${days} days`
-}
-
-function attentionText(thing: { missing_required: string[] }) {
-  const [first, ...rest] = thing.missing_required
-  return rest.length ? `${first} +${rest.length} missing` : `${first} missing`
-}
-
-// How many owned Things the totals add up: those with a price (each in one
-// currency, so the per-currency counts add). Said as such: "199 owned
-// things" read as every owned thing.
-const pricedText = computed(() => {
-  const count = (board.value?.paid_by_currency ?? []).reduce((sum, row) => sum + row.things, 0)
-  return count === 1 ? '1 thing with a price' : `${count} things with a price`
-})
-
 onMounted(load)
 // Settings opens over this page: a warranty window saved there changes which
 // warranties the card lists (0 days after the end: no ended one at all).
 const settings = useSettingsStore()
-// A viewer of the workspace adds nothing from here.
+// A viewer of the workspace adds nothing from here, and sees the shared layout as it is.
 const canEdit = settings.canEdit()
+const canCustomize = computed(() => canEdit && layoutEditable.value)
 watch(
   () => settings.warrantyWindowsSaved,
   () => void load(),
 )
+
+// Two columns from 1024px, as the page always had: the wide one for tiles
+// and rows of Things, the narrow one beside it for totals and short lists.
+const wideQuery = typeof window !== 'undefined' ? window.matchMedia?.('(min-width: 1024px)') : null
+const wide = ref(Boolean(wideQuery?.matches))
+function onWide(event: MediaQueryListEvent) {
+  wide.value = event.matches
+}
+wideQuery?.addEventListener?.('change', onWide)
+onBeforeUnmount(() => wideQuery?.removeEventListener?.('change', onWide))
+
+// --- Customize: a draft of the order and the hidden cards, saved on Done.
+const customizing = ref(false)
+const draftOrder = ref<string[]>([])
+const draftHidden = ref(new Set<string>())
+const saving = ref(false)
+const editingCard = ref<DashboardCard | null>(null)
+const cardDialog = ref(false)
+
+const byKey = computed(() => new Map(cards.value.map((card) => [card.key, card])))
+const order = computed(() =>
+  customizing.value ? draftOrder.value : cards.value.map((card) => card.key),
+)
+const hidden = computed(() =>
+  customizing.value
+    ? draftHidden.value
+    : new Set(cards.value.filter((card) => card.hidden).map((card) => card.key)),
+)
+
+/** Whether a built-in card has anything to show (Customize shows every card). */
+function hasContent(card: DashboardCard): boolean {
+  const summary = board.value
+  if (customizing.value || card.kind !== 'builtin' || !summary) return true
+  if (card.builtin_key === 'paid') return summary.paid_by_currency.length > 0
+  if (card.builtin_key === 'maintenance_due') return summary.maintenance_due.length > 0
+  return true
+}
+
+const empty = computed(() => !board.value?.things && !board.value?.places)
+const shown = computed(() =>
+  order.value
+    .filter((key) => !hidden.value.has(key))
+    .flatMap((key) => byKey.value.get(key) ?? [])
+    .filter(hasContent)
+    // An empty workspace sees its counts and how to start, as before.
+    .filter((card) => customizing.value || !empty.value || card.builtin_key === 'counts'),
+)
+// The counts run across both columns while they come first, as they always did.
+const topCard = computed(() => {
+  const first = shown.value[0]
+  return !customizing.value && wide.value && first?.builtin_key === 'counts' ? first : null
+})
+const mainCards = computed(() =>
+  shown.value.filter((card) => card !== topCard.value && (!wide.value || column(card) === 'main')),
+)
+const sideCards = computed(() =>
+  wide.value ? shown.value.filter((card) => column(card) === 'side') : [],
+)
+const hiddenCards = computed(() =>
+  draftOrder.value
+    .filter((key) => draftHidden.value.has(key))
+    .flatMap((key) => byKey.value.get(key) ?? []),
+)
+const listCardCount = computed(() => cards.value.filter((card) => card.kind === 'list').length)
+
+function startCustomizing() {
+  draftOrder.value = cards.value.map((card) => card.key)
+  draftHidden.value = new Set(cards.value.filter((card) => card.hidden).map((card) => card.key))
+  customizing.value = true
+}
+
+function cancelCustomizing() {
+  customizing.value = false
+}
+
+async function done() {
+  if (saving.value) return
+  const before = cards.value
+  const body = layoutBody(draftOrder.value, draftHidden.value)
+  // At once on the page; put back if the server refuses it.
+  cards.value = body.order.flatMap((key) => {
+    const card = byKey.value.get(key)
+    return card ? [{ ...card, hidden: draftHidden.value.has(key) }] : []
+  })
+  customizing.value = false
+  saving.value = true
+  try {
+    cards.value = (await api.saveDashboardLayout(body)).cards
+  } catch (error) {
+    cards.value = before
+    if (isApiError(error) && error.status === 409) {
+      toast.error('Someone changed the dashboard meanwhile: here it is as it is now.')
+      await loadCards()
+    } else {
+      toast.error(requestFailureMessage(error, 'The layout could not be saved'))
+    }
+  } finally {
+    saving.value = false
+  }
+}
+
+function toggleHidden(card: DashboardCard) {
+  const next = new Set(draftHidden.value)
+  if (next.has(card.key)) next.delete(card.key)
+  else next.add(card.key)
+  draftHidden.value = next
+}
+
+// Drag by the handle, or ↑ ↓ on it, or the Move buttons: a card moves among
+// those of its column (on a phone, among all), the others keep their places.
+const hintId = useId()
+const mainEl = ref<HTMLElement | null>(null)
+const sideEl = ref<HTMLElement | null>(null)
+function reorderOf(list: () => DashboardCard[], container: typeof mainEl) {
+  return useReorder({
+    container,
+    enabled: () => customizing.value,
+    handle: '.ik-reorder-handle',
+    label: (index) => {
+      const card = list()[index]
+      return card ? cardTitle(card) : 'Card'
+    },
+    onMove: (from, to) => {
+      const group = list().map((card) => card.key)
+      draftOrder.value = moveWithin(draftOrder.value, group, from, to)
+    },
+  })
+}
+function setColumn(side: boolean, el: unknown) {
+  const target = side ? sideEl : mainEl
+  target.value = el instanceof HTMLElement ? el : null
+}
+const mainReorder = reorderOf(() => mainCards.value, mainEl)
+const sideReorder = reorderOf(() => sideCards.value, sideEl)
+
+function move(card: DashboardCard, by: -1 | 1, event?: Event) {
+  const inMain = mainCards.value.includes(card)
+  const list = inMain ? mainCards.value : sideCards.value
+  const index = list.indexOf(card)
+  const to = index + by
+  if (index < 0 || to < 0 || to >= list.length) return
+  const handle = event?.currentTarget as HTMLElement | undefined
+  ;(inMain ? mainReorder : sideReorder).move(index, to)
+  if (handle) void nextTick(() => handle.focus())
+}
+
+function onHandleKey(event: KeyboardEvent, card: DashboardCard) {
+  const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+  if (!by || event.ctrlKey || event.metaKey || event.shiftKey) return
+  event.preventDefault()
+  move(card, by, event)
+}
+
+function canMove(card: DashboardCard, by: -1 | 1) {
+  const list = mainCards.value.includes(card) ? mainCards.value : sideCards.value
+  const to = list.indexOf(card) + by
+  return to >= 0 && to < list.length
+}
+
+function addCard() {
+  editingCard.value = null
+  cardDialog.value = true
+}
+
+function editCard(card: DashboardCard) {
+  editingCard.value = card
+  cardDialog.value = true
+}
+
+function cardSaved(saved: DashboardCard) {
+  const at = cards.value.findIndex((card) => card.key === saved.key)
+  if (at >= 0) {
+    cards.value = cards.value.map((card) =>
+      card.key === saved.key ? { ...saved, hidden: card.hidden } : card,
+    )
+    return
+  }
+  cards.value = [...cards.value, saved]
+  if (customizing.value) draftOrder.value = [...draftOrder.value, saved.key]
+}
+
+async function removeCard(card: DashboardCard) {
+  if (!card.id) return
+  try {
+    await api.deleteDashboardCard(card.id)
+    cards.value = cards.value.filter((item) => item.key !== card.key)
+    draftOrder.value = draftOrder.value.filter((key) => key !== card.key)
+    toast.success(`${cardTitle(card)} is off the dashboard`)
+  } catch (error) {
+    toast.error(requestFailureMessage(error, 'The card could not be removed'))
+  }
+}
 </script>
 
 <template>
   <PageShell>
     <DashboardHeader :username="auth.user?.username ?? ''">
       <template v-if="canEdit" #actions>
-        <PageAction label="Add thing" @click="adding = true">
-          <template #icon><Icon name="add" /></template>
-        </PageAction>
+        <template v-if="customizing">
+          <PageAction label="Add card" :disabled="listCardCount >= MAX_LIST_CARDS" @click="addCard">
+            <template #icon><Icon name="add" /></template>
+          </PageAction>
+          <Button @click="cancelCustomizing">Cancel</Button>
+          <Button variant="primary" @click="done">Done</Button>
+        </template>
+        <template v-else>
+          <!-- On a phone the icon alone: the greeting keeps the header's width. -->
+          <Button
+            v-if="canCustomize"
+            :loading="saving"
+            :icon-only="!wide"
+            :variant="wide ? undefined : 'quiet'"
+            aria-label="Customize"
+            @click="startCustomizing"
+          >
+            <template #icon><Icon name="options" /></template>
+            <template v-if="wide">Customize</template>
+          </Button>
+          <PageAction label="Add thing" @click="adding = true">
+            <template #icon><Icon name="add" /></template>
+          </PageAction>
+        </template>
       </template>
     </DashboardHeader>
 
     <div class="t-stack">
-      <Card>
+      <Card v-if="!customizing">
         <CardContent padding="compact">
           <form role="search" @submit.prevent="search">
             <SearchInput
@@ -156,310 +337,235 @@ watch(
           </form>
         </CardContent>
       </Card>
+      <InlineNotice v-else tone="info">
+        Drag a card by its handle, or move it up or down; hide what you don't need. Done saves it
+        for everyone in the workspace.
+      </InlineNotice>
 
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
       <Loading v-if="loading" label="Loading…" />
 
       <template v-else-if="board">
-        <!-- Each count opens what it counts: the things (places are counted apart), the places, the things of a status. -->
-        <MetricGrid :columns="4">
-          <MetricCard
-            label="Things"
-            :value="board.things"
-            :to="{ path: '/things', query: { q: '-is:place' } }"
-            compact
-          >
-            <template #meta>{{
-              board.added_last_7_days ? `+${board.added_last_7_days} this week` : 'none new this week'
-            }}</template>
-          </MetricCard>
-          <MetricCard label="Places" :value="board.places" to="/places" compact>
-            <template #meta>{{ board.top_level_places }} top level</template>
-          </MetricCard>
-          <MetricCard
-            label="Wanted"
-            :value="board.status_counts.wanted"
-            tone="brand"
-            :to="{ path: '/things', query: { q: 'status:wanted -is:place' } }"
-            compact
-          >
-            <template #meta>to get later</template>
-          </MetricCard>
-          <MetricCard
-            label="Gone"
-            :value="board.status_counts.gone"
-            :to="{ path: '/things', query: { q: 'status:gone -is:place' } }"
-            compact
-          >
-            <template #meta>sold, given, thrown</template>
-          </MetricCard>
-        </MetricGrid>
+        <div v-if="topCard" class="t-dash-slot" data-card="counts">
+          <DashboardBuiltinCard
+            card-key="counts"
+            :board="board"
+            :places="places"
+            :can-edit="canEdit"
+          />
+        </div>
 
-        <Card v-if="!board.things && !board.places">
+        <Card v-if="empty && !customizing">
           <EmptyState
             title="No things yet"
             description="Start with a place (Garage, Office) and put things inside it, or add a thing on its own."
           />
         </Card>
 
-        <div v-else class="t-cols">
-          <div class="t-stack">
-            <Card>
-              <CardHeader title="Recently added">
-                <template #actions>
-                  <CardAction label="All things" :to="{ path: '/things', query: { q: '' } }"
-                    ><icons.next /></CardAction
+        <div v-else class="t-cols" :class="{ 't-cols--single': !sideCards.length }">
+          <div
+            v-for="(group, side) in [mainCards, sideCards]"
+            v-show="group.length || (customizing && !side)"
+            :key="side"
+            :ref="(el) => setColumn(Boolean(side), el)"
+            class="t-stack t-dash-column"
+            :data-column="side ? 'side' : 'main'"
+          >
+            <div
+              v-for="(card, index) in group"
+              :key="card.key"
+              class="t-dash-slot"
+              :data-card="card.key"
+              :class="{ 't-dash-slot--editing': customizing }"
+              v-bind="customizing ? (side ? sideReorder : mainReorder).item(index) : {}"
+            >
+              <div v-if="customizing" class="t-dash-slot__bar">
+                <button
+                  type="button"
+                  class="t-dash-slot__handle ik-reorder-handle"
+                  :aria-label="`Move ${cardTitle(card)}`"
+                  aria-roledescription="drag handle"
+                  :aria-describedby="hintId"
+                  title="Drag, or press ↑ ↓, to move"
+                  @keydown="onHandleKey($event, card)"
+                >
+                  <Icon name="drag" :size="18" />
+                </button>
+                <span class="t-dash-slot__title t-line">{{ cardTitle(card) }}</span>
+                <span class="t-dash-slot__tools">
+                  <Button
+                    size="small"
+                    variant="quiet"
+                    icon-only
+                    :disabled="!canMove(card, -1)"
+                    :aria-label="`Move ${cardTitle(card)} up`"
+                    @click="move(card, -1)"
+                    ><template #icon><Icon name="up" :size="16" /></template></Button
                   >
-                </template>
-              </CardHeader>
-              <CardContent v-if="board.recently_added.length" class="t-tiles t-dash__recent">
-                <ThingTile
-                  v-for="thing in board.recently_added"
-                  :key="thing.id"
-                  :thing="thing"
-                  meta="path"
-                  :badge="thing.status === 'owned' ? addedBadge(thing.created_at) : ''"
+                  <Button
+                    size="small"
+                    variant="quiet"
+                    icon-only
+                    :disabled="!canMove(card, 1)"
+                    :aria-label="`Move ${cardTitle(card)} down`"
+                    @click="move(card, 1)"
+                    ><template #icon><Icon name="down" :size="16" /></template></Button
+                  >
+                  <Button
+                    v-if="card.kind === 'list'"
+                    size="small"
+                    variant="quiet"
+                    icon-only
+                    :aria-label="`Edit ${cardTitle(card)}`"
+                    @click="editCard(card)"
+                    ><template #icon><Icon name="edit" :size="16" /></template></Button
+                  >
+                  <Button
+                    v-if="card.kind === 'list'"
+                    size="small"
+                    variant="quiet"
+                    icon-only
+                    :aria-label="`Remove ${cardTitle(card)}`"
+                    @click="removeCard(card)"
+                    ><template #icon><Icon name="delete" :size="16" /></template></Button
+                  >
+                  <Button
+                    size="small"
+                    variant="quiet"
+                    icon-only
+                    :aria-label="`Hide ${cardTitle(card)}`"
+                    @click="toggleHidden(card)"
+                    ><template #icon><Icon name="hide" :size="16" /></template></Button
+                  >
+                </span>
+              </div>
+              <div class="t-dash-slot__body" :inert="customizing || undefined">
+                <DashboardBuiltinCard
+                  v-if="card.kind === 'builtin' && card.builtin_key"
+                  :card-key="card.builtin_key"
+                  :board="board"
+                  :places="places"
+                  :can-edit="canEdit"
+                  :customizing="customizing"
                 />
-              </CardContent>
-              <CardEmpty v-else :interactive="false">Only places so far.</CardEmpty>
-            </Card>
-
-            <Card>
-              <CardHeader title="Places" :hint="`${places.length} top level`">
-                <template #actions>
-                  <CardAction label="All places" to="/places"><icons.next /></CardAction>
-                </template>
-              </CardHeader>
-              <CardRows v-if="places.length">
-                <Row
-                  v-for="place in places"
-                  :key="place.id"
-                  @activate="router.push(`/things/${place.id}`)"
-                >
-                  <template #leading
-                    ><ThingThumb :name="place.name" :cover="place.cover" place /></template
-                  >
-                  <span class="t-line t-strong">{{ place.name }}</span>
-                  <span class="t-meta">
-                    <span class="t-line">{{
-                      place.preview.length ? place.preview.join(' · ') : 'empty'
-                    }}</span>
-                  </span>
-                  <template #trailing>
-                    <span class="t-trail">
-                      <span class="t-mono t-muted t-row__trailing">{{
-                        place.descendants_count
-                      }}</span>
-                      <Icon name="forward" :size="16" class="t-dim" />
-                    </span>
-                  </template>
-                </Row>
-              </CardRows>
-              <CardEmpty v-else :interactive="false">
-                No places yet: add a room or a box to sort things into.
-              </CardEmpty>
-            </Card>
-          </div>
-
-          <div class="t-stack">
-            <Card v-if="board.paid_by_currency.length">
-              <CardHeader title="What it cost" :hint="pricedText" />
-              <CardContent class="t-dash__paid">
-                <p class="t-dash__paid-total t-num">
-                  <span
-                    v-for="row in board.paid_by_currency"
-                    :key="row.currency"
-                    class="t-dash__paid-item"
-                    :title="`${row.things} ${row.things === 1 ? 'thing' : 'things'} in ${row.currency}`"
-                    >{{
-                      formatMoney(row.total, row.currency)
-                    }}</span
-                  >
-                </p>
-                <p v-if="board.paid_by_currency.length > 1" class="t-empty">
-                  One total per currency: prices are never converted.
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader
-                title="Warranties ending"
-                :hint="expired ? `${expired} expired` : warrantyWindow"
-              >
-                <template #icon><icons.warranty /></template>
-              </CardHeader>
-              <CardRows v-if="board.warranties_ending.length">
-                <Row
-                  v-for="item in board.warranties_ending"
-                  :key="item.thing.id"
-                  @activate="router.push(`/things/${item.thing.id}`)"
-                >
-                  <template #leading
-                    ><ThingThumb :name="item.thing.name" :cover="item.thing.cover" /></template
-                  >
-                  <span class="t-line t-strong">{{ item.thing.name }}</span>
-                  <span class="t-meta">
-                    <span class="t-line">until {{ formatDate(item.thing.warranty_until) }}</span>
-                  </span>
-                  <template #trailing>
-                    <ToneChip
-                      :tone="
-                        warrantyState(item.thing.warranty_until, undefined, soonDays)
-                          ?.tone ?? 'neutral'
-                      "
-                      compact
-                    >
-                      {{ warrantyChip(item.days_left) }}
-                    </ToneChip>
-                  </template>
-                </Row>
-              </CardRows>
-              <CardEmpty v-else :interactive="false">{{ noWarrantyText }}</CardEmpty>
-            </Card>
-
-            <Card v-if="board.maintenance_due.length">
-              <CardHeader
-                title="Maintenance due"
-                :hint="
-                  board.maintenance_overdue_count
-                    ? `${board.maintenance_overdue_count} overdue`
-                    : 'next 30 days'
-                "
-              >
-                <template #icon><icons.maintenance /></template>
-              </CardHeader>
-              <CardRows>
-                <Row
-                  v-for="item in board.maintenance_due"
-                  :key="item.id"
-                  @activate="router.push(`/things/${item.thing.id}`)"
-                >
-                  <template #leading
-                    ><ThingThumb :name="item.thing.name" :cover="item.thing.cover" /></template
-                  >
-                  <span class="t-strong t-clamp-2">{{ item.title }}</span>
-                  <span class="t-meta">
-                    <span class="t-line">{{ dueMeta(item) }}</span>
-                  </span>
-                  <template #trailing>
-                    <ToneChip :tone="dueChip(item.scheduled_on).tone" compact>
-                      {{ dueChip(item.scheduled_on).text }}
-                    </ToneChip>
-                  </template>
-                </Row>
-              </CardRows>
-              <CardContent v-if="board.maintenance_due_count > board.maintenance_due.length">
-                <p class="t-empty">
-                  {{ board.maintenance_due_count - board.maintenance_due.length }}
-                  more due: see their things.
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader title="Needs attention" :hint="String(board.needs_attention_count)" />
-              <CardRows v-if="board.needs_attention.length">
-                <Row
-                  v-for="thing in board.needs_attention"
-                  :key="thing.id"
-                  @activate="router.push(`/things/${thing.id}`)"
-                >
-                  <span class="t-line">
-                    <span class="t-strong">{{ thing.name }}</span>
-                    <span class="t-dim"> · </span>
-                    <span class="t-brand">{{ attentionText(thing) }}</span>
-                  </span>
-                  <template #trailing>
-                    <Icon name="forward" :size="16" class="t-dim" />
-                  </template>
-                </Row>
-              </CardRows>
-              <CardEmpty v-else :interactive="false">
-                {{
-                  board.classes.length
-                    ? 'Every thing has what its classes require.'
-                    : 'Classes say what a thing needs (a Server needs a PSU).'
-                }}
-              </CardEmpty>
-            </Card>
-
-            <Card>
-              <CardHeader title="Classes" :hint="String(board.classes.length)">
-                <template #actions>
-                  <CardAction v-if="board.classes.length" label="All classes" to="/classes">
-                    <icons.next />
-                  </CardAction>
-                  <CardAction v-else-if="canEdit" label="New class" to="/classes/new"
-                    ><icons.add /></CardAction
-                  >
-                </template>
-              </CardHeader>
-              <CardContent v-if="board.classes.length">
-                <RankedBarRow
-                  v-for="cls in board.classes.slice(0, 6)"
-                  :key="cls.id"
-                  :label="cls.name"
-                  :value="cls.things_count"
-                  :max="board.classes[0]?.things_count || 1"
-                  :to="`/classes/${cls.id}`"
+                <DashboardListCard
+                  v-else-if="card.list && card.aggregate && card.result"
+                  :title="card.title ?? card.list.name"
+                  :list-id="card.list.id"
+                  :aggregate="card.aggregate"
+                  :field="card.field"
+                  :field-label="card.field_label"
+                  :unit="card.unit"
+                  :result="card.result"
                 />
-              </CardContent>
-              <CardEmpty v-else :interactive="false">
-                No classes yet: templates like Server or Phone give things fields and slots.
-              </CardEmpty>
-            </Card>
+              </div>
+            </div>
           </div>
         </div>
+
+        <section v-if="customizing" class="t-dash-hidden" aria-label="Hidden cards">
+          <p class="t-dash-hidden__label">Hidden cards</p>
+          <p v-if="!hiddenCards.length" class="t-empty">None: every card shows.</p>
+          <div v-else class="t-dash-hidden__list">
+            <Button
+              v-for="card in hiddenCards"
+              :key="card.key"
+              size="small"
+              :aria-label="`Show ${cardTitle(card)}`"
+              @click="toggleHidden(card)"
+            >
+              <template #icon><Icon name="show" /></template>
+              {{ cardTitle(card) }}
+            </Button>
+          </div>
+        </section>
+        <span :id="hintId" class="t-dash-spoken"
+          >Drag, or press up or down arrow, to move the card.</span
+        >
       </template>
     </div>
 
     <ThingFormModal v-model:show="adding" @saved="added" />
+    <DashboardCardDialog v-model:show="cardDialog" :card="editingCard" @saved="cardSaved" />
   </PageShell>
 </template>
 
 <style scoped>
-.t-dash__paid {
+/* A column's cards one under another; the kit's slot (the column's ::after) is drawn in it. */
+.t-dash-column {
+  position: relative;
+  min-width: 0;
+}
+.t-dash-slot {
+  min-width: 0;
+}
+.t-dash-slot--editing {
   display: grid;
   gap: 6px;
+  padding: 6px;
+  border: 1px dashed var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface, transparent);
 }
-.t-dash__paid-total {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 650;
-  line-height: 1.3;
+.t-dash-slot--editing .t-dash-slot__body {
+  pointer-events: none;
+  opacity: 0.85;
 }
-/* ₴145,000 · €1,849 · $320: an amount never breaks, the list wraps between them. */
-.t-dash__paid-item {
-  white-space: nowrap;
+.t-dash-slot__bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
-.t-dash__paid-item + .t-dash__paid-item::before {
-  content: ' · ';
+.t-dash-slot__title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+.t-dash-slot__tools {
+  display: inline-flex;
+  gap: 2px;
+}
+.t-dash-slot__handle {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
   color: var(--color-text-muted);
-  font-weight: 400;
+  cursor: grab;
+  touch-action: none;
 }
-/* Tiles of about 170px, as many as fit and five a row at most (three were too
-   big); of the ten the server sends, only whole rows show: three rows of two
-   on a phone, two rows of three, four or five above. n tiles fit from
-   n·170 + (n−1)·14 px (the tile's 170px and the 14px column gap of `.t-tiles`):
-   4 from 722px, 5 from 906px. Change either and these two follow. */
-.t-dash__recent {
-  container-type: inline-size;
-  grid-template-columns: repeat(auto-fill, minmax(max(170px, calc((100% - 4 * 14px) / 5)), 1fr));
+.t-dash-slot__handle:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 1px;
 }
-@container (width < 722px) {
-  .t-dash__recent > :nth-child(n + 7) {
-    display: none;
-  }
+.t-dash-hidden {
+  display: grid;
+  gap: 8px;
 }
-@container (722px <= width < 906px) {
-  .t-dash__recent > :nth-child(n + 9) {
-    display: none;
-  }
+.t-dash-hidden__label {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
-@media (max-width: 767px) {
-  .t-dash__recent {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.t-dash-hidden__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.t-dash-spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 </style>

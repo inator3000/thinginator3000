@@ -10,6 +10,12 @@ import type {
   ClassDeleted,
   ClassInput,
   Dashboard,
+  DashboardCard,
+  DashboardCardInput,
+  DashboardCardPatch,
+  DashboardCardPreview,
+  DashboardCards,
+  DashboardLayout,
   DocumentKind,
   DocumentList,
   DocumentPatch,
@@ -146,6 +152,24 @@ export const api = {
   /** The dashboard as of `today`, the browser's calendar day (`YYYY-MM-DD`). */
   dashboard: (today: string | null, init: ApiRequestOptions = {}) =>
     request<Dashboard>('/dashboard', { ...init, query: { today } }),
+  /** The dashboard's cards in the workspace's order, list cards with their results. */
+  dashboardCards: (init: ApiRequestOptions = {}) =>
+    request<DashboardCards>('/dashboard/cards', init),
+  previewDashboardCard: (data: DashboardCardInput, init: ApiRequestOptions = {}) =>
+    request<DashboardCardPreview>('/dashboard/cards/preview', {
+      ...init,
+      method: 'POST',
+      json: data,
+    }),
+  createDashboardCard: (data: DashboardCardInput) =>
+    request<DashboardCard>('/dashboard/cards', { method: 'POST', json: data }),
+  updateDashboardCard: (id: string, data: DashboardCardPatch) =>
+    request<DashboardCard>(`/dashboard/cards/${id}`, { method: 'PATCH', json: data }),
+  deleteDashboardCard: (id: string) =>
+    request<void>(`/dashboard/cards/${id}`, { method: 'DELETE' }),
+  /** Every card in a new order with those to hide; 409 when the cards changed meanwhile. */
+  saveDashboardLayout: (data: DashboardLayout) =>
+    request<DashboardCards>('/dashboard/layout', { method: 'PUT', json: data }),
   lists: (init: ApiRequestOptions = {}) => request<{ items: ThingList[] }>('/lists', init),
   getList: (id: string, init: ApiRequestOptions = {}) => request<ThingList>(`/lists/${id}`, init),
   createList: (data: ListInput) => request<ThingList>('/lists', { method: 'POST', json: data }),

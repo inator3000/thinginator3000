@@ -1,0 +1,445 @@
+// The dashboard's layout: the workspace's order of its cards, built-in ones
+// and cards from lists, some hidden. Without a saved layout it is the page
+// as it always was (counts on top, Recently added and Places beside the
+// rest); owners and editors put cards in order, hide them and add cards from
+// lists in Customize, and Done saves it for everyone; a viewer sees it.
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { ApiError } from '@inator/ui-kit/api'
+import type { DashboardCard } from '../../src/api/contracts'
+import { asRole, type Role } from './workspace-role'
+
+const api = vi.hoisted(() => ({
+  dashboard: vi.fn(),
+  places: vi.fn(),
+  dashboardCards: vi.fn(),
+  saveDashboardLayout: vi.fn(),
+  previewDashboardCard: vi.fn(),
+  createDashboardCard: vi.fn(),
+  deleteDashboardCard: vi.fn(),
+  lists: vi.fn(),
+  classes: vi.fn(),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import DashboardView from '../../src/views/dashboard/DashboardView.vue'
+
+const BUILTINS = [
+  'counts',
+  'recently_added',
+  'places',
+  'paid',
+  'warranties_ending',
+  'maintenance_due',
+  'needs_attention',
+  'classes',
+] as const
+
+const board = {
+  things: 9,
+  status_counts: { owned: 7, wanted: 2, gone: 0 },
+  places: 1,
+  top_level_places: 1,
+  added_last_7_days: 0,
+  recently_added: [],
+  warranties_ending: [],
+  warranty_soon_days: 30,
+  maintenance_due: [],
+  maintenance_due_count: 0,
+  maintenance_overdue_count: 0,
+  needs_attention_count: 0,
+  needs_attention: [],
+  classes: [],
+  paid_by_currency: [{ currency: 'EUR', total: '120.00', things: 1 }],
+}
+
+const builtin = (key: (typeof BUILTINS)[number], hidden = false): DashboardCard => ({
+  key,
+  kind: 'builtin',
+  builtin_key: key,
+  hidden,
+})
+
+const servers = { id: 'l1', name: 'Servers', kind: 'dynamic' as const }
+
+const sumCard: DashboardCard = {
+  key: 'c1',
+  kind: 'list',
+  id: 'c1',
+  list: servers,
+  aggregate: 'sum',
+  field: 'price',
+  field_label: 'Price',
+  title: 'Servers',
+  hidden: false,
+  result: {
+    things: 9,
+    valued: 7,
+    lines: [
+      { currency: 'EUR', amount: '1240.00', things: 5 },
+      { currency: 'USD', amount: '320.00', things: 2 },
+    ],
+  },
+}
+
+const thingSummary = {
+  parent_id: null,
+  asset_id: null,
+  asset_label: null,
+  is_place: false,
+  status: 'owned',
+  quantity: 1,
+  manufacturer: null,
+  model: null,
+  purchased_at: null,
+  price: null,
+  currency: null,
+  warranty_until: null,
+  tags: [],
+  path: [],
+  children_count: 0,
+  slot_field_id: null,
+  classes: [],
+  missing_required: [],
+  hidden_fields: [],
+  cover: null,
+  created_at: '2026-11-01T10:00:00Z',
+  updated_at: '2026-11-01T10:00:00Z',
+} as unknown as NonNullable<NonNullable<DashboardCard['result']>['rows']>[number]['thing']
+
+let wrapper: ReturnType<typeof mount> | undefined
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+})
+
+/** A screen `wide` (from 1024px: two columns) or a phone's. */
+function screen(wide: boolean) {
+  const real = window.matchMedia.bind(window)
+  vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
+    const result = real(query)
+    if (!query.includes('min-width: 1024px')) return result
+    return Object.create(result, {
+      matches: { value: wide },
+      addEventListener: { value: () => {} },
+      removeEventListener: { value: () => {} },
+    })
+  })
+}
+
+async function open(
+  cards: DashboardCard[] = BUILTINS.map((key) => builtin(key)),
+  { role = 'owner' as Role, wide = true } = {},
+) {
+  asRole(role)
+  screen(wide)
+  api.dashboard.mockResolvedValue(board)
+  api.places.mockResolvedValue({ items: [] })
+  api.dashboardCards.mockResolvedValue({ cards, can_edit: role !== 'viewer' })
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:rest(.*)*', component: DashboardView }],
+  })
+  await router.push('/')
+  wrapper = mount(
+    { template: '<router-view />' },
+    { attachTo: document.body, global: { plugins: [router, createPinia()] } },
+  )
+  await flushPromises()
+}
+
+/** The cards on the page: above the columns, then each column's, by key. */
+function arrangement() {
+  const top = [...document.querySelectorAll<HTMLElement>('[data-card]')]
+    .filter((el) => !el.parentElement?.closest('[data-column]'))
+    .map((el) => el.dataset.card)
+  const column = (name: string) =>
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        `[data-column="${name}"]:not([style*="display: none"]) > [data-card]`,
+      ),
+    ].map((el) => el.dataset.card)
+  return { top, main: column('main'), side: column('side') }
+}
+
+function button(label: string) {
+  const found = [...document.querySelectorAll<HTMLButtonElement>('button')].find(
+    (el) =>
+      !el.closest('dialog:not([open])') &&
+      (el.getAttribute('aria-label') ?? el.textContent ?? '').trim() === label,
+  )
+  if (!found) throw new Error(`No button ${label}`)
+  return found
+}
+
+const card = (key: string) => document.querySelector<HTMLElement>(`[data-card="${key}"]`)
+const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+
+describe('the dashboard layout', () => {
+  it('is the page it always was without a saved layout: counts on top, two columns', async () => {
+    await open()
+    expect(arrangement()).toEqual({
+      top: ['counts'],
+      main: ['recently_added', 'places'],
+      // Maintenance due has nothing due: left out, as before.
+      side: ['paid', 'warranties_ending', 'needs_attention', 'classes'],
+    })
+  })
+
+  it('is one column in the saved order on a phone', async () => {
+    await open(
+      [builtin('paid'), ...BUILTINS.filter((key) => key !== 'paid').map((key) => builtin(key))],
+      {
+        wide: false,
+      },
+    )
+    expect(arrangement().main).toEqual([
+      'paid',
+      'counts',
+      'recently_added',
+      'places',
+      'warranties_ending',
+      'needs_attention',
+      'classes',
+    ])
+    expect(arrangement().side).toEqual([])
+  })
+
+  it('shows a viewer the shared layout, hidden cards left out, and no Customize', async () => {
+    await open([sumCard, ...BUILTINS.map((key) => builtin(key, key === 'places'))], {
+      role: 'viewer',
+    })
+    expect(arrangement().main).not.toContain('places')
+    expect(arrangement().side[0]).toBe('c1')
+    expect(() => button('Customize')).toThrow()
+  })
+
+  it('is the built-in one, without Customize, when the layout cannot be read', async () => {
+    await open()
+    wrapper?.unmount()
+    api.dashboardCards.mockRejectedValue(new Error('offline'))
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:rest(.*)*', component: DashboardView }],
+    })
+    await router.push('/')
+    wrapper = mount(
+      { template: '<router-view />' },
+      { attachTo: document.body, global: { plugins: [router, createPinia()] } },
+    )
+    await flushPromises()
+    expect(arrangement().main).toEqual(['recently_added', 'places'])
+    expect(() => button('Customize')).toThrow()
+    button('Add thing')
+  })
+
+  it('says an average of a number field with its unit, and the top N by it', async () => {
+    const avg: DashboardCard = {
+      ...sumCard,
+      key: 'c3',
+      id: 'c3',
+      aggregate: 'avg',
+      field: 'server.ram',
+      field_label: 'RAM',
+      unit: 'GB',
+      result: { things: 9, valued: 7, amount: '64', unit: 'GB' },
+    }
+    const top: DashboardCard = {
+      ...avg,
+      key: 'c4',
+      id: 'c4',
+      aggregate: 'top',
+      top_n: 2,
+      title: 'Most RAM',
+      result: {
+        things: 9,
+        rows: [
+          { thing: { ...thingSummary, id: 't1', name: 'Hulk' }, value: '128', currency: null },
+          { thing: { ...thingSummary, id: 't2', name: 'Atom' }, value: '64.5', currency: null },
+        ],
+      },
+    }
+    await open([...BUILTINS.map((key) => builtin(key)), avg, top])
+    expect(text(card('c3'))).toContain('avg RAM 64 GB')
+    expect(text(card('c3'))).toContain('7 of 9 with a value')
+    expect(card('c4')?.querySelector('.ik-card__hint')?.textContent?.trim()).toBe('by RAM')
+    expect(text(card('c4'))).toMatch(/Hulk.*128 GB.*Atom.*64\.5 GB/)
+  })
+
+  it('says a price sum per currency, with how many have no price', async () => {
+    await open([...BUILTINS.map((key) => builtin(key)), sumCard])
+    const shown = text(card('c1'))
+    // One amount per currency, the default first, never added together.
+    const amounts = [...(card('c1')?.querySelectorAll('.t-dash-list__item') ?? [])].map(text)
+    expect(amounts).toEqual(['€1,240', '$320'])
+    expect(shown).toContain('total')
+    expect(shown).toContain('of 9 things · 2 without a price')
+    expect(shown).toContain('prices are never converted')
+    expect(card('c1')?.querySelector('a[href="/lists/l1"]')).not.toBeNull()
+  })
+})
+
+describe('Customize', () => {
+  it('moves a card down its column, hides one, and Done saves the order for everyone', async () => {
+    await open()
+    api.saveDashboardLayout.mockImplementation(async (body) => ({
+      cards: body.order.map((key: (typeof BUILTINS)[number]) =>
+        builtin(key, body.hidden.includes(key)),
+      ),
+      can_edit: true,
+    }))
+    button('Customize').click()
+    await flushPromises()
+    // In Customize the counts are a card of the main column like the others.
+    expect(arrangement().main).toEqual(['counts', 'recently_added', 'places'])
+    button('Move Recently added down').click()
+    await flushPromises()
+    // Among its column's cards: past Places, not into the side column.
+    expect(arrangement().main).toEqual(['counts', 'places', 'recently_added'])
+    button('Hide Classes').click()
+    await flushPromises()
+    expect(arrangement().side).not.toContain('classes')
+    button('Show Classes')
+    button('Done').click()
+    await flushPromises()
+
+    expect(api.saveDashboardLayout).toHaveBeenCalledWith({
+      order: [
+        'counts',
+        'places',
+        'recently_added',
+        'paid',
+        'warranties_ending',
+        'maintenance_due',
+        'needs_attention',
+        'classes',
+      ],
+      hidden: ['classes'],
+    })
+    expect(arrangement()).toEqual({
+      top: ['counts'],
+      main: ['places', 'recently_added'],
+      side: ['paid', 'warranties_ending', 'needs_attention'],
+    })
+  })
+
+  it('moves a card past its column neighbour though the other column sits between them', async () => {
+    // Saved on a phone: What it cost between the counts and Recently added.
+    const order = [
+      'counts',
+      'paid',
+      ...BUILTINS.filter((key) => key !== 'counts' && key !== 'paid'),
+    ]
+    await open(order.map((key) => builtin(key as (typeof BUILTINS)[number])))
+    api.saveDashboardLayout.mockResolvedValue({ cards: [], can_edit: true })
+    button('Customize').click()
+    await flushPromises()
+    // The last card of its column goes no further down: not into the other one.
+    expect(button('Move Places down').disabled).toBe(true)
+    button('Move Recently added up').click()
+    await flushPromises()
+    button('Done').click()
+    await flushPromises()
+    expect(api.saveDashboardLayout.mock.calls[0]?.[0].order).toEqual([
+      'recently_added',
+      'paid',
+      'counts',
+      'places',
+      'warranties_ending',
+      'maintenance_due',
+      'needs_attention',
+      'classes',
+    ])
+  })
+
+  it('puts the layout back and reads it again when another editor changed it meanwhile', async () => {
+    await open()
+    api.saveDashboardLayout.mockRejectedValue(
+      new ApiError(
+        new Response(null, { status: 409 }),
+        'The dashboard changed meanwhile',
+        { detail: { code: 'dashboard.layout_stale' } },
+        'PUT',
+      ),
+    )
+    const theirs = [...BUILTINS.map((key) => builtin(key)), sumCard]
+    button('Customize').click()
+    await flushPromises()
+    button('Move Places up').click()
+    api.dashboardCards.mockResolvedValue({ cards: theirs, can_edit: true })
+    button('Done').click()
+    await flushPromises()
+
+    expect(api.dashboardCards).toHaveBeenCalledTimes(2)
+    expect(arrangement().main).toEqual(['recently_added', 'places'])
+    expect(arrangement().side).toContain('c1')
+  })
+
+  it('adds a card from a list, its result previewed before Add', async () => {
+    await open()
+    api.lists.mockResolvedValue({
+      items: [{ ...servers, item_count: 0 }],
+    })
+    api.classes.mockResolvedValue({
+      items: [
+        {
+          id: 'k1',
+          name: 'Server',
+          fields: [{ id: 'f1', name: 'RAM', type: 'number', unit: 'GB' }],
+        },
+      ],
+    })
+    api.previewDashboardCard.mockResolvedValue({
+      title: 'Servers',
+      field_label: null,
+      unit: null,
+      result: { things: 9 },
+    })
+    api.createDashboardCard.mockResolvedValue({
+      ...sumCard,
+      key: 'c2',
+      id: 'c2',
+      aggregate: 'count',
+      field: null,
+      field_label: null,
+      result: { things: 9 },
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      button('Customize').click()
+      await flushPromises()
+      button('Add card').click()
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(300)
+      await flushPromises()
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(api.previewDashboardCard).toHaveBeenLastCalledWith(
+      // The list's own name is no title of the card's: null follows a renamed list.
+      { list_id: 'l1', aggregate: 'count', field: null, top_n: null, title: null },
+      expect.anything(),
+    )
+    const dialog = document.querySelector('dialog[open], [role="dialog"]')
+    expect(text(dialog)).toContain('Preview')
+    expect(text(dialog)).toContain('9 things')
+
+    button('Add').click()
+    await flushPromises()
+    expect(api.createDashboardCard).toHaveBeenCalledWith({
+      list_id: 'l1',
+      aggregate: 'count',
+      field: null,
+      top_n: null,
+      title: null,
+    })
+    expect(arrangement().side).toContain('c2')
+  })
+})

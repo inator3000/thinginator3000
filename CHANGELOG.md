@@ -141,6 +141,19 @@ fields (`Server · RAM`). **Lists** (`/lists`, a Lists page in the menu), for
   "N overdue" header and each row's "overdue 1 day" agree; Things that need attention
   (a required field empty, a slot short of its minimum); classes; what it all
   cost, one total per currency.
+- **Dashboard cards and layout.** Owners and editors press Customize to put
+  the dashboard's cards in another order (drag a card by its handle, or Move
+  up and down from the keyboard), hide the ones they do not need and add up
+  to 12 cards from lists: a list's Things counted, added up or averaged by
+  the price or a number field (`server.ram`), or the top N of them by it;
+  the dialog previews the card as it would show. A price adds up per
+  currency, never converted, the default currency first ("€1,240 · $320
+  total, of 9 things · 2 without a price"); a card counts exactly the
+  list's Things, with no status of its own (a wishlist counts what is
+  wanted). Done saves the layout for everyone in the workspace; a viewer
+  sees it. Without a saved layout the dashboard is the one it always was
+  (migration `0024_dashboard_cards`, a new table: existing workspaces get no
+  rows and keep their page). Two columns from 1024px, one on a phone.
 - **Classes and slots.** A class (Server, Phone, Camera; starter templates
   included; a workspace being created starts with Desktop PC, Laptop,
   Server, Phone, Display, Memory module and Drive, their RAM and storage
@@ -411,6 +424,14 @@ token alone with its account (`username`), `via`, `token_name`,
   `/imports/{id}/start`.
 - `/dashboard?today=YYYY-MM-DD`: the caller's calendar day for overdue and
   days-left (without it, the server's UTC day).
+- `GET /dashboard/cards` (the layout in order, each list card with its
+  `result` computed on the server, and `can_edit`); `POST /dashboard/cards`
+  and `POST /dashboard/cards/preview` (`list_id`, `aggregate`: count, sum,
+  avg or top, `field`: `price` or `class.field`, `top_n` 1–20, `title`);
+  `PATCH`/`DELETE /dashboard/cards/{id}` (a built-in card is hidden, not
+  deleted: 422); `PUT /dashboard/layout` (`order`, every card's key once,
+  and `hidden`; 409 `dashboard.layout_stale` when the cards changed
+  meanwhile). Owners and editors write, viewers read.
 - Amounts sent as strings (`total`, `cost`, prices) are still checked as
   decimals, but `docs/openapi.json` no longer gives them a `pattern`:
   pydantic 2.14 stopped writing one.

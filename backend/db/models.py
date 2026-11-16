@@ -30,6 +30,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -825,6 +826,92 @@ class ListItem(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin
     note: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+
+
+# The dashboard's own cards, in the order a workspace without a layout sees them.
+DASHBOARD_BUILTINS = (
+    "counts",
+    "recently_added",
+    "places",
+    "paid",
+    "warranties_ending",
+    "maintenance_due",
+    "needs_attention",
+    "classes",
+)
+DASHBOARD_AGGREGATES = ("count", "sum", "avg", "top")
+
+
+class DashboardCard(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
+    """A card of the workspace's dashboard, shared by its members, at
+    ``position`` and shown unless ``hidden``.
+
+    A ``builtin`` card is one of the dashboard's own (``builtin_key``); its row
+    exists once someone saved a layout, and a workspace without one sees them
+    all in ``DASHBOARD_BUILTINS`` order. A ``list`` card counts, adds up,
+    averages or ranks (``aggregate``) the Things of a list by ``field``
+    (``price`` or a number field as ``class.field``) and goes with its list."""
+
+    __tablename__ = "dashboard_cards"
+    __table_args__ = (
+        CheckConstraint("kind IN ('builtin', 'list')", name="ck_dashboard_cards_kind"),
+        CheckConstraint(
+            f"builtin_key IS NULL OR builtin_key IN {DASHBOARD_BUILTINS!r}",
+            name="ck_dashboard_cards_builtin_key",
+        ),
+        CheckConstraint(
+            "(kind = 'builtin' AND builtin_key IS NOT NULL AND list_id IS NULL"
+            " AND aggregate IS NULL AND field IS NULL AND top_n IS NULL AND title IS NULL)"
+            " OR (kind = 'list' AND builtin_key IS NULL AND list_id IS NOT NULL"
+            " AND aggregate IS NOT NULL)",
+            name="ck_dashboard_cards_shape",
+        ),
+        CheckConstraint(
+            f"aggregate IS NULL OR aggregate IN {DASHBOARD_AGGREGATES!r}",
+            name="ck_dashboard_cards_aggregate",
+        ),
+        CheckConstraint(
+            "(aggregate = 'count') = (field IS NULL) OR kind = 'builtin'",
+            name="ck_dashboard_cards_field",
+        ),
+        CheckConstraint(
+            "(aggregate = 'top') = (top_n IS NOT NULL) OR kind = 'builtin'",
+            name="ck_dashboard_cards_top_n",
+        ),
+        CheckConstraint(
+            "top_n IS NULL OR top_n BETWEEN 1 AND 20", name="ck_dashboard_cards_top_n_range"
+        ),
+        ForeignKeyConstraint(
+            ["list_id", "workspace_id"],
+            ["lists.id", "lists.workspace_id"],
+            name="fk_dashboard_cards_list_workspace",
+            ondelete="CASCADE",
+        ),
+        Index(
+            "uq_dashboard_cards_workspace_builtin",
+            "workspace_id",
+            "builtin_key",
+            unique=True,
+            postgresql_where=text("builtin_key IS NOT NULL"),
+            sqlite_where=text("builtin_key IS NOT NULL"),
+        ),
+    )
+
+    kind: Mapped[str] = mapped_column(String(8))
+    builtin_key: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    list_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    aggregate: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    field: Mapped[str | None] = mapped_column(String(401), nullable=True)
+    top_n: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    title: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    position: Mapped[int] = mapped_column(Integer)
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now(), onupdate=utc_now
     )
 
 

@@ -270,6 +270,42 @@ def order_by(order: _Order) -> list[ColumnElement[Any]]:
     ]
 
 
+async def filtered(
+    statement: Select,
+    db: AsyncSession,
+    workspace_id: UUID,
+    *,
+    q: str | None,
+    within: UUID | None = None,
+    statuses: list[str] | None = None,
+    tag: str | None = None,
+) -> Select:
+    """``statement`` (of ``Thing``) narrowed to the workspace's Things the
+    Things page's search and filters find: the search ``q`` (a
+    ``thing_query.QueryError`` where it does not read), inside ``within``, of
+    one of ``statuses``, tagged ``tag``. A dynamic list's Things are these."""
+
+    statement = statement.where(Thing.workspace_id == workspace_id)
+    if q:
+        statement = statement.where(await thing_query.condition(db, workspace_id, q))
+    if within is not None:
+        inside = tree.descendants_cte(workspace_id, [within])
+        statement = statement.where(Thing.id.in_(select(inside.c.id)))
+    if statuses:
+        statement = statement.where(Thing.status.in_(statuses))
+    if tag:
+        statement = statement.where(
+            Thing.id.in_(
+                select(ThingTag.thing_id)
+                .join(
+                    Tag, (Tag.id == ThingTag.tag_id) & (Tag.workspace_id == ThingTag.workspace_id)
+                )
+                .where(Tag.workspace_id == workspace_id, Tag.name_key == name_key(tag))
+            )
+        )
+    return statement
+
+
 async def list_things(
     *,
     q: str | None,
@@ -295,36 +331,19 @@ async def list_things(
     workspace_id = workspace.workspace_id
     order = await thing_order(db, workspace_id, sort, direction, sort_field)
     field_paths = checked_fields(fields)
-    statement: Select = select(Thing).where(Thing.workspace_id == workspace_id)
-    if q:
-        try:
-            matches = await thing_query.condition(db, workspace_id, q)
-        except thing_query.QueryError as error:
-            raise query_invalid(error.message, error.start, error.end) from None
-        statement = statement.where(matches)
+    statuses = sorted({item.value for item in status or ()})
+    try:
+        statement = await filtered(
+            select(Thing), db, workspace_id, q=q, within=within, statuses=statuses, tag=tag
+        )
+    except thing_query.QueryError as error:
+        raise query_invalid(error.message, error.start, error.end) from None
     if parent_id is not None:
         statement = statement.where(Thing.parent_id == parent_id)
     if top_level:
         statement = statement.where(Thing.parent_id.is_(None))
-    if within is not None:
-        inside = tree.descendants_cte(workspace_id, [within])
-        statement = statement.where(Thing.id.in_(select(inside.c.id)))
     if is_place is not None:
         statement = statement.where(Thing.is_place == is_place)
-    statuses = sorted({item.value for item in status or ()})
-    if statuses:
-        statement = statement.where(Thing.status.in_(statuses))
-    if tag:
-        statement = statement.where(
-            Thing.id.in_(
-                select(ThingTag.thing_id)
-                .join(
-                    Tag, (Tag.id == ThingTag.tag_id) & (Tag.workspace_id == ThingTag.workspace_id)
-                )
-                .where(Tag.workspace_id == workspace_id, Tag.name_key == name_key(tag))
-            )
-        )
-
     if class_id is not None:
         statement = statement.where(
             Thing.id.in_(

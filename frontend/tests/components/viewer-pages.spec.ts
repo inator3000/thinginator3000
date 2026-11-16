@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   builtinClasses: vi.fn(),
   classes: vi.fn(),
   dashboard: vi.fn(),
+  dashboardCards: vi.fn(),
   settings: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {

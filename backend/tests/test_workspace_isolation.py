@@ -184,6 +184,12 @@ async def _seed(
         f"/api/lists/{picked['id']}/items",
         {"thing_id": lamp["id"], "note": f"{label} note"},
     )
+    card = await _send(
+        client,
+        "POST",
+        "/api/dashboard/cards",
+        {"list_id": view["id"], "aggregate": "count", "title": f"{label} card"},
+    )
     me = await _send(client, "GET", "/api/auth/me")
     (workspace,) = (await _send(client, "GET", "/api/workspaces"))["workspaces"]
     invite = await _send(
@@ -213,6 +219,7 @@ async def _seed(
         "finished_import_id": finished["id"],
         "list_id": view["id"],
         "static_list_id": picked["id"],
+        "card_id": card["id"],
     }
 
 
@@ -329,6 +336,16 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     return {"list_id": fresh["id"], "thing_id": thing["id"]}
                 # The two controls that take what they name away get rows of
                 # their own: a shared workspace of A's, one with a member to remove.
+                # Removing a card takes it away: a fresh one of A's.
+                if route == "DELETE /api/dashboard/cards/{card_id}":
+                    lists = await _send(client_a, "GET", "/api/lists")
+                    card = await _send(
+                        client_a,
+                        "POST",
+                        "/api/dashboard/cards",
+                        {"list_id": lists["items"][0]["id"], "aggregate": "count"},
+                    )
+                    return {"card_id": card["id"]}
                 if route == "DELETE /api/workspaces/{workspace_id}":
                     doomed = await _send(
                         client_a, "POST", "/api/workspaces", {"name": "probe doomed"}
@@ -371,6 +388,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "invite_id": foreign["invite_id"],
                     "list_id": foreign["list_id"],
                     "place_id": foreign["parent_id"],
+                    "card_id": foreign["card_id"],
                 },
                 own_ids={
                     "thing_id": own["spare_id"],
@@ -391,6 +409,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "invite_id": own["invite_id"],
                     "list_id": own["list_id"],
                     "place_id": own["parent_id"],
+                    "card_id": own["card_id"],
                 },
                 route_ids=_route_ids(foreign, own),
                 # An asset id is a number, not a uuid: one neither workspace has.
@@ -415,6 +434,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "bob invite",
                     "bob view",
                     "bob-query",
+                    "bob card",
                 ],
                 excluded={
                     **{
@@ -531,6 +551,14 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "PATCH /api/lists/{list_id}/items/{thing_id}": {"note": "probe note"},
                     # By its list alone: A's control is an empty list, put in no order.
                     "PUT /api/lists/{list_id}/order": {"thing_ids": []},
+                    **{
+                        route: lambda ids: {"list_id": ids["list_id"], "aggregate": "count"}
+                        for route in (
+                            "POST /api/dashboard/cards",
+                            "POST /api/dashboard/cards/preview",
+                        )
+                    },
+                    "PATCH /api/dashboard/cards/{card_id}": {"title": "probe card"},
                     "POST /api/imports/{import_id}/start": lambda ids: {
                         "conflict_policy": "skip",
                         "destination_id": ids["destination_id"],

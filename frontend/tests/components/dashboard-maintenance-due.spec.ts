@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { Dashboard, ThingSummary } from '../../src/api/contracts'
 
-const api = vi.hoisted(() => ({ dashboard: vi.fn(), places: vi.fn() }))
+const api = vi.hoisted(() => ({ dashboard: vi.fn(), dashboardCards: vi.fn(), places: vi.fn() }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
   return { ...real, api: { ...real.api, ...api } }

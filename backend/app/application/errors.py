@@ -534,3 +534,49 @@ def list_order_stale() -> ConflictError:
     return ConflictError(
         LIST_ORDER_STALE, "The list changed meanwhile: its Things are not the ones in this order"
     )
+
+
+DASHBOARD_CARD_NOT_FOUND = "dashboard.card_not_found"
+DASHBOARD_CARD_LIMIT = "dashboard.card_limit"
+DASHBOARD_FIELD_INVALID = "dashboard.field_invalid"
+DASHBOARD_BUILTIN_CARD = "dashboard.builtin_card"
+DASHBOARD_CARD_SHAPE = "dashboard.card_shape"
+DASHBOARD_LAYOUT_STALE = "dashboard.layout_stale"
+
+
+def dashboard_card_not_found() -> NotFoundError:
+    # Another workspace's card answers like one that never existed.
+    return NotFoundError(DASHBOARD_CARD_NOT_FOUND, "Dashboard card not found")
+
+
+def dashboard_card_limit(most: int) -> InvalidInputError:
+    return InvalidInputError(
+        DASHBOARD_CARD_LIMIT,
+        f"A dashboard holds at most {most} cards from lists",
+        params={"most": most},
+    )
+
+
+def dashboard_field_invalid() -> InvalidInputError:
+    return InvalidInputError(
+        DASHBOARD_FIELD_INVALID,
+        "A card adds up, averages or ranks by price or a number field (class.field)",
+    )
+
+
+def dashboard_builtin_card() -> InvalidInputError:
+    return InvalidInputError(
+        DASHBOARD_BUILTIN_CARD, "A built-in card stays on the dashboard: hide it instead"
+    )
+
+
+def dashboard_card_shape(message: str) -> InvalidInputError:
+    return InvalidInputError(DASHBOARD_CARD_SHAPE, message)
+
+
+def dashboard_layout_stale() -> ConflictError:
+    # The order sent names other cards than the dashboard has now.
+    return ConflictError(
+        DASHBOARD_LAYOUT_STALE,
+        "The dashboard changed meanwhile: its cards are not the ones in this order",
+    )
