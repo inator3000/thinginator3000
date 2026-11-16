@@ -78,6 +78,7 @@ describe('ranges and currencies in suggestions', () => {
     expect(detail('bou', 'bought:')).toContain('bought:2025-01..2025-06')
     expect(detail('purchase.', 'purchase.order_no')).toContain('a..b')
     expect(detail('purchase.', 'purchase.bought_on')).toContain('a..b')
+    expect(detail('purchase.', 'purchase.bought_on')).toContain(':* filled')
   })
 })
 

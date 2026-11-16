@@ -361,7 +361,7 @@ const FIELD_DETAIL: Record<string, string> = {
   text: 'text: field:value has it, = is it',
   url: 'link: field:value has it',
   number: 'number: > < >= <= = !=, a..b',
-  date: 'date: 2025, 2025-06, >2025-06, a..b',
+  date: 'date: 2025, 2025-06, >2025-06, a..b, :* filled',
   item: 'slot: :* filled, :name what fills it',
 }
 
