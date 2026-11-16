@@ -542,6 +542,15 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
   margin: 0;
 }
 
+/* The help is a reference card, longer than the kit's 280px tip is for: at
+   that width each meaning wrapped to three or four lines beside its long
+   example, and the last ones were under the tip's bottom on a phone and a
+   laptop, in a tip that gives no sign it scrolls. As wide as the page lets
+   it (400px at the most), it shows whole. */
+.t-query__help .ik-info-tip__tip {
+  max-width: min(400px, calc(100vw - 2 * var(--ik-page-gutter, 12px)));
+}
+
 .t-query__spoken {
   position: absolute;
   width: 1px;
