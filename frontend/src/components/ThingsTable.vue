@@ -24,6 +24,8 @@ const props = withDefaults(
     options: readonly ColumnPickerOption[]
     fields: ReadonlyMap<string, FieldInfo>
     sort: DataTableSort
+    /** The sorts after `sort`, the ties' order: their headers show an arrow too. */
+    thenBy?: readonly DataTableSort[]
     notes?: ReadonlyMap<string, string | null>
     /**
      * The Things page selecting: the ids picked. Each name has a checkbox in
@@ -40,7 +42,7 @@ const props = withDefaults(
     /** The columns the list is sorted by, shown after Name while it is (not among the chosen). */
     sorted?: readonly string[]
   }>(),
-  { columnPicker: true, sorted: () => [] },
+  { columnPicker: true, thenBy: () => [], sorted: () => [] },
 )
 const columns = defineModel<string[]>('columns', { required: true })
 const emit = defineEmits<{
@@ -87,6 +89,7 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
       :row-key="(thing) => thing.id"
       :value="value"
       :sort="sort"
+      :then-by="thenBy"
       :row-attrs="rowAttrs"
       aria-label="Things"
       @update:sort="emit('sort', $event)"

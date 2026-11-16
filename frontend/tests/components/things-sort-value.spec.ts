@@ -287,3 +287,38 @@ describe('the table sorted by a class field', () => {
     expect(headers()).toEqual(['Name', 'Status'])
   })
 })
+
+describe('the table sorted when a Thing was added', () => {
+  it('shows Added after Name, newest first, without choosing it; the column goes with the sort', async () => {
+    await open('/things?view=table&q=sort:added:desc')
+    expect(headers()).toEqual(['Name', 'Added', 'Class', 'Place', 'Status', 'Qty'])
+    expect(header('Added')?.getAttribute('aria-sort')).toBe('descending')
+    expect(firstRowCells().slice(0, 2)).toEqual(['ryzen', '1 Jan 2026'])
+    expect(router.currentRoute.value.query.cols).toBeUndefined()
+    await typeSearch('')
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty'])
+  })
+})
+
+describe('the table sorted by several terms', () => {
+  const arrow = (label: string) => header(label)?.querySelector('.ik-data-table__arrow')
+
+  it('every sorted header shows its arrow, the first one the sort, each later one its own way', async () => {
+    await open('/things?view=table&cols=name,status&q=sort:cpu.cores:desc sort:added')
+    expect(headers()).toEqual(['Name', 'Cores', 'Added', 'Status'])
+    expect(header('Cores')?.getAttribute('aria-sort')).toBe('descending')
+    expect(header('Added')?.classList.contains('ik-data-table__head--then')).toBe(true)
+    expect(arrow('Added')?.classList.contains('ik-data-table__arrow--desc')).toBe(false)
+    expect(header('Status')?.classList.contains('ik-data-table__head--then')).toBe(false)
+  })
+
+  it('a press on a later sorted header sorts by it in place of the first, not twice', async () => {
+    await open('/things?view=table&cols=name,status&q=sort:cpu.cores:desc sort:added sort:name')
+    header('Added')?.querySelector('button')?.click()
+    await settle()
+    expect(router.currentRoute.value.query.q).toBe('sort:added:desc sort:name')
+    expect(headers()).toEqual(['Name', 'Added', 'Status'])
+    expect(header('Added')?.getAttribute('aria-sort')).toBe('descending')
+    expect(header('Name')?.classList.contains('ik-data-table__head--then')).toBe(true)
+  })
+})

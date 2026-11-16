@@ -31,6 +31,7 @@ const BUILTIN_COLUMNS: Record<string, BuiltinColumn> = {
   price: { label: 'Price', align: 'end', first: 'desc' },
   bought: { label: 'Bought', hiddenWith: 'purchased_at' },
   warranty: { label: 'Warranty', hiddenWith: 'warranty_until' },
+  added: { label: 'Added', first: 'desc' },
 }
 export const DEFAULT_COLUMNS: readonly string[] = ['name', 'class', 'place', 'status', 'quantity']
 /** At most this many columns, and class fields a list asks values of (the server's own limit). */
@@ -162,6 +163,8 @@ export function cellText(
       return formatDate(thing.purchased_at)
     case 'warranty':
       return formatDate(thing.warranty_until)
+    case 'added':
+      return formatDate(thing.created_at)
   }
   const value = thing.fields[key]
   if (value === null || value === undefined || value === '') return null
@@ -175,8 +178,8 @@ const SEEN_SORTS: readonly string[] = ['name', 'place']
 /**
  * The columns the list's sorts (`keys`, first one first) add to the table: a
  * built-in column the workspace shows (`hidden`, its fields left out) or a
- * field of its classes, each once. None for a sort by name, or by what no
- * column has (when a Thing was added).
+ * field of its classes, each once. None for a sort by name or place, or by
+ * a field no class of the workspace has.
  */
 export function sortColumns(
   keys: readonly string[],
@@ -217,10 +220,6 @@ export function sortLine(
   fields: ReadonlyMap<string, FieldInfo>,
 ): string {
   if (SEEN_SORTS.includes(key)) return ''
-  if (key === 'added') {
-    const added = formatDate(thing.created_at)
-    return added ? `Added · ${added}` : ''
-  }
   const builtin = BUILTIN_COLUMNS[key]
   if (builtin?.hiddenWith && thing.hidden_fields.includes(builtin.hiddenWith)) return ''
   const label = builtin?.label ?? fields.get(key)?.label

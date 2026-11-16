@@ -114,7 +114,8 @@ const columnOptions = computed(() => pickerOptions(fieldInfo.value, hiddenBuilti
 // The query sent is the one truth for the sort too, as for the filters: the Sort
 // menu, its arrow and the table's header show its first `sort:` term (the
 // default search's while what is typed says none; names A to Z without any)
-// and write the typed ones. Its other terms stay, the ties' order. A pick of
+// and write the typed ones. Its other terms stay, the ties' order (the table's
+// headers show their arrows too), less the one picked. A pick of
 // the order the page has with nothing typed takes the typed terms out.
 const DEFAULT_SORT: QuerySort = { key: 'name', direction: 'asc' }
 const searchSorts = computed(() => querySorts(sentQuery.value, vocabulary.value))
@@ -124,7 +125,9 @@ const baseSorts = computed(() => {
   return sorts.length ? sorts : [DEFAULT_SORT]
 })
 function sortTo(key: string, direction: ThingSortDirection) {
-  const next = [{ key: key.toLowerCase(), direction }, ...searchSorts.value.slice(1)]
+  const first = key.toLowerCase()
+  const rest = searchSorts.value.slice(1).filter((one) => one.key !== first)
+  const next = [{ key: first, direction }, ...rest]
   const base = baseSorts.value
   const asBase =
     next.length === base.length &&
@@ -875,6 +878,7 @@ onMounted(() => {
           :options="columnOptions"
           :fields="fieldInfo"
           :sort="shownSort"
+          :then-by="searchSorts.slice(1)"
           :sorted="sortedColumns"
           :picked="selecting ? sel.picked.value : undefined"
           :column-picker="false"
