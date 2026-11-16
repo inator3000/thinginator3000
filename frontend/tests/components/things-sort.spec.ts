@@ -420,7 +420,7 @@ describe('sort: in the search', () => {
     expect(menu(view).props('modelValue')).toBe('name')
   })
 
-  it("a class field's sort shows as Custom, chosen, in the menu, its term in the tooltip; the arrow still turns it", async () => {
+  it("a class field's sort shows as Custom, chosen, in the menu, its term in a tip; the arrow still turns it", async () => {
     api.classes.mockResolvedValueOnce({
       items: [
         {
@@ -451,8 +451,9 @@ describe('sort: in the search', () => {
     await settled()
     expect(box()?.value).toBe('sort:server.ram')
     expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place sort:server.ram' })
+    expect(tipTerm(view)).toBe('sort:server.ram')
 
-    // A general sort replaces it, the tooltip gone with Custom.
+    // A general sort replaces it, the tip gone with Custom.
     await pickField(view, 'price')
     await settled()
     expect(box()?.value).toBe('sort:price:desc')
