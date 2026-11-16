@@ -9,7 +9,7 @@ Grammar (``docs/thing-query.md`` explains it for users)::
     any     := unary ('OR' unary)*      OR binds tighter than the space
     unary   := '-' unary | primary      a leading '-' negates
     primary := '(' all ')' | term
-    term    := '"text"' | word | '!' key | key op value
+    term    := '"text"' | word | '!' key (':*')? | key op value
                                         ``key:*`` has a value, ``key:any`` is no
                                         filter on the key (``key:"any"`` is the
                                         value "any")
@@ -276,7 +276,9 @@ class _Parser:
             return Text(value, True, span)
         if self.text[start] == "!" and not self.text.startswith("!=", start):
             end = self._word_end(start + 1)
-            match = _KEY.fullmatch(self.text, start + 1, end)
+            # ``!key:*`` says the same as ``!key``: no value.
+            key_end = end - 2 if self.text.startswith(":*", end - 2) else end
+            match = _KEY.fullmatch(self.text, start + 1, key_end)
             if match is None:
                 raise QueryError(
                     "Put a field right after !, such as !server.motherboard",

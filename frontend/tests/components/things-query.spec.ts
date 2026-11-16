@@ -211,6 +211,24 @@ describe('the search field', () => {
     expect(options()).toEqual(['Rack 2'])
   })
 
+  it('suggests the fields the workspace added to Details beside its own', async () => {
+    api.builtinClasses.mockResolvedValue({
+      items: [
+        {
+          key: 'details',
+          name: 'Details',
+          fields: [],
+          custom_fields: [{ id: 'f1', name: 'Firmware', type: 'text', unit: null }],
+          things_count: 0,
+        },
+      ],
+    })
+    await openThings()
+    await typeInto('details.')
+    expect(options()).toContain('details.manufacturer')
+    expect(options()).toContain('details.firmware')
+  })
+
   it('leaves plain words alone: Enter searches, Escape closes the list', async () => {
     await openThings('/things?q=')
     await typeInto('cable')
@@ -389,6 +407,11 @@ describe('the search field', () => {
     // No filter on a key, and how it differs from the value "any".
     expect(help?.textContent).toContain('status:any')
     expect(help?.textContent).toContain('key:"any"')
+    // The built-in classes' fields and the purchase filters.
+    expect(help?.textContent).toContain('details.maker:AMD')
+    expect(help?.textContent).toContain('purchase.x')
+    expect(help?.textContent).toContain('price>1000')
+    expect(help?.textContent).toContain('warranty<2026-01')
     expect(document.body.querySelector('button[aria-label="Search syntax"]')).not.toBeNull()
   })
 })

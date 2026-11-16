@@ -2,7 +2,8 @@
 
 ``sort:price`` sorts from the smallest, ``sort:price:desc`` from the largest
 (``:asc`` says the first). A key is one of ``SORT_KEYS`` or a class field
-as the query names it (``server.ram``). Several ``sort:`` terms break ties in
+as the query names it (``server.ram``), a built-in field the same way
+(``purchase.price`` is ``price``, ``details.<added field>`` a class field's). Several ``sort:`` terms break ties in
 the order they are written; ``sort:any`` lets go of those before it, as
 ``key:any`` does of any key. A ``sort:`` term finds nothing: it stands on
 its own at the top of the query, not in ``( )`` (the parser refuses that),
@@ -14,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef
+from app.application.thing_query.sections import resolve
 from app.application.thing_query.syntax import (
     SORT_PLACE,
     All,
@@ -84,12 +86,13 @@ def _resolve(node: Condition, catalog: Catalog) -> SortTerm:
     key_span = span if quoted else Span(span.start, span.start + len(key))
     if "." in key:
         class_name, _, field_name = key.partition(".")
-        found = catalog.find(class_name)
-        if found is None:
-            raise _fail(f'There is no class "{class_name}"', key_span)
-        item = found.find_field(field_name)
-        if item is None:
-            raise _fail(f'{found.name} has no field "{field_name}"', key_span)
+        resolved = resolve(catalog, class_name, field_name, key_span, key_span)
+        if resolved.column is not None:
+            if resolved.column.sort is None:
+                raise _fail(f"There is no sort by {key}: sort by {', '.join(SORT_KEYS)}", key_span)
+            return SortTerm(resolved.column.sort, None, direction.casefold() == "desc", node.span)
+        assert resolved.found is not None
+        found, item = resolved.found
         if item.type == "item":
             raise _fail(
                 f"{found.name}.{item.name} is a slot: sort by a field with a value", key_span

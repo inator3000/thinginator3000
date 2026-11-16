@@ -30,6 +30,14 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   `gpu.vram>=12`, `!server.motherboard` (empty), `server.gpu:*` (a filled
   slot), `OR`, parentheses, `-` to leave out, `"quoted text"`; spaces and
   punctuation in a class or field name are written `_` (`node_js_box.size_in`).
+  Details and Purchase & warranty are named the same way, their own fields
+  and those a workspace adds to them: `details.manufacturer:"AMD"` (the same
+  as `maker:AMD`), `details.firmware:*`, `purchase.currency:eur`; `price>1000`
+  (or `price:>1000`, any currency, the amount alone), `bought:2025`,
+  `bought>2025-06` and `warranty<2026-01` (a year or month is all of its
+  days), `!warranty` or `!warranty:*` (none); `sort:purchase.price:desc` is
+  `sort:price:desc`. A class of one's own called Details or Purchase keeps
+  its fields under that name; any other name is the built-in class's.
   The place picker looks for what is typed as one quoted phrase, so a
   `19" rack` is found by its name. The field
   colours the query, suggests keys, classes, fields and values in a panel

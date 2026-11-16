@@ -30,6 +30,9 @@ const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'maker', detail: 'Manufacturer has the text' },
   { key: 'model', detail: 'Model has the text' },
   { key: 'serial', detail: 'Serial number has the text' },
+  { key: 'price', detail: 'Price: price>1000, price<=500' },
+  { key: 'bought', detail: 'Bought on: bought:2025, bought>2025-06' },
+  { key: 'warranty', detail: 'Warranty until: warranty<2026-01, !warranty' },
   { key: 'sort', detail: 'Order: sort:price:desc, sort:class.field' },
 ]
 
@@ -54,6 +57,51 @@ const SORT_WAYS: readonly [string, string][] = [
   ['asc', 'Smallest, earliest or A first'],
 ]
 const KEY_ALIASES = new Set(['manufacturer'])
+
+/** The built-in classes' own fields, as the server names them
+ * (`backend/app/application/thing_query/sections.py`): each with the key a
+ * term about it is (`details.manufacturer` is `maker`) and its sort, if any. */
+const SECTION_FIELDS: Record<
+  string,
+  { name: string; label: string; type: string; key?: string; sort?: string }[]
+> = {
+  details: [
+    { name: 'manufacturer', label: 'Manufacturer', type: 'text', key: 'maker', sort: 'maker' },
+    { name: 'model', label: 'Model', type: 'text', key: 'model', sort: 'model' },
+    { name: 'serial_number', label: 'Serial number', type: 'text', key: 'serial', sort: 'serial' },
+    { name: 'quantity', label: 'Quantity', type: 'number', sort: 'quantity' },
+  ],
+  purchase: [
+    { name: 'bought_on', label: 'Bought on', type: 'date', key: 'bought', sort: 'bought' },
+    { name: 'price', label: 'Price', type: 'number', key: 'price', sort: 'price' },
+    { name: 'currency', label: 'Currency', type: 'text' },
+    { name: 'shop', label: 'Shop', type: 'text' },
+    { name: 'link', label: 'Link', type: 'url' },
+    {
+      name: 'warranty_until',
+      label: 'Warranty until',
+      type: 'date',
+      key: 'warranty',
+      sort: 'warranty',
+    },
+  ],
+}
+const SECTION_SHORT: Record<string, Record<string, string>> = {
+  details: { maker: 'manufacturer', serial: 'serial_number' },
+  purchase: { bought: 'bought_on', vendor: 'shop', warranty: 'warranty_until' },
+}
+const SECTION_NAMES: Record<string, string> = {
+  details: 'Details',
+  purchase: 'Purchase & warranty',
+}
+
+/** The built-in field `section.field` names (`purchase.price`, `details.maker`), if it names one. */
+function sectionField(section: string, field: string) {
+  const fields = SECTION_FIELDS[section]
+  if (!fields) return undefined
+  const name = SECTION_SHORT[section]?.[field] ?? field
+  return fields.find((item) => item.name === name)
+}
 const STATUSES = ['owned', 'wanted', 'gone'] as const
 
 // As the server: a name has a letter, and only letters, digits, _ and -.
@@ -223,6 +271,44 @@ export interface QueryVocabulary {
   classes: { name: string; fields: { name: string; type: string; unit?: string | null }[] }[]
   tags: string[]
   places: string[]
+  /** The fields each built-in class's workspace added (`details`, `purchase`). */
+  sections?: Record<string, { name: string; type: string; unit?: string | null }[]>
+}
+
+/** The fields each built-in class's workspace added, as `QueryVocabulary.sections`. */
+export function builtinSections(
+  items: readonly {
+    key: string
+    custom_fields: { name: string; type: string; unit?: string | null }[]
+  }[],
+): Record<string, { name: string; type: string; unit?: string | null }[]> {
+  return Object.fromEntries(items.map((item) => [item.key, item.custom_fields]))
+}
+
+type Owner = { name: string; ref: string; fields: { name: string; type: string }[] }
+
+/** What `x.` offers fields of: the classes, and Details and Purchase with
+ * their own fields and those added. A class called Details keeps its own
+ * fields first, as the server reads them. */
+function fieldOwners(vocabulary: QueryVocabulary): Owner[] {
+  const classes = vocabulary.classes.map((item) => ({ ...item, ref: refName(item.name) }))
+  const out: Owner[] = [...classes]
+  for (const [section, own] of Object.entries(SECTION_FIELDS)) {
+    const fields = [
+      ...own.map((item) => ({ name: item.name, type: item.type })),
+      ...(vocabulary.sections?.[section] ?? []),
+    ]
+    const mine = out.find((item) => item.ref === section)
+    if (mine) {
+      const taken = new Set(mine.fields.map((item) => refName(item.name)))
+      const at = out.indexOf(mine)
+      out[at] = {
+        ...mine,
+        fields: [...mine.fields, ...fields.filter((item) => !taken.has(refName(item.name)))],
+      }
+    } else out.push({ name: SECTION_NAMES[section] as string, ref: section, fields })
+  }
+  return out
 }
 
 export interface QuerySuggestion {
@@ -275,6 +361,7 @@ const FIELD_DETAIL: Record<string, string> = {
   text: 'text: field:value has it, = is it',
   url: 'link: field:value has it',
   number: 'number: > < >= <= = !=',
+  date: 'date: 2025, 2025-06, >2025-06, :* filled',
   item: 'slot: :* filled, :name what fills it',
 }
 
@@ -319,6 +406,7 @@ export function suggestions(
   }
   const lower = word.toLowerCase()
   const classes = vocabulary.classes.map((item) => ({ ...item, ref: refName(item.name) }))
+  const owners = fieldOwners(vocabulary)
 
   const keyed = /^([^\s:<>=!.|]+)(?:\.([^\s:<>=!|]*))?(?:(!=|>=|<=|:|=|<|>)(.*))?$/u.exec(word)
   if (!keyed) return []
@@ -326,7 +414,7 @@ export function suggestions(
 
   if (op !== undefined && value !== undefined && !bang && field === undefined) {
     if (head.toLowerCase() === 'sort')
-      return negated || op !== ':' ? [] : sortOffers(word, value, classes, replace, limit)
+      return negated || op !== ':' ? [] : sortOffers(word, value, vocabulary, replace, limit)
   }
   if (op !== undefined && value !== undefined && !bang) {
     // A value after key: complete the part after the last |.
@@ -347,10 +435,10 @@ export function suggestions(
       ...anyOffer,
     ]
     if (field !== undefined) {
-      const found = classes.find((item) => item.ref === head.toLowerCase())
-      const item = found?.fields.find(
-        (candidate) => refName(candidate.name) === field.toLowerCase(),
-      )
+      const found = owners.find((item) => item.ref === head.toLowerCase())
+      const item =
+        found?.fields.find((candidate) => refName(candidate.name) === field.toLowerCase()) ??
+        sectionField(head.toLowerCase(), field.toLowerCase())
       if (!item || op !== ':') return []
       const filled =
         item.type !== 'number' && valuePrefix === ''
@@ -374,7 +462,7 @@ export function suggestions(
   if (op !== undefined) return []
 
   if (field !== undefined) {
-    const found = classes.find((item) => item.ref === head.toLowerCase())
+    const found = owners.find((item) => item.ref === head.toLowerCase())
     if (!found) return []
     return found.fields
       .filter((item) => KEY_NAME.test(refName(item.name)))
@@ -382,8 +470,8 @@ export function suggestions(
       .slice(0, limit)
       .map((item) => {
         const ref = `${found.ref}.${refName(item.name)}`
-        // A number takes its own operator; the others start with :.
-        const suffix = bang || item.type === 'number' ? '' : ':'
+        // A number or a date takes its own operator; the others start with :.
+        const suffix = bang || item.type === 'number' || item.type === 'date' ? '' : ':'
         return replace(
           `${ref}${suffix}`,
           ref,
@@ -400,7 +488,7 @@ export function suggestions(
     : QUERY_KEYS.filter(({ key }) => key.startsWith(lower) && !KEY_ALIASES.has(key)).map(
         ({ key, detail }) => replace(`${key}:`, `${key}:`, detail),
       )
-  const ofClasses = classes
+  const ofClasses = owners
     .filter((item) => KEY_NAME.test(item.ref) && item.ref.startsWith(lower))
     .map((item) => replace(`${item.ref}.`, `${item.ref}.`, `Fields of ${item.name}`))
   return [...keys, ...ofClasses].slice(0, limit)
@@ -413,10 +501,11 @@ type Replace = (insert: string, label?: string, detail?: string, tail?: string) 
 function sortOffers(
   word: string,
   value: string,
-  classes: { name: string; ref: string; fields: { name: string; type: string }[] }[],
+  vocabulary: QueryVocabulary,
   replace: Replace,
   limit: number,
 ): QuerySuggestion[] {
+  const classes = vocabulary.classes.map((item) => ({ ...item, ref: refName(item.name) }))
   const lead = word.slice(0, word.length - value.length)
   const colon = value.lastIndexOf(':')
   const ways = (key: string, prefix: string) =>
@@ -435,8 +524,17 @@ function sortOffers(
           }))
       : [],
   )
-  const keys = [...SORT_KEYS, ...fields]
-  if (keys.some((one) => one.key === prefix)) return ways(value, '')
+  // The fields added to Details and Purchase; their own are SORT_KEYS.
+  const added = Object.entries(vocabulary.sections ?? {}).flatMap(([section, own]) =>
+    own
+      .filter((item) => KEY_NAME.test(refName(item.name)))
+      .map((item) => ({
+        key: `${section}.${refName(item.name)}`,
+        detail: `${SECTION_NAMES[section] ?? section} · ${item.name}`,
+      })),
+  )
+  const keys = [...SORT_KEYS, ...fields, ...added]
+  if (keys.some((one) => one.key === prefix) || sortKey(prefix) !== prefix) return ways(value, '')
   const anyOffer = 'any'.startsWith(prefix)
     ? [replace(`${lead}any`, 'any', 'Lets go of the sorts before it', ' ')]
     : []
@@ -593,8 +691,10 @@ function keyAbout(text: string, tokens: QueryToken[], index: number): string {
     return text.slice(token.start, token.end).toLowerCase()
   }
   const key = piece(index)
-  if (tokens[index + 1]?.kind === 'dot' && tokens[index + 2]?.kind === 'key')
-    return `${key}.${piece(index + 2)}`
+  if (tokens[index + 1]?.kind === 'dot' && tokens[index + 2]?.kind === 'key') {
+    const field = piece(index + 2)
+    return sectionField(key, field)?.key ?? `${key}.${field}`
+  }
   return key === 'manufacturer' ? 'maker' : key
 }
 
@@ -680,11 +780,19 @@ export function querySorts(text: string): QuerySort[] {
     const way = raw.slice(colon + 1)
     out.push(
       colon >= 0 && (way === 'asc' || way === 'desc')
-        ? { key: raw.slice(0, colon), direction: way }
-        : { key: raw, direction: 'asc' },
+        ? { key: sortKey(raw.slice(0, colon)), direction: way }
+        : { key: sortKey(raw), direction: 'asc' },
     )
   }
   return out
+}
+
+/** A sort key as the Sort menu knows it: `purchase.price` is `price`,
+ * `details.manufacturer` and `manufacturer` are `maker`. */
+function sortKey(key: string): string {
+  const [section = '', field] = key.split('.')
+  if (field === undefined) return key === 'manufacturer' ? 'maker' : key
+  return sectionField(section, field)?.sort ?? key
 }
 
 /** The term `sort` writes for `key` in `direction` (`sort:server.ram:desc`). */

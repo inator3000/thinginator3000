@@ -25,8 +25,45 @@ field says ROG. Quote a phrase to match it as one piece: `"rack 2"`.
 | `is:place`, `-is:place` | The places themselves; every Thing that is not a place |
 | `name:rack`, `name="rack 2"` | Name has the text, name is the text |
 | `maker:`, `model:`, `serial:` | The same for those fields; `maker:*` filled, `!maker` empty |
+| `price>1000`, `price<=500`, `price:400` | The price compared as a number (`price:>1000` says the same); `price:*`, `!price` |
+| `bought:2025`, `bought:2025-06`, `bought=2025-06-14` | Bought in that year, month or on that day |
+| `bought>2025-06`, `warranty<2026-01` | After the month (from July), before it; `>=` and `<=` take it in |
+| `!warranty`, `!warranty:*`, `warranty:*` | No warranty date, one |
 
 `class`, `status` and `tag` also take `a|b|c`.
+
+A price is the amount as entered, for one of the Thing (`sort:price`
+orders by the total of its quantity): Things priced in other currencies
+compare by the amount alone. `purchase.currency=eur` keeps
+one currency. A date is written `2025`, `2025-06` or `2025-06-14`.
+
+## Details and Purchase & warranty
+
+The built-in classes are named like a class (below): `details.<field>` and
+`purchase.<field>`, any case, for their own fields and for those the
+workspace added to them (Classes → Details), with the operators of the
+field's type.
+
+| Query | Is the same as |
+| --- | --- |
+| `details.manufacturer:"AMD"`, `details.maker:amd` | `maker:AMD` |
+| `details.model:`, `details.serial_number:` (`details.serial:`) | `model:`, `serial:` |
+| `details.quantity>=2` | the quantity, a number every Thing has |
+| `purchase.price>1000` | `price>1000` |
+| `purchase.bought_on:2025` (`purchase.bought:`) | `bought:2025` |
+| `purchase.warranty_until<2026` (`purchase.warranty<`) | `warranty<2026` |
+| `purchase.currency=eur`, `purchase.shop:`, `purchase.link:` | the price's currency, the shop, the link (text) |
+| `details.firmware:1.2`, `purchase.order>5` | a field the workspace added, as a class field |
+
+A term about a built-in field is the same key however it is written:
+`maker:any` lets go of `details.manufacturer:amd`. A field the workspace
+added to a block counts for a Thing that shows the block.
+
+A workspace may call a class of its own Details or Purchase. Its fields keep
+their names: `details.<one of its fields>` is the class's, as it was before
+the built-in classes could be named, and any other name is the built-in
+class's. `maker:`, `model:`, `serial:`, `price`, `bought` and `warranty`
+always read the built-in fields.
 
 ### `key:any`: no filter on a key
 
@@ -64,6 +101,10 @@ Thing itself.
   first applied) and `place` (the one it is directly in), or a class field
   named as in a field filter: `sort:server.ram:desc` (a number field as a
   number, text in any case; a slot has no value and is refused).
+  A built-in field sorts as its key (`sort:purchase.price` is
+  `sort:price`, `sort:details.manufacturer` is `sort:maker`), one added to a
+  built-in class as a class field (`sort:details.firmware`); the shop, the
+  link and the currency have no sort.
 - Things without the value come last either way; equal ones by name, then
   in a fixed order, so pages hold together.
 - More `sort:` terms break ties in the order written:

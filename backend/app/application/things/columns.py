@@ -136,11 +136,8 @@ def sort_columns(
     if found is None or found[1].type == "item":
         return literal(1), literal(""), str, False
     cls, item = found
-    has_class = Thing.id.in_(
-        select(ThingClassLink.thing_id).where(
-            ThingClassLink.workspace_id == workspace_id, ThingClassLink.class_id == cls.id
-        )
-    )
+    # A field added to a built-in class has a value while the Thing shows that block.
+    has_class = cls.carried(workspace_id)
     column = ThingFieldValue.number_value if item.type == "number" else ThingFieldValue.text_value
     value = (
         select(column)

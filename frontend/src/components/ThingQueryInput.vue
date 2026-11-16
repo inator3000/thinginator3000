@@ -373,6 +373,15 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
             <dd>numbers: &gt; &lt; &gt;= &lt;= = !=</dd>
             <dt>!server.board</dt>
             <dd>field or slot empty; server.gpu:* filled</dd>
+            <dt>details.maker:AMD</dt>
+            <dd>
+              Details and Purchase fields, added ones too: details.x, purchase.x (your own class
+              Details keeps its fields)
+            </dd>
+            <dt>price&gt;1000</dt>
+            <dd
+              >also bought:2025, warranty&lt;2026-01, !warranty; any currency, the amount alone</dd
+            >
             <dt>status:any</dt>
             <dd>no filter on a key, any key (is:any, tag:any…); key:"any" is the word</dd>
             <dt>a OR b, ( )</dt>

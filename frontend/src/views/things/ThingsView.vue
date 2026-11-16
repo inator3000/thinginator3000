@@ -52,6 +52,7 @@ import {
   queryPlaces,
   queryProblem,
   queryTerm,
+  builtinSections,
   refName,
   DEFAULT_SEARCH,
   QUERY_MAX_LENGTH,
@@ -502,6 +503,7 @@ async function loadChoices() {
       ...vocabulary.value,
       tags: tags.map((item) => item.name),
       places: [...new Set(tree.items.map((item) => item.name))],
+      sections: builtins ? builtinSections(builtins.items) : {},
     }
   } catch {
     // The filters keep their defaults; the list itself reports its own failure.

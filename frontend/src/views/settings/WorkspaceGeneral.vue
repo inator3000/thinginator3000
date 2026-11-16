@@ -21,7 +21,12 @@ import ExportModal from '../../components/ExportModal.vue'
 import ImportModal from '../../components/ImportModal.vue'
 import ThingQueryInput from '../../components/ThingQueryInput.vue'
 import { currencyChoices } from '../../lib/currency'
-import { type QueryProblem, type QueryVocabulary, queryProblem } from '../../lib/thingQuery'
+import {
+  builtinSections,
+  type QueryProblem,
+  type QueryVocabulary,
+  queryProblem,
+} from '../../lib/thingQuery'
 import { contentsSummary, switchWorkspace } from '../../lib/workspaces'
 import { useAuthStore } from '../../stores/auth'
 import { useSettingsStore } from '../../stores/settings'
@@ -173,11 +178,17 @@ const searchChanged = computed(
 const vocabulary = ref<QueryVocabulary>({ classes: [], tags: [], places: [] })
 async function loadVocabulary() {
   try {
-    const [classes, tags, tree] = await Promise.all([api.classes(), api.tags(), api.placeTree()])
+    const [classes, tags, tree, builtins] = await Promise.all([
+      api.classes(),
+      api.tags(),
+      api.placeTree(),
+      api.builtinClasses().catch(() => null),
+    ])
     vocabulary.value = {
       classes: classes.items.map((item) => ({ name: item.name, fields: item.fields })),
       tags: tags.map((item) => item.name),
       places: [...new Set(tree.items.map((item) => item.name))],
+      sections: builtins ? builtinSections(builtins.items) : {},
     }
   } catch {
     // Keys are still suggested; names wait for another visit.

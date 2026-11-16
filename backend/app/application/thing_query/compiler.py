@@ -7,6 +7,8 @@ the Things ``term`` leaves out.
 
 from __future__ import annotations
 
+import re
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
@@ -14,6 +16,7 @@ from sqlalchemy import ColumnElement, and_, func, literal, not_, or_, select, tr
 from sqlalchemy.orm import aliased
 
 from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef, ref_key
+from app.application.thing_query.sections import TOP_LEVEL, Column, column_key, resolve
 from app.application.thing_query.sorting import sort_terms
 from app.application.thing_query.syntax import (
     All,
@@ -50,16 +53,22 @@ KEYS = {
     "manufacturer": "manufacturer",
     "model": "model",
     "serial": "serial_number",
+    "price": "price",
+    "bought": "bought",
+    "warranty": "warranty",
     # Orders what the rest finds (``sorting.py``); finds every Thing.
     "sort": "sort",
 }
-# The text columns ``maker:``, ``model:`` and ``serial:`` read.
+# The text columns free text reads.
 _COLUMNS = {
     "manufacturer": Thing.manufacturer,
     "model": Thing.model,
     "serial_number": Thing.serial_number,
 }
 _PLACE_WALK_DEPTH = 1000
+# ``key:>value``: a comparison written after the colon, as the help shows it.
+_AFTER_COLON = re.compile(r"(>=|<=|>|<)(.+)", re.DOTALL)
+_DATE = re.compile(r"(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?")
 
 
 def like_pattern(text: str, *, anywhere: bool = True) -> str:
@@ -98,6 +107,43 @@ def number(text: str, unit: str | None = None) -> Decimal | None:
 
 def _fail(message: str, span: Span) -> QueryError:
     return QueryError(message, span.start, span.end)
+
+
+def period(text: str) -> tuple[date, date] | None:
+    """``2025``, ``2025-06`` or ``2025-06-14`` as the days it covers, the
+    end excluded; ``None`` if it is not one."""
+
+    match = _DATE.fullmatch(text.strip())
+    if match is None:
+        return None
+    year, month, day = (int(part) if part else None for part in match.groups())
+    assert year is not None
+    if not 1 <= year < 9999:
+        return None
+    try:
+        if month is None:
+            return date(year, 1, 1), date(year + 1, 1, 1)
+        if day is None:
+            start = date(year, month, 1)
+            return start, date(year + month // 12, month % 12 + 1, 1)
+        start = date(year, month, day)
+    except ValueError:
+        return None
+    return start, start + timedelta(days=1)
+
+
+def compared(node: Condition) -> tuple[str, str, Span]:
+    """The term's operator, value and the value's span, ``key:>value`` read as
+    ``key>value`` (a quoted value stays as written)."""
+
+    assert node.value is not None and node.value_span is not None
+    span = node.value_span
+    quoted = span.end - span.start != len(node.value)
+    match = _AFTER_COLON.fullmatch(node.value) if node.op == ":" and not quoted else None
+    if match is None:
+        return node.op, node.value, span
+    op, value = match.groups()
+    return op, value, Span(span.start + len(op), span.end)
 
 
 class _Compiler:
@@ -155,7 +201,7 @@ class _Compiler:
 
     def condition(self, node: Condition) -> ColumnElement[bool]:
         if len(node.key) == 2:
-            return self.field(node)
+            return self.dotted(node)
         key = node.key[0].casefold()
         about = KEYS.get(key)
         if about is None:
@@ -182,14 +228,7 @@ class _Compiler:
             if node.op == ":":
                 return Thing.name_key.like(like_pattern(value), escape="\\")
             return Thing.name_key == value
-        column = _COLUMNS[about]
-        self._ops(node, (":", "=", "filled", "empty"), key)
-        if node.op == "filled":
-            return _non_blank(column)
-        if node.op == "empty":
-            return not_(_non_blank(column))
-        assert node.value is not None
-        return _contains(column, node.value) if node.op == ":" else _equals(column, node.value)
+        return self.column(node, TOP_LEVEL[key], key)
 
     def _ops(self, node: Condition, allowed: tuple[str, ...], what: str) -> None:
         if node.op in allowed:
@@ -302,22 +341,67 @@ class _Compiler:
             )
         )
 
+    # -- the built-in fields: columns of the Thing ----------------------------
+
+    def column(self, node: Condition, about: Column, what: str) -> ColumnElement[bool]:
+        """``maker:``, ``price>1000``, ``details.model=x``, ``bought:2025``…:
+        a column read with the operators its type has."""
+
+        column = getattr(Thing, about.column)
+        if about.type in ("text", "currency"):
+            self._ops(node, (":", "=", "!=", "filled", "empty"), what)
+            if node.op == "filled":
+                return _non_blank(column)
+            if node.op == "empty":
+                return not_(_non_blank(column))
+            assert node.value is not None
+            if node.op == "!=":
+                return and_(_non_blank(column), not_(_equals(column, node.value)))
+            if node.op == ":" and about.type == "text":
+                return _contains(column, node.value)
+            return _equals(column, node.value)
+        if node.op in ("filled", "empty"):
+            if about.every:
+                self._ops(node, (), what)
+            filled = column.is_not(None)
+            return filled if node.op == "filled" else not_(filled)
+        op, text, span = compared(node)
+        if about.type == "number":
+            given = number(text)
+            if given is None:
+                raise _fail(f"{what} is a number: compare it with a number", span)
+            return and_(column.is_not(None), _compare(column, op, given))
+        days = period(text)
+        if days is None:
+            raise _fail(f"{what} is a date: write 2025, 2025-06 or 2025-06-14", span)
+        start, end = days
+        within = and_(column >= start, column < end)
+        compare = {
+            ":": within,
+            "=": within,
+            "!=": not_(within),
+            "<": column < start,
+            "<=": column < end,
+            ">": column >= end,
+            ">=": column >= start,
+        }[op]
+        return and_(column.is_not(None), compare)
+
     # -- class.field -------------------------------------------------------
 
-    def field(self, node: Condition) -> ColumnElement[bool]:
+    def dotted(self, node: Condition) -> ColumnElement[bool]:
+        """``class.field``: a class's field, or a built-in class's
+        (``details.manufacturer``, ``purchase.price``, one added to them)."""
+
         class_name, field_name = node.key
-        found = self._class(class_name, node.key_spans[0])
-        item = found.find_field(field_name)
-        if item is None:
-            raise _fail(f'{found.name} has no field "{field_name}"', node.key_spans[1])
+        resolved = resolve(self.catalog, class_name, field_name, *node.key_spans)
         if node.op == "any":
             return true()
-        has_class = Thing.id.in_(
-            select(ThingClassLink.thing_id).where(
-                ThingClassLink.workspace_id == self.workspace_id,
-                ThingClassLink.class_id == found.id,
-            )
-        )
+        if resolved.column is not None:
+            return self.column(node, resolved.column, ".".join(node.key))
+        assert resolved.found is not None
+        found, item = resolved.found
+        has_class = found.carried(self.workspace_id)
         if item.type == "item":
             return and_(has_class, self.slot(node, found, item))
         return and_(has_class, self.value(node, found, item))
@@ -344,20 +428,12 @@ class _Compiler:
             return not_(self._with_value(item, filled))
         assert node.value is not None and node.value_span is not None
         if item.type == "number":
-            given = number(node.value, item.unit)
+            op, text, span = compared(node)
+            given = number(text, item.unit)
             if given is None:
-                raise _fail(f"{what} is a number field: compare it with a number", node.value_span)
+                raise _fail(f"{what} is a number field: compare it with a number", span)
             column = ThingFieldValue.number_value
-            compare = {
-                ":": column == given,
-                "=": column == given,
-                "!=": column != given,
-                "<": column < given,
-                "<=": column <= given,
-                ">": column > given,
-                ">=": column >= given,
-            }[node.op]
-            return self._with_value(item, column.is_not(None), compare)
+            return self._with_value(item, column.is_not(None), _compare(column, op, given))
         if node.op in ("<", "<=", ">", ">="):
             raise _fail(f"{what} is a text field: use : (has) or = (is), not {node.op}", node.span)
         column = ThingFieldValue.text_value
@@ -396,12 +472,25 @@ class _Compiler:
         return Thing.id.in_(filling.where(named))
 
 
+def _compare(column: ColumnElement, op: str, given: object) -> ColumnElement[bool]:
+    return {
+        ":": column == given,
+        "=": column == given,
+        "!=": column != given,
+        "<": column < given,
+        "<=": column <= given,
+        ">": column > given,
+        ">=": column >= given,
+    }[op]
+
+
 def term_key(node: Condition) -> str:
-    """What a term is about, the same however it is written: ``maker`` and
-    ``manufacturer`` are one key, a class field any case with its spaces as ``_``."""
+    """What a term is about, the same however it is written: ``maker``,
+    ``manufacturer`` and ``details.manufacturer`` are one key, a class field
+    any case with its spaces as ``_``."""
 
     if len(node.key) == 2:
-        return ".".join(ref_key(part) for part in node.key)
+        return column_key(*node.key) or ".".join(ref_key(part) for part in node.key)
     key = node.key[0].casefold()
     return KEYS.get(key, key)
 
