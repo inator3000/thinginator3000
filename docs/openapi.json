@@ -1619,6 +1619,8 @@
         "properties": {
           "hidden": {
             "items": {
+              "maxLength": 36,
+              "minLength": 1,
               "type": "string"
             },
             "maxItems": 64,
@@ -1627,6 +1629,8 @@
           },
           "order": {
             "items": {
+              "maxLength": 36,
+              "minLength": 1,
               "type": "string"
             },
             "maxItems": 64,

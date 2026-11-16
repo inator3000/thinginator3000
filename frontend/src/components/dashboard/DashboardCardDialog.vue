@@ -301,7 +301,7 @@ async function save() {
   padding: 12px;
   border: 1px dashed var(--color-border);
   border-radius: 12px;
-  background: var(--color-surface-muted, transparent);
+  background: var(--color-surface-inset);
 }
 .t-card-dialog__label {
   margin: 0;

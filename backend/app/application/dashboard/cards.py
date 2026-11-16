@@ -4,7 +4,8 @@ in one order, each shown or hidden, shared by its members.
 A workspace that never saved a layout has no rows and sees every built-in
 card in ``DASHBOARD_BUILTINS`` order. The built-in rows are written when a
 layout is first saved or a list card is first added (so the new card comes
-after them); a built-in card the code adds later joins at the end. Changes
+after them); a built-in card added later (with a migration widening
+``ck_dashboard_cards_builtin_key``) joins at the end. Changes
 to the layout take the workspace's row lock, one at a time.
 """
 

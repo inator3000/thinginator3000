@@ -94,12 +94,16 @@ class DashboardCardPatch(StrictRequestModel):
     title: CardTitle = None
 
 
+# A built-in card's key or a list card's id.
+LayoutKey = Annotated[str, bounded_string(min_length=1, max_length=36, single_line=True)]
+
+
 class DashboardLayoutIn(StrictRequestModel):
     """Every card of the dashboard, each once, in the order wanted (a
     built-in one by its key, a list card by its id), and those to hide."""
 
-    order: Annotated[list[str], bounded_collection(max_length=MAX_LAYOUT_KEYS)]
-    hidden: Annotated[list[str], bounded_collection(max_length=MAX_LAYOUT_KEYS)] = Field(
+    order: Annotated[list[LayoutKey], bounded_collection(max_length=MAX_LAYOUT_KEYS)]
+    hidden: Annotated[list[LayoutKey], bounded_collection(max_length=MAX_LAYOUT_KEYS)] = Field(
         default_factory=list
     )
 

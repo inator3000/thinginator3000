@@ -505,7 +505,7 @@ async function removeCard(card: DashboardCard) {
   padding: 6px;
   border: 1px dashed var(--color-border);
   border-radius: 14px;
-  background: var(--color-surface, transparent);
+  background: var(--color-surface-1);
 }
 .t-dash-slot--editing .t-dash-slot__body {
   pointer-events: none;

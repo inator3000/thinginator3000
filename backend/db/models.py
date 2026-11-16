@@ -830,6 +830,9 @@ class ListItem(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin
 
 
 # The dashboard's own cards, in the order a workspace without a layout sees them.
+# ``ck_dashboard_cards_builtin_key`` spells these out: a new key needs a
+# migration that widens it, or saving a layout (which writes a row for every
+# built-in card) fails the CHECK.
 DASHBOARD_BUILTINS = (
     "counts",
     "recently_added",

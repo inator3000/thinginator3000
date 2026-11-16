@@ -334,6 +334,11 @@ async def test_a_layout_of_other_cards_than_the_dashboard_has_is_refused(api_dat
         )
         assert status == 409 and reply["detail"]["code"] == "dashboard.layout_stale", order
     assert [card["key"] for card in (await _cards(alice))["cards"]] == [*read, added["id"]]
+    # A key is a built-in card's name or a card's id: nothing longer is read as one.
+    status, _reply, _ = await alice.call(
+        "PUT", "/api/dashboard/layout", {"order": ["x" * 37], "hidden": []}
+    )
+    assert status == 422
 
 
 async def test_a_viewer_sees_the_shared_layout_and_cannot_change_it(api_database) -> None:
