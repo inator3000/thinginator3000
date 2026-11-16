@@ -66,7 +66,7 @@ class Query:
     """A query read once: its syntax and, where it names classes or their
     fields, the workspace's catalog."""
 
-    node: Node
+    node: Node | None  # None: a query with no terms (only spaces)
     catalog: Catalog
     workspace_id: UUID
 
