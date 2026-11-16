@@ -315,6 +315,42 @@ describe('the search field', () => {
     ])
   })
 
+  it('a typo over a saved default is the typed part’s: the default stays', async () => {
+    api.settings.mockResolvedValueOnce({
+      default_currency: 'EUR',
+      warranty_soon_days: 30,
+      warranty_ended_days: 7,
+      default_search: 'tag:lab',
+    })
+    await openThings()
+    expect(lastQuery()).toBe('tag:lab')
+    api.listThings.mockClear()
+    api.listThings.mockRejectedValueOnce(
+      rejected({
+        detail: {
+          code: 'thing.query_invalid',
+          message: 'There is no class "nope"',
+          // Of "tag:lab class:nope": the typed part's.
+          params: { start: 14, end: 18 },
+        },
+      }),
+    )
+    await typeInto('class:nope')
+    await debounce()
+    await flushPromises()
+    expect(api.listThings.mock.calls.map((call) => call[0]?.q)).toEqual(['tag:lab class:nope'])
+    expect(document.body.querySelector('.t-query__problem')?.textContent).toBe(
+      'There is no class "nope"',
+    )
+    expect(document.body.querySelector('.t-default-search')?.textContent?.trim()).toBe(
+      'default search',
+    )
+    await typeInto('class:server')
+    await debounce()
+    await flushPromises()
+    expect(lastQuery()).toBe('tag:lab class:server')
+  })
+
   it('holds no more than the server reads with the default search before it', async () => {
     await openThings()
     // 500 in all: the default's 22 characters and a space go first.
