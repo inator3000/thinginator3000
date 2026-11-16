@@ -230,6 +230,53 @@ async def test_a_deleted_photo_takes_its_public_preview_with_it(api_database, st
     assert (await _photo(large))[0] == 404
 
 
+async def test_a_photo_missing_only_its_thumbnail_keeps_its_original(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    wishlist, drill, _lamp, _garage = await _wishlist(alice)
+    status, photo = await alice.upload(
+        f"/api/things/{drill['id']}/photos", image_bytes("red", (900, 600)), "a.png"
+    )
+    assert status == 201
+    token = _token((await alice.ok("PUT", f"/api/lists/{wishlist['id']}/share"))["path"])
+    files = lambda kind: list(storage["store"].root.rglob(f"{UUID(photo['id']).hex}.{kind}"))
+    # A partial restore: the row and the original are back, the thumbnail not.
+    [thumbnail] = files("thumb")
+    thumbnail.unlink()
+
+    status, headers, _body = await _photo(f"/api/public/lists/{token}/photos/{photo['id']}/large")
+    assert status == 200
+    assert headers["content-type"] == "image/webp"
+    assert len(files("orig")) == 1, "the original is the user's; a link never removes it"
+
+
+async def test_a_photo_deleted_while_its_preview_is_made_leaves_no_preview(
+    api_database, storage, monkeypatch
+) -> None:
+    from app.application.files import media
+
+    alice = await member(api_database, "alice")
+    wishlist, drill, _lamp, _garage = await _wishlist(alice)
+    status, photo = await alice.upload(
+        f"/api/things/{drill['id']}/photos", image_bytes("red", (900, 600)), "a.png"
+    )
+    assert status == 201
+    token = _token((await alice.ok("PUT", f"/api/lists/{wishlist['id']}/share"))["path"])
+    real_decode = media.decode_preview
+
+    async def deleted_meanwhile(data: bytes) -> bytes:
+        made = await real_decode(data)
+        status, _body, _ = await alice.call(
+            "DELETE", f"/api/things/{drill['id']}/photos/{photo['id']}"
+        )
+        assert status == 200
+        return made
+
+    monkeypatch.setattr(media, "decode_preview", deleted_meanwhile)
+    status, _headers, _body = await _photo(f"/api/public/lists/{token}/photos/{photo['id']}/large")
+    assert status == 404
+    assert list(storage["store"].root.rglob(f"{UUID(photo['id']).hex}.*")) == []
+
+
 async def test_a_full_disk_shows_the_thumbnail_without_decoding_the_original(
     api_database, storage, monkeypatch
 ) -> None:

@@ -393,7 +393,7 @@ async def public_photo(
     await close_clean_read_transaction(db)
     stored = None
     if large:
-        stored = await _preview(store, workspace_id, file_id)
+        stored = await _preview(db, store, workspace_id, file_id)
     if stored is None:
         stored = await anyio.to_thread.run_sync(
             store.open, workspace_id, file_id, Variant.THUMBNAIL
@@ -403,7 +403,9 @@ async def public_photo(
     return stored
 
 
-async def _preview(store: FileStore, workspace_id: UUID, photo_id: UUID) -> StoredObject | None:
+async def _preview(
+    db: AsyncSession, store: FileStore, workspace_id: UUID, photo_id: UUID
+) -> StoredObject | None:
     """The photo's stored preview, made from its original the first time a
     link asks for it. ``None`` (the caller shows the thumbnail) when it cannot
     be made or kept: no original, a photo the decoder no longer takes, a full
@@ -428,11 +430,19 @@ async def _preview(store: FileStore, workspace_id: UUID, photo_id: UUID) -> Stor
         )
     except InvalidInputError, InsufficientStorageError, OSError:
         return None
-    # The photo deleted meanwhile: its preview goes with it.
-    if (
-        await anyio.to_thread.run_sync(store.read, workspace_id, photo_id, Variant.THUMBNAIL)
-        is None
-    ):
+    # The photo deleted meanwhile (its row gone): its preview goes with it. A
+    # delete removes the files after its commit, so one that commits later
+    # takes this preview too. A missing file is no sign of a delete: a live
+    # photo short of its thumbnail keeps its original for a restore.
+    gone = (
+        await db.execute(
+            select(ThingFile.id).where(
+                ThingFile.id == photo_id, ThingFile.workspace_id == workspace_id
+            )
+        )
+    ).scalar_one_or_none() is None
+    await close_clean_read_transaction(db)
+    if gone:
         await anyio.to_thread.run_sync(store.remove, workspace_id, photo_id)
         return None
     return await anyio.to_thread.run_sync(store.open, workspace_id, photo_id, Variant.PREVIEW)
