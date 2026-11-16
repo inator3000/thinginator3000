@@ -9,6 +9,7 @@ import {
   Icon,
   Loading,
   Modal,
+  ModalFooter,
   PageHeader,
   PageShell,
   Row,
@@ -174,19 +175,21 @@ const shownLink = computed(() => linkParts(shown.value?.link))
               </span>
               <span v-if="price(shown)" class="p-thing__price">{{ price(shown) }}</span>
               <p v-if="shown.note" class="p-thing__note">{{ shown.note }}</p>
-              <div v-if="shownLink" class="p-thing__actions">
-                <a
-                  class="ik-button ik-button--primary ik-button--large p-thing__buy"
-                  :href="shownLink.href"
-                  target="_blank"
-                  :rel="REL"
-                  ><span class="ik-button__label">Buy at {{ shownLink.site }}</span
-                  ><span aria-hidden="true">↗</span
-                  ><span class="p-sr"> (opens in a new tab)</span></a
-                >
-              </div>
             </div>
           </div>
+          <!-- The dialog's actions: Buy now; a Reserve beside it later. -->
+          <template v-if="shownLink" #footer>
+            <ModalFooter>
+              <a
+                class="ik-button ik-button--primary ik-button--neutral ik-button--large p-buy-button"
+                :href="shownLink.href"
+                target="_blank"
+                :rel="REL"
+                ><span class="ik-button__label">Buy at {{ shownLink.site }}</span
+                ><span aria-hidden="true">↗</span><span class="p-sr"> (opens in a new tab)</span></a
+              >
+            </ModalFooter>
+          </template>
         </Modal>
       </template>
     </PageShell>
@@ -278,18 +281,11 @@ const shownLink = computed(() => linkParts(shown.value?.link))
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
-/* The dialog's actions: Buy now; a Reserve beside it later. */
-.p-thing__actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-self: stretch;
-  margin-top: 8px;
+/* A long shop name is cut, never wider than the dialog. */
+.p-buy-button {
+  max-width: 100%;
 }
-.p-thing__buy {
-  width: 100%;
-}
-.p-thing__buy .ik-button__label {
+.p-buy-button .ik-button__label {
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -298,10 +294,8 @@ const shownLink = computed(() => linkParts(shown.value?.link))
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
   }
-  /* A sheet keeps the price and the shop's button in view under the photo. */
   .p-thing__photo {
-    aspect-ratio: auto;
-    height: min(24dvh, 200px);
+    aspect-ratio: 4 / 3;
   }
 }
 .p-sr {
