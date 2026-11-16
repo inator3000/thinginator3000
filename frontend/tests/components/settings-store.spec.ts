@@ -103,4 +103,47 @@ describe('the settings store', () => {
     expect(settings.defaultSearch).toBe('tag:lab')
     expect(settings.defaultCurrency).toBe('USD')
   })
+
+  it("keeps the workspace it was asked for through a 401's refresh and retry", async () => {
+    // Home's read is refused (the access token expired); while the refresh
+    // is out the user goes to Office and, before the retry is answered,
+    // back to Home. The retry must still ask for Home's settings.
+    let releaseRefresh = () => {}
+    let releaseRetry = () => {}
+    const asked: string[] = []
+    let refused = false
+    mocks.fetcher.mockImplementation(async (input: unknown, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(String(input), init)
+      if (new URL(request.url).pathname.endsWith('/auth/refresh')) {
+        return new Promise<Response>((resolve) => {
+          releaseRefresh = () => resolve(Response.json({ access_token: 'refreshed-access-token' }))
+        })
+      }
+      const id = request.headers.get('X-Workspace-ID') ?? ''
+      asked.push(id)
+      if (!refused) {
+        refused = true
+        return Response.json({ detail: 'Token expired' }, { status: 401 })
+      }
+      return new Promise<Response>((resolve) => {
+        releaseRetry = () => resolve(Response.json(settingsOf[id]))
+      })
+    })
+    const auth = useAuthStore()
+    const settings = useSettingsStore()
+    auth.setActiveWorkspace(home.id)
+    const inHome = settings.load()
+    await flushPromises()
+    auth.setActiveWorkspace(office.id)
+    releaseRefresh()
+    await flushPromises()
+    auth.setActiveWorkspace(home.id)
+    releaseRetry()
+    await inHome
+    await flushPromises()
+
+    expect(asked).toEqual([home.id, home.id])
+    expect(settings.defaultSearch).toBe('tag:lab')
+    expect(settings.defaultCurrency).toBe('USD')
+  })
 })

@@ -334,19 +334,22 @@ async def filtered(
     db: AsyncSession,
     workspace_id: UUID,
     *,
-    q: str | None,
+    q: str | thing_query.Query | None,
     within: UUID | None = None,
     statuses: list[str] | None = None,
     tag: str | None = None,
 ) -> Select:
     """``statement`` (of ``Thing``) narrowed to the workspace's Things the
     Things page's search and filters find: the search ``q`` (a
-    ``thing_query.QueryError`` where it does not read), inside ``within``, of
-    one of ``statuses``, tagged ``tag``. A dynamic list's Things are these."""
+    ``thing_query.QueryError`` where it does not read; a ``thing_query.Query``
+    a caller has read already), inside ``within``, of one of ``statuses``,
+    tagged ``tag``. A dynamic list's Things are these."""
 
     statement = statement.where(Thing.workspace_id == workspace_id)
-    if q:
-        statement = statement.where(await thing_query.condition(db, workspace_id, q))
+    if isinstance(q, str) and q:
+        q = await thing_query.read(db, workspace_id, q)
+    if isinstance(q, thing_query.Query):
+        statement = statement.where(q.condition())
     if within is not None:
         inside = tree.descendants_cte(workspace_id, [within])
         statement = statement.where(Thing.id.in_(select(inside.c.id)))
@@ -392,10 +395,12 @@ async def list_things(
     field_paths = checked_fields(fields)
     statuses = sorted({item.value for item in status or ()})
     try:
+        # Read once: the filter and the query's own sort share its parse and catalog.
+        query = await thing_query.read(db, workspace_id, q) if q else None
         statement = await filtered(
-            select(Thing), db, workspace_id, q=q, within=within, statuses=statuses, tag=tag
+            select(Thing), db, workspace_id, q=query, within=within, statuses=statuses, tag=tag
         )
-        terms = await thing_query.sort_of(db, workspace_id, q) if q else []
+        terms = query.sorts() if query else []
     except thing_query.QueryError as error:
         raise query_invalid(error.message, error.start, error.end) from None
     # The query's own sort comes before the one asked beside it.

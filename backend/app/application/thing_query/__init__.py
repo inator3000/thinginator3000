@@ -2,11 +2,15 @@
 Things (the search box, and later a table view, saved views and dashboard
 cards) means the same by the same query.
 
-Use it in three steps, or ``condition`` for all three::
+Use it in three steps, or ``read`` for the first two and ``condition`` for
+all three::
 
     node = parse(text)                         # syntax; QueryError with a span
     catalog = await load_catalog(db, ws_id)    # the workspace's class names
     where = compile_query(node, catalog, ws_id)  # a SQL condition on Thing
+
+A request that needs both the condition and the ``sort:`` terms reads the
+query once (``read``) and asks the ``Query`` for each.
 
 ``referenced_fields`` lists the class fields a query names, in order (the
 columns a table view of its results would show first).
@@ -14,6 +18,7 @@ columns a table view of its results would show first).
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import ColumnElement
@@ -56,20 +61,38 @@ def names_classes(node: Node | None) -> bool:
     )
 
 
-async def condition(db: AsyncSession, workspace_id: UUID, text: str) -> ColumnElement[bool]:
-    """``text`` as a condition on ``Thing`` within ``workspace_id``."""
+@dataclass(frozen=True)
+class Query:
+    """A query read once: its syntax and, where it names classes or their
+    fields, the workspace's catalog."""
+
+    node: Node
+    catalog: Catalog
+    workspace_id: UUID
+
+    def condition(self) -> ColumnElement[bool]:
+        """The query as a condition on ``Thing`` within its workspace."""
+
+        return compile_query(self.node, self.catalog, self.workspace_id)
+
+    def sorts(self) -> list[SortTerm]:
+        """Its ``sort:`` terms, in order."""
+
+        return sort_terms(self.node, self.catalog)
+
+
+async def read(db: AsyncSession, workspace_id: UUID, text: str) -> Query:
+    """``text`` parsed, with the catalog loaded only if it names a class."""
 
     node = parse(text)
     catalog = await load_catalog(db, workspace_id) if names_classes(node) else Catalog()
-    return compile_query(node, catalog, workspace_id)
+    return Query(node, catalog, workspace_id)
 
 
-async def sort_of(db: AsyncSession, workspace_id: UUID, text: str) -> list[SortTerm]:
-    """The ``sort:`` terms of ``text`` within ``workspace_id``, in order."""
+async def condition(db: AsyncSession, workspace_id: UUID, text: str) -> ColumnElement[bool]:
+    """``text`` as a condition on ``Thing`` within ``workspace_id``."""
 
-    node = parse(text)
-    catalog = await load_catalog(db, workspace_id) if names_fields(node) else Catalog()
-    return sort_terms(node, catalog)
+    return (await read(db, workspace_id, text)).condition()
 
 
 def find_path(catalog: Catalog, path: str) -> tuple[ClassRef, FieldRef] | None:
@@ -112,6 +135,7 @@ __all__ = [
     "FieldRef",
     "Node",
     "Not",
+    "Query",
     "QueryError",
     "SortTerm",
     "Span",
@@ -122,9 +146,9 @@ __all__ = [
     "load_catalog",
     "names_classes",
     "parse",
+    "read",
     "ref_key",
     "referenced_fields",
-    "sort_of",
     "sort_terms",
     "walk",
 ]

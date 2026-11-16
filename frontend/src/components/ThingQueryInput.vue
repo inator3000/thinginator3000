@@ -360,7 +360,7 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
           ></span
         >
       </div>
-      <InfoTip class="t-query__help" aria-label="Search syntax">
+      <InfoTip class="t-query__help" :width="400" aria-label="Search syntax">
         <template #trigger><Icon name="help" /></template>
         <div class="t-query__syntax" data-testid="query-help">
           <p>Words find a name, maker, model, serial or field value. Space: all of them.</p>
@@ -540,17 +540,6 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
 
 .t-query__syntax dd {
   margin: 0;
-}
-
-/* The help is a reference card, longer than the kit's 280px tip is for: at
-   that width each meaning wrapped to three or four lines beside its long
-   example, and the last ones were under the tip's bottom on a phone and a
-   laptop, in a tip that gives no sign it scrolls. As wide as the page lets
-   it (400px at the most), it shows whole. The kit has no hook for a tip's
-   width yet, so this reaches its tip by class; drop it for the hook from
-   ui-kit#258 (https://gitea.misaka.ai/inator3000/ui-kit/issues/258). */
-.t-query__help .ik-info-tip__tip {
-  max-width: min(400px, calc(100vw - 2 * var(--ik-page-gutter, 12px)));
 }
 
 .t-query__spoken {

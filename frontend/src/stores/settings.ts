@@ -32,8 +32,11 @@ export const useSettingsStore = defineStore('settings', () => {
     if (loadedFor.value === key) return Promise.resolve()
     let read = pending.get(key)
     if (!read) {
+      // The header is pinned to the key: the kit's retry after a 401's
+      // refresh would otherwise read the active workspace again, which may
+      // be another one by then.
       read = api
-        .settings()
+        .settings(key ? { workspace: false, headers: { 'X-Workspace-ID': key } } : {})
         .then((settings) => {
           if (workspaceKey() !== key) return
           defaultCurrency.value = settings.default_currency
