@@ -236,6 +236,16 @@ describe('the table sorted by a class field', () => {
     expect(headers()).toEqual(['Name', 'Cache', 'Cores', 'Status'])
   })
 
+  it('asks for the sorted-by fields before the chosen ones when there are more than a list may ask for', async () => {
+    // Columns holds Name and 39 more; two sorts make one field too many.
+    const chosen = Array.from({ length: 39 }, (_, i) => `cpu.extra_${i}`)
+    await open(
+      `/things?view=table&cols=name,${chosen.join(',')}&q=sort:cpu.cores:desc sort:cpu.cache`,
+    )
+    expect(lastQuery()?.fields).toHaveLength(40)
+    expect(lastQuery()?.fields).toEqual(expect.arrayContaining(['cpu.cores', 'cpu.cache']))
+  })
+
   it('adds nothing for a sort by name', async () => {
     await open('/things?view=table&cols=name,status&q=sort:name:desc')
     expect(headers()).toEqual(['Name', 'Status'])
