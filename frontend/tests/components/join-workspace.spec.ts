@@ -241,6 +241,12 @@ describe('an invite link', () => {
       'You joined Office, but your workspaces could not be loaded.',
     )
     expect(mocks.success).not.toHaveBeenCalled()
+    // Open while the list still cannot be read: it says so and stays.
+    press('Open Office')
+    await flushPromises()
+    expect(dialog()?.textContent).toContain('Your workspaces could not be loaded. Try again.')
+    expect(useAuthStore().activeWorkspaceId).toBe(home.id)
+    expect(router.currentRoute.value.path).toBe('/join/abc')
     me = () => Response.json(user([home, office]))
     press('Open Office')
     await flushPromises()

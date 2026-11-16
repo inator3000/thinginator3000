@@ -40,6 +40,7 @@ watch(
     if (!next) return
     invite.value = null
     joined.value = null
+    joining.value = false
     status.value = 'loading'
     message.value = ''
     joinError.value = ''
@@ -87,8 +88,11 @@ async function open() {
 }
 
 async function accept() {
-  if (!invite.value || joining.value) return
+  // No code: the route has left /join, the dialog is going out.
+  if (!invite.value || joining.value || !code.value) return
   joining.value = true
+  // Busy until it closes: only a stop that keeps it open frees the buttons.
+  let staysOpen = true
   joinError.value = ''
   try {
     let workspace: Awaited<ReturnType<typeof api.acceptWorkspaceInvite>>
@@ -110,11 +114,10 @@ async function accept() {
     }
     toast.success(`You joined ${workspace.name}`)
     // Edits kept on the page under it stop the switch.
-    if (!(await switchWorkspace(router, auth.setActiveWorkspace, workspace.id))) {
-      status.value = 'member'
-    }
+    if (await switchWorkspace(router, auth.setActiveWorkspace, workspace.id)) staysOpen = false
+    else status.value = 'member'
   } finally {
-    joining.value = false
+    if (staysOpen) joining.value = false
   }
 }
 </script>
