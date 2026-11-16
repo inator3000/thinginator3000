@@ -43,6 +43,7 @@ from app.application.imports.own_export import (
 )
 from app.application.imports.run_state import ImportJob, RunProgress
 from app.application.thing_query.catalog import ref_key
+from app.application.thing_query.sections import reserved_section
 from app.application.things.builtin import BLOCKS, PURCHASE
 from app.application.things.history import event
 from db.models import (
@@ -82,6 +83,9 @@ def _decide(cls: OwnClass, taken: dict[str, set]) -> tuple[str, bool]:
     wanted = _signature(cls.fields)
     for attempt in count(1):
         name = numbered(cls.name, attempt, CLASS_NAME_MAX)
+        if reserved_section(name) is not None:
+            # A built-in section's name in the search: it comes under the next one.
+            continue
         found = taken.get(name_key(name))
         if found is None:
             return name, False

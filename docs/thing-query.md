@@ -59,11 +59,11 @@ A term about a built-in field is the same key however it is written:
 `maker:any` lets go of `details.manufacturer:amd`. A field the workspace
 added to a block counts for a Thing that shows the block.
 
-A workspace may call a class of its own Details or Purchase. Its fields keep
-their names: `details.<one of its fields>` is the class's, as it was before
-the built-in classes could be named, and any other name is the built-in
-class's. `maker:`, `model:`, `serial:`, `price`, `bought` and `warranty`
-always read the built-in fields.
+`details` and `purchase` are reserved: a class cannot be created, renamed
+or imported under a name the search reads as either (`Details`, `PURCHASE`,
+`details!`; `class.name_reserved`, "Reserved for the built-in Details
+section"). An import brings such a class in as `Details (2)`. So
+`details.*` and `purchase.*` always mean the built-in classes.
 
 ### `key:any`: no filter on a key
 

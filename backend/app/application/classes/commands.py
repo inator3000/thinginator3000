@@ -18,6 +18,7 @@ from sqlalchemy.orm import selectinload
 
 from app.application import errors
 from app.application.classes import queries
+from app.application.thing_query.sections import reserved_section
 from app.application.things import class_links, presenters, slot_queries, slots, tree
 from app.application.things.history import event
 from app.contracts.classes import ClassDeletedOut, ClassFieldIn, ClassIn, ClassOut
@@ -36,6 +37,10 @@ from db.models import (
 async def _name_free(
     db: AsyncSession, workspace_id: UUID, name: str, own_id: UUID | None = None
 ) -> None:
+    # ``details.x`` and ``purchase.x`` are the built-in sections in the search.
+    section = reserved_section(name)
+    if section is not None:
+        raise errors.class_name_reserved(section)
     taken = (
         await db.execute(
             select(ThingClass.id).where(

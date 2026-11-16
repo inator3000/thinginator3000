@@ -100,6 +100,7 @@ def asset_id_taken(asset_id: int, label: str, thing_id: UUID, thing_name: str) -
 
 CLASS_NOT_FOUND = "class.not_found"
 CLASS_NAME_TAKEN = "class.name_taken"
+CLASS_NAME_RESERVED = "class.name_reserved"
 CLASS_FIELD_UNKNOWN = "class.field_unknown"
 CLASS_FIELD_TYPE_IN_USE = "class.field_type_in_use"
 CLASS_IN_USE = "class.in_use"
@@ -123,6 +124,14 @@ def class_not_found() -> NotFoundError:
 
 def class_name_taken() -> ConflictError:
     return ConflictError(CLASS_NAME_TAKEN, "Another class already has this name")
+
+
+def class_name_reserved(section: str) -> InvalidInputError:
+    return InvalidInputError(
+        CLASS_NAME_RESERVED,
+        f"Reserved for the built-in {section} section",
+        params={"field": "name"},
+    )
 
 
 def class_field_unknown() -> InvalidInputError:

@@ -309,9 +309,10 @@ async def test_builtin_classes_never_show_up_as_custom_classes(api_database) -> 
         },
     )
     assert status == 404 and body["detail"]["code"] == "class.accepts_class_not_found"
-    # Its name stays free for a custom class.
-    details = await alice.ok("POST", "/api/classes", {"name": "Details"})
-    assert [c["id"] for c in (await alice.ok("GET", "/api/classes"))["items"]] == [details["id"]]
+    # Its page name, "Purchase & warranty", stays free for a custom class
+    # (``details`` and ``purchase`` alone are reserved for the search).
+    mine = await alice.ok("POST", "/api/classes", {"name": "Purchase & warranty"})
+    assert [c["id"] for c in (await alice.ok("GET", "/api/classes"))["items"]] == [mine["id"]]
 
 
 async def test_each_workspace_changes_its_own_builtin_classes(api_database) -> None:

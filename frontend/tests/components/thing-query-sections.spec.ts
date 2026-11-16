@@ -60,28 +60,6 @@ describe('the built-in classes in suggestions', () => {
     ])
   })
 
-  it('offers a class of ones own called Details with its fields first', () => {
-    const mine = {
-      ...vocabulary,
-      classes: [
-        {
-          name: 'Details',
-          fields: [
-            { name: 'Model', type: 'text' },
-            { name: 'Grade', type: 'text' },
-          ],
-        },
-      ],
-    }
-    expect(offered('det‸', mine)).toEqual(['details.‸'])
-    expect(offered('details.‸', mine).slice(0, 4)).toEqual([
-      'details.model:‸',
-      'details.grade:‸',
-      'details.manufacturer:‸',
-      'details.serial_number:‸',
-    ])
-  })
-
   it('offers the added fields to sort: by', () => {
     expect(offered('sort:purchase.‸')).toEqual(['sort:purchase.order_no‸'])
     expect(offered('sort:purchase.price‸')).toEqual([
@@ -107,27 +85,17 @@ describe('one key however it is written', () => {
     )
   })
 
-  it('keeps a field of ones own class Details, or one added under a short name, its own key', () => {
+  it('keeps a field added under a short name its own key', () => {
     const mine = {
       ...vocabulary,
-      classes: [{ name: 'Details', fields: [{ name: 'Model', type: 'text' }] }],
       sections: builtinSections([
         { key: 'purchase', custom_fields: [{ name: 'Vendor', type: 'text' }] },
       ]),
     }
-    expect(withDefaultSearch('details.model:x1', 'model:any', mine)).toBe(
-      'details.model:x1 model:any',
-    )
-    expect(withDefaultSearch('details.manufacturer:amd', 'maker:any', mine)).toBe('maker:any')
     expect(withDefaultSearch('purchase.vendor:kabel', 'purchase.shop:any', mine)).toBe(
       'purchase.vendor:kabel purchase.shop:any',
     )
-    // A sort by it is the class's field, not the built-in column.
-    expect(querySorts('sort:details.model:desc', mine)).toEqual([
-      { key: 'details.model', direction: 'desc' },
-    ])
-    expect(querySorts('sort:details.model')).toEqual([{ key: 'model', direction: 'asc' }])
-    // Without them it is the built-in field.
+    // Without it `vendor` is the shop.
     expect(withDefaultSearch('purchase.vendor:kabel', 'purchase.shop:any')).toBe(
       'purchase.shop:any',
     )

@@ -36,8 +36,9 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   (or `price:>1000`, any currency, the amount alone), `bought:2025`,
   `bought>2025-06` and `warranty<2026-01` (a year or month is all of its
   days), `!warranty` or `!warranty:*` (none); `sort:purchase.price:desc` is
-  `sort:price:desc`. A class of one's own called Details or Purchase keeps
-  its fields under that name; any other name is the built-in class's.
+  `sort:price:desc`. `details` and `purchase` are reserved: a class cannot
+  be called so (any case or punctuation the search reads the same, 422
+  `class.name_reserved`), and an import brings one in as `Details (2)`.
   The place picker looks for what is typed as one quoted phrase, so a
   `19" rack` is found by its name. The field
   colours the query, suggests keys, classes, fields and values in a panel

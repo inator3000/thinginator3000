@@ -6,6 +6,7 @@ import type {
   ThingClass,
   ThingField,
 } from '../api/contracts'
+import { reservedSection } from './thingQuery'
 
 /** What a class page asks before its unsaved changes are left behind. */
 export const LEAVE_PROMPT = {
@@ -130,6 +131,8 @@ export function fieldErrors(
 export function classDraftErrors(draft: ClassDraft): Record<string, string> {
   const errors = fieldErrors(draft.fields)
   if (!draft.name.trim()) errors.name = 'Give the class a name'
+  const section = reservedSection(draft.name)
+  if (section) errors.name = `Reserved for the built-in ${section} section`
   return errors
 }
 

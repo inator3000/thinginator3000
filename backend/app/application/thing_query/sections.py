@@ -6,9 +6,9 @@ Their own fields are columns of the Thing (``app.application.things.builtin``):
 ``thing_classes`` row of the block (``Catalog.sections``):
 ``details.<field>`` reads their values like any class field's.
 
-A workspace may also call a class of its own Details or Purchase. Its fields
-come first, so that a query that read them before keeps reading them:
-``details.<its field>`` is the class's, any other name the section's.
+``details`` and ``purchase`` are reserved: no class of a workspace's own
+may go by a name the search reads as one of them (``reserved_section``), so
+``details.*`` and ``purchase.*`` always name the sections.
 """
 
 from __future__ import annotations
@@ -69,6 +69,15 @@ SHORT_NAMES: dict[str, dict[str, Column]] = {
     "purchase": {"bought": BOUGHT, "vendor": SHOP, "warranty": WARRANTY},
 }
 SECTION_NAMES = {"details": "Details", "purchase": "Purchase & warranty"}
+
+
+def reserved_section(name: str) -> str | None:
+    """The built-in section a class name would shadow in the search (``Details``,
+    ``PURCHASE``, ``details!``), as its page names it; ``None`` if it is free."""
+
+    return SECTION_NAMES.get(ref_key(name))
+
+
 # The keys of one part that are a built-in field.
 TOP_LEVEL = {
     "maker": MANUFACTURER,
@@ -111,10 +120,6 @@ def resolve(
     """``class_name.field_name`` in ``catalog``. Raises ``QueryError`` where
     the workspace has no such class or field."""
 
-    found = catalog.find(class_name)
-    item = found.find_field(field_name) if found else None
-    if found is not None and item is not None:
-        return Resolved(found=(found, item))
     section = ref_key(class_name)
     if section in SECTIONS:
         column = SECTIONS[section].get(ref_key(field_name))
@@ -128,6 +133,10 @@ def resolve(
         if column is not None:
             return Resolved(column=column)
         raise _fail(f'{SECTION_NAMES[section]} has no field "{field_name}"', field_span)
+    found = catalog.find(class_name)
+    item = found.find_field(field_name) if found else None
+    if found is not None and item is not None:
+        return Resolved(found=(found, item))
     if found is not None:
         raise _fail(f'{found.name} has no field "{field_name}"', field_span)
     raise _fail(f'There is no class "{class_name}"', class_span)
@@ -141,5 +150,6 @@ __all__ = [
     "Column",
     "Resolved",
     "column_key",
+    "reserved_section",
     "resolve",
 ]

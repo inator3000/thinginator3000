@@ -69,6 +69,15 @@ describe('the class editor', () => {
     expect(errors[c.key]).toBe('Name the field')
   })
 
+  it('refuses the names the search keeps for Details and Purchase', () => {
+    const named = (name: string) => classDraftErrors({ name, description: '', fields: [] }).name
+    expect(named('Details')).toBe('Reserved for the built-in Details section')
+    expect(named(' DETAILS! ')).toBe('Reserved for the built-in Details section')
+    expect(named('purchase')).toBe('Reserved for the built-in Purchase & warranty section')
+    expect(named('Detail rig')).toBeUndefined()
+    expect(named('Purchase & warranty')).toBeUndefined()
+  })
+
   it('points a template slot at the existing classes of its names, else at any thing', () => {
     const server = CLASS_TEMPLATES.find((template) => template.name === 'Server')
     if (!server) throw new Error('no Server template')

@@ -70,7 +70,10 @@ async def list_classes(
     response_model=ClassOut,
     status_code=201,
     responses=error_responses(
-        errors.CLASS_NAME_TAKEN, errors.ACCEPTS_CLASS_NOT_FOUND, errors.CLASS_FIELD_UNKNOWN
+        errors.CLASS_NAME_TAKEN,
+        errors.CLASS_NAME_RESERVED,
+        errors.ACCEPTS_CLASS_NOT_FOUND,
+        errors.CLASS_FIELD_UNKNOWN,
     ),
 )
 async def create_class(
@@ -102,6 +105,7 @@ async def get_class(
     responses=error_responses(
         errors.CLASS_NOT_FOUND,
         errors.CLASS_NAME_TAKEN,
+        errors.CLASS_NAME_RESERVED,
         errors.ACCEPTS_CLASS_NOT_FOUND,
         errors.CLASS_FIELD_UNKNOWN,
         errors.CLASS_FIELD_TYPE_IN_USE,

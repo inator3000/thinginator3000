@@ -287,28 +287,28 @@ export function builtinSections(
 
 type Owner = { name: string; ref: string; fields: { name: string; type: string }[] }
 
+/** The built-in section a class name would take in the search (`Details`,
+ * `PURCHASE`, `details!`), as its page names it: no class may go by it. */
+export function reservedSection(name: string): string | undefined {
+  return SECTION_NAMES[refName(name)]
+}
+
 /** What `x.` offers fields of: the classes, and Details and Purchase with
- * their own fields and those added. A class called Details keeps its own
- * fields first, as the server reads them. */
+ * their own fields and those added. `details` and `purchase` are always the
+ * sections, as the server reads them. */
 function fieldOwners(vocabulary: QueryVocabulary): Owner[] {
-  const classes = vocabulary.classes.map((item) => ({ ...item, ref: refName(item.name) }))
-  const out: Owner[] = [...classes]
-  for (const [section, own] of Object.entries(SECTION_FIELDS)) {
-    const fields = [
+  const classes = vocabulary.classes
+    .map((item) => ({ ...item, ref: refName(item.name) }))
+    .filter((item) => !SECTION_NAMES[item.ref])
+  const sections = Object.entries(SECTION_FIELDS).map(([section, own]) => ({
+    name: SECTION_NAMES[section] as string,
+    ref: section,
+    fields: [
       ...own.map((item) => ({ name: item.name, type: item.type })),
       ...(vocabulary.sections?.[section] ?? []),
-    ]
-    const mine = out.find((item) => item.ref === section)
-    if (mine) {
-      const taken = new Set(mine.fields.map((item) => refName(item.name)))
-      const at = out.indexOf(mine)
-      out[at] = {
-        ...mine,
-        fields: [...mine.fields, ...fields.filter((item) => !taken.has(refName(item.name)))],
-      }
-    } else out.push({ name: SECTION_NAMES[section] as string, ref: section, fields })
-  }
-  return out
+    ],
+  }))
+  return [...classes, ...sections]
 }
 
 export interface QuerySuggestion {
@@ -684,11 +684,9 @@ export function withQueryPlaces(text: string, shown: PlacesShown): string {
 // -- the default search ------------------------------------------------------
 
 /** The built-in field `section.field` reads in `vocabulary`, as the server
- * resolves it: a field of one's own class Details, or one added under a
- * short name (`purchase.vendor`), is a class field instead. */
+ * resolves it: a field added under a short name (`purchase.vendor`) is the
+ * added field instead. */
 function builtinField(section: string, field: string, vocabulary?: QueryVocabulary) {
-  const own = vocabulary?.classes.find((item) => refName(item.name) === section)
-  if (own?.fields.some((item) => refName(item.name) === field)) return undefined
   const found = sectionField(section, field)
   if (found?.name === field) return found
   const added = vocabulary?.sections?.[section] ?? []

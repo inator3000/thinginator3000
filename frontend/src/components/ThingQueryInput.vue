@@ -375,8 +375,8 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
             <dd>field or slot empty; server.gpu:* filled</dd>
             <dt>details.maker:AMD</dt>
             <dd>
-              Details and Purchase fields, added ones too: details.x, purchase.x (your own class
-              Details keeps its fields)
+              Details and Purchase fields, added ones too: details.x, purchase.x (both names are
+              reserved: no class may take them)
             </dd>
             <dt>price&gt;1000</dt>
             <dd

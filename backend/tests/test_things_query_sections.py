@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests.export_support import import_own, own_zip, upload_own
 from tests.test_builtin_fields import _with_field
 from tests.test_things_query_api import _invalid, _names
 from tests.things_support import member
@@ -141,32 +142,50 @@ async def test_sort_by_a_builtin_field_however_it_is_named(api_database) -> None
     ]
 
 
-async def test_a_class_called_details_keeps_its_own_fields(api_database) -> None:
-    alice = await member(api_database, "sections-own-class")
+async def test_details_and_purchase_are_no_name_for_a_class(api_database, storage) -> None:
+    alice = await member(api_database, "sections-reserved")
     await _shop(alice)
-    mine = await alice.ok(
-        "POST",
-        "/api/classes",
-        {"name": "Details", "fields": [{"name": "Model", "type": "text"}]},
-    )
-    (model,) = mine["fields"]
-    await alice.thing(
-        "Lab rig",
-        model="Z9",
-        class_ids=[mine["id"]],
-        field_values=[{"field_id": model["id"], "value": "X1"}],
-    )
-    await alice.thing("Spare rig", model="X1")
 
-    # A field of one's own class Details is the class's, as before…
-    assert await _names(alice, "details.model:x1") == ["Lab rig"]
-    assert await _names(alice, "sort:details.model class:details") == ["Lab rig"]
-    # …any other name the built-in class's, and ``model:`` is always the column.
+    # Any name the search reads as ``details`` or ``purchase``, on create and on rename.
+    for name, section in [
+        ("Details", "Details"),
+        ("DETAILS", "Details"),
+        ("details!", "Details"),
+        ("Purchase", "Purchase & warranty"),
+    ]:
+        status, body, _ = await alice.call(
+            "POST", "/api/classes", {"name": name, "fields": [{"name": "Model", "type": "text"}]}
+        )
+        assert status == 422, (name, status, body)
+        assert body["detail"]["code"] == "class.name_reserved"
+        assert body["detail"]["message"] == f"Reserved for the built-in {section} section"
+    rig = await alice.ok("POST", "/api/classes", {"name": "Detail rig", "fields": []})
+    status, body, _ = await alice.call(
+        "PUT", f"/api/classes/{rig['id']}", {"name": "purchase", "fields": []}
+    )
+    assert (status, body["detail"]["code"]) == (422, "class.name_reserved")
+    # A name that only starts like one is free, and ``details.*`` is the section.
+    assert (await alice.ok("GET", f"/api/classes/{rig['id']}"))["name"] == "Detail rig"
     assert await _names(alice, "details.manufacturer:amd") == ["Ryzen box"]
-    assert await _names(alice, "details.firmware:*") == ["Ryzen box"]
-    assert await _names(alice, "model:x1") == ["Spare rig"]
-    # The class's field is its own key: ``model:any`` does not let go of it.
-    assert await _names(alice, "details.model:x1 model:any") == ["Lab rig"]
+    assert await _names(alice, "class:detail_rig") == []
+
+    # An import brings a class called Details under the next free name.
+    bob = await member(api_database, "sections-reserved-import")
+    classes = [{"id": "c1", "name": "Details", "fields": []}]
+    status, preview = await upload_own(bob, own_zip([], classes=classes))
+    assert status == 201
+    assert preview["preview"]["classes"] == [
+        {"exported_name": "Details", "name": "Details (2)", "matched": False}
+    ]
+    await import_own(api_database, bob, own_zip([], classes=classes))
+    assert [item["name"] for item in (await bob.ok("GET", "/api/classes"))["items"]] == [
+        "Details (2)"
+    ]
+
+
+async def test_a_field_added_under_a_short_name_is_the_added_one(api_database) -> None:
+    alice = await member(api_database, "sections-short-name")
+    await _shop(alice)
 
     # A field added under a short name of a built-in one (``vendor`` for the
     # shop) is the added field's; the page's name still reads the column.

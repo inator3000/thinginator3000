@@ -425,14 +425,16 @@ async def test_a_class_named_like_a_block_is_not_that_block(api_database, storag
     status, preview = await upload_own(bob, own_zip([thing], classes=classes))
 
     assert status == 201
+    # ``details`` is the built-in section in the search: the class comes under the next name.
     assert preview["preview"]["classes"] == [
-        {"exported_name": "Details", "name": "Details", "matched": False}
+        {"exported_name": "Details", "name": "Details (2)", "matched": False}
     ]
     await bob.ok("POST", f"/api/imports/{preview['id']}/start", {})
     assert await run_queued_import(api_database)
     done = await bob.ok("GET", f"/api/imports/{preview['id']}")
     assert done["result"]["classes_created"] == 1
     after = (await things_by_name(bob))["Lamp"]
+    assert after["applied_classes"][0]["name"] == "Details (2)"
     assert after["applied_classes"][0]["fields"][0]["value"] == "3"
 
 
