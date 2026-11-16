@@ -253,10 +253,15 @@ function buy(thing: PublicThing) {
   font-size: 13px;
   text-decoration: none;
 }
-.p-buy:hover span:first-child {
+.p-buy > span:first-child {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.p-buy:hover > span:first-child {
   text-decoration: underline;
 }
 .p-buy__site {
+  min-width: 0;
   color: var(--color-text-muted);
 }
 .p-buy__site::before {
