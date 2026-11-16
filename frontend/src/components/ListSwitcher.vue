@@ -116,7 +116,9 @@ const menu = computed<ActionMenuOption[]>(() => {
 })
 function select(key: string | number) {
   const shown = lit.value
-  if (key === ALL) reset()
+  // All things checked already (the default search may apply): the page stays as it is.
+  if (key === ALL && props.plain && !shown) picked.value = null
+  else if (key === ALL) reset()
   else if (key === SAVE) openName('save')
   else if (key === UPDATE && changed.value) void update(changed.value)
   else if (shown && (key === RENAME || key === SHARE || key === DELETE)) void act(key, shown)

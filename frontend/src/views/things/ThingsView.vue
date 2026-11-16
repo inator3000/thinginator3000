@@ -841,7 +841,7 @@ onMounted(() => {
           @sort="sortTo($event.key, $event.direction)"
           @pick="(thing, on, range) => sel.pick(thing, on, range)"
         />
-        <CardRows v-else-if="view === 'rows' && items.length">
+        <CardRows v-else-if="view === 'rows' && items.length" class="t-results__rows">
           <ThingRow
             v-for="thing in items"
             :key="thing.id"
@@ -925,9 +925,10 @@ onMounted(() => {
   flex: none;
 }
 /* Under the head, Rows start as far below it as they end above the card's
-   foot; Cards' tiles are inset evenly (`padding="even"`). The table keeps its
-   own head right under it. */
-.t-results__head + :deep(.ik-card__rows) {
+   foot (the half step the kit adds under a card header, which this head is
+   not); Cards' tiles are inset evenly, `padding="even"`, the head counting
+   as no header. The table keeps its own head right under it. */
+.t-results__rows {
   padding-top: calc(var(--ik-card-step) / 2);
 }
 

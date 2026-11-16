@@ -572,6 +572,12 @@ describe('saved views', () => {
     expect(lastQuery()).toMatchObject({ q: 'status:owned -is:place' })
     expect(switcher()?.textContent?.trim()).toBe('All things')
     expect(shown()).toBe('All things')
+    // Chosen while checked, it changes nothing: the default search stays.
+    const calls = api.listThings.mock.calls.length
+    await choose('All things')
+    expect(api.listThings.mock.calls.length).toBe(calls)
+    expect(lastQuery()).toMatchObject({ q: 'status:owned -is:place' })
+    expect(shown()).toBe('All things')
   })
 
   it('a search no list saved is a Custom search: named so, nothing checked', async () => {
