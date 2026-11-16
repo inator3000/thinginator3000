@@ -78,15 +78,22 @@ export const useSettingsStore = defineStore('settings', () => {
     warrantyWindowsSaved.value += 1
   }
 
+  // Counts the default searches Settings saved: the page under the dialog
+  // searches again for each, not for the first read of the setting.
+  const defaultSearchSaved = ref(0)
+
   /** A workspace's default search as Settings → General just saved it: the
    * Things page under the dialog searches by it at once when it is the active one's. */
   function adoptDefaultSearch(workspaceId: string, text: string): void {
-    if (workspaceId === workspaceKey()) defaultSearch.value = text
+    if (workspaceId !== workspaceKey()) return
+    defaultSearch.value = text
+    defaultSearchSaved.value += 1
   }
 
   return {
     defaultCurrency,
     defaultSearch,
+    defaultSearchSaved,
     warrantySoonDays,
     warrantyEndedDays,
     warrantyWindowsSaved,

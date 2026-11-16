@@ -488,7 +488,8 @@ describe('what the page opens on', () => {
       default_search: 'tag:lab',
     })
     const { view } = await open()
-    expect(api.listThings.mock.calls[0]?.[0]).toMatchObject({ q: 'tag:lab' })
+    // Once: reading the setting is no change of it to search again for.
+    expect(api.listThings.mock.calls.map((call) => call[0]?.q)).toEqual(['tag:lab'])
     expect(hint()?.title).toBe('Default search: tag:lab')
     await type('tag:old')
     expect(lastAsked()).toMatchObject({ q: 'tag:old' })

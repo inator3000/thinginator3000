@@ -50,6 +50,8 @@ import {
   queryProblem,
   queryTerm,
   refName,
+  DEFAULT_SEARCH,
+  QUERY_MAX_LENGTH,
   withDefaultSearch,
   withQueryAny,
   withQueryClass,
@@ -140,13 +142,29 @@ const adding = ref(false)
 const importing = ref(false)
 const settings = useSettingsStore()
 // What is asked of the server: the typed query, over the default search when the page is on it.
-const sentQuery = computed(() =>
-  overDefault.value ? withDefaultSearch(settings.defaultSearch, query.value) : query.value.trim(),
+// A default the workspace can no longer search by (a class it names was
+// renamed or deleted since it was saved) gives way to the built-in one, and
+// the count line says so, so the page everyone lands on still loads.
+const unreadableDefault = ref<{ text: string; message: string } | null>(null)
+const baseSearch = computed(() =>
+  unreadableDefault.value?.text === settings.defaultSearch
+    ? DEFAULT_SEARCH
+    : settings.defaultSearch,
 )
+const sentQuery = computed(() =>
+  overDefault.value ? withDefaultSearch(baseSearch.value, query.value) : query.value.trim(),
+)
+// The server reads at most QUERY_MAX_LENGTH of the default and what is typed
+// together: the box holds what is left.
+const typedRoom = computed(() => {
+  const typed = query.value.trim()
+  const kept = sentQuery.value.length - typed.length - (typed && sentQuery.value !== typed ? 1 : 0)
+  return QUERY_MAX_LENGTH - (kept ? kept + 1 : 0)
+})
 // A filter cleared over the default search undoes the default's term on its
 // key too (`key:any`); otherwise it takes the typed term out.
 function cleared(text: string, key: string): string {
-  return overDefault.value && keysAbout(settings.defaultSearch).has(key)
+  return overDefault.value && keysAbout(baseSearch.value).has(key)
     ? withQueryAny(text, key)
     : withQueryTerm(text, key, null)
 }
@@ -298,19 +316,31 @@ const pager = useCursorPager<ThingListItem>({
     // The first request already carries the workspace's own default search.
     if (overDefault.value) await settings.load()
     const typed = query.value.trim()
-    const q = sentQuery.value
+    let q = sentQuery.value
     try {
-      const page = await api.listThings(
-        {
-          q: q || undefined,
-          within: place.value || undefined,
-          ...sort.api.value,
-          fields: askedFields.value.length ? askedFields.value : undefined,
-          limit,
-          cursor: cursor ?? undefined,
-        },
-        { signal },
-      )
+      const ask = () =>
+        api.listThings(
+          {
+            q: q || undefined,
+            within: place.value || undefined,
+            ...sort.api.value,
+            fields: askedFields.value.length ? askedFields.value : undefined,
+            limit,
+            cursor: cursor ?? undefined,
+          },
+          { signal },
+        )
+      let page: Awaited<ReturnType<typeof ask>>
+      try {
+        page = await ask()
+      } catch (error) {
+        const found = problemOf(error, q)
+        if (!found || !overDefault.value || baseSearch.value === DEFAULT_SEARCH) throw error
+        if (found.start >= q.length - typed.length) throw error
+        unreadableDefault.value = { text: settings.defaultSearch, message: found.message }
+        q = sentQuery.value
+        page = await ask()
+      }
       sentProblem.value = null
       // Nothing owned outside the places on arrival: is there anything at
       // all? An empty workspace offers its first Thing and the import.
@@ -429,7 +459,7 @@ watch(
 )
 // The default search saved in Settings (a dialog over this page) applies at once.
 watch(
-  () => settings.defaultSearch,
+  () => settings.defaultSearchSaved,
   () => {
     if (overDefault.value) reload()
   },
@@ -556,7 +586,12 @@ watch(problem, async (now) => {
 })
 // Over a default search that filters: the count says so, its query in the
 // link's tooltip, the link to where it is set (Settings → General).
-const defaultShown = computed(() => overDefault.value && !!settings.defaultSearch.trim())
+const defaultShown = computed(() => overDefault.value && !!baseSearch.value.trim())
+const defaultTitle = computed(() =>
+  unreadableDefault.value?.text === settings.defaultSearch
+    ? `The default search ${settings.defaultSearch} can no longer be read (${unreadableDefault.value.message}): showing ${DEFAULT_SEARCH} until it is changed in Settings → General`
+    : `Default search: ${settings.defaultSearch}`,
+)
 const subtitle = computed(() => {
   if (typeof total.value === 'number') return counted(total.value, filtered.value)
   if (!problem.value) return ''
@@ -617,9 +652,13 @@ onMounted(() => {
             <RouterLink
               class="t-default-search"
               to="/settings/general"
-              :title="`Default search: ${settings.defaultSearch}`"
-              :aria-label="`Default search: ${settings.defaultSearch}. Change it in Settings`"
-              >default search</RouterLink
+              :title="defaultTitle"
+              :aria-label="`${defaultTitle}. Change it in Settings`"
+              >{{
+                unreadableDefault?.text === settings.defaultSearch
+                  ? 'default search unreadable'
+                  : 'default search'
+              }}</RouterLink
             ></template
           ></template
         >
@@ -649,7 +688,12 @@ onMounted(() => {
             @reset="resetFilters"
           >
             <template #search>
-              <ThingQueryInput v-model="query" :vocabulary="vocabulary" :problem="problem" />
+              <ThingQueryInput
+                v-model="query"
+                :vocabulary="vocabulary"
+                :problem="problem"
+                :max-length="typedRoom"
+              />
             </template>
             <FilterField label="Class">
               <ComboBox

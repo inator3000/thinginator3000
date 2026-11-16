@@ -276,6 +276,56 @@ describe('the search field', () => {
     expect(document.body.querySelector('.t-query__problem')).toBeNull()
   })
 
+  it('a default the workspace can no longer read gives way to the built-in one, and says so', async () => {
+    // Saved as class:server; the class was renamed since.
+    api.settings.mockResolvedValueOnce({
+      default_currency: 'EUR',
+      warranty_soon_days: 30,
+      warranty_ended_days: 7,
+      default_search: 'class:server',
+    })
+    api.listThings.mockRejectedValueOnce(
+      rejected({
+        detail: {
+          code: 'thing.query_invalid',
+          message: 'There is no class "server"',
+          params: { start: 6, end: 12 },
+        },
+      }),
+    )
+    await openThings()
+    expect(api.listThings.mock.calls.map((call) => call[0]?.q)).toEqual([
+      'class:server',
+      'status:owned -is:place',
+    ])
+    expect(document.body.textContent).toContain('eva-01')
+    expect(document.body.querySelector('.t-query__problem')).toBeNull()
+    const hint = document.body.querySelector<HTMLAnchorElement>('.t-default-search')
+    expect(hint?.textContent?.trim()).toBe('default search unreadable')
+    expect(hint?.title).toContain('There is no class "server"')
+    expect(hint?.getAttribute('href')).toBe('/settings/general')
+
+    // Typing goes on over the built-in one, with no second refusal first.
+    api.listThings.mockClear()
+    await typeInto('lamp')
+    await debounce()
+    await flushPromises()
+    expect(api.listThings.mock.calls.map((call) => call[0]?.q)).toEqual([
+      'status:owned -is:place lamp',
+    ])
+  })
+
+  it('holds no more than the server reads with the default search before it', async () => {
+    await openThings()
+    // 500 in all: the default's 22 characters and a space go first.
+    expect(field()?.maxLength).toBe(477)
+    await typeInto('status:any is:any')
+    expect(field()?.maxLength).toBe(500)
+    wrapper?.unmount()
+    await openThings('/things?q=')
+    expect(field()?.maxLength).toBe(500)
+  })
+
   it("says so when what the server could not read is the default search's", async () => {
     await openThings()
     api.listThings.mockRejectedValueOnce(

@@ -34,8 +34,15 @@ const props = withDefaults(
     problem?: QueryProblem | null
     placeholder?: string
     ariaLabel?: string
+    // What the box may hold: less than a query may be when it is laid over a default search.
+    maxLength?: number
   }>(),
-  { problem: null, placeholder: 'Search things…', ariaLabel: 'Search things' },
+  {
+    problem: null,
+    placeholder: 'Search things…',
+    ariaLabel: 'Search things',
+    maxLength: QUERY_MAX_LENGTH,
+  },
 )
 const model = defineModel<string>({ default: '' })
 
@@ -300,7 +307,7 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
         class="t-query__input"
         :placeholder="placeholder"
         :aria-label="ariaLabel"
-        :maxlength="QUERY_MAX_LENGTH"
+        :maxlength="maxLength"
         clearable
         inputmode="search"
         autocomplete="off"
