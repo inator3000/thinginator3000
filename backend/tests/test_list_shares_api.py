@@ -230,6 +230,49 @@ async def test_a_deleted_photo_takes_its_public_preview_with_it(api_database, st
     assert (await _photo(large))[0] == 404
 
 
+async def test_a_full_disk_shows_the_thumbnail_without_decoding_the_original(
+    api_database, storage, monkeypatch
+) -> None:
+    from inator_backend_kit.errors import InsufficientStorageError
+
+    from app.application.files import media
+
+    alice = await member(api_database, "alice")
+    wishlist, drill, _lamp, _garage = await _wishlist(alice)
+    status, _photo_out = await alice.upload(
+        f"/api/things/{drill['id']}/photos", image_bytes("red", (2000, 1500)), "a.png"
+    )
+    assert status == 201
+    token = _token((await alice.ok("PUT", f"/api/lists/{wishlist['id']}/share"))["path"])
+    _status, page, _ = await _public(token)
+    _status, _headers, thumbnail = await _photo(page["things"][0]["photo_url"])
+
+    def full(_store) -> None:
+        raise InsufficientStorageError("storage.insufficient", "full")
+
+    decoded = []
+    real_decode = media.decode_preview
+
+    async def counted(data: bytes) -> bytes:
+        decoded.append(len(data))
+        return await real_decode(data)
+
+    monkeypatch.setattr(media, "decode_preview", counted)
+    with monkeypatch.context() as disk:
+        disk.setattr(type(storage["store"]), "check_free_space", full)
+        for _ in range(2):
+            status, _headers, body = await _photo(page["things"][0]["photo_large_url"])
+            assert status == 200
+            assert body == thumbnail
+    assert decoded == [], "a full disk never decodes the original"
+
+    status, headers, body = await _photo(page["things"][0]["photo_large_url"])
+    assert status == 200
+    assert headers["content-type"] == "image/webp"
+    assert body != thumbnail, "with room again the preview is made"
+    assert len(decoded) == 1
+
+
 async def test_regenerating_ends_the_old_link_and_turning_off_ends_the_link(api_database) -> None:
     alice = await member(api_database, "alice")
     wishlist, *_ = await _wishlist(alice)

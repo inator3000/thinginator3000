@@ -412,12 +412,17 @@ async def _preview(store: FileStore, workspace_id: UUID, photo_id: UUID) -> Stor
     stored = await anyio.to_thread.run_sync(store.open, workspace_id, photo_id, Variant.PREVIEW)
     if stored is not None:
         return stored
+    # A full disk shows the thumbnail before the original is read or decoded:
+    # a decode holds the slot uploads and imports wait for.
+    try:
+        await anyio.to_thread.run_sync(store.check_free_space)
+    except InsufficientStorageError, OSError:
+        return None
     original = await anyio.to_thread.run_sync(store.read, workspace_id, photo_id, Variant.ORIGINAL)
     if original is None:
         return None
     try:
         preview = await media.decode_preview(original)
-        await anyio.to_thread.run_sync(store.check_free_space)
         await anyio.to_thread.run_sync(
             store.write, workspace_id, photo_id, {Variant.PREVIEW: preview}
         )

@@ -14,7 +14,8 @@
       "GET /api/auth/registration",
       "POST /api/auth/password-reset",
       "GET /api/public/lists/{token}",
-      "GET /api/public/lists/{token}/photos/{photo_id}"
+      "GET /api/public/lists/{token}/photos/{photo_id}",
+      "GET /api/public/lists/{token}/photos/{photo_id}/large"
     ],
     "required_operations": [
       "GET /api/auth/me",
