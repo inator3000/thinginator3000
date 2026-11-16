@@ -18,7 +18,9 @@ export const useSettingsStore = defineStore('settings', () => {
   // What the Things page lays its search box over (Settings → General).
   const defaultSearch = ref(DEFAULT_SEARCH)
   const loadedFor = ref<string | null>(null)
-  let pending: Promise<void> | null = null
+  // One read in flight per workspace: a switch while one is out starts the
+  // new workspace's own, and an answer for a workspace left meanwhile is dropped.
+  const pending = new Map<string, Promise<void>>()
 
   function workspaceKey(): string {
     return String(workspaceStore.activeWorkspaceId ?? '')
@@ -28,20 +30,25 @@ export const useSettingsStore = defineStore('settings', () => {
   function load(): Promise<void> {
     const key = workspaceKey()
     if (loadedFor.value === key) return Promise.resolve()
-    pending ??= api
-      .settings()
-      .then((settings) => {
-        defaultCurrency.value = settings.default_currency
-        warrantySoonDays.value = settings.warranty_soon_days
-        warrantyEndedDays.value = settings.warranty_ended_days
-        defaultSearch.value = settings.default_search
-        loadedFor.value = key
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        pending = null
-      })
-    return pending
+    let read = pending.get(key)
+    if (!read) {
+      read = api
+        .settings()
+        .then((settings) => {
+          if (workspaceKey() !== key) return
+          defaultCurrency.value = settings.default_currency
+          warrantySoonDays.value = settings.warranty_soon_days
+          warrantyEndedDays.value = settings.warranty_ended_days
+          defaultSearch.value = settings.default_search
+          loadedFor.value = key
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          pending.delete(key)
+        })
+      pending.set(key, read)
+    }
+    return read
   }
 
   /** Whether the user owns the active workspace: only owners change its settings or import. */

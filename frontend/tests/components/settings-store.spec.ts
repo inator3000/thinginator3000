@@ -1,0 +1,96 @@
+// The workspace settings store across an in-place workspace switch: a read
+// started in one workspace and answered after the switch must not become the
+// next workspace's default search, currency and warranty days. The real API
+// client runs; only the network under it is replaced, answering per workspace.
+import { flushPromises } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => {
+  const fetcher = vi.fn()
+  globalThis.fetch = (...args) => fetcher(...args)
+  return { fetcher }
+})
+
+import { setTokensFromResponse, type User } from '../../src/api/client'
+import { useAuthStore } from '../../src/stores/auth'
+import { useSettingsStore } from '../../src/stores/settings'
+
+const home = {
+  id: '019f71aa-0000-7000-8000-0000000000a1',
+  name: 'Home',
+  kind: 'personal',
+  role: 'owner',
+}
+const office = {
+  id: '019f71aa-0000-7000-8000-0000000000a2',
+  name: 'Office',
+  kind: 'shared',
+  role: 'owner',
+}
+
+const settingsOf = {
+  [home.id]: {
+    default_currency: 'USD',
+    default_search: 'tag:lab',
+    warranty_soon_days: 10,
+    warranty_ended_days: 3,
+  },
+  [office.id]: {
+    default_currency: 'PLN',
+    default_search: 'status:owned',
+    warranty_soon_days: 60,
+    warranty_ended_days: 14,
+  },
+}
+
+beforeEach(() => {
+  mocks.fetcher.mockReset()
+  setActivePinia(createPinia())
+  useAuthStore().applyUser({
+    id: '019f71aa-0000-7000-8000-000000000001',
+    username: 'misaka',
+    email: null,
+    avatar_url: null,
+    locale: 'en',
+    is_admin: false,
+    workspaces: [home, office],
+    default_workspace_id: home.id,
+  } as unknown as User)
+  setTokensFromResponse({ access_token: 'this-tab-access-token' })
+})
+
+afterEach(() => {
+  sessionStorage.clear()
+})
+
+describe('the settings store', () => {
+  it("does not take the workspace left's late answer as the new one's settings", async () => {
+    const held: Array<() => void> = []
+    const asked: string[] = []
+    mocks.fetcher.mockImplementation(async (input: unknown, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(String(input), init)
+      const id = request.headers.get('X-Workspace-ID') ?? ''
+      asked.push(id)
+      const answer = () => Response.json(settingsOf[id])
+      // Home's read is slow: it answers only once released.
+      if (id === home.id)
+        return new Promise<Response>((resolve) => held.push(() => resolve(answer())))
+      return answer()
+    })
+    const auth = useAuthStore()
+    const settings = useSettingsStore()
+    auth.setActiveWorkspace(home.id)
+    const inHome = settings.load()
+    auth.setActiveWorkspace(office.id)
+    await settings.load()
+    held.forEach((release) => release())
+    await inHome
+    await flushPromises()
+
+    expect(asked).toEqual([home.id, office.id])
+    expect(settings.defaultSearch).toBe('status:owned')
+    expect(settings.defaultCurrency).toBe('PLN')
+    expect(settings.warrantySoonDays).toBe(60)
+  })
+})
