@@ -3,14 +3,7 @@ import { SelectChip, SortDirectionButton } from '@inator/ui-kit/v2'
 import { computed } from 'vue'
 import type { SortModel } from '../lib/view'
 
-const props = withDefaults(
-  defineProps<{
-    sort: SortModel
-    /** The words for a sort that is none of the menu's fields (a table column's header, a class field's name). */
-    label?: string
-  }>(),
-  { label: '' },
-)
+const props = defineProps<{ sort: SortModel }>()
 
 const FIELDS: { value: string; label: string; menuLabel: string }[] = [
   { value: 'name', label: 'Name', menuLabel: 'Name' },
@@ -20,20 +13,29 @@ const FIELDS: { value: string; label: string; menuLabel: string }[] = [
   { value: 'warranty', label: 'Warranty', menuLabel: 'Warranty ends' },
 ]
 const chosen = computed(() => props.sort.field.value)
-const fields = computed(() => {
-  const offered = FIELDS.filter((field) => props.sort.offered.value.includes(field.value))
-  // Any other sort shows as one more, chosen, row.
-  if (offered.some((field) => field.value === chosen.value)) return offered
-  const words = props.label || chosen.value
-  return [...offered, { value: chosen.value, label: words, menuLabel: words }]
-})
+const offered = computed(() =>
+  FIELDS.filter((field) => props.sort.offered.value.includes(field.value)),
+)
+// Any other sort (a class field's, a column's) shows as one more, chosen, row: Custom.
+const custom = computed(() => !offered.value.some((field) => field.value === chosen.value))
+const fields = computed(() =>
+  custom.value
+    ? [...offered.value, { value: chosen.value, label: 'Custom', menuLabel: 'Custom' }]
+    : offered.value,
+)
+// What Custom stands for, as the search says it.
+const term = computed(() =>
+  custom.value
+    ? `sort:${chosen.value}${props.sort.direction.value === 'desc' ? ':desc' : ''}`
+    : undefined,
+)
 function pick(value: string) {
   if (value !== chosen.value) props.sort.pick(value)
 }
 </script>
 
 <template>
-  <div class="t-sort">
+  <div class="t-sort" :title="term">
     <span class="t-muted t-sort__caption">Sort</span>
     <SelectChip
       :model-value="chosen"

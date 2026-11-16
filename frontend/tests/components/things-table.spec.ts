@@ -239,10 +239,10 @@ describe('the Things table', () => {
     await flushPromises()
     expect(lastQuery()).toMatchObject({ q: 'status:owned -is:place sort:server.ram:desc' })
     expect(header('RAM')?.getAttribute('aria-sort')).toBe('descending')
-    // The menu's Sort shows the field's sort; Name's header, the order with nothing typed, takes the term out.
+    // The menu's Sort shows the field's sort as Custom; Name's header, the order with nothing typed, takes the term out.
     expect(
       document.querySelector('button[aria-label^="Sort by"]')?.getAttribute('aria-label'),
-    ).toBe('Sort by: RAM')
+    ).toBe('Sort by: Custom')
     header('Name')?.querySelector('button')?.click()
     await new Promise((resolve) => setTimeout(resolve, 300))
     await flushPromises()

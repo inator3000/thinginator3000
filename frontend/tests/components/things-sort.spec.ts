@@ -410,7 +410,7 @@ describe('sort: in the search', () => {
     expect(menu(view).props('modelValue')).toBe('name')
   })
 
-  it("a class field's sort shows its field, chosen, in the menu; the arrow still turns it", async () => {
+  it("a class field's sort shows as Custom, chosen, in the menu, its term in the tooltip; the arrow still turns it", async () => {
     api.classes.mockResolvedValueOnce({
       items: [
         {
@@ -432,13 +432,22 @@ describe('sort: in the search', () => {
       'warranty',
       'server.ram',
     ])
-    expect(options.at(-1)?.label).toBe('RAM')
+    expect(options.at(-1)?.label).toBe('Custom')
+    expect(view.find('.t-sort').attributes('title')).toBe('sort:server.ram:desc')
     expect(arrow(view).props('modelValue')).toBe('desc')
 
     await pickDirection(view, 'asc')
     await settled()
     expect(box()?.value).toBe('sort:server.ram')
     expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place sort:server.ram' })
+    expect(view.find('.t-sort').attributes('title')).toBe('sort:server.ram')
+
+    // A general sort replaces it, the tooltip gone with Custom.
+    await pickField(view, 'price')
+    await settled()
+    expect(box()?.value).toBe('sort:price:desc')
+    expect(menu(view).props('options')).toHaveLength(5)
+    expect(view.find('.t-sort').attributes('title')).toBeUndefined()
   })
 
   it('with several sort: terms the controls show the first and change only it', async () => {

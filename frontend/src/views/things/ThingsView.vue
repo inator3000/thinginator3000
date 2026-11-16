@@ -67,7 +67,6 @@ import {
   classFieldColumns,
   fieldColumns,
   pickerOptions,
-  tableColumns,
   useThingColumns,
 } from '../../lib/thingTable'
 import { placePathOptions } from '../../lib/things'
@@ -129,9 +128,6 @@ const sort: SortModel = {
     sortTo(key, key === base.key ? base.direction : naturalDirection(key))
   },
 }
-const sortLabel = computed(
-  () => tableColumns([shownSort.value.key], fieldInfo.value)[0]?.label ?? '',
-)
 // The class fields the list asks values of: the table's, only while it shows.
 const askedFields = computed(() => (view.value === 'table' ? fieldColumns(columns.value) : []))
 
@@ -785,7 +781,7 @@ onMounted(() => {
             <!-- The kit's trailing group wraps on its own: the toggle goes under
                the sort where a phone's line has no room for both. -->
             <template #trailing>
-              <SortControls :sort="sort" :label="sortLabel" />
+              <SortControls :sort="sort" />
               <ViewToggle v-model="view" table />
               <Button
                 v-if="canEdit"
