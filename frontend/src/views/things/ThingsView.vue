@@ -68,6 +68,8 @@ import {
   classFieldColumns,
   fieldColumns,
   pickerOptions,
+  sortColumns,
+  sortLine,
   useThingColumns,
 } from '../../lib/thingTable'
 import { placePathOptions } from '../../lib/things'
@@ -87,6 +89,9 @@ const route = useRoute()
 const router = useRouter()
 const view = useThingView()
 const figure = (thing: ThingListItem) => sortFigure(shownSort.value.key, thing)
+// A sort no figure shows (a class field, Added, Maker): its value, named, on the second line.
+const line = (thing: ThingListItem) =>
+  figure(thing) ? '' : sortLine(thing, shownSort.value.key, fieldInfo.value)
 const { columns, query: columnsQuery } = useThingColumns()
 // The workspace's classes (the search's names, the table's field columns) and
 // the built-in fields its pages leave out (not offered as columns).
@@ -129,8 +134,23 @@ const sort: SortModel = {
     sortTo(key, key === base.key ? base.direction : naturalDirection(key))
   },
 }
+// The columns the sorts add to the table after Name while they sort it, each sorted-by one it lacks.
+const sortedColumns = computed(() =>
+  sortColumns(
+    searchSorts.value.map((one) => one.key),
+    fieldInfo.value,
+    hiddenBuiltins.value,
+  ),
+)
 // The class fields the list asks values of: the table's, only while it shows.
-const askedFields = computed(() => (view.value === 'table' ? fieldColumns(columns.value) : []))
+const tableFields = computed(() => (view.value === 'table' ? fieldColumns(columns.value) : []))
+// And those the query `q` sorts by, for the cards' and rows' line and the table's column (a
+// change of them is a change of the query, which loads the list anew).
+const askedFields = (q: string) =>
+  [...new Set([...tableFields.value, ...fieldColumns(querySorts(q).map((one) => one.key))])].slice(
+    0,
+    40,
+  )
 
 const STATUSES: readonly string[] = ['owned', 'wanted', 'gone']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -377,7 +397,7 @@ const pager = useCursorPager<ThingListItem>({
             // The query's `sort:` terms order the list; without them, names A to Z.
             sort: 'name',
             direction: 'asc',
-            fields: askedFields.value.length ? askedFields.value : undefined,
+            fields: askedFields(q).length ? askedFields(q) : undefined,
             limit,
             cursor: cursor ?? undefined,
           },
@@ -522,7 +542,7 @@ watch(overDefault, () => {
   reload()
 })
 watch(place, reload)
-watch(() => askedFields.value.join(','), reload)
+watch(() => tableFields.value.join(','), reload)
 
 // What an import brought shows at once, with its places and tags in the filters.
 function imported() {
@@ -836,6 +856,7 @@ onMounted(() => {
           :options="columnOptions"
           :fields="fieldInfo"
           :sort="shownSort"
+          :sorted="sortedColumns"
           :picked="selecting ? sel.picked.value : undefined"
           :column-picker="false"
           @sort="sortTo($event.key, $event.direction)"
@@ -848,6 +869,7 @@ onMounted(() => {
             :thing="thing"
             meta="path"
             :figure="figure(thing)"
+            :sorted="line(thing)"
             :selected="pickedState(thing)"
             :pickable="canEdit"
             @press="onRow($event, thing)"
@@ -865,7 +887,7 @@ onMounted(() => {
               :key="thing.id"
               :thing="thing"
               meta="path"
-              :figure="figure(thing)"
+              :figure="figure(thing) || line(thing)"
               :selected="pickedState(thing)"
               :pickable="canEdit"
               @press="onRow($event, thing)"

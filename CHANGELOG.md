@@ -69,7 +69,12 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   the filters write theirs; picking the default order takes it out. A
   sort the Things menu does not offer (`sort:server.ram`) shows as
   *Custom*, its term in a tip beside it (hover, tap or keyboard). A hidden built-in field's `sort:` term
-  (`sort:warranty`) still sorts. It shows rows,
+  (`sort:warranty`) still sorts. Sorted by what a card or row does not
+  show (a class field, when added, maker), each card and row says its
+  value in place of where it lives (`Cores · 16`, `RAM · 64 GB`; a Thing
+  without one keeps its place), and the table shows each sorted-by
+  column right after Name for as long as the sort lasts, without adding it
+  to the chosen columns. It shows rows,
   cards or a **table**. The table's columns are Name (with its picture),
   Class, Place, Status and Qty to begin with; Columns adds, removes and
   reorders them, among them maker, model, serial, price, bought, warranty

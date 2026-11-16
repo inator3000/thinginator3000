@@ -61,6 +61,7 @@ const thing = (
   missing_required: [],
   hidden_fields: [],
   cover: null,
+  fields: {},
 })
 
 let wrapper: ReturnType<typeof mount> | undefined

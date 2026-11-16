@@ -159,6 +159,62 @@ export function cellText(
   return unit ? `${value} ${unit}` : value
 }
 
+// The sorts no column or line adds anything for: the name and the place show on every Thing.
+const SEEN_SORTS: readonly string[] = ['name', 'place']
+
+/**
+ * The columns the list's sorts (`keys`, first one first) add to the table: a
+ * built-in column the workspace shows (`hidden`, its fields left out) or a
+ * field of its classes, each once. None for a sort by name, or by what no
+ * column has (when a Thing was added).
+ */
+export function sortColumns(
+  keys: readonly string[],
+  fields: ReadonlyMap<string, FieldInfo>,
+  hidden: readonly string[],
+): string[] {
+  const out: string[] = []
+  for (const key of keys) {
+    if (SEEN_SORTS.includes(key) || out.includes(key)) continue
+    const builtin = BUILTIN_COLUMNS[key]
+    if (builtin ? !builtin.hiddenWith || !hidden.includes(builtin.hiddenWith) : fields.has(key)) {
+      out.push(key)
+    }
+  }
+  return out
+}
+
+/**
+ * The table's columns as shown: those chosen, with each sorted-by one they
+ * lack right after Name. Shown for the sort only, never among the chosen.
+ */
+export function withSortColumns(columns: readonly string[], sorted: readonly string[]): string[] {
+  const extra = sorted.filter((key) => !columns.includes(key))
+  if (!extra.length) return [...columns]
+  const at = columns.indexOf('name') + 1
+  return [...columns.slice(0, at), ...extra, ...columns.slice(at)]
+}
+
+/**
+ * What a Thing has of the field the list is sorted by, named (`Cores · 16`,
+ * `RAM · 64 GB`): a line for a card or a row in place of where it lives. Empty
+ * for a sort by its name or place, or when the Thing has no value.
+ */
+export function sortLine(
+  thing: ThingListItem,
+  key: string,
+  fields: ReadonlyMap<string, FieldInfo>,
+): string {
+  if (SEEN_SORTS.includes(key)) return ''
+  if (key === 'added') {
+    const added = formatDate(thing.created_at)
+    return added ? `Added · ${added}` : ''
+  }
+  const label = BUILTIN_COLUMNS[key]?.label ?? fields.get(key)?.label
+  const text = label ? cellText(thing, key, fields) : null
+  return text ? `${label} · ${text}` : ''
+}
+
 const STORE = 'thinginator.columns'
 
 function storedColumns(): string[] | null {

@@ -9,7 +9,7 @@ import {
   ToneChip,
 } from '@inator/ui-kit/v2'
 import type { ThingListItem } from '../api/contracts'
-import { cellText, type FieldInfo, tableColumns } from '../lib/thingTable'
+import { cellText, type FieldInfo, tableColumns, withSortColumns } from '../lib/thingTable'
 import { STATUS_TONES } from '../lib/things'
 import ThingThumb from './ThingThumb.vue'
 
@@ -37,8 +37,10 @@ const props = withDefaults(
     rowAttrs?: (thing: ThingListItem, index: number) => Record<string, unknown>
     /** `false`: Columns stands in the page's own head over the table, not in a bar of the table's. */
     columnPicker?: boolean
+    /** The columns the list is sorted by, shown after Name while it is (not among the chosen). */
+    sorted?: readonly string[]
   }>(),
-  { columnPicker: true },
+  { columnPicker: true, sorted: () => [] },
 )
 const columns = defineModel<string[]>('columns', { required: true })
 const emit = defineEmits<{
@@ -62,7 +64,7 @@ const slots = useSlots()
 const NOTE = '__note'
 const ACTIONS = '__actions'
 const header = computed(() => [
-  ...tableColumns(columns.value, props.fields),
+  ...tableColumns(withSortColumns(columns.value, props.sorted), props.fields),
   ...(props.notes ? [{ key: NOTE, label: 'Note', minWidth: '12rem' }] : []),
   ...(slots.actions ? [{ key: ACTIONS, label: 'Actions', align: 'end' as const }] : []),
 ])

@@ -18,6 +18,8 @@ const props = withDefaults(
     flag?: string
     /** At the right edge, in place of how many are inside: what the list is sorted by. */
     figure?: string
+    /** On the second line, in place of what it is or where it lives: the value the list is sorted by, named. */
+    sorted?: string
     /** Nesting depth under a heading row (a slot's things under the slot). */
     indent?: number
     /** Can be dragged into a slot of the page's Thing, or out of one. */
@@ -47,6 +49,7 @@ const props = withDefaults(
     meta: 'sub',
     flag: '',
     figure: '',
+    sorted: '',
     indent: 0,
     draggable: false,
     note: '',
@@ -69,11 +72,11 @@ const away = computed(() => props.thing.status !== 'owned')
 // Wanted is a wishlist: its chip says so, and only what is gone fades.
 const gone = computed(() => props.thing.status === 'gone')
 const sub = computed(() => thingSubtitle(props.thing))
-// The path when asked for, or when there is nothing else to say.
+// The path when asked for, or when there is nothing else to say; the sorted-by value before either.
 const showsPath = computed(
-  () => props.thing.path.length > 0 && (props.meta === 'path' || !sub.value),
+  () => !props.sorted && props.thing.path.length > 0 && (props.meta === 'path' || !sub.value),
 )
-const metaText = computed(() => (showsPath.value ? '' : sub.value))
+const metaText = computed(() => props.sorted || (showsPath.value ? '' : sub.value))
 const to = computed(() => (props.link && !props.pickable ? `/things/${props.thing.id}` : undefined))
 function activate(event: MouseEvent) {
   if (props.pickable) emit('press', event)
