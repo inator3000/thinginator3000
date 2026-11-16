@@ -24,7 +24,7 @@ from tests.things_support import member
 pytestmark = pytest.mark.asyncio
 
 # Keys a link's page may hold; anything else leaks something of the workspace.
-PUBLIC_LIST_KEYS = {"name", "kind", "view", "things", "truncated"}
+PUBLIC_LIST_KEYS = {"name", "description", "kind", "view", "things", "truncated"}
 PUBLIC_THING_KEYS = {"name", "status", "note", "price", "photo_url", "link"}
 
 

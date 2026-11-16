@@ -6,7 +6,10 @@ import {
   type ActionMenuOption,
   Button,
   Card,
+  CardAction,
   CardContent,
+  CardEmpty,
+  CardHeader,
   CardRows,
   EmptyState,
   Field,
@@ -34,6 +37,8 @@ import { isApiError } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { ListItem, ThingClass, ThingList } from '../../api/contracts'
 import AddThingsModal from '../../components/AddThingsModal.vue'
+import LinkedText from '../../components/LinkedText.vue'
+import ListDescriptionModal from '../../components/ListDescriptionModal.vue'
 import ListNameModal from '../../components/ListNameModal.vue'
 import ShareListModal from '../../components/ShareListModal.vue'
 import ThingRow from '../../components/ThingRow.vue'
@@ -348,6 +353,7 @@ async function saveNote() {
 
 const pageMenu: ActionMenuOption[] = [
   { label: 'Rename', key: 'rename' },
+  { label: 'Edit description', key: 'describe' },
   { label: 'Share link…', key: 'share' },
   { type: 'divider', key: 'before-delete' },
   { label: 'Delete list', key: 'delete', tone: 'danger' },
@@ -357,12 +363,19 @@ async function rename(name: string) {
   if (!list.value) return
   list.value = await api.updateList(list.value.id, { name })
 }
+// The list's own text (a delivery address, a date), for every member and its public link.
+const describing = ref(false)
+async function describe(description: string | null) {
+  if (!list.value) return
+  list.value = await api.updateList(list.value.id, { description })
+}
 const sharing = ref(false)
 function shared(on: boolean) {
   if (list.value) list.value = { ...list.value, shared: on }
 }
 async function pageAction(key: string | number) {
   if (key === 'rename') renaming.value = true
+  if (key === 'describe') describing.value = true
   if (key === 'share') sharing.value = true
   if (key !== 'delete' || !list.value) return
   const doomed = list.value
@@ -414,6 +427,21 @@ const subtitle = computed(() => {
       </PageHeader>
 
       <div class="t-stack">
+        <Card v-if="list.description">
+          <CardHeader title="Description">
+            <template v-if="canEdit" #actions>
+              <CardAction label="Edit description" @click="describing = true">
+                <icons.edit />
+              </CardAction>
+            </template>
+          </CardHeader>
+          <CardContent><LinkedText :text="list.description" /></CardContent>
+        </Card>
+        <Card v-else-if="canEdit">
+          <CardEmpty @click="describing = true"
+            >Add a description — e.g. delivery address, date</CardEmpty
+          >
+        </Card>
         <Card>
           <CardContent padding="compact">
             <div class="l-toolbar">
@@ -598,6 +626,12 @@ const subtitle = computed(() => {
         @added="added"
       />
       <ShareListModal v-if="canEdit" v-model:show="sharing" :list="list" @shared="shared" />
+      <ListDescriptionModal
+        v-if="canEdit"
+        v-model:show="describing"
+        :initial="list.description"
+        :save="describe"
+      />
       <ListNameModal
         v-model:show="renaming"
         title="Rename list"

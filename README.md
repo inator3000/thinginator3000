@@ -295,7 +295,8 @@ client (429 with `Retry-After`). The answer is a ZIP:
   made before maintenance existed has none and imports as before) and history.
 - `lists.json` (the whole workspace's export only, since version 2): `lists`,
   by name, each with `name`, `kind`, `view`, `columns`, `sort` and, when set,
-  `sort_field` and `direction`. A dynamic list adds its search and filters as
+  `sort_field`, `direction` and `description` (plain text, at most 2000
+  characters; an export without one imports as before). A dynamic list adds its search and filters as
   saved (`q`, `status`, `tag`, and `place`: the place's export id, `null` for a
   place deleted since, which finds nothing); a static one its `items` in its own
   order, each a `thing` (`t3`) with its `note`. Columns, sort fields and the

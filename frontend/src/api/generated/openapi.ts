@@ -2798,6 +2798,8 @@ export interface components {
         ListIn: {
             /** Columns */
             columns?: string[];
+            /** Description */
+            description?: string | null;
             direction?: components["schemas"]["SortDirection"] | null;
             /** @default dynamic */
             kind?: components["schemas"]["ListKind"];
@@ -2911,6 +2913,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Description */
+            description: string | null;
             direction: components["schemas"]["SortDirection"] | null;
             /**
              * Id
@@ -2950,6 +2954,8 @@ export interface components {
         ListPatch: {
             /** Columns */
             columns?: string[] | null;
+            /** Description */
+            description?: string | null;
             direction?: components["schemas"]["SortDirection"] | null;
             /** Name */
             name?: string | null;
@@ -3213,6 +3219,8 @@ export interface components {
         };
         /** PublicListOut */
         PublicListOut: {
+            /** Description */
+            description: string | null;
             kind: components["schemas"]["ListKind"];
             /** Name */
             name: string;

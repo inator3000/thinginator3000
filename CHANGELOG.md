@@ -172,6 +172,14 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   sees it. Without a saved layout the dashboard is the one it always was
   (migration `0024_dashboard_cards`, a new table: existing workspaces get no
   rows and keep their page). Two columns from 1024px, one on a phone.
+- **List descriptions.** A list has a description of its own: plain text
+  of up to 2000 characters that keeps its lines (a delivery address, a
+  date), its `http(s)` addresses shown as links (new tab, `nofollow`),
+  never HTML. Owners and editors add and change it on the list's page
+  (`description` on `POST`/`PATCH /lists`, `null` or blank takes it away);
+  every member reads it, its public link shows it, and the workspace's
+  export carries it (`lists.json`). Migration `0026_list_description`: a
+  new nullable column, no list has one until someone writes it.
 - **Public list links.** An owner or editor turns on a list's public link
   (its ⋮ → Share link…): anyone holding `/l/<token>` sees the list's name
   and, for each Thing, its name, status, cover thumbnail and the list's

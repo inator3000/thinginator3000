@@ -143,7 +143,7 @@ def _wanted(
     """The list as it comes here, and its Things with their notes, in order.
     A class it names that came under another name is named by that one."""
 
-    row = ThingList(kind=spec.kind, name=spec.name)
+    row = ThingList(kind=spec.kind, name=spec.name, description=spec.description)
     for key in ("status", "tag", "view", "sort", "direction"):
         setattr(row, key, getattr(spec, key))
     row.q, too_long = _renamed_query(spec.q, renamed)

@@ -517,7 +517,13 @@ async def _lists_out(db: AsyncSession, workspace_id: UUID, local_ids: dict[UUID,
             "view": row.view,
             "columns": list(row.columns or []),
             "sort": row.sort,
-        } | _present({"sort_field": row.sort_field, "direction": row.direction})
+        } | _present(
+            {
+                "sort_field": row.sort_field,
+                "direction": row.direction,
+                "description": row.description,
+            }
+        )
         if row.kind == "static":
             entry["items"] = items.get(row.id, [])
         else:

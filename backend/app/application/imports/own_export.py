@@ -177,6 +177,7 @@ class OwnList:
     view: str
     columns: list[str]
     sort: str
+    description: str | None = None
     sort_field: str | None = None
     direction: str | None = None
     q: str = ""
@@ -857,6 +858,9 @@ def _read_list(raw: dict, things: set[str], left: _Left) -> OwnList | None:
         sort=str(settings.sort),
         sort_field=settings.sort_field,
         direction=settings.direction.value if settings.direction else None,
+        description=short_text(
+            raw.get("description"), list_contract.DESCRIPTION_MAX_LENGTH, left.cut
+        ),
     )
     if kind == "static":
         out.items = _read_items(raw.get("items"), things, left)

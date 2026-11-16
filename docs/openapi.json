@@ -2671,6 +2671,18 @@
             "title": "Columns",
             "type": "array"
           },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
           "direction": {
             "anyOf": [
               {
@@ -3008,6 +3020,17 @@
             "title": "Created At",
             "type": "string"
           },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
           "direction": {
             "anyOf": [
               {
@@ -3118,6 +3141,7 @@
           "id",
           "kind",
           "name",
+          "description",
           "q",
           "status",
           "place_id",
@@ -3153,6 +3177,18 @@
               }
             ],
             "title": "Columns"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
           },
           "direction": {
             "anyOf": [
@@ -4021,6 +4057,17 @@
       "PublicListOut": {
         "additionalProperties": false,
         "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
           "kind": {
             "$ref": "#/components/schemas/ListKind"
           },
@@ -4050,6 +4097,7 @@
         },
         "required": [
           "name",
+          "description",
           "kind",
           "view",
           "things",

@@ -778,6 +778,8 @@ class ThingList(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixi
     place_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     tag: Mapped[str | None] = mapped_column(String(64), nullable=True)
     view: Mapped[str] = mapped_column(String(8), default="rows", server_default="rows")
+    # Its own text, shown on its page and its public link (``contracts.lists``).
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Column keys in order: built-in ones (``name``, ``status``) and class fields (``server.ram``).
     columns: Mapped[list] = mapped_column(json_type(), default=list, server_default=text("'[]'"))
     sort: Mapped[str] = mapped_column(String(16), default="name", server_default="name")

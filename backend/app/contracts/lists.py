@@ -29,6 +29,7 @@ NAME_MAX_LENGTH = 80
 QUERY_MAX_LENGTH = 500
 TAG_MAX_LENGTH = 64
 NOTE_MAX_LENGTH = 200
+DESCRIPTION_MAX_LENGTH = 2000
 # A built-in column (``name``, ``status``) or a class field (``server.ram``).
 COLUMN = re.compile(r"^[\w-]{1,200}(\.[\w-]{1,200})?$")
 
@@ -70,6 +71,11 @@ ListName = Annotated[
     bounded_string(
         min_length=1, max_length=NAME_MAX_LENGTH, strip_whitespace=True, single_line=True
     ),
+]
+# Plain text that keeps its lines (an address, a date); blank is none.
+ListDescription = Annotated[
+    Annotated[str, bounded_string(max_length=DESCRIPTION_MAX_LENGTH, strip_whitespace=True)] | None,
+    BeforeValidator(_blank_to_none),
 ]
 ColumnKey = Annotated[str, AfterValidator(_column_key)]
 ViewColumns = Annotated[
@@ -132,6 +138,7 @@ class ListIn(_ListState):
 
     kind: ListKind = ListKind.DYNAMIC
     name: ListName
+    description: ListDescription = None
 
     @model_validator(mode="after")
     def _kind(self) -> ListIn:
@@ -146,6 +153,8 @@ class ListPatch(StrictRequestModel):
     A list keeps its kind."""
 
     name: ListName | None = None
+    # ``null`` (or blank) takes it away.
+    description: ListDescription = None
     q: ViewQuery | None = None
     status: ThingStatus | None = None
     place_id: UUID | None = None
@@ -173,6 +182,7 @@ class ListOut(StrictResponseModel):
     id: UUID
     kind: ListKind
     name: str
+    description: str | None
     # A static list's are empty: it has no search or filters.
     q: str
     status: ThingStatus | None
@@ -300,6 +310,8 @@ class PublicThingOut(StrictResponseModel):
 
 class PublicListOut(StrictResponseModel):
     name: str
+    # Plain text: the page links only its http(s) addresses.
+    description: str | None
     kind: ListKind
     # ``table`` reads as ``rows``.
     view: Literal["rows", "cards"]

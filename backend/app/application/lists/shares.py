@@ -7,7 +7,7 @@ characters, 256 bits. The row holds the nonce and the token's sha256, the
 lookup key; the server can rebuild the link to show it again, and a copy of
 the database alone opens nothing. A new ``JWT_SECRET`` ends every link.
 
-Whoever holds the link reads the list's name and, for each of its Things,
+Whoever holds the link reads the list's name and description and, for each of its Things,
 the name, status, cover thumbnail and the list item's own note, and from
 its Purchase & warranty block (while the Thing shows it) the price and the
 Link as a where-to-buy address (only an ``http(s)`` one, unless the
@@ -304,6 +304,7 @@ async def _public_out(token: str, db: AsyncSession, the_list: ThingList) -> Publ
     return PublicListOut.model_validate(
         {
             "name": the_list.name,
+            "description": the_list.description,
             "kind": the_list.kind,
             "view": ViewMode.CARDS if the_list.view == ViewMode.CARDS else ViewMode.ROWS,
             "things": things,

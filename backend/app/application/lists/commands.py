@@ -68,6 +68,7 @@ def _out(the_list: ThingList, item_count: int | None, shared: bool) -> ListOut:
             "id": the_list.id,
             "kind": the_list.kind,
             "name": the_list.name,
+            "description": the_list.description,
             **{name: getattr(the_list, name) for name in _STATE},
             "item_count": item_count if the_list.kind == ListKind.STATIC else None,
             "shared": shared,
@@ -194,7 +195,12 @@ async def create_list(
         if held >= MAX_LISTS:
             raise errors.list_limit(MAX_LISTS)
         await _name_free(db, workspace_id, payload.name)
-        the_list = ThingList(workspace_id=workspace_id, kind=payload.kind, name=payload.name)
+        the_list = ThingList(
+            workspace_id=workspace_id,
+            kind=payload.kind,
+            name=payload.name,
+            description=payload.description,
+        )
         for name in _STATE:
             setattr(the_list, name, getattr(payload, name))
         _check_kind(the_list)
@@ -221,6 +227,8 @@ async def update_list(
         if "name" in sent and payload.name is not None:
             await _name_free(db, workspace_id, payload.name, the_list.id)
             the_list.name = payload.name
+        if "description" in sent:
+            the_list.description = payload.description
         for name in _STATE:
             if name in sent:
                 setattr(the_list, name, getattr(payload, name))

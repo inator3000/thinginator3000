@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   Card,
+  CardContent,
   CardRows,
   EmptyState,
   Icon,
@@ -16,6 +17,7 @@ import { isApiError } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { PublicList, PublicThing } from '../../api/contracts'
 import { formatMoney } from '../../lib/currency'
+import LinkedText from '../../components/LinkedText.vue'
 import LinkValue from '../../components/LinkValue.vue'
 import { linkParts } from '../../lib/links'
 import { STATUS_LABELS, STATUS_TONES } from '../../lib/things'
@@ -88,6 +90,9 @@ const buyable = computed(() => list.value?.things.map((thing) => !!linkParts(thi
       </Card>
       <template v-else>
         <PageHeader eyebrow="Shared list" :title="list.name" :description="description" />
+        <Card v-if="list.description">
+          <CardContent><LinkedText :text="list.description" /></CardContent>
+        </Card>
         <Card v-if="!list.things.length">
           <EmptyState title="Nothing here yet" description="The list is empty for now." />
         </Card>

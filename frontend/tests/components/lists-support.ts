@@ -7,6 +7,7 @@ export const SEARCH = {
   id: 'l-search',
   kind: 'dynamic',
   name: 'Big servers',
+  description: null,
   q: 'class:server',
   status: 'owned',
   place_id: null,
