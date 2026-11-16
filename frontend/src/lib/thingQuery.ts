@@ -683,9 +683,26 @@ export function withQueryPlaces(text: string, shown: PlacesShown): string {
 
 // -- the default search ------------------------------------------------------
 
+/** The built-in field `section.field` reads in `vocabulary`, as the server
+ * resolves it: a field of one's own class Details, or one added under a
+ * short name (`purchase.vendor`), is a class field instead. */
+function builtinField(section: string, field: string, vocabulary?: QueryVocabulary) {
+  const own = vocabulary?.classes.find((item) => refName(item.name) === section)
+  if (own?.fields.some((item) => refName(item.name) === field)) return undefined
+  const found = sectionField(section, field)
+  if (found?.name === field) return found
+  const added = vocabulary?.sections?.[section] ?? []
+  return added.some((item) => refName(item.name) === field) ? undefined : found
+}
+
 /** What a key is about, as the server reads it: `maker` and `manufacturer`
- * are one, a class field (`server.board`) any case. */
-function keyAbout(text: string, tokens: QueryToken[], index: number): string {
+ * are one, as is `details.manufacturer`, a class field (`server.board`) any case. */
+function keyAbout(
+  text: string,
+  tokens: QueryToken[],
+  index: number,
+  vocabulary?: QueryVocabulary,
+): string {
   const piece = (at: number) => {
     const token = tokens[at] as QueryToken
     return text.slice(token.start, token.end).toLowerCase()
@@ -693,19 +710,21 @@ function keyAbout(text: string, tokens: QueryToken[], index: number): string {
   const key = piece(index)
   if (tokens[index + 1]?.kind === 'dot' && tokens[index + 2]?.kind === 'key') {
     const field = piece(index + 2)
-    return sectionField(key, field)?.key ?? `${key}.${field}`
+    const found = builtinField(key, field, vocabulary)
+    // A built-in field is one key under each of its names (`purchase.vendor` is `purchase.shop`).
+    return found ? (found.key ?? `${key}.${found.name}`) : `${key}.${field}`
   }
   return key === 'manufacturer' ? 'maker' : key
 }
 
 /** The keys the terms of `text` are about, however deep. */
-export function keysAbout(text: string): Set<string> {
+export function keysAbout(text: string, vocabulary?: QueryVocabulary): Set<string> {
   const tokens = tokenize(text).filter((token) => token.kind !== 'space')
   const out = new Set<string>()
   tokens.forEach((token, index) => {
     // The field half of `class.field` is read with its class.
     if (token.kind === 'key' && tokens[index - 1]?.kind !== 'dot')
-      out.add(keyAbout(text, tokens, index))
+      out.add(keyAbout(text, tokens, index, vocabulary))
   })
   return out
 }
@@ -744,9 +763,15 @@ function sideBySide(text: string): string[] {
  * terms about it (`status:wanted` of `status:owned`, `is:place` of
  * `-is:place`, `status:any` drops it); the default's other terms stay, first.
  */
-export function withDefaultSearch(base: string, typed: string): string {
-  const said = keysAbout(typed)
-  const kept = sideBySide(base).filter((term) => ![...keysAbout(term)].some((key) => said.has(key)))
+export function withDefaultSearch(
+  base: string,
+  typed: string,
+  vocabulary?: QueryVocabulary,
+): string {
+  const said = keysAbout(typed, vocabulary)
+  const kept = sideBySide(base).filter(
+    (term) => ![...keysAbout(term, vocabulary)].some((key) => said.has(key)),
+  )
   return [...kept, typed.trim()].filter(Boolean).join(' ')
 }
 

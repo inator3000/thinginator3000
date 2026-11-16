@@ -165,6 +165,8 @@ async def test_a_class_called_details_keeps_its_own_fields(api_database) -> None
     assert await _names(alice, "details.manufacturer:amd") == ["Ryzen box"]
     assert await _names(alice, "details.firmware:*") == ["Ryzen box"]
     assert await _names(alice, "model:x1") == ["Spare rig"]
+    # The class's field is its own key: ``model:any`` does not let go of it.
+    assert await _names(alice, "details.model:x1 model:any") == ["Lab rig"]
 
     # A field added under a short name of a built-in one (``vendor`` for the
     # shop) is the added field's; the page's name still reads the column.
@@ -175,6 +177,8 @@ async def test_a_class_called_details_keeps_its_own_fields(api_database) -> None
     assert await _names(alice, "purchase.vendor:kabel") == ["Cable"]
     assert await _names(alice, "purchase.shop:amazon") == ["Cable"]
     assert await _names(alice, "purchase.vendor:amazon") == []
+    assert await _names(alice, "purchase.vendor:kabel purchase.shop:any") == ["Cable"]
+    assert await _names(alice, "purchase.shop:amazon purchase.vendor:any") == ["Cable"]
 
 
 async def test_a_value_that_does_not_fit_points_at_itself(api_database) -> None:

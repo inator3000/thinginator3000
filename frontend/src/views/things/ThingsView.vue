@@ -219,13 +219,17 @@ const settings = useSettingsStore()
 // renamed or deleted since it was saved) gives way to the built-in one, and
 // the count line says so, so the page everyone lands on still loads.
 const unreadableDefault = ref<{ text: string; message: string } | null>(null)
+// What the search suggests, and how it reads Details and Purchase over the default.
+const vocabulary = ref<QueryVocabulary>({ classes: [], tags: [], places: [] })
 const baseSearch = computed(() =>
   unreadableDefault.value?.text === settings.defaultSearch
     ? DEFAULT_SEARCH
     : settings.defaultSearch,
 )
 const sentQuery = computed(() =>
-  overDefault.value ? withDefaultSearch(baseSearch.value, query.value) : query.value.trim(),
+  overDefault.value
+    ? withDefaultSearch(baseSearch.value, query.value, vocabulary.value)
+    : query.value.trim(),
 )
 // The server reads at most QUERY_MAX_LENGTH of the default and what is typed
 // together: the box holds what is left.
@@ -237,7 +241,7 @@ const typedRoom = computed(() => {
 // A filter cleared over the default search undoes the default's term on its
 // key too (`key:any`); otherwise it takes the typed term out.
 function cleared(text: string, key: string): string {
-  return overDefault.value && keysAbout(baseSearch.value).has(key)
+  return overDefault.value && keysAbout(baseSearch.value, vocabulary.value).has(key)
     ? withQueryAny(text, key)
     : withQueryTerm(text, key, null)
 }
@@ -272,7 +276,6 @@ function pickPlaces(value: PlacesShown) {
 const placeOptions = ref<{ value: string; label: string }[]>([{ value: '', label: 'Everywhere' }])
 const placeNames = ref(new Map<string, string>())
 const tagOptions = ref<{ value: string; label: string }[]>([{ value: '', label: 'Any tag' }])
-const vocabulary = ref<QueryVocabulary>({ classes: [], tags: [], places: [] })
 const classOptions = computed(() => [
   { value: '', label: 'Any class' },
   ...vocabulary.value.classes.map((item) => ({ value: refName(item.name), label: item.name })),

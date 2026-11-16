@@ -154,7 +154,7 @@ class _Compiler:
 
     def node(self, node: Node) -> ColumnElement[bool]:
         if isinstance(node, All):
-            return and_(*(self.node(item) for item in without_overridden(node.items)))
+            return and_(*(self.node(item) for item in without_overridden(node.items, self.catalog)))
         if isinstance(node, Any):
             return or_(*(self.node(item) for item in node.items))
         if isinstance(node, Not):
@@ -484,24 +484,25 @@ def _compare(column: ColumnElement, op: str, given: object) -> ColumnElement[boo
     }[op]
 
 
-def term_key(node: Condition) -> str:
+def term_key(node: Condition, catalog: Catalog) -> str:
     """What a term is about, the same however it is written: ``maker``,
-    ``manufacturer`` and ``details.manufacturer`` are one key, a class field
-    any case with its spaces as ``_``."""
+    ``manufacturer`` and ``details.manufacturer`` are one key (unless the
+    workspace's own class Details has a field ``manufacturer``), a class
+    field any case with its spaces as ``_``."""
 
     if len(node.key) == 2:
-        return column_key(*node.key) or ".".join(ref_key(part) for part in node.key)
+        return column_key(catalog, *node.key) or ".".join(ref_key(part) for part in node.key)
     key = node.key[0].casefold()
     return KEYS.get(key, key)
 
 
-def keys_of(node: Node) -> set[str]:
+def keys_of(node: Node, catalog: Catalog) -> set[str]:
     """The keys the terms of ``node`` are about, however deep."""
 
-    return {term_key(item) for item in walk(node) if isinstance(item, Condition)}
+    return {term_key(item, catalog) for item in walk(node) if isinstance(item, Condition)}
 
 
-def without_overridden(items: tuple[Node, ...]) -> list[Node]:
+def without_overridden(items: tuple[Node, ...], catalog: Catalog) -> list[Node]:
     """Terms side by side, without those a later ``key:any`` lets go of: each
     earlier term about that key alone (``status:wanted status:any`` is
     ``status:any``). A term about other keys too, such as an OR of a status
@@ -510,8 +511,8 @@ def without_overridden(items: tuple[Node, ...]) -> list[Node]:
     dropped: set[int] = set()
     for at, item in enumerate(items):
         if isinstance(item, Condition) and item.op == "any":
-            key = term_key(item)
-            dropped.update(index for index in range(at) if keys_of(items[index]) == {key})
+            key = term_key(item, catalog)
+            dropped.update(index for index in range(at) if keys_of(items[index], catalog) == {key})
     return [item for index, item in enumerate(items) if index not in dropped]
 
 

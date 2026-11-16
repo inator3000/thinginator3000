@@ -94,12 +94,15 @@ def _fail(message: str, span: Span) -> QueryError:
     return QueryError(message, span.start, span.end)
 
 
-def column_key(class_name: str, field_name: str) -> str | None:
-    """The key of a built-in column ``class_name.field_name`` names, if it names one."""
+def column_key(catalog: Catalog, class_name: str, field_name: str) -> str | None:
+    """The key of the built-in column ``class_name.field_name`` names in
+    ``catalog``; ``None`` where it names a class field (or nothing)."""
 
-    section, name = ref_key(class_name), ref_key(field_name)
-    column = SECTIONS.get(section, {}).get(name) or SHORT_NAMES.get(section, {}).get(name)
-    return column.key if column else None
+    try:
+        resolved = resolve(catalog, class_name, field_name, Span(0, 0), Span(0, 0))
+    except QueryError:
+        return None
+    return resolved.column.key if resolved.column else None
 
 
 def resolve(
