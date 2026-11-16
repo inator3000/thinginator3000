@@ -75,7 +75,7 @@ Thing itself.
   Things page the search is the one truth for the sort, as for the filters:
   the Sort menu and its arrow show the first `sort:` term of what is
   searched (the default search's while the box says none, Name A to Z
-  without any; a class field's or a column's as *Custom*, its term in a tooltip) and write it in
+  without any; a class field's or a column's as *Custom*, its term in a tip beside it) and write it in
   the box, the other terms kept as tie-breakers. Picking the order the page
   has with nothing typed takes the typed terms out; the controls never
   write `sort:any`. A table header writes the same term. An older address's

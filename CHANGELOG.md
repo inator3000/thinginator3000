@@ -67,8 +67,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   Sort menu and its arrow show the search's first `sort:` term (the
   default search's while the box says none) and write it in the box, as
   the filters write theirs; picking the default order takes it out. A
-  sort the menu does not offer (`sort:server.ram`) shows as *Custom*, its
-  term in a tooltip. A hidden built-in field's `sort:` term
+  sort the Things menu does not offer (`sort:server.ram`) shows as
+  *Custom*, its term in a tip beside it (hover, tap or keyboard). A hidden built-in field's `sort:` term
   (`sort:warranty`) still sorts. It shows rows,
   cards or a **table**. The table's columns are Name (with its picture),
   Class, Place, Status and Qty to begin with; Columns adds, removes and

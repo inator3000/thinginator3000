@@ -154,6 +154,12 @@ async function type(text: string) {
 }
 const menu = (view: NonNullable<typeof wrapper>) => view.findComponent(SelectChip)
 const arrow = (view: NonNullable<typeof wrapper>) => view.findComponent(SortDirectionButton)
+// The term a Custom sort's tip names, if it shows one.
+const tipTerm = (view: NonNullable<typeof wrapper>) =>
+  view.element
+    .querySelector('.t-sort button[aria-label^="Custom sort: "]')
+    ?.getAttribute('aria-label')
+    ?.slice('Custom sort: '.length)
 
 describe('sorting the Things list', () => {
   it('starts by name, A to Z, with the box and the address empty', async () => {
@@ -321,6 +327,10 @@ describe('sorting by warranty', () => {
     expect(lastAsked()).toMatchObject({ q: 'lamp sort:warranty:desc' })
     expect(offered(view)).toEqual(['name', 'added', 'bought', 'price', 'warranty'])
     expect(menu(view).props('modelValue')).toBe('warranty')
+    // Not one the menu offers while hidden: Custom, its term in the tip.
+    const options = menu(view).props('options') as { value: string; label: string }[]
+    expect(options.at(-1)?.label).toBe('Custom')
+    expect(tipTerm(view)).toBe('sort:warranty:desc')
   })
 
   it('an older address keeps a place over the default when its sort is the default order', async () => {
@@ -434,6 +444,8 @@ describe('sort: in the search', () => {
     ])
     expect(options.at(-1)?.label).toBe('Custom')
     expect(view.find('.t-sort').attributes('title')).toBe('sort:server.ram:desc')
+    // Reached without a hover too: a tip a tap or a key opens, named with the term.
+    expect(tipTerm(view)).toBe('sort:server.ram:desc')
     expect(arrow(view).props('modelValue')).toBe('desc')
 
     await pickDirection(view, 'asc')
@@ -448,6 +460,7 @@ describe('sort: in the search', () => {
     expect(box()?.value).toBe('sort:price:desc')
     expect(menu(view).props('options')).toHaveLength(5)
     expect(view.find('.t-sort').attributes('title')).toBeUndefined()
+    expect(tipTerm(view)).toBeUndefined()
   })
 
   it('with several sort: terms the controls show the first and change only it', async () => {
