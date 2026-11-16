@@ -252,15 +252,20 @@ function placeMirror() {
   const style = getComputedStyle(input)
   const inputBox = input.getBoundingClientRect()
   const fieldBox = box.getBoundingClientRect()
+  // Measured on screen, laid out unscaled: a dialog still scaling in as the
+  // field mounts (Settings → General) would otherwise shift the copy for good.
+  const scale = box.offsetWidth ? fieldBox.width / box.offsetWidth : 1
   const left = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.borderLeftWidth)
   const right = Number.parseFloat(style.paddingRight) + Number.parseFloat(style.borderRightWidth)
-  copy.style.left = `${inputBox.left - fieldBox.left + left}px`
-  copy.style.top = `${inputBox.top - fieldBox.top}px`
-  copy.style.width = `${Math.max(0, inputBox.width - left - right)}px`
-  copy.style.height = `${inputBox.height}px`
+  const width = inputBox.width / scale
+  const height = inputBox.height / scale
+  copy.style.left = `${(inputBox.left - fieldBox.left) / scale + left}px`
+  copy.style.top = `${(inputBox.top - fieldBox.top) / scale}px`
+  copy.style.width = `${Math.max(0, width - left - right)}px`
+  copy.style.height = `${height}px`
   // The shorthand first: it sets a line height of its own.
   copy.style.font = style.font
-  copy.style.lineHeight = `${inputBox.height}px`
+  copy.style.lineHeight = `${height}px`
   copy.style.letterSpacing = style.letterSpacing
 }
 
