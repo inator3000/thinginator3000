@@ -25,13 +25,20 @@ from app.application.lists import shares
 from app.contracts.lists import PublicListOut
 from app.infrastructure.file_store import get_file_store
 from app.ports.files import FileStore
-from app.transport.dependencies import SECURITY, get_db
+from app.transport.dependencies import SECURITY, get_db, mutation_uow_factory
 from app.transport.http_errors import error_responses
 
 router = APIRouter(tags=["public lists"])
 
+# The list read, where a token would be guessed: strict.
 public_list_rate_limit = SlidingWindowRateLimiter(
     limit=config.THING_PUBLIC_LIST_RATE_PER_MINUTE,
+    detail="Too many requests; try again in a minute",
+)
+# Its covers apart: one page of a long list loads up to ``PUBLIC_MAX_THINGS`` of
+# them at once, and a 429 there is a broken image that never comes back.
+public_list_photo_rate_limit = SlidingWindowRateLimiter(
+    limit=config.THING_PUBLIC_LIST_PHOTO_RATE_PER_MINUTE,
     detail="Too many requests; try again in a minute",
 )
 
@@ -78,7 +85,7 @@ async def public_list(token: str, db: AsyncSession = Depends(get_db)):
     the name, status, cover and the list's note, a price where the list
     shows prices. A link that opens nothing is the same 404 every time."""
 
-    return await shares.public_list(token, db, SECURITY.secret)
+    return await shares.public_list(token, db, mutation_uow_factory(db), SECURITY.secret)
 
 
 @router.get(
@@ -91,7 +98,7 @@ async def public_list(token: str, db: AsyncSession = Depends(get_db)):
         },
         **error_responses(errors.LIST_SHARE_NOT_FOUND),
     },
-    dependencies=[Depends(public_list_rate_limit)],
+    dependencies=[Depends(public_list_photo_rate_limit)],
     openapi_extra={"security": []},
 )
 async def public_list_photo(

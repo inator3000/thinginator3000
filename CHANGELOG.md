@@ -412,7 +412,8 @@ token alone with its account (`username`), `via`, `token_name`,
   every list. `GET /public/lists/{token}` (no credentials: `{name, kind,
   view, show_price, truncated, things: [{name, status, note, price,
   photo_url}]}`) and its covers, `GET /public/lists/{token}/photos/{id}`;
-  at most `THING_PUBLIC_LIST_RATE_PER_MINUTE` (60) per client (429), `no-store`,
+  at most `THING_PUBLIC_LIST_RATE_PER_MINUTE` (60) list reads and, apart,
+  `THING_PUBLIC_LIST_PHOTO_RATE_PER_MINUTE` (1200) covers per client (429), `no-store`,
   `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`; anything a link
   does not open is 404 `list_share.not_found`.
 - Bulk: `POST /things:bulk` (`{action: move, ids, parent_id}`, `{action:

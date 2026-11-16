@@ -37,8 +37,10 @@ async def _public(token: str, *, host: str | None = None) -> tuple[int, dict, di
     return status, json.loads(body) if body else {}, {k.lower(): v for k, v in headers}
 
 
-async def _photo(url: str) -> tuple[int, dict[str, str], bytes]:
-    status, headers, body = await app_request_raw("GET", url, client_host=f"anon-{uuid4().hex[:8]}")
+async def _photo(url: str, *, host: str | None = None) -> tuple[int, dict[str, str], bytes]:
+    status, headers, body = await app_request_raw(
+        "GET", url, client_host=host or f"anon-{uuid4().hex[:8]}"
+    )
     return status, {k.lower(): v for k, v in headers}, body
 
 
@@ -283,6 +285,44 @@ async def test_a_link_is_rate_limited_per_client(api_database, monkeypatch) -> N
     assert status == 429
     assert headers["x-robots-tag"] == "noindex, nofollow"
     assert (await _public("A" * 43))[0] == 404, "another client is not held back"
+
+
+async def test_a_long_lists_covers_do_not_use_up_its_readers_budget(
+    api_database, storage, monkeypatch
+) -> None:
+    from app.transport.http.public_lists import public_list_rate_limit
+
+    # A list read budget of 2 stands for 60 against a page of more covers than that.
+    monkeypatch.setattr(public_list_rate_limit, "_limit", 2, raising=True)
+    alice = await member(api_database, "alice")
+    wishlist = await alice.ok("POST", "/api/lists", {"name": "Long", "kind": "static"})
+    for index, color in enumerate(("red", "green", "blue", "orange")):
+        thing = await alice.thing(f"Thing {index}")
+        status, _photo_out = await alice.upload(
+            f"/api/things/{thing['id']}/photos", image_bytes(color), f"{color}.png"
+        )
+        assert status == 201
+        await alice.ok("POST", f"/api/lists/{wishlist['id']}/items", {"thing_id": thing["id"]})
+    token = _token((await alice.ok("PUT", f"/api/lists/{wishlist['id']}/share"))["path"])
+    host = f"reader-{uuid4().hex[:8]}"
+
+    status, page, _ = await _public(token, host=host)
+    assert status == 200
+    covers = [thing["photo_url"] for thing in page["things"]]
+    assert len(covers) == 4
+    assert [(await _photo(url, host=host))[0] for url in covers] == [200] * 4
+    assert (await _public(token, host=host))[0] == 200, "the covers took none of its budget"
+    assert (await _public(token, host=host))[0] == 429
+
+
+async def test_the_owner_sees_when_the_link_was_last_opened(api_database) -> None:
+    alice = await member(api_database, "alice")
+    wishlist, *_ = await _wishlist(alice)
+    url = f"/api/lists/{wishlist['id']}/share"
+    share = await alice.ok("PUT", url)
+    assert share["last_viewed_at"] is None
+    assert (await _public(_token(share["path"])))[0] == 200
+    assert (await alice.ok("GET", url))["last_viewed_at"] is not None
 
 
 async def test_the_link_page_is_not_kept_indexed_or_sent_on() -> None:

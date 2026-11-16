@@ -256,8 +256,7 @@ async def _shown(db: AsyncSession, the_list: ThingList) -> list[_Shown]:
     return [_Shown(summary, None) for summary in summaries]
 
 
-async def public_list(token: str, db: AsyncSession, secret: str) -> PublicListOut:
-    share, the_list = await _resolve(token, db, secret)
+async def _public_out(token: str, db: AsyncSession, the_list: ThingList) -> PublicListOut:
     hidden = await class_state.hidden_columns(db, the_list.workspace_id)
     show_price = "price" in (the_list.columns or []) and "price" not in hidden
     shown = await _shown(db, the_list)
@@ -295,10 +294,6 @@ async def public_list(token: str, db: AsyncSession, secret: str) -> PublicListOu
                 "photo_url": (f"/api/public/lists/{token}/photos/{cover['id']}" if cover else None),
             }
         )
-    now = utc_now()
-    if share.last_viewed_at is None or now - share.last_viewed_at >= VIEW_STAMP_EVERY:
-        share.last_viewed_at = now
-        await db.commit()
     return PublicListOut.model_validate(
         {
             "name": the_list.name,
@@ -309,6 +304,22 @@ async def public_list(token: str, db: AsyncSession, secret: str) -> PublicListOu
             "truncated": len(shown) > PUBLIC_MAX_THINGS,
         }
     )
+
+
+async def public_list(
+    token: str, db: AsyncSession, uow_factory: UnitOfWorkFactory, secret: str
+) -> PublicListOut:
+    """What the link opens, built whole before the share's ``last_viewed_at``
+    is stamped (at most once an hour); a read that stamps nothing commits nothing."""
+
+    async with uow_factory() as uow:
+        share, the_list = await _resolve(token, db, secret)
+        result = await _public_out(token, db, the_list)
+        now = utc_now()
+        if share.last_viewed_at is None or now - share.last_viewed_at >= VIEW_STAMP_EVERY:
+            share.last_viewed_at = now
+            await uow.commit()
+        return result
 
 
 async def _in_list(db: AsyncSession, the_list: ThingList, thing_id: UUID) -> bool:
