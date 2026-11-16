@@ -57,17 +57,35 @@ async def _imported_ids(
     return found
 
 
-def _renamed_path(path: str | None, renamed: dict[str, str]) -> str | None:
+def _renamed_class(
+    class_name: str, field_name: str, renamed: dict[str, str], fields: dict[str, frozenset[str]]
+) -> str | None:
+    """The name ``class_name.field_name`` gives its class here, if it came under
+    another; ``None`` where the path is not the class's (``details.manufacturer``
+    is the built-in section's, not a class Details that came as ``Details (2)``)."""
+
+    key = ref_key(class_name)
+    own = fields.get(key)
+    if own is not None and ref_key(field_name) not in own:
+        return None
+    return renamed.get(key)
+
+
+def _renamed_path(
+    path: str | None, renamed: dict[str, str], fields: dict[str, frozenset[str]]
+) -> str | None:
     """``server.ram`` as ``server_2.ram`` when the class came as ``Server (2)``."""
 
     if path is None or "." not in path:
         return path
     class_name, _dot, field_name = path.partition(".")
-    new = renamed.get(ref_key(class_name))
+    new = _renamed_class(class_name, field_name, renamed, fields)
     return path if new is None else f"{new}.{field_name}"
 
 
-def _renamed_query(text: str, renamed: dict[str, str]) -> tuple[str, bool]:
+def _renamed_query(
+    text: str, renamed: dict[str, str], fields: dict[str, frozenset[str]]
+) -> tuple[str, bool]:
     """The query with each class it names (``class:server``, ``server.ram``)
     by the name that class has here; as it was when it cannot be read. True
     when it names such a class and stays as it was: too long to rename."""
@@ -80,8 +98,10 @@ def _renamed_query(text: str, renamed: dict[str, str]) -> tuple[str, bool]:
     for item in walk(node) if node is not None else ():
         if not isinstance(item, Condition):
             continue
-        if len(item.key) == 2 and ref_key(item.key[0]) in renamed:
-            changes.append((item.key_spans[0], renamed[ref_key(item.key[0])]))
+        if len(item.key) == 2:
+            new = _renamed_class(item.key[0], item.key[1], renamed, fields)
+            if new is not None:
+                changes.append((item.key_spans[0], new))
         elif item.key[0].casefold() == "class" and item.value and item.value_span:
             span = item.value_span
             if span.end - span.start != len(item.value):
@@ -139,6 +159,7 @@ def _wanted(
     export_id: str,
     ids: dict[str, UUID],
     renamed: dict[str, str],
+    fields: dict[str, frozenset[str]],
     progress: RunProgress,
 ):
     """The list as it comes here, and its Things with their notes, in order.
@@ -147,9 +168,9 @@ def _wanted(
     row = ThingList(kind=spec.kind, name=spec.name, description=spec.description)
     for key in ("status", "tag", "view", "sort", "direction"):
         setattr(row, key, getattr(spec, key))
-    row.q, too_long = _renamed_query(spec.q, renamed)
-    row.columns = [_renamed_path(column, renamed) for column in spec.columns]
-    row.sort_field = _renamed_path(spec.sort_field, renamed)
+    row.q, too_long = _renamed_query(spec.q, renamed, fields)
+    row.columns = [_renamed_path(column, renamed, fields) for column in spec.columns]
+    row.sort_field = _renamed_path(spec.sort_field, renamed, fields)
     if too_long:
         progress.warn(
             "list_class_renamed",
@@ -196,7 +217,9 @@ async def add_lists(
     result = progress.result
     created = handled = 0
     for spec in export.lists:
-        row, items = _wanted(spec, export.export_id, ids, plan.renamed, progress)
+        row, items = _wanted(
+            spec, export.export_id, ids, plan.renamed, plan.renamed_fields, progress
+        )
         wanted = _signature(row, items)
         for attempt in count(1):
             name = numbered(spec.name, attempt, NAME_MAX_LENGTH)

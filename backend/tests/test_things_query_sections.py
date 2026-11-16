@@ -13,6 +13,7 @@ import pytest
 
 from tests.export_support import import_own, own_zip, upload_own
 from tests.test_builtin_fields import _with_field
+from tests.test_lists_export import _with_lists
 from tests.test_things_query_api import _invalid, _names
 from tests.things_support import member
 
@@ -169,18 +170,49 @@ async def test_details_and_purchase_are_no_name_for_a_class(api_database, storag
     assert await _names(alice, "details.manufacturer:amd") == ["Ryzen box"]
     assert await _names(alice, "class:detail_rig") == []
 
-    # An import brings a class called Details under the next free name.
+    # An import brings a class called Details under the next free name; a list
+    # keeps the section's paths and follows the class's own fields to it.
     bob = await member(api_database, "sections-reserved-import")
-    classes = [{"id": "c1", "name": "Details", "fields": []}]
-    status, preview = await upload_own(bob, own_zip([], classes=classes))
+    classes = [
+        {"id": "c1", "name": "Details", "fields": [{"id": "f1", "name": "Grade", "type": "text"}]}
+    ]
+    things = [
+        {
+            "id": "t1",
+            "name": "Lamp",
+            "manufacturer": "AMD",
+            "classes": ["c1"],
+            "values": [{"field": "f1", "text": "A"}],
+        },
+    ]
+    lists = {
+        "lists": [
+            {
+                "name": "Graded",
+                "kind": "dynamic",
+                "q": "details.manufacturer:amd details.grade:a",
+                "view": "table",
+                "columns": ["name", "details.serial_number", "details.grade"],
+                "sort": "field",
+                "sort_field": "details.grade",
+            }
+        ]
+    }
+    data = _with_lists(own_zip(things, classes=classes), lists)
+    status, preview = await upload_own(bob, data)
     assert status == 201
     assert preview["preview"]["classes"] == [
         {"exported_name": "Details", "name": "Details (2)", "matched": False}
     ]
-    await import_own(api_database, bob, own_zip([], classes=classes))
+    await import_own(api_database, bob, data)
     assert [item["name"] for item in (await bob.ok("GET", "/api/classes"))["items"]] == [
         "Details (2)"
     ]
+    (graded,) = (await bob.ok("GET", "/api/lists"))["items"]
+    assert graded["q"] == "details.manufacturer:amd details_2.grade:a"
+    assert graded["columns"] == ["name", "details.serial_number", "details_2.grade"]
+    assert graded["sort_field"] == "details_2.grade"
+    assert await _names(bob, graded["q"]) == ["Lamp"]
 
 
 async def test_a_field_added_under_a_short_name_is_the_added_one(api_database) -> None:

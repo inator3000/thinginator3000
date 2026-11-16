@@ -202,6 +202,9 @@ class ClassPlan:
     # The classes that come under another name here, as a query names them
     # (``ref_key``): ``server`` → ``server_2`` for one that came as ``Server (2)``.
     renamed: dict[str, str] = field(default_factory=dict)
+    # A class renamed off a built-in section's name (``details`` → ``details_2``)
+    # owns only the paths of its own fields: ``details.manufacturer`` stays the section's.
+    renamed_fields: dict[str, frozenset[str]] = field(default_factory=dict)
 
 
 def _field_row(
@@ -241,6 +244,10 @@ async def _resolve_custom(
         name, matched = _decide(cls, taken)
         if name != cls.name:
             plan.renamed[ref_key(cls.name)] = ref_key(name)
+            if reserved_section(cls.name) is not None:
+                plan.renamed_fields[ref_key(cls.name)] = frozenset(
+                    ref_key(spec.name) for spec in cls.fields
+                )
         if matched:
             row = by_key[name_key(name)]
             fields = {(name_key(item.name), item.field_type): item for item in row.fields}
