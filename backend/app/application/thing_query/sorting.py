@@ -5,9 +5,8 @@
 as the query names it (``server.ram``). Several ``sort:`` terms break ties in
 the order they are written; ``sort:any`` lets go of those before it, as
 ``key:any`` does of any key. A ``sort:`` term finds nothing: it stands on
-its own at the top of the query, not in a group, beside ``OR`` or after ``-``
-(a query whole in one pair of parentheses is its top: the parser returns
-what they hold).
+its own at the top of the query, not in ``( )`` (the parser refuses that),
+beside ``OR`` or after ``-``.
 """
 
 from __future__ import annotations
@@ -15,7 +14,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef
-from app.application.thing_query.syntax import All, Condition, Node, QueryError, Span, walk
+from app.application.thing_query.syntax import (
+    SORT_PLACE,
+    All,
+    Condition,
+    Node,
+    QueryError,
+    Span,
+    walk,
+)
 
 # What ``sort:`` sorts by besides class fields: the Sort menu's, then the table's columns.
 SORT_KEYS = (
@@ -108,10 +115,7 @@ def sort_terms(node: Node | None, catalog: Catalog) -> list[SortTerm]:
     top = _top_items(node)
     for item in walk(node):
         if is_sort(item) and not any(item is one for one in top):
-            raise _fail(
-                "sort: stands on its own: not in ( ), beside OR or after -",
-                item.span,  # type: ignore[union-attr]
-            )
+            raise _fail(SORT_PLACE, item.span)  # type: ignore[union-attr]
     out: list[SortTerm] = []
     for item in top:
         if not is_sort(item):

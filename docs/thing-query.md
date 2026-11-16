@@ -68,9 +68,9 @@ Thing itself.
   in a fixed order, so pages hold together.
 - More `sort:` terms break ties in the order written:
   `sort:server.ram:desc sort:name`.
-- `sort:` stands on its own at the top of the query: in a group, beside `OR`
-  or after `-` it is refused (a query whole in one pair of parentheses is
-  its top). `sort:any` lets go of the sorts before it.
+- `sort:` stands on its own at the top of the query: in `( )` (even around
+  the whole query), beside `OR` or after `-` it is refused. `sort:any` lets
+  go of the sorts before it.
 - It comes before the list's own sort (`sort=` beside the query, the Sort
   menu): while the search has one the menu says *From search*, with its
   terms in a tooltip and no direction arrow; picking a sort there takes the

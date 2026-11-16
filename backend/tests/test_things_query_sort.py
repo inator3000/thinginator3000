@@ -122,6 +122,9 @@ async def test_built_in_sorts_put_things_without_the_value_last_both_ways(api_da
         ("tag:a OR sort:price", "sort: stands on its own", "sort:price"),
         ("-sort:price", "sort: stands on its own", "sort:price"),
         ("tag:b (tag:a sort:price)", "sort: stands on its own", "sort:price"),
+        # A group that is the whole query is a group all the same.
+        ("(tag:a sort:price)", "sort: stands on its own", "sort:price"),
+        ("((sort:price:desc))", "sort: stands on its own", "sort:price:desc"),
         ("sort:*", "sort takes :", "sort:*"),
         ("sort=price", "sort takes :", "sort=price"),
     ],
@@ -145,6 +148,9 @@ async def test_a_default_search_may_sort_and_a_wrong_sort_is_refused(api_databas
 
     kept, body, _ = await _set(alice, space, "status:owned sort:server.ram:desc")
     refused, wrong, _ = await _set(alice, space, "status:owned sort:server.cpu")
+    # Wrapped, the page would lay typed text beside it as `(…) drill`: refused here.
+    wrapped, grouped, _ = await _set(alice, space, "(status:owned sort:price:desc)")
 
     assert kept == 200, body
     assert refused == 422, wrong
+    assert wrapped == 422, grouped
