@@ -121,6 +121,7 @@ async def test_built_in_sorts_put_things_without_the_value_last_both_ways(api_da
         ("sort:server.bays", "Server.Bays is a slot", "server.bays"),
         ("tag:a OR sort:price", "sort: stands on its own", "sort:price"),
         ("-sort:price", "sort: stands on its own", "sort:price"),
+        ("tag:b (tag:a sort:price)", "sort: stands on its own", "sort:price"),
         ("sort:*", "sort takes :", "sort:*"),
         ("sort=price", "sort takes :", "sort=price"),
     ],

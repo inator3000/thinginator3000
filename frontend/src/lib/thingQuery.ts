@@ -669,7 +669,7 @@ export interface QuerySort {
  * them: `sort:any` lets go of those before it. */
 export function querySorts(text: string): QuerySort[] {
   let out: QuerySort[] = []
-  for (const term of topTerms(text, 'sort')) {
+  for (const term of topTerms(unwrapped(text), 'sort')) {
     if (term.op !== ':') continue
     const raw = unquote(term.raw).toLowerCase()
     if (raw === 'any' && !term.raw.startsWith('"')) {
@@ -685,6 +685,23 @@ export function querySorts(text: string): QuerySort[] {
     )
   }
   return out
+}
+
+/** A query in one pair of parentheses as the server reads it: what they hold. */
+function unwrapped(text: string): string {
+  const tokens = tokenize(text).filter((token) => token.kind !== 'space')
+  const first = tokens[0]
+  const last = tokens[tokens.length - 1]
+  if (!first || !last || text[first.start] !== '(' || text[last.start] !== ')') return text
+  let depth = 0
+  for (const token of tokens) {
+    if (token.kind !== 'logic') continue
+    if (text[token.start] === '(') depth += 1
+    if (text[token.start] === ')') depth -= 1
+    // Closed before the end: not one pair around it all.
+    if (depth === 0 && token !== last) return text
+  }
+  return unwrapped(text.slice(first.end, last.start))
 }
 
 /** The term `sort` writes for `key` in `direction` (`sort:server.ram:desc`). */

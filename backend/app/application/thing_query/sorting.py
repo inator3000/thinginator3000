@@ -5,7 +5,9 @@
 as the query names it (``server.ram``). Several ``sort:`` terms break ties in
 the order they are written; ``sort:any`` lets go of those before it, as
 ``key:any`` does of any key. A ``sort:`` term finds nothing: it stands on
-its own at the top of the query, not in ``( )``, beside ``OR`` or after ``-``.
+its own at the top of the query, not in a group, beside ``OR`` or after ``-``
+(a query whole in one pair of parentheses is its top: the parser returns
+what they hold).
 """
 
 from __future__ import annotations

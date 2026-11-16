@@ -96,7 +96,10 @@ describe('the sort the search says', () => {
     expect(querySorts('sort:price sort:any')).toEqual([])
     expect(querySorts('sort:any sort:name:desc')).toEqual([{ key: 'name', direction: 'desc' }])
     expect(querySorts('tag:a OR sort:price')).toEqual([])
-    expect(querySorts('(tag:a sort:price)')).toEqual([])
+    expect(querySorts('tag:b (tag:a sort:price)')).toEqual([])
+    expect(querySorts('(tag:a) OR (sort:price)')).toEqual([])
+    // A query whole in one pair of parentheses is its top, as the server reads it.
+    expect(querySorts('((tag:a sort:price))')).toEqual([{ key: 'price', direction: 'asc' }])
     expect(querySorts('-sort:price')).toEqual([])
   })
 
