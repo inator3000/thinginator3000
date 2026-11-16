@@ -29,6 +29,8 @@ const props = defineProps<{
   result: DashboardCardResult
   // In the Add card dialog: no link out, the header names it a preview.
   preview?: boolean
+  // In Customize: the slot's bar carries the title, so no header of its own.
+  customizing?: boolean
 }>()
 
 const router = useRouter()
@@ -69,7 +71,7 @@ const empty = computed(() => {
 
 <template>
   <Card class="t-dash-list">
-    <CardHeader :title="title" :hint="hint">
+    <CardHeader v-if="!customizing" :title="title" :hint="hint">
       <template #icon><icons.lists /></template>
       <template v-if="!preview" #actions>
         <CardAction :label="`Open ${title}`" :to="`/lists/${listId}`"><icons.next /></CardAction>

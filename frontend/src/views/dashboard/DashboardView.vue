@@ -457,6 +457,7 @@ async function removeCard(card: DashboardCard) {
                   :field-label="card.field_label"
                   :unit="card.unit"
                   :result="card.result"
+                  :customizing="customizing"
                 />
               </div>
             </div>

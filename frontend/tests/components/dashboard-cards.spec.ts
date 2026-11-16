@@ -287,6 +287,33 @@ describe('the dashboard layout', () => {
 })
 
 describe('Customize', () => {
+  it('names each card once, on its bar, and gives the card its own title back on Done', async () => {
+    await open([...BUILTINS.map((key) => builtin(key)), sumCard])
+    api.saveDashboardLayout.mockImplementation(async (body) => ({
+      cards: [...BUILTINS.map((key) => builtin(key)), sumCard].filter((one) =>
+        body.order.includes(one.key),
+      ),
+      can_edit: true,
+    }))
+    const times = (key: string, title: string) => text(card(key)).split(title).length - 1
+    const titles = { warranties_ending: 'Warranties ending', paid: 'What it cost', c1: 'Servers' }
+    for (const [key, title] of Object.entries(titles)) expect(times(key, title)).toBe(1)
+
+    button('Customize').click()
+    await flushPromises()
+    for (const [key, title] of Object.entries(titles)) {
+      expect(times(key, title)).toBe(1)
+      expect(text(card(key)?.querySelector('.t-dash-slot__bar') ?? null)).toContain(title)
+    }
+
+    button('Done').click()
+    await flushPromises()
+    for (const [key, title] of Object.entries(titles)) {
+      expect(card(key)?.querySelector('.t-dash-slot__bar')).toBeNull()
+      expect(times(key, title)).toBe(1)
+    }
+  })
+
   it('moves a card down its column, hides one, and Done saves the order for everyone', async () => {
     await open()
     api.saveDashboardLayout.mockImplementation(async (body) => ({

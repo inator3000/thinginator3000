@@ -26,7 +26,8 @@ import ThingTile from '../ThingTile.vue'
 
 // One of the dashboard's own cards. A card with nothing to say (no prices,
 // nothing due) is left out, except in Customize, where every card shows so
-// it can be put in its place.
+// it can be put in its place. There the slot's bar above it carries its
+// title, so its own header is left out and the title shows once.
 const props = defineProps<{
   cardKey: BuiltinKey
   board: Dashboard
@@ -126,7 +127,7 @@ const pricedText = computed(() => {
   </MetricGrid>
 
   <Card v-else-if="cardKey === 'recently_added'">
-    <CardHeader title="Recently added">
+    <CardHeader v-if="!customizing" title="Recently added">
       <template #actions>
         <CardAction label="All things" :to="{ path: '/things', query: { q: '' } }"
           ><icons.next /></CardAction
@@ -146,7 +147,7 @@ const pricedText = computed(() => {
   </Card>
 
   <Card v-else-if="cardKey === 'places'">
-    <CardHeader title="Places" :hint="`${places.length} top level`">
+    <CardHeader v-if="!customizing" title="Places" :hint="`${places.length} top level`">
       <template #actions>
         <CardAction label="All places" to="/places"><icons.next /></CardAction>
       </template>
@@ -174,7 +175,7 @@ const pricedText = computed(() => {
   </Card>
 
   <Card v-else-if="cardKey === 'paid' && (board.paid_by_currency.length || customizing)">
-    <CardHeader title="What it cost" :hint="pricedText" />
+    <CardHeader v-if="!customizing" title="What it cost" :hint="pricedText" />
     <CardContent v-if="board.paid_by_currency.length" class="t-dash__paid">
       <p class="t-dash__paid-total t-num">
         <span
@@ -195,7 +196,11 @@ const pricedText = computed(() => {
   </Card>
 
   <Card v-else-if="cardKey === 'warranties_ending'">
-    <CardHeader title="Warranties ending" :hint="expired ? `${expired} expired` : warrantyWindow">
+    <CardHeader
+      v-if="!customizing"
+      title="Warranties ending"
+      :hint="expired ? `${expired} expired` : warrantyWindow"
+    >
       <template #icon><icons.warranty /></template>
     </CardHeader>
     <CardRows v-if="board.warranties_ending.length">
@@ -226,6 +231,7 @@ const pricedText = computed(() => {
 
   <Card v-else-if="cardKey === 'maintenance_due' && (board.maintenance_due.length || customizing)">
     <CardHeader
+      v-if="!customizing"
       title="Maintenance due"
       :hint="
         board.maintenance_overdue_count
@@ -265,7 +271,11 @@ const pricedText = computed(() => {
   </Card>
 
   <Card v-else-if="cardKey === 'needs_attention'">
-    <CardHeader title="Needs attention" :hint="String(board.needs_attention_count)" />
+    <CardHeader
+      v-if="!customizing"
+      title="Needs attention"
+      :hint="String(board.needs_attention_count)"
+    />
     <CardRows v-if="board.needs_attention.length">
       <Row
         v-for="thing in board.needs_attention"
@@ -292,7 +302,7 @@ const pricedText = computed(() => {
   </Card>
 
   <Card v-else-if="cardKey === 'classes'">
-    <CardHeader title="Classes" :hint="String(board.classes.length)">
+    <CardHeader v-if="!customizing" title="Classes" :hint="String(board.classes.length)">
       <template #actions>
         <CardAction v-if="board.classes.length" label="All classes" to="/classes">
           <icons.next />
