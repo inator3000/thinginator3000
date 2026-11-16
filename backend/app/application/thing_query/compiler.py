@@ -16,7 +16,7 @@ from sqlalchemy import ColumnElement, and_, func, literal, not_, or_, select, tr
 from sqlalchemy.orm import aliased
 
 from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef, ref_key
-from app.application.thing_query.sections import TOP_LEVEL, Column, column_key, resolve
+from app.application.thing_query.sections import PRICE, TOP_LEVEL, Column, column_key, resolve
 from app.application.thing_query.sorting import sort_terms
 from app.application.thing_query.syntax import (
     All,
@@ -68,6 +68,8 @@ _COLUMNS = {
 _PLACE_WALK_DEPTH = 1000
 # ``key:>value``: a comparison written after the colon, as the help shows it.
 _AFTER_COLON = re.compile(r"(>=|<=|>|<)(.+)", re.DOTALL)
+# ``1000eur``: an amount in one currency (ISO 4217, any case).
+_IN_CURRENCY = re.compile(r"(.*?)\s*([A-Za-z]{3})", re.DOTALL)
 _DATE = re.compile(r"(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?")
 
 
@@ -144,6 +146,40 @@ def compared(node: Condition) -> tuple[str, str, Span]:
         return node.op, node.value, span
     op, value = match.groups()
     return op, value, Span(span.start + len(op), span.end)
+
+
+def ranged(node: Condition) -> tuple[tuple[str, Span], tuple[str, Span]] | None:
+    """``key:a..b``: its two ends with their spans; ``None`` for one value (a
+    quoted one is always one). Raises ``QueryError`` for a range after another
+    operator or with an end missing."""
+
+    op, text, span = compared(node)
+    quoted = node.value_span is not None and span.end - span.start != len(text)
+    low, dots, high = text.partition("..")
+    if quoted or not dots:
+        return None
+    if op not in (":", "="):
+        raise _fail(f"A range goes after :, as in {'.'.join(node.key)}:1..5", node.span)
+    if not low.strip() or not high.strip():
+        raise _fail("Put a value on each side of ..", span)
+    at = span.start + len(low) + len(dots)
+    return (low, Span(span.start, span.start + len(low))), (high, Span(at, span.end))
+
+
+def _with_currency(text: str, span: Span) -> tuple[str, Span, str | None, Span | None]:
+    """``1000eur`` as ``1000`` and ``EUR``, with their spans; a plain amount has none."""
+
+    match = _IN_CURRENCY.fullmatch(text)
+    if match is None or not match.group(1).strip():
+        return text, span, None, None
+    amount = match.group(1)
+    start = span.start + text.rindex(match.group(2))
+    return (
+        amount,
+        Span(span.start, span.start + len(amount)),
+        match.group(2).upper(),
+        Span(start, start + 3),
+    )
 
 
 class _Compiler:
@@ -366,15 +402,43 @@ class _Compiler:
             filled = column.is_not(None)
             return filled if node.op == "filled" else not_(filled)
         op, text, span = compared(node)
+        ends = ranged(node)
         if about.type == "number":
-            given = number(text)
-            if given is None:
-                raise _fail(f"{what} is a number: compare it with a number", span)
-            return and_(column.is_not(None), _compare(column, op, given))
-        days = period(text)
-        if days is None:
-            raise _fail(f"{what} is a date: write 2025, 2025-06 or 2025-06-14", span)
-        start, end = days
+            currencies: list[tuple[str, Span]] = []
+
+            def amount(text: str, span: Span) -> Decimal:
+                if about is PRICE:
+                    text, span, currency, at = _with_currency(text, span)
+                    if currency is not None and at is not None:
+                        currencies.append((currency, at))
+                given = number(text)
+                if given is None:
+                    raise _fail(f"{what} is a number: compare it with a number", span)
+                return given
+
+            if ends is None:
+                condition = _compare(column, op, amount(text, span))
+            else:
+                (low, low_span), (high, high_span) = ends
+                condition = and_(column >= amount(low, low_span), column <= amount(high, high_span))
+            if len({currency for currency, _at in currencies}) > 1:
+                raise _fail("A range is in one currency", currencies[-1][1])
+            if currencies:
+                # ``1000eur``: that currency alone; a plain amount compares in any.
+                condition = and_(condition, Thing.currency == currencies[0][0])
+            return and_(column.is_not(None), condition)
+
+        def days_of(text: str, span: Span) -> tuple[date, date]:
+            days = period(text)
+            if days is None:
+                raise _fail(f"{what} is a date: write 2025, 2025-06 or 2025-06-14", span)
+            return days
+
+        if ends is not None:
+            (low, low_span), (high, high_span) = ends
+            start, end = days_of(low, low_span)[0], days_of(high, high_span)[1]
+            return and_(column.is_not(None), column >= start, column < end)
+        start, end = days_of(text, span)
         within = and_(column >= start, column < end)
         compare = {
             ":": within,
@@ -429,11 +493,25 @@ class _Compiler:
         assert node.value is not None and node.value_span is not None
         if item.type == "number":
             op, text, span = compared(node)
-            given = number(text, item.unit)
-            if given is None:
-                raise _fail(f"{what} is a number field: compare it with a number", span)
             column = ThingFieldValue.number_value
-            return self._with_value(item, column.is_not(None), _compare(column, op, given))
+
+            def given(text: str, span: Span) -> Decimal:
+                found = number(text, item.unit)
+                if found is None:
+                    raise _fail(f"{what} is a number field: compare it with a number", span)
+                return found
+
+            ends = ranged(node)
+            if ends is not None:
+                (low, low_span), (high, high_span) = ends
+                return self._with_value(
+                    item,
+                    column >= given(low, low_span),
+                    column <= given(high, high_span),
+                )
+            return self._with_value(
+                item, column.is_not(None), _compare(column, op, given(text, span))
+            )
         if node.op in ("<", "<=", ">", ">="):
             raise _fail(f"{what} is a text field: use : (has) or = (is), not {node.op}", node.span)
         column = ThingFieldValue.text_value

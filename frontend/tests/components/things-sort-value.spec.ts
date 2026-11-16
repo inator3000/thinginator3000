@@ -87,7 +87,7 @@ beforeEach(() => {
       Object.fromEntries((params.fields ?? []).map((key) => [key, values[key] ?? null]))
     return {
       items: [
-        thing('ryzen', asked({ 'cpu.cores': '16', 'cpu.cache': '128' })),
+        thing('ryzen', asked({ 'cpu.cores': '16', 'cpu.cache': '128', 'details.firmware': '2.1' })),
         // Its workspace leaves the serial number out of its pages.
         thing('mystery', asked({}), ['serial_number']),
       ],
@@ -209,6 +209,42 @@ describe('a list sorted by a class field', () => {
     await open('/things?view=cards')
     expect(lastQuery()?.fields).toBeUndefined()
     expect(Object.values(cardLines()).every((line) => line?.includes('Kitchen'))).toBe(true)
+  })
+})
+
+describe('a field the workspace added to Details', () => {
+  const FIRMWARE = {
+    items: [
+      {
+        key: 'details',
+        name: 'Details',
+        fields: [],
+        custom_fields: [{ id: 'f9', name: 'Firmware', type: 'text', unit: null, required: false }],
+        things_count: 2,
+      },
+    ],
+  }
+
+  it('says its value on a row when the list is sorted by it', async () => {
+    api.builtinClasses.mockResolvedValue(FIRMWARE)
+    await open('/things?q=sort:details.firmware:desc')
+    expect(lastQuery()?.fields).toEqual(['details.firmware'])
+    expect(rowLines().ryzen).toBe('Firmware · 2.1')
+    expect(rowLines().mystery).toContain('Kitchen')
+  })
+
+  it('is a table column shown for its sort', async () => {
+    api.builtinClasses.mockResolvedValue(FIRMWARE)
+    await open('/things?view=table&q=sort:details.firmware:desc')
+    expect(headers()).toEqual(['Name', 'Firmware', 'Class', 'Place', 'Status', 'Qty'])
+    expect(firstRowCells().slice(0, 2)).toEqual(['ryzen', '2.1'])
+  })
+
+  it('is a column the table keeps when chosen', async () => {
+    api.builtinClasses.mockResolvedValue(FIRMWARE)
+    await open('/things?view=table&cols=name,details.firmware')
+    expect(headers()).toEqual(['Name', 'Firmware'])
+    expect(lastQuery()?.fields).toEqual(['details.firmware'])
   })
 })
 

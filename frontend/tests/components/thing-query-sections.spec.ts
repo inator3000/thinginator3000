@@ -69,6 +69,18 @@ describe('the built-in classes in suggestions', () => {
   })
 })
 
+describe('ranges and currencies in suggestions', () => {
+  it('name a range and a currency where price, bought and a number or date field are offered', () => {
+    const detail = (text: string, label: string) =>
+      suggestions(text, text.length, vocabulary, 20).find((item) => item.label === label)?.detail
+    expect(detail('pri', 'price:')).toContain('price:100..500')
+    expect(detail('pri', 'price:')).toContain('price>1000eur')
+    expect(detail('bou', 'bought:')).toContain('bought:2025-01..2025-06')
+    expect(detail('purchase.', 'purchase.order_no')).toContain('a..b')
+    expect(detail('purchase.', 'purchase.bought_on')).toContain('a..b')
+  })
+})
+
 describe('one key however it is written', () => {
   it('lets details.manufacturer and purchase.price replace the default search terms on them', () => {
     expect(withDefaultSearch('maker:asus price>5 status:owned', 'details.manufacturer:amd')).toBe(

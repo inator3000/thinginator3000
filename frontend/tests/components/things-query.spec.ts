@@ -413,6 +413,8 @@ describe('the search field', () => {
     expect(help?.textContent).toContain('both names are reserved')
     expect(help?.textContent).toContain('price>1000')
     expect(help?.textContent).toContain('warranty<2026-01')
+    expect(help?.textContent).toContain('price:100..500')
+    expect(help?.textContent).toContain('price>1000eur')
     expect(document.body.querySelector('button[aria-label="Search syntax"]')).not.toBeNull()
   })
 })

@@ -39,6 +39,10 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   `sort:price:desc`. `details` and `purchase` are reserved: a class cannot
   be called so (any case or punctuation the search reads the same, 422
   `class.name_reserved`), and an import brings one in as `Details (2)`.
+  Ranges `price:100..500`, `bought:2025-01..2025-06` (and a class number
+  field's, `gpu.vram:8..16`); a currency after a price, `price>1000eur`,
+  keeps that currency alone. A field added to Details or Purchase is a table
+  column (Columns) and says its value on cards and rows sorted by it.
   The place picker looks for what is typed as one quoted phrase, so a
   `19" rack` is found by its name. The field
   colours the query, suggests keys, classes, fields and values in a panel

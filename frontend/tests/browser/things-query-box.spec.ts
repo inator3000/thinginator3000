@@ -224,7 +224,7 @@ describe.each([
     for (const piece of wrong) expect(getComputedStyle(piece).textDecorationStyle).toBe('wavy')
   })
 
-  it('opens its suggestions exactly as wide as the field, long ones cut short', async () => {
+  it('opens its suggestions exactly as wide as the field, long ones whole inside it', async () => {
     await openThings()
     await typeInto('class:')
     await frame()
@@ -241,9 +241,10 @@ describe.each([
         expect(part.getBoundingClientRect().right).toBeLessThanOrEqual(list.right)
       }
     }
-    // The long class is there, cut short inside the panel rather than running past it.
-    const parts = options().flatMap((option) => [...option.children] as HTMLElement[])
-    expect(parts.some((part) => part.scrollWidth > part.clientWidth)).toBe(true)
+    // The long class is there whole, broken inside the panel rather than cut or running past it.
+    const labels = options().map((option) => option.querySelector('.t-query__label') as HTMLElement)
+    for (const label of labels) expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth + 1)
+    expect(labels.some((label) => label.getBoundingClientRect().height > 24)).toBe(true)
   })
 
   it('keeps the complaint under the suggestions, not over them', async () => {

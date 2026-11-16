@@ -312,6 +312,29 @@ describe('the Things table', () => {
     expect(router.currentRoute.value.query.cols).toBe('name,class,place,status,quantity,server.ram')
     expect(lastQuery()).toMatchObject({ fields: ['server.ram'] })
   })
+
+  it('the Columns picker offers the fields added to Details and Purchase under their block', async () => {
+    api.builtinClasses.mockResolvedValue({
+      items: [
+        {
+          key: 'purchase',
+          name: 'Purchase & warranty',
+          fields: [],
+          custom_fields: [{ id: 'f9', name: 'Order no', type: 'number', unit: null }],
+          things_count: 0,
+        },
+      ],
+    })
+    await open('/things?view=table')
+    button('Columns')?.click()
+    await flushPromises()
+    document
+      .querySelector<HTMLButtonElement>('[aria-label="Add Purchase & warranty Order no"]')
+      ?.click()
+    await flushPromises()
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty', 'Order no'])
+    expect(lastQuery()).toMatchObject({ fields: ['purchase.order_no'] })
+  })
 })
 
 describe('the results head', () => {

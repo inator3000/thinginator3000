@@ -379,9 +379,10 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
               reserved: no class may take them)
             </dd>
             <dt>price&gt;1000</dt>
-            <dd
-              >also bought:2025, warranty&lt;2026-01, !warranty; any currency, the amount alone</dd
-            >
+            <dd>
+              also price:100..500, price&gt;1000eur (that currency only; plain: any),
+              bought:2025-01..2025-06, warranty&lt;2026-01, !warranty
+            </dd>
             <dt>status:any</dt>
             <dd>no filter on a key, any key (is:any, tag:any…); key:"any" is the word</dd>
             <dt>a OR b, ( )</dt>
@@ -426,7 +427,7 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
           @click="take(item)"
         >
           <span class="t-query__label">{{ item.label }}</span>
-          <span class="t-query__detail">{{ item.detail }}</span>
+          <span class="t-query__detail" :title="item.detail">{{ item.detail }}</span>
         </li>
       </ul>
       <p
@@ -600,26 +601,26 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
 
 .t-query__option {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 12px;
+  column-gap: 12px;
   min-width: 0;
   cursor: pointer;
 }
 
-/* Long ones are cut short: the hint keeps up to 45% of the row, the key or
-   class the rest. */
+/* What a suggestion writes is never cut: it takes its whole width, breaking
+   only a name longer than the panel. The hint has the rest, cut short (its
+   whole text is its title); with too little room it goes under the key. */
 .t-query__label {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
+  flex: 0 1 auto;
+  max-width: 100%;
   font-family: var(--font-mono, ui-monospace, monospace);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .t-query__detail {
-  flex: 0 0 auto;
-  max-width: 45%;
+  flex: 1 1 6rem;
+  min-width: 6rem;
   overflow: hidden;
   color: var(--color-text-muted);
   font-size: 12.5px;

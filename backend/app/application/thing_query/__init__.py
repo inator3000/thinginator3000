@@ -24,6 +24,7 @@ from uuid import UUID
 from sqlalchemy import ColumnElement
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.application.thing_query import sections
 from app.application.thing_query.catalog import (
     Catalog,
     ClassRef,
@@ -97,14 +98,18 @@ async def condition(db: AsyncSession, workspace_id: UUID, text: str) -> ColumnEl
 
 def find_path(catalog: Catalog, path: str) -> tuple[ClassRef, FieldRef] | None:
     """The class and field ``path`` names as a query does (``server.motherboard``,
-    any case, a name's spaces as ``_``); ``None`` if the workspace has none."""
+    any case, a name's spaces as ``_``; ``details.firmware`` for a field added to
+    a built-in class); ``None`` if the workspace has none, or the path is a
+    built-in class's own field (``details.manufacturer``, a column of the Thing)."""
 
     class_name, dot, field_name = path.partition(".")
     if not dot:
         return None
-    found = catalog.find(class_name)
-    item = found.find_field(field_name) if found else None
-    return (found, item) if found and item else None
+    try:
+        resolved = sections.resolve(catalog, class_name, field_name, Span(0, 0), Span(0, 0))
+    except QueryError:
+        return None
+    return resolved.found
 
 
 def referenced_fields(node: Node | None, catalog: Catalog) -> list[tuple[ClassRef, FieldRef]]:

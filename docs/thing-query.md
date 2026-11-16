@@ -29,13 +29,16 @@ field says ROG. Quote a phrase to match it as one piece: `"rack 2"`.
 | `bought:2025`, `bought:2025-06`, `bought=2025-06-14` | Bought in that year, month or on that day |
 | `bought>2025-06`, `warranty<2026-01` | After the month (from July), before it; `>=` and `<=` take it in |
 | `!warranty`, `!warranty:*`, `warranty:*` | No warranty date, one |
+| `price:100..500`, `bought:2025-01..2025-06`, `gpu.vram:8..16` | Between the two, both ends counted (a year or month at either end is all of its days); after `:` or `=` only |
+| `price>1000eur`, `price<500usd`, `price:100..500eur` | In that currency alone (any case); without one, the amount in any currency |
 
 `class`, `status` and `tag` also take `a|b|c`.
 
 A price is the amount as entered, for one of the Thing (`sort:price`
-orders by the total of its quantity): Things priced in other currencies
-compare by the amount alone. `purchase.currency=eur` keeps
-one currency. A date is written `2025`, `2025-06` or `2025-06-14`.
+orders by the total of its quantity). A plain amount compares in any
+currency; a currency written after it (`1000eur`) keeps that one alone, as
+`purchase.currency=eur` does. A range is in one currency: `1eur..5usd` is
+refused. A quoted value is one value, never a range (`price:"1..2"`). A date is written `2025`, `2025-06` or `2025-06-14`.
 
 ## Details and Purchase & warranty
 

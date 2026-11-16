@@ -62,7 +62,8 @@ def field_values(
     (a number without its trailing zeros); ``None`` where it has none, its
     class is not applied, the field is a slot or the workspace has no such field."""
 
-    applied = {cls.id for cls in classes.classes}
+    # A field added to Details or Purchase has a value while the Thing shows the block.
+    applied = {cls.id for cls in [*classes.classes, *classes.builtin]}
     out: dict[str, str | None] = {}
     for path in paths:
         found = thing_query.find_path(catalog, path)

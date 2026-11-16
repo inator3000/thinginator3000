@@ -15,6 +15,7 @@ from tests.export_support import import_own, own_zip, upload_own
 from tests.test_builtin_fields import _with_field
 from tests.test_lists_export import _with_lists
 from tests.test_things_query_api import _invalid, _names
+from tests.test_things_table import _page
 from tests.things_support import member
 
 pytestmark = pytest.mark.asyncio
@@ -271,3 +272,97 @@ async def test_a_value_that_does_not_fit_points_at_itself(api_database) -> None:
     message, at = await _invalid(alice, "sort:purchase.link")
     assert message.startswith("There is no sort by purchase.link")
     assert at == "purchase.link"
+
+
+async def test_a_table_and_a_sort_read_a_field_added_to_a_section(api_database) -> None:
+    alice = await member(api_database, "sections-columns")
+    await _shop(alice)
+    nuc = next(item for item in (await alice.ok("GET", "/api/things", q="nuc"))["items"])
+    await alice.ok("DELETE", f"/api/things/{nuc['id']}/builtin/purchase")
+
+    page = await _page(
+        alice,
+        q="sort:purchase.order:desc",
+        fields=["purchase.order", "details.firmware", "details.manufacturer", "purchase.nothing"],
+    )
+    by_name = {item["name"]: item["fields"] for item in page["items"]}
+    assert by_name["Ryzen box"] == {
+        "purchase.order": "3",
+        "details.firmware": "1.2.0",
+        # A built-in field of its own is a column of the Thing, not asked this way.
+        "details.manufacturer": None,
+        "purchase.nothing": None,
+    }
+    # A Thing that no longer shows Purchase & warranty has none of its fields.
+    assert by_name["NUC"]["purchase.order"] is None
+    assert by_name["Rack"]["details.firmware"] is None
+    # The older ``sort=field`` reads it too.
+    legacy = await _page(alice, sort="field", sort_field="details.firmware", direction="desc")
+    assert legacy["items"][0]["name"] == "Ryzen box"
+
+
+async def test_ranges_and_a_currency_after_the_amount(api_database) -> None:
+    alice = await member(api_database, "sections-ranges")
+    await _shop(alice)
+
+    # Both ends count; a year or month is all of its days.
+    assert await _names(alice, "price:400..1500") == ["NUC", "Ryzen box"]
+    assert await _names(alice, "purchase.price=401..1500") == ["Ryzen box"]
+    assert await _names(alice, "price:1,5..400") == ["NUC"]
+    assert await _names(alice, "bought:2025-01..2025-06") == ["Old drive", "Ryzen box"]
+    assert await _names(alice, "bought:2024..2025-03") == ["NUC", "Ryzen box"]
+    assert await _names(alice, "warranty:2025..2026") == ["NUC"]
+    assert await _names(alice, "-bought:2025-01..2025-06") == ["NUC", "Rack"]
+    # A class field's number too, its unit allowed on each end.
+    assert await _names(alice, "purchase.order:2..5") == ["Ryzen box"]
+    # A currency after the amount keeps that currency alone; without one, any.
+    assert await _names(alice, "price:>100eur") == ["Ryzen box"]
+    assert await _names(alice, "price>100 USD") == []
+    assert await _names(alice, "price>100usd") == ["NUC"]
+    assert await _names(alice, "price<500usd") == ["NUC"]
+    assert await _names(alice, "price<500eur") == []
+    assert await _names(alice, "price:100..2000EUR") == ["Ryzen box"]
+    assert await _names(alice, "price:100eur..2000eur") == ["Ryzen box"]
+    assert await _names(alice, "-price>100usd") == ["Old drive", "Rack", "Ryzen box"]
+    # A quoted value is one value, never a range.
+    assert await _invalid(alice, 'price:"1..2"') == (
+        "price is a number: compare it with a number",
+        '"1..2"',
+    )
+
+
+async def test_a_bad_range_or_currency_points_at_its_part(api_database) -> None:
+    alice = await member(api_database, "sections-ranges-bad")
+    await _shop(alice)
+
+    assert await _invalid(alice, "price:100..abc") == (
+        "price is a number: compare it with a number",
+        "abc",
+    )
+    assert await _invalid(alice, "price:x..5") == (
+        "price is a number: compare it with a number",
+        "x",
+    )
+    assert await _invalid(alice, "bought:2025-01..2025-13") == (
+        "bought is a date: write 2025, 2025-06 or 2025-06-14",
+        "2025-13",
+    )
+    assert await _invalid(alice, "price:100..") == ("Put a value on each side of ..", "100..")
+    assert await _invalid(alice, "price>1..5") == (
+        "A range goes after :, as in price:1..5",
+        "price>1..5",
+    )
+    assert await _invalid(alice, "price:1eur..5usd") == ("A range is in one currency", "usd")
+    assert await _invalid(alice, "price>12ab") == (
+        "price is a number: compare it with a number",
+        "12ab",
+    )
+    # A currency is the price's alone.
+    assert await _invalid(alice, "details.quantity>0eur") == (
+        "details.quantity is a number: compare it with a number",
+        "0eur",
+    )
+    assert await _invalid(alice, "purchase.order>5eur") == (
+        "Purchase & warranty.Order is a number field: compare it with a number",
+        "5eur",
+    )

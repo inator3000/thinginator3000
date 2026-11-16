@@ -30,8 +30,8 @@ const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'maker', detail: 'Manufacturer has the text' },
   { key: 'model', detail: 'Model has the text' },
   { key: 'serial', detail: 'Serial number has the text' },
-  { key: 'price', detail: 'Price: price>1000, price<=500' },
-  { key: 'bought', detail: 'Bought on: bought:2025, bought>2025-06' },
+  { key: 'price', detail: 'Price: price>1000, price:100..500, price>1000eur' },
+  { key: 'bought', detail: 'Bought on: bought:2025, bought:2025-01..2025-06' },
   { key: 'warranty', detail: 'Warranty until: warranty<2026-01, !warranty' },
   { key: 'sort', detail: 'Order: sort:price:desc, sort:class.field' },
 ]
@@ -360,8 +360,8 @@ function insideQuote(text: string, caret: number): boolean {
 const FIELD_DETAIL: Record<string, string> = {
   text: 'text: field:value has it, = is it',
   url: 'link: field:value has it',
-  number: 'number: > < >= <= = !=',
-  date: 'date: 2025, 2025-06, >2025-06, :* filled',
+  number: 'number: > < >= <= = !=, a..b',
+  date: 'date: 2025, 2025-06, >2025-06, a..b',
   item: 'slot: :* filled, :name what fills it',
 }
 

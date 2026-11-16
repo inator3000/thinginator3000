@@ -35,7 +35,7 @@ import {
 } from '@inator/ui-kit/v2'
 import { isApiError } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
-import type { ListItem, ThingClass, ThingList } from '../../api/contracts'
+import type { BuiltinClass, ListItem, ThingClass, ThingList } from '../../api/contracts'
 import AddThingsModal from '../../components/AddThingsModal.vue'
 import LinkedText from '../../components/LinkedText.vue'
 import ListDescriptionModal from '../../components/ListDescriptionModal.vue'
@@ -85,7 +85,9 @@ const manual = computed(() => sortKey.value === MANUAL)
 
 const classList = ref<ThingClass[]>([])
 const hiddenBuiltins = ref<string[]>([])
-const fieldInfo = computed(() => classFieldColumns(classList.value))
+// The fields the workspace added to Details and Purchase: columns like a class's.
+const builtinList = ref<BuiltinClass[]>([])
+const fieldInfo = computed(() => classFieldColumns(classList.value, builtinList.value))
 const columnOptions = computed(() => pickerOptions(fieldInfo.value, hiddenBuiltins.value))
 const askedFields = computed(() => (view.value === 'table' ? fieldColumns(columns.value) : []))
 const things = computed(() => items.value.map((item) => item.thing))
@@ -158,7 +160,10 @@ async function loadColumns() {
       api.builtinClasses().catch(() => null),
     ])
     classList.value = classes.items
-    if (builtins) hiddenBuiltins.value = hiddenColumns(builtins.items)
+    if (builtins) {
+      hiddenBuiltins.value = hiddenColumns(builtins.items)
+      builtinList.value = builtins.items
+    }
   } catch {
     // The table shows its built-in columns only.
   }

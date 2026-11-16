@@ -29,7 +29,13 @@ import {
 } from '@inator/ui-kit/v2'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
-import type { Thing, ThingClass, ThingListItem, ThingStatus } from '../../api/contracts'
+import type {
+  BuiltinClass,
+  Thing,
+  ThingClass,
+  ThingListItem,
+  ThingStatus,
+} from '../../api/contracts'
 import ListSwitcher from '../../components/ListSwitcher.vue'
 import ThingsSelectionBar from '../../components/ThingsSelectionBar.vue'
 import ThingsTable from '../../components/ThingsTable.vue'
@@ -99,9 +105,11 @@ const { columns, query: columnsQuery } = useThingColumns()
 // the built-in fields its pages leave out (not offered as columns).
 const classList = ref<ThingClass[]>([])
 const hiddenBuiltins = ref<string[]>([])
+// The fields the workspace added to Details and Purchase: columns like a class's.
+const builtinList = ref<BuiltinClass[]>([])
 // What the search suggests, and how it reads Details and Purchase over the default.
 const vocabulary = ref<QueryVocabulary>({ classes: [], tags: [], places: [] })
-const fieldInfo = computed(() => classFieldColumns(classList.value))
+const fieldInfo = computed(() => classFieldColumns(classList.value, builtinList.value))
 const columnOptions = computed(() => pickerOptions(fieldInfo.value, hiddenBuiltins.value))
 // The query sent is the one truth for the sort too, as for the filters: the Sort
 // menu, its arrow and the table's header show its first `sort:` term (the
@@ -497,6 +505,7 @@ async function loadChoices() {
     ])
     if (builtins) {
       hiddenBuiltins.value = hiddenColumns(builtins.items)
+      builtinList.value = builtins.items
     }
     placeOptions.value = [{ value: '', label: 'Everywhere' }, ...placePathOptions(tree.items)]
     placeNames.value = new Map(tree.items.map((item) => [item.id, item.name]))

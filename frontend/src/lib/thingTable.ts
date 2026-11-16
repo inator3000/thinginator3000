@@ -1,7 +1,7 @@
 import type { ColumnPickerOption, DataTableColumn } from '@inator/ui-kit/v2'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { ThingClass, ThingListItem } from '../api/contracts'
+import type { BuiltinClass, ThingClass, ThingListItem } from '../api/contracts'
 import { refName } from './thingQuery'
 import { formatDate, STATUS_LABELS, thingTotal } from './things'
 
@@ -68,17 +68,26 @@ export interface FieldInfo {
   number: boolean
 }
 
-/** Every value field of the workspace's classes by its column key (slots have no value to show). */
-export function classFieldColumns(classes: readonly ThingClass[]): Map<string, FieldInfo> {
+/** Every value field of the workspace's classes by its column key (slots have no
+ * value to show), then the fields it added to Details and Purchase (`details.firmware`). */
+export function classFieldColumns(
+  classes: readonly ThingClass[],
+  builtins: readonly Pick<BuiltinClass, 'key' | 'name' | 'custom_fields'>[] = [],
+): Map<string, FieldInfo> {
   const out = new Map<string, FieldInfo>()
-  for (const cls of classes) {
+  const added = builtins.map((block) => ({
+    name: block.key,
+    label: block.name,
+    fields: block.custom_fields,
+  }))
+  for (const cls of [...classes, ...added]) {
     for (const field of cls.fields) {
       if (field.type === 'item') continue
       const key = `${refName(cls.name)}.${refName(field.name)}`
       if (!out.has(key)) {
         out.set(key, {
           label: field.name,
-          className: cls.name,
+          className: 'label' in cls ? cls.label : cls.name,
           unit: field.unit ?? null,
           number: field.type === 'number',
         })
