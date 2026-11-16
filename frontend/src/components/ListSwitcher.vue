@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, h, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { h } from 'vue'
 import {
   ActionMenu,
   type ActionMenuItem,
@@ -263,6 +262,7 @@ async function submitName() {
   min-width: 0;
   max-width: min(24rem, 50%);
 }
+/* ui-kit#261: drop once ActionMenu has a trailing-chevron trigger. */
 .t-lists :deep(.ik-action-menu__trigger) {
   flex-direction: row-reverse;
   max-width: 100%;
