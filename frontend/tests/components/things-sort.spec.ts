@@ -155,12 +155,18 @@ async function type(text: string) {
 }
 const menu = (view: NonNullable<typeof wrapper>) => view.findComponent(SelectChip)
 const arrow = (view: NonNullable<typeof wrapper>) => view.findComponent(SortDirectionButton)
-// The term a Custom sort's tip names, if it shows one.
-const tipTerm = (view: NonNullable<typeof wrapper>) =>
-  view.element
-    .querySelector('.t-sort button[aria-label^="Custom sort: "]')
-    ?.getAttribute('aria-label')
-    ?.slice('Custom sort: '.length)
+// The term a Custom sort names in the chip's name ("Sort by (sort:price): Custom"),
+// if it names one; nothing more stands in the row for it (no tip beside the chip).
+const tipTerm = (view: NonNullable<typeof wrapper>) => {
+  const row = view.element.querySelector('.t-sort')
+  expect(row?.children).toHaveLength(3)
+  const name = row?.querySelector('.ik-select-chip__button')?.getAttribute('aria-label') ?? ''
+  const term = /^Sort by \((.+)\): Custom$/.exec(name)?.[1]
+  expect(row?.querySelector('.ik-select-chip')?.getAttribute('title') ?? undefined).toBe(
+    term ? `Custom sort: ${term}` : undefined,
+  )
+  return term
+}
 
 describe('sorting the Things list', () => {
   it('starts by name, A to Z, with the box and the address empty', async () => {

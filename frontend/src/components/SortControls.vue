@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Icon, InfoTip, SelectChip, SortDirectionButton } from '@inator/ui-kit/v2'
+import { SelectChip, SortDirectionButton } from '@inator/ui-kit/v2'
 import { computed } from 'vue'
 import type { SortModel } from '../lib/view'
 
@@ -23,8 +23,9 @@ const fields = computed(() =>
     ? [...offered.value, { value: chosen.value, label: 'Custom', menuLabel: 'Custom' }]
     : offered.value,
 )
-// What Custom stands for, as the search says it: in a tip a tap, a key and a
-// screen reader reach too, not only a pointer's hover.
+// What Custom stands for, as the search says it: in the chip's name ("Sort by
+// (sort:price:desc): Custom") and its title, not in a tip beside it, which
+// widened the row when it came (Misaka 20:10).
 const term = computed(() =>
   custom.value
     ? `sort:${chosen.value}${props.sort.direction.value === 'desc' ? ':desc' : ''}`
@@ -41,13 +42,10 @@ function pick(value: string) {
     <SelectChip
       :model-value="chosen"
       :options="fields"
-      aria-label="Sort by"
+      :aria-label="term ? `Sort by (${term})` : 'Sort by'"
+      :title="term ? `Custom sort: ${term}` : undefined"
       @update:model-value="pick"
     />
-    <InfoTip v-if="term" :aria-label="`Custom sort: ${term}`">
-      <template #trigger><Icon name="info" :size="16" /></template>
-      <code>{{ term }}</code>
-    </InfoTip>
     <SortDirectionButton v-model="sort.direction.value" />
   </div>
 </template>

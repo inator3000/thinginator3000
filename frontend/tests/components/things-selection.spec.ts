@@ -424,9 +424,9 @@ describe('the selection bar', () => {
     )
     await flushPromises()
     const asked = api.listThings.mock.calls.length
-    // Done (the bar's and the toolbar's) and Esc wait for it.
+    // Done (the bar's ✕, named Done, and the toolbar's) and Esc wait for it.
     const dones = [...document.querySelectorAll<HTMLButtonElement>('button')].filter(
-      (one) => one.textContent?.trim() === 'Done',
+      (one) => (one.getAttribute('aria-label') ?? one.textContent?.trim()) === 'Done',
     )
     expect(dones).toHaveLength(2)
     for (const done of dones) {

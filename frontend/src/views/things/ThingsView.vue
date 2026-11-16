@@ -793,7 +793,9 @@ onMounted(() => {
                 :title="selecting ? 'Done selecting (Esc)' : 'Select things (or shift-click one)'"
                 @click="toggleSelecting"
               >
-                {{ selecting ? 'Done' : 'Select' }}
+                <span class="t-select-toggle__label"
+                  ><span>{{ selecting ? 'Done' : 'Select' }}</span></span
+                >
               </Button>
             </template>
           </FilterToolbar>
@@ -930,6 +932,28 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* Select and Done take the same room, the wider word's, so nothing in the
+   toolbar moves as selecting starts and ends (Misaka 20:10). The room is
+   generated content, out of the button's text and name. */
+.t-select-toggle__label {
+  display: inline-grid;
+  justify-items: center;
+}
+.t-select-toggle__label > span,
+.t-select-toggle__label::before,
+.t-select-toggle__label::after {
+  grid-area: 1 / 1;
+}
+.t-select-toggle__label::before,
+.t-select-toggle__label::after {
+  visibility: hidden;
+}
+.t-select-toggle__label::before {
+  content: 'Select' / '';
+}
+.t-select-toggle__label::after {
+  content: 'Done' / '';
+}
 /* The results' head: one line at any width. The switcher keeps its room up
    to half the line (a longer name ends in an ellipsis), Columns its own; the
    count gives way. */

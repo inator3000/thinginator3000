@@ -179,6 +179,21 @@ for (const [width, height] of [
     const top = (label: string) => Math.round(button(label, bar!)!.getBoundingClientRect().top)
     const line = ['Add to list', 'Add class', 'Move', 'Status', 'Export', 'Delete'].map(top)
     expect(new Set(line).size).toBe(1)
+    // On a desktop the bar is one row (ui-kit 1.71.0, variant B): Select all,
+    // the actions and ✕ (named Done) share the line.
+    if (width >= 768) {
+      const middle = (one: HTMLElement) => {
+        const r = one.getBoundingClientRect()
+        return Math.round(r.top + r.height / 2)
+      }
+      expect(new Set(controls.map(middle)).size).toBe(1)
+      expect(bar!.getBoundingClientRect().height).toBeLessThan(50)
+    }
+    // Delete is red before it is touched, the others are not (the kit's tone="danger").
+    const colour = (label: string) => getComputedStyle(button(label, bar!)!).color
+    expect(colour('Delete')).not.toBe(colour('Move'))
+    const done = bar!.querySelector<HTMLButtonElement>('button[aria-label="Done"]')
+    expect(done?.textContent?.trim()).toBe('')
     // The floating Add thing makes room for it.
     expect(document.querySelector('.ik-page-action--floating')).toBeNull()
   })
@@ -198,3 +213,33 @@ it('on a phone a long press on a row picks it and enters selection', async () =>
   expect(main.getAttribute('aria-pressed')).toBe('true')
   expect(document.querySelector('.ik-selection-bar')?.textContent).toContain('1 selected')
 })
+
+for (const [width, height] of [
+  [1280, 800],
+  [390, 844],
+]) {
+  it(`at ${width}px Select and Done take the same room: nothing in the toolbar moves as selecting starts and ends`, async () => {
+    await page.viewport(width, height)
+    await openThings()
+    const toolbar = document.querySelector<HTMLElement>('.ik-filter-toolbar')!
+    // What the toolbar shows (a phone's filter sheet, shut, keeps its buttons in it).
+    const places = () =>
+      [...toolbar.querySelectorAll<HTMLElement>('button, input')]
+        .map((one) => one.getBoundingClientRect())
+        .filter((r) => r.width > 0)
+        .map((r) => [Math.round(r.left), Math.round(r.top), Math.round(r.width)])
+    const toggle = toolbar.querySelector<HTMLButtonElement>('.t-select-toggle')!
+    const before = places()
+    expect(toggle.textContent?.trim()).toBe('Select')
+    toggle.click()
+    await settle()
+    // The toggle says one word, in its text and its name.
+    expect(toggle.textContent?.trim()).toBe('Done')
+    expect(document.querySelector('.ik-selection-bar')).not.toBeNull()
+    expect(places()).toEqual(before)
+    toggle.click()
+    await settle()
+    expect(toggle.textContent?.trim()).toBe('Select')
+    expect(places()).toEqual(before)
+  })
+}

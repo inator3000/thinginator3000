@@ -269,7 +269,7 @@ describe('the Things table', () => {
     // The menu's Sort shows the field's sort as Custom; Name's header, the order with nothing typed, takes the term out.
     expect(
       document.querySelector('button[aria-label^="Sort by"]')?.getAttribute('aria-label'),
-    ).toBe('Sort by: Custom')
+    ).toBe('Sort by (sort:server.ram:desc): Custom')
     header('Name')?.querySelector('button')?.click()
     await new Promise((resolve) => setTimeout(resolve, 300))
     await flushPromises()

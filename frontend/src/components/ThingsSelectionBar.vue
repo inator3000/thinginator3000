@@ -220,7 +220,9 @@ function openMove() {
 
 <template>
   <!-- The kit's bar: its own surface fixed to the window's bottom, inset
-       from the column, whatever the list's length (Misaka 17/19). -->
+       from the column, whatever the list's length (Misaka 17/19). On a
+       desktop one row (ui-kit 1.71.0, variant B): the actions quiet, Delete
+       red at rest as the kit's `tone="danger"`, ✕ for Done. -->
   <SelectionBar
     :count="count"
     :all-picked="allPicked"
@@ -298,15 +300,3 @@ function openMove() {
     />
   </Modal>
 </template>
-
-<style scoped>
-/* Six actions on a 390px phone: the kit's equal columns (56px) are narrower
-   than "Add to list" (59px), and its word was cut. Each column at least as
-   wide as its word, the rest shared equally. App-local until the kit's bar
-   does it (ui-kit#255); the bar is teleported, so the rule is global. */
-@media (width <= 767px) {
-  :global(.ik-selection-bar__actions) {
-    grid-auto-columns: minmax(min-content, 1fr);
-  }
-}
-</style>
