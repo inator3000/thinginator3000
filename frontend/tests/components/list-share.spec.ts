@@ -230,15 +230,54 @@ describe('the link page', () => {
     )
   })
 
-  it('shows where to buy in cards too', async () => {
+  /** The open Thing's dialog, if any. */
+  const dialog = () => document.querySelector<HTMLDialogElement>('dialog[open]')
+  const tile = (name: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('button.t-tile')].find((one) =>
+      one.textContent?.includes(name),
+    )
+  async function openTile(name: string) {
+    tile(name)?.click()
+    await flushPromises()
+  }
+
+  it('shows cards as tiles that link nowhere, each opening its Thing', async () => {
     api.publicList.mockResolvedValue({ ...page, view: 'cards' })
     await open(`/l/${TOKEN}`)
-    const links = [...document.querySelectorAll('a[href]')]
-    expect(links.map((one) => one.getAttribute('href'))).toEqual([
-      'https://www.shop.example/makita?ref=1',
+    // The tiles are buttons: the page has no link until a Thing is open.
+    expect(document.querySelectorAll('a[href]')).toHaveLength(0)
+    expect(tile('Makita DHP484')?.textContent).toMatch(/129[.,]90/)
+    expect(tile('Makita DHP484')?.textContent).toContain('Wanted')
+    expect(dialog()).toBeNull()
+
+    await openTile('Makita DHP484')
+    const text = dialog()?.textContent ?? ''
+    expect(text).toContain('Makita DHP484')
+    expect(text).toMatch(/129[.,]90/)
+    expect(text).toContain('blue one')
+    expect(dialog()?.querySelector('img')?.getAttribute('src')).toBe(
+      `/api/public/lists/${TOKEN}/photos/p1`,
+    )
+    const links = [...(dialog()?.querySelectorAll('a[href]') ?? [])]
+    expect(links).toHaveLength(1)
+    expect(links[0]?.textContent).toContain('Buy at shop.example')
+    expect(links[0]?.getAttribute('href')).toBe('https://www.shop.example/makita?ref=1')
+    expect(links[0]?.getAttribute('target')).toBe('_blank')
+    expect(links[0]?.getAttribute('rel')?.split(' ').sort()).toEqual([
+      'nofollow',
+      'noopener',
+      'noreferrer',
     ])
-    expect(links[0]?.getAttribute('rel')).toContain('nofollow')
-    expect(document.body.textContent).toMatch(/129[.,]90/)
+  })
+
+  it('offers no shop for a Thing whose Link is not an http(s) address', async () => {
+    api.publicList.mockResolvedValue({ ...page, view: 'cards' })
+    await open(`/l/${TOKEN}`)
+    await openTile('Desk lamp')
+    expect(dialog()?.textContent).toContain('Desk lamp')
+    expect(dialog()?.querySelectorAll('a')).toHaveLength(0)
+    expect(dialog()?.textContent).not.toContain('Buy at')
+    expect(document.body.textContent).not.toContain('javascript:')
   })
 
   it('says plainly when the link no longer opens a list', async () => {

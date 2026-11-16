@@ -1,0 +1,125 @@
+// A list's public page in cards: each tile is a button that opens its Thing
+// in a dialog, from the keyboard as from the pointer, and the dialog closes
+// on Escape, its × and a click beside it with the focus back on that tile.
+// The tiles of a row are one height, a long name or a note or not. Run in
+// Chromium: the native <dialog> gives the focus back, happy-dom does not.
+import '@inator/ui-kit/style/core.css'
+import '@inator/ui-kit/v2.css'
+import '../../src/styles/tailwind.css'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { h } from 'vue'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { page as screen, userEvent } from 'vitest/browser'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+
+const api = vi.hoisted(() => ({ publicList: vi.fn() }))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import PublicListView from '../../src/views/lists/PublicListView.vue'
+
+const thing = (name: string, extra: Record<string, unknown> = {}) => ({
+  name,
+  status: 'owned',
+  note: null,
+  price: null,
+  photo_url: null,
+  link: null,
+  ...extra,
+})
+const LIST = {
+  name: 'Birthday',
+  kind: 'static',
+  view: 'cards',
+  truncated: false,
+  things: [
+    thing('Makita DHP484 cordless combi drill, 18 V, with two batteries and a case', {
+      status: 'wanted',
+      note: 'blue one',
+      price: { amount: '129.90', currency: 'EUR' },
+      link: 'https://www.shop.example/makita',
+    }),
+    thing('Desk lamp'),
+    thing('Kettle', { price: { amount: '30', currency: 'EUR' } }),
+    thing('Book'),
+  ],
+}
+
+let wrapper: ReturnType<typeof mount> | undefined
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+})
+
+async function open(width: number) {
+  await screen.viewport(width, 900)
+  api.publicList.mockResolvedValue(LIST)
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/l/:token', component: PublicListView }],
+  })
+  await router.push('/l/token')
+  wrapper = mount(
+    { render: () => h(RouterView) },
+    { global: { plugins: [router, createPinia()] }, attachTo: document.body },
+  )
+  await flushPromises()
+}
+
+const tiles = () => [...document.querySelectorAll<HTMLButtonElement>('button.t-tile')]
+const dialog = () => document.querySelector<HTMLDialogElement>('dialog[open]')
+const settle = () => new Promise((resolve) => setTimeout(resolve, 400))
+
+describe('a tile', () => {
+  it.each([['Enter'], ['Space']])('opens its Thing on %s', async (key) => {
+    await open(1280)
+    tiles()[2]?.focus()
+    await userEvent.keyboard(key === 'Enter' ? '{Enter}' : ' ')
+    await settle()
+    expect(dialog()?.textContent).toContain('Kettle')
+  })
+
+  it.each([
+    ['Escape', () => userEvent.keyboard('{Escape}')],
+    [
+      'the ×',
+      () => dialog()?.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click(),
+    ],
+    [
+      'a click beside it',
+      () => {
+        const at = dialog()
+        if (at) return userEvent.click(at, { position: { x: 4, y: 4 } })
+      },
+    ],
+  ])('closes on %s, the focus back on the tile', async (_how, close) => {
+    await open(1280)
+    tiles()[1]?.focus()
+    await userEvent.keyboard('{Enter}')
+    await settle()
+    expect(dialog()?.textContent).toContain('Desk lamp')
+    await close()
+    await settle()
+    expect(dialog()).toBeNull()
+    expect(document.activeElement).toBe(tiles()[1])
+  })
+})
+
+describe('the tiles', () => {
+  it.each([[1280], [390]])('of a row are one height at %ipx', async (width) => {
+    await open(width)
+    const boxes = tiles().map((one) => one.getBoundingClientRect())
+    const rows = new Map<number, number[]>()
+    for (const box of boxes)
+      rows.set(Math.round(box.top), [
+        ...(rows.get(Math.round(box.top)) ?? []),
+        Math.round(box.height),
+      ])
+    expect([...rows.values()].some((heights) => heights.length > 1)).toBe(true)
+    for (const heights of rows.values()) expect(new Set(heights).size).toBe(1)
+  })
+})

@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ThingSummary } from '../api/contracts'
 import { useThingDrag } from '../lib/thingDrag'
 import { insideText, makerModelText } from '../lib/things'
-import { Icon, ToneChip, useAuthedImage } from '@inator/ui-kit/v2'
+import { Icon, useAuthedImage } from '@inator/ui-kit/v2'
 import { images } from '../lib/files'
-import { isSquarePhoto } from '../lib/photos'
-import ThingAvatar from './ThingAvatar.vue'
 import ThingPath from './ThingPath.vue'
+import ThingTileFace from './ThingTileFace.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -76,26 +75,14 @@ const drag = useThingDrag()
 function onDragStart(event: DragEvent) {
   if (props.draggable) drag?.start(event, props.thing, event.currentTarget as Element | null)
 }
-// Wanted is a wishlist, as bright as what is owned; only what is gone fades.
-const wanted = computed(() => props.thing.status === 'wanted')
-const gone = computed(() => props.thing.status === 'gone')
-const badgeText = computed(
-  () =>
-    props.badge ||
-    (wanted.value ? 'Wanted' : gone.value ? 'Gone' : insideText(props.thing.children_count)),
+// The chip top left: the badge asked for, or wanted/gone (the face's own),
+// or how many are inside.
+const faceBadge = computed(() =>
+  props.badge || ['wanted', 'gone'].includes(props.thing.status)
+    ? props.badge
+    : insideText(props.thing.children_count),
 )
-// How many, on the frame and never in place of the line under the name, so
-// it shows however the list is sorted.
-// The status chip in the warning tone for Wanted (not for a badge the list
-// asked for); every other chip's word in the strong text colour, the muted
-// grey being too dim on the dark ground under it.
-const badgeWanted = computed(() => wanted.value && !props.badge)
-const STRONG = 'var(--color-text-strong)'
-const quantityText = computed(() => (props.thing.quantity > 1 ? `×${props.thing.quantity}` : ''))
 const cover = useAuthedImage(images, () => props.thing.cover?.thumbnail_url)
-// A square photo fills the frame; another shape shows whole inside it.
-const square = ref(false)
-watch(cover, () => (square.value = false))
 const sub = computed(() => makerModelText(props.thing))
 // The path when asked for, or when there is nothing else to say. A Thing
 // with no place has no path to show: the line says what it is, or is left out.
@@ -107,13 +94,18 @@ const showsPath = computed(
 <template>
   <!-- Selecting, a button that picks it; otherwise the link to its page. -->
   <RouterLink v-slot="{ href, navigate }" :to="`/things/${thing.id}`" custom>
-    <component
-      :is="picking ? 'button' : 'a'"
+    <ThingTileFace
+      :as="picking ? 'button' : 'a'"
       v-bind="picking ? { type: 'button', 'aria-pressed': selected } : { href }"
-      class="t-tile"
+      :name="thing.name"
+      :photo="cover"
+      :status="thing.status"
+      :badge="faceBadge"
+      :quantity="thing.quantity"
+      :asset-label="thing.asset_label"
+      :place="thing.is_place"
+      :note="note"
       :class="{
-        't-tile--wanted': wanted,
-        't-tile--gone': gone,
         't-tile--pick': picking,
         't-tile--holdable': pickable,
         't-tile--picked': selected,
@@ -127,72 +119,22 @@ const showsPath = computed(
       @pointercancel="emit('release')"
       @contextmenu="menu"
     >
-      <span
-        v-if="picking"
-        class="t-tile__mark"
-        :class="{ 't-tile__mark--on': selected }"
-        aria-hidden="true"
-      >
-        <Icon v-if="selected" name="done" :size="14" />
-      </span>
-      <span class="t-tile__art">
-        <img
-          v-if="cover"
-          :src="cover"
-          alt=""
-          draggable="false"
-          class="t-tile__photo"
-          :class="{ 't-tile__photo--dim': gone, 't-tile__photo--square': square }"
-          @load="square = isSquarePhoto($event.target as HTMLImageElement)"
-        >
-        <ThingAvatar v-else :name="thing.name" :place="thing.is_place" :dim="gone" :size="52" />
-        <span
-          v-if="badgeText"
-          class="t-tile__chip t-tile__badge"
-          :class="{ 't-tile__chip--warning': badgeWanted }"
-        >
-          <ToneChip v-if="badgeWanted" tone="warning" compact>{{ badgeText }}</ToneChip>
-          <ToneChip v-else compact :color="STRONG">{{ badgeText }}</ToneChip>
+      <template v-if="picking" #corner>
+        <span class="t-tile__mark" :class="{ 't-tile__mark--on': selected }" aria-hidden="true">
+          <Icon v-if="selected" name="done" :size="14" />
         </span>
-        <span
-          v-if="quantityText"
-          class="t-tile__chip t-tile__quantity"
-          :title="`Quantity: ${thing.quantity}`"
-        >
-          <ToneChip compact :color="STRONG">{{ quantityText }}</ToneChip>
-        </span>
-        <span v-if="thing.asset_label" class="t-tile__chip t-tile__asset">
-          <ToneChip compact :color="STRONG">{{ thing.asset_label }}</ToneChip>
-        </span>
-      </span>
-      <span class="t-tile__body">
-        <span class="t-tile__name">{{ thing.name }}</span>
+      </template>
+      <template v-if="figure || showsPath || sub" #meta>
         <span v-if="figure" class="t-mono t-tile__meta" :title="figure">{{ figure }}</span>
         <ThingPath v-else-if="showsPath" :path="thing.path" class="t-tile__meta" />
-        <span v-else-if="sub" class="t-tile__meta">{{ sub }}</span>
-        <span v-if="note" class="t-tile__note" :title="note">{{ note }}</span>
-      </span>
-    </component>
+        <span v-else class="t-tile__meta">{{ sub }}</span>
+      </template>
+    </ThingTileFace>
   </RouterLink>
 </template>
 
 <style scoped>
-.t-tile {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  height: 100%;
-  padding: 8px;
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-surface-2);
-  color: inherit;
-  text-decoration: none;
-  font: inherit;
-  text-align: left;
-  transition: border-color 0.15s;
-}
+/* The face is ThingTileFace's; here, only what picking adds to it. */
 .t-tile--pick {
   position: relative;
   width: 100%;
@@ -225,133 +167,5 @@ const showsPath = computed(
 .t-tile__mark--on {
   border-color: var(--color-brand);
   background: var(--color-brand);
-}
-.t-tile:hover,
-.t-tile:focus-visible {
-  border-color: var(--color-brand);
-  outline: none;
-}
-/* The keyboard's ring, not a clicked tile's: the kit keeps
-   `data-inator-modality` on <html> and turns outline rings off after a
-   pointer; this one is a border. */
-:root[data-inator-modality='pointer'] .t-tile:focus-visible:not(:hover) {
-  border-color: var(--color-border);
-}
-.t-tile--wanted,
-.t-tile--gone {
-  border-style: dashed;
-}
-.t-tile__art {
-  position: relative;
-  display: grid;
-  place-items: center;
-  aspect-ratio: 1;
-  overflow: hidden;
-  border-radius: 9px;
-  background: var(--color-surface-inset);
-}
-/* A photo goes in the same inset frame as the initials: never cropped, the
-   whole of it fitted a little way in from the frame's edge, so a white
-   product shot does not run into the frame and a cut-out (a transparent PNG)
-   sits on the frame's colour. A square photo has the frame's shape: it fills
-   it edge to edge, the frame's corners rounding it. */
-.t-tile__photo {
-  position: absolute;
-  inset: 8px;
-  width: calc(100% - 16px);
-  height: calc(100% - 16px);
-  border-radius: 4px;
-  object-fit: contain;
-  object-position: center;
-}
-.t-tile__photo--square {
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border-radius: 0;
-}
-.t-tile__photo--dim {
-  opacity: 0.55;
-}
-/* The chips on the frame: the state top left, how many bottom left, the
-   asset ID bottom right. Each is the kit's chip as it draws itself, on a
-   near-black ground of the tile's own tinted with the chip's tone
-   (movieinator's poster chips), so it reads over a white product photo as
-   well as over the frame. The kit has no chip for over a picture; this
-   ground belongs there when it gets one. */
-.t-tile__chip {
-  --t-chip-tone: var(--color-text-muted);
-  position: absolute;
-  display: flex;
-  min-width: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--t-chip-tone) 16%, rgba(8, 9, 12, 0.92));
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.68);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(6px) saturate(120%);
-}
-.t-tile__chip--warning {
-  --t-chip-tone: var(--color-warning, #fbbf24);
-}
-.t-tile__badge {
-  top: 7px;
-  left: 7px;
-  max-width: calc(100% - 14px);
-}
-.t-tile__quantity {
-  bottom: 7px;
-  left: 7px;
-  max-width: calc(40% - 10px);
-}
-.t-tile__asset {
-  right: 7px;
-  bottom: 7px;
-  max-width: calc(60% - 10px);
-}
-.t-tile__body {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  padding: 0 2px 2px;
-}
-.t-tile__name {
-  display: -webkit-box;
-  min-height: calc(2 * 1.25em);
-  overflow: hidden;
-  color: var(--color-text-strong);
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.t-tile--gone .t-tile__name {
-  color: var(--color-text-muted);
-}
-/* The note is the list's own word on the Thing, not more of its meta: the
-   body text colour, upright, under a thin line in the card's border colour
-   across the text. A card with no note has no line. */
-.t-tile__note {
-  display: -webkit-box;
-  min-width: 0;
-  margin-top: 5px;
-  padding-top: 7px;
-  overflow: hidden;
-  border-top: 1px solid var(--color-border);
-  color: var(--color-text);
-  font-size: 12px;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.t-tile__meta {
-  overflow: hidden;
-  color: var(--color-text-muted);
-  font-size: 12px;
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 </style>
