@@ -43,12 +43,17 @@ const AGGREGATES: { value: Aggregate; label: string }[] = [
   { value: 'top', label: 'Top N' },
   { value: 'rows', label: 'Rows' },
 ]
+// Recently changed, then the built-in cards a search says as well, as the
+// built-in shows them (a sum of prices adds price times quantity, one line per
+// currency). Warranties ending reads the workspace's default windows, 7 days
+// back and 30 ahead; the built-in one follows the workspace's own.
 const PRESETS: {
   key: string
   label: string
   query: string
   aggregate: Aggregate
   title: string
+  topN?: number
 }[] = [
   {
     key: 'preset:changed',
@@ -56,6 +61,37 @@ const PRESETS: {
     query: 'sort:changed:desc',
     aggregate: 'rows',
     title: 'Recently changed',
+  },
+  {
+    key: 'preset:added',
+    label: 'Recently added',
+    query: '-is:place sort:added:desc',
+    aggregate: 'rows',
+    title: 'Recently added',
+    topN: 10,
+  },
+  {
+    key: 'preset:places',
+    label: 'Places',
+    query: 'is:place !place sort:name',
+    aggregate: 'rows',
+    title: 'Places',
+    topN: 10,
+  },
+  {
+    key: 'preset:paid',
+    label: 'What it cost',
+    query: 'status:owned',
+    aggregate: 'sum',
+    title: 'What it cost',
+  },
+  {
+    key: 'preset:warranties',
+    label: 'Warranties ending',
+    query: 'status:owned warranty:-7d..+30d sort:warranty',
+    aggregate: 'rows',
+    title: 'Warranties ending',
+    topN: 8,
   },
 ]
 
@@ -113,6 +149,7 @@ watch(startFrom, (key) => {
     query.value = preset.query
     aggregate.value = preset.aggregate
     title.value = preset.title
+    if (preset.topN) topN.value = preset.topN
   } else if (picked) {
     query.value = listQuery(picked)
     title.value = picked.name

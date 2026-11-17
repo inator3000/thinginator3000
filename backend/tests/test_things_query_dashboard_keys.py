@@ -14,7 +14,7 @@ from uuid import UUID
 import pytest
 from sqlalchemy import update
 
-from app.application.thing_query.compiler import ago
+from app.application.thing_query.compiler import relative_date
 from db.models import Thing, ThingList
 from tests.test_things_query_api import _invalid, _names
 from tests.test_things_table import _walk
@@ -175,9 +175,9 @@ async def test_a_relative_date_counts_back_from_now(api_database) -> None:
     assert await _names(alice, "-added>-7d") == ["10d", "400d", "40d"]
     for query in ["added=-7d", "added!=-7d"]:
         message, _ = await _invalid(alice, query)
-        assert message.startswith("A relative date (-7d) is compared with"), query
+        assert message.startswith("A relative date (-7d, +30d) is compared with"), query
     message, at = await _invalid(alice, "added>-9999y")
-    assert message == "That is too long ago" and at == "-9999y"
+    assert message == "That is too far off" and at == "-9999y"
     message, at = await _invalid(alice, "added>-7x")
     assert "-7d" in message and at == "-7x"
 
@@ -195,6 +195,27 @@ async def test_a_relative_date_is_a_day_for_a_date(api_database) -> None:
     assert await _names(alice, "bought:-7d") == ["Today", "Week"]
     assert await _names(alice, "bought<=-7d") == ["Month", "Week"]
     assert await _names(alice, "bought<-7d") == ["Month"]
+
+
+async def test_a_relative_date_ahead_counts_forward_from_today(api_database) -> None:
+    """``+30d`` is thirty days ahead: what the "Warranties ending" preset
+    (``warranty:-30d..+30d``) needs."""
+
+    alice = await member(api_database, "keys-relative-ahead")
+    today = datetime.now(UTC).date()
+    for name, days in {"Ended": -5, "Soon": 3, "Month": 20, "Later": 40}.items():
+        await alice.thing(name, warranty_until=(today + timedelta(days=days)).isoformat())
+    await alice.thing("None")
+
+    assert await _names(alice, "warranty<+30d") == ["Ended", "Month", "Soon"]
+    assert await _names(alice, "warranty>+30d") == ["Later"]
+    assert await _names(alice, "warranty:+3d") == ["Later", "Month", "Soon"]
+    assert await _names(alice, "warranty:-7d..+30d") == ["Ended", "Month", "Soon"]
+    for query in ["warranty=+7d", "warranty!=+7d"]:
+        message, _ = await _invalid(alice, query)
+        assert message.startswith("A relative date (-7d, +30d) is compared with"), query
+    message, at = await _invalid(alice, "warranty<+9999y")
+    assert message == "That is too far off" and at == "+9999y"
 
 
 async def test_not_place_is_the_top_level(api_database) -> None:
@@ -233,6 +254,18 @@ async def test_not_place_is_the_top_level(api_database) -> None:
             "-2w",
             datetime(2026, 11, 3, 9, 30, tzinfo=UTC),
         ),
+        (datetime(2026, 1, 31, 9, 30, tzinfo=UTC), "+1m", datetime(2026, 2, 28, 9, 30, tzinfo=UTC)),
+        (
+            datetime(2026, 11, 30, 9, 30, tzinfo=UTC),
+            "+3m",
+            datetime(2027, 2, 28, 9, 30, tzinfo=UTC),
+        ),
+        (datetime(2024, 2, 29, 9, 30, tzinfo=UTC), "+1y", datetime(2025, 2, 28, 9, 30, tzinfo=UTC)),
+        (
+            datetime(2026, 11, 17, 9, 30, tzinfo=UTC),
+            "+2w",
+            datetime(2026, 12, 1, 9, 30, tzinfo=UTC),
+        ),
         (
             datetime(2026, 11, 17, 9, 30, tzinfo=UTC),
             "-7D",
@@ -240,8 +273,8 @@ async def test_not_place_is_the_top_level(api_database) -> None:
         ),
     ],
 )
-async def test_a_month_back_from_its_end_is_the_shorter_months_last_day(now, text, then) -> None:
-    """``ago`` with its clock given: a month or a year back from the 29th to
-    31st lands on the last day of a shorter month, never fails."""
+async def test_a_month_away_from_its_end_is_the_shorter_months_last_day(now, text, then) -> None:
+    """``relative_date`` with its clock given: a month or a year back or ahead
+    from the 29th to 31st lands on the last day of a shorter month, never fails."""
 
-    assert ago(text, now) == then
+    assert relative_date(text, now) == then

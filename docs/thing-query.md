@@ -31,7 +31,7 @@ field says ROG. Quote a phrase to match it as one piece: `"rack 2"`.
 | `qty>1`, `quantity:2..10`, `qty=1` | The quantity as a number (`qty` and `quantity` are one key); every Thing has one |
 | `added:2026-11`, `added>2026-10-01` | Added in that year, month or on that day, as `bought:` reads them; a day is a UTC day |
 | `changed>-7d`, `changed:2026-11` | Last changed (any edit of the Thing), read as `added:` |
-| `added>-7d`, `added:-7d`, `bought<-12m`, `added:-1y..-1m` | A relative date: so many days (`d`), weeks (`w`), months (`m`) or years (`y`) ago; `:` is since then, as `>=`; `=` and `!=` are refused. For `added` and `changed` it is that moment, for `bought` and `warranty` that UTC day |
+| `added>-7d`, `added:-7d`, `bought<-12m`, `added:-1y..-1m`, `warranty<+30d` | A relative date: so many days (`d`), weeks (`w`), months (`m`) or years (`y`) ago, or with `+` that long ahead (`warranty:-30d..+30d`); `:` is from then on, as `>=`; `=` and `!=` are refused. For `added` and `changed` it is that moment, for `bought` and `warranty` that UTC day |
 | `asset:000-123`, `asset:123`, `!asset` | That asset id, whole (`asset:12` is not 123); `asset:*` any, `!asset` none; `=` and `!=` too |
 | `price>1000`, `price<=500`, `price:400` | The price compared as a number (`price:>1000` says the same); `price:*`, `!price` |
 | `bought:2025`, `bought:2025-06`, `bought=2025-06-14` | Bought in that year, month or on that day |

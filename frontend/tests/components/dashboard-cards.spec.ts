@@ -687,4 +687,54 @@ describe('Customize', () => {
     expect(api.createDashboardCard).toHaveBeenCalledWith('home', body)
     expect((layout()[1] as { narrow: string[] }).narrow).toContain('c2')
   })
+  // A built-in card a search says as well: picked on any page, its search
+  // and what to do with it filled in as the built-in shows them.
+  it.each([
+    ['Recently added', '-is:place sort:added:desc', 'rows', null, 10, 'wide'],
+    ['Places', 'is:place !place sort:name', 'rows', null, 10, 'wide'],
+    ['What it cost', 'status:owned', 'sum', 'price', null, 'narrow'],
+    ['Warranties ending', 'status:owned warranty:-7d..+30d sort:warranty', 'rows', null, 8, 'wide'],
+  ])('starts a card from the %s preset', async (label, query, aggregate, field, topN, column) => {
+    await open()
+    api.lists.mockResolvedValue({ items: [] })
+    api.classes.mockResolvedValue({ items: [] })
+    api.tags.mockResolvedValue([])
+    api.placeTree.mockResolvedValue({ items: [] })
+    api.builtinClasses.mockResolvedValue({ items: [] })
+    api.previewDashboardCard.mockResolvedValue({
+      title: label,
+      field_label: null,
+      unit: null,
+      result: { things: 4 },
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await customize()
+      button('Add card').click()
+      await flushPromises()
+      const start = dialog()?.querySelector<HTMLSelectElement>('select[aria-label="Start from"]')
+      const preset = [...(start?.options ?? [])].find((one) => one.text === label)
+      if (!start || !preset) throw new Error(`No ${label} to start from`)
+      start.value = preset.value
+      start.dispatchEvent(new Event('change', { bubbles: true }))
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(300)
+      await flushPromises()
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(api.previewDashboardCard).toHaveBeenLastCalledWith(
+      {
+        kind: 'query',
+        query,
+        aggregate,
+        field,
+        top_n: topN,
+        title: label,
+        click_through: true,
+        column,
+      },
+      expect.anything(),
+    )
+  })
 })

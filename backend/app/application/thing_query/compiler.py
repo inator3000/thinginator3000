@@ -85,9 +85,10 @@ _AFTER_COLON = re.compile(r"(>=|<=|>|<)(.+)", re.DOTALL)
 # ``1000eur``: an amount in one currency (ISO 4217, any case).
 _IN_CURRENCY = re.compile(r"(.*?)\s*([A-Za-z]{3})", re.DOTALL)
 _DATE = re.compile(r"(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?")
-# ``-7d``, ``-4w``, ``-12m``, ``-1y``: so many days, weeks, months or years ago.
-_AGO = re.compile(r"-(\d{1,4})([dwmy])", re.IGNORECASE)
-RELATIVE_OPS = "A relative date (-7d) is compared with :, >, >=, < or <=; : is since then"
+# ``-7d``, ``-4w``, ``-12m``, ``-1y``: so many days, weeks, months or years
+# ago; ``+30d`` and the like that long ahead.
+_RELATIVE = re.compile(r"([-+])(\d{1,4})([dwmy])", re.IGNORECASE)
+RELATIVE_OPS = "A relative date (-7d, +30d) is compared with :, >, >=, < or <=; : is from then on"
 
 
 def like_pattern(text: str, *, anywhere: bool = True) -> str:
@@ -151,21 +152,23 @@ def period(text: str) -> tuple[date, date] | None:
     return start, start + timedelta(days=1)
 
 
-def ago(text: str, now: datetime) -> datetime | None:
+def relative_date(text: str, now: datetime) -> datetime | None:
     """``-7d``, ``-4w``, ``-12m`` or ``-1y`` as the instant that long before
-    ``now`` (a month back from the 31st is the month's last day); ``None`` if
-    it is not one. Raises ``ValueError`` for one before the year 1."""
+    ``now``, ``+30d`` and the like that long after it (a month away from the
+    31st is the month's last day); ``None`` if it is not one. Raises
+    ``ValueError`` for one before the year 1 or after 9999."""
 
-    match = _AGO.fullmatch(text.strip())
+    match = _RELATIVE.fullmatch(text.strip())
     if match is None:
         return None
-    count, unit = int(match.group(1)), match.group(2).casefold()
+    sign = -1 if match.group(1) == "-" else 1
+    count, unit = sign * int(match.group(2)), match.group(3).casefold()
     if unit in ("d", "w"):
         try:
-            return now - timedelta(days=count * (7 if unit == "w" else 1))
+            return now + timedelta(days=count * (7 if unit == "w" else 1))
         except OverflowError:
             raise ValueError(text) from None
-    months = now.year * 12 + now.month - 1 - count * (12 if unit == "y" else 1)
+    months = now.year * 12 + now.month - 1 + count * (12 if unit == "y" else 1)
     year, month = divmod(months, 12)
     if year < 1:
         raise ValueError(text)
@@ -226,7 +229,7 @@ class _Compiler:
         self.catalog = catalog
         self.workspace_id = workspace_id
         self.walks = 0
-        # What a relative date (``added>-7d``) counts back from, once per query.
+        # What a relative date (``added>-7d``, ``warranty<+30d``) counts from, once per query.
         self.now = datetime.now(UTC)
 
     def known(self, currency: str) -> bool:
@@ -582,9 +585,9 @@ class _Compiler:
 
         def days_of(text: str, span: Span) -> tuple[date | datetime, date | datetime]:
             try:
-                point = ago(text, self.now)
+                point = relative_date(text, self.now)
             except ValueError:
-                raise _fail("That is too long ago", span) from None
+                raise _fail("That is too far off", span) from None
             if point is not None:
                 # The moment itself for an instant; its UTC day for a date.
                 if about.instant:
@@ -605,8 +608,8 @@ class _Compiler:
             (low, low_span), (high, high_span) = ends
             start, end = days_of(low, low_span)[0], days_of(high, high_span)[1]
             return and_(column.is_not(None), column >= start, column < end)
-        if _AGO.fullmatch(text.strip()):
-            # ``added:-7d`` is since then; one moment is no period to equal.
+        if _RELATIVE.fullmatch(text.strip()):
+            # ``added:-7d`` is from then on; one moment is no period to equal.
             if op in ("=", "!="):
                 raise _fail(RELATIVE_OPS, node.span)
             op = ">=" if op == ":" else op

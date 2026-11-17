@@ -34,7 +34,7 @@ const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'shop', detail: 'Shop has the text' },
   { key: 'price', detail: 'Price: price>1000, price:100..500, price>1000eur' },
   { key: 'bought', detail: 'Bought on: bought:2025, bought:2025-01..2025-06' },
-  { key: 'warranty', detail: 'Warranty until: warranty<2026-01, !warranty' },
+  { key: 'warranty', detail: 'Warranty until: warranty<2026-01, warranty<+30d, !warranty' },
   { key: 'qty', detail: 'Quantity: qty>1, qty:2..10' },
   { key: 'quantity', detail: 'Quantity: quantity>1, as qty' },
   { key: 'added', detail: 'Added on: added:2026-11, added>2026-10-01 (UTC days), added>-7d' },

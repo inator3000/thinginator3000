@@ -400,7 +400,7 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
             <dt>price&gt;1000</dt>
             <dd>
               also price:100..500, price&gt;1000eur (that currency only; plain: any),
-              bought:2025-01..2025-06, warranty&lt;2026-01, added&gt;-7d
+              bought:2025-01..2025-06, warranty&lt;2026-01, added&gt;-7d, warranty&lt;+30d
             </dd>
             <dt>shop:aliexpress</dt>
             <dd> also link: notes: currency:eur asset:000-123 qty&gt;1 changed:2026-11; !shop </dd>
