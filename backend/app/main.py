@@ -17,7 +17,6 @@ from inator_backend_kit.dependency_error_responses import (
     declare_dependency_error_responses,
 )
 from inator_backend_kit.http_errors import install_application_error_handler
-from inator_backend_kit.push import PushRouterConfig, create_push_router
 
 from app import config
 from app.application.accounts.rules import account_row
@@ -101,21 +100,6 @@ application_error_handler = install_application_error_handler(
     catalog=APPLICATION_ERROR_CATALOG,
 )
 app.include_router(api_router)
-# Web Push (the digest's channel) only with this server's VAPID keys set.
-if push.vapid() is not None:
-    app.include_router(
-        create_push_router(
-            PushRouterConfig(
-                vapid=push.vapid(),
-                store=push.store(),
-                get_current_user=_deps.get_current_user,
-                sender=push.sender(),
-                test_title="Notifications are on",
-                test_body="Thinginator will tell this device what maintenance is due.",
-            )
-        ),
-        prefix="/api",
-    )
 # Statements are bounded unless DB_STATEMENT_TIMEOUT_SECONDS=0: one the database
 # cancels answers 503 database_busy with Retry-After, on any route that opens a
 # session. The kit answers it; this lists it in the OpenAPI document.

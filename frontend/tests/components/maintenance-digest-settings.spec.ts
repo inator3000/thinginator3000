@@ -15,6 +15,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
+import { timeZoneChoices } from '../../src/lib/maintenanceDigest'
 import MaintenanceDigestRows from '../../src/views/settings/MaintenanceDigestRows.vue'
 
 const OFF = { enabled: false, send_at: '09:00:00', time_zone: 'Europe/Kyiv', push_available: true }
@@ -115,4 +116,17 @@ it('a server without Web Push says so and cannot turn it on', async () => {
   digestSwitch().click()
   await flushPromises()
   expect(api.saveMaintenanceDigest).not.toHaveBeenCalled()
+})
+
+it('lists the browser’s zones once each, and the stored one even if the browser lacks it', () => {
+  vi.spyOn(Intl, 'supportedValuesOf').mockReturnValue(['Europe/Kiev', 'Europe/Warsaw'])
+  expect(timeZoneChoices('Europe/Kiev').map((zone) => zone.value)).toEqual([
+    'Europe/Kiev',
+    'Europe/Warsaw',
+  ])
+  expect(timeZoneChoices('Asia/Tokyo').map((zone) => zone.value)).toContain('Asia/Tokyo')
+  vi.spyOn(Intl, 'supportedValuesOf').mockImplementation(() => {
+    throw new Error('no zones')
+  })
+  expect(timeZoneChoices().map((zone) => zone.value)).toEqual(['Europe/Kyiv'])
 })

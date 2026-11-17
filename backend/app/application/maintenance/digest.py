@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime
 from typing import Any, Protocol
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -21,7 +21,9 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.contracts.maintenance import MaintenanceDigestIn, MaintenanceDigestOut
 from app.contracts.things import ThingStatus
+from app.ports.persistence import UnitOfWorkFactory
 from db.models import (
     DIGEST_DEFAULT_AT,
     DIGEST_DEFAULT_ZONE,
@@ -29,6 +31,7 @@ from db.models import (
     MaintenanceNoticeState,
     Thing,
     ThingMaintenance,
+    User,
     Workspace,
     WorkspaceMembership,
 )
@@ -51,23 +54,50 @@ def zone_of(name: str) -> ZoneInfo:
         return ZoneInfo(DIGEST_DEFAULT_ZONE)
 
 
-async def get_setting(db: AsyncSession, user_id: UUID) -> dict:
-    row = await db.get(MaintenanceDigestSetting, user_id)
+def _out(row: MaintenanceDigestSetting | None, push_available: bool) -> MaintenanceDigestOut:
     if row is None:
-        return {"enabled": False, "send_at": DIGEST_DEFAULT_AT, "time_zone": DIGEST_DEFAULT_ZONE}
-    return {"enabled": row.enabled, "send_at": row.send_at, "time_zone": row.time_zone}
+        return MaintenanceDigestOut(
+            enabled=False,
+            send_at=DIGEST_DEFAULT_AT,
+            time_zone=DIGEST_DEFAULT_ZONE,
+            push_available=push_available,
+        )
+    return MaintenanceDigestOut(
+        enabled=row.enabled,
+        send_at=row.send_at,
+        time_zone=row.time_zone,
+        push_available=push_available,
+    )
+
+
+async def get_setting(
+    db: AsyncSession, user_id: UUID, *, push_available: bool
+) -> MaintenanceDigestOut:
+    return _out(await db.get(MaintenanceDigestSetting, user_id), push_available)
 
 
 async def put_setting(
-    db: AsyncSession, user_id: UUID, *, enabled: bool, send_at: time, time_zone: str
-) -> dict:
-    row = await db.get(MaintenanceDigestSetting, user_id)
-    if row is None:
-        row = MaintenanceDigestSetting(user_id=user_id)
-        db.add(row)
-    row.enabled, row.send_at, row.time_zone = enabled, send_at, time_zone
-    await db.commit()
-    return await get_setting(db, user_id)
+    payload: MaintenanceDigestIn,
+    user_id: UUID,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+    *,
+    push_available: bool,
+) -> MaintenanceDigestOut:
+    async with uow_factory() as uow:
+        row = await db.get(MaintenanceDigestSetting, user_id, with_for_update=True)
+        if row is None:
+            row = MaintenanceDigestSetting(user_id=user_id)
+            db.add(row)
+        row.enabled, row.send_at, row.time_zone = (
+            payload.enabled,
+            payload.send_at,
+            payload.time_zone,
+        )
+        await db.flush()
+        result = _out(row, push_available)
+        await uow.commit()
+        return result
 
 
 async def due_counts(db: AsyncSession, workspace_id: UUID, today: date) -> tuple[int, int]:
@@ -150,7 +180,10 @@ async def run_digest(
     async with session_factory() as db:
         due_accounts = list(
             await db.execute(
-                select(MaintenanceDigestSetting).where(MaintenanceDigestSetting.enabled.is_(True))
+                select(MaintenanceDigestSetting)
+                .join(User, User.id == MaintenanceDigestSetting.user_id)
+                # A disabled account gets nothing, though its devices keep their subscriptions.
+                .where(MaintenanceDigestSetting.enabled.is_(True), User.disabled_at.is_(None))
             )
         )
         plans = []

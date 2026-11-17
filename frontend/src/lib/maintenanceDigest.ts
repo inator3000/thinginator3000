@@ -19,8 +19,8 @@ export function timeZoneChoices(current?: string): SelectOption<string>[] {
   } catch {
     names = []
   }
-  const all = new Set(names)
+  // The fallback only when the browser names none: Chrome spells Kyiv `Europe/Kiev`.
+  const all = new Set(names.length ? names : [DIGEST_FALLBACK_ZONE])
   if (current) all.add(current)
-  all.add(DIGEST_FALLBACK_ZONE)
   return [...all].sort().map((value) => ({ value, label: value.replaceAll('_', ' ') }))
 }

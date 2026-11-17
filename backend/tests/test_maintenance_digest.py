@@ -9,10 +9,13 @@ its own PostgreSQL database.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from uuid import UUID
 
 import pytest
+from sqlalchemy import update
 
 from app.application.maintenance.digest import run_digest
+from db.models import User
 from tests.test_workspaces_api import call_in, joined, personal_id
 from tests.things_support import member
 
@@ -143,6 +146,15 @@ async def test_nothing_due_off_done_skipped_or_gone_sends_nothing(api_database) 
     await _due(bob, van, "Wash", "2026-11-10")
     await _on(bob)
     await _on(bob, enabled=False)
+    # Carol has something due and the digest on, but an admin disabled her account.
+    carol = await member(api_database, "carol")
+    bike = await carol.thing("Bike")
+    await _due(carol, bike, "Chain", "2026-11-10")
+    await _on(carol)
+    carol_id = UUID((await carol.ok("GET", "/api/auth/me"))["id"])
+    async with api_database.session_factory() as db:
+        await db.execute(update(User).where(User.id == carol_id).values(disabled_at=NOW))
+        await db.commit()
     sender = FakeSender()
 
     assert await run_digest(api_database.session_factory, sender, now=lambda: NOW) == 0
