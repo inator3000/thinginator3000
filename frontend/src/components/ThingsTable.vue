@@ -29,7 +29,7 @@ const props = withDefaults(
     notes?: ReadonlyMap<string, string | null>
     /**
      * The Things page selecting: the ids picked. Each name has a checkbox in
-     * front of it, and is no link while it does. Left out, nothing is picked.
+     * its picture's place, and is no link while it does. Left out, nothing is picked.
      */
     picked?: ReadonlySet<string>
     /**
@@ -101,21 +101,14 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
           @click.capture="readShift"
           @mousedown="noTextRun"
         >
-          <!-- The name is the checkbox's label: a click on it picks the row too. -->
+          <!-- The name is the checkbox's label: a click on it picks the row too.
+               The box stands in the picture's square, so the name and every
+               column keep their place as selecting starts and ends. -->
           <Checkbox
             :model-value="picked.has(row.id)"
             @update:model-value="emit('pick', row, $event, shift)"
           >
-            <span class="t-table__name">
-              <ThingThumb
-                :name="row.name"
-                :place="row.is_place"
-                :dim="row.status === 'gone'"
-                :cover="row.cover"
-                :size="28"
-              />
-              <span class="t-table__name-text t-table__name-text--plain">{{ text }}</span>
-            </span>
+            <span class="t-table__name-text">{{ text }}</span>
           </Checkbox>
         </span>
         <RouterLink
@@ -145,12 +138,18 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
 </template>
 
 <style scoped>
+/* No wider than the cell, so a long name is cut short inside it. */
+.t-table__pick :deep(.ik-check__label) {
+  min-width: 0;
+}
 .t-table__pick :deep(.ik-check) {
   align-items: center;
+  gap: 10px;
   max-width: 100%;
 }
-.t-table__name-text--plain {
-  text-decoration: none;
+/* The 16px box centred in the picture's 28px square. */
+.t-table__pick :deep(.ik-check__box) {
+  margin: 0 6px;
 }
 .t-table__bar {
   display: flex;
@@ -158,20 +157,28 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
   padding: 8px 12px;
   border-bottom: 1px solid var(--color-border);
 }
+/* A block of its own, not an inline box on a line of text: the cell's middle
+   is its middle, not a text baseline a photo stands on. */
 .t-table__name {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 10px;
+  width: fit-content;
   max-width: 100%;
-  color: var(--color-text-strong);
-  font-weight: 500;
   text-decoration: none;
 }
 .t-table__name:hover .t-table__actions {
   display: inline-flex;
   gap: 2px;
 }
-.t-table__name-text {
+/* A name reads as a name, not a row of underlined links; a mouse over it and
+   keyboard focus on it underline it, so it still says it opens. */
+@media (hover: hover) and (pointer: fine) {
+  .t-table__name:hover .t-table__name-text {
+    text-decoration: underline;
+  }
+}
+.t-table__name:focus-visible .t-table__name-text {
   text-decoration: underline;
 }
 .t-table__actions {
@@ -179,7 +186,10 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
   gap: 2px;
 }
 .t-table__name-text {
+  display: block;
   overflow: hidden;
+  color: var(--color-text-strong);
+  font-weight: 500;
   text-overflow: ellipsis;
 }
 </style>
