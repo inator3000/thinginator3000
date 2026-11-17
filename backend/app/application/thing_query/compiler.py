@@ -8,7 +8,7 @@ the Things ``term`` leaves out.
 from __future__ import annotations
 
 import re
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
@@ -58,6 +58,14 @@ KEYS = {
     "bought": "bought",
     "warranty": "warranty",
     "shop": "shop",
+    "qty": "quantity",
+    "quantity": "quantity",
+    "added": "added",
+    "link": "link",
+    "currency": "currency",
+    "notes": "notes",
+    # The asset id, whole: ``asset:000-123``.
+    "asset": "asset",
     # Orders what the rest finds (``sorting.py``); finds every Thing.
     "sort": "sort",
 }
@@ -265,6 +273,8 @@ class _Compiler:
             return self.place(node)
         if about == "is":
             return self.kind(node)
+        if about == "asset":
+            return self.asset(node)
         if about == "name":
             self._ops(node, (":", "="), "name")
             value = name_key(node.value or "")
@@ -272,6 +282,24 @@ class _Compiler:
                 return Thing.name_key.like(like_pattern(value), escape="\\")
             return Thing.name_key == value
         return self.column(node, TOP_LEVEL[key], key)
+
+    def asset(self, node: Condition) -> ColumnElement[bool]:
+        """``asset:000-123`` (``000123``, ``123``): that asset id, whole;
+        ``asset:*`` any, ``!asset`` none."""
+
+        self._ops(node, (":", "=", "!=", "filled", "empty"), "asset")
+        if node.op == "filled":
+            return Thing.asset_id.is_not(None)
+        if node.op == "empty":
+            return Thing.asset_id.is_(None)
+        assert node.value is not None and node.value_span is not None
+        asset_id = parse_asset_id(node.value)
+        if asset_id is None:
+            raise _fail("An asset id is a number: 000-123, 000123 or 123", node.value_span)
+        if node.op == "!=":
+            return and_(Thing.asset_id.is_not(None), Thing.asset_id != asset_id)
+        # A Thing without one is not that one, under ``-`` too.
+        return func.coalesce(Thing.asset_id, 0) == asset_id
 
     def _ops(self, node: Condition, allowed: tuple[str, ...], what: str) -> None:
         if node.op in allowed:
@@ -440,10 +468,16 @@ class _Compiler:
                 condition = and_(condition, Thing.currency == currencies[0][0])
             return and_(column.is_not(None), condition)
 
-        def days_of(text: str, span: Span) -> tuple[date, date]:
+        def days_of(text: str, span: Span) -> tuple[date | datetime, date | datetime]:
             days = period(text)
             if days is None:
                 raise _fail(f"{what} is a date: write 2025, 2025-06 or 2025-06-14", span)
+            if about.instant:
+                start, end = days
+                return (
+                    datetime.combine(start, time.min, tzinfo=UTC),
+                    datetime.combine(end, time.min, tzinfo=UTC),
+                )
             return days
 
         if ends is not None:

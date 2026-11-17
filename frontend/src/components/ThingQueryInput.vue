@@ -376,13 +376,15 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
             <dt>details.maker:AMD</dt>
             <dd>
               Details and Purchase fields, added ones too: details.x, purchase.x (both names are
-              reserved: no class may take them)
+              reserved)
             </dd>
             <dt>price&gt;1000</dt>
             <dd>
               also price:100..500, price&gt;1000eur (that currency only; plain: any),
-              bought:2025-01..2025-06, warranty&lt;2026-01, !warranty, shop:aliexpress, !shop
+              bought:2025-01..2025-06, warranty&lt;2026-01, !warranty
             </dd>
+            <dt>shop:aliexpress</dt>
+            <dd> also link: notes: currency:eur asset:000-123 qty&gt;1 added:2026-11; !shop </dd>
             <dt>status:any</dt>
             <dd>no filter on a key, any key (is:any, tag:any…); key:"any" is the word</dd>
             <dt>a OR b, ( )</dt>
@@ -391,8 +393,8 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
             <dd>leave out; "rack 2" in quotes</dd>
             <dt>sort:server.ram:desc</dt>
             <dd>
-              order by a field or by name, added, bought, price, warranty…; :desc largest first;
-              more sort: break ties
+              order by a field or by name, added, bought, price, asset…; :desc largest first; more
+              sort: break ties
             </dd>
           </dl>
         </div>

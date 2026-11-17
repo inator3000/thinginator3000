@@ -150,7 +150,7 @@ describe('suggestions', () => {
     }
     const then = (text: string) =>
       suggestions(text, text.length, punctuated).map((item) => item.text.slice(0, item.caret))
-    expect(then('no')).toEqual(['node_js_box.'])
+    expect(then('no')).toEqual(['notes:', 'node_js_box.'])
     expect(then('node_js_box.')).toEqual(['node_js_box.size_in', 'node_js_box.price_month:'])
     // What is offered reads back as one key and its operator.
     expect(colours('node_js_box.size_in>1')).toEqual([

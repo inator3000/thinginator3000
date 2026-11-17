@@ -39,10 +39,11 @@ SORT_KEYS = (
     "model",
     "serial",
     "shop",
+    "asset",
     "class",
     "place",
 )
-_ALIASES = {"manufacturer": "maker"}
+_ALIASES = {"manufacturer": "maker", "qty": "quantity"}
 DIRECTIONS = ("asc", "desc")
 
 

@@ -39,6 +39,7 @@ COLUMN_SORTS = frozenset(
         ThingSort.MODEL,
         ThingSort.SERIAL,
         ThingSort.SHOP,
+        ThingSort.ASSET,
         ThingSort.BOUGHT,
         ThingSort.CLASS,
         ThingSort.PLACE,
@@ -102,6 +103,13 @@ def sort_columns(
         return literal(0), Thing.status, str, False
     if sort == ThingSort.QUANTITY:
         return literal(0), Thing.quantity, int, False
+    if sort == ThingSort.ASSET:
+        return (
+            case((Thing.asset_id.is_(None), 1), else_=0),
+            func.coalesce(Thing.asset_id, 0),
+            int,
+            False,
+        )
     if sort in _TEXT_COLUMNS:
         return (*_text(_TEXT_COLUMNS[sort]), str, False)
     if sort == ThingSort.BOUGHT:

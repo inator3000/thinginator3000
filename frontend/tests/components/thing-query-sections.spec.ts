@@ -146,3 +146,33 @@ describe('shop: as maker: is', () => {
     ])
   })
 })
+
+describe('the other built-in fields as keys', () => {
+  it('offers qty, quantity, added, link, currency, notes and asset as keys, and sort:asset', () => {
+    expect(offered('qt‸')).toEqual(['qty:‸'])
+    expect(offered('quan‸')).toEqual(['quantity:‸'])
+    expect(offered('add‸')).toEqual(['added:‸'])
+    expect(offered('lin‸')).toEqual(['link:‸'])
+    expect(offered('curr‸')).toEqual(['currency:‸'])
+    expect(offered('not‸')).toEqual(['notes:‸'])
+    expect(offered('ass‸')).toEqual(['asset:‸'])
+    expect(offered('asset:‸')).toEqual(['asset:any ‸'])
+    expect(offered('sort:ass‸')).toEqual(['sort:asset‸'])
+    expect(offered('sort:qty‸')).toEqual(['sort:qty:desc ‸', 'sort:qty:asc ‸'])
+  })
+
+  it('makes each one key with its section name, and qty one with quantity', () => {
+    expect(withDefaultSearch('qty>1 status:owned', 'details.quantity=1')).toBe(
+      'status:owned details.quantity=1',
+    )
+    expect(withDefaultSearch('quantity>1 status:owned', 'qty:any')).toBe('status:owned qty:any')
+    expect(withDefaultSearch('purchase.link:ikea', 'link:any')).toBe('link:any')
+    expect(withDefaultSearch('currency:eur', 'purchase.currency=usd')).toBe('purchase.currency=usd')
+    expect(withDefaultSearch('added:2026 asset:*', 'added:any')).toBe('asset:* added:any')
+    expect(querySorts('sort:qty:desc sort:details.quantity sort:asset')).toEqual([
+      { key: 'quantity', direction: 'desc' },
+      { key: 'quantity', direction: 'asc' },
+      { key: 'asset', direction: 'asc' },
+    ])
+  })
+})

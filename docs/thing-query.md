@@ -24,7 +24,11 @@ field says ROG. Quote a phrase to match it as one piece: `"rack 2"`.
 | `place:garage` | Things anywhere inside a place whose name has "garage"; `place=garage` for the whole name |
 | `is:place`, `-is:place` | The places themselves; every Thing that is not a place |
 | `name:rack`, `name="rack 2"` | Name has the text, name is the text |
-| `maker:`, `model:`, `serial:`, `shop:` | The same for those fields; `maker:*` filled, `!maker` empty |
+| `maker:`, `model:`, `serial:`, `shop:`, `link:`, `notes:` | The same for those fields; `maker:*` filled, `!maker` empty |
+| `currency:eur`, `currency=EUR` | The price's currency, the whole ISO 4217 code (`currency:eu` is refused); `!currency` none |
+| `qty>1`, `quantity:2..10`, `qty=1` | The quantity as a number (`qty` and `quantity` are one key); every Thing has one |
+| `added:2026-11`, `added>2026-10-01` | Added in that year, month or on that day, as `bought:` reads them; a day is a UTC day |
+| `asset:000-123`, `asset:123`, `!asset` | That asset id, whole (`asset:12` is not 123); `asset:*` any, `!asset` none; `=` and `!=` too |
 | `price>1000`, `price<=500`, `price:400` | The price compared as a number (`price:>1000` says the same); `price:*`, `!price` |
 | `bought:2025`, `bought:2025-06`, `bought=2025-06-14` | Bought in that year, month or on that day |
 | `bought>2025-06`, `warranty<2026-01` | After the month (from July), before it; `>=` and `<=` take it in |
@@ -54,12 +58,12 @@ field's type.
 | --- | --- |
 | `details.manufacturer:"AMD"`, `details.maker:amd` | `maker:AMD` |
 | `details.model:`, `details.serial_number:` (`details.serial:`) | `model:`, `serial:` |
-| `details.quantity>=2` | the quantity, a number every Thing has |
+| `details.quantity>=2` | `qty>=2` |
 | `purchase.price>1000` | `price>1000` |
 | `purchase.bought_on:2025` (`purchase.bought:`) | `bought:2025` |
 | `purchase.warranty_until<2026` (`purchase.warranty<`) | `warranty<2026` |
 | `purchase.shop:aliexpress` (`purchase.vendor:`) | `shop:aliexpress` |
-| `purchase.currency=eur`, `purchase.link:` | the price's currency, the link (text) |
+| `purchase.currency=eur`, `purchase.link:ikea` | `currency=eur`, `link:ikea` |
 | `details.firmware:1.2`, `purchase.order>5` | a field the workspace added, as a class field |
 
 A term about a built-in field is the same key however it is written:
@@ -76,7 +80,7 @@ section"). An import brings such a class in as `Details (2)`. So
 
 Every key, a class field's too, takes `any`: `status:any`, `is:any`,
 `class:any`, `tag:any`, `place:any`, `name:any`, `maker:any`, `model:any`,
-`serial:any`, `shop:any`, `server.motherboard:any`. It is no filter on that key, and it
+`serial:any`, `shop:any`, `qty:any`, `server.motherboard:any`. It is no filter on that key, and it
 lets go of the terms before it about that key alone: `status:wanted
 status:any` finds every status (a term after it narrows again). It is how a
 search undoes the workspace's default search for a key (below).
@@ -104,7 +108,7 @@ Thing itself.
 - `sort:price` sorts from the smallest (earliest, A first); `sort:price:desc`
   from the largest, `sort:price:asc` says the first.
 - The keys: `name`, `added`, `bought`, `price` (the total of its quantity),
-  `warranty`, `status`, `quantity`, `maker`, `model`, `serial`, `shop`, `class` (the
+  `warranty`, `status`, `quantity` (`qty`), `maker`, `model`, `serial`, `shop`, `asset` (the asset id), `class` (the
   first applied) and `place` (the one it is directly in), or a class field
   named as in a field filter: `sort:server.ram:desc` (a number field as a
   number, text in any case; a slot has no value and is refused).

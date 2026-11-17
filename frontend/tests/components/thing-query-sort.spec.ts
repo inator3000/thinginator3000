@@ -73,7 +73,7 @@ describe('sort: suggestions', () => {
     ])
     // A slot has no value to sort by.
     expect(offered('sort:server.b‸')).toEqual([])
-    expect(offered('sort:a‸')).toEqual(['sort:added‸', 'sort:any ‸'])
+    expect(offered('sort:a‸')).toEqual(['sort:added‸', 'sort:asset‸', 'sort:any ‸'])
   })
 
   it('offers the directions once the key is whole, or after its colon', () => {

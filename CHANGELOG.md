@@ -33,7 +33,9 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   Details and Purchase & warranty are named the same way, their own fields
   and those a workspace adds to them: `details.manufacturer:"AMD"` (the same
   as `maker:AMD`), `details.firmware:*`, `purchase.currency:eur`, `shop:aliexpress`
-  (`purchase.shop:`, `!shop` none, `sort:shop`); `price>1000`
+  (`purchase.shop:`, `!shop` none, `sort:shop`), `qty>1` (`quantity:`), `added:2026-11`
+  (a UTC day), `link:aliexpress`, `currency:eur`, `notes:spare`, `asset:000-123`
+  (whole; `sort:asset`); `price>1000`
   (or `price:>1000`, any currency, the amount alone), `bought:2025`,
   `bought>2025-06` and `warranty<2026-01` (a year or month is all of its
   days), `!warranty` or `!warranty:*` (none); `sort:purchase.price:desc` is

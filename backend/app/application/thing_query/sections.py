@@ -33,6 +33,8 @@ class Column:
     sort: str | None = None
     # Every Thing has a value: ``:*`` and ``!`` find nothing new.
     every: bool = False
+    # A date read off an instant (``created_at``): its UTC calendar day.
+    instant: bool = False
 
 
 MANUFACTURER = Column("manufacturer", "text", "manufacturer", "maker")
@@ -45,6 +47,9 @@ CURRENCY = Column("currency", "currency", "currency")
 SHOP = Column("vendor", "text", "shop", "shop")
 LINK = Column("link", "text", "link")
 WARRANTY = Column("warranty_until", "date", "warranty", "warranty")
+# Top-level keys only: no section shows them.
+ADDED = Column("created_at", "date", "added", "added", every=True, instant=True)
+NOTES = Column("notes", "text", "notes")
 
 # By ``ref_key`` of the field's name on the page: no added field may take one.
 SECTIONS: dict[str, dict[str, Column]] = {
@@ -88,6 +93,12 @@ TOP_LEVEL = {
     "bought": BOUGHT,
     "warranty": WARRANTY,
     "shop": SHOP,
+    "qty": QUANTITY,
+    "quantity": QUANTITY,
+    "added": ADDED,
+    "link": LINK,
+    "currency": CURRENCY,
+    "notes": NOTES,
 }
 
 

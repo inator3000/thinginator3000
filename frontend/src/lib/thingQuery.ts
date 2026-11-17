@@ -34,6 +34,13 @@ const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'price', detail: 'Price: price>1000, price:100..500, price>1000eur' },
   { key: 'bought', detail: 'Bought on: bought:2025, bought:2025-01..2025-06' },
   { key: 'warranty', detail: 'Warranty until: warranty<2026-01, !warranty' },
+  { key: 'qty', detail: 'Quantity: qty>1, qty:2..10' },
+  { key: 'quantity', detail: 'Quantity: quantity>1, as qty' },
+  { key: 'added', detail: 'Added on: added:2026-11, added>2026-10-01 (UTC days)' },
+  { key: 'link', detail: 'Link has the text: link:aliexpress, !link' },
+  { key: 'currency', detail: 'Price currency, the whole code: currency:eur' },
+  { key: 'notes', detail: 'Notes have the text' },
+  { key: 'asset', detail: 'Asset id, whole: asset:000-123, !asset' },
   { key: 'sort', detail: 'Order: sort:price:desc, sort:class.field' },
 ]
 
@@ -51,6 +58,7 @@ const SORT_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'model', detail: 'Model' },
   { key: 'serial', detail: 'Serial number' },
   { key: 'shop', detail: 'Shop' },
+  { key: 'asset', detail: 'Asset id' },
   { key: 'class', detail: 'First class' },
   { key: 'place', detail: 'The place it is directly in' },
 ]
@@ -59,6 +67,8 @@ const SORT_WAYS: readonly [string, string][] = [
   ['asc', 'Smallest, earliest or A first'],
 ]
 const KEY_ALIASES = new Set(['manufacturer'])
+/** A key under another name: one key with it, in a term and in a sort. */
+const SAME_KEY: Record<string, string> = { manufacturer: 'maker', qty: 'quantity' }
 
 /** The built-in classes' own fields, as the server names them
  * (`backend/app/application/thing_query/sections.py`): each with the key a
@@ -71,14 +81,14 @@ const SECTION_FIELDS: Record<
     { name: 'manufacturer', label: 'Manufacturer', type: 'text', key: 'maker', sort: 'maker' },
     { name: 'model', label: 'Model', type: 'text', key: 'model', sort: 'model' },
     { name: 'serial_number', label: 'Serial number', type: 'text', key: 'serial', sort: 'serial' },
-    { name: 'quantity', label: 'Quantity', type: 'number', sort: 'quantity' },
+    { name: 'quantity', label: 'Quantity', type: 'number', key: 'quantity', sort: 'quantity' },
   ],
   purchase: [
     { name: 'bought_on', label: 'Bought on', type: 'date', key: 'bought', sort: 'bought' },
     { name: 'price', label: 'Price', type: 'number', key: 'price', sort: 'price' },
-    { name: 'currency', label: 'Currency', type: 'text' },
+    { name: 'currency', label: 'Currency', type: 'text', key: 'currency' },
     { name: 'shop', label: 'Shop', type: 'text', key: 'shop', sort: 'shop' },
-    { name: 'link', label: 'Link', type: 'url' },
+    { name: 'link', label: 'Link', type: 'url', key: 'link' },
     {
       name: 'warranty_until',
       label: 'Warranty until',
@@ -696,7 +706,7 @@ function builtinField(section: string, field: string, vocabulary?: QueryVocabula
 }
 
 /** What a key is about, as the server reads it: `maker` and `manufacturer`
- * are one, as is `details.manufacturer`, a class field (`server.board`) any case. */
+ * are one (`qty` and `quantity` too), as is `details.manufacturer`, a class field (`server.board`) any case. */
 function keyAbout(
   text: string,
   tokens: QueryToken[],
@@ -714,7 +724,7 @@ function keyAbout(
     // A built-in field is one key under each of its names (`purchase.vendor` is `purchase.shop`).
     return found ? (found.key ?? `${key}.${found.name}`) : `${key}.${field}`
   }
-  return key === 'manufacturer' ? 'maker' : key
+  return SAME_KEY[key] ?? key
 }
 
 /** The keys the terms of `text` are about, however deep. */
@@ -813,10 +823,10 @@ export function querySorts(text: string, vocabulary?: QueryVocabulary): QuerySor
 }
 
 /** A sort key as the Sort menu knows it: `purchase.price` is `price`,
- * `details.manufacturer` and `manufacturer` are `maker`. */
+ * `details.manufacturer` and `manufacturer` are `maker`, `qty` is `quantity`. */
 function sortKey(key: string, vocabulary?: QueryVocabulary): string {
   const [section = '', field] = key.split('.')
-  if (field === undefined) return key === 'manufacturer' ? 'maker' : key
+  if (field === undefined) return SAME_KEY[key] ?? key
   return builtinField(section, field, vocabulary)?.sort ?? key
 }
 

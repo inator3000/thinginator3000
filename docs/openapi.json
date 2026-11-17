@@ -6492,6 +6492,7 @@
           "model",
           "serial",
           "shop",
+          "asset",
           "bought",
           "class",
           "place",
