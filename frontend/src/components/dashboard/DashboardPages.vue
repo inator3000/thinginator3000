@@ -18,9 +18,10 @@ import DashboardJsonDialog from './DashboardJsonDialog.vue'
 
 // The dashboard's pages, as dashinator's: the shared ones, a divider, then the
 // member's own (a person before them). No strip while there is one page,
-// except in Customize, where it carries Add page (shared, for owners and
-// editors, or just for me, for anyone, or imported from JSON), the open
-// page's Rename, Make shared, Edit JSON, Export and Delete (Export for anyone
+// except in Customize, where it carries Add page (a + right after the tabs,
+// as a browser's new-tab button: shared, for owners and editors, or just for
+// me, for anyone, or imported from JSON), the open page's Rename, Make
+// shared, Edit JSON, Export and Delete (its ⋮, after the +; Export for anyone
 // who sees it, the rest for who may change it), and tabs dragged into another
 // order within their group.
 const props = defineProps<{
@@ -231,10 +232,9 @@ async function reorder(group: string | undefined, ids: string[]) {
     <template v-if="customizing" #tools>
       <ActionMenu
         :options="addOptions"
-        label="Add page"
         aria-label="Add page"
-        variant="soft"
-        size="small"
+        title="Add page"
+        variant="quiet"
         @select="add"
       >
         <template #icon><Icon name="add" /></template>
@@ -244,7 +244,6 @@ async function reorder(group: string | undefined, ids: string[]) {
         :options="pageOptions"
         :aria-label="`${current.name}: page actions`"
         variant="quiet"
-        size="small"
         @select="pageAction"
       />
     </template>
