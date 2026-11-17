@@ -66,7 +66,8 @@ async function markDone(item: DueItem) {
     const list = await api.maintenance(item.thing.id)
     if (marking.value !== item) return
     const found = list.items.find((entry) => entry.id === item.id)
-    if (!found) {
+    // Deleted, or done or skipped elsewhere (another tab, another member).
+    if (!found || found.state !== 'planned') {
       toast.error('This entry is no longer planned')
       emit('changed')
       return

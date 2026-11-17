@@ -237,6 +237,23 @@ it('opens no form when the entry cannot be read, so nothing it holds is lost', a
   expect(api.markMaintenanceDone).not.toHaveBeenCalled()
 })
 
+it('an entry done elsewhere opens no form, and the board reads again', async () => {
+  asRole('editor')
+  api.places.mockResolvedValue({ items: [] })
+  api.settings.mockResolvedValue({ default_currency: 'UAH' })
+  const late = entry('Чистка пальника', -3, '2026-10-30', '1800.00')
+  api.dashboard.mockResolvedValue(board([late]))
+  api.maintenance.mockResolvedValue(ownList([late], { state: 'done', done_on: '2026-11-02' }))
+  await pageText()
+  const asked = api.dashboard.mock.calls.length
+
+  visible('Done')[0]?.click()
+  await flushPromises()
+
+  expect(document.body.querySelector('dialog[open]')).toBeNull()
+  expect(api.dashboard.mock.calls.length).toBeGreaterThan(asked)
+})
+
 it('the latest Done wins when the first one’s entry arrives late', async () => {
   asRole('editor')
   api.places.mockResolvedValue({ items: [] })
