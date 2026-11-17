@@ -44,11 +44,13 @@ async function open() {
   return wrapper
 }
 
+// The switch its label names, as a screen reader and a click on the name find it.
 function digestSwitch(): HTMLElement {
-  const found = [...document.body.querySelectorAll<HTMLElement>('[role="switch"]')].find((el) =>
-    el.closest('label, div')?.textContent?.includes('Daily maintenance digest'),
+  const label = [...document.body.querySelectorAll('label')].find(
+    (el) => el.textContent?.trim() === 'Daily maintenance digest',
   )
-  if (!found) throw new Error('no digest switch')
+  const found = label?.htmlFor ? document.getElementById(label.htmlFor) : null
+  if (found?.getAttribute('role') !== 'switch') throw new Error('no digest switch')
   return found
 }
 
@@ -111,7 +113,8 @@ it('turning it off keeps the time and zone it had', async () => {
 it('a server without Web Push says so and cannot turn it on', async () => {
   api.maintenanceDigest.mockResolvedValue({ ...OFF, push_available: false })
   await open()
-  expect(document.body.textContent).toContain('This server does not send notifications.')
+  const note = document.getElementById(digestSwitch().getAttribute('aria-describedby') ?? '')
+  expect(note?.textContent?.trim()).toBe('This server does not send notifications.')
   expect(document.body.textContent).not.toContain('Notifications on this device')
   digestSwitch().click()
   await flushPromises()

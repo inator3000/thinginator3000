@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, ref, shallowRef, useId } from 'vue'
 import {
   ComboBox,
   InlineNotice,
   PushNotificationsRow,
   Select,
   SettingsRow,
-  ToggleField,
+  Toggle,
   requestFailureMessage,
   usePushNotifications,
   useToast,
@@ -22,6 +22,8 @@ const toast = useToast()
 const digest = ref<MaintenanceDigest | null>(null)
 const failed = ref(false)
 const saving = ref(false)
+const switchId = useId()
+const noteId = useId()
 const push = shallowRef<ReturnType<typeof usePushNotifications> | null>(null)
 const deviceOff = computed(() => push.value !== null && !push.value.subscribed.value)
 
@@ -88,17 +90,24 @@ function pickZone(value: string | string[] | null) {
   </SettingsRow>
   <template v-else-if="digest">
     <PushNotificationsRow v-if="push" :push="push" test />
-    <ToggleField
-      label="Daily maintenance digest"
-      :model-value="digest.enabled"
-      :disabled="saving || !digest.push_available"
-      :description="
-        digest.push_available
-          ? 'Once a day, a notification per workspace with what is overdue and due today. Only on a day something is due.'
-          : 'This server does not send notifications.'
-      "
-      @update:model-value="toggle"
-    />
+    <SettingsRow label="Daily maintenance digest" :control-id="switchId">
+      <template #description>
+        <span :id="noteId">
+          {{
+            digest.push_available
+              ? 'Once a day, a notification per workspace with what is overdue and due today. Only on a day something is due.'
+              : 'This server does not send notifications.'
+          }}
+        </span>
+      </template>
+      <Toggle
+        :id="switchId"
+        :model-value="digest.enabled"
+        :disabled="saving || !digest.push_available"
+        :aria-describedby="noteId"
+        @update:model-value="toggle"
+      />
+    </SettingsRow>
     <template v-if="digest.enabled">
       <InlineNotice v-if="deviceOff" tone="info">
         Turn on notifications on this device to get the digest here.
