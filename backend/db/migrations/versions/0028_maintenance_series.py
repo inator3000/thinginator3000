@@ -1,7 +1,7 @@
 """maintenance series: repeating maintenance, and a skipped occurrence
 
 Revision ID: 0028_maintenance_series
-Revises: 0026_list_description
+Revises: 0027_list_reservations
 Create Date: 2026-11-17 03:00:00.000000
 
 ``maintenance_series`` is new: a Thing's repeat rule and the template its next
@@ -25,7 +25,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "0028_maintenance_series"
-down_revision: Union[str, Sequence[str], None] = "0026_list_description"
+down_revision: Union[str, Sequence[str], None] = "0027_list_reservations"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
