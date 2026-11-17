@@ -418,6 +418,28 @@ const reorder = useReorderLists({
   },
 })
 
+// How far the page closes up where a card is dragged out of its list while
+// another list takes it: its row, as tall as it is; in a column the card and
+// the gap after it (none when it is the column's only card).
+const held = ref(0)
+watch(
+  () => reorder.dragging.value,
+  (place) => {
+    const list = place ? containers.value[place.list] : null
+    if (!place || !list) {
+      held.value = 0
+      return
+    }
+    if (!lanes.value[place.list]?.column) {
+      held.value = list.getBoundingClientRect().height
+      return
+    }
+    const items = list.querySelectorAll<HTMLElement>('[data-reorder-index]')
+    const gap = items.length > 1 ? parseFloat(getComputedStyle(list).rowGap) || 0 : 0
+    held.value = (items[place.index]?.getBoundingClientRect().height ?? 0) + gap
+  },
+)
+
 /**
  * Keep the focus on the control that moved the card, in its new place if it
  * changed slot; where that control can go no further now, on the one that
@@ -587,7 +609,7 @@ async function removeCard(card: DashboardCard) {
       @stale="loadCards"
       @cards="applyCards"
     />
-    <div class="t-stack">
+    <div class="t-stack" :style="held ? { '--t-dash-held': `${held}px` } : undefined">
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
       <Loading v-if="loading" label="Loading…" />
       <template v-else-if="board">
@@ -755,6 +777,13 @@ async function removeCard(card: DashboardCard) {
   position: relative;
   min-width: 0;
 }
+/* A card across the row, and the places across the row, lay out as a column
+   would: the kit makes room for a card by the gap they say. */
+.t-dash-row,
+.t-dash-edge {
+  display: grid;
+  row-gap: var(--ik-card-step);
+}
 /* The narrow column keeps the right-hand track (the t-cols breakpoint, styles/things.css)
    when the wide one is empty and hidden, as Customize shows it; stacked, nothing is left above it. */
 @media (min-width: 1024px) {
@@ -781,6 +810,33 @@ async function removeCard(card: DashboardCard) {
   min-height: var(--ik-reorder-slot-height);
 }
 .t-dash-edge.ik-reorder-active .t-dash-drop {
+  display: none;
+}
+/* A card dragged out of its list, while another list takes it: the list
+   stays where it was, as tall as it was (held over it again, the card goes
+   back), and what is below comes up over the card's place, so the page
+   grows by just the slot where the card will land. (The kit keeps the place
+   open: a column's own cards fill it, but a card across the row is a list
+   of its own, and a column ends lower than the cards it has left.) */
+.t-dash-row:not(.ik-reorder-active):has(> .ik-reorder-source),
+.t-dash-column:not(.ik-reorder-active):has(> .ik-reorder-source) {
+  align-self: start;
+  margin-bottom: calc(-1 * var(--t-dash-held, 0px));
+}
+/* A grid row is never less than nothing: the gap after the row goes on what follows. */
+.t-dash-row:not(.ik-reorder-active):has(> .ik-reorder-source) + * {
+  margin-top: calc(-1 * var(--ik-card-step));
+}
+/* A column taking a card from another list makes room for its slot, as a
+   card across the row does below; an empty one is just the slot. */
+.t-dash-column.ik-reorder-active:not(:has(> .ik-reorder-source)) {
+  padding-bottom: calc(var(--ik-reorder-slot-height) + var(--ik-card-step));
+}
+.t-dash-column.ik-reorder-active:has(> .t-dash-drop) {
+  padding-bottom: 0;
+  min-height: var(--ik-reorder-slot-height);
+}
+.t-dash-column.ik-reorder-active > .t-dash-drop {
   display: none;
 }
 /* A card across the row taking a card beside it makes room for its slot, as a column does. */
