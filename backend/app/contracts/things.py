@@ -17,6 +17,7 @@ from inator_backend_kit import (
     normalize_optional_string,
 )
 from pydantic import AfterValidator, BeforeValidator, Field, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 
 from app.contracts.asset_ids import MAX_ASSET_ID, parse_asset_id
 from app.contracts.classes import ClassFieldOut, ClassRefOut, FieldType
@@ -123,7 +124,11 @@ OptionalStatusNote = Annotated[StatusNote | None, BeforeValidator(_blank_to_none
 
 def _iso_currency(value: str) -> str:
     if not is_currency(value):
-        raise ValueError(f"Unknown currency {value}: use an ISO 4217 code such as EUR")
+        raise PydanticCustomError(
+            "currency_unknown",
+            "Unknown currency {code}: use an ISO 4217 code such as EUR",
+            {"code": value},
+        )
     return value
 
 

@@ -126,6 +126,8 @@ async def test_a_thing_saved_in_no_iso_currency_keeps_it_until_its_price_is_edit
         "PATCH", f"/api/things/{radio['id']}", {"price": "35", "currency": "ZZZ"}
     )
     assert status == 422 and _refused_on(body, "currency"), body
+    # Said as it is, for the form to show.
+    assert body["detail"][0]["msg"] == "Unknown currency ZZZ: use an ISO 4217 code such as EUR"
     radio = await alice.ok(
         "PATCH", f"/api/things/{radio['id']}", {"price": "35", "currency": "uah"}
     )
