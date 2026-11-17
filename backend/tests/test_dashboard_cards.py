@@ -528,6 +528,31 @@ async def test_v1_reads_the_first_shared_dashboard_for_a_page_loaded_before(
     assert status == 200
 
 
+async def test_a_converted_list_card_whose_search_changes_is_no_longer_its_list(
+    api_database,
+) -> None:
+    alice = await member(api_database, "v1-edited")
+    servers = await _servers(alice)
+    from_list = await _card(alice, 'list:"Servers"', "count", title="Servers")
+    kept = await _card(alice, 'list:"Servers"', "count", title="Kept")
+    async with api_database.session_factory() as db:
+        for card in (from_list, kept):
+            (await db.get(DashboardCard, UUID(card["id"]))).list_id = UUID(servers["id"])
+        await db.commit()
+    await alice.ok("PATCH", f"/api/dashboard-cards/{from_list['id']}", {"query": "is:place"})
+    # Its title alone changed, or its search sent as it was: still its list's card.
+    await alice.ok(
+        "PATCH", f"/api/dashboard-cards/{kept['id']}", {"title": "Still", "query": 'list:"Servers"'}
+    )
+
+    body = await alice.ok("GET", "/api/dashboard/cards")
+    listed = {card["key"]: card for card in body["cards"]}
+    assert from_list["id"] not in listed
+    assert listed[kept["id"]]["kind"] == "list" and listed[kept["id"]]["list"]["name"] == "Servers"
+    async with api_database.session_factory() as db:
+        assert (await db.get(DashboardCard, UUID(from_list["id"]))).list_id is None
+
+
 async def test_a_slow_card_says_so_and_the_others_still_come(api_database, monkeypatch) -> None:
     async with api_database.session_factory() as db:
         if db.get_bind().dialect.name != "postgresql":

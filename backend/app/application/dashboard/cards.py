@@ -538,6 +538,9 @@ async def update_card(
             card.aggregate, card.field, card.top_n = aggregate.value, field, top_n
             if "query" in sent and payload.query is not None:
                 await _check_query(db, workspace_id, payload.query)
+                if payload.query != card.query:
+                    # No longer the list card 0030 made: v1 and the downgrade leave it be.
+                    card.list_id = None
                 card.query = payload.query
         await db.flush()
         (result,) = await _outs(db, workspace_id, [card])
