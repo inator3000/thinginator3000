@@ -140,6 +140,8 @@ const errors = computed(() => {
   }
   const found: Record<string, string | undefined> = draftErrors(draft.value)
   if (mode.value === 'done') delete found.title
+  // A series counts its calendar from its own first day: Edit repeat has no day to pick.
+  if (mode.value === 'repeat') delete found.repeat
   return Object.fromEntries(Object.entries(found).filter(([, text]) => text))
 })
 const shownErrors = computed<Record<string, string | undefined>>(() =>

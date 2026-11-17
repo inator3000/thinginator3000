@@ -93,6 +93,7 @@ beforeEach(() => {
   api.markMaintenanceDone.mockResolvedValue({ done: { ...descale, state: 'done' }, next: null })
   api.skipMaintenance.mockResolvedValue({ skipped: oil, next: null })
   api.deleteMaintenanceSeries.mockResolvedValue({ ok: true })
+  api.updateMaintenance.mockResolvedValue(descale)
   api.updateMaintenance.mockResolvedValue({ ...descale, done_on: '2026-11-02' })
   api.addMaintenance.mockResolvedValue(descale)
   api.deleteMaintenance.mockResolvedValue({ ok: true })
@@ -258,6 +259,72 @@ describe('a repeating entry', () => {
     expect(question()?.textContent).toContain('Stop repeating “Oil change”?')
     await press(answer('Stop repeating'))
     expect(api.deleteMaintenanceSeries).toHaveBeenCalledWith(BOILER, OIL_SERIES)
+  })
+
+  /** The open dialog's date field, set to `day`. */
+  async function pickDay(day: string) {
+    const input = document.body.querySelector<HTMLInputElement>('dialog.ik-modal[open] input')
+    if (!input) throw new Error('no date field')
+    input.value = day
+    input.dispatchEvent(new Event('input'))
+    input.dispatchEvent(new Event('change'))
+    input.dispatchEvent(new Event('blur'))
+    await flushPromises()
+  }
+
+  it('Postpone moves only this entry’s day', async () => {
+    await openCard()
+    await choose('Oil change', 'Postpone')
+    expect(document.body.textContent).toContain('Postpone')
+    await press(button('Save'))
+    expect(api.updateMaintenance).toHaveBeenCalledWith(BOILER, oil.id, {
+      scheduled_on: '2026-11-17',
+    })
+    expect(api.updateMaintenanceSeries).not.toHaveBeenCalled()
+  })
+
+  it('Edit repeat saves a series counted on the calendar, rule and template', async () => {
+    api.maintenance.mockResolvedValue({
+      items: [oil],
+      series: [{ ...oilSeries, anchor: 'calendar' }],
+      spent: [],
+      limit: 500,
+    })
+    api.updateMaintenanceSeries.mockResolvedValue({ ...oilSeries, anchor: 'calendar' })
+    await openCard()
+    await choose('Oil change', 'Edit repeat')
+    await press(button('Save'))
+    expect(document.body.textContent).not.toContain('Pick a day to count from')
+    expect(api.updateMaintenanceSeries).toHaveBeenCalledWith(BOILER, OIL_SERIES, {
+      title: 'Oil change',
+      notes: null,
+      cost: '40.00',
+      currency: 'EUR',
+      every: 3,
+      unit: 'month',
+      anchor: 'calendar',
+    })
+  })
+
+  it('a series with nothing planned plans its next one on the day picked', async () => {
+    api.maintenance.mockResolvedValue({
+      items: [burner],
+      series: [{ ...oilSeries, open_id: null }],
+      spent: [],
+      limit: 500,
+    })
+    api.updateMaintenanceSeries.mockResolvedValue(oilSeries)
+    await openCard()
+    await choose('Oil change', 'Plan the next one')
+    // No day yet: nothing is sent.
+    await press(button('Save'))
+    expect(api.updateMaintenanceSeries).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('Pick a date')
+    await pickDay('2026-12-01')
+    await press(button('Save'))
+    expect(api.updateMaintenanceSeries).toHaveBeenCalledWith(BOILER, OIL_SERIES, {
+      next_on: '2026-12-01',
+    })
   })
 
   it('lists a series with nothing planned, which can plan its next one', async () => {
