@@ -22,6 +22,7 @@ import DashboardBuiltinCard from '../../components/dashboard/DashboardBuiltinCar
 import DashboardCardDialog from '../../components/dashboard/DashboardCardDialog.vue'
 import DashboardListCard from '../../components/dashboard/DashboardListCard.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
+import { refreshMaintenanceSummary } from '../../lib/maintenanceSummary'
 import {
   cardTitle,
   column,
@@ -57,6 +58,12 @@ async function loadCards() {
     cards.value = defaultCards()
     layoutEditable.value = false
   }
+}
+
+// A quick Done on "Maintenance due": the board and the nav's badge read again.
+function maintenanceChanged() {
+  void load()
+  void refreshMaintenanceSummary()
 }
 
 async function load() {
@@ -425,6 +432,7 @@ async function removeCard(card: DashboardCard) {
                   :places="places"
                   :can-edit="canEdit"
                   :customizing="customizing"
+                  @changed="maintenanceChanged"
                 />
                 <DashboardListCard
                   v-else-if="card.list && card.aggregate && card.result"

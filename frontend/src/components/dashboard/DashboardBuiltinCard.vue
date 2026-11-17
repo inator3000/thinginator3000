@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
+  Button,
   Card,
   CardAction,
   CardContent,
@@ -16,11 +17,18 @@ import {
   Row,
   ToneChip,
 } from '@inator/ui-kit/v2'
-import type { Dashboard, PlaceSummary } from '../../api/contracts'
+import { api } from '../../api/client'
+import type {
+  Dashboard,
+  MaintenanceEntry,
+  MaintenanceSeries,
+  PlaceSummary,
+} from '../../api/contracts'
 import { formatMoney } from '../../lib/currency'
 import type { BuiltinKey } from '../../lib/dashboard'
 import { dueChip } from '../../lib/maintenance'
 import { formatDate, WARRANTY_SOON_DAYS, warrantyState } from '../../lib/things'
+import MaintenanceModal from '../MaintenanceModal.vue'
 import ThingThumb from '../ThingThumb.vue'
 import ThingTile from '../ThingTile.vue'
 
@@ -35,8 +43,49 @@ const props = defineProps<{
   canEdit: boolean
   customizing?: boolean
 }>()
+const emit = defineEmits<{ changed: [] }>()
 
 const router = useRouter()
+
+// "Maintenance due"'s quick Done: Mark done on today, then the board reads again.
+type DueItem = Dashboard['maintenance_due'][number]
+const marking = ref<DueItem | null>(null)
+const doneOpen = ref(false)
+const markingEntry = ref<MaintenanceEntry | null>(null)
+const markingSeries = ref<MaintenanceSeries | null>(null)
+// What the board knows of the entry, when its Thing's list cannot be read.
+function boardEntry(item: DueItem): MaintenanceEntry {
+  return {
+    id: item.id,
+    thing_id: item.thing.id,
+    title: item.title,
+    notes: null,
+    cost: item.cost,
+    currency: item.currency,
+    scheduled_on: item.scheduled_on,
+    done_on: null,
+    skipped_on: null,
+    state: 'planned',
+    series_id: null,
+  } as unknown as MaintenanceEntry
+}
+// The Thing's own entry and its series, so the form says where the next one lands.
+async function markDone(item: DueItem) {
+  marking.value = item
+  markingEntry.value = boardEntry(item)
+  markingSeries.value = null
+  try {
+    const list = await api.maintenance(item.thing.id)
+    const found = list.items.find((entry) => entry.id === item.id)
+    if (found) {
+      markingEntry.value = found
+      markingSeries.value = list.series.find((series) => series.id === found.series_id) ?? null
+    }
+  } catch {
+    // The form still marks it done; it only cannot say where the next one lands.
+  }
+  doneOpen.value = true
+}
 
 const expired = computed(
   () => props.board.warranties_ending.filter((item) => item.days_left < 0).length,
@@ -240,6 +289,13 @@ const pricedText = computed(() => {
       "
     >
       <template #icon><icons.maintenance /></template>
+      <template #actions>
+        <CardAction
+          label="All maintenance"
+          :to="{ path: '/maintenance', query: board.maintenance_overdue_count ? { due: 'overdue' } : {} }"
+          ><icons.next /></CardAction
+        >
+      </template>
     </CardHeader>
     <CardRows v-if="board.maintenance_due.length">
       <Row
@@ -259,6 +315,9 @@ const pricedText = computed(() => {
             {{ dueChip(item.scheduled_on).text }}
           </ToneChip>
         </template>
+        <template v-if="canEdit && !customizing" #actions>
+          <Button size="small" @click.stop="markDone(item)">Done</Button>
+        </template>
       </Row>
     </CardRows>
     <CardEmpty v-else :interactive="false">Nothing due: shown once maintenance is.</CardEmpty>
@@ -268,6 +327,14 @@ const pricedText = computed(() => {
         more due: see their things.
       </p>
     </CardContent>
+    <MaintenanceModal
+      v-model:show="doneOpen"
+      :thing-id="marking?.thing.id ?? ''"
+      :entry="markingEntry"
+      :series="markingSeries"
+      mode="done"
+      @saved="emit('changed')"
+    />
   </Card>
 
   <Card v-else-if="cardKey === 'needs_attention'">

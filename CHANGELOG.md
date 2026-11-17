@@ -328,7 +328,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   overdue first; overdue, 7, 30, 90 days or all) and History (done and
   skipped, with what they cost), searchable by Thing or entry and filtered
   by place, tag and repeating; each row opens its Thing and an open one has
-  a quick Done (`GET /maintenance`, `GET /maintenance/summary`).
+  a quick Done (`GET /maintenance`, `GET /maintenance/summary`). The
+  dashboard's "Maintenance due" links there (to the overdue ones when any
+  are), leaves skipped entries out and has a Done on each row.
   An entry can repeat (`repeat` on `POST /things/{id}/maintenance`: every N
   days, weeks, months or years, counted from the day it was done or on its
   own calendar, where Jan 31 monthly is Feb 28, then Mar 31). Its series

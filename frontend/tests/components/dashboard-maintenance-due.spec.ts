@@ -9,13 +9,23 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { Dashboard, ThingSummary } from '../../src/api/contracts'
 
-const api = vi.hoisted(() => ({ dashboard: vi.fn(), dashboardCards: vi.fn(), places: vi.fn() }))
+const api = vi.hoisted(() => ({
+  dashboard: vi.fn(),
+  dashboardCards: vi.fn(),
+  places: vi.fn(),
+  markMaintenanceDone: vi.fn(),
+  maintenance: vi.fn(),
+  maintenanceSummary: vi.fn(),
+  settings: vi.fn(),
+}))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
   return { ...real, api: { ...real.api, ...api } }
 })
 
+import { workspaceStore } from '../../src/api/client'
 import DashboardView from '../../src/views/dashboard/DashboardView.vue'
+import { asRole } from './workspace-role'
 
 const boiler = {
   id: '019f0000-0000-7000-8000-0000000000b1',
@@ -69,6 +79,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   wrapper?.unmount()
   wrapper = undefined
+  workspaceStore.clear()
   document.body.innerHTML = ''
 })
 
@@ -149,4 +160,102 @@ it('shows no card when nothing is due', async () => {
 
   expect(text).toContain('Warranties ending')
   expect(text).not.toContain('Maintenance due')
+})
+
+const visible = (label: string) =>
+  [...document.body.querySelectorAll<HTMLElement>('button, a[href]')].filter(
+    (node) =>
+      !node.closest('dialog:not([open])') &&
+      (node.getAttribute('aria-label') ?? node.textContent ?? '').trim() === label,
+  )
+
+it('links to the overdue ones on the Maintenance page', async () => {
+  api.places.mockResolvedValue({ items: [] })
+  api.dashboard.mockResolvedValue(board([entry('Late', -2, '2026-11-01')]))
+  await pageText()
+  const [link] = visible('All maintenance')
+  expect(link?.getAttribute('href')).toBe('/maintenance?due=overdue')
+})
+
+it('marks a due entry done from its row and reads the board again', async () => {
+  asRole('editor')
+  api.places.mockResolvedValue({ items: [] })
+  api.settings.mockResolvedValue({ default_currency: 'UAH' })
+  api.maintenanceSummary.mockResolvedValue({ overdue: 0, due_soon: 0, today: '2026-11-03' })
+  api.markMaintenanceDone.mockResolvedValue({ done: {}, next: null })
+  const late = entry('Чистка пальника', -3, '2026-10-30', '1800.00')
+  api.dashboard.mockResolvedValue(board([late]))
+  api.maintenance.mockRejectedValue(new Error('offline'))
+  await pageText()
+  const asked = api.dashboard.mock.calls.length
+
+  visible('Done')[0]?.click()
+  await flushPromises()
+  visible('Mark done')[0]?.click()
+  await flushPromises()
+
+  expect(api.markMaintenanceDone).toHaveBeenCalledWith(boiler.id, late.id, {
+    done_on: '2026-11-03',
+    notes: null,
+    cost: '1800.00',
+    currency: 'UAH',
+  })
+  expect(api.dashboard.mock.calls.length).toBeGreaterThan(asked)
+  expect(api.maintenanceSummary).toHaveBeenCalled()
+})
+
+it('Done on a repeating entry says where the next one lands', async () => {
+  asRole('editor')
+  api.places.mockResolvedValue({ items: [] })
+  api.settings.mockResolvedValue({ default_currency: 'UAH' })
+  api.maintenanceSummary.mockResolvedValue({ overdue: 0, due_soon: 0, today: '2026-11-03' })
+  const late = entry('Чистка пальника', -3, '2026-10-30', '1800.00')
+  const seriesId = '019f0000-0000-7000-8000-0000000000f1'
+  api.dashboard.mockResolvedValue(board([late]))
+  api.maintenance.mockResolvedValue({
+    items: [
+      {
+        ...late,
+        thing_id: boiler.id,
+        notes: null,
+        done_on: null,
+        skipped_on: null,
+        state: 'planned',
+        series_id: seriesId,
+      },
+    ],
+    series: [
+      {
+        id: seriesId,
+        thing_id: boiler.id,
+        title: late.title,
+        notes: null,
+        cost: null,
+        currency: null,
+        every: 1,
+        unit: 'year',
+        anchor: 'done',
+        starts_on: '2025-10-30',
+        open_id: late.id,
+      },
+    ],
+    spent: [],
+    limit: 500,
+  })
+  await pageText()
+
+  visible('Done')[0]?.click()
+  await flushPromises()
+
+  expect(api.maintenance).toHaveBeenCalledWith(boiler.id)
+  expect(document.body.querySelector('dialog[open]')?.textContent).toContain('Next: 3 Nov 2027')
+})
+
+it('offers a viewer no Done', async () => {
+  asRole('viewer')
+  api.places.mockResolvedValue({ items: [] })
+  api.dashboard.mockResolvedValue(board([entry('Late', -2, '2026-11-01')]))
+  await pageText()
+  expect(document.body.textContent).toContain('Late')
+  expect(visible('Done')).toEqual([])
 })
