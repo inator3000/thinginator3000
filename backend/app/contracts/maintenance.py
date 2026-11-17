@@ -11,7 +11,7 @@ from uuid import UUID
 from inator_backend_kit import BoundedDate, StrictRequestModel, StrictResponseModel
 from pydantic import Field, field_validator, model_validator
 
-from app.contracts.things import CurrencyCode, OptionalNotes, Price, ThingName
+from app.contracts.things import CurrencyCode, OptionalNotes, Price, ThingName, ThingSummaryOut
 
 # Entries one Thing holds, the occurrences its series planned included; an
 # import (Homebox or Thinginator export) keeps the first ones.
@@ -194,3 +194,28 @@ class MaintenanceSkippedOut(StrictResponseModel):
 
 class MaintenanceDeletedOut(StrictResponseModel):
     ok: bool
+
+
+class WorkspaceMaintenanceOut(MaintenanceOut):
+    """An entry on the workspace's `/maintenance` page, with its Thing."""
+
+    thing: ThingSummaryOut
+    # Upcoming only: days until ``scheduled_on``; below zero, overdue by that many.
+    days_left: int | None
+
+
+class WorkspaceMaintenancePageOut(StrictResponseModel):
+    items: list[WorkspaceMaintenanceOut]
+    next_cursor: str | None
+    has_more: bool
+    # History's first page: what the whole filtered history cost, per currency.
+    spent: list[MaintenanceSpentOut] | None
+
+
+class MaintenanceSummaryOut(StrictResponseModel):
+    # Open entries of owned Things planned before ``today``.
+    overdue: int
+    # Planned from ``today`` to a week after it.
+    due_soon: int
+    # The reader's day these count from.
+    today: date

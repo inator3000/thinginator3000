@@ -23,6 +23,7 @@ import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { MaintenanceEntry, MaintenanceSeries, MaintenanceSpent } from '../api/contracts'
 import { useCanEdit, useEditMode } from '../lib/editMode'
+import { refreshMaintenanceSummary } from '../lib/maintenanceSummary'
 import { useSideCard } from '../lib/sideColumn'
 import { dayKey, dueState, entryMeta, spentText, splitEntries } from '../lib/maintenance'
 import { repeatText } from '../lib/recurrence'
@@ -118,6 +119,7 @@ function open(
 async function saved() {
   await loader.load()
   emit('changed')
+  void refreshMaintenanceSummary()
 }
 
 function menu(entry: MaintenanceEntry): ActionMenuOption[] {

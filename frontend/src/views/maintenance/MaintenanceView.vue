@@ -1,0 +1,299 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  Button,
+  Card,
+  CardContent,
+  CardRows,
+  ComboBox,
+  DateInput,
+  EmptyState,
+  FormGrid,
+  InlineNotice,
+  Loading,
+  PageHeader,
+  PageShell,
+  Row,
+  SegmentedPicker,
+  TextInput,
+  ToneChip,
+} from '@inator/ui-kit/v2'
+import { requestFailureMessage } from '@inator/ui-kit/api'
+import { api } from '../../api/client'
+import type {
+  PlaceSummary,
+  Tag,
+  WorkspaceMaintenance,
+  WorkspaceMaintenanceQuery,
+} from '../../api/contracts'
+import MaintenanceModal from '../../components/MaintenanceModal.vue'
+import ThingThumb from '../../components/ThingThumb.vue'
+import { dayKey, dueState, entryMeta, spentText } from '../../lib/maintenance'
+import { refreshMaintenanceSummary } from '../../lib/maintenanceSummary'
+import { useSettingsStore } from '../../stores/settings'
+import '../../styles/things.css'
+
+// The workspace's maintenance across its Things. Upcoming: what is open, the
+// overdue first. History: what was done or skipped, with what it cost. The
+// filters live in the address, so `/maintenance?due=overdue` opens on those.
+const route = useRoute()
+const router = useRouter()
+const canEdit = useSettingsStore().canEdit()
+
+type Filters = {
+  view: 'upcoming' | 'history'
+  due: NonNullable<WorkspaceMaintenanceQuery['due']>
+  q: string
+  place_id: string | null
+  tag: string | null
+  repeating: 'any' | 'yes' | 'no'
+  from: string | null
+  to: string | null
+}
+
+const DUE = ['overdue', '7', '30', '90', 'all'] as const
+function fromRoute(): Filters {
+  const one = (key: string) => {
+    const value = route.query[key]
+    return typeof value === 'string' && value ? value : null
+  }
+  const due = one('due')
+  const repeating = one('repeating')
+  return {
+    view: one('view') === 'history' ? 'history' : 'upcoming',
+    due: DUE.includes(due as (typeof DUE)[number]) ? (due as Filters['due']) : 'all',
+    q: one('q') ?? '',
+    place_id: one('place_id'),
+    tag: one('tag'),
+    repeating: repeating === 'yes' || repeating === 'no' ? repeating : 'any',
+    from: one('from'),
+    to: one('to'),
+  }
+}
+
+const filters = ref<Filters>(fromRoute())
+const items = ref<WorkspaceMaintenance[]>([])
+const spent = ref<string>('')
+const cursor = ref<string | null>(null)
+const loading = ref(true)
+const more = ref(false)
+const failure = ref('')
+const places = ref<PlaceSummary[]>([])
+const tags = ref<Tag[]>([])
+const doneOpen = ref(false)
+const marking = ref<WorkspaceMaintenance | null>(null)
+
+const views = [
+  { label: 'Upcoming', value: 'upcoming' },
+  { label: 'History', value: 'history' },
+]
+const dueOptions = [
+  { label: 'Overdue', value: 'overdue' },
+  { label: 'Next 7 days', value: '7' },
+  { label: 'Next 30 days', value: '30' },
+  { label: 'Next 90 days', value: '90' },
+  { label: 'All', value: 'all' },
+]
+const repeatingOptions = [
+  { label: 'Repeating or not', value: 'any' },
+  { label: 'Repeating', value: 'yes' },
+  { label: 'One-off', value: 'no' },
+]
+const placeOptions = computed(() => [
+  { label: 'Any place', value: '' },
+  ...places.value.map((place) => ({ label: place.name, value: place.id })),
+])
+const tagOptions = computed(() => [
+  { label: 'Any tag', value: '' },
+  ...tags.value.map((tag) => ({ label: tag.name, value: tag.name })),
+])
+
+function query(next: string | null): WorkspaceMaintenanceQuery {
+  const f = filters.value
+  return {
+    view: f.view,
+    due: f.view === 'upcoming' ? f.due : undefined,
+    q: f.q.trim() || undefined,
+    place_id: f.place_id || undefined,
+    tag: f.tag || undefined,
+    repeating: f.repeating === 'any' ? undefined : f.repeating === 'yes',
+    from: f.view === 'history' ? f.from || undefined : undefined,
+    to: f.view === 'history' ? f.to || undefined : undefined,
+    today: dayKey(new Date()),
+    cursor: next ?? undefined,
+    limit: 50,
+  }
+}
+
+let asked = 0
+async function load(next: string | null = null) {
+  const ask = ++asked
+  if (next) more.value = true
+  else loading.value = true
+  failure.value = ''
+  try {
+    const page = await api.workspaceMaintenance(query(next))
+    if (ask !== asked) return
+    items.value = next ? [...items.value, ...page.items] : page.items
+    cursor.value = page.has_more ? page.next_cursor : null
+    if (!next) spent.value = page.spent ? spentText(page.spent) : ''
+  } catch (error) {
+    if (ask === asked)
+      failure.value = requestFailureMessage(error, 'Maintenance could not be loaded')
+  } finally {
+    if (ask === asked) {
+      loading.value = false
+      more.value = false
+    }
+  }
+}
+
+// Each filter goes into the address, and the list reads again.
+watch(
+  filters,
+  (f) => {
+    const next: Record<string, string> = {}
+    if (f.view === 'history') next.view = 'history'
+    if (f.view === 'upcoming' && f.due !== 'all') next.due = f.due
+    if (f.q.trim()) next.q = f.q.trim()
+    if (f.place_id) next.place_id = f.place_id
+    if (f.tag) next.tag = f.tag
+    if (f.repeating !== 'any') next.repeating = f.repeating
+    if (f.view === 'history' && f.from) next.from = f.from
+    if (f.view === 'history' && f.to) next.to = f.to
+    void router.replace({ query: next })
+    void load()
+  },
+  { deep: true },
+)
+
+onMounted(async () => {
+  void load()
+  const [loadedPlaces, loadedTags] = await Promise.allSettled([api.places(), api.tags()])
+  if (loadedPlaces.status === 'fulfilled') places.value = loadedPlaces.value.items
+  if (loadedTags.status === 'fulfilled') tags.value = loadedTags.value
+})
+
+function pick(key: 'due' | 'place_id' | 'tag' | 'repeating', value: string | string[] | null) {
+  const text = typeof value === 'string' ? value : ''
+  if (key === 'due') filters.value.due = (text || 'all') as Filters['due']
+  else if (key === 'repeating') filters.value.repeating = (text || 'any') as Filters['repeating']
+  else filters.value[key] = text || null
+}
+
+function markDone(entry: WorkspaceMaintenance) {
+  marking.value = entry
+  doneOpen.value = true
+}
+
+async function marked() {
+  await load()
+  void refreshMaintenanceSummary()
+}
+
+const empty = computed(() =>
+  filters.value.view === 'history' ? 'Nothing done yet' : 'Nothing is due',
+)
+</script>
+
+<template>
+  <PageShell>
+    <PageHeader title="Maintenance" :description="filters.view === 'history' ? spent : ''" />
+    <Card>
+      <CardContent class="t-maint-filters">
+        <SegmentedPicker
+          v-model="filters.view"
+          :options="views"
+          fit="content"
+          aria-label="Maintenance view"
+        />
+        <FormGrid>
+          <TextInput
+            v-model="filters.q"
+            placeholder="Search a thing or an entry"
+            aria-label="Search"
+          />
+          <ComboBox
+            v-if="filters.view === 'upcoming'"
+            :model-value="filters.due"
+            :options="dueOptions"
+            aria-label="Due"
+            @update:model-value="(value: string | string[] | null) => pick('due', value)"
+          />
+          <ComboBox
+            :model-value="filters.place_id ?? ''"
+            :options="placeOptions"
+            filterable
+            aria-label="Place"
+            @update:model-value="(value: string | string[] | null) => pick('place_id', value)"
+          />
+          <ComboBox
+            :model-value="filters.tag ?? ''"
+            :options="tagOptions"
+            filterable
+            aria-label="Tag"
+            @update:model-value="(value: string | string[] | null) => pick('tag', value)"
+          />
+          <ComboBox
+            :model-value="filters.repeating"
+            :options="repeatingOptions"
+            aria-label="Repeating"
+            @update:model-value="(value: string | string[] | null) => pick('repeating', value)"
+          />
+          <template v-if="filters.view === 'history'">
+            <DateInput v-model="filters.from" clearable placeholder="From" aria-label="From" />
+            <DateInput v-model="filters.to" clearable placeholder="To" aria-label="To" />
+          </template>
+        </FormGrid>
+      </CardContent>
+      <CardContent v-if="loading && !items.length"><Loading compact /></CardContent>
+      <CardContent v-else-if="failure">
+        <InlineNotice tone="error">{{ failure }}</InlineNotice>
+      </CardContent>
+      <EmptyState v-else-if="!items.length" :title="empty" />
+      <CardRows v-else>
+        <Row v-for="entry in items" :key="entry.id" :to="`/things/${entry.thing.id}`">
+          <template #leading>
+            <ThingThumb
+              :name="entry.thing.name"
+              :place="entry.thing.is_place"
+              :cover="entry.thing.cover"
+            />
+          </template>
+          <span class="t-strong t-clamp-2">{{ entry.title }}</span>
+          <span class="t-meta t-maint-row__meta">
+            <ToneChip v-if="dueState(entry)" :tone="dueState(entry)?.tone" compact>{{
+              dueState(entry)?.text
+            }}</ToneChip>
+            <ToneChip v-if="entry.series_id" tone="info" compact>↻</ToneChip>
+            <span>{{ entry.thing.name }} · {{ entryMeta(entry) }}</span>
+          </span>
+          <template v-if="canEdit && entry.state === 'planned'" #actions>
+            <Button size="small" @click.stop="markDone(entry)">Done</Button>
+          </template>
+        </Row>
+      </CardRows>
+      <CardContent v-if="cursor">
+        <Button :loading="more" @click="load(cursor)">Show more</Button>
+      </CardContent>
+    </Card>
+    <MaintenanceModal
+      v-model:show="doneOpen"
+      :thing-id="marking?.thing.id ?? ''"
+      :entry="marking"
+      mode="done"
+      @saved="marked"
+    />
+  </PageShell>
+</template>
+
+<style scoped>
+.t-maint-filters {
+  display: grid;
+  gap: 12px;
+}
+.t-maint-row__meta {
+  flex-wrap: wrap;
+}
+</style>

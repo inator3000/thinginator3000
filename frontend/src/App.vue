@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AppScaffold, InlineNotice, menuItem, navIcons, PageRouterView } from '@inator/ui-kit/v2'
 import '@inator/ui-kit/style/core.css'
 import JoinWorkspace from './components/JoinWorkspace.vue'
 import NewWorkspaceModal from './components/NewWorkspaceModal.vue'
+import {
+  maintenanceBadge,
+  refreshMaintenanceSummary,
+  resetMaintenanceSummary,
+} from './lib/maintenanceSummary'
 import { newWorkspaceOpen, switchWorkspace } from './lib/workspaces'
 import { useAuthStore } from './stores/auth'
 import AppSettings from './views/settings/AppSettings.vue'
@@ -20,6 +25,8 @@ const nav = [
   menuItem('Things', '/things', navIcons.inventory),
   menuItem('Lists', '/lists', navIcons.lists),
   menuItem('Places', '/places', navIcons.storage),
+  // Its badge: how many entries are overdue.
+  menuItem('Maintenance', '/maintenance', navIcons.tasks, { badge: maintenanceBadge }),
   menuItem('Classes', '/classes', navIcons.categories),
 ]
 const bottomNav = [
@@ -34,6 +41,15 @@ const workspaces = computed(() =>
 // Under the workspaces in the account menu. No "…": the menu's words name the place.
 // Managed in Settings → Workspace, whose switcher also makes a new one.
 const workspaceNav = [menuItem('Manage workspaces', '/settings/general', navIcons.workspaces)]
+// The badge reads again on every page and workspace; signed out, it is empty.
+watch(
+  () => [auth.isAuthenticated, auth.activeWorkspaceId, route.fullPath] as const,
+  ([signedIn]) => {
+    if (signedIn && !isPublic.value) void refreshMaintenanceSummary()
+    else resetMaintenanceSummary()
+  },
+  { immediate: true },
+)
 function selectWorkspace(id: string | number) {
   void switchWorkspace(router, auth.setActiveWorkspace, String(id))
 }

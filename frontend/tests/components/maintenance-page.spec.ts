@@ -1,0 +1,173 @@
+// The workspace's /maintenance page: the address picks its view and filters,
+// each filter asks the API for those entries on the reader's day, a row opens
+// its Thing, an open one has a quick Done, and History says what it cost.
+// A viewer gets no Done. The nav badge is the overdue count.
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import type { WorkspaceMaintenance } from '../../src/api/contracts'
+import { asRole, type Role } from './workspace-role'
+
+const api = vi.hoisted(() => ({
+  workspaceMaintenance: vi.fn(),
+  maintenanceSummary: vi.fn(),
+  markMaintenanceDone: vi.fn(),
+  places: vi.fn(),
+  tags: vi.fn(),
+  settings: vi.fn(),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import { workspaceStore } from '../../src/api/client'
+import {
+  maintenanceBadge,
+  refreshMaintenanceSummary,
+  resetMaintenanceSummary,
+} from '../../src/lib/maintenanceSummary'
+import MaintenanceView from '../../src/views/maintenance/MaintenanceView.vue'
+
+const CAR = '019f0000-0000-7000-8000-0000000000c1'
+const oil = {
+  id: '019f0000-0000-7000-8000-0000000000e1',
+  thing_id: CAR,
+  title: 'Oil change',
+  notes: null,
+  cost: null,
+  currency: null,
+  scheduled_on: '2026-10-30',
+  done_on: null,
+  skipped_on: null,
+  state: 'planned',
+  series_id: null,
+  created_at: '2026-10-01T10:00:00Z',
+  updated_at: '2026-10-01T10:00:00Z',
+  days_left: -3,
+  thing: { id: CAR, name: 'Car', is_place: false, cover: null },
+} as unknown as WorkspaceMaintenance
+
+let wrapper: ReturnType<typeof mount> | undefined
+let router: Router
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 10, 2, 9, 0))
+  api.workspaceMaintenance.mockResolvedValue({
+    items: [oil],
+    next_cursor: null,
+    has_more: false,
+    spent: null,
+  })
+  api.places.mockResolvedValue({ items: [] })
+  api.tags.mockResolvedValue([])
+  api.settings.mockResolvedValue({ default_currency: 'EUR' })
+  api.markMaintenanceDone.mockResolvedValue({ done: oil, next: null })
+  api.maintenanceSummary.mockResolvedValue({ overdue: 3, due_soon: 1, today: '2026-11-02' })
+})
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  workspaceStore.clear()
+  resetMaintenanceSummary()
+  vi.useRealTimers()
+  document.body.innerHTML = ''
+})
+
+async function open(path: string, role: Role = 'editor') {
+  asRole(role)
+  router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/maintenance', component: MaintenanceView },
+      { path: '/things/:id', component: { template: '<p>thing</p>' } },
+    ],
+  })
+  await router.push(path)
+  wrapper = mount(
+    { template: '<router-view />' },
+    { attachTo: document.body, global: { plugins: [router, createPinia()] } },
+  )
+  await flushPromises()
+}
+
+const lastQuery = () => api.workspaceMaintenance.mock.calls.at(-1)?.[0]
+const button = (label: string) =>
+  [...document.body.querySelectorAll<HTMLElement>('button')].find(
+    (node) => node.textContent?.trim() === label && !node.closest('dialog:not([open])'),
+  )
+
+it('opens on the address: the overdue ones, counted from the reader’s day', async () => {
+  await open('/maintenance?due=overdue')
+  expect(lastQuery()).toMatchObject({ view: 'upcoming', due: 'overdue', today: '2026-11-02' })
+  expect(document.body.textContent).toContain('overdue 3 days')
+  expect(document.body.textContent).toContain('Car')
+})
+
+it('asks for what a filter names and keeps it in the address', async () => {
+  await open('/maintenance')
+  const search = document.body.querySelector<HTMLInputElement>('input[aria-label="Search"]')
+  if (!search) throw new Error('no search')
+  search.value = 'oil'
+  search.dispatchEvent(new Event('input'))
+  await flushPromises()
+  expect(lastQuery()).toMatchObject({ q: 'oil', view: 'upcoming' })
+  expect(router.currentRoute.value.query).toEqual({ q: 'oil' })
+})
+
+it('History asks for done and skipped ones and says what they cost', async () => {
+  api.workspaceMaintenance.mockResolvedValue({
+    items: [{ ...oil, state: 'done', done_on: '2026-10-31', days_left: null }],
+    next_cursor: null,
+    has_more: false,
+    spent: [{ currency: 'EUR', total: '40.00', entries: 1 }],
+  })
+  await open('/maintenance?view=history&from=2026-10-01')
+  expect(lastQuery()).toMatchObject({ view: 'history', from: '2026-10-01', due: undefined })
+  expect(document.body.textContent).toContain('€40 spent')
+  // A done one has no quick Done.
+  expect(button('Done')).toBeUndefined()
+})
+
+it('a row opens its Thing', async () => {
+  await open('/maintenance')
+  const row = document.body.querySelector<HTMLAnchorElement>('.ik-row a[href], a.ik-row')
+  expect(row?.getAttribute('href')).toBe(`/things/${CAR}`)
+  row?.click()
+  await flushPromises()
+  expect(router.currentRoute.value.path).toBe(`/things/${CAR}`)
+})
+
+it('Done marks the entry done on the reader’s day and reads the list again', async () => {
+  await open('/maintenance')
+  button('Done')?.click()
+  await flushPromises()
+  button('Mark done')?.click()
+  await flushPromises()
+  expect(api.markMaintenanceDone).toHaveBeenCalledWith(
+    CAR,
+    oil.id,
+    expect.objectContaining({ done_on: '2026-11-02' }),
+  )
+  expect(api.workspaceMaintenance).toHaveBeenCalledTimes(2)
+  expect(router.currentRoute.value.path).toBe('/maintenance')
+})
+
+it('offers a viewer no Done', async () => {
+  await open('/maintenance', 'viewer')
+  expect(document.body.textContent).toContain('Oil change')
+  expect(button('Done')).toBeUndefined()
+})
+
+it('the nav badge is the overdue count, and nothing at none', async () => {
+  await refreshMaintenanceSummary()
+  expect(api.maintenanceSummary).toHaveBeenCalledWith('2026-11-02')
+  expect(maintenanceBadge()).toBe('3')
+  api.maintenanceSummary.mockResolvedValue({ overdue: 0, due_soon: 0, today: '2026-11-02' })
+  await refreshMaintenanceSummary()
+  expect(maintenanceBadge()).toBe('')
+})

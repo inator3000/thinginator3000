@@ -68,6 +68,11 @@ export const router = createRouter({
       meta: { title: 'Places', requiresAuth: true },
     },
     {
+      path: '/maintenance',
+      component: () => import('./views/maintenance/MaintenanceView.vue'),
+      meta: { title: 'Maintenance', requiresAuth: true },
+    },
+    {
       path: '/classes',
       component: () => import('./views/classes/ClassesView.vue'),
       meta: { title: 'Classes', requiresAuth: true },

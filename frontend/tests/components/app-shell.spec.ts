@@ -15,7 +15,7 @@ vi.hoisted(() => {
 import { createMemoryHistory, createRouter, onBeforeRouteLeave } from 'vue-router'
 import { installModalRoutes, modalRoute } from '@inator/ui-kit/v2'
 import App from '../../src/App.vue'
-import type { User } from '../../src/api/client'
+import { api, type User } from '../../src/api/client'
 import { useAuthStore } from '../../src/stores/auth'
 
 let wrapper: ReturnType<typeof mount> | undefined
@@ -67,7 +67,7 @@ async function openAt(path: string, workspaces: Workspace[] = []) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      ...['/', '/things', '/things/:id', '/places', '/classes'].map((one) => ({
+      ...['/', '/things', '/things/:id', '/places', '/maintenance', '/classes'].map((one) => ({
         path: one,
         component: page,
       })),
@@ -99,8 +99,26 @@ describe('the app frame', () => {
       Things: '/things',
       Lists: '/lists',
       Places: '/places',
+      Maintenance: '/maintenance',
       Classes: '/classes',
     })
+  })
+
+  it("shows how much maintenance is overdue on its section's badge", async () => {
+    signIn([{ id: 'w1', name: 'Home', role: 'owner' }])
+    const summary = vi
+      .spyOn(api, 'maintenanceSummary')
+      .mockResolvedValue({ overdue: 4, due_soon: 0, today: '2026-11-02' })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: page }],
+    })
+    await router.push('/')
+    wrapper = mount(App, { attachTo: document.body, global: { plugins: [router] } })
+    await flushPromises()
+    expect(summary).toHaveBeenCalled()
+    const maintenance = navLinks().find((link) => link.getAttribute('href') === '/maintenance')
+    expect(maintenance?.textContent).toContain('4')
   })
 
   it('draws every section with its own icon, Places apart from the Dashboard', async () => {

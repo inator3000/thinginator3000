@@ -3,14 +3,18 @@ cost, and the series that repeat them."""
 
 from __future__ import annotations
 
+from datetime import date
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from inator_backend_kit.context import OperationContext
+from inator_backend_kit.dependency_error_responses import cursor_error_responses
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
 from app.application.maintenance import commands, queries
+from app.application.maintenance import workspace as workspace_maintenance
 from app.contracts.maintenance import (
     MaintenanceDeletedOut,
     MaintenanceDoneIn,
@@ -23,6 +27,8 @@ from app.contracts.maintenance import (
     MaintenanceSeriesPatch,
     MaintenanceSkipIn,
     MaintenanceSkippedOut,
+    MaintenanceSummaryOut,
+    WorkspaceMaintenancePageOut,
 )
 from app.transport.dependencies import get_db, get_thing_context, mutation_uow_factory
 from app.transport.http_errors import error_responses
@@ -178,3 +184,57 @@ async def delete_maintenance_series(
     return await commands.remove_series(
         thing_id, series_id, workspace, db, mutation_uow_factory(db)
     )
+
+
+_TODAY = Query(
+    description=(
+        "The reader's calendar day: what is overdue counts from it. A day further than "
+        "one from the server's UTC day reads as the nearest such day."
+    )
+)
+
+
+@router.get(
+    "/maintenance",
+    response_model=WorkspaceMaintenancePageOut,
+    responses=cursor_error_responses(error_responses(errors.THING_NOT_FOUND)),
+)
+async def list_workspace_maintenance(
+    view: workspace_maintenance.View = "upcoming",
+    due: workspace_maintenance.Due = "all",
+    q: str | None = Query(default=None, max_length=200),
+    place_id: UUID | None = None,
+    tag: str | None = Query(default=None, max_length=100),
+    repeating: bool | None = None,
+    from_: Annotated[date | None, Query(alias="from")] = None,
+    to: date | None = None,
+    today: Annotated[date | None, _TODAY] = None,
+    cursor: str | None = Query(default=None, max_length=2048),
+    limit: int = Query(default=50, ge=1, le=200),
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    return await workspace_maintenance.list_workspace(
+        workspace,
+        db,
+        view=view,
+        due=due,
+        q=q,
+        place_id=place_id,
+        tag=tag,
+        repeating=repeating,
+        from_=from_,
+        to=to,
+        today=today,
+        cursor=cursor,
+        limit=limit,
+    )
+
+
+@router.get("/maintenance/summary", response_model=MaintenanceSummaryOut)
+async def maintenance_summary(
+    today: Annotated[date | None, _TODAY] = None,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    return await workspace_maintenance.summary(workspace, db, today)

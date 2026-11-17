@@ -29,6 +29,8 @@ import type {
   MaintenanceSeries,
   MaintenanceSeriesPatch,
   MaintenanceSkipped,
+  MaintenanceSummary,
+  WorkspaceMaintenancePage,
   Photo,
   PhotoList,
   PlaceNode,
@@ -59,6 +61,7 @@ import type {
   ThingImport,
   ThingInput,
   ThingListQuery,
+  WorkspaceMaintenanceQuery,
   NextAssetId,
   ShopSuggestion,
   ThingPage,
@@ -355,6 +358,12 @@ export const api = {
       method: 'PATCH',
       json: data,
     }),
+  /** The workspace's maintenance: what is coming, or what was done and skipped. */
+  workspaceMaintenance: (query: WorkspaceMaintenanceQuery, init: ApiRequestOptions = {}) =>
+    request<WorkspaceMaintenancePage>('/maintenance', { ...init, query }),
+  /** The nav badge: how many are overdue on the reader's day. */
+  maintenanceSummary: (today: string, init: ApiRequestOptions = {}) =>
+    request<MaintenanceSummary>('/maintenance/summary', { ...init, query: { today } }),
   deleteMaintenanceSeries: (id: string, seriesId: string) =>
     request<{ ok: boolean }>(`/things/${id}/maintenance-series/${seriesId}`, { method: 'DELETE' }),
   imports: (init: ApiRequestOptions = {}) => request<ImportList>('/imports', init),

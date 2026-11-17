@@ -88,6 +88,9 @@ export type DashboardLayout = JsonRequest<'/api/dashboard/layout', 'put'>
 export type NextAssetId = Component<'NextAssetIdOut'>
 export type ShopSuggestion = Component<'ShopSuggestionOut'>
 export type ThingListQuery = NonNullable<Operation<'/api/things', 'get'>['parameters']['query']>
+export type WorkspaceMaintenanceQuery = NonNullable<
+  Operation<'/api/maintenance', 'get'>['parameters']['query']
+>
 export type ThingListItem = Component<'ThingListItemOut'>
 export type ThingSortKey = Component<'ThingSort'>
 export type ThingList = Component<'ListOut'>
@@ -140,6 +143,9 @@ export type MaintenanceDoneInput = Component<'MaintenanceDoneIn'>
 export type MaintenanceDone = Component<'MaintenanceDoneOut'>
 export type MaintenanceSkipped = Component<'MaintenanceSkippedOut'>
 export type MaintenanceSeriesPatch = Component<'MaintenanceSeriesPatch'>
+export type WorkspaceMaintenance = Component<'WorkspaceMaintenanceOut'>
+export type WorkspaceMaintenancePage = Component<'WorkspaceMaintenancePageOut'>
+export type MaintenanceSummary = Component<'MaintenanceSummaryOut'>
 
 export type ThingImport = Component<'ImportOut'>
 export type ImportList = Component<'ImportListOut'>
