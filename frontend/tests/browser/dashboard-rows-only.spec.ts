@@ -205,6 +205,22 @@ describe('a page with every card across the row, in Customize (1280)', () => {
     expect(paid.left).toBeGreaterThan(counts.left + counts.width / 2)
   })
 
+  it('takes a card into the wide column, below the last card after Done', async () => {
+    await page.viewport(1280, 900)
+    await open(misakas())
+    const letGo = await drag('paid', () => middle(column('wide').getBoundingClientRect()))
+    expect(slot(column('wide'))).not.toBeNull()
+    await letGo()
+    await done()
+    expect(saved()).toEqual([`${COUNTS}:row`, 'paid:wide'])
+    expect(column('wide').contains(card('paid'))).toBe(true)
+    const counts = card(COUNTS).getBoundingClientRect()
+    const paid = card('paid').getBoundingClientRect()
+    expect(paid.top).toBeGreaterThan(counts.bottom)
+    // Alone in its band, the wide column takes the row, as on any page.
+    expect(paid.left).toBeCloseTo(counts.left, 0)
+  })
+
   it('saves the layout as it was when Done leaves the two columns empty', async () => {
     await page.viewport(1280, 900)
     await open(misakas())
