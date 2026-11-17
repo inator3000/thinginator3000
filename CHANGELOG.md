@@ -280,8 +280,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   quantity) and Purchase & warranty (bought on, price, shop, link, warranty)
   work like classes (the link, `link` on a Thing, is where it was bought
   online: an `http(s)` address, as a link field takes; typed or pasted while
-  Shop is empty, it fills Shop with the shop's name from its domain,
-  `s.click.aliexpress.com` → AliExpress, and never over a shop typed by hand): a Thing can drop either, and a workspace can hide their
+  Shop is empty, it fills Shop with the Shop this workspace's Things on that
+  site name most often, else the site's own name, its registrable domain by
+  the Public Suffix List without the suffix (`s.click.aliexpress.com` →
+  Aliexpress, `rozetka.com.ua` → Rozetka), and never over a shop typed by
+  hand, saved, or hidden): a Thing can drop either, and a workspace can hide their
   fields (quantity and price stay) or add fields of its own. Under "Warranty
   until", +1y / +2y / +3y count calendar years from "Bought on" (29 February
   lands on 28 February), or from today without it.
@@ -582,6 +585,9 @@ token alone with its account (`username`), `via`, `token_name`,
   `/imports/{id}/start`.
 - `/dashboard?today=YYYY-MM-DD`: the caller's calendar day for overdue and
   days-left (without it, the server's UTC day).
+- `GET /things/shop-suggestion?domain=aliexpress.com`: the Shop the
+  workspace's Things with a Link on that site (or a subdomain) name most often,
+  in any case, on a tie the one added last; `null` when none does.
 - `GET /dashboard/cards` (the layout in order, each list card with its
   `result` computed on the server, and `can_edit`); `POST /dashboard/cards`
   and `POST /dashboard/cards/preview` (`list_id`, `aggregate`: count, sum,

@@ -523,6 +523,11 @@ class ThingOut(ThingSummaryOut):
     documents_count: int
 
 
+class ShopSuggestionOut(StrictResponseModel):
+    # ``null`` when no Thing of the workspace with a Link on the domain names a Shop.
+    shop: str | None
+
+
 class NextAssetIdOut(StrictResponseModel):
     # ``null`` when the workspace's highest number is the largest there is.
     asset_id: int | None

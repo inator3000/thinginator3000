@@ -1,52 +1,78 @@
 // Purchase & warranty's Shop from its Link: a link typed or pasted names the
-// shop by its domain, while Shop is empty or still the name the link before
-// gave it; a shop typed by hand stays.
+// shop, the one this workspace's Things on that site name most often, else the
+// site's own name, while Shop is empty or still the name the form gave it; a
+// shop typed by hand or saved stays.
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { h, reactive, shallowRef } from 'vue'
+
+const api = vi.hoisted(() => ({ shopSuggestion: vi.fn() }))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
 import ThingFormPurchase from '../../src/components/ThingFormPurchase.vue'
-import { shopFromLink } from '../../src/lib/links'
+import { linkDomain, siteName } from '../../src/lib/links'
+import { parseSuffixList, publicSuffixes, registrableDomain } from '../../src/lib/publicSuffix'
 import { emptyDraft } from '../../src/lib/thingForm'
 
-describe('the shop a link names', () => {
-  it('is the domain without its subdomains and ending, as the shop spells itself', () => {
+beforeAll(async () => {
+  await publicSuffixes()
+})
+
+describe('the site a link is on', () => {
+  it('is its registrable domain by the public suffix list', async () => {
     const cases: [string, string][] = [
-      ['https://www.aliexpress.com/item/1005006.html', 'AliExpress'],
-      ['https://aliexpress.ru/item/1005006.html', 'AliExpress'],
-      ['https://m.aliexpress.us/item/1.html', 'AliExpress'],
-      ['https://s.click.aliexpress.com/e/_abc', 'AliExpress'],
-      ['https://www.amazon.de/dp/B0C1', 'Amazon'],
-      ['https://www.amazon.co.uk/dp/B0C1', 'Amazon'],
-      ['https://amzn.eu/d/abc', 'Amazon'],
-      ['https://rozetka.com.ua/ua/123/p123/', 'Rozetka'],
-      ['https://www.ebay.com/itm/1', 'eBay'],
-      ['https://www.ebay.co.uk/itm/1', 'eBay'],
-      ['https://www.olx.ua/d/uk/obyavlenie/x.html', 'OLX'],
-      ['https://prom.ua/p123-x.html', 'Prom'],
-      ['https://allegro.pl/oferta/x-1', 'Allegro'],
-      ['https://www.temu.com/x-g-1.html', 'Temu'],
-      ['https://WWW.IKEA.com/ua/uk/p/x', 'Ikea'],
-      ['https://epicentrk.ua/ua/shop/x.html', 'Epicentrk'],
+      ['https://www.aliexpress.com/item/1005006.html', 'aliexpress.com'],
+      ['https://s.click.aliexpress.com/e/_abc', 'aliexpress.com'],
+      ['https://aliexpress.ru/item/1.html', 'aliexpress.ru'],
+      ['https://www.amazon.co.uk/dp/B0C1', 'amazon.co.uk'],
+      ['https://rozetka.com.ua/ua/123/p123/', 'rozetka.com.ua'],
+      ['https://m.olx.ua/d/uk/x.html', 'olx.ua'],
+      ['https://WWW.IKEA.com/ua/uk/p/x', 'ikea.com'],
+      ['https://shop.example.kiev.ua/x', 'example.kiev.ua'],
     ]
-    for (const [link, shop] of cases) expect(shopFromLink(link), link).toBe(shop)
+    for (const [link, domain] of cases) expect(await linkDomain(link), link).toBe(domain)
   })
 
-  it('is none for what is no shop address', () => {
+  it('is none for what is no site', async () => {
     for (const link of [
       '',
       'aliexpress',
       'ftp://files.example.com/x',
       'https://localhost:5173/x',
       'https://192.168.1.10/x',
-      'https://xn--80ak6aa92e.com/',
+      'https://[::1]/x',
+      'https://co.uk/x',
     ]) {
-      expect(shopFromLink(link), link).toBeNull()
+      expect(await linkDomain(link), link).toBeNull()
     }
+  })
+
+  it('follows wildcard and exception rules', () => {
+    const list = parseSuffixList('// a comment\nuk\nco.uk\n*.ck\n!www.ck\n')
+    expect(registrableDomain('a.b.co.uk', list)).toBe('b.co.uk')
+    expect(registrableDomain('shop.foo.ck', list)).toBe('shop.foo.ck')
+    expect(registrableDomain('foo.ck', list)).toBeNull()
+    expect(registrableDomain('a.www.ck', list)).toBe('www.ck')
+    // A top-level domain the list lacks is a suffix all the same.
+    expect(registrableDomain('shop.example.zzz', list)).toBe('example.zzz')
+  })
+
+  it('names a shop by the domain, capitalised', () => {
+    expect(siteName('aliexpress.com')).toBe('Aliexpress')
+    expect(siteName('rozetka.com.ua')).toBe('Rozetka')
+    expect(siteName('xn--80ak6aa92e.com')).toBeNull()
   })
 })
 
 describe('Shop in the form', () => {
   let wrapper: ReturnType<typeof mount> | undefined
+  beforeEach(() => {
+    api.shopSuggestion.mockReset()
+    api.shopSuggestion.mockResolvedValue({ shop: null })
+  })
   afterEach(() => {
     wrapper?.unmount()
     wrapper = undefined
@@ -83,24 +109,51 @@ describe('Shop in the form', () => {
     field.value = value
     field.dispatchEvent(new Event('input'))
     await flushPromises()
+    await flushPromises()
   }
 
-  it('is filled from a link pasted while it is empty', async () => {
+  it("is the site's own name when the workspace has none for it", async () => {
     const draft = open()
     await type('link', 'https://s.click.aliexpress.com/e/_DmXyz')
+    expect(api.shopSuggestion).toHaveBeenCalledWith('aliexpress.com')
     expect(draft.link).toBe('https://s.click.aliexpress.com/e/_DmXyz')
-    expect(draft.vendor).toBe('AliExpress')
-    expect(input('vendor').value).toBe('AliExpress')
+    expect(draft.vendor).toBe('Aliexpress')
+    expect(input('vendor').value).toBe('Aliexpress')
   })
 
-  it('follows the link while it is still the name the link gave it', async () => {
+  it('is the shop the workspace has recorded for the site', async () => {
+    api.shopSuggestion.mockImplementation(async (domain: string) => ({
+      shop: domain === 'aliexpress.com' ? 'AliExpress' : null,
+    }))
+    const draft = open()
+    await type('link', 'https://s.click.aliexpress.com/e/_DmXyz')
+    expect(draft.vendor).toBe('AliExpress')
+    // Asked once per site while the form is open.
+    await type('link', 'https://www.aliexpress.com/item/2.html')
+    expect(draft.vendor).toBe('AliExpress')
+    expect(api.shopSuggestion).toHaveBeenCalledTimes(1)
+  })
+
+  it('follows the link while it is still the name the form gave it', async () => {
     const draft = open()
     await type('link', 'https://www.aliexpress.com/item/1.html')
     await type('link', 'https://www.amazon.de/dp/B0C1')
     expect(draft.vendor).toBe('Amazon')
-    // A link that names no shop takes its name away again.
+    // A link that names no site takes its name away again.
     await type('link', '')
     expect(draft.vendor).toBe('')
+  })
+
+  it('keeps a shop typed while the workspace answers', async () => {
+    let answer: (value: { shop: string | null }) => void = () => {}
+    api.shopSuggestion.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const draft = open()
+    await type('link', 'https://www.aliexpress.com/item/1.html')
+    expect(draft.vendor).toBe('Aliexpress')
+    await type('vendor', 'Uncle Bob')
+    answer({ shop: 'AliExpress' })
+    await flushPromises()
+    expect(draft.vendor).toBe('Uncle Bob')
   })
 
   it('keeps a shop typed by hand', async () => {

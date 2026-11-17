@@ -2,7 +2,8 @@
 import { computed } from 'vue'
 import { ComboBox, DateInput, Field, FormGrid, FormSection, TextInput } from '@inator/ui-kit/v2'
 import { clearedText } from '../lib/builtin'
-import { shopFromLink } from '../lib/links'
+import { api } from '../api/client'
+import { linkDomain, siteName } from '../lib/links'
 import type { CurrencyChoice } from '../lib/currency'
 import type { ThingDraft } from '../lib/thingForm'
 import { filledCount, type BlockField } from '../lib/thingFormBlocks'
@@ -29,20 +30,52 @@ const warranty = computed(() =>
   warrantyChoices(props.shows('purchased_at') ? props.draft.purchased_at : null),
 )
 
-// A link typed or pasted names the shop: Shop is filled from its domain while
-// it is empty or still the name this form put there, never over one typed or
-// saved (a saved "Amazon" beside an amazon.de link is the user's), and only
-// while Shop is shown: a hidden one is not sent, nor filled.
+// A link typed or pasted names the shop while Shop is empty or still the name
+// this form put there, never over one typed or saved, and only while Shop is
+// shown (a hidden one is not sent): the Shop this workspace's Things on that
+// site name most often, else the site's own name (s.click.aliexpress.com →
+// Aliexpress) at once, until the workspace answers.
 let filled: { draft: ThingDraft; shop: string } | null = null
-function setLink(link: string) {
+let asked = 0
+const recorded = new Map<string, Promise<string | null>>()
+
+function ours() {
   const vendor = props.draft.vendor.trim()
-  const ours = !vendor || (filled?.draft === props.draft && vendor === filled.shop)
-  if (props.shows('vendor') && ours) {
-    const shop = shopFromLink(link) ?? ''
-    props.draft.vendor = shop
-    filled = { draft: props.draft, shop }
+  return !vendor || (filled?.draft === props.draft && vendor === filled.shop)
+}
+
+function fill(shop: string) {
+  props.draft.vendor = shop
+  filled = { draft: props.draft, shop }
+}
+
+/** The workspace's Shop for a site, asked once per site while the form is open. */
+function recordedShop(domain: string) {
+  if (!recorded.has(domain)) {
+    recorded.set(
+      domain,
+      api.shopSuggestion(domain).then(
+        (answer) => answer.shop,
+        () => null,
+      ),
+    )
   }
+  return recorded.get(domain) as Promise<string | null>
+}
+
+async function setLink(link: string) {
   props.draft.link = link
+  if (!props.shows('vendor') || !ours()) return
+  const draft = props.draft
+  const turn = ++asked
+  // Still the latest link, on the same thing, and Shop still the form's.
+  const current = () => turn === asked && draft === props.draft && ours()
+  const domain = await linkDomain(link)
+  if (!current()) return
+  fill(domain ? (siteName(domain) ?? '') : '')
+  if (!domain) return
+  const shop = await recordedShop(domain)
+  if (shop && current()) fill(shop)
 }
 
 const cleared = computed(() =>

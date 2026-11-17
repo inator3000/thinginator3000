@@ -320,11 +320,6 @@ async function removeCard(card: DashboardCard) {
     </DashboardHeader>
 
     <div class="t-stack">
-      <InlineNotice v-if="customizing" tone="info">
-        Drag a card by its handle, or move it up or down; hide what you don't need. Done saves it
-        for everyone in the workspace.
-      </InlineNotice>
-
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
       <Loading v-if="loading" label="Loading…" />
 

@@ -160,6 +160,9 @@ async def _seed(
             "parent_id": shelf["id"],
             "slot_field_id": bays,
             "notes": f"{label} notes",
+            # Both workspaces buy on one site; each names its own shop.
+            "vendor": f"{label} shop",
+            "link": "https://shop.example.com/lamp",
             "class_ids": [rack["id"]],
             # A number only this workspace has.
             "asset_id": asset_id,
@@ -507,10 +510,13 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "asset_id": "body field: a number, not a workspace id",
                     # A built-in class: the same two in every workspace.
                     "block": "purchase",
+                    # A site both workspaces' lamps were bought on.
+                    "domain": "example.com",
                 },
                 foreign_markers=[
                     "bob shelf",
                     "bob lamp",
+                    "bob shop",
                     "bob notes",
                     "bob-tag",
                     "bob token",

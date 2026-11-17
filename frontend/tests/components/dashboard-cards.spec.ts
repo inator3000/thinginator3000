@@ -324,6 +324,21 @@ describe('the dashboard header', () => {
 })
 
 describe('Customize', () => {
+  it('says nothing above the cards; each card names its own controls', async () => {
+    await open()
+    button('Customize dashboard').click()
+    await flushPromises()
+    expect(text(document.body)).not.toContain('Drag a card')
+    // No notice of its own over the cards (a card or a dialog may have one).
+    const notices = [...document.querySelectorAll('.ik-notice')].filter(
+      (notice) => !notice.closest('[data-card], dialog'),
+    )
+    expect(notices).toEqual([])
+    for (const label of ['Move Places', 'Move Places up', 'Move Places down', 'Hide Places']) {
+      button(label)
+    }
+  })
+
   it('names each card once, on its bar, and gives the card its own title back on Done', async () => {
     await open([...BUILTINS.map((key) => builtin(key)), sumCard])
     api.saveDashboardLayout.mockImplementation(async (body) => ({

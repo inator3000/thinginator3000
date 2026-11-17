@@ -10,11 +10,12 @@ from inator_backend_kit.dependency_error_responses import cursor_error_responses
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
-from app.application.things import asset_ids, bulk, commands, duplicate, queries
+from app.application.things import asset_ids, bulk, commands, duplicate, queries, shops
 from app.contracts.bulk import BulkOut, ThingBulkIn
 from app.contracts.things import (
     ChildrenPolicy,
     NextAssetIdOut,
+    ShopSuggestionOut,
     SortDirection,
     TagOut,
     ThingDeletedOut,
@@ -200,6 +201,23 @@ async def list_tags(
     db: AsyncSession = Depends(get_db),
 ):
     return await queries.list_tags(workspace=workspace, db=db)
+
+
+@router.get("/things/shop-suggestion", response_model=ShopSuggestionOut)
+async def shop_suggestion(
+    domain: str = Query(
+        max_length=253,
+        pattern=r"^[a-z0-9-]+(\.[a-z0-9-]+)+$",
+        description="A site's registrable domain, in lower case: aliexpress.com, rozetka.com.ua",
+    ),
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """The Shop the workspace's Things with a Link on that site name most often
+    (on a tie, the one added last): what the form fills Shop with when a Link
+    on it is pasted."""
+
+    return await shops.shop_for_domain(domain=domain, workspace=workspace, db=db)
 
 
 @router.get("/things/asset-ids/next", response_model=NextAssetIdOut)

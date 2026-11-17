@@ -60,6 +60,7 @@ import type {
   ThingInput,
   ThingListQuery,
   NextAssetId,
+  ShopSuggestion,
   ThingPage,
   ThingPatch,
   User,
@@ -134,6 +135,9 @@ export const api = {
     request<Thing>(`/things/by-asset/${encodeURIComponent(asset)}`, init),
   nextAssetId: (init: ApiRequestOptions = {}) =>
     request<NextAssetId>('/things/asset-ids/next', init),
+  /** The Shop the workspace's Things with a Link on `domain` (aliexpress.com) name most often. */
+  shopSuggestion: (domain: string, init: ApiRequestOptions = {}) =>
+    request<ShopSuggestion>('/things/shop-suggestion', { ...init, query: { domain } }),
   createThing: (data: ThingInput) => request<Thing>('/things', { method: 'POST', json: data }),
   updateThing: (id: string, data: ThingPatch) =>
     request<Thing>(`/things/${id}`, { method: 'PATCH', json: data }),

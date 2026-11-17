@@ -86,6 +86,7 @@ export type DashboardCardPreview = Component<'DashboardCardPreviewOut'>
 export type DashboardCardResult = Component<'CardResultOut'>
 export type DashboardLayout = JsonRequest<'/api/dashboard/layout', 'put'>
 export type NextAssetId = Component<'NextAssetIdOut'>
+export type ShopSuggestion = Component<'ShopSuggestionOut'>
 export type ThingListQuery = NonNullable<Operation<'/api/things', 'get'>['parameters']['query']>
 export type ThingListItem = Component<'ThingListItemOut'>
 export type ThingSortKey = Component<'ThingSort'>
