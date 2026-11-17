@@ -87,7 +87,7 @@ def _key(card: DashboardCard) -> str:
     return card.builtin_key if card.kind == "builtin" else str(card.id)
 
 
-async def _lock(db: AsyncSession, workspace_id: UUID) -> None:
+async def lock_workspace(db: AsyncSession, workspace_id: UUID) -> None:
     await db.execute(select(Workspace.id).where(Workspace.id == workspace_id).with_for_update())
 
 
@@ -137,7 +137,7 @@ def _can_edit(workspace: OperationContext, dashboard: Dashboard) -> bool:
     return dashboard.owner_id == workspace.actor_id
 
 
-def _dashboard_out(workspace: OperationContext, dashboard: Dashboard) -> DashboardPageOut:
+def dashboard_out(workspace: OperationContext, dashboard: Dashboard) -> DashboardPageOut:
     return DashboardPageOut(
         id=dashboard.id,
         name=dashboard.name,
@@ -154,7 +154,9 @@ def _seen(workspace: OperationContext):
     )
 
 
-async def _visible(db: AsyncSession, workspace: OperationContext, dashboard_id: UUID) -> Dashboard:
+async def visible_dashboard(
+    db: AsyncSession, workspace: OperationContext, dashboard_id: UUID
+) -> Dashboard:
     """The dashboard if the member sees it; another member's own reads as none."""
 
     found = (
@@ -165,8 +167,10 @@ async def _visible(db: AsyncSession, workspace: OperationContext, dashboard_id: 
     return found
 
 
-async def _editable(db: AsyncSession, workspace: OperationContext, dashboard_id: UUID) -> Dashboard:
-    dashboard = await _visible(db, workspace, dashboard_id)
+async def editable_dashboard(
+    db: AsyncSession, workspace: OperationContext, dashboard_id: UUID
+) -> Dashboard:
+    dashboard = await visible_dashboard(db, workspace, dashboard_id)
     if not _can_edit(workspace, dashboard):
         raise errors.workspace_editor_required()
     return dashboard
@@ -182,7 +186,7 @@ async def _ensure_home(db: AsyncSession, workspace_id: UUID) -> None:
 
     if (await db.execute(has_shared().limit(1))).first() is not None:
         return
-    await _lock(db, workspace_id)
+    await lock_workspace(db, workspace_id)
     if (await db.execute(has_shared().limit(1))).first() is not None:
         return
     home = Dashboard(workspace_id=workspace_id, owner_id=None, name=HOME, position=0)
@@ -218,13 +222,13 @@ async def list_dashboards(
         )
     ).scalar_one_or_none()
     return DashboardsOut(
-        dashboards=[_dashboard_out(workspace, dashboard) for dashboard in found],
+        dashboards=[dashboard_out(workspace, dashboard) for dashboard in found],
         last_id=last if any(dashboard.id == last for dashboard in found) else None,
         can_add_shared=workspace.role in WRITE_ROLES,
     )
 
 
-async def _rows(db: AsyncSession, dashboard_id: UUID) -> list[DashboardCard]:
+async def card_rows(db: AsyncSession, dashboard_id: UUID) -> list[DashboardCard]:
     return list(
         (
             await db.execute(
@@ -238,7 +242,9 @@ async def _rows(db: AsyncSession, dashboard_id: UUID) -> list[DashboardCard]:
     )
 
 
-async def _tiles(db: AsyncSession, cards: list[DashboardCard]) -> dict[UUID, list[DashboardTile]]:
+async def card_tiles(
+    db: AsyncSession, cards: list[DashboardCard]
+) -> dict[UUID, list[DashboardTile]]:
     ids = [card.id for card in cards if card.kind == "group"]
     by_card: dict[UUID, list[DashboardTile]] = {card_id: [] for card_id in ids}
     if ids:
@@ -253,7 +259,7 @@ async def _tiles(db: AsyncSession, cards: list[DashboardCard]) -> dict[UUID, lis
     return by_card
 
 
-async def _catalog(db: AsyncSession, workspace_id: UUID, *paths: str | None):
+async def field_catalog(db: AsyncSession, workspace_id: UUID, *paths: str | None):
     if any(aggregates.names_field(path) for path in paths):
         return await thing_query.load_catalog(db, workspace_id)
     return thing_query.Catalog()
@@ -340,7 +346,7 @@ async def _reading(
         await db.execute(text(f"SET LOCAL statement_timeout = '{STATEMENT_TIMEOUT}'"))
     return _Reading(
         aggregates.Searches(db, workspace_id),
-        await _catalog(db, workspace_id, *paths),
+        await field_catalog(db, workspace_id, *paths),
         await default_currency(db, workspace_id),
         guarded,
     )
@@ -425,10 +431,10 @@ async def _card_out(
     )
 
 
-async def _outs(
+async def card_outs(
     db: AsyncSession, workspace_id: UUID, cards: list[DashboardCard], *, guarded: bool = False
 ) -> list[DashboardCardOut]:
-    tiles = await _tiles(db, cards)
+    tiles = await card_tiles(db, cards)
     reading = await _reading(db, workspace_id, cards, tiles, guarded=guarded)
     return [await _card_out(reading, card, tiles) for card in cards]
 
@@ -436,11 +442,11 @@ async def _outs(
 async def list_cards(
     dashboard_id: UUID, workspace: OperationContext, db: AsyncSession
 ) -> DashboardCardsOut:
-    dashboard = await _visible(db, workspace, dashboard_id)
-    cards = await _rows(db, dashboard.id)
+    dashboard = await visible_dashboard(db, workspace, dashboard_id)
+    cards = await card_rows(db, dashboard.id)
     return DashboardCardsOut(
-        dashboard=_dashboard_out(workspace, dashboard),
-        cards=await _outs(db, workspace.workspace_id, cards, guarded=True),
+        dashboard=dashboard_out(workspace, dashboard),
+        cards=await card_outs(db, workspace.workspace_id, cards, guarded=True),
         can_edit=_can_edit(workspace, dashboard),
     )
 
@@ -449,7 +455,7 @@ async def preview_card(
     payload: QueryCardIn, workspace: OperationContext, db: AsyncSession
 ) -> DashboardCardPreviewOut:
     workspace_id = workspace.workspace_id
-    catalog = await _catalog(db, workspace_id, payload.field)
+    catalog = await field_catalog(db, workspace_id, payload.field)
     field = _checked_field(catalog, payload.field)
     reading = _Reading(
         aggregates.Searches(db, workspace_id),
@@ -472,7 +478,7 @@ async def preview_chart(
     """What a chart would show, as it is being edited."""
 
     workspace_id = workspace.workspace_id
-    catalog = await _catalog(db, workspace_id, payload.field)
+    catalog = await field_catalog(db, workspace_id, payload.field)
     field = _checked_field(catalog, payload.field)
     reading = _Reading(
         aggregates.Searches(db, workspace_id),
@@ -491,7 +497,7 @@ async def preview_chart(
     )
 
 
-def _chart_content(card: DashboardCard, payload: ChartContentIn) -> None:
+def chart_content(card: DashboardCard, payload: ChartContentIn) -> None:
     card.query, card.aggregate, card.field = payload.query, payload.aggregate, payload.field
     card.chart_by, card.chart_step = payload.by.value, payload.step.value
     card.chart_steps = payload.steps
@@ -507,10 +513,10 @@ async def create_chart(
 ) -> DashboardCardOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        await _lock(db, workspace_id)
-        dashboard = await _editable(db, workspace, dashboard_id)
+        await lock_workspace(db, workspace_id)
+        dashboard = await editable_dashboard(db, workspace, dashboard_id)
         await _check_query(db, workspace_id, payload.query)
-        _checked_field(await _catalog(db, workspace_id, payload.field), payload.field)
+        _checked_field(await field_catalog(db, workspace_id, payload.field), payload.field)
         if await _held(db, dashboard.id) >= MAX_CARDS:
             raise errors.dashboard_card_limit(MAX_CARDS)
         card = DashboardCard(
@@ -522,10 +528,10 @@ async def create_chart(
             position=await _end(db, dashboard.id),
             hidden=False,
         )
-        _chart_content(card, payload)
+        chart_content(card, payload)
         db.add(card)
         await db.flush()
-        (result,) = await _outs(db, workspace_id, [card])
+        (result,) = await card_outs(db, workspace_id, [card])
         await uow.commit()
         return result
 
@@ -545,10 +551,10 @@ async def save_chart(
         if card.kind != "chart":
             raise errors.dashboard_card_shape("Only a chart has periods")
         await _check_query(db, workspace_id, payload.query)
-        _checked_field(await _catalog(db, workspace_id, payload.field), payload.field)
-        _chart_content(card, payload)
+        _checked_field(await field_catalog(db, workspace_id, payload.field), payload.field)
+        chart_content(card, payload)
         await db.flush()
-        (result,) = await _outs(db, workspace_id, [card])
+        (result,) = await card_outs(db, workspace_id, [card])
         await uow.commit()
         return result
 
@@ -559,8 +565,8 @@ async def preview_group(
     """What a group would show, its tiles as they are being edited."""
 
     workspace_id = workspace.workspace_id
-    tiles = _tile_rows(workspace_id, None, payload.tiles)
-    catalog = await _catalog(db, workspace_id, *(tile.field for tile in tiles))
+    tiles = tile_rows(workspace_id, None, payload.tiles)
+    catalog = await field_catalog(db, workspace_id, *(tile.field for tile in tiles))
     for tile in tiles:
         _checked_field(catalog, tile.field)
     reading = _Reading(
@@ -575,9 +581,7 @@ async def preview_group(
     return GroupPreviewOut(title=payload.title, tiles=outs)
 
 
-def _tile_rows(
-    workspace_id: UUID, card_id: UUID | None, tiles: list[TileIn]
-) -> list[DashboardTile]:
+def tile_rows(workspace_id: UUID, card_id: UUID | None, tiles: list[TileIn]) -> list[DashboardTile]:
     return [
         DashboardTile(
             workspace_id=workspace_id,
@@ -600,7 +604,7 @@ async def _check_tiles(db: AsyncSession, workspace_id: UUID, tiles: list[TileIn]
     the error names the tile."""
 
     searches = aggregates.Searches(db, workspace_id)
-    catalog = await _catalog(db, workspace_id, *(tile.field for tile in tiles))
+    catalog = await field_catalog(db, workspace_id, *(tile.field for tile in tiles))
     for index, tile in enumerate(tiles):
         for part, query in (("query", tile.query), ("note_query", tile.note_query)):
             if query is None:
@@ -648,10 +652,10 @@ async def create_card(
 ) -> DashboardCardOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        await _lock(db, workspace_id)
-        dashboard = await _editable(db, workspace, dashboard_id)
+        await lock_workspace(db, workspace_id)
+        dashboard = await editable_dashboard(db, workspace, dashboard_id)
         await _check_query(db, workspace_id, payload.query)
-        _checked_field(await _catalog(db, workspace_id, payload.field), payload.field)
+        _checked_field(await field_catalog(db, workspace_id, payload.field), payload.field)
         if await _held(db, dashboard.id) >= MAX_CARDS:
             raise errors.dashboard_card_limit(MAX_CARDS)
         card = DashboardCard(
@@ -671,7 +675,7 @@ async def create_card(
         )
         db.add(card)
         await db.flush()
-        (result,) = await _outs(db, workspace_id, [card])
+        (result,) = await card_outs(db, workspace_id, [card])
         await uow.commit()
         return result
 
@@ -685,8 +689,8 @@ async def create_group(
 ) -> DashboardCardOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        await _lock(db, workspace_id)
-        dashboard = await _editable(db, workspace, dashboard_id)
+        await lock_workspace(db, workspace_id)
+        dashboard = await editable_dashboard(db, workspace, dashboard_id)
         await _check_tiles(db, workspace_id, payload.tiles)
         if await _held(db, dashboard.id) >= MAX_CARDS:
             raise errors.dashboard_card_limit(MAX_CARDS)
@@ -703,9 +707,9 @@ async def create_group(
             hidden=False,
         )
         db.add(card)
-        db.add_all(_tile_rows(workspace_id, card.id, payload.tiles))
+        db.add_all(tile_rows(workspace_id, card.id, payload.tiles))
         await db.flush()
-        (result,) = await _outs(db, workspace_id, [card])
+        (result,) = await card_outs(db, workspace_id, [card])
         await uow.commit()
         return result
 
@@ -727,7 +731,7 @@ async def _owned_card(
     if card is None:
         raise errors.dashboard_card_not_found()
     try:
-        await _editable(db, workspace, card.dashboard_id)
+        await editable_dashboard(db, workspace, card.dashboard_id)
     except errors.NotFoundError:
         # On another member's own dashboard: as if there were none.
         raise errors.dashboard_card_not_found() from None
@@ -766,7 +770,7 @@ async def update_card(
                 check_shape(aggregate, field, top_n)
             except ValueError as error:
                 raise errors.dashboard_card_shape(str(error)) from None
-            _checked_field(await _catalog(db, workspace_id, field), field)
+            _checked_field(await field_catalog(db, workspace_id, field), field)
             card.aggregate, card.field, card.top_n = aggregate.value, field, top_n
             if "query" in sent and payload.query is not None:
                 await _check_query(db, workspace_id, payload.query)
@@ -775,7 +779,7 @@ async def update_card(
                     card.list_id = None
                 card.query = payload.query
         await db.flush()
-        (result,) = await _outs(db, workspace_id, [card])
+        (result,) = await card_outs(db, workspace_id, [card])
         await uow.commit()
         return result
 
@@ -799,9 +803,9 @@ async def save_group(
         await _check_tiles(db, workspace_id, payload.tiles)
         card.title, card.click_through = payload.title, payload.click_through
         await db.execute(delete(DashboardTile).where(DashboardTile.card_id == card.id))
-        db.add_all(_tile_rows(workspace_id, card.id, payload.tiles))
+        db.add_all(tile_rows(workspace_id, card.id, payload.tiles))
         await db.flush()
-        (result,) = await _outs(db, workspace_id, [card])
+        (result,) = await card_outs(db, workspace_id, [card])
         await uow.commit()
         return result
 
@@ -813,7 +817,7 @@ async def delete_card(
     uow_factory: UnitOfWorkFactory,
 ) -> None:
     async with uow_factory() as uow:
-        await _lock(db, workspace.workspace_id)
+        await lock_workspace(db, workspace.workspace_id)
         card = await _owned_card(db, workspace, card_id)
         if card.kind == "builtin":
             raise errors.dashboard_builtin_card()
@@ -833,13 +837,13 @@ async def duplicate_card(
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        await _lock(db, workspace_id)
+        await lock_workspace(db, workspace_id)
         card = await _owned_card(db, workspace, card_id)
         if card.kind == "builtin":
             raise errors.dashboard_builtin_card()
         into = card.dashboard_id
         if payload.dashboard_id is not None and payload.dashboard_id != card.dashboard_id:
-            into = (await _editable(db, workspace, payload.dashboard_id)).id
+            into = (await editable_dashboard(db, workspace, payload.dashboard_id)).id
         if await _held(db, into) >= MAX_CARDS:
             raise errors.dashboard_card_limit(MAX_CARDS)
         if into == card.dashboard_id:
@@ -873,7 +877,7 @@ async def duplicate_card(
         )
         db.add(copy)
         await db.flush()
-        for tile in (await _tiles(db, [card])).get(card.id, []):
+        for tile in (await card_tiles(db, [card])).get(card.id, []):
             db.add(
                 DashboardTile(
                     workspace_id=workspace_id,
@@ -889,7 +893,7 @@ async def duplicate_card(
                 )
             )
         await db.flush()
-        (result,) = await _outs(db, workspace_id, [copy])
+        (result,) = await card_outs(db, workspace_id, [copy])
         await uow.commit()
         return result
 
@@ -902,9 +906,9 @@ async def save_layout(
     uow_factory: UnitOfWorkFactory,
 ) -> DashboardCardsOut:
     async with uow_factory() as uow:
-        await _lock(db, workspace.workspace_id)
-        dashboard = await _editable(db, workspace, dashboard_id)
-        by_key = {_key(row): row for row in await _rows(db, dashboard.id)}
+        await lock_workspace(db, workspace.workspace_id)
+        dashboard = await editable_dashboard(db, workspace, dashboard_id)
+        by_key = {_key(row): row for row in await card_rows(db, dashboard.id)}
         if {card.key for card in payload.cards} != set(by_key):
             raise errors.dashboard_layout_stale()
         for position, sent in enumerate(payload.cards):
@@ -933,7 +937,7 @@ async def list_cards_v1(workspace: OperationContext, db: AsyncSession) -> Dashbo
             .limit(1)
         )
     ).scalar_one_or_none()
-    rows = await _rows(db, first.id) if first else []
+    rows = await card_rows(db, first.id) if first else []
     list_ids = {row.list_id for row in rows if row.kind == "query" and row.list_id}
     lists = {
         found.id: found

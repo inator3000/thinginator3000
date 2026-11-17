@@ -9,7 +9,6 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
-from fastapi.exceptions import RequestValidationError
 from inator_backend_kit.context import OperationContext
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -190,18 +189,6 @@ async def delete_dashboard(
     )
 
 
-def _invalid(error: definitions.DefinitionInvalid, *at: str) -> RequestValidationError:
-    """A definition's searches and fields that do not hold, as the 422 of a
-    body that does not: each with its ``loc`` in the body and its ``msg``."""
-
-    return RequestValidationError(
-        [
-            {"type": "value_error", "loc": ("body", *at, *where), "msg": message}
-            for where, message in error.problems
-        ]
-    )
-
-
 @router.get(
     "/dashboards/{dashboard_id}/definition",
     response_model=DashboardDefinition,
@@ -235,16 +222,13 @@ async def save_dashboard_definition(
     that is not the price or a number field is a 422 naming where it is
     (``loc``: ``body, cards, 2, query``), and nothing is saved."""
 
-    try:
-        return await definitions.save_definition(
-            dashboard_id=dashboard_id,
-            payload=payload,
-            workspace=workspace,
-            db=db,
-            uow_factory=mutation_uow_factory(db),
-        )
-    except definitions.DefinitionInvalid as error:
-        raise _invalid(error) from None
+    return await definitions.save_definition(
+        dashboard_id=dashboard_id,
+        payload=payload,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
 
 
 @router.post(
@@ -264,12 +248,9 @@ async def import_dashboard(
     a dashboard that is there. Problems are a 422 as ``PUT
     /dashboards/{id}/definition``'s, under ``definition``."""
 
-    try:
-        return await definitions.import_dashboard(
-            payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
-        )
-    except definitions.DefinitionInvalid as error:
-        raise _invalid(error, "definition") from None
+    return await definitions.import_dashboard(
+        payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
+    )
 
 
 @router.get(

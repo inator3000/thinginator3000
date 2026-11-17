@@ -6,8 +6,9 @@ new page, never one that exists).
 Every search a definition holds is read and put together as the Things page
 would run it before anything is written: one that does not read, names a list
 that is not here (a list goes by its name) or a date that is none, or a field
-that is not the price or a number field, comes back as a ``DefinitionInvalid``
-naming where it is (``("cards", 2, "query")``), all of them at once.
+that is not the price or a number field, comes back as a
+``DashboardDefinitionInvalid`` naming where it is in the request body
+(``("body", "cards", 2, "query")``), all of them at once.
 """
 
 from __future__ import annotations
@@ -24,16 +25,16 @@ from app.application.dashboard import aggregates, pages
 from app.application.dashboard.cards import (
     WIDE_BUILTINS,
     WRITE_ROLES,
-    _catalog,
-    _chart_content,
-    _dashboard_out,
-    _editable,
-    _lock,
-    _outs,
-    _rows,
-    _tile_rows,
-    _tiles,
-    _visible,
+    card_outs,
+    card_rows,
+    card_tiles,
+    chart_content,
+    dashboard_out,
+    editable_dashboard,
+    field_catalog,
+    lock_workspace,
+    tile_rows,
+    visible_dashboard,
 )
 from app.contracts.dashboard import (
     DEFINITION_VERSION,
@@ -56,22 +57,14 @@ FIELD_INVALID = "A card adds up, averages or ranks by price or a number field (c
 Location = tuple[str | int, ...]
 
 
-class DefinitionInvalid(Exception):
-    """What in a definition does not hold, each with where it is."""
-
-    def __init__(self, problems: list[tuple[Location, str]]) -> None:
-        super().__init__(problems)
-        self.problems = problems
-
-
 async def export_dashboard(
     dashboard_id: UUID, workspace: OperationContext, db: AsyncSession
 ) -> DashboardDefinition:
     """The page as its definition: any member who sees it may export it."""
 
-    dashboard = await _visible(db, workspace, dashboard_id)
-    rows = await _rows(db, dashboard.id)
-    tiles = await _tiles(db, rows)
+    dashboard = await visible_dashboard(db, workspace, dashboard_id)
+    rows = await card_rows(db, dashboard.id)
+    tiles = await card_tiles(db, rows)
     cards: list[BuiltinCardDef | QueryCardDef | GroupCardDef | ChartCardDef] = []
     for row in rows:
         common = {"column": row.column, "span": row.span, "hidden": row.hidden}
@@ -155,7 +148,7 @@ async def _problems(
             await reader.ids(query)
         except thing_query.QueryError as error:
             problems.append((at, error.message))
-    catalog = await _catalog(db, workspace_id, *(path for _at, path in fields))
+    catalog = await field_catalog(db, workspace_id, *(path for _at, path in fields))
     for at, path in fields:
         if aggregates.find_field(catalog, path) is None:
             problems.append((at, FIELD_INVALID))
@@ -168,10 +161,16 @@ async def _problems(
     )
 
 
-async def _checked(db: AsyncSession, workspace_id: UUID, definition: DashboardDefinition) -> None:
+async def _checked(
+    db: AsyncSession, workspace_id: UUID, definition: DashboardDefinition, *at: str
+) -> None:
+    """``at``: where the definition is in the request body."""
+
     problems = await _problems(db, workspace_id, definition)
     if problems:
-        raise DefinitionInvalid(problems)
+        raise errors.DashboardDefinitionInvalid(
+            [(("body", *at, *where), message) for where, message in problems]
+        )
 
 
 def _card_rows(
@@ -220,10 +219,10 @@ def _card_rows(
                 **common,
             )
             cards.append(row)
-            tiles.extend(_tile_rows(workspace_id, row.id, card.tiles))
+            tiles.extend(tile_rows(workspace_id, row.id, card.tiles))
         else:
             row = DashboardCard(kind="chart", **common)
-            _chart_content(row, card)
+            chart_content(row, card)
             cards.append(row)
     return cards, tiles
 
@@ -241,8 +240,8 @@ async def save_definition(
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        await _lock(db, workspace_id)
-        dashboard = await _editable(db, workspace, dashboard_id)
+        await lock_workspace(db, workspace_id)
+        dashboard = await editable_dashboard(db, workspace, dashboard_id)
         await _checked(db, workspace_id, payload)
         held = select(DashboardCard.id).where(DashboardCard.dashboard_id == dashboard.id)
         await db.execute(delete(DashboardTile).where(DashboardTile.card_id.in_(held)))
@@ -253,8 +252,8 @@ async def save_definition(
         db.add_all(tiles)
         await db.flush()
         out = DashboardCardsOut(
-            dashboard=_dashboard_out(workspace, dashboard),
-            cards=await _outs(db, workspace_id, cards),
+            dashboard=dashboard_out(workspace, dashboard),
+            cards=await card_outs(db, workspace_id, cards),
             can_edit=True,
         )
         await uow.commit()
@@ -275,15 +274,15 @@ async def import_dashboard(
         raise errors.workspace_editor_required()
     owner_id = None if shared else workspace.actor_id
     async with uow_factory() as uow:
-        await _lock(db, workspace_id)
-        if await pages._held(db, workspace_id, owner_id) >= pages.MAX_DASHBOARDS:
+        await lock_workspace(db, workspace_id)
+        if await pages.held_dashboards(db, workspace_id, owner_id) >= pages.MAX_DASHBOARDS:
             raise errors.dashboard_limit(pages.MAX_DASHBOARDS)
-        await _checked(db, workspace_id, payload.definition)
+        await _checked(db, workspace_id, payload.definition, "definition")
         dashboard = Dashboard(
             workspace_id=workspace_id,
             owner_id=owner_id,
             name=payload.definition.name,
-            position=await pages._end(db, workspace_id, owner_id),
+            position=await pages.end_position(db, workspace_id, owner_id),
         )
         db.add(dashboard)
         await db.flush()
@@ -291,6 +290,6 @@ async def import_dashboard(
         db.add_all(cards)
         db.add_all(tiles)
         await db.flush()
-        out = _dashboard_out(workspace, dashboard)
+        out = dashboard_out(workspace, dashboard)
         await uow.commit()
         return out

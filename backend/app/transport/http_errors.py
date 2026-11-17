@@ -20,6 +20,15 @@ def _retry_after(error) -> dict[str, str]:
     return {"Retry-After": str(error.params["retry_after_seconds"])}
 
 
+def _definition_problems(error) -> list[dict]:
+    # Each problem as FastAPI words a body that does not validate, so a
+    # definition's searches and fields reach the client as its structure does.
+    problems = getattr(error, "problems", None)
+    if problems is None:
+        return [{"type": "value_error", "loc": ["body"], "msg": error.message}]
+    return [{"type": "value_error", "loc": list(loc), "msg": msg} for loc, msg in problems]
+
+
 def _busy() -> ApplicationErrorHttpSpec:
     # Waiting for a slot the process has one (or a few) of gave up: 503 with
     # the seconds to wait before trying again.
@@ -69,6 +78,9 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.DASHBOARD_LIMIT: _unprocessable(),
     errors.DASHBOARD_LAST_SHARED: _unprocessable(),
     errors.DASHBOARD_ORDER_STALE: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.DASHBOARD_DEFINITION_INVALID: application_error_http_spec(
+        ErrorKind.INVALID_INPUT, status_code=422, detail_renderer=_definition_problems
+    ),
     errors.ASSET_ID_TAKEN: application_error_http_spec(ErrorKind.CONFLICT),
     errors.CLASS_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.CLASS_NAME_TAKEN: application_error_http_spec(ErrorKind.CONFLICT),

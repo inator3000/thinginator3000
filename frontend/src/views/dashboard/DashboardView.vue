@@ -315,7 +315,6 @@ async function saveLayout(id: string): Promise<boolean> {
   }
 }
 
-// Another page: in Customize the open page's layout is saved first, as Done
 // Before Edit JSON reads the open page: what Customize moved there is saved.
 async function settleLayout(): Promise<boolean> {
   const id = dashboardId.value
@@ -331,6 +330,7 @@ function applyCards(body: DashboardCards) {
   if (customize.value) draft.value = cards.value.map(placed)
 }
 
+// Another page: in Customize the open page's layout is saved first, as Done
 // would; Customize goes on there. The link says which page (`?page=`), and
 // it opens first next time.
 async function openPage(id: string | null) {

@@ -15,11 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.application import errors
 from app.application.dashboard.cards import (
     WRITE_ROLES,
-    _dashboard_out,
-    _editable,
-    _lock,
-    _visible,
+    dashboard_out,
+    editable_dashboard,
     list_dashboards,
+    lock_workspace,
+    visible_dashboard,
 )
 from app.contracts.dashboard import (
     DashboardIn,
@@ -40,13 +40,13 @@ def _scope(workspace_id: UUID, owner_id: UUID | None):
     return (Dashboard.workspace_id == workspace_id) & owner
 
 
-async def _held(db: AsyncSession, workspace_id: UUID, owner_id: UUID | None) -> int:
+async def held_dashboards(db: AsyncSession, workspace_id: UUID, owner_id: UUID | None) -> int:
     return (
         await db.execute(select(func.count()).where(_scope(workspace_id, owner_id)))
     ).scalar_one()
 
 
-async def _end(db: AsyncSession, workspace_id: UUID, owner_id: UUID | None) -> int:
+async def end_position(db: AsyncSession, workspace_id: UUID, owner_id: UUID | None) -> int:
     return (
         await db.execute(
             select(func.coalesce(func.max(Dashboard.position) + 1, 0)).where(
@@ -68,18 +68,18 @@ async def create_dashboard(
         raise errors.workspace_editor_required()
     owner_id = None if shared else workspace.actor_id
     async with uow_factory() as uow:
-        await _lock(db, workspace_id)
-        if await _held(db, workspace_id, owner_id) >= MAX_DASHBOARDS:
+        await lock_workspace(db, workspace_id)
+        if await held_dashboards(db, workspace_id, owner_id) >= MAX_DASHBOARDS:
             raise errors.dashboard_limit(MAX_DASHBOARDS)
         dashboard = Dashboard(
             workspace_id=workspace_id,
             owner_id=owner_id,
             name=payload.name,
-            position=await _end(db, workspace_id, owner_id),
+            position=await end_position(db, workspace_id, owner_id),
         )
         db.add(dashboard)
         await db.flush()
-        out = _dashboard_out(workspace, dashboard)
+        out = dashboard_out(workspace, dashboard)
         await uow.commit()
         return out
 
@@ -93,20 +93,20 @@ async def update_dashboard(
 ) -> DashboardPageOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        await _lock(db, workspace_id)
-        dashboard = await _editable(db, workspace, dashboard_id)
+        await lock_workspace(db, workspace_id)
+        dashboard = await editable_dashboard(db, workspace, dashboard_id)
         if payload.name is not None:
             dashboard.name = payload.name
         if payload.scope == "shared" and dashboard.owner_id is not None:
             # An owner's or editor's own, made the workspace's: last of the shared ones.
             if workspace.role not in WRITE_ROLES:
                 raise errors.workspace_editor_required()
-            if await _held(db, workspace_id, None) >= MAX_DASHBOARDS:
+            if await held_dashboards(db, workspace_id, None) >= MAX_DASHBOARDS:
                 raise errors.dashboard_limit(MAX_DASHBOARDS)
-            dashboard.position = await _end(db, workspace_id, None)
+            dashboard.position = await end_position(db, workspace_id, None)
             dashboard.owner_id = None
         await db.flush()
-        out = _dashboard_out(workspace, dashboard)
+        out = dashboard_out(workspace, dashboard)
         await uow.commit()
         return out
 
@@ -121,9 +121,9 @@ async def delete_dashboard(
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        await _lock(db, workspace_id)
-        dashboard = await _editable(db, workspace, dashboard_id)
-        if dashboard.owner_id is None and await _held(db, workspace_id, None) <= 1:
+        await lock_workspace(db, workspace_id)
+        dashboard = await editable_dashboard(db, workspace, dashboard_id)
+        if dashboard.owner_id is None and await held_dashboards(db, workspace_id, None) <= 1:
             raise errors.dashboard_last_shared()
         await db.delete(dashboard)
         await uow.commit()
@@ -140,8 +140,8 @@ async def order_dashboards(
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        await _lock(db, workspace_id)
-        first = await _visible(db, workspace, payload.ids[0])
+        await lock_workspace(db, workspace_id)
+        first = await visible_dashboard(db, workspace, payload.ids[0])
         if first.owner_id is None and workspace.role not in WRITE_ROLES:
             raise errors.workspace_editor_required()
         rows = {
@@ -169,8 +169,8 @@ async def remember_dashboard(
     async with uow_factory() as uow:
         # Under the workspace's lock, as the other page writes: two first
         # visits never both insert, and a page being deleted is not remembered.
-        await _lock(db, workspace.workspace_id)
-        dashboard = await _visible(db, workspace, dashboard_id)
+        await lock_workspace(db, workspace.workspace_id)
+        dashboard = await visible_dashboard(db, workspace, dashboard_id)
         row = (
             await db.execute(
                 select(DashboardLastOpened).where(

@@ -665,6 +665,20 @@ DASHBOARD_LAYOUT_STALE = "dashboard.layout_stale"
 DASHBOARD_LIMIT = "dashboard.limit"
 DASHBOARD_LAST_SHARED = "dashboard.last_shared"
 DASHBOARD_ORDER_STALE = "dashboard.order_stale"
+DASHBOARD_DEFINITION_INVALID = "dashboard.definition_invalid"
+
+
+class DashboardDefinitionInvalid(InvalidInputError):
+    """What in a dashboard definition does not hold, each with where it is in
+    the request body (``("body", "cards", 2, "query")``), all of them at once."""
+
+    def __init__(self, problems: list[tuple[tuple[str | int, ...], str]]) -> None:
+        super().__init__(
+            DASHBOARD_DEFINITION_INVALID,
+            "The dashboard definition does not hold",
+            params={"problems": len(problems)},
+        )
+        self.problems = tuple(problems)
 
 
 def dashboard_not_found() -> NotFoundError:
