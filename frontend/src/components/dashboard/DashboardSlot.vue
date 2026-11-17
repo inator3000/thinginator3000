@@ -100,7 +100,7 @@ const emit = defineEmits<{
           ><template #icon><Icon name="expand" :size="16" /></template></Button
         >
         <Button
-          v-if="card.kind === 'query'"
+          v-if="card.kind === 'query' || card.kind === 'group'"
           size="small"
           variant="quiet"
           icon-only

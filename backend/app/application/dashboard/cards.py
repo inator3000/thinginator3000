@@ -18,7 +18,7 @@ from uuid import UUID
 
 from inator_backend_kit import uuid7
 from inator_backend_kit.context import OperationContext
-from sqlalchemy import func, select, text, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,7 +39,11 @@ from app.contracts.dashboard import (
     DashboardPageOut,
     DashboardsOut,
     DuplicateCardIn,
+    GroupCardIn,
+    GroupContentIn,
+    GroupPreviewOut,
     QueryCardIn,
+    TileIn,
     check_shape,
 )
 from app.ports.persistence import UnitOfWorkFactory
@@ -416,6 +420,67 @@ async def preview_card(
     )
 
 
+async def preview_group(
+    payload: GroupCardIn, workspace: OperationContext, db: AsyncSession
+) -> GroupPreviewOut:
+    """What a group would show, its tiles as they are being edited."""
+
+    workspace_id = workspace.workspace_id
+    tiles = _tile_rows(workspace_id, None, payload.tiles)
+    catalog = await _catalog(db, workspace_id, *(tile.field for tile in tiles))
+    for tile in tiles:
+        _checked_field(catalog, tile.field)
+    reading = _Reading(
+        aggregates.Searches(db, workspace_id),
+        catalog,
+        await default_currency(db, workspace_id),
+        guarded=False,
+    )
+    outs = [await _tile_out(reading, tile) for tile in tiles]
+    for out in outs:
+        del out["id"]
+    return GroupPreviewOut(title=payload.title, tiles=outs)
+
+
+def _tile_rows(
+    workspace_id: UUID, card_id: UUID | None, tiles: list[TileIn]
+) -> list[DashboardTile]:
+    return [
+        DashboardTile(
+            workspace_id=workspace_id,
+            card_id=card_id,
+            position=position,
+            label=tile.label,
+            query=tile.query,
+            aggregate=tile.aggregate,
+            field=tile.field,
+            tone=tile.tone,
+            note=tile.note,
+            note_query=tile.note_query,
+        )
+        for position, tile in enumerate(tiles)
+    ]
+
+
+async def _check_tiles(db: AsyncSession, workspace_id: UUID, tiles: list[TileIn]) -> None:
+    """Every tile's searches read and its field is the price or a number field;
+    the error names the tile."""
+
+    searches = aggregates.Searches(db, workspace_id)
+    catalog = await _catalog(db, workspace_id, *(tile.field for tile in tiles))
+    for index, tile in enumerate(tiles):
+        for part, query in (("query", tile.query), ("note_query", tile.note_query)):
+            if query is None:
+                continue
+            try:
+                await searches.read(query)
+            except thing_query.QueryError as error:
+                raise errors.tile_query_invalid(
+                    f"{tile.label}: {error.message}", index, part, error.start, error.end
+                ) from None
+        _checked_field(catalog, tile.field)
+
+
 async def _check_query(db: AsyncSession, workspace_id: UUID, query: str) -> None:
     """A card's search reads now (a list it names may go later: the card then says so)."""
 
@@ -472,6 +537,40 @@ async def create_card(
             hidden=False,
         )
         db.add(card)
+        await db.flush()
+        (result,) = await _outs(db, workspace_id, [card])
+        await uow.commit()
+        return result
+
+
+async def create_group(
+    dashboard_id: UUID,
+    payload: GroupCardIn,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> DashboardCardOut:
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        await _lock(db, workspace_id)
+        dashboard = await _editable(db, workspace, dashboard_id)
+        await _check_tiles(db, workspace_id, payload.tiles)
+        if await _held(db, dashboard.id) >= MAX_CARDS:
+            raise errors.dashboard_card_limit(MAX_CARDS)
+        card = DashboardCard(
+            id=uuid7(),
+            workspace_id=workspace_id,
+            dashboard_id=dashboard.id,
+            kind="group",
+            title=payload.title,
+            column=payload.column.value,
+            span=payload.span.value,
+            click_through=payload.click_through,
+            position=await _end(db, dashboard.id),
+            hidden=False,
+        )
+        db.add(card)
+        db.add_all(_tile_rows(workspace_id, card.id, payload.tiles))
         await db.flush()
         (result,) = await _outs(db, workspace_id, [card])
         await uow.commit()
@@ -542,6 +641,32 @@ async def update_card(
                     # No longer the list card 0030 made: v1 and the downgrade leave it be.
                     card.list_id = None
                 card.query = payload.query
+        await db.flush()
+        (result,) = await _outs(db, workspace_id, [card])
+        await uow.commit()
+        return result
+
+
+async def save_group(
+    card_id: UUID,
+    payload: GroupContentIn,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> DashboardCardOut:
+    """A group's title, click-through and tiles, all at once: the tiles sent,
+    in their order, replace the ones it had; a tile that does not check
+    leaves it as it was."""
+
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        card = await _owned_card(db, workspace, card_id)
+        if card.kind != "group":
+            raise errors.dashboard_card_shape("Only a group has tiles")
+        await _check_tiles(db, workspace_id, payload.tiles)
+        card.title, card.click_through = payload.title, payload.click_through
+        await db.execute(delete(DashboardTile).where(DashboardTile.card_id == card.id))
+        db.add_all(_tile_rows(workspace_id, card.id, payload.tiles))
         await db.flush()
         (result,) = await _outs(db, workspace_id, [card])
         await uow.commit()

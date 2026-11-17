@@ -39,7 +39,7 @@ type Aggregate = DashboardCardInput['aggregate']
 // Add puts it at the end of the dashboard.
 const props = defineProps<{ card?: DashboardCard | null; dashboardId: string | null }>()
 const show = defineModel<boolean>('show', { required: true })
-const emit = defineEmits<{ saved: [card: DashboardCard] }>()
+const emit = defineEmits<{ saved: [card: DashboardCard]; group: [] }>()
 
 const AGGREGATES: { value: Aggregate; label: string }[] = [
   { value: 'count', label: 'Count' },
@@ -271,6 +271,17 @@ async function save() {
   >
     <Loading v-if="loading" label="Loading…" />
     <FormStack v-else class="t-card-dialog">
+      <SegmentedPicker
+        v-if="!editing"
+        :model-value="'search'"
+        :options="[
+          { value: 'search', label: 'Search card' },
+          { value: 'group', label: 'Group of tiles' },
+        ]"
+        aria-label="Card"
+        fit="equal"
+        @update:model-value="(value: string) => value === 'group' && emit('group')"
+      />
       <Field label="Search" hint="Empty: every thing. As on the Things page.">
         <div class="t-card-dialog__search">
           <ThingQueryInput

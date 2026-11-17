@@ -24,6 +24,9 @@ from app.contracts.dashboard import (
     DashboardLayoutIn,
     DashboardsOut,
     DuplicateCardIn,
+    GroupCardIn,
+    GroupContentIn,
+    GroupPreviewOut,
     QueryCardIn,
 )
 from app.contracts.things import DashboardOut
@@ -129,6 +132,80 @@ async def create_dashboard_card(
 
     return await cards.create_card(
         dashboard_id=dashboard_id,
+        payload=payload,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.post(
+    "/dashboard-groups/preview",
+    response_model=GroupPreviewOut,
+    responses=error_responses(errors.DASHBOARD_FIELD_INVALID),
+)
+async def preview_dashboard_group(
+    payload: GroupCardIn,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """What a group's tiles would show, without saving them. A tile whose
+    search does not read comes back with ``error: query`` and its span."""
+
+    return await cards.preview_group(payload=payload, workspace=workspace, db=db)
+
+
+@router.post(
+    "/dashboards/{dashboard_id}/groups",
+    response_model=DashboardCardOut,
+    status_code=201,
+    responses=error_responses(
+        *_QUERY_ERRORS,
+        errors.DASHBOARD_NOT_FOUND,
+        errors.WORKSPACE_EDITOR_REQUIRED,
+        errors.DASHBOARD_CARD_LIMIT,
+    ),
+)
+async def create_dashboard_group(
+    dashboard_id: UUID,
+    payload: GroupCardIn,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """A group of tiles at the end of the dashboard, each tile the figure of
+    its own search. A tile whose search does not read is refused with its
+    index (``tile``), which search (``part``) and the span."""
+
+    return await cards.create_group(
+        dashboard_id=dashboard_id,
+        payload=payload,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.put(
+    "/dashboard-cards/{card_id}/group",
+    response_model=DashboardCardOut,
+    responses=error_responses(
+        *_CARD_WRITE_ERRORS,
+        *_QUERY_ERRORS,
+        errors.DASHBOARD_CARD_SHAPE,
+    ),
+)
+async def save_dashboard_group(
+    card_id: UUID,
+    payload: GroupContentIn,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """A group's title, click-through and tiles, all at once: the tiles sent,
+    in their order, replace the ones it had (one that does not check leaves
+    the group as it was)."""
+
+    return await cards.save_group(
+        card_id=card_id,
         payload=payload,
         workspace=workspace,
         db=db,

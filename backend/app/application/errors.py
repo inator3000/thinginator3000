@@ -63,6 +63,16 @@ def query_invalid(message: str, start: int, end: int) -> InvalidInputError:
     return InvalidInputError(QUERY_INVALID, message, params={"start": start, "end": end})
 
 
+def tile_query_invalid(
+    message: str, tile: int, part: str, start: int, end: int
+) -> InvalidInputError:
+    # A group's ``tile`` (its index in the tiles sent) and which of its
+    # searches (``query`` or ``note_query``) the span is in.
+    return InvalidInputError(
+        QUERY_INVALID, message, params={"tile": tile, "part": part, "start": start, "end": end}
+    )
+
+
 def sort_conflict() -> InvalidInputError:
     return InvalidInputError(SORT_CONFLICT, "This sort has its direction built in")
 

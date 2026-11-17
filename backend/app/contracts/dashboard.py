@@ -27,6 +27,12 @@ from db.models import DASHBOARD_BUILTINS
 
 TITLE_MAX_LENGTH = 80
 TOP_MAX = 20
+# A group holds one to eight tiles.
+TILES_MAX = 8
+TILE_LABEL_MAX_LENGTH = 40
+TILE_NOTE_MAX_LENGTH = 60
+# Where a tile's note shows the count of its ``note_query``.
+NOTE_COUNT = "{n}"
 # What ``field`` names besides a number field (``class.field``).
 PRICE = "price"
 # The cards a layout names at most (a dashboard holds 24; room for a race).
@@ -127,6 +133,75 @@ class QueryCardIn(StrictRequestModel):
         return self
 
 
+TileLabel = Annotated[
+    str,
+    bounded_string(
+        min_length=1, max_length=TILE_LABEL_MAX_LENGTH, strip_whitespace=True, single_line=True
+    ),
+]
+TileNote = Annotated[
+    Annotated[
+        str,
+        bounded_string(
+            min_length=1, max_length=TILE_NOTE_MAX_LENGTH, strip_whitespace=True, single_line=True
+        ),
+    ]
+    | None,
+    BeforeValidator(_blank_to_none),
+]
+TileNoteQuery = Annotated[
+    Annotated[str, bounded_string(min_length=1, max_length=QUERY_MAX_LENGTH, single_line=True)]
+    | None,
+    BeforeValidator(_blank_to_none),
+]
+
+
+class TileIn(StrictRequestModel):
+    """A group's tile: the Things ``query`` finds, counted, or added up or
+    averaged by ``field``; ``brand`` draws its figure in the brand colour.
+    ``note`` is a line under the figure; ``{n}`` in it stands for the count
+    of ``note_query`` ("+{n} this week")."""
+
+    label: TileLabel
+    query: CardQuery = ""
+    aggregate: Literal["count", "sum", "avg"] = "count"
+    field: CardField = None
+    tone: Literal["brand"] | None = None
+    note: TileNote = None
+    note_query: TileNoteQuery = None
+
+    @model_validator(mode="after")
+    def _shape(self) -> TileIn:
+        check_shape(CardAggregate(self.aggregate), self.field, None)
+        if self.note_query is not None and NOTE_COUNT not in (self.note or ""):
+            raise ValueError("A note's count shows where its note says {n}")
+        return self
+
+
+TileList = Annotated[list[TileIn], bounded_collection(min_length=1, max_length=TILES_MAX)]
+
+
+class GroupCardIn(StrictRequestModel):
+    """A group of tiles, each the figure of its own search. Across the row
+    by default, as Counts is."""
+
+    kind: Literal["group"] = "group"
+    title: CardTitle = None
+    tiles: TileList
+    column: CardColumn = CardColumn.WIDE
+    span: CardSpan = CardSpan.ROW
+    click_through: bool = True
+
+
+class GroupContentIn(StrictRequestModel):
+    """A group's title, click-through and tiles, all at once: the tiles sent,
+    in their order, replace the ones it has."""
+
+    title: CardTitle = None
+    tiles: TileList
+    click_through: bool = True
+
+
 class DashboardCardPatch(StrictRequestModel):
     """Only the fields sent change; an aggregate is sent with the field and
     ``top_n`` it takes."""
@@ -213,8 +288,7 @@ class CardResultOut(StrictResponseModel):
     others: int | None = None
 
 
-class TileOut(StrictResponseModel):
-    id: UUID
+class TilePreviewOut(StrictResponseModel):
     label: str
     query: str
     aggregate: Literal["count", "sum", "avg"]
@@ -226,6 +300,10 @@ class TileOut(StrictResponseModel):
     note_query: str | None = None
     note_count: int | None = None
     result: CardResultOut
+
+
+class TileOut(TilePreviewOut):
+    id: UUID
 
 
 class DashboardCardOut(StrictResponseModel):
@@ -266,6 +344,11 @@ class DashboardCardPreviewOut(StrictResponseModel):
 
 
 # --- v1, for one release: ``GET /dashboard/cards``.
+
+
+class GroupPreviewOut(StrictResponseModel):
+    title: str | None = None
+    tiles: list[TilePreviewOut]
 
 
 class CardListOutV1(StrictResponseModel):

@@ -20,6 +20,7 @@ import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Dashboard, DashboardCard, PlaceSummary, Thing } from '../../api/contracts'
 import DashboardCardDialog from '../../components/dashboard/DashboardCardDialog.vue'
+import DashboardGroupDialog from '../../components/dashboard/DashboardGroupDialog.vue'
 import DashboardSlot from '../../components/dashboard/DashboardSlot.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
 import { refreshMaintenanceSummary } from '../../lib/maintenanceSummary'
@@ -122,6 +123,7 @@ const draft = ref<Placed[]>([])
 const saving = ref(false)
 const editingCard = ref<DashboardCard | null>(null)
 const cardDialog = ref(false)
+const groupDialog = ref(false)
 
 const byKey = computed(() => new Map(cards.value.map((card) => [card.key, card])))
 /** The card as Customize has it now: its draft column and span. */
@@ -317,9 +319,16 @@ function addCard() {
   editingCard.value = null
   cardDialog.value = true
 }
+// "Add card" offers a search card or a group: the dialog switched to.
+function addInstead(kind: 'search' | 'group') {
+  editingCard.value = null
+  cardDialog.value = kind === 'search'
+  groupDialog.value = kind === 'group'
+}
 function editCard(card: DashboardCard) {
   editingCard.value = card
-  cardDialog.value = true
+  if (card.kind === 'group') groupDialog.value = true
+  else cardDialog.value = true
 }
 function cardSaved(saved: DashboardCard) {
   if (byKey.value.has(saved.key)) {
@@ -512,6 +521,14 @@ async function removeCard(card: DashboardCard) {
       :card="editingCard"
       :dashboard-id="dashboardId"
       @saved="cardSaved"
+      @group="addInstead('group')"
+    />
+    <DashboardGroupDialog
+      v-model:show="groupDialog"
+      :card="editingCard"
+      :dashboard-id="dashboardId"
+      @saved="cardSaved"
+      @search="addInstead('search')"
     />
   </PageShell>
 </template>
