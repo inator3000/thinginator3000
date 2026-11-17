@@ -152,12 +152,12 @@ const topCard = computed(() => {
   const first = shown.value[0]
   return !customizing.value && wide.value && first?.builtin_key === 'counts' ? first : null
 })
+// A phone stacks the two columns, the wide one first: the page reads as the
+// desktop does, left column then right, and a card keeps its column's place.
 const mainCards = computed(() =>
-  shown.value.filter((card) => card !== topCard.value && (!wide.value || column(card) === 'main')),
+  shown.value.filter((card) => card !== topCard.value && column(card) === 'main'),
 )
-const sideCards = computed(() =>
-  wide.value ? shown.value.filter((card) => column(card) === 'side') : [],
-)
+const sideCards = computed(() => shown.value.filter((card) => column(card) === 'side'))
 const hiddenCards = computed(() =>
   draftOrder.value
     .filter((key) => draftHidden.value.has(key))
@@ -209,7 +209,7 @@ function toggleHidden(card: DashboardCard) {
 }
 
 // Drag by the handle, or ↑ ↓ on it, or the Move buttons: a card moves among
-// those of its column (on a phone, among all), the others keep their places.
+// those of its column (on a phone too), the others keep their places.
 const hintId = useId()
 const mainEl = ref<HTMLElement | null>(null)
 const sideEl = ref<HTMLElement | null>(null)

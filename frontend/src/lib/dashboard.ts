@@ -45,7 +45,8 @@ export function cardTitle(card: DashboardCard): string {
  * Which column a card takes from 1024px: the wide main one (tiles and rows
  * of Things, and the counts) or the narrow side one (totals, short lists).
  * The default order puts Recently added and Places beside the rest, as the
- * dashboard always looked; a phone shows one column in the order itself.
+ * dashboard always looked. A phone shows the main column's cards, then the
+ * side one's.
  */
 export function column(card: DashboardCard): 'main' | 'side' {
   if (card.kind === 'list') return card.aggregate === 'top' ? 'main' : 'side'

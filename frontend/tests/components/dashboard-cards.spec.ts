@@ -179,6 +179,15 @@ function button(label: string) {
   return found
 }
 
+/** Every card on the page, in the order a reader meets them. */
+const onPage = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-card]')]
+    .filter(
+      (el) =>
+        el.closest('[data-column]:not([style*="display: none"])') || !el.closest('[data-column]'),
+    )
+    .map((el) => el.dataset.card)
+
 const card = (key: string) => document.querySelector<HTMLElement>(`[data-card="${key}"]`)
 const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
 
@@ -193,23 +202,32 @@ describe('the dashboard layout', () => {
     })
   })
 
-  it('is one column in the saved order on a phone', async () => {
-    await open(
-      [builtin('paid'), ...BUILTINS.filter((key) => key !== 'paid').map((key) => builtin(key))],
-      {
-        wide: false,
-      },
-    )
-    expect(arrangement().main).toEqual([
+  it('shows a phone the main column, then the side one, as the desktop reads', async () => {
+    // Saved with the columns interleaved: What it cost before the counts,
+    // Warranties ending between Recently added and Places.
+    const order = [
       'paid',
       'counts',
       'recently_added',
+      'warranties_ending',
       'places',
+      'maintenance_due',
+      'needs_attention',
+      'classes',
+    ] as const
+    await open(
+      order.map((key) => builtin(key)),
+      { wide: false },
+    )
+    expect(onPage()).toEqual([
+      'counts',
+      'recently_added',
+      'places',
+      'paid',
       'warranties_ending',
       'needs_attention',
       'classes',
     ])
-    expect(arrangement().side).toEqual([])
   })
 
   it('shows a viewer the shared layout, hidden cards left out, and no Customize', async () => {
@@ -393,6 +411,61 @@ describe('Customize', () => {
       'counts',
       'places',
       'warranties_ending',
+      'maintenance_due',
+      'needs_attention',
+      'classes',
+    ])
+  })
+
+  it('moves a card on a phone among its column only, so the desktop agrees', async () => {
+    const order = [
+      'counts',
+      'paid',
+      ...BUILTINS.filter((key) => key !== 'counts' && key !== 'paid'),
+    ]
+    await open(
+      order.map((key) => builtin(key as (typeof BUILTINS)[number])),
+      { wide: false },
+    )
+    api.saveDashboardLayout.mockResolvedValue({ cards: [], can_edit: true })
+    button('Customize').click()
+    await flushPromises()
+    expect(onPage()).toEqual([
+      'counts',
+      'recently_added',
+      'places',
+      'paid',
+      'warranties_ending',
+      'maintenance_due',
+      'needs_attention',
+      'classes',
+    ])
+    // Places, last of the main cards, and What it cost, first of the side
+    // ones, sit next to each other on a phone; neither passes the other.
+    expect(button('Move Places down').disabled).toBe(true)
+    expect(button('Move What it cost up').disabled).toBe(true)
+    button('Move Warranties ending up').click()
+    await flushPromises()
+    button('Move Recently added up').click()
+    await flushPromises()
+    expect(onPage()).toEqual([
+      'recently_added',
+      'counts',
+      'places',
+      'warranties_ending',
+      'paid',
+      'maintenance_due',
+      'needs_attention',
+      'classes',
+    ])
+    button('Done').click()
+    await flushPromises()
+    expect(api.saveDashboardLayout.mock.calls[0]?.[0].order).toEqual([
+      'recently_added',
+      'warranties_ending',
+      'counts',
+      'places',
+      'paid',
       'maintenance_due',
       'needs_attention',
       'classes',
