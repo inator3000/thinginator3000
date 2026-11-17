@@ -105,6 +105,11 @@ async function click(element: Element | undefined) {
   await flushPromises()
 }
 const keptKeys = () => JSON.parse(localStorage.getItem('thinginator.visitor-keys') ?? '{}')
+// A key this browser already keeps for the list, as a visit before this one left it.
+function keepKept() {
+  localStorage.setItem('thinginator.visitor-keys', JSON.stringify({ [SCOPE]: 'KEPT000000' }))
+  localStorage.setItem('thinginator.visitor-scopes', JSON.stringify({ [TOKEN]: SCOPE }))
+}
 
 beforeEach(() => {
   localStorage.clear()
@@ -232,6 +237,19 @@ describe('reserving on a public list', () => {
     expect(keptKeys()).toEqual({})
   })
 
+  it('keeps a key it already had when a reservation fails, though the page shows none of its own', async () => {
+    keepKept()
+    api.publicList.mockResolvedValue(page([thing('Drill')]))
+    api.reserve.mockRejectedValue(failure(429, 'rate_limited'))
+    await open()
+
+    await click(tile('Drill'))
+    await click(dialogButton('Reserve'))
+    expect(api.reserve).toHaveBeenCalledWith(TOKEN, 'ref-Drill', 'KEPT000000', expect.anything())
+    expect(dialogText()).toContain('Too many tries from here.')
+    expect(keptKeys()).toEqual({ [SCOPE]: 'KEPT000000' })
+  })
+
   it('asks a name and how many in shown mode, and tells the owner sees it', async () => {
     api.publicList.mockResolvedValue(page([thing('Lamps', { wanted: 4, reserved: 1 })]))
     await open()
@@ -287,6 +305,25 @@ describe('restoring by code', () => {
     expect(keptKeys()).toEqual({ [SCOPE]: 'ABCDEFGHJK' })
     expect(tile('Drill')?.textContent).toContain('Reserved by you')
     expect(document.body.textContent).toContain('Your reservations on this list are back')
+  })
+
+  it('keeps its own key and uses no other code while the page cannot show the key is empty', async () => {
+    keepKept()
+    api.publicList.mockResolvedValue({ ...page([thing('Drill', { mine: 0 })]), truncated: true })
+    await open()
+
+    await click(pageButton('I reserved something — enter code'))
+    const input = document.querySelector<HTMLInputElement>(
+      'dialog[open] input[aria-label="Code for this list"]',
+    )
+    input!.value = 'abcd-efgh-jk'
+    input!.dispatchEvent(new Event('input'))
+    await flushPromises()
+    await click(dialogButton('Restore'))
+
+    expect(api.restoreReservations).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('This browser has reservations of its own')
+    expect(keptKeys()).toEqual({ [SCOPE]: 'KEPT000000' })
   })
 
   it('says only that a wrong code has no reservations, and keeps nothing', async () => {

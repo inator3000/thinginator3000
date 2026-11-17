@@ -68,10 +68,13 @@ function read(withKey: string | null) {
 // A key that holds nothing on the list any more is forgotten (and so not
 // sent again): the next reservation makes a new one. A `mine` the server
 // left unread (null) tells nothing, and a list cut short may hold it further on.
+function holdsNothing(page: PublicList): boolean {
+  return !page.truncated && page.things.length > 0 && page.things.every((thing) => thing.mine === 0)
+}
 function settleKey() {
   const page = list.value
-  if (!page?.visitor_scope || !key.value || page.truncated || !page.things.length) return
-  if (page.things.every((thing) => thing.mine === 0)) {
+  if (!page?.visitor_scope || !key.value) return
+  if (holdsNothing(page)) {
     forgetKey(page.visitor_scope)
     key.value = null
   }
@@ -202,7 +205,9 @@ async function reserve(count: number, name: string) {
   const index = opened.value
   const thing = index === null ? undefined : page?.things[index]
   if (!page?.visitor_scope || !thing?.ref || index === null || reserveBusy.value) return
-  const first = mineCount.value === 0
+  // Whether this try makes the key, not what the page shows: a `mine` left
+  // unread or a Thing past a cut-short list can hide what a kept key holds.
+  const made = keyForScope(page.visitor_scope) === null
   const visitorKey = ensureKey(page.visitor_scope)
   key.value = visitorKey
   reserveBusy.value = true
@@ -212,10 +217,10 @@ async function reserve(count: number, name: string) {
       index,
       await api.reserve(token.value, thing.ref, visitorKey, { count, name: name || null }),
     )
-    codeOpen.value = first
+    codeOpen.value = made
   } catch (error) {
     // A key made for this try holds nothing: it is not kept.
-    if (first) {
+    if (made) {
       forgetKey(page.visitor_scope)
       key.value = null
     }
@@ -258,7 +263,9 @@ async function restore(code: string, fromLink: boolean) {
     if (fromLink) notice.value = { tone: 'warning', text: 'This list takes no reservations now.' }
     return
   }
-  if (key.value && key.value !== code && mineCount.value > 0) {
+  // A kept key is given up for another code only when the page proves it holds nothing.
+  const kept = key.value ?? keyForScope(page.visitor_scope)
+  if (kept && kept !== code && !holdsNothing(page)) {
     notice.value = {
       tone: 'warning',
       text: 'This browser has reservations of its own on this list, so the code was not used.',
