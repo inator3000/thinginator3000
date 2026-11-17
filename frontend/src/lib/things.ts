@@ -2,6 +2,7 @@ import { localDateKey, parseLocalDate } from '@inator/ui-kit/v2'
 import type { PlaceNode, ThingEvent, ThingRef, ThingStatus, ThingSummary } from '../api/contracts'
 import { assetLabel } from './assetIds'
 import { formatMoney, lineTotal } from './currency'
+import { type RepeatUnit, repeatText } from './recurrence'
 
 const DAY_MS = 86_400_000
 
@@ -201,6 +202,24 @@ const MAINTENANCE_FIELDS: Record<string, string> = {
 
 function entryTitle(payload: Record<string, unknown>): string {
   return (payload.maintenance as { title?: string } | null)?.title ?? 'an entry'
+}
+
+// A series' rule as Edit repeat names it.
+const SERIES_FIELDS: Record<string, string> = {
+  every: 'how often',
+  unit: 'how often',
+  anchor: 'counted from',
+  next: 'next one',
+}
+
+function seriesTitle(payload: Record<string, unknown>): string {
+  return (payload.series as { title?: string } | null)?.title ?? 'an entry'
+}
+
+/** `next 17 Feb 2027`: the entry a Mark done or a Skip planned. */
+function nextText(payload: Record<string, unknown>): string {
+  const next = payload.next as { scheduled_on?: string } | null | undefined
+  return next?.scheduled_on ? `next ${formatDate(next.scheduled_on)}` : ''
 }
 
 function name(ref: Ref, fallback: string): string {
@@ -564,9 +583,40 @@ function describeKnownEvent(
       return {
         kind: 'maintenance',
         title: `Maintenance done: ${entryTitle(payload)}`,
-        meta: done ? formatDate(done) : '',
+        meta: [done && formatDate(done), nextText(payload)].filter(Boolean).join(' · '),
       }
     }
+    case 'maintenance_skipped':
+      return {
+        kind: 'maintenance',
+        title: `Maintenance skipped: ${entryTitle(payload)}`,
+        meta: [payload.skipped_on && formatDate(payload.skipped_on as string), nextText(payload)]
+          .filter(Boolean)
+          .join(' · '),
+      }
+    case 'maintenance_series_added':
+      return {
+        kind: 'maintenance',
+        title: `Maintenance repeats: ${seriesTitle(payload)}`,
+        meta: repeatText({
+          every: Number(payload.every),
+          unit: payload.unit as RepeatUnit,
+        }),
+      }
+    case 'maintenance_series_updated':
+      return {
+        kind: 'maintenance',
+        title: `Repeat changed: ${seriesTitle(payload)}`,
+        meta: [
+          ...new Set(
+            ((payload.fields ?? []) as string[]).map(
+              (field) => SERIES_FIELDS[field] ?? MAINTENANCE_FIELDS[field] ?? field,
+            ),
+          ),
+        ].join(', '),
+      }
+    case 'maintenance_series_removed':
+      return { kind: 'removed', title: 'Stopped repeating', meta: seriesTitle(payload) }
     case 'maintenance_updated':
       return {
         kind: 'maintenance',

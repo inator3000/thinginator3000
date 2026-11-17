@@ -134,6 +134,11 @@ export type MaintenanceList = Component<'MaintenanceListOut'>
 export type MaintenanceSpent = Component<'MaintenanceSpentOut'>
 export type MaintenanceInput = JsonRequest<'/api/things/{thing_id}/maintenance', 'post'>
 export type MaintenancePatch = JsonRequest<'/api/things/{thing_id}/maintenance/{entry_id}', 'patch'>
+export type MaintenanceSeries = Component<'MaintenanceSeriesOut'>
+export type MaintenanceDoneInput = Component<'MaintenanceDoneIn'>
+export type MaintenanceDone = Component<'MaintenanceDoneOut'>
+export type MaintenanceSkipped = Component<'MaintenanceSkippedOut'>
+export type MaintenanceSeriesPatch = Component<'MaintenanceSeriesPatch'>
 
 export type ThingImport = Component<'ImportOut'>
 export type ImportList = Component<'ImportListOut'>

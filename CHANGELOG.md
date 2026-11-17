@@ -314,6 +314,12 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   done entries cost, one amount per currency; maintenance is not added to
   "What it cost" or to what a Thing's contents are worth. Up to 500 entries
   per Thing.
+  The card has two tabs, Scheduled and History (done and skipped, the
+  latest first); it opens on Scheduled while anything is planned. Its form
+  has Repeat (every N days, weeks, months or years, counted from when it was
+  done or from the planned day); Mark done asks the day, cost and notes and
+  shows where the next one lands; a repeating entry's ⋮ adds Skip, Postpone
+  (this one's day only), Edit repeat and Stop repeating.
   An entry can repeat (`repeat` on `POST /things/{id}/maintenance`: every N
   days, weeks, months or years, counted from the day it was done or on its
   own calendar, where Jan 31 monthly is Feb 28, then Mar 31). Its series

@@ -1,6 +1,8 @@
 // The Maintenance card: planned entries carry how soon they are due, the
 // header says what was spent, "Mark done" opens the form on today's date, an
 // empty card is one "Add maintenance" row, and a delete asks once, in a dialog.
+// Scheduled and History are two tabs; a repeating entry can be skipped and
+// its series edited or stopped.
 import { ConfirmHost } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -17,6 +19,9 @@ const descale: MaintenanceEntry = {
   currency: 'EUR',
   scheduled_on: '2026-10-30',
   done_on: null,
+  skipped_on: null,
+  state: 'planned',
+  series_id: null,
   created_at: '2026-10-01T10:00:00Z',
   updated_at: '2026-10-01T10:00:00Z',
 }
@@ -28,6 +33,30 @@ const burner: MaintenanceEntry = {
   currency: 'UAH',
   scheduled_on: null,
   done_on: '2026-02-03',
+  state: 'done',
+}
+const OIL_SERIES = '019f0000-0000-7000-8000-0000000000f1'
+const oil: MaintenanceEntry = {
+  ...descale,
+  id: '019f0000-0000-7000-8000-0000000000e3',
+  title: 'Oil change',
+  scheduled_on: '2026-11-17',
+  series_id: OIL_SERIES,
+}
+const oilSeries = {
+  id: OIL_SERIES,
+  thing_id: BOILER,
+  title: 'Oil change',
+  notes: null,
+  cost: '40.00',
+  currency: 'EUR',
+  every: 3,
+  unit: 'month' as const,
+  anchor: 'done' as const,
+  starts_on: '2026-08-17',
+  open_id: oil.id,
+  created_at: '2026-08-01T10:00:00Z',
+  updated_at: '2026-08-01T10:00:00Z',
 }
 
 const api = vi.hoisted(() => ({
@@ -35,6 +64,10 @@ const api = vi.hoisted(() => ({
   addMaintenance: vi.fn(),
   updateMaintenance: vi.fn(),
   deleteMaintenance: vi.fn(),
+  markMaintenanceDone: vi.fn(),
+  skipMaintenance: vi.fn(),
+  updateMaintenanceSeries: vi.fn(),
+  deleteMaintenanceSeries: vi.fn(),
   settings: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
@@ -53,9 +86,13 @@ beforeEach(() => {
   setActivePinia(createPinia())
   api.maintenance.mockResolvedValue({
     items: [descale, burner],
+    series: [],
     spent: [{ currency: 'UAH', total: '1500.00', entries: 1 }],
     limit: 500,
   })
+  api.markMaintenanceDone.mockResolvedValue({ done: { ...descale, state: 'done' }, next: null })
+  api.skipMaintenance.mockResolvedValue({ skipped: oil, next: null })
+  api.deleteMaintenanceSeries.mockResolvedValue({ ok: true })
   api.updateMaintenance.mockResolvedValue({ ...descale, done_on: '2026-11-02' })
   api.addMaintenance.mockResolvedValue(descale)
   api.deleteMaintenance.mockResolvedValue({ ok: true })
@@ -108,12 +145,37 @@ function button(label: string) {
   )
 }
 
+/** The tab button with these words on it. */
+async function showTab(label: string) {
+  const option = [
+    ...document.body.querySelectorAll<HTMLElement>('.t-maint__tabs [role="radio"]'),
+  ].find((node) => node.textContent?.trim().startsWith(label))
+  await press(option)
+}
+
 it('shows how overdue a planned entry is and what was spent', async () => {
   await openCard()
-  const text = document.body.textContent ?? ''
-  expect(text).toContain('₴1,500 spent')
-  expect(text).toContain('overdue 3 days')
-  expect(text).toContain('Done 3 Feb 2026 · ₴1,500')
+  expect(document.body.textContent).toContain('₴1,500 spent')
+  expect(document.body.textContent).toContain('overdue 3 days')
+  await showTab('History')
+  expect(document.body.textContent).toContain('Done 3 Feb 2026 · ₴1,500')
+})
+
+it('lists what is scheduled and what was done on two tabs', async () => {
+  await openCard()
+  const tabs = [...document.body.querySelectorAll('.t-maint__tabs [role="radio"]')].map((node) =>
+    node.textContent?.trim(),
+  )
+  expect(tabs).toEqual(['Scheduled (1)', 'History (1)'])
+  expect(titles()).toEqual(['Descale'])
+  await showTab('History')
+  expect(titles()).toEqual(['Чистка пальника'])
+})
+
+it('opens on History when nothing is scheduled', async () => {
+  api.maintenance.mockResolvedValue({ items: [burner], series: [], spent: [], limit: 500 })
+  await openCard()
+  expect(titles()).toEqual(['Чистка пальника'])
 })
 
 it('marks a planned entry done today', async () => {
@@ -122,22 +184,96 @@ it('marks a planned entry done today', async () => {
   expect(document.body.textContent).toContain('Mark done')
   await press(button('Mark done'))
 
-  expect(api.updateMaintenance).toHaveBeenCalledWith(BOILER, descale.id, {
-    title: 'Descale',
+  expect(api.markMaintenanceDone).toHaveBeenCalledWith(BOILER, descale.id, {
+    done_on: '2026-11-02',
     notes: null,
     cost: '40.00',
     currency: 'EUR',
-    scheduled_on: '2026-10-30',
-    done_on: '2026-11-02',
   })
+  expect(api.updateMaintenance).not.toHaveBeenCalled()
   // The list is read again.
   expect(api.maintenance).toHaveBeenCalledTimes(2)
 })
 
 it('offers no "Mark done" on an entry already done', async () => {
   await openCard()
+  await showTab('History')
   const labels = (await openMenu('Чистка пальника')).map((option) => option.textContent?.trim())
   expect(labels).toEqual(['Edit', 'Delete'])
+})
+
+describe('a repeating entry', () => {
+  beforeEach(() => {
+    api.maintenance.mockResolvedValue({
+      items: [descale, oil, burner],
+      series: [oilSeries],
+      spent: [],
+      limit: 500,
+    })
+  })
+
+  it('says how often it repeats and offers what a series can do', async () => {
+    await openCard()
+    expect(document.body.textContent).toContain('↻ every 3 months')
+    const labels = (await openMenu('Oil change')).map((option) => option.textContent?.trim())
+    expect(labels).toEqual([
+      'Mark done',
+      'Skip',
+      'Postpone',
+      'Edit',
+      'Edit repeat',
+      'Stop repeating',
+      'Delete',
+    ])
+    const oneOff = (await openMenu('Descale')).map((option) => option.textContent?.trim())
+    expect(oneOff).toEqual(['Mark done', 'Postpone', 'Edit', 'Delete'])
+  })
+
+  it('shows where Mark done puts the next one', async () => {
+    await openCard()
+    await choose('Oil change', 'Mark done')
+    expect(document.body.querySelector('[data-test="next-preview"]')?.textContent).toBe(
+      'Next: 2 Feb 2027',
+    )
+  })
+
+  it('skips today after asking', async () => {
+    await openCard()
+    await choose('Oil change', 'Skip')
+    expect(question()?.textContent).toContain('Skip “Oil change”?')
+    await press(answer('Skip'))
+    expect(api.skipMaintenance).toHaveBeenCalledWith(BOILER, oil.id, '2026-11-02')
+  })
+
+  it('skips nothing on Cancel', async () => {
+    await openCard()
+    await choose('Oil change', 'Skip')
+    await press(answer('Cancel'))
+    expect(api.skipMaintenance).not.toHaveBeenCalled()
+  })
+
+  it('stops repeating after asking, naming the series', async () => {
+    await openCard()
+    await choose('Oil change', 'Stop repeating')
+    expect(question()?.textContent).toContain('Stop repeating “Oil change”?')
+    await press(answer('Stop repeating'))
+    expect(api.deleteMaintenanceSeries).toHaveBeenCalledWith(BOILER, OIL_SERIES)
+  })
+
+  it('lists a series with nothing planned, which can plan its next one', async () => {
+    api.maintenance.mockResolvedValue({
+      items: [burner],
+      series: [{ ...oilSeries, open_id: null }],
+      spent: [],
+      limit: 500,
+    })
+    await openCard()
+    // Something waits on Scheduled, so the card opens there.
+    expect(titles()).toEqual(['Oil change'])
+    expect(document.body.textContent).toContain('Nothing planned')
+    const labels = (await openMenu('Oil change')).map((option) => option.textContent?.trim())
+    expect(labels).toEqual(['Plan the next one', 'Edit repeat', 'Stop repeating'])
+  })
 })
 
 /** The open confirmation, and its answer that reads `label`. */
@@ -158,11 +294,12 @@ describe('deleting an entry', () => {
     expect(question()?.textContent).toContain('30 Oct 2026 · €40')
     expect(api.deleteMaintenance).not.toHaveBeenCalled()
 
-    api.maintenance.mockResolvedValue({ items: [burner], spent: [], limit: 500 })
+    api.maintenance.mockResolvedValue({ items: [burner], series: [], spent: [], limit: 500 })
     await press(answer('Delete'))
 
     expect(api.deleteMaintenance).toHaveBeenCalledTimes(1)
     expect(api.deleteMaintenance).toHaveBeenCalledWith(BOILER, descale.id)
+    await showTab('History')
     expect(titles()).toEqual(['Чистка пальника'])
   })
 
@@ -172,7 +309,7 @@ describe('deleting an entry', () => {
     await press(answer('Cancel'))
 
     expect(api.deleteMaintenance).not.toHaveBeenCalled()
-    expect(titles()).toEqual(['Descale', 'Чистка пальника'])
+    expect(titles()).toEqual(['Descale'])
   })
 
   it('says on the card when the delete fails', async () => {
@@ -182,12 +319,12 @@ describe('deleting an entry', () => {
     await press(answer('Delete'))
 
     expect(document.body.textContent).toMatch(/Service unavailable|The entry could not be deleted/)
-    expect(titles()).toEqual(['Descale', 'Чистка пальника'])
+    expect(titles()).toEqual(['Descale'])
   })
 })
 
 it('an empty card is one row that adds an entry', async () => {
-  api.maintenance.mockResolvedValue({ items: [], spent: [], limit: 500 })
+  api.maintenance.mockResolvedValue({ items: [], series: [], spent: [], limit: 500 })
   await openCard()
   const row = document.body.querySelector('.ik-card__empty')
   expect(row?.textContent?.trim()).toBe('Add maintenance')
@@ -204,7 +341,7 @@ it('an empty card is one row that adds an entry', async () => {
 })
 
 it('counts the entries when none has a cost spent, and adds none past the limit', async () => {
-  api.maintenance.mockResolvedValue({ items: [descale, burner], spent: [], limit: 2 })
+  api.maintenance.mockResolvedValue({ items: [descale, burner], series: [], spent: [], limit: 2 })
   await openCard()
   const header = document.body.querySelector('.ik-card__header')
   expect(header?.textContent).toContain('Maintenance')

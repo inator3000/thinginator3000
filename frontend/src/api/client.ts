@@ -24,6 +24,11 @@ import type {
   MaintenanceInput,
   MaintenanceList,
   MaintenancePatch,
+  MaintenanceDone,
+  MaintenanceDoneInput,
+  MaintenanceSeries,
+  MaintenanceSeriesPatch,
+  MaintenanceSkipped,
   Photo,
   PhotoList,
   PlaceNode,
@@ -331,6 +336,23 @@ export const api = {
     }),
   deleteMaintenance: (id: string, entryId: string) =>
     request<{ ok: boolean }>(`/things/${id}/maintenance/${entryId}`, { method: 'DELETE' }),
+  markMaintenanceDone: (id: string, entryId: string, data: MaintenanceDoneInput) =>
+    request<MaintenanceDone>(`/things/${id}/maintenance/${entryId}/done`, {
+      method: 'POST',
+      json: data,
+    }),
+  skipMaintenance: (id: string, entryId: string, on: string) =>
+    request<MaintenanceSkipped>(`/things/${id}/maintenance/${entryId}/skip`, {
+      method: 'POST',
+      json: { on },
+    }),
+  updateMaintenanceSeries: (id: string, seriesId: string, data: MaintenanceSeriesPatch) =>
+    request<MaintenanceSeries>(`/things/${id}/maintenance-series/${seriesId}`, {
+      method: 'PATCH',
+      json: data,
+    }),
+  deleteMaintenanceSeries: (id: string, seriesId: string) =>
+    request<{ ok: boolean }>(`/things/${id}/maintenance-series/${seriesId}`, { method: 'DELETE' }),
   imports: (init: ApiRequestOptions = {}) => request<ImportList>('/imports', init),
   importStatus: (id: string, init: ApiRequestOptions = {}) =>
     request<ThingImport>(`/imports/${id}`, init),

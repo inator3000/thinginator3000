@@ -6,6 +6,8 @@
 // also on screens at 1.25 and 1.875 (vitest.browser.config.ts): there the
 // "optional" after "Due on" once made the field 0.2px taller than "Done on",
 // and Windows at 125% showed Cost, Cancel and Save jump a pixel (Misaka).
+// A new entry's Repeat row stays in both states, so the same holds with
+// Repeat off and with Repeat on.
 import '@inator/ui-kit/style/core.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -63,16 +65,36 @@ const ENTRY = {
   currency: 'EUR',
   scheduled_on: '2026-12-01',
   done_on: null,
+  skipped_on: null,
+  state: 'planned',
+  series_id: null,
   created_at: '2026-11-01T00:00:00Z',
   updated_at: '2026-11-01T00:00:00Z',
 }
 
+/** Turns Repeat on: Months, from the dialog's own picker. */
+async function repeatMonthly() {
+  const combo = document.querySelector<HTMLElement>('dialog[open] [aria-label="Repeat"]')
+  combo?.click()
+  await flushPromises()
+  await settle()
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (node) => node.textContent?.trim() === 'Months',
+  )
+  if (!option) throw new Error('no Months option')
+  option.click()
+  await flushPromises()
+  await settle()
+}
+
 describe('the maintenance dialog', () => {
-  for (const [shape, width, height, entry] of [
-    ['new, desktop', 1280, 800, null],
-    ['new, phone', 390, 844, null],
-    ['edit, desktop', 1280, 800, ENTRY],
-    ['edit, phone', 390, 844, ENTRY],
+  for (const [shape, width, height, entry, repeat] of [
+    ['new, desktop', 1280, 800, null, false],
+    ['new, phone', 390, 844, null, false],
+    ['new repeating, desktop', 1280, 800, null, true],
+    ['new repeating, phone', 390, 844, null, true],
+    ['edit, desktop', 1280, 800, ENTRY, false],
+    ['edit, phone', 390, 844, ENTRY, false],
   ] as const) {
     it(`keeps Cost, Cancel and Save where they are between Planned and Done (${shape} ${width})`, async () => {
       await page.viewport(width, height)
@@ -84,6 +106,10 @@ describe('the maintenance dialog', () => {
       await flushPromises()
       await new Promise((resolve) => setTimeout(resolve, 400))
       await settle()
+      if (repeat) {
+        await repeatMonthly()
+        expect(document.querySelector('dialog[open]')?.textContent).toContain('Count from')
+      }
 
       const planned = frames()
       await pick('Done')
