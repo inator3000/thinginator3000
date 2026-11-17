@@ -220,6 +220,10 @@ describe('a card across the row, dragged (1280)', () => {
     // The place grows to the slot: the slot covers none of the columns below it.
     expect((where?.top ?? 0) + (where?.height ?? 0)).toBeLessThanOrEqual(cols.top)
     await letGo()
+    // A screen reader is told where it went.
+    await expect
+      .poll(() => document.querySelector('.ik-reorder-status')?.textContent ?? '')
+      .toMatch(/ moved to Across the row, position 1 of 1$/)
     await done()
     expect(saved()).toEqual([`${COUNTS}:row`, 'paid:narrow'])
     expect(card(COUNTS).getBoundingClientRect().bottom).toBeLessThan(
@@ -266,6 +270,13 @@ describe('a column card, dragged across the row (1280)', () => {
       const counts = card(COUNTS).getBoundingClientRect()
       return { x: counts.left + counts.width / 2, y: counts.bottom - 4 }
     })
+    // The row makes room for the slot below the counts: none of it past the row's box.
+    const row = card(COUNTS).parentElement as HTMLElement
+    const where = slot(row)
+    expect(where).not.toBeNull()
+    expect((where?.top ?? 0) + (where?.height ?? 0)).toBeLessThanOrEqual(
+      row.getBoundingClientRect().bottom + 0.5,
+    )
     await letGo()
     await done()
     expect(saved()).toEqual([`${COUNTS}:row`, 'paid:row'])
