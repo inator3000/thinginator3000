@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from inator_backend_kit import (
+    PeriodicJob,
     SupervisedWorkers,
     bootstrap_from_env,
     browser_session_config_from_env,
@@ -16,10 +17,13 @@ from inator_backend_kit.dependency_error_responses import (
     declare_dependency_error_responses,
 )
 from inator_backend_kit.http_errors import install_application_error_handler
+from inator_backend_kit.push import PushRouterConfig, create_push_router
 
 from app import config
 from app.application.accounts.rules import account_row
 from app.application.imports import runner as import_runner
+from app.application.maintenance import digest as maintenance_digest
+from app.infrastructure import push
 from app.infrastructure.file_store import get_file_store
 from app.infrastructure.import_archives import get_import_archives
 from app.transport.dependencies import (
@@ -65,11 +69,26 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         get_file_store().ensure_root()
     except OSError:
         pass
-    await workers.start({"imports": import_worker})
+    jobs = {"imports": import_worker}
+    sender = push.sender()
+    if sender is not None:
+
+        async def send_digests() -> None:
+            await maintenance_digest.run_digest(get_session(), sender)
+
+        jobs["maintenance-digest"] = PeriodicJob(
+            "maintenance-digest",
+            send_digests,
+            maintenance_digest.DIGEST_INTERVAL_SECONDS,
+            initial_delay_seconds=30.0,
+        )
+    await workers.start(jobs)
     try:
         yield
     finally:
         await workers.stop()
+        if sender is not None:
+            await sender.aclose()
         await dispose_database()
 
 
@@ -82,6 +101,21 @@ application_error_handler = install_application_error_handler(
     catalog=APPLICATION_ERROR_CATALOG,
 )
 app.include_router(api_router)
+# Web Push (the digest's channel) only with this server's VAPID keys set.
+if push.vapid() is not None:
+    app.include_router(
+        create_push_router(
+            PushRouterConfig(
+                vapid=push.vapid(),
+                store=push.store(),
+                get_current_user=_deps.get_current_user,
+                sender=push.sender(),
+                test_title="Notifications are on",
+                test_body="Thinginator will tell this device what maintenance is due.",
+            )
+        ),
+        prefix="/api",
+    )
 # Statements are bounded unless DB_STATEMENT_TIMEOUT_SECONDS=0: one the database
 # cancels answers 503 database_busy with Retry-After, on any route that opens a
 # session. The kit answers it; this lists it in the OpenAPI document.

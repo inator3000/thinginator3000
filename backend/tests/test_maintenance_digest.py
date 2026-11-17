@@ -1,0 +1,187 @@
+"""The daily maintenance digest: an account's own setting (off by default,
+09:00, its zone), and the job that sends each workspace's digest once a day
+at that time, only with something due.
+
+Every test runs on a SQLite file and, with ``INATOR_TEST_POSTGRES_URL``, on
+its own PostgreSQL database.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+import pytest
+
+from app.application.maintenance.digest import run_digest
+from tests.test_workspaces_api import call_in, joined, personal_id
+from tests.things_support import member
+
+pytestmark = pytest.mark.asyncio
+
+PATH = "/api/account/maintenance-digest"
+# 17 Nov 2026, 07:30 UTC: 09:30 in Kyiv (UTC+2), 02:30 in New York.
+NOW = datetime(2026, 11, 17, 7, 30, tzinfo=UTC)
+
+
+class FakeSender:
+    def __init__(self) -> None:
+        self.sent: list[dict] = []
+
+    async def send(self, user_id, title, body="", **options):
+        self.sent.append({"user_id": str(user_id), "title": title, "body": body, **options})
+
+
+async def _due(person, thing, title, day, **fields):
+    return await person.ok(
+        "POST",
+        f"/api/things/{thing['id']}/maintenance",
+        {"title": title, "scheduled_on": day, **fields},
+    )
+
+
+async def _on(person, **fields):
+    body = {"enabled": True, "send_at": "09:00", "time_zone": "Europe/Kyiv", **fields}
+    return await person.ok("PUT", PATH, body)
+
+
+async def test_the_digest_is_off_until_the_account_turns_it_on(api_database) -> None:
+    alice = await member(api_database, "alice")
+
+    assert await alice.ok("GET", PATH) == {
+        "enabled": False,
+        "send_at": "09:00:00",
+        "time_zone": "Europe/Kyiv",
+        "push_available": False,
+    }
+    saved = await _on(alice, send_at="07:15", time_zone="America/New_York")
+    assert (saved["enabled"], saved["send_at"], saved["time_zone"]) == (
+        True,
+        "07:15:00",
+        "America/New_York",
+    )
+    assert (await alice.ok("GET", PATH))["send_at"] == "07:15:00"
+    for wrong in ({"time_zone": "Mars/Olympus"}, {"send_at": "25:00"}, {"time_zone": ""}):
+        status, _body, _ = await alice.call(
+            "PUT", PATH, {"enabled": True, "send_at": "09:00", "time_zone": "UTC", **wrong}
+        )
+        assert status == 422, wrong
+
+
+async def test_each_account_has_its_own_setting(api_database) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    await _on(alice)
+
+    assert (await bob.ok("GET", PATH))["enabled"] is False
+
+
+async def test_sends_each_workspaces_digest_once_a_day_at_its_time(api_database) -> None:
+    alice = await member(api_database, "alice")
+    car = await alice.thing("Car")
+    await _due(alice, car, "Tyres", "2026-11-10")
+    await _due(alice, car, "Oil", "2026-11-17")
+    await _due(alice, car, "Later", "2026-11-30")
+    await _on(alice)
+    sender = FakeSender()
+
+    early = await run_digest(api_database.session_factory, sender, now=lambda: NOW.replace(hour=6))
+    first = await run_digest(api_database.session_factory, sender, now=lambda: NOW)
+    again = await run_digest(api_database.session_factory, sender, now=lambda: NOW.replace(hour=12))
+
+    # 08:00 in Kyiv is before 09:00; 09:30 sends; later that day sends nothing more.
+    assert (early, first, again) == (0, 1, 0)
+    [sent] = sender.sent
+    workspace = (await alice.ok("GET", "/api/workspaces"))["default_workspace_id"]
+    assert sent["body"] == "1 overdue, 1 due today"
+    assert sent["tag"] == f"maintenance:{workspace}"
+    assert sent["url"] == "/maintenance?due=overdue"
+    # The next day it comes again.
+    tomorrow = await run_digest(
+        api_database.session_factory, sender, now=lambda: NOW.replace(day=18)
+    )
+    assert tomorrow == 1 and sender.sent[-1]["body"] == "2 overdue"
+
+
+async def test_the_time_is_the_accounts_own_zones(api_database) -> None:
+    alice = await member(api_database, "alice")
+    car = await alice.thing("Car")
+    await _due(alice, car, "Oil", "2026-11-17")
+    await _on(alice, time_zone="America/New_York")
+    sender = FakeSender()
+
+    # 12:30 UTC is 07:30 in New York: not yet, though 09:00 has passed in UTC and in Kyiv;
+    # 14:30 UTC is 09:30 there.
+    assert (
+        await run_digest(api_database.session_factory, sender, now=lambda: NOW.replace(hour=12))
+        == 0
+    )
+    assert (
+        await run_digest(api_database.session_factory, sender, now=lambda: NOW.replace(hour=14))
+        == 1
+    )
+    assert sender.sent[0]["body"] == "1 due today"
+
+
+async def test_nothing_due_off_done_skipped_or_gone_sends_nothing(api_database) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    car = await alice.thing("Car")
+    sold = await alice.thing("Old bike")
+    done = await _due(alice, car, "Done", "2026-11-10")
+    await alice.ok(
+        "POST", f"/api/things/{car['id']}/maintenance/{done['id']}/done", {"done_on": "2026-11-11"}
+    )
+    skipped = await _due(alice, car, "Skip", "2026-11-10", repeat={"every": 1, "unit": "year"})
+    await alice.ok(
+        "POST", f"/api/things/{car['id']}/maintenance/{skipped['id']}/skip", {"on": "2026-11-11"}
+    )
+    await _due(alice, sold, "Chain", "2026-11-10")
+    await alice.ok("PATCH", f"/api/things/{sold['id']}", {"status": "gone"})
+    await _on(alice)
+    # Bob has something due and turned the digest on, then off again.
+    van = await bob.thing("Van")
+    await _due(bob, van, "Wash", "2026-11-10")
+    await _on(bob)
+    await _on(bob, enabled=False)
+    sender = FakeSender()
+
+    assert await run_digest(api_database.session_factory, sender, now=lambda: NOW) == 0
+    assert sender.sent == []
+
+
+async def test_a_member_gets_one_digest_per_workspace(api_database) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    shared = await alice.ok("POST", "/api/workspaces", {"name": "Cottage"})
+    await joined(alice, bob, shared["id"])
+    status, boiler, _ = await call_in(
+        alice, shared["id"], "POST", "/api/things", {"name": "Boiler"}
+    )
+    assert status == 201, boiler
+    status, _entry, _ = await call_in(
+        alice,
+        shared["id"],
+        "POST",
+        f"/api/things/{boiler['id']}/maintenance",
+        {"title": "Service", "scheduled_on": "2026-11-01"},
+    )
+    assert status == 201
+    home = await personal_id(bob)
+    _status, bike, _ = await call_in(bob, home, "POST", "/api/things", {"name": "Bike"})
+    await call_in(
+        bob,
+        home,
+        "POST",
+        f"/api/things/{bike['id']}/maintenance",
+        {"title": "Chain", "scheduled_on": "2026-11-17"},
+    )
+    await _on(bob)
+    sender = FakeSender()
+
+    assert await run_digest(api_database.session_factory, sender, now=lambda: NOW) == 2
+    by_body = {sent["body"]: sent for sent in sender.sent}
+    assert set(by_body) == {"1 overdue", "1 due today"}
+    assert by_body["1 overdue"]["title"] == "Maintenance · Cottage"
+    assert by_body["1 overdue"]["tag"] == f"maintenance:{shared['id']}"
+    me = (await bob.ok("GET", "/api/auth/me"))["id"]
+    assert {sent["user_id"] for sent in sender.sent} == {me}

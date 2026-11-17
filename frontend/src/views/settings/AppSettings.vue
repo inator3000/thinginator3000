@@ -21,6 +21,7 @@ import { kit, transport } from '../../api/client'
 import { newWorkspaceOpen, switchWorkspace } from '../../lib/workspaces'
 import { useAuthStore } from '../../stores/auth'
 import MemberInvites from './MemberInvites.vue'
+import MaintenanceDigestRows from './MaintenanceDigestRows.vue'
 import WorkspaceGeneral from './WorkspaceGeneral.vue'
 import WorkspaceMembers from './WorkspaceMembers.vue'
 
@@ -155,7 +156,9 @@ const inviteSettings = () => kit.inviteSettings()
         :user="{ name: auth.user?.username ?? '', email: auth.user?.email ?? undefined }"
         :password="passwordChange"
         @password-changed="passwordChanged"
-      />
+      >
+        <template #rows><MaintenanceDigestRows /></template>
+      </SettingsAccountPage>
       <SettingsTokensPage
         v-else-if="section === 'tokens'"
         :manager="tokens"

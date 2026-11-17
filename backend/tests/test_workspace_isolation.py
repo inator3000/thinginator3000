@@ -44,6 +44,10 @@ GLOBAL_TABLES = {
         "workspace management: an invite is found by its code from outside its workspace; "
         "every route by workspace_id checks the caller's membership first"
     ),
+    "maintenance_notice_state": (
+        "the maintenance digest job's own bookkeeping, across workspaces outside any request; "
+        "no route reads or writes it"
+    ),
 }
 
 PUBLIC = urlsplit(os.environ["BROWSER_SESSION_PUBLIC_ORIGIN"])

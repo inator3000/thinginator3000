@@ -1,8 +1,11 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
+import { registerPushServiceWorker } from '@inator/ui-kit/v2'
 import { router } from './router'
 import App from './App.vue'
 import './styles/tailwind.css'
 import './styles/modals.css'
 
 createApp(App).use(createPinia()).use(router).mount('#app')
+// A click on a maintenance digest opens its page in whichever tab is open.
+void registerPushServiceWorker({ navigate: (path) => router.push(path) })

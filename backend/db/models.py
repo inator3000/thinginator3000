@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from uuid import UUID
 
@@ -18,6 +18,7 @@ from inator_backend_kit import (
     UUIDv7WorkspaceMembershipMixin,
     WorkspaceOwnedMixin,
 )
+from inator_backend_kit.push import UUIDv7PushSubscriptionMixin
 from sqlalchemy import (
     JSON,
     BigInteger,
@@ -33,6 +34,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
+    Time,
     UniqueConstraint,
     Uuid,
     false,
@@ -1154,3 +1156,52 @@ class ThingImport(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMi
         DateTime(timezone=True), default=utc_now, server_default=func.now(), onupdate=utc_now
     )
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PushSubscription(UUIDv7PushSubscriptionMixin, Base):
+    """A browser's Web Push subscription (the kit's store and routes)."""
+
+    __tablename__ = "push_subscriptions"
+
+
+# The daily maintenance digest's defaults: off, at 09:00, on Kyiv's clock
+# until the browser that turns it on names its own zone.
+DIGEST_DEFAULT_AT = time(9, 0)
+DIGEST_DEFAULT_ZONE = "Europe/Kyiv"
+
+
+class MaintenanceDigestSetting(Base):
+    """An account's daily maintenance digest over Web Push: whether it gets
+    one, at what time and on which zone's clock. One per account, for every
+    workspace it is a member of."""
+
+    __tablename__ = "maintenance_digest_settings"
+
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    send_at: Mapped[time] = mapped_column(
+        Time, default=DIGEST_DEFAULT_AT, server_default=text("'09:00:00'")
+    )
+    time_zone: Mapped[str] = mapped_column(
+        String(64), default=DIGEST_DEFAULT_ZONE, server_default=text("'Europe/Kyiv'")
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now(), onupdate=utc_now
+    )
+
+
+class MaintenanceNoticeState(Base):
+    """The day an account last got a workspace's digest: claimed before it is
+    sent, so a restart or a second replica never sends it twice."""
+
+    __tablename__ = "maintenance_notice_state"
+
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    workspace_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    last_sent_on: Mapped[date] = mapped_column(Date)

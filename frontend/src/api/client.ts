@@ -30,6 +30,8 @@ import type {
   MaintenanceSeriesPatch,
   MaintenanceSkipped,
   MaintenanceSummary,
+  MaintenanceDigest,
+  MaintenanceDigestIn,
   WorkspaceMaintenancePage,
   Photo,
   PhotoList,
@@ -364,6 +366,11 @@ export const api = {
   /** The nav badge: how many are overdue on the reader's day. */
   maintenanceSummary: (today: string, init: ApiRequestOptions = {}) =>
     request<MaintenanceSummary>('/maintenance/summary', { ...init, query: { today } }),
+  /** This account's daily maintenance digest (Settings → Account). */
+  maintenanceDigest: (init: ApiRequestOptions = {}) =>
+    request<MaintenanceDigest>('/account/maintenance-digest', init),
+  saveMaintenanceDigest: (data: MaintenanceDigestIn) =>
+    request<MaintenanceDigest>('/account/maintenance-digest', { method: 'PUT', json: data }),
   deleteMaintenanceSeries: (id: string, seriesId: string) =>
     request<{ ok: boolean }>(`/things/${id}/maintenance-series/${seriesId}`, { method: 'DELETE' }),
   imports: (init: ApiRequestOptions = {}) => request<ImportList>('/imports', init),

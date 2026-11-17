@@ -146,6 +146,8 @@ export type MaintenanceSeriesPatch = Component<'MaintenanceSeriesPatch'>
 export type WorkspaceMaintenance = Component<'WorkspaceMaintenanceOut'>
 export type WorkspaceMaintenancePage = Component<'WorkspaceMaintenancePageOut'>
 export type MaintenanceSummary = Component<'MaintenanceSummaryOut'>
+export type MaintenanceDigest = Component<'MaintenanceDigestOut'>
+export type MaintenanceDigestIn = Component<'MaintenanceDigestIn'>
 
 export type ThingImport = Component<'ImportOut'>
 export type ImportList = Component<'ImportListOut'>

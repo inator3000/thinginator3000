@@ -344,6 +344,17 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   that `PATCH` plans one; deleting its last entry removes it. Up to 50
   series per Thing (migration `0028_maintenance_series`; existing entries
   stay one-offs, as they were).
+  A daily digest over Web Push, per account and off until it is turned on
+  (Settings → Account; `GET`/`PUT /account/maintenance-digest`): at the
+  time the account picks (09:00 by default) on its own time zone's clock
+  (the browser's when it is turned on), one notification per workspace with
+  something overdue or due today, "2 overdue, 1 due today", which opens the
+  Maintenance page; each day's replaces the one before, and a restart or a
+  second replica never sends a day's twice. Settings → Account also turns
+  notifications on for the device (backend-kit's `/push` routes). The server
+  sends only with `WEB_PUSH_VAPID_PRIVATE_KEY` and `WEB_PUSH_VAPID_SUBJECT`
+  set; without them there are no push routes and the digest says this
+  server sends no notifications (migration `0029_maintenance_digest`).
 - **History** of what happened to each Thing: created, changed (which
   fields), moved, status, classes and slots, files, maintenance added, done,
   changed or removed, imports. Any member who can edit can delete an entry.

@@ -3,10 +3,11 @@ series that repeat them."""
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from inator_backend_kit import BoundedDate, StrictRequestModel, StrictResponseModel
 from pydantic import Field, field_validator, model_validator
@@ -221,3 +222,37 @@ class MaintenanceSummaryOut(StrictResponseModel):
     due_soon: int
     # The reader's day these count from.
     today: date
+
+
+class MaintenanceDigestIn(StrictRequestModel):
+    """The account's daily maintenance digest over Web Push."""
+
+    enabled: bool
+    # The local time it comes at, on ``time_zone``'s clock.
+    send_at: time
+    # An IANA zone, ``Europe/Kyiv``.
+    time_zone: Annotated[str, Field(min_length=1, max_length=64)]
+
+    @field_validator("time_zone")
+    @classmethod
+    def _a_known_zone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except ZoneInfoNotFoundError, ValueError:
+            raise ValueError("not a time zone") from None
+        return value
+
+    @field_validator("send_at")
+    @classmethod
+    def _whole_minutes(cls, value: time) -> time:
+        if value.tzinfo is not None:
+            raise ValueError("a local time, without an offset")
+        return value.replace(second=0, microsecond=0)
+
+
+class MaintenanceDigestOut(StrictResponseModel):
+    enabled: bool
+    send_at: time
+    time_zone: str
+    # Whether this server sends Web Push at all (its VAPID keys are set).
+    push_available: bool
