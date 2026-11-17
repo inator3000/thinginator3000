@@ -128,28 +128,30 @@ const hidden = computed(() =>
     : new Set(cards.value.filter((card) => card.hidden).map((card) => card.key)),
 )
 
-/** Whether a built-in card has anything to show (Customize shows every card). */
+/** Whether a built-in card has anything to show on the page. */
 function hasContent(card: DashboardCard): boolean {
   const summary = board.value
-  if (customizing.value || card.kind !== 'builtin' || !summary) return true
+  if (card.kind !== 'builtin' || !summary) return true
   if (card.builtin_key === 'paid') return summary.paid_by_currency.length > 0
   if (card.builtin_key === 'maintenance_due') return summary.maintenance_due.length > 0
   return true
 }
 
 const empty = computed(() => !board.value?.things && !board.value?.places)
-const shown = computed(() =>
-  order.value
-    .filter((key) => !hidden.value.has(key))
-    .flatMap((key) => byKey.value.get(key) ?? [])
-    .filter(hasContent)
-    // An empty workspace sees its counts and how to start, as before.
-    .filter((card) => customizing.value || !empty.value || card.builtin_key === 'counts'),
+/** Whether the page shows the card. An empty workspace sees its counts and how to start, as before. */
+function onPage(card: DashboardCard): boolean {
+  return hasContent(card) && (!empty.value || card.builtin_key === 'counts')
+}
+const visible = computed(() =>
+  order.value.filter((key) => !hidden.value.has(key)).flatMap((key) => byKey.value.get(key) ?? []),
 )
-// The counts run across both columns while they come first, as they always
-// did, and in Customize too: a card there is as wide as on the page.
+// Customize shows every card.
+const shown = computed(() => (customizing.value ? visible.value : visible.value.filter(onPage)))
+// The counts run across both columns while they come first on the page, as
+// they always did, and in Customize too: a card there is as wide as on the
+// page, though an empty card Customize shows comes before them.
 const topCard = computed(() => {
-  const first = shown.value[0]
+  const first = visible.value.find(onPage)
   return wide.value && first?.builtin_key === 'counts' ? first : null
 })
 // A phone stacks the two columns, the wide one first: the page reads as the
@@ -252,8 +254,10 @@ function move(card: DashboardCard, by: -1 | 1, event?: Event) {
       to,
     )
   } else {
-    const offset = top ? 1 : 0
-    ;(inMain ? mainReorder : sideReorder).move(index - offset, to - offset)
+    // The column's items are the group without the top card.
+    const at = top ? list.indexOf(top) : -1
+    const offset = (i: number) => (at >= 0 && i > at ? i - 1 : i)
+    ;(inMain ? mainReorder : sideReorder).move(offset(index), offset(to))
   }
   if (handle) void nextTick(() => refocus(card, handle))
 }
@@ -451,7 +455,7 @@ async function removeCard(card: DashboardCard) {
                     icon-only
                     :disabled="!canMove(card, -1)"
                     :aria-label="`Move ${cardTitle(card)} up`"
-                    @click="move(card, -1)"
+                    @click="move(card, -1, $event)"
                     ><template #icon><Icon name="up" :size="16" /></template></Button
                   >
                   <Button
@@ -460,7 +464,7 @@ async function removeCard(card: DashboardCard) {
                     icon-only
                     :disabled="!canMove(card, 1)"
                     :aria-label="`Move ${cardTitle(card)} down`"
-                    @click="move(card, 1)"
+                    @click="move(card, 1, $event)"
                     ><template #icon><Icon name="down" :size="16" /></template></Button
                   >
                   <Button

@@ -435,9 +435,27 @@ describe('Customize', () => {
     expect(arrangement()).toMatchObject({ top: [], main: ['recently_added', 'counts', 'places'] })
     // The focus follows the card into its new place.
     expect(document.activeElement).toBe(button('Move Counts down'))
-    button('Move Counts up').click()
+    const up = button('Move Counts up')
+    up.focus()
+    up.click()
     await flushPromises()
     expect(arrangement()).toMatchObject({ top: ['counts'], main: ['recently_added', 'places'] })
+    // Back in the top row, where it cannot go further up: on its Move down.
+    expect(document.activeElement).toBe(button('Move Counts down'))
+  })
+
+  it('keeps the counts in the top row when an empty card is saved before them', async () => {
+    // Nothing is due: the page leaves Maintenance due out, Customize shows it.
+    const order = [
+      'maintenance_due',
+      ...BUILTINS.filter((key) => key !== 'maintenance_due'),
+    ] as (typeof BUILTINS)[number][]
+    await open(order.map((key) => builtin(key)))
+    expect(arrangement()).toMatchObject({ top: ['counts'], main: ['recently_added', 'places'] })
+    button('Customize dashboard').click()
+    await flushPromises()
+    expect(arrangement()).toMatchObject({ top: ['counts'], main: ['recently_added', 'places'] })
+    expect(arrangement().side[0]).toBe('maintenance_due')
   })
 
   it('moves a card past its column neighbour though the other column sits between them', async () => {
