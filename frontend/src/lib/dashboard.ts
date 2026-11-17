@@ -190,6 +190,26 @@ export function moveInto(
 }
 
 /**
+ * `items` with the card `key` across the row, just before the card `beside`
+ * or (`after`) just after it. Next to itself, its place stays. Hidden cards
+ * keep their places.
+ */
+export function moveAcross(
+  items: readonly Placed[],
+  key: string,
+  beside: string,
+  after: boolean,
+): Placed[] {
+  const [moving, rest] = without(items, key)
+  if (!moving) return [...items]
+  const moved: Placed = { ...moving, span: 'row' }
+  if (beside === key) return items.map((item) => (item.key === key ? moved : item))
+  const at = rest.findIndex((item) => item.key === beside)
+  if (at < 0) return [...items]
+  return insertAt(rest, after ? at + 1 : at, moved)
+}
+
+/**
  * `items` with the card `key` moved one step up (`-1`) or down (`1`) as the
  * page shows it: within its column of its band, then past the card across
  * the row next to the band; a card across the row past the card or band

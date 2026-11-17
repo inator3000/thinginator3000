@@ -41,6 +41,7 @@ import {
   defaultCards,
   layoutBody,
   MAX_CARDS,
+  moveAcross,
   moveInto,
   type Placed,
   placed,
@@ -207,20 +208,44 @@ const cardCount = computed(() => cards.value.length)
 // Two columns from 1024px: the wide one for tiles and rows of Things, the
 // narrow one beside it for totals and short lists; a card across the row
 // closes the two and opens a new pair below it. A phone reads each band's
-// wide column, then its narrow one.
-type Lane = { band: number; column: Column | null; keys: string[] }
-const lanes = computed<Lane[]>(() =>
-  laid.value.flatMap((band, at): Lane[] =>
-    band.kind === 'row'
-      ? [{ band: at, column: null, keys: [band.key] }]
-      : [
-          { band: at, column: 'wide', keys: band.wide },
-          { band: at, column: 'narrow', keys: band.narrow },
-        ],
-  ),
-)
+// wide column, then its narrow one. In Customize an empty place across the
+// row stands above the first band and below the last where those are
+// columns, so a card can be dragged across the row there too.
+type Edge = 'top' | 'bottom'
+type Lane = { band: number; column: Column | null; keys: string[]; edge?: Edge }
+const edges = computed(() => {
+  const first = laid.value[0]
+  const last = laid.value.at(-1)
+  return {
+    top: customizing.value && first?.kind === 'columns',
+    bottom: customizing.value && last?.kind === 'columns',
+  }
+})
+// The columns are listed first: a card held past the page's edge (a wide one
+// held by its handle over the narrow column) is as near a column as the
+// places across the row there, and the kit gives it to the first list.
+const lanes = computed<Lane[]>(() => {
+  const all: Lane[] = [
+    ...(edges.value.top ? [{ band: -1, column: null, keys: [], edge: 'top' as const }] : []),
+    ...laid.value.flatMap((band, at): Lane[] =>
+      band.kind === 'row'
+        ? [{ band: at, column: null, keys: [band.key] }]
+        : [
+            { band: at, column: 'wide', keys: band.wide },
+            { band: at, column: 'narrow', keys: band.narrow },
+          ],
+    ),
+    ...(edges.value.bottom
+      ? [{ band: laid.value.length, column: null, keys: [], edge: 'bottom' as const }]
+      : []),
+  ]
+  return [...all.filter((lane) => lane.column), ...all.filter((lane) => !lane.column)]
+})
 function laneOf(band: number, column: Column | null): number {
   return lanes.value.findIndex((lane) => lane.band === band && lane.column === column)
+}
+function edgeLane(edge: Edge): number {
+  return lanes.value.findIndex((lane) => lane.edge === edge)
 }
 const containers = ref<(HTMLElement | null)[]>([])
 function setContainer(lane: number, el: unknown) {
@@ -319,21 +344,38 @@ const reorder = useReorderLists({
   containers: () => lanes.value.map((_, at) => containers.value[at] ?? null),
   enabled: () => customizing.value,
   handle: '.ik-reorder-handle',
-  // A card across the row moves with its buttons; the columns take each other's cards.
-  accepts: (from, list) =>
-    lanes.value[from.list]?.column !== null && lanes.value[list]?.column !== null,
+  // Every card goes anywhere: into a column it is one of the column's cards,
+  // dropped beside a card across the row (or on an empty place across the
+  // row) it goes across the row there.
   label: (place) => {
     const key = lanes.value[place.list]?.keys[place.index]
     const card = key ? current(key) : undefined
     return card ? cardTitle(card) : 'Card'
   },
-  listLabel: (list) => (lanes.value[list]?.column === 'narrow' ? 'Narrow column' : 'Wide column'),
+  listLabel: (list) => {
+    const column = lanes.value[list]?.column
+    return column === 'narrow' ? 'Narrow column' : column ? 'Wide column' : 'Across the row'
+  },
   onMove: (from: ReorderPlace, to: ReorderPlace) => {
     const source = lanes.value[from.list]
     const target = lanes.value[to.list]
     const key = source?.keys[from.index]
-    const band = laid.value[target?.band ?? -1]
-    if (!key || !target?.column || !band || band.kind !== 'columns') return
+    if (!key || !target) return
+    if (!target.column) {
+      // Above the page's first card, below its last, or beside the card across the row.
+      const shown = items.value
+      const beside =
+        target.edge === 'top'
+          ? shown[0]?.key
+          : target.edge === 'bottom'
+            ? shown.at(-1)?.key
+            : target.keys[0]
+      const after = target.edge ? target.edge === 'bottom' : to.index > 0
+      if (beside) draft.value = moveAcross(draft.value, key, beside, after)
+      return
+    }
+    const band = laid.value[target.band]
+    if (!band || band.kind !== 'columns') return
     draft.value = moveInto(
       draft.value,
       key,
@@ -515,6 +557,14 @@ async function removeCard(card: DashboardCard) {
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
       <Loading v-if="loading" label="Loading…" />
       <template v-else-if="board">
+        <div
+          v-if="edges.top"
+          :ref="(el) => setContainer(edgeLane('top'), el)"
+          class="t-dash-edge"
+          data-row-drop="top"
+        >
+          <p class="t-dash-drop">Across the row: drag a card here</p>
+        </div>
         <template v-for="(band, at) in laid" :key="band.kind === 'row' ? band.key : `band-${at}`">
           <div
             v-if="band.kind === 'row'"
@@ -589,6 +639,14 @@ async function removeCard(card: DashboardCard) {
             </div>
           </div>
         </template>
+        <div
+          v-if="edges.bottom"
+          :ref="(el) => setContainer(edgeLane('bottom'), el)"
+          class="t-dash-edge"
+          data-row-drop="bottom"
+        >
+          <p class="t-dash-drop">Across the row: drag a card here</p>
+        </div>
         <Card v-if="!cards.length && !customizing && !empty">
           <EmptyState
             title="No cards on this page yet"
@@ -622,8 +680,8 @@ async function removeCard(card: DashboardCard) {
           </div>
         </section>
         <span :id="hintId" class="t-dash-spoken"
-          >Drag, or press the up or down arrow, to move the card; left or right to the other
-          column.</span
+          >Drag into a column or across the row, or press the up or down arrow, to move the card;
+          left or right to the other column.</span
         >
       </template>
     </div>
@@ -655,7 +713,8 @@ async function removeCard(card: DashboardCard) {
 <style scoped>
 /* A column's cards one under another; the kit's slot (the column's ::after) is drawn in it. */
 .t-dash-column,
-.t-dash-row {
+.t-dash-row,
+.t-dash-edge {
   position: relative;
   min-width: 0;
 }
@@ -675,6 +734,21 @@ async function removeCard(card: DashboardCard) {
   border-radius: 14px;
   color: var(--color-text-muted);
   font-size: 13px;
+}
+/* Across the row: the empty place above or below the columns is as low as it
+   can be; one taking a dragged card grows to its slot and leaves just that. */
+.t-dash-edge .t-dash-drop {
+  min-height: 44px;
+}
+.t-dash-edge.ik-reorder-active {
+  min-height: var(--ik-reorder-slot-height);
+}
+.t-dash-edge.ik-reorder-active .t-dash-drop {
+  display: none;
+}
+/* A card across the row taking a card beside it makes room for its slot, as a column does. */
+.t-dash-row.ik-reorder-active:not(:has(.ik-reorder-source)) {
+  padding-bottom: calc(var(--ik-reorder-slot-height) + var(--ik-card-step));
 }
 .t-dash-hidden {
   display: grid;
