@@ -16,7 +16,7 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 import { timeZoneChoices } from '../../src/lib/maintenanceDigest'
-import MaintenanceDigestRows from '../../src/views/settings/MaintenanceDigestRows.vue'
+import NotificationSettings from '../../src/views/settings/NotificationSettings.vue'
 
 const OFF = { enabled: false, send_at: '09:00:00', time_zone: 'Europe/Kyiv', push_available: true }
 let wrapper: VueWrapper | null = null
@@ -39,7 +39,7 @@ afterEach(() => {
 })
 
 async function open() {
-  wrapper = mount(MaintenanceDigestRows, { attachTo: document.body })
+  wrapper = mount(NotificationSettings, { attachTo: document.body })
   await flushPromises()
   return wrapper
 }

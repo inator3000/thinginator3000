@@ -21,14 +21,14 @@ import { kit, transport } from '../../api/client'
 import { newWorkspaceOpen, switchWorkspace } from '../../lib/workspaces'
 import { useAuthStore } from '../../stores/auth'
 import MemberInvites from './MemberInvites.vue'
-import MaintenanceDigestRows from './MaintenanceDigestRows.vue'
+import NotificationSettings from './NotificationSettings.vue'
 import WorkspaceGeneral from './WorkspaceGeneral.vue'
 import WorkspaceMembers from './WorkspaceMembers.vue'
 
 // Settings as a dialog over the page, each page one flat URL (/settings/<key>)
-// in the kit's groups: Account (Account, API tokens, Invites), Workspace for
-// the workspace in use with its switcher (General, Members and, for its
-// owners, Member invites), Instance for an admin (Users, Registration).
+// in the kit's groups: Account (Account, Notifications, API tokens, Invites),
+// Workspace for the workspace in use with its switcher (General, Members and,
+// for its owners, Member invites), Instance for an admin (Users, Registration).
 const auth = useAuthStore()
 const router = useRouter()
 const toast = useToast()
@@ -46,6 +46,15 @@ const owner = computed(() => active.value?.role === 'owner')
 // The Instance pages for an admin only; the server refuses their routes to anyone else.
 const sections = computed<SettingsDialogSection[]>(() => [
   settingsSections.account,
+  {
+    ...settingsSections.notifications,
+    keywords: [
+      ...(settingsSections.notifications.keywords ?? []),
+      'digest',
+      'maintenance',
+      'time zone',
+    ],
+  },
   settingsSections.tokens,
   settingsSections.invites,
   {
@@ -156,9 +165,8 @@ const inviteSettings = () => kit.inviteSettings()
         :user="{ name: auth.user?.username ?? '', email: auth.user?.email ?? undefined }"
         :password="passwordChange"
         @password-changed="passwordChanged"
-      >
-        <template #rows><MaintenanceDigestRows /></template>
-      </SettingsAccountPage>
+      />
+      <NotificationSettings v-else-if="section === 'notifications'" />
       <SettingsTokensPage
         v-else-if="section === 'tokens'"
         :manager="tokens"

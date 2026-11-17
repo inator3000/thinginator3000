@@ -3,8 +3,11 @@ import { computed, onMounted, ref, shallowRef, useId } from 'vue'
 import {
   ComboBox,
   InlineNotice,
+  Loading,
   PushNotificationsRow,
   Select,
+  SettingsGroup,
+  SettingsHeadParts,
   SettingsRow,
   Toggle,
   requestFailureMessage,
@@ -15,9 +18,10 @@ import { api, transport } from '../../api/client'
 import type { MaintenanceDigest } from '../../api/contracts'
 import { DIGEST_FALLBACK_ZONE, digestTimes, timeZoneChoices } from '../../lib/maintenanceDigest'
 
-// Settings → Account: this account's daily maintenance digest over Web Push,
-// and this device's notifications, which it arrives through. Off until the
-// account turns it on; the zone is the browser's at that moment.
+// Settings → Notifications: this device's notifications and this account's
+// daily maintenance digest, which arrives through them over Web Push, as one
+// group of rows. The digest is off until the account turns it on; the zone is
+// the browser's at that moment.
 const toast = useToast()
 const digest = ref<MaintenanceDigest | null>(null)
 const failed = ref(false)
@@ -85,10 +89,14 @@ function pickZone(value: string | string[] | null) {
 </script>
 
 <template>
-  <SettingsRow v-if="failed" label="Maintenance digest">
-    <InlineNotice tone="error">The digest setting could not be loaded.</InlineNotice>
-  </SettingsRow>
-  <template v-else-if="digest">
+  <SettingsHeadParts title="Notifications">
+    <template #description>What reaches you on this device, and the daily digest.</template>
+  </SettingsHeadParts>
+  <InlineNotice v-if="failed" tone="error"
+    >The notification settings could not be loaded.</InlineNotice
+  >
+  <Loading v-else-if="!digest" label="Loading the notification settings" />
+  <SettingsGroup v-else title="Push notifications">
     <PushNotificationsRow v-if="push" :push="push" test />
     <SettingsRow label="Daily maintenance digest" :control-id="switchId">
       <template #description>
@@ -131,5 +139,5 @@ function pickZone(value: string | string[] | null) {
         />
       </SettingsRow>
     </template>
-  </template>
+  </SettingsGroup>
 </template>
