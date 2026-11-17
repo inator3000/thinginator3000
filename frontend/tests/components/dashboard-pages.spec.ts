@@ -189,6 +189,26 @@ describe('the page strip', () => {
     expect(api.rememberDashboard.mock.calls).toEqual([['mine']])
   })
 
+  it('drops a failure for a page the member has left', async () => {
+    await open([HOME, GARAGE, MINE])
+    let fail: (error: Error) => void = () => undefined
+    const held = new Promise<never>((_resolve, reject) => {
+      fail = reject
+    })
+    api.dashboardCards.mockImplementation(async (id: string) => {
+      if (id === 'garage') return held
+      return { ...cardsBody(HOME_CARDS), dashboard: MINE }
+    })
+    tab('Garage')?.click()
+    await flushPromises()
+    tab('Mine')?.click()
+    await flushPromises()
+    fail(new Error('offline'))
+    await flushPromises()
+    expect(document.querySelector('[data-card="places"]')).not.toBeNull()
+    expect(document.querySelector('.ik-toast__text')).toBeNull()
+  })
+
   it('opens the page the link names, else the one opened last', async () => {
     await open([HOME, GARAGE, MINE], { path: '/?page=mine', last: 'garage' })
     expect(api.dashboardCards).toHaveBeenCalledWith('mine')
