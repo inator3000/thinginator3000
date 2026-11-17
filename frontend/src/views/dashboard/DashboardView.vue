@@ -146,16 +146,17 @@ const shown = computed(() =>
     // An empty workspace sees its counts and how to start, as before.
     .filter((card) => customizing.value || !empty.value || card.builtin_key === 'counts'),
 )
-// The counts run across both columns while they come first, as they always did.
+// The counts run across both columns while they come first, as they always
+// did, and in Customize too: a card there is as wide as on the page.
 const topCard = computed(() => {
   const first = shown.value[0]
-  return !customizing.value && wide.value && first?.builtin_key === 'counts' ? first : null
+  return wide.value && first?.builtin_key === 'counts' ? first : null
 })
 // A phone stacks the two columns, the wide one first: the page reads as the
 // desktop does, left column then right, and a card keeps its column's place.
-const mainCards = computed(() =>
-  shown.value.filter((card) => card !== topCard.value && column(card) === 'main'),
-)
+// The top card belongs to the main column's order, above its cards.
+const mainGroup = computed(() => shown.value.filter((card) => column(card) === 'main'))
+const mainCards = computed(() => mainGroup.value.filter((card) => card !== topCard.value))
 const sideCards = computed(() => shown.value.filter((card) => column(card) === 'side'))
 const hiddenCards = computed(() =>
   draftOrder.value
@@ -235,14 +236,41 @@ const mainReorder = reorderOf(() => mainCards.value, mainEl)
 const sideReorder = reorderOf(() => sideCards.value, sideEl)
 
 function move(card: DashboardCard, by: -1 | 1, event?: Event) {
-  const inMain = mainCards.value.includes(card)
-  const list = inMain ? mainCards.value : sideCards.value
+  const inMain = mainGroup.value.includes(card)
+  const list = inMain ? mainGroup.value : sideCards.value
   const index = list.indexOf(card)
   const to = index + by
   if (index < 0 || to < 0 || to >= list.length) return
   const handle = event?.currentTarget as HTMLElement | undefined
-  ;(inMain ? mainReorder : sideReorder).move(index, to)
-  if (handle) void nextTick(() => handle.focus())
+  const top = inMain ? topCard.value : null
+  if (top && (card === top || list[to] === top)) {
+    // Into or out of the top row, which is not one of the column's items.
+    draftOrder.value = moveWithin(
+      draftOrder.value,
+      list.map((one) => one.key),
+      index,
+      to,
+    )
+  } else {
+    const offset = top ? 1 : 0
+    ;(inMain ? mainReorder : sideReorder).move(index - offset, to - offset)
+  }
+  if (handle) void nextTick(() => refocus(card, handle))
+}
+
+/** Keep the focus on the control that moved the card, in its new place if it changed slot. */
+function refocus(card: DashboardCard, handle: HTMLElement) {
+  if (handle.isConnected) return handle.focus()
+  const slot = [...document.querySelectorAll<HTMLElement>('[data-card]')].find(
+    (el) => el.dataset.card === card.key,
+  )
+  const controls = [
+    ...(slot?.querySelectorAll<HTMLButtonElement>('.t-dash-slot__bar button') ?? []),
+  ]
+  const same = controls.find(
+    (el) => el.getAttribute('aria-label') === handle.getAttribute('aria-label'),
+  )
+  ;(same && !same.disabled ? same : controls.find((el) => !el.disabled))?.focus()
 }
 
 function onHandleKey(event: KeyboardEvent, card: DashboardCard) {
@@ -253,7 +281,7 @@ function onHandleKey(event: KeyboardEvent, card: DashboardCard) {
 }
 
 function canMove(card: DashboardCard, by: -1 | 1) {
-  const list = mainCards.value.includes(card) ? mainCards.value : sideCards.value
+  const list = mainGroup.value.includes(card) ? mainGroup.value : sideCards.value
   const to = list.indexOf(card) + by
   return to >= 0 && to < list.length
 }
@@ -331,13 +359,52 @@ async function removeCard(card: DashboardCard) {
       <Loading v-if="loading" label="Loading…" />
 
       <template v-else-if="board">
-        <div v-if="topCard" class="t-dash-slot" data-card="counts">
-          <DashboardBuiltinCard
-            card-key="counts"
-            :board="board"
-            :places="places"
-            :can-edit="canEdit"
-          />
+        <div
+          v-if="topCard"
+          class="t-dash-slot"
+          data-card="counts"
+          :class="{ 't-dash-slot--editing': customizing }"
+        >
+          <!-- Across both columns: moved by its buttons, as no column holds it to drag it in. -->
+          <div v-if="customizing" class="t-dash-slot__bar">
+            <span class="t-dash-slot__title t-line">{{ cardTitle(topCard) }}</span>
+            <span class="t-dash-slot__tools">
+              <Button
+                size="small"
+                variant="quiet"
+                icon-only
+                disabled
+                :aria-label="`Move ${cardTitle(topCard)} up`"
+                ><template #icon><Icon name="up" :size="16" /></template></Button
+              >
+              <Button
+                size="small"
+                variant="quiet"
+                icon-only
+                :disabled="!canMove(topCard, 1)"
+                :aria-label="`Move ${cardTitle(topCard)} down`"
+                @click="move(topCard, 1, $event)"
+                ><template #icon><Icon name="down" :size="16" /></template></Button
+              >
+              <Button
+                size="small"
+                variant="quiet"
+                icon-only
+                :aria-label="`Hide ${cardTitle(topCard)}`"
+                @click="toggleHidden(topCard)"
+                ><template #icon><Icon name="hide" :size="16" /></template></Button
+              >
+            </span>
+          </div>
+          <div class="t-dash-slot__body" :inert="customizing || undefined">
+            <DashboardBuiltinCard
+              card-key="counts"
+              :board="board"
+              :places="places"
+              :can-edit="canEdit"
+              :customizing="customizing"
+            />
+          </div>
         </div>
 
         <Card v-if="empty && !customizing">

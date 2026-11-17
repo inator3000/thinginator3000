@@ -389,12 +389,13 @@ describe('Customize', () => {
     }))
     button('Customize dashboard').click()
     await flushPromises()
-    // In Customize the counts are a card of the main column like the others.
-    expect(arrangement().main).toEqual(['counts', 'recently_added', 'places'])
+    // In Customize the counts stay above both columns, as on the page.
+    expect(arrangement().top).toEqual(['counts'])
+    expect(arrangement().main).toEqual(['recently_added', 'places'])
     button('Move Recently added down').click()
     await flushPromises()
     // Among its column's cards: past Places, not into the side column.
-    expect(arrangement().main).toEqual(['counts', 'places', 'recently_added'])
+    expect(arrangement().main).toEqual(['places', 'recently_added'])
     button('Hide Classes').click()
     await flushPromises()
     expect(arrangement().side).not.toContain('classes')
@@ -420,6 +421,23 @@ describe('Customize', () => {
       main: ['places', 'recently_added'],
       side: ['paid', 'warranties_ending', 'needs_attention'],
     })
+  })
+
+  it('moves the counts down from the top row into the main column, and back up', async () => {
+    await open()
+    button('Customize dashboard').click()
+    await flushPromises()
+    expect(button('Move Counts up').disabled).toBe(true)
+    const down = button('Move Counts down')
+    down.focus()
+    down.click()
+    await flushPromises()
+    expect(arrangement()).toMatchObject({ top: [], main: ['recently_added', 'counts', 'places'] })
+    // The focus follows the card into its new place.
+    expect(document.activeElement).toBe(button('Move Counts down'))
+    button('Move Counts up').click()
+    await flushPromises()
+    expect(arrangement()).toMatchObject({ top: ['counts'], main: ['recently_added', 'places'] })
   })
 
   it('moves a card past its column neighbour though the other column sits between them', async () => {
