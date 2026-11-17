@@ -139,7 +139,11 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
 
 <style scoped>
 /* Checkbox internals until the kit offers them (ui-kit#266): the label no
-   wider than the cell, so a long name is cut short inside it. */
+   wider than the cell, so a long name is cut short inside it, yet asking the
+   column for its whole width as the link does, so the column holds. */
+.t-table__pick :deep(.ik-check__copy) {
+  display: flex;
+}
 .t-table__pick :deep(.ik-check__label) {
   min-width: 0;
 }

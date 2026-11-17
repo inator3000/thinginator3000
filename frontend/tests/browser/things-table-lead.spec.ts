@@ -37,6 +37,7 @@ import ThingsView from '../../src/views/things/ThingsView.vue'
 
 // Short names: the Name column as wide as its widest, not held at its most.
 const NAMES = ['LILYGO T-Echo', 'DUKA PS1', 'Pi']
+const LONG = 'LILYGO T-Echo 868MHz (With BME280) and its spare battery'
 const thing = (index: number) => ({
   id: `019f0000-0000-7000-8000-${String(index).padStart(12, '0')}`,
   parent_id: null,
@@ -201,28 +202,38 @@ for (const [width, height] of [
     expect(nameCells()[0]!.getBoundingClientRect().height).toBe(rowHeight)
   })
 
-  it(`at ${width}px no column moves or narrows as selecting starts and ends`, async () => {
-    await page.viewport(width, height)
-    await openTable()
-    const before = columns()
-    const text = nameCells().map(
-      (cell) => cell.querySelector('.t-table__name-text')!.getBoundingClientRect().left,
-    )
-    selectButton()?.click()
-    await settle()
-    expect(document.querySelectorAll('.t-table__pick input[type="checkbox"]')).toHaveLength(3)
-    expect(columns()).toEqual(before)
-    // The name starts where it did: the checkbox took the picture's place.
-    expect(
-      nameCells().map(
+  for (const long of [false, true]) {
+    it(`at ${width}px no column moves or narrows as selecting starts and ends${long ? ", a name past the column's most" : ''}`, async () => {
+      await page.viewport(width, height)
+      // A long name: the Name column held at its most, the others cut short.
+      if (long)
+        api.listThings.mockResolvedValue({
+          items: [thing(0), { ...thing(1), name: LONG }, thing(2)],
+          next_cursor: null,
+          has_more: false,
+          total: 3,
+        })
+      await openTable()
+      const before = columns()
+      const text = nameCells().map(
         (cell) => cell.querySelector('.t-table__name-text')!.getBoundingClientRect().left,
-      ),
-    ).toEqual(text)
-    selectButton()?.click()
-    await settle()
-    expect(document.querySelector('.t-table__pick')).toBeNull()
-    expect(columns()).toEqual(before)
-  })
+      )
+      selectButton()?.click()
+      await settle()
+      expect(document.querySelectorAll('.t-table__pick input[type="checkbox"]')).toHaveLength(3)
+      expect(columns()).toEqual(before)
+      // The name starts where it did: the checkbox took the picture's place.
+      expect(
+        nameCells().map(
+          (cell) => cell.querySelector('.t-table__name-text')!.getBoundingClientRect().left,
+        ),
+      ).toEqual(text)
+      selectButton()?.click()
+      await settle()
+      expect(document.querySelector('.t-table__pick')).toBeNull()
+      expect(columns()).toEqual(before)
+    })
+  }
 }
 
 it('the name is not underlined at rest, and is under a mouse and with keyboard focus', async () => {
@@ -252,10 +263,7 @@ it('the name is not underlined at rest, and is under a mouse and with keyboard f
 it('at 390px a long name is cut short inside its cell, selecting or not', async () => {
   await page.viewport(390, 844)
   api.listThings.mockResolvedValue({
-    items: [
-      thing(0),
-      { ...thing(1), name: 'LILYGO T-Echo 868MHz (With BME280) and its spare battery' },
-    ],
+    items: [thing(0), { ...thing(1), name: LONG }],
     next_cursor: null,
     has_more: false,
     total: 2,
