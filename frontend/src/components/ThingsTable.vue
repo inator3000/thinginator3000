@@ -138,6 +138,11 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
 </template>
 
 <style scoped>
+/* A block, as the link is, not an inline box on a line of text: the name
+   centred on the cell's middle exactly as at rest. */
+.t-table__pick {
+  display: flex;
+}
 /* Checkbox internals until the kit offers them (ui-kit#266): the label no
    wider than the cell, so a long name is cut short inside it, yet asking the
    column for its whole width as the link does, so the column holds. */
@@ -147,14 +152,13 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
 .t-table__pick :deep(.ik-check__label) {
   min-width: 0;
   /* The cell's line, as the link's: the kit's label line (20px) set the name
-     half a pixel off and repainted it a pixel up or down as selecting began. */
+     half a pixel off and repainted it a pixel up or down as selecting began
+     (ui-kit#266, item 3). */
   line-height: inherit;
 }
 .t-table__pick :deep(.ik-check) {
   align-items: center;
   gap: 10px;
-  /* The picture's height: the name centred in the same line box as at rest. */
-  min-height: 28px;
   max-width: 100%;
 }
 /* The 16px box centred in the picture's 28px square (ui-kit#266). */
