@@ -659,6 +659,13 @@ async function removeCard(card: DashboardCard) {
   position: relative;
   min-width: 0;
 }
+/* The narrow column keeps the right-hand track (the t-cols breakpoint, styles/things.css)
+   when the wide one is empty and hidden, as Customize shows it; stacked, nothing is left above it. */
+@media (min-width: 1024px) {
+  .t-dash-column[data-column='narrow'] {
+    grid-column: 2;
+  }
+}
 .t-dash-drop {
   display: grid;
   place-items: center;
