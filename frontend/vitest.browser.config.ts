@@ -18,6 +18,16 @@ const scaled = (scale: number) => ({
   provider: playwright({ launchOptions: { args: [`--force-device-scale-factor=${scale}`] } }),
 })
 
+// A phone: a touch screen with no pointer that hovers (`(hover: none)`), for
+// the specs that say what a finger leaves behind. They run on the plain
+// Chromium too, where they check the mouse's side.
+const touch = {
+  browser: 'chromium' as const,
+  name: 'chromium-touch',
+  include: ['tests/browser/touch-*.spec.ts'],
+  provider: playwright({ contextOptions: { hasTouch: true, isMobile: true } }),
+}
+
 // What happy-dom cannot answer: how a component is painted. These specs run
 // in Chromium with the kit's stylesheet and the components' own styles, so
 // they can look at the pixels (a photo shown whole, the surface behind a
@@ -33,7 +43,7 @@ export default defineConfig({
       enabled: true,
       headless: true,
       provider: playwright(),
-      instances: [{ browser: 'chromium' }, scaled(1.25), scaled(1.875)],
+      instances: [{ browser: 'chromium' }, scaled(1.25), scaled(1.875), touch],
       viewport: { width: 800, height: 600 },
       screenshotFailures: false,
     },

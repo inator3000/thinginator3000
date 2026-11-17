@@ -123,8 +123,14 @@ watch(
   text-align: left;
   transition: border-color 0.15s;
 }
-/* Only a tile that does something lights up under the pointer or the keyboard. */
-.t-tile--active:hover,
+/* Only a tile that does something lights up under the pointer or the
+   keyboard. Only a pointer that hovers: a touch screen keeps `:hover` on the
+   tile a finger last pressed, and a press that became a scroll left it lit. */
+@media (hover: hover) and (pointer: fine) {
+  .t-tile--active:hover {
+    border-color: var(--color-brand);
+  }
+}
 .t-tile--active:focus-visible {
   border-color: var(--color-brand);
   outline: none;

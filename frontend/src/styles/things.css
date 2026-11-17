@@ -85,8 +85,10 @@
   text-align: left;
   cursor: pointer;
 }
-.t-empty-action:hover {
-  color: var(--color-text);
+@media (hover: hover) and (pointer: fine) {
+  .t-empty-action:hover {
+    color: var(--color-text);
+  }
 }
 .t-empty-action:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--color-brand) 45%, transparent);
@@ -164,8 +166,10 @@ button.t-spec {
   border-style: dashed;
   background: transparent;
 }
-button.t-spec:hover {
-  border-color: var(--color-text-dim);
+@media (hover: hover) and (pointer: fine) {
+  button.t-spec:hover {
+    border-color: var(--color-text-dim);
+  }
 }
 .t-spec__label {
   font-size: 11px;
@@ -215,8 +219,10 @@ button.t-spec:hover {
   position: absolute;
   inset: -7px -4px;
 }
-.t-set:hover {
-  color: var(--color-text);
+@media (hover: hover) and (pointer: fine) {
+  .t-set:hover {
+    color: var(--color-text);
+  }
 }
 .t-set__required {
   margin-right: 6px;
