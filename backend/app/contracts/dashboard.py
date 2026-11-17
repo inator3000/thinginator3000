@@ -466,6 +466,15 @@ class DashboardDefinition(StrictRequestModel):
         return self
 
 
+class DashboardDefinitionSaveIn(StrictRequestModel):
+    """Edit JSON's Save: the ``definition`` to save and the one the editor
+    was given (``read``, as ``GET /dashboards/{id}/definition`` gave it). A
+    page that is no longer ``read`` is not overwritten: 409."""
+
+    read: DashboardDefinition
+    definition: DashboardDefinition
+
+
 class DashboardImportIn(StrictRequestModel):
     """A new page, last of its scope, from a definition: ``shared`` with the
     workspace (owners and editors), or the member's own (any member)."""

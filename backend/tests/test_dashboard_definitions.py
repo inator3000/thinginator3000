@@ -10,10 +10,13 @@ from __future__ import annotations
 
 import json
 import re
+from uuid import UUID
 
 import pytest
+from sqlalchemy import select
 
-from tests.test_dashboard_cards import _home, _servers
+from db.models import DashboardCard
+from tests.test_dashboard_cards import _card, _home, _servers
 from tests.test_lists_api import _joined
 from tests.things_support import member
 
@@ -132,12 +135,20 @@ async def test_edit_json_saves_the_name_and_every_card_at_once(api_database) -> 
         "PUT",
         f"/api/dashboards/{home}/definition",
         {
-            "version": 1,
-            "name": "  Overview ",
-            "cards": [
-                {"kind": "builtin", "builtin_key": "maintenance_due"},
-                {"kind": "query", "query": "status:wanted", "aggregate": "count", "hidden": True},
-            ],
+            "read": await _definition(alice, home),
+            "definition": {
+                "version": 1,
+                "name": "  Overview ",
+                "cards": [
+                    {"kind": "builtin", "builtin_key": "maintenance_due"},
+                    {
+                        "kind": "query",
+                        "query": "status:wanted",
+                        "aggregate": "count",
+                        "hidden": True,
+                    },
+                ],
+            },
         },
     )
     assert saved["dashboard"]["name"] == "Overview"
@@ -153,6 +164,63 @@ async def test_edit_json_saves_the_name_and_every_card_at_once(api_database) -> 
     assert listed["dashboards"][0]["name"] == "Overview"
 
 
+async def test_a_page_changed_after_it_was_read_is_not_overwritten(api_database) -> None:
+    alice = await member(api_database, "def-stale")
+    home = await _home(alice)
+    read = await _definition(alice, home)
+    editor = await _joined(api_database, alice, "def-stalee", "editor")
+    status, added = await editor(
+        "POST",
+        f"/api/dashboards/{home}/cards",
+        {"query": "tag:lab", "aggregate": "count", "title": "Editor's"},
+    )
+    assert status == 201, added
+
+    status, reply, _ = await alice.call(
+        "PUT",
+        f"/api/dashboards/{home}/definition",
+        {"read": read, "definition": {**read, "name": "Mine"}},
+    )
+    assert status == 409 and reply["detail"]["code"] == "dashboard.definition_stale"
+    now = await _definition(alice, home)
+    assert now["name"] == read["name"]
+    assert "Editor's" in [card.get("title") for card in now["cards"]]
+    # Read again, the same edit is saved.
+    saved = await alice.ok(
+        "PUT",
+        f"/api/dashboards/{home}/definition",
+        {"read": now, "definition": {**now, "name": "Mine"}},
+    )
+    assert saved["dashboard"]["name"] == "Mine"
+    assert "Editor's" in [card["title"] for card in saved["cards"]]
+
+
+async def test_a_save_keeps_the_list_a_card_was_made_from(api_database) -> None:
+    """0030 makes a list card a query card of ``list:"<name>"`` and keeps its
+    ``list_id`` so that its downgrade can make it a list card again: a Save
+    that leaves the card's search as it was keeps it."""
+
+    alice = await member(api_database, "def-list")
+    servers = await _servers(alice)
+    home = await _home(alice)
+    from_list = await _card(alice, 'list:"Servers"', "count", title="Servers")
+    async with api_database.session_factory() as db:
+        (await db.get(DashboardCard, UUID(from_list["id"]))).list_id = UUID(servers["id"])
+        await db.commit()
+
+    read = await _definition(alice, home)
+    await alice.ok("PUT", f"/api/dashboards/{home}/definition", {"read": read, "definition": read})
+    async with api_database.session_factory() as db:
+        kept = (
+            await db.execute(
+                select(DashboardCard.query, DashboardCard.list_id).where(
+                    DashboardCard.dashboard_id == UUID(home), DashboardCard.kind == "query"
+                )
+            )
+        ).all()
+    assert [tuple(row) for row in kept] == [('list:"Servers"', UUID(servers["id"]))]
+
+
 async def test_a_definition_that_does_not_hold_is_refused_where_it_is_and_saves_nothing(
     api_database,
 ) -> None:
@@ -161,7 +229,9 @@ async def test_a_definition_that_does_not_hold_is_refused_where_it_is_and_saves_
     before = await _definition(alice, home)
 
     async def refused(body: dict) -> list[tuple[tuple, str]]:
-        status, reply, _ = await alice.call("PUT", f"/api/dashboards/{home}/definition", body)
+        status, reply, _ = await alice.call(
+            "PUT", f"/api/dashboards/{home}/definition", {"read": before, "definition": body}
+        )
         assert status == 422, reply
         return [(tuple(one["loc"]), one["msg"]) for one in reply["detail"]]
 
@@ -185,11 +255,11 @@ async def test_a_definition_that_does_not_hold_is_refused_where_it_is_and_saves_
         }
     )
     assert [loc for loc, _msg in problems] == [
-        ("body", "cards", 1, "field"),
-        ("body", "cards", 1, "query"),
-        ("body", "cards", 2, "tiles", 1, "note_query"),
-        ("body", "cards", 2, "tiles", 1, "query"),
-        ("body", "cards", 3, "query"),
+        ("body", "definition", "cards", 1, "field"),
+        ("body", "definition", "cards", 1, "query"),
+        ("body", "definition", "cards", 2, "tiles", 1, "note_query"),
+        ("body", "definition", "cards", 2, "tiles", 1, "query"),
+        ("body", "definition", "cards", 3, "query"),
     ]
     assert "price or a number field" in problems[0][1]
     assert "Gone" in problems[4][1]
@@ -197,16 +267,16 @@ async def test_a_definition_that_does_not_hold_is_refused_where_it_is_and_saves_
     # Its shape: an unknown key, a version this server does not read, a
     # built-in twice, a card without a kind, too many cards.
     loc, msg = (await refused({**page, "cards": [], "colour": "red"}))[0]
-    assert loc == ("body", "colour") and "xtra" in msg
+    assert loc == ("body", "definition", "colour") and "xtra" in msg
     loc, _msg = (await refused({**page, "version": 2, "cards": []}))[0]
-    assert loc == ("body", "version")
+    assert loc == ("body", "definition", "version")
     builtin = {"kind": "builtin", "builtin_key": "places"}
     assert "once" in (await refused({**page, "cards": [builtin, builtin]}))[0][1]
     loc, _msg = (await refused({**page, "cards": [{"query": "", "aggregate": "count"}]}))[0]
-    assert loc == ("body", "cards", 0)
+    assert loc == ("body", "definition", "cards", 0)
     count = {"kind": "query", "query": "", "aggregate": "count"}
     loc, _msg = (await refused({**page, "cards": [count] * 25}))[0]
-    assert loc == ("body", "cards")
+    assert loc == ("body", "definition", "cards")
 
     assert await _definition(alice, home) == before
 
@@ -244,7 +314,8 @@ async def test_who_may_export_save_and_import(api_database) -> None:
     # A viewer reads a shared page's definition, but saves none and imports none shared.
     status, body = await viewer("GET", f"/api/dashboards/{home}/definition")
     assert status == 200 and body == exported
-    status, reply = await viewer("PUT", f"/api/dashboards/{home}/definition", exported)
+    unchanged = {"read": exported, "definition": exported}
+    status, reply = await viewer("PUT", f"/api/dashboards/{home}/definition", unchanged)
     assert status == 403 and reply["detail"]["code"] == "workspace.editor_required"
     status, reply = await viewer(
         "POST", "/api/dashboards/import", {"scope": "shared", "definition": exported}
@@ -255,11 +326,15 @@ async def test_who_may_export_save_and_import(api_database) -> None:
         "POST", "/api/dashboards/import", {"scope": "personal", "definition": exported}
     )
     assert status == 201 and own["scope"] == "personal"
+    status, mine = await viewer("GET", f"/api/dashboards/{own['id']}/definition")
+    assert status == 200
     status, _saved = await viewer(
-        "PUT", f"/api/dashboards/{own['id']}/definition", {**exported, "name": "Mine"}
+        "PUT",
+        f"/api/dashboards/{own['id']}/definition",
+        {"read": mine, "definition": {**mine, "name": "Mine"}},
     )
     assert status == 200
-    for method, payload in (("GET", None), ("PUT", exported)):
+    for method, payload in (("GET", None), ("PUT", unchanged)):
         status, reply = await viewer(method, f"/api/dashboards/{secret['id']}/definition", payload)
         assert status == 404, method
     assert await _definition(alice, home) == exported

@@ -7,8 +7,10 @@ Every search a definition holds is read and put together as the Things page
 would run it before anything is written: one that does not read, names a list
 that is not here (a list goes by its name) or a date that is none, or a field
 that is not the price or a number field, comes back as a
-``DashboardDefinitionInvalid`` naming where it is in the request body
-(``("body", "cards", 2, "query")``), all of them at once.
+``DashboardDefinitionInvalid`` naming where it is in what was given
+(``("definition", "cards", 2, "query")``), all of them at once. Save
+overwrites only the page the editor was given: one changed meanwhile is
+``dashboard.definition_stale``.
 """
 
 from __future__ import annotations
@@ -43,6 +45,7 @@ from app.contracts.dashboard import (
     ChartCardDef,
     DashboardCardsOut,
     DashboardDefinition,
+    DashboardDefinitionSaveIn,
     DashboardImportIn,
     DashboardPageOut,
     GroupCardDef,
@@ -63,7 +66,12 @@ async def export_dashboard(
     """The page as its definition: any member who sees it may export it."""
 
     dashboard = await visible_dashboard(db, workspace, dashboard_id)
-    rows = await card_rows(db, dashboard.id)
+    return await _definition(db, dashboard, await card_rows(db, dashboard.id))
+
+
+async def _definition(
+    db: AsyncSession, dashboard: Dashboard, rows: list[DashboardCard]
+) -> DashboardDefinition:
     tiles = await card_tiles(db, rows)
     cards: list[BuiltinCardDef | QueryCardDef | GroupCardDef | ChartCardDef] = []
     for row in rows:
@@ -164,18 +172,26 @@ async def _problems(
 async def _checked(
     db: AsyncSession, workspace_id: UUID, definition: DashboardDefinition, *at: str
 ) -> None:
-    """``at``: where the definition is in the request body."""
+    """``at``: where the definition is in what the command was given."""
 
     problems = await _problems(db, workspace_id, definition)
     if problems:
         raise errors.DashboardDefinitionInvalid(
-            [(("body", *at, *where), message) for where, message in problems]
+            [((*at, *where), message) for where, message in problems]
         )
 
 
 def _card_rows(
-    workspace_id: UUID, dashboard_id: UUID, definition: DashboardDefinition
+    workspace_id: UUID,
+    dashboard_id: UUID,
+    definition: DashboardDefinition,
+    list_ids: dict[str, UUID] | None = None,
 ) -> tuple[list[DashboardCard], list[DashboardTile]]:
+    """``list_ids``: the list a card 0030 made from a list card was, by its
+    search; a ``query`` card of that search keeps it (for 0030's downgrade,
+    as ``update_card`` keeps it while the search stays)."""
+
+    list_ids = dict(list_ids or {})
     cards: list[DashboardCard] = []
     tiles: list[DashboardTile] = []
     for position, card in enumerate(definition.cards):
@@ -202,6 +218,7 @@ def _card_rows(
                 DashboardCard(
                     kind="query",
                     query=card.query,
+                    list_id=list_ids.pop(card.query, None),
                     aggregate=card.aggregate.value,
                     field=card.field,
                     top_n=card.top_n,
@@ -229,25 +246,36 @@ def _card_rows(
 
 async def save_definition(
     dashboard_id: UUID,
-    payload: DashboardDefinition,
+    payload: DashboardDefinitionSaveIn,
     workspace: OperationContext,
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
 ) -> DashboardCardsOut:
     """The page's name and cards become the definition's, all at once: its
     cards that are not in it go (built-in ones too), and nothing is written
-    unless all of it holds."""
+    unless all of it holds. A page that is no longer the one the editor read
+    (another member's card added, moved or changed, the page renamed) is
+    refused, so nothing of theirs is lost."""
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
         await lock_workspace(db, workspace_id)
         dashboard = await editable_dashboard(db, workspace, dashboard_id)
-        await _checked(db, workspace_id, payload)
+        rows = await card_rows(db, dashboard.id)
+        now = await _definition(db, dashboard, rows)
+        if now.model_dump(mode="json") != payload.read.model_dump(mode="json"):
+            raise errors.dashboard_definition_stale()
+        await _checked(db, workspace_id, payload.definition, "definition")
+        list_ids = {
+            row.query: row.list_id
+            for row in reversed(rows)
+            if row.kind == "query" and row.query and row.list_id
+        }
         held = select(DashboardCard.id).where(DashboardCard.dashboard_id == dashboard.id)
         await db.execute(delete(DashboardTile).where(DashboardTile.card_id.in_(held)))
         await db.execute(delete(DashboardCard).where(DashboardCard.dashboard_id == dashboard.id))
-        dashboard.name = payload.name
-        cards, tiles = _card_rows(workspace_id, dashboard.id, payload)
+        dashboard.name = payload.definition.name
+        cards, tiles = _card_rows(workspace_id, dashboard.id, payload.definition, list_ids)
         db.add_all(cards)
         db.add_all(tiles)
         await db.flush()

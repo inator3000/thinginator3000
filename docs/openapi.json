@@ -2429,6 +2429,24 @@
         "title": "DashboardDefinition",
         "type": "object"
       },
+      "DashboardDefinitionSaveIn": {
+        "additionalProperties": false,
+        "description": "Edit JSON's Save: the ``definition`` to save and the one the editor\nwas given (``read``, as ``GET /dashboards/{id}/definition`` gave it). A\npage that is no longer ``read`` is not overwritten: 409.",
+        "properties": {
+          "definition": {
+            "$ref": "#/components/schemas/DashboardDefinition"
+          },
+          "read": {
+            "$ref": "#/components/schemas/DashboardDefinition"
+          }
+        },
+        "required": [
+          "read",
+          "definition"
+        ],
+        "title": "DashboardDefinitionSaveIn",
+        "type": "object"
+      },
       "DashboardImportIn": {
         "additionalProperties": false,
         "description": "A new page, last of its scope, from a definition: ``shared`` with the\nworkspace (owners and editors), or the member's own (any member).",
@@ -28124,7 +28142,7 @@
         ]
       },
       "put": {
-        "description": "The dashboard's name and cards become these, all at once: a card not\nin them goes, built-in ones too. A search that does not read or a field\nthat is not the price or a number field is a 422 naming where it is\n(``loc``: ``body, cards, 2, query``), and nothing is saved.",
+        "description": "The dashboard's name and cards become ``definition``'s, all at once: a\ncard not in it goes, built-in ones too. ``read`` is the definition the\neditor was given (``GET`` here); when the dashboard is no longer that, it\nis a 409 ``dashboard.definition_stale`` and nothing is saved. A search that\ndoes not read or a field that is not the price or a number field is a 422\nnaming where it is (``loc``: ``body, definition, cards, 2, query``), and\nnothing is saved.",
         "operationId": "save_dashboard_definition_api_dashboards__dashboard_id__definition_put",
         "parameters": [
           {
@@ -28158,7 +28176,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DashboardDefinition"
+                "$ref": "#/components/schemas/DashboardDefinitionSaveIn"
               }
             }
           },
@@ -28467,6 +28485,62 @@
               }
             },
             "description": "The request body was not received in time"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "dashboard.definition_stale"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Application error: dashboard.definition_stale"
           },
           "413": {
             "content": {

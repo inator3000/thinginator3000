@@ -25,6 +25,7 @@ from app.contracts.dashboard import (
     DashboardCardsOut,
     DashboardCardsOutV1,
     DashboardDefinition,
+    DashboardDefinitionSaveIn,
     DashboardImportIn,
     DashboardIn,
     DashboardLastIn,
@@ -209,18 +210,25 @@ async def export_dashboard(
 @router.put(
     "/dashboards/{dashboard_id}/definition",
     response_model=DashboardCardsOut,
-    responses=error_responses(errors.DASHBOARD_NOT_FOUND, errors.WORKSPACE_EDITOR_REQUIRED),
+    responses=error_responses(
+        errors.DASHBOARD_NOT_FOUND,
+        errors.WORKSPACE_EDITOR_REQUIRED,
+        errors.DASHBOARD_DEFINITION_STALE,
+    ),
 )
 async def save_dashboard_definition(
     dashboard_id: UUID,
-    payload: DashboardDefinition,
+    payload: DashboardDefinitionSaveIn,
     workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
 ):
-    """The dashboard's name and cards become these, all at once: a card not
-    in them goes, built-in ones too. A search that does not read or a field
-    that is not the price or a number field is a 422 naming where it is
-    (``loc``: ``body, cards, 2, query``), and nothing is saved."""
+    """The dashboard's name and cards become ``definition``'s, all at once: a
+    card not in it goes, built-in ones too. ``read`` is the definition the
+    editor was given (``GET`` here); when the dashboard is no longer that, it
+    is a 409 ``dashboard.definition_stale`` and nothing is saved. A search that
+    does not read or a field that is not the price or a number field is a 422
+    naming where it is (``loc``: ``body, definition, cards, 2, query``), and
+    nothing is saved."""
 
     return await definitions.save_definition(
         dashboard_id=dashboard_id,

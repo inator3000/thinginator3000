@@ -180,7 +180,7 @@ describe('Edit JSON', () => {
     primary('Save').click()
     await flushPromises()
 
-    expect(api.saveDashboardDefinition).toHaveBeenCalledWith('home', edited)
+    expect(api.saveDashboardDefinition).toHaveBeenCalledWith('home', DEFINITION, edited)
     expect(tabs()).toEqual(['Overview'])
     // The page is the saved one: the query card, and the built-ins gone.
     expect(document.querySelector('[data-card="c1"]')).not.toBeNull()
@@ -205,16 +205,26 @@ describe('Edit JSON', () => {
         'Unprocessable',
         {
           detail: [
-            { type: 'value_error', loc: ['body', 'cards', 1, 'query'], msg: 'Unclosed quote' },
+            {
+              type: 'value_error',
+              loc: ['body', 'definition', 'cards', 1, 'query'],
+              msg: 'Unclosed quote',
+            },
             {
               type: 'extra_forbidden',
-              loc: ['body', 'cards', 0, 'colour'],
+              loc: ['body', 'definition', 'cards', 0, 'colour'],
               msg: 'Extra inputs are not permitted',
             },
             {
               type: 'value_error',
-              loc: ['body', 'cards', 2, 'tiles', 0, 'note_query'],
+              loc: ['body', 'definition', 'cards', 2, 'tiles', 0, 'note_query'],
               msg: 'Unclosed (',
+            },
+            {
+              // pydantic puts the card's kind before its field
+              type: 'literal_error',
+              loc: ['body', 'definition', 'cards', 1, 'query', 'aggregate'],
+              msg: "Input should be 'count', 'sum', 'avg' or 'top'",
             },
           ],
         },
@@ -230,9 +240,43 @@ describe('Edit JSON', () => {
       'Card 1 “places” · colour: Extra inputs are not permitted',
       // A card the text does not have is named by its place.
       'Card 3 · tile 1 · note_query: Unclosed (',
+      "Card 2 “Servers” · aggregate: Input should be 'count', 'sum', 'avg' or 'top'",
     ])
-    expect(text(dialog())).toContain('3 problems, nothing saved')
+    expect(text(dialog())).toContain('4 problems, nothing saved')
     expect(document.querySelector('[data-card="places"]')).not.toBeNull()
+  })
+
+  it('does not overwrite a page changed since it was read, and reloads it', async () => {
+    await open([HOME])
+    await pick('Home: page actions', 'Edit JSON')
+    api.saveDashboardDefinition.mockRejectedValue(
+      new ApiError(
+        new Response(null, { status: 409 }),
+        'Conflict',
+        {
+          detail: {
+            code: 'dashboard.definition_stale',
+            message: 'The dashboard changed meanwhile',
+          },
+        },
+        'PUT',
+      ),
+    )
+    await write(JSON.stringify({ ...DEFINITION, name: 'Overview' }))
+    primary('Save').click()
+    await flushPromises()
+
+    expect(text(dialog())).toContain('The page changed, nothing saved')
+    expect(primary('Save').disabled).toBe(true)
+    expect(tabs()).toEqual(['Home'])
+
+    const now = { ...DEFINITION, cards: [DEFINITION.cards[1]] }
+    api.dashboardDefinition.mockResolvedValue(now)
+    button('Reload', dialog() ?? document).click()
+    await flushPromises()
+    expect(JSON.parse(editor()?.value ?? '')).toEqual(now)
+    expect(text(dialog())).not.toContain('The page changed')
+    expect(primary('Save').disabled).toBe(false)
   })
 
   it('saves what Customize moved before reading the page', async () => {

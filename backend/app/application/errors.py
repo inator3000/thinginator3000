@@ -666,11 +666,12 @@ DASHBOARD_LIMIT = "dashboard.limit"
 DASHBOARD_LAST_SHARED = "dashboard.last_shared"
 DASHBOARD_ORDER_STALE = "dashboard.order_stale"
 DASHBOARD_DEFINITION_INVALID = "dashboard.definition_invalid"
+DASHBOARD_DEFINITION_STALE = "dashboard.definition_stale"
 
 
 class DashboardDefinitionInvalid(InvalidInputError):
     """What in a dashboard definition does not hold, each with where it is in
-    the request body (``("body", "cards", 2, "query")``), all of them at once."""
+    what was given (``("definition", "cards", 2, "query")``), all of them at once."""
 
     def __init__(self, problems: list[tuple[tuple[str | int, ...], str]]) -> None:
         super().__init__(
@@ -735,6 +736,14 @@ def dashboard_order_stale() -> ConflictError:
     return ConflictError(
         DASHBOARD_ORDER_STALE,
         "The dashboards changed meanwhile: they are not the ones in this order",
+    )
+
+
+def dashboard_definition_stale() -> ConflictError:
+    # Edit JSON's Save of a page that changed after the editor read it.
+    return ConflictError(
+        DASHBOARD_DEFINITION_STALE,
+        "The dashboard changed meanwhile: it is not the one this was edited from",
     )
 
 

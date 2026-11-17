@@ -13,7 +13,7 @@ import {
 } from '@inator/ui-kit/v2'
 import { isApiError } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
-import type { DashboardCards, DashboardPage } from '../../api/contracts'
+import type { DashboardCards, DashboardDefinition, DashboardPage } from '../../api/contracts'
 
 // A page as JSON. Edit JSON (`page` given): the open page's name and cards,
 // saved all at once, or nothing when the server finds a problem; each problem
@@ -35,6 +35,9 @@ const SCOPES = [
 
 const text = ref('')
 const loaded = ref('')
+// The definition Edit JSON was given: Save overwrites only that page.
+const read = ref<DashboardDefinition | null>(null)
+const stale = ref(false)
 const loading = ref(false)
 const saving = ref(false)
 const failure = ref('')
@@ -68,6 +71,8 @@ watch(show, (shown) => void (shown && open()), { immediate: true })
 async function open() {
   failure.value = ''
   problems.value = []
+  stale.value = false
+  read.value = null
   scope.value = props.canAddShared ? 'shared' : 'personal'
   text.value = ''
   loaded.value = ''
@@ -75,7 +80,8 @@ async function open() {
   if (!page) return
   loading.value = true
   try {
-    text.value = `${JSON.stringify(await api.dashboardDefinition(page.id), null, 2)}\n`
+    read.value = await api.dashboardDefinition(page.id)
+    text.value = `${JSON.stringify(read.value, null, 2)}\n`
     loaded.value = text.value
   } catch (error) {
     failure.value = requestFailureMessage(error, 'The page could not be read')
@@ -92,9 +98,12 @@ function where(loc: unknown[], value: unknown): string {
   const card = (Array.isArray(cards) ? cards[path[1]] : null) as Record<string, unknown> | null
   const name = card?.title ?? card?.builtin_key
   const head = `Card ${path[1] + 1}${typeof name === 'string' ? ` “${name}”` : ''}`
+  // A card's shape is checked by its kind, which comes first ("query ·
+  // aggregate"); the card's own search, "query", stays.
+  const inside = path.length > 3 && path[2] === card?.kind ? path.slice(3) : path.slice(2)
   // ["tiles", 1, "field"] → "tile 2 · field"
   const rest: string[] = []
-  for (const part of path.slice(2)) {
+  for (const part of inside) {
     if (typeof part === 'number' && rest.at(-1) === 'tiles')
       rest[rest.length - 1] = `tile ${part + 1}`
     else rest.push(String(part))
@@ -119,8 +128,8 @@ async function save() {
   failure.value = ''
   problems.value = []
   try {
-    if (props.page) {
-      emit('saved', await api.saveDashboardDefinition(props.page.id, result.value))
+    if (props.page && read.value) {
+      emit('saved', await api.saveDashboardDefinition(props.page.id, read.value, result.value))
     } else {
       emit('imported', await api.importDashboard({ scope: scope.value, definition: result.value }))
     }
@@ -128,6 +137,7 @@ async function save() {
   } catch (error) {
     const found = refused(error, result.value)
     if (found) problems.value = found
+    else if (isApiError(error) && error.status === 409) stale.value = true
     else failure.value = requestFailureMessage(error, 'The page could not be saved')
   } finally {
     saving.value = false
@@ -212,6 +222,17 @@ function follow() {
           </li>
         </ul>
       </InlineNotice>
+      <InlineNotice
+        v-if="stale"
+        tone="error"
+        role="alert"
+        title="The page changed, nothing saved"
+        message="Someone changed it after it was opened here. Reload it to edit the page as it is now; the edits here are dropped."
+      >
+        <template #actions>
+          <Button size="small" variant="soft" @click="open">Reload</Button>
+        </template>
+      </InlineNotice>
       <InlineNotice v-if="failure" tone="error" role="alert" :message="failure" />
     </FormStack>
     <template #footer="{ requestClose }">
@@ -219,7 +240,7 @@ function follow() {
         <Button :disabled="saving" @click="requestClose">Cancel</Button>
         <Button
           variant="primary"
-          :disabled="loading || !('value' in parsed)"
+          :disabled="loading || stale || !('value' in parsed)"
           :loading="saving"
           @click="save"
         >
@@ -258,6 +279,13 @@ function follow() {
   border-radius: var(--ik-control-radius, 8px);
   background: var(--color-surface-inset);
   overflow: hidden;
+}
+/* The textarea draws no outline of its own: the frame takes the kit's focus
+   boundary, as a TextArea's control does. */
+.t-json__frame:focus-within {
+  border-color: var(--color-brand, var(--color-border));
+  box-shadow: 0 0 0 2px
+    color-mix(in srgb, var(--color-brand, var(--color-text-muted)) 16%, transparent);
 }
 .t-json__gutter,
 .t-json__text {

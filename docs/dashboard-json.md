@@ -9,7 +9,11 @@ In Customize, the open page's ⋮ has **Edit JSON** and **Export**, and
   name and all of its cards in one step. A card left out of the JSON is
   removed, built-in cards included. If any part of the JSON is wrong, nothing
   is saved. Owners and editors may edit shared pages; any member may edit
-  their own pages.
+  their own pages. If someone else changed the page after the editor opened
+  it, Save refuses to overwrite their change and offers to reload the page
+  (`PUT /dashboards/{id}/definition` takes `{read, definition}`, where `read`
+  is what `GET` gave the editor; a page that is no longer `read` is a `409`
+  `dashboard.definition_stale`).
 - **Import** always makes a **new** page and never changes an existing one. It
   can be shared with the workspace (owners and editors) or **just for me**
   (any member).
@@ -50,5 +54,5 @@ In Customize, the open page's ⋮ has **Edit JSON** and **Export**, and
   would run it. A search that does not read, names a list that does not
   exist, or gives an invalid date is refused. So is a `field` that is not the
   price or a number field. The answer is a `422` that lists every problem with
-  its place (`loc: ["body", "cards", 2, "tiles", 0, "query"]`). The editor
+  its place (`loc: ["body", "definition", "cards", 2, "tiles", 0, "query"]`). The editor
   shows each one with its card ("Card 3 “Lab” · tile 1 · query: …").

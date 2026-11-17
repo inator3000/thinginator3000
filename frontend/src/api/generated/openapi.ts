@@ -734,10 +734,13 @@ export interface paths {
         get: operations["export_dashboard_api_dashboards__dashboard_id__definition_get"];
         /**
          * Save Dashboard Definition
-         * @description The dashboard's name and cards become these, all at once: a card not
-         *     in them goes, built-in ones too. A search that does not read or a field
-         *     that is not the price or a number field is a 422 naming where it is
-         *     (``loc``: ``body, cards, 2, query``), and nothing is saved.
+         * @description The dashboard's name and cards become ``definition``'s, all at once: a
+         *     card not in it goes, built-in ones too. ``read`` is the definition the
+         *     editor was given (``GET`` here); when the dashboard is no longer that, it
+         *     is a 409 ``dashboard.definition_stale`` and nothing is saved. A search that
+         *     does not read or a field that is not the price or a number field is a 422
+         *     naming where it is (``loc``: ``body, definition, cards, 2, query``), and
+         *     nothing is saved.
          */
         put: operations["save_dashboard_definition_api_dashboards__dashboard_id__definition_put"];
         post?: never;
@@ -3251,6 +3254,16 @@ export interface components {
              * @constant
              */
             version: 1;
+        };
+        /**
+         * DashboardDefinitionSaveIn
+         * @description Edit JSON's Save: the ``definition`` to save and the one the editor
+         *     was given (``read``, as ``GET /dashboards/{id}/definition`` gave it). A
+         *     page that is no longer ``read`` is not overwritten: 409.
+         */
+        DashboardDefinitionSaveIn: {
+            definition: components["schemas"]["DashboardDefinition"];
+            read: components["schemas"]["DashboardDefinition"];
         };
         /**
          * DashboardImportIn
@@ -12230,7 +12243,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DashboardDefinition"];
+                "application/json": components["schemas"]["DashboardDefinitionSaveIn"];
             };
         };
         responses: {
@@ -12325,6 +12338,24 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: dashboard.definition_stale */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "dashboard.definition_stale";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

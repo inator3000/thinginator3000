@@ -203,12 +203,14 @@ export const api = {
     request<DashboardDefinition>(`/dashboards/${dashboardId}/definition`),
   /**
    * Edit JSON's Save: the name and every card at once, as written (the server
-   * checks it); a 422 names each problem's place and nothing is saved.
+   * checks it); a 422 names each problem's place and nothing is saved. `read`
+   * is the definition the editor was given: a page changed since is a 409
+   * (`dashboard.definition_stale`) and is not overwritten.
    */
-  saveDashboardDefinition: (dashboardId: string, definition: unknown) =>
+  saveDashboardDefinition: (dashboardId: string, read: DashboardDefinition, definition: unknown) =>
     request<DashboardCards>(`/dashboards/${dashboardId}/definition`, {
       method: 'PUT',
-      json: definition,
+      json: { read, definition },
     }),
   /** A new dashboard of a definition as written; never one that is there. */
   importDashboard: (data: Omit<DashboardImportInput, 'definition'> & { definition: unknown }) =>

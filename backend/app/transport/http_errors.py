@@ -26,7 +26,7 @@ def _definition_problems(error) -> list[dict]:
     problems = getattr(error, "problems", None)
     if problems is None:
         return [{"type": "value_error", "loc": ["body"], "msg": error.message}]
-    return [{"type": "value_error", "loc": list(loc), "msg": msg} for loc, msg in problems]
+    return [{"type": "value_error", "loc": ["body", *loc], "msg": msg} for loc, msg in problems]
 
 
 def _busy() -> ApplicationErrorHttpSpec:
@@ -78,6 +78,7 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.DASHBOARD_LIMIT: _unprocessable(),
     errors.DASHBOARD_LAST_SHARED: _unprocessable(),
     errors.DASHBOARD_ORDER_STALE: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.DASHBOARD_DEFINITION_STALE: application_error_http_spec(ErrorKind.CONFLICT),
     errors.DASHBOARD_DEFINITION_INVALID: application_error_http_spec(
         ErrorKind.INVALID_INPUT, status_code=422, detail_renderer=_definition_problems
     ),
