@@ -6491,6 +6491,7 @@
           "maker",
           "model",
           "serial",
+          "shop",
           "bought",
           "class",
           "place",

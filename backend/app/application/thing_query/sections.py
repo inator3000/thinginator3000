@@ -42,7 +42,7 @@ QUANTITY = Column("quantity", "number", "quantity", "quantity", every=True)
 BOUGHT = Column("purchased_at", "date", "bought", "bought")
 PRICE = Column("price", "number", "price", "price")
 CURRENCY = Column("currency", "currency", "currency")
-SHOP = Column("vendor", "text", "shop")
+SHOP = Column("vendor", "text", "shop", "shop")
 LINK = Column("link", "text", "link")
 WARRANTY = Column("warranty_until", "date", "warranty", "warranty")
 
@@ -87,6 +87,7 @@ TOP_LEVEL = {
     "price": PRICE,
     "bought": BOUGHT,
     "warranty": WARRANTY,
+    "shop": SHOP,
 }
 
 

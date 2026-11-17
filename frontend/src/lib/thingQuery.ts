@@ -30,6 +30,7 @@ const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'maker', detail: 'Manufacturer has the text' },
   { key: 'model', detail: 'Model has the text' },
   { key: 'serial', detail: 'Serial number has the text' },
+  { key: 'shop', detail: 'Shop has the text' },
   { key: 'price', detail: 'Price: price>1000, price:100..500, price>1000eur' },
   { key: 'bought', detail: 'Bought on: bought:2025, bought:2025-01..2025-06' },
   { key: 'warranty', detail: 'Warranty until: warranty<2026-01, !warranty' },
@@ -49,6 +50,7 @@ const SORT_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'maker', detail: 'Manufacturer' },
   { key: 'model', detail: 'Model' },
   { key: 'serial', detail: 'Serial number' },
+  { key: 'shop', detail: 'Shop' },
   { key: 'class', detail: 'First class' },
   { key: 'place', detail: 'The place it is directly in' },
 ]
@@ -75,7 +77,7 @@ const SECTION_FIELDS: Record<
     { name: 'bought_on', label: 'Bought on', type: 'date', key: 'bought', sort: 'bought' },
     { name: 'price', label: 'Price', type: 'number', key: 'price', sort: 'price' },
     { name: 'currency', label: 'Currency', type: 'text' },
-    { name: 'shop', label: 'Shop', type: 'text' },
+    { name: 'shop', label: 'Shop', type: 'text', key: 'shop', sort: 'shop' },
     { name: 'link', label: 'Link', type: 'url' },
     {
       name: 'warranty_until',

@@ -15,7 +15,7 @@ from tests.export_support import import_own, own_zip, upload_own
 from tests.test_builtin_fields import _with_field
 from tests.test_lists_export import _with_lists
 from tests.test_things_query_api import _invalid, _names
-from tests.test_things_table import _page
+from tests.test_things_table import _page, _walk
 from tests.things_support import member
 
 pytestmark = pytest.mark.asyncio
@@ -142,6 +142,41 @@ async def test_sort_by_a_builtin_field_however_it_is_named(api_database) -> None
         "Old drive",
         "Rack",
     ]
+
+
+async def test_shop_is_a_key_of_its_own_as_maker_is(api_database) -> None:
+    alice = await member(api_database, "sections-shop")
+    await alice.thing("Cable", vendor="AliExpress")
+    await alice.thing("Drive", vendor="Banggood")
+    await alice.thing("Lamp", vendor="IKEA")
+    await alice.thing("Rack")
+    everything = ["Cable", "Drive", "Lamp", "Rack"]
+
+    for query in [
+        "shop:aliexpress",
+        "purchase.shop:aliexpress",
+        "SHOP:express",
+        'shop="AliExpress"',
+    ]:
+        assert await _names(alice, query) == ["Cable"], query
+    assert await _names(alice, "shop=express") == []
+    assert await _names(alice, "shop:*") == ["Cable", "Drive", "Lamp"]
+    for query in ["!shop:*", "!shop", "-shop:*", "!purchase.shop"]:
+        assert await _names(alice, query) == ["Rack"], query
+    assert await _names(alice, "-shop:ikea") == ["Cable", "Drive", "Rack"]
+    assert await _names(alice, "shop:ikea OR shop:banggood") == ["Drive", "Lamp"]
+    # ``shop`` and ``purchase.shop`` are one key: ``shop:any`` lets go of either.
+    assert await _names(alice, "purchase.shop:ikea shop:any") == everything
+    assert await _names(alice, "shop:ikea purchase.shop:any") == everything
+
+    # Any case, missing last both ways, page after page.
+    by_shop = ["Cable", "Drive", "Lamp", "Rack"]
+    for query in ["sort:shop", "sort:purchase.shop", "sort:Shop:asc"]:
+        assert [item["name"] for item in await _walk(alice, 1, q=query)] == by_shop, query
+    down = ["Lamp", "Drive", "Cable", "Rack"]
+    for query in ["sort:shop:desc", "sort:purchase.shop:desc"]:
+        assert [item["name"] for item in await _walk(alice, 1, q=query)] == down, query
+    assert await _order(alice, "shop:* sort:shop:desc") == ["Lamp", "Drive", "Cable"]
 
 
 async def test_details_and_purchase_are_no_name_for_a_class(api_database, storage) -> None:

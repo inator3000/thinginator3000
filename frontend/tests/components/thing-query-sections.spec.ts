@@ -125,3 +125,24 @@ describe('one key however it is written', () => {
     ])
   })
 })
+
+describe('shop: as maker: is', () => {
+  it('is offered as a key, with :any after it as maker: is, and to sort by', () => {
+    expect(offered('sho‸')).toEqual(['shop:‸'])
+    expect(offered('shop:‸')).toEqual(['shop:any ‸'])
+    expect(offered('sort:sho‸')).toEqual(['sort:shop‸'])
+  })
+
+  it('is one key with purchase.shop, in the default search and in a sort', () => {
+    expect(withDefaultSearch('shop:ikea status:owned', 'purchase.shop:aliexpress')).toBe(
+      'status:owned purchase.shop:aliexpress',
+    )
+    expect(withDefaultSearch('purchase.shop:ikea status:owned', 'shop:any')).toBe(
+      'status:owned shop:any',
+    )
+    expect(querySorts('sort:purchase.shop:desc sort:Shop')).toEqual([
+      { key: 'shop', direction: 'desc' },
+      { key: 'shop', direction: 'asc' },
+    ])
+  })
+})

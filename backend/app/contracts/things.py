@@ -57,6 +57,7 @@ class ThingSort(StrEnum):
     MAKER = "maker"
     MODEL = "model"
     SERIAL = "serial"
+    SHOP = "shop"
     BOUGHT = "bought"
     CLASS = "class"
     PLACE = "place"

@@ -415,6 +415,7 @@ describe('the search field', () => {
     expect(help?.textContent).toContain('warranty<2026-01')
     expect(help?.textContent).toContain('price:100..500')
     expect(help?.textContent).toContain('price>1000eur')
+    expect(help?.textContent).toContain('shop:aliexpress')
     expect(document.body.querySelector('button[aria-label="Search syntax"]')).not.toBeNull()
   })
 })

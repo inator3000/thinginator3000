@@ -381,7 +381,7 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
             <dt>price&gt;1000</dt>
             <dd>
               also price:100..500, price&gt;1000eur (that currency only; plain: any),
-              bought:2025-01..2025-06, warranty&lt;2026-01, !warranty
+              bought:2025-01..2025-06, warranty&lt;2026-01, !warranty, shop:aliexpress, !shop
             </dd>
             <dt>status:any</dt>
             <dd>no filter on a key, any key (is:any, tag:any…); key:"any" is the word</dd>

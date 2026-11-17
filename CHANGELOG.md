@@ -32,7 +32,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   punctuation in a class or field name are written `_` (`node_js_box.size_in`).
   Details and Purchase & warranty are named the same way, their own fields
   and those a workspace adds to them: `details.manufacturer:"AMD"` (the same
-  as `maker:AMD`), `details.firmware:*`, `purchase.currency:eur`; `price>1000`
+  as `maker:AMD`), `details.firmware:*`, `purchase.currency:eur`, `shop:aliexpress`
+  (`purchase.shop:`, `!shop` none, `sort:shop`); `price>1000`
   (or `price:>1000`, any currency, the amount alone), `bought:2025`,
   `bought>2025-06` and `warranty<2026-01` (a year or month is all of its
   days), `!warranty` or `!warranty:*` (none); `sort:purchase.price:desc` is

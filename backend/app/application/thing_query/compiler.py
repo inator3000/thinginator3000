@@ -57,6 +57,7 @@ KEYS = {
     "price": "price",
     "bought": "bought",
     "warranty": "warranty",
+    "shop": "shop",
     # Orders what the rest finds (``sorting.py``); finds every Thing.
     "sort": "sort",
 }

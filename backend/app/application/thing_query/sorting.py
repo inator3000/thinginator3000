@@ -38,6 +38,7 @@ SORT_KEYS = (
     "maker",
     "model",
     "serial",
+    "shop",
     "class",
     "place",
 )

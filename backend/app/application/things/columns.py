@@ -38,6 +38,7 @@ COLUMN_SORTS = frozenset(
         ThingSort.MAKER,
         ThingSort.MODEL,
         ThingSort.SERIAL,
+        ThingSort.SHOP,
         ThingSort.BOUGHT,
         ThingSort.CLASS,
         ThingSort.PLACE,
@@ -48,6 +49,7 @@ _TEXT_COLUMNS = {
     ThingSort.MAKER: Thing.manufacturer,
     ThingSort.MODEL: Thing.model,
     ThingSort.SERIAL: Thing.serial_number,
+    ThingSort.SHOP: Thing.vendor,
 }
 
 
