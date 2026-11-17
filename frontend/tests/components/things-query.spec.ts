@@ -364,12 +364,16 @@ describe('the search field', () => {
     expect(document.body.querySelector('.t-query__problem')?.textContent).toBe(
       'There is no class "nope"',
     )
+    // No count for the refused query, but it is still over the default search.
+    expect(document.body.querySelector('.t-results__count')?.textContent?.trim()).toBe(
+      'default search',
+    )
     await typeInto('class:server')
     await debounce()
     await flushPromises()
     expect(lastQuery()).toBe('tag:lab class:server')
-    expect(document.body.querySelector('.t-default-search')?.textContent?.trim()).toBe(
-      'default search',
+    expect(document.body.querySelector('.t-results__count')?.textContent?.trim()).toBe(
+      '2 things match · default search',
     )
   })
 

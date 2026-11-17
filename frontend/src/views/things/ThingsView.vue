@@ -792,11 +792,13 @@ onMounted(() => {
           />
           <span class="t-results__count">
             <span v-if="countPending" class="t-count-pending" aria-hidden="true" />
-            <template v-else-if="subtitle"
+            <!-- A refused query has no count; that it is over the default
+                 search still holds, and is said. -->
+            <template v-else-if="subtitle || refused"
               >{{ subtitle
-              }}<template v-if="defaultShown">
-                ·
-                <RouterLink
+              }}<template v-if="defaultShown"
+                ><template v-if="subtitle"> · </template
+                ><RouterLink
                   class="t-default-search"
                   to="/settings/general"
                   :title="defaultTitle"
