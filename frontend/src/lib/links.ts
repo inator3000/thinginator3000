@@ -28,3 +28,48 @@ export function linkError(value: string | undefined | null): string {
   }
   return ''
 }
+
+// Shops whose own spelling is not the domain's name with a capital.
+const SHOP_NAMES: Record<string, string> = {
+  aliexpress: 'AliExpress',
+  amazon: 'Amazon',
+  amzn: 'Amazon',
+  ebay: 'eBay',
+  olx: 'OLX',
+}
+
+// The second level of a country's domain a shop sits under (rozetka.com.ua).
+const COUNTRY_SECOND_LEVELS = new Set([
+  'ac',
+  'biz',
+  'co',
+  'com',
+  'edu',
+  'gov',
+  'in',
+  'kiev',
+  'net',
+  'or',
+  'org',
+])
+
+/**
+ * The shop a link points at, for Purchase & warranty's Shop: the name of its
+ * domain without the subdomains and the ending (`s.click.aliexpress.com` →
+ * AliExpress, `rozetka.com.ua` → Rozetka), capitalised or as the shop spells
+ * itself. Null for what is no shop's address (no http(s), an IP, `localhost`).
+ */
+export function shopFromLink(url: string | null | undefined): string | null {
+  const parts = linkParts(url?.trim())
+  if (!parts) return null
+  const labels = parts.site.toLowerCase().replace(/\.$/, '').split('.')
+  const ending = labels.at(-1) ?? ''
+  if (labels.length < 2 || !/^[a-z]{2,}$/.test(ending)) return null
+  const second = labels.at(-2) ?? ''
+  const name =
+    labels.length > 2 && ending.length === 2 && COUNTRY_SECOND_LEVELS.has(second)
+      ? (labels.at(-3) ?? '')
+      : second
+  if (!name || name.startsWith('xn--')) return null
+  return SHOP_NAMES[name] ?? name.charAt(0).toUpperCase() + name.slice(1)
+}

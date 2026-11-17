@@ -4,7 +4,6 @@ import { useRouter } from 'vue-router'
 import {
   Button,
   Card,
-  CardContent,
   DashboardHeader,
   EmptyState,
   Icon,
@@ -13,7 +12,6 @@ import {
   localDateKey,
   PageAction,
   PageShell,
-  SearchInput,
   useReorder,
   useToast,
 } from '@inator/ui-kit/v2'
@@ -47,7 +45,6 @@ const cards = ref<DashboardCard[]>(defaultCards())
 const layoutEditable = ref(false)
 const loading = ref(true)
 const failure = ref('')
-const query = ref('')
 const adding = ref(false)
 
 async function loadCards() {
@@ -78,11 +75,6 @@ async function load() {
   } finally {
     loading.value = false
   }
-}
-
-function search() {
-  const q = query.value.trim()
-  void router.push(q ? { path: '/things', query: { q } } : '/things')
 }
 
 function added(thing: Thing) {
@@ -306,17 +298,19 @@ async function removeCard(card: DashboardCard) {
           <Button variant="primary" @click="done">Done</Button>
         </template>
         <template v-else>
-          <!-- On a phone the icon alone: the greeting keeps the header's width. -->
+          <!-- The pencil alone, unframed, at every width: the greeting keeps the
+               header's width; the browser's own tooltip names it. -->
           <Button
             v-if="canCustomize"
             :loading="saving"
-            :icon-only="!wide"
-            :variant="wide ? undefined : 'quiet'"
-            aria-label="Customize"
+            icon-only
+            variant="quiet"
+            shape="round"
+            aria-label="Customize dashboard"
+            title="Customize dashboard"
             @click="startCustomizing"
           >
-            <template #icon><Icon name="options" /></template>
-            <template v-if="wide">Customize</template>
+            <template #icon><Icon name="edit" :size="14" /></template>
           </Button>
           <PageAction label="Add thing" @click="adding = true">
             <template #icon><Icon name="add" /></template>
@@ -326,18 +320,7 @@ async function removeCard(card: DashboardCard) {
     </DashboardHeader>
 
     <div class="t-stack">
-      <Card v-if="!customizing">
-        <CardContent padding="compact">
-          <form role="search" @submit.prevent="search">
-            <SearchInput
-              v-model="query"
-              placeholder="Find a thing by name, model or serial…"
-              aria-label="Find a thing"
-            />
-          </form>
-        </CardContent>
-      </Card>
-      <InlineNotice v-else tone="info">
+      <InlineNotice v-if="customizing" tone="info">
         Drag a card by its handle, or move it up or down; hide what you don't need. Done saves it
         for everyone in the workspace.
       </InlineNotice>

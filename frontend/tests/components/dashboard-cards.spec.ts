@@ -236,7 +236,7 @@ describe('the dashboard layout', () => {
     })
     expect(arrangement().main).not.toContain('places')
     expect(arrangement().side[0]).toBe('c1')
-    expect(() => button('Customize')).toThrow()
+    expect(() => button('Customize dashboard')).toThrow()
   })
 
   it('is the built-in one, without Customize, when the layout cannot be read', async () => {
@@ -254,7 +254,7 @@ describe('the dashboard layout', () => {
     )
     await flushPromises()
     expect(arrangement().main).toEqual(['recently_added', 'places'])
-    expect(() => button('Customize')).toThrow()
+    expect(() => button('Customize dashboard')).toThrow()
     button('Add thing')
   })
 
@@ -304,6 +304,25 @@ describe('the dashboard layout', () => {
   })
 })
 
+describe('the dashboard header', () => {
+  it('has no search field: the global search finds a thing', async () => {
+    await open()
+    expect(
+      document.querySelector('[role="search"], input[type="search"], [role="searchbox"]'),
+    ).toBe(null)
+  })
+
+  for (const wide of [true, false]) {
+    it(`names the icon-only Customize button and its tooltip (${wide ? 'desktop' : 'phone'})`, async () => {
+      await open(undefined, { wide })
+      const customize = button('Customize dashboard')
+      expect(customize.getAttribute('title')).toBe('Customize dashboard')
+      // The pencil alone: no words beside it.
+      expect(text(customize)).toBe('')
+    })
+  }
+})
+
 describe('Customize', () => {
   it('names each card once, on its bar, and gives the card its own title back on Done', async () => {
     await open([...BUILTINS.map((key) => builtin(key)), sumCard])
@@ -329,7 +348,7 @@ describe('Customize', () => {
     for (const [key, title] of Object.entries(titles))
       if (card(key)) expect(times(key, title)).toBe(1)
 
-    button('Customize').click()
+    button('Customize dashboard').click()
     await flushPromises()
     for (const [key, title] of Object.entries(titles)) {
       expect(times(key, title)).toBe(1)
@@ -353,7 +372,7 @@ describe('Customize', () => {
       ),
       can_edit: true,
     }))
-    button('Customize').click()
+    button('Customize dashboard').click()
     await flushPromises()
     // In Customize the counts are a card of the main column like the others.
     expect(arrangement().main).toEqual(['counts', 'recently_added', 'places'])
@@ -397,7 +416,7 @@ describe('Customize', () => {
     ]
     await open(order.map((key) => builtin(key as (typeof BUILTINS)[number])))
     api.saveDashboardLayout.mockResolvedValue({ cards: [], can_edit: true })
-    button('Customize').click()
+    button('Customize dashboard').click()
     await flushPromises()
     // The last card of its column goes no further down: not into the other one.
     expect(button('Move Places down').disabled).toBe(true)
@@ -483,7 +502,7 @@ describe('Customize', () => {
       ),
     )
     const theirs = [...BUILTINS.map((key) => builtin(key)), sumCard]
-    button('Customize').click()
+    button('Customize dashboard').click()
     await flushPromises()
     button('Move Places up').click()
     api.dashboardCards.mockResolvedValue({ cards: theirs, can_edit: true })
@@ -526,7 +545,7 @@ describe('Customize', () => {
     })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
-      button('Customize').click()
+      button('Customize dashboard').click()
       await flushPromises()
       button('Add card').click()
       await flushPromises()

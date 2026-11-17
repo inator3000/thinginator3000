@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { ComboBox, DateInput, Field, FormGrid, FormSection, TextInput } from '@inator/ui-kit/v2'
 import { clearedText } from '../lib/builtin'
+import { shopFromLink } from '../lib/links'
 import type { CurrencyChoice } from '../lib/currency'
 import type { ThingDraft } from '../lib/thingForm'
 import { filledCount, type BlockField } from '../lib/thingFormBlocks'
@@ -28,6 +29,16 @@ const warranty = computed(() =>
   warrantyChoices(props.shows('purchased_at') ? props.draft.purchased_at : null),
 )
 
+// A link typed or pasted names the shop: Shop is filled from its domain while
+// it is empty or still the name the link before gave it, never over one typed.
+function setLink(link: string) {
+  const vendor = props.draft.vendor.trim()
+  if (!vendor || vendor === shopFromLink(props.draft.link)) {
+    props.draft.vendor = shopFromLink(link) ?? ''
+  }
+  props.draft.link = link
+}
+
 const cleared = computed(() =>
   clearedText(props.draft, 'purchase', filledCount(props.fields, props.values)),
 )
@@ -53,11 +64,12 @@ const cleared = computed(() =>
       </Field>
       <Field v-if="shows('link')" label="Link" optional :error="errors.link" data-focus="link">
         <TextInput
-          v-model="draft.link"
+          :model-value="draft.link"
           type="url"
           inputmode="url"
           maxlength="2000"
           placeholder="https://… where you bought it online"
+          @update:model-value="setLink"
         />
       </Field>
       <Field label="Price" optional :error="errors.price" data-focus="price">
