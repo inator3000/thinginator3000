@@ -15,7 +15,10 @@
       "POST /api/auth/password-reset",
       "GET /api/public/lists/{token}",
       "GET /api/public/lists/{token}/photos/{photo_id}",
-      "GET /api/public/lists/{token}/photos/{photo_id}/large"
+      "GET /api/public/lists/{token}/photos/{photo_id}/large",
+      "PUT /api/public/lists/{token}/reservations/{ref}",
+      "DELETE /api/public/lists/{token}/reservations/{ref}",
+      "POST /api/public/lists/{token}/restore"
     ],
     "required_operations": [
       "GET /api/auth/me",
