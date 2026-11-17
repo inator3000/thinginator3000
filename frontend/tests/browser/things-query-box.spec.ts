@@ -2,8 +2,9 @@
 // styles: a query the server cannot read is said in a panel over the page,
 // so neither the toolbar nor the header under the title moves; the panel of
 // suggestions is as wide as the field, edge to edge; the complaint is the
-// field's description and is spoken as it comes; and the "N things" count
-// at the results' head keeps its last number while the query is wrong.
+// field's description and is spoken as it comes; and while the query is
+// wrong the results show nothing of an earlier search: no Things, no count,
+// no "Nothing matches", in each view.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -34,6 +35,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
+import { workspaceStore } from '../../src/api/client'
 import ThingsView from '../../src/views/things/ThingsView.vue'
 
 const thing = (name: string) => ({
@@ -215,8 +217,8 @@ describe.each([
     expect(visibleText(MESSAGE)).toBe(true)
     expect(box(toolbar())).toEqual(toolbarBefore)
     expect(box(header())).toEqual(headerBefore)
-    // The results' head keeps the last count the server gave.
-    expect(description()?.textContent).toContain('2 things match')
+    // The results' head counts nothing it was not given.
+    expect(description()?.textContent?.trim()).toBe('')
 
     // The bad part keeps its red underline.
     const wrong = [...document.querySelectorAll('.t-q-wrong')]
@@ -280,7 +282,7 @@ it('gives the complaint to assistive technology', async () => {
   expect(live.some((region) => region.textContent?.trim() === MESSAGE)).toBe(true)
 })
 
-it('arriving with a query it cannot read, holds the unfiltered count', async () => {
+it('arriving with a query it cannot read, says only that: no count, no "Nothing matches"', async () => {
   await openThings()
   const headerShown = box(header())
   wrapper?.unmount()
@@ -289,7 +291,9 @@ it('arriving with a query it cannot read, holds the unfiltered count', async () 
   await openThings('/things?q=class%3A')
   await settle()
   expect(search().getAttribute('aria-invalid')).toBe('true')
-  expect(description()?.textContent?.trim()).toBe('7 things')
+  expect(visibleText(MESSAGE)).toBe(true)
+  expect(description()?.textContent?.trim()).toBe('')
+  expect(visibleText('Nothing matches')).toBe(false)
   expect(box(header())).toEqual(headerShown)
 })
 
@@ -341,43 +345,69 @@ describe('the complaint as a tip, the field not in hand', () => {
   })
 })
 
-type Listing = { q?: string; status?: string[]; within?: string; tag?: string }
-/** The last request made without the query: the count the head falls back to. */
-const lastCounting = () =>
-  api.listThings.mock.calls.map(([params]) => params as Listing).findLast((params) => !params.q)
-
 const PLACE = '019f0000-0000-7000-8000-00000000aaaa'
 
-it('arriving with a query it cannot read beside a status and a tag, puts them in it; the count keeps the place', async () => {
+it('arriving with a query it cannot read beside a status and a tag, puts them in it', async () => {
   await openThings(`/things?q=class%3A&status=owned&place=${PLACE}&tag=lab`)
   await settle()
   // Status and Tag are query terms: an older link's are written into the query.
   expect(search().value).toBe('class: status:owned tag:lab')
   expect(search().getAttribute('aria-invalid')).toBe('true')
-  // Counted without the query the server cannot read, so without them too; the place is no term.
-  const counting = lastCounting()
-  expect(counting).toMatchObject({ within: PLACE })
-  expect(counting?.status).toBeUndefined()
-  expect(counting?.tag).toBeUndefined()
-  expect(description()?.textContent?.trim()).toBe('7 things match')
+  expect(description()?.textContent?.trim()).toBe('')
 })
 
-it('lets go of the count it holds when another filter changes', async () => {
-  await openThings()
-  await typeInto('box')
-  await settle()
-  await typeInto('class:')
-  await settle()
-  expect(description()?.textContent?.trim()).toBe('2 things match')
+/** A Thing's name shown in the results, in whichever view. */
+const shown = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>('.t-results *')].some(
+    (element) =>
+      element.childElementCount === 0 &&
+      element.textContent?.trim() === name &&
+      element.getBoundingClientRect().height > 0,
+  )
 
-  // Status: owned writes status:owned into the query, which stays unreadable.
-  // The 2 counted another search: the head counts without the query.
-  const status = document.querySelector<HTMLSelectElement>('select[aria-label="Status"]')!
-  // The kit's Select keeps an option's place in its value; pick it by its words.
-  status.value = [...status.options].find((option) => option.text.trim() === 'Owned')!.value
-  status.dispatchEvent(new Event('change', { bubbles: true }))
-  await settle()
-  expect(search().value).toBe('class: status:owned')
-  expect(search().getAttribute('aria-invalid')).toBe('true')
-  expect(description()?.textContent?.trim()).toBe('7 things')
+describe.each([
+  ['desktop', 1280],
+  ['phone', 390],
+])('a query it cannot read on a %s', (_name, width) => {
+  const selectToggle = () => document.querySelector<HTMLButtonElement>('.t-select-toggle')!
+
+  beforeEach(async () => {
+    await page.viewport(width, 800)
+    // An editor's page: it has Select, which picks only what is shown.
+    workspaceStore.sync({
+      workspaces: [{ id: 'w1', name: 'Home', kind: 'personal', role: 'owner' }],
+      default_workspace_id: 'w1',
+    })
+  })
+  afterEach(() => workspaceStore.clear())
+
+  it.each(['rows', 'cards', 'table'])(
+    'in %s, shows only the complaint until the query reads again',
+    async (view) => {
+      await openThings(`/things?q=&view=${view}`)
+      await typeInto('box')
+      await settle()
+      expect(shown('batteries')).toBe(true)
+      expect(description()?.textContent?.trim()).toBe('2 things match')
+
+      await typeInto('box class:')
+      await settle()
+      expect(visibleText(MESSAGE)).toBe(true)
+      // Nothing of the search before: its Things, its count, or an empty state.
+      expect(shown('batteries')).toBe(false)
+      expect(document.querySelector('.t-results table')).toBeNull()
+      expect(description()?.textContent?.trim()).toBe('')
+      expect(visibleText('Nothing matches')).toBe(false)
+      expect(visibleText('Custom search')).toBe(true)
+      // Nothing is shown to pick: Select would pick the earlier search's Things.
+      expect(selectToggle().disabled).toBe(true)
+
+      await typeInto('box')
+      await settle()
+      expect(visibleText(MESSAGE)).toBe(false)
+      expect(shown('batteries')).toBe(true)
+      expect(description()?.textContent?.trim()).toBe('2 things match')
+      expect(selectToggle().disabled).toBe(false)
+    },
+  )
 })

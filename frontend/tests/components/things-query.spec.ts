@@ -1,6 +1,7 @@
 // The Things search as a query: the field colours what is typed, suggests
 // keys, classes, fields and values at the caret, says under itself what the
-// server could not read (keeping the list it had), keeps the query in the
+// server could not read (and shows nothing of the list it had until a query
+// reads again), keeps the query in the
 // address for a reload and the browser's back, and the Class filter writes
 // class:x into the query and shows the one it holds. Plain words still type
 // and search as before: no suggestion takes Enter unless the arrows chose it.
@@ -259,7 +260,7 @@ describe('the search field', () => {
     expect(options()).toEqual([])
   })
 
-  it('says under itself what the server could not read and marks where, keeping the list', async () => {
+  it('says under itself what the server could not read and marks where, and only that', async () => {
     await openThings()
     expect(document.body.textContent).toContain('eva-01')
     api.listThings.mockRejectedValueOnce(
@@ -281,9 +282,11 @@ describe('the search field', () => {
     expect(field()?.getAttribute('aria-invalid')).toBe('true')
     expect(field()?.getAttribute('aria-describedby')).toBe(problem?.id)
     expect(colours()).toEqual(['key:class', 'op::', 'value!:srv'])
-    // Not a failure of the list: no notice over it, and what it showed stays.
+    // Not a failure of the list: no notice over it. Nor is it the earlier
+    // search's answer: its Things go, with no "Nothing matches" for them.
     expect(document.body.querySelector('.ik-inline-notice')).toBeNull()
-    expect(document.body.textContent).toContain('eva-01')
+    expect(document.body.textContent).not.toContain('eva-01')
+    expect(document.body.textContent).not.toContain('Nothing matches')
 
     // Typing on puts the complaint away until the server answers again.
     await typeInto('class:server')
@@ -292,6 +295,7 @@ describe('the search field', () => {
     await flushPromises()
     expect(lastQuery()).toBe('status:owned -is:place class:server')
     expect(document.body.querySelector('.t-query__problem')).toBeNull()
+    expect(document.body.textContent).toContain('eva-01')
   })
 
   it('a default the workspace can no longer read gives way to the built-in one, and says so', async () => {
@@ -360,13 +364,13 @@ describe('the search field', () => {
     expect(document.body.querySelector('.t-query__problem')?.textContent).toBe(
       'There is no class "nope"',
     )
-    expect(document.body.querySelector('.t-default-search')?.textContent?.trim()).toBe(
-      'default search',
-    )
     await typeInto('class:server')
     await debounce()
     await flushPromises()
     expect(lastQuery()).toBe('tag:lab class:server')
+    expect(document.body.querySelector('.t-default-search')?.textContent?.trim()).toBe(
+      'default search',
+    )
   })
 
   it('holds no more than the server reads with the default search before it', async () => {
@@ -433,7 +437,7 @@ describe('the query in the address', () => {
     expect(lastQuery()).toBe('gpu.vram>=12')
   })
 
-  it('arriving with a query it cannot read, says so and holds no count placeholder', async () => {
+  it('arriving with a query it cannot read, says only that: no count, no "Nothing matches"', async () => {
     api.listThings.mockReset().mockRejectedValue(
       rejected({
         detail: {
@@ -451,6 +455,8 @@ describe('the query in the address', () => {
     )
     // No count is coming for this query: the line does not wait for one.
     expect(document.body.querySelector('.t-count-pending')).toBeNull()
+    expect(document.body.querySelector('.t-results__count')?.textContent?.trim()).toBe('')
+    expect(document.body.textContent).not.toContain('Nothing matches')
   })
 
   it('follows the browser back to an earlier query', async () => {

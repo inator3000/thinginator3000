@@ -282,7 +282,6 @@ const placesOptions: SelectOption<PlacesShown>[] = [
 ]
 const placesShown = computed(() => queryPlaces(sentQuery.value))
 function pickPlaces(value: PlacesShown) {
-  letGoOfCount()
   const next = withQueryPlaces(withQueryTerm(query.value, 'is', null), value)
   query.value = value ? next : cleared(next, 'is')
 }
@@ -300,7 +299,6 @@ const queryClassRef = computed(() => {
   return ref ? refName(ref) : ''
 })
 function pickClass(value: string) {
-  letGoOfCount()
   query.value = value ? withQueryClass(query.value, value) : cleared(query.value, 'class')
 }
 const status = computed<'' | ThingStatus>(() => {
@@ -308,7 +306,6 @@ const status = computed<'' | ThingStatus>(() => {
   return STATUSES.includes(value) ? (value as ThingStatus) : ''
 })
 function pickStatus(value: '' | ThingStatus) {
-  letGoOfCount()
   query.value = value ? withQueryTerm(query.value, 'status', value) : cleared(query.value, 'status')
 }
 // A tag matches its whole name in any case, as the server reads it.
@@ -317,7 +314,6 @@ const tag = computed(() => {
   return tagOptions.value.find((o) => o.value && o.value.toLowerCase() === value)?.value ?? ''
 })
 function pickTag(value: string) {
-  letGoOfCount()
   query.value = value ? withQueryTerm(query.value, 'tag', value) : cleared(query.value, 'tag')
 }
 // The place the query's `place=` names by its whole name (`place:` finds
@@ -335,7 +331,6 @@ const placePicked = computed(() => {
 // A place is written as `place=<its name>`, unless another place has that
 // name too: then it is searched by its id (`within`), as the path picked says.
 function pickPlace(id: string) {
-  letGoOfCount()
   const name = placeNames.value.get(id)?.toLowerCase()
   const namesakes = name
     ? [...placeNames.value.values()].filter((other) => other.toLowerCase() === name).length
@@ -384,7 +379,6 @@ const activeFilters = computed(
 )
 // Back to the default search's filters, or none without it.
 function resetFilters() {
-  letGoOfCount()
   place.value = ''
   let next = query.value
   for (const key of ['class', 'status', 'tag', 'place']) next = withQueryTerm(next, key, null)
@@ -456,6 +450,10 @@ const pager = useCursorPager<ThingListItem>({
         ),
 })
 const { items, loading, loadError, total, loaded } = pager
+// A query the server refused has no results: until one it reads is answered,
+// the page shows neither the Things of an earlier search nor "Nothing
+// matches", only the complaint under the field.
+const refused = computed(() => !!sentProblem.value)
 
 // Selection, as in the kit's settings lists: Select (or a shift-click, or a
 // long press on a phone) enters it; a click or Enter/Space then picks a
@@ -463,7 +461,7 @@ const { items, loading, loadError, total, loaded } = pager
 // "All" is every Thing loaded: the page loads them 50 at a time. Owners and
 // editors only: a viewer changes nothing, lists included, so has no Select.
 const phone = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
-const found = computed(() => items.value as ThingListItem[])
+const found = computed(() => (refused.value ? [] : (items.value as ThingListItem[])))
 const sel = useRowSelection(found, found, () => canEdit, { total })
 const { selecting, toggleSelecting, onRow, press, unpress } = useSelectionMode(
   sel,
@@ -637,38 +635,6 @@ function counted(count: number, matching: boolean): string {
   const words = `${count} ${count === 1 ? 'thing' : 'things'}`
   return matching ? `${words} match` : words
 }
-// The last count the server gave, held while it gives none for a query it
-// cannot read; arriving with such a query, the count without the query (the
-// place kept). Picking a filter lets go of both, though Class, Status, Tag
-// and Place are written into the query: typing in it holds the count, a pick
-// asks for another set.
-const lastCount = ref<{ total: number; filtered: boolean } | null>(null)
-const queryFreeCount = ref<{ total: number; filtered: boolean } | null>(null)
-let queryFreeAsked = 0
-function letGoOfCount() {
-  lastCount.value = null
-  queryFreeCount.value = null
-  queryFreeAsked += 1
-}
-watch(total, (now) => {
-  if (typeof now === 'number') lastCount.value = { total: now, filtered: filtered.value }
-})
-watch(place, letGoOfCount)
-watch(problem, async (now) => {
-  if (!now || lastCount.value || queryFreeCount.value) return
-  const asked = ++queryFreeAsked
-  const narrowed = !!place.value
-  try {
-    const page = await api.listThings({
-      within: place.value || undefined,
-      limit: 1,
-    })
-    if (asked === queryFreeAsked && typeof page.total === 'number')
-      queryFreeCount.value = { total: page.total, filtered: narrowed }
-  } catch {
-    // The line stays, empty.
-  }
-})
 // Over a default search that filters: the count says so, its query in the
 // link's tooltip, the link to where it is set (Settings → General).
 const defaultShown = computed(() => overDefault.value && !!baseSearch.value.trim())
@@ -677,17 +643,13 @@ const defaultTitle = computed(() =>
     ? `The default search ${settings.defaultSearch} can no longer be read (${unreadableDefault.value.message}): showing ${DEFAULT_SEARCH} until it is changed in Settings → General`
     : `Default search: ${settings.defaultSearch}`,
 )
-const subtitle = computed(() => {
-  if (typeof total.value === 'number') return counted(total.value, filtered.value)
-  if (!problem.value) return ''
-  const held = lastCount.value ?? queryFreeCount.value
-  return held ? counted(held.total, held.filtered) : ''
-})
+const subtitle = computed(() =>
+  typeof total.value === 'number' ? counted(total.value, filtered.value) : '',
+)
 // Until the count comes (on arrival, and while a new search or filter loads)
 // the results' head shows a placeholder where it will stand.
 // A query the server could not read brings no count, so nothing waits for
-// one; the head keeps the last count, or none, as it does when the list
-// fails to load.
+// one; the head shows none, as it does when the list fails to load.
 const countPending = computed(
   () =>
     total.value === null && !loadError.value && !problem.value && (loading.value || !loaded.value),
@@ -801,7 +763,7 @@ onMounted(() => {
                 variant="quiet"
                 class="t-select-toggle"
                 :aria-pressed="selecting"
-                :disabled="selecting ? bulkBusy : !items.length"
+                :disabled="selecting ? bulkBusy : !found.length"
                 :title="selecting ? 'Done selecting (Esc)' : 'Select things (or shift-click one)'"
                 @click="toggleSelecting"
               >
@@ -850,8 +812,9 @@ onMounted(() => {
           </span>
           <ColumnPicker v-if="view === 'table'" v-model="columns" :options="columnOptions" />
         </div>
-        <Loading v-if="(holding || loading) && !items.length" label="Loading things…" />
-        <template v-else-if="!items.length && !loadError">
+        <Loading v-if="(holding || loading) && !found.length" label="Loading things…" />
+        <template v-else-if="refused" />
+        <template v-else-if="!found.length && !loadError">
           <EmptyState
             v-if="filtered && !workspaceEmpty"
             title="Nothing matches"
@@ -874,7 +837,7 @@ onMounted(() => {
         <ThingsTable
           v-else-if="view === 'table'"
           v-model:columns="columns"
-          :items="items"
+          :items="found"
           :options="columnOptions"
           :fields="fieldInfo"
           :sort="shownSort"
@@ -885,9 +848,9 @@ onMounted(() => {
           @sort="sortTo($event.key, $event.direction)"
           @pick="(thing, on, range) => sel.pick(thing, on, range)"
         />
-        <CardRows v-else-if="view === 'rows' && items.length" class="t-results__rows">
+        <CardRows v-else-if="view === 'rows' && found.length" class="t-results__rows">
           <ThingRow
-            v-for="thing in items"
+            v-for="thing in found"
             :key="thing.id"
             :thing="thing"
             meta="path"
@@ -903,10 +866,10 @@ onMounted(() => {
             @pointercancel="unpress"
           />
         </CardRows>
-        <CardContent v-else-if="items.length" padding="even">
+        <CardContent v-else-if="found.length" padding="even">
           <div class="t-tiles">
             <ThingTile
-              v-for="thing in items"
+              v-for="thing in found"
               :key="thing.id"
               :thing="thing"
               meta="path"
