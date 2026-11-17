@@ -210,7 +210,16 @@ const cardCount = computed(() => cards.value.length)
 // closes the two and opens a new pair below it. A phone reads each band's
 // wide column, then its narrow one. In Customize an empty place across the
 // row stands above the first band and below the last where those are
-// columns, so a card can be dragged across the row there too.
+// columns, so a card can be dragged across the row there too. A page with
+// no two columns at all (each card across the row, or none) shows an empty
+// pair below its last card instead, so a card can always be dragged into a
+// wide or narrow column; left empty, it saves nothing.
+const spare = computed(
+  () => customizing.value && !laid.value.some((band) => band.kind === 'columns'),
+)
+const shownBands = computed<Band[]>(() =>
+  spare.value ? [...laid.value, { kind: 'columns', wide: [], narrow: [] }] : laid.value,
+)
 type Edge = 'top' | 'bottom'
 type Lane = { band: number; column: Column | null; keys: string[]; edge?: Edge }
 const edges = computed(() => {
@@ -227,7 +236,7 @@ const edges = computed(() => {
 const lanes = computed<Lane[]>(() => {
   const all: Lane[] = [
     ...(edges.value.top ? [{ band: -1, column: null, keys: [], edge: 'top' as const }] : []),
-    ...laid.value.flatMap((band, at): Lane[] =>
+    ...shownBands.value.flatMap((band, at): Lane[] =>
       band.kind === 'row'
         ? [{ band: at, column: null, keys: [band.key] }]
         : [
@@ -374,8 +383,15 @@ const reorder = useReorderLists({
       if (beside) draft.value = moveAcross(draft.value, key, beside, after)
       return
     }
-    const band = laid.value[target.band]
+    const band = shownBands.value[target.band]
     if (!band || band.kind !== 'columns') return
+    if (spare.value && target.band === laid.value.length) {
+      // The empty pair below the last card: after that card, in this column.
+      const last = items.value.at(-1)?.key
+      const below = last ? moveAcross(draft.value, key, last, true) : draft.value
+      draft.value = moveInto(below, key, [], target.column, 0)
+      return
+    }
     draft.value = moveInto(
       draft.value,
       key,
@@ -565,7 +581,10 @@ async function removeCard(card: DashboardCard) {
         >
           <p class="t-dash-drop">Across the row: drag a card here</p>
         </div>
-        <template v-for="(band, at) in laid" :key="band.kind === 'row' ? band.key : `band-${at}`">
+        <template
+          v-for="(band, at) in shownBands"
+          :key="band.kind === 'row' ? band.key : `band-${at}`"
+        >
           <div
             v-if="band.kind === 'row'"
             :ref="(el) => setContainer(laneOf(at, null), el)"
