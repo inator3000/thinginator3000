@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Button,
@@ -12,24 +12,29 @@ import {
   localDateKey,
   PageAction,
   PageShell,
-  useReorder,
+  type ReorderPlace,
+  useReorderLists,
   useToast,
 } from '@inator/ui-kit/v2'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Dashboard, DashboardCard, PlaceSummary, Thing } from '../../api/contracts'
-import DashboardBuiltinCard from '../../components/dashboard/DashboardBuiltinCard.vue'
 import DashboardCardDialog from '../../components/dashboard/DashboardCardDialog.vue'
-import DashboardListCard from '../../components/dashboard/DashboardListCard.vue'
+import DashboardSlot from '../../components/dashboard/DashboardSlot.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
 import { refreshMaintenanceSummary } from '../../lib/maintenanceSummary'
 import {
+  type Band,
+  bands,
   cardTitle,
-  column,
+  type Column,
   defaultCards,
   layoutBody,
-  MAX_LIST_CARDS,
-  moveWithin,
+  MAX_CARDS,
+  moveInto,
+  type Placed,
+  placed,
+  step,
 } from '../../lib/dashboard'
 import { useAuthStore } from '../../stores/auth'
 import { useSettingsStore } from '../../stores/settings'
@@ -41,21 +46,31 @@ const toast = useToast()
 
 const board = ref<Dashboard | null>(null)
 const places = ref<PlaceSummary[]>([])
-// The workspace's layout: every card in its order, hidden ones too.
+// The dashboard shown (the one opened last, else the first) and its cards in order, hidden ones too.
+const dashboardId = ref<string | null>(null)
 const cards = ref<DashboardCard[]>(defaultCards())
 const layoutEditable = ref(false)
 const loading = ref(true)
 const failure = ref('')
 const adding = ref(false)
 
+// Whether the cards could not be read: the page is then the built-in one.
+const fallback = ref(false)
+
 async function loadCards() {
+  fallback.value = false
   try {
-    const body = await api.dashboardCards()
+    const found = await api.dashboards()
+    const id = found.last_id ?? found.dashboards[0]?.id ?? null
+    dashboardId.value = id
+    if (!id) throw new Error('No dashboard')
+    const body = await api.dashboardCards(id)
     cards.value = body.cards
     layoutEditable.value = body.can_edit
   } catch {
-    // Without its layout the dashboard is the built-in one, and cannot be customized now.
-    cards.value = defaultCards()
+    // Without its cards the dashboard is the built-in one, and cannot be customized now.
+    fallback.value = true
+    cards.value = defaultCards(board.value)
     layoutEditable.value = false
   }
 }
@@ -77,6 +92,7 @@ async function load() {
     ])
     board.value = summary
     places.value = top.items
+    if (fallback.value) cards.value = defaultCards(summary)
   } catch (error) {
     failure.value = requestFailureMessage(error, 'The dashboard could not be loaded')
   } finally {
@@ -92,41 +108,29 @@ onMounted(load)
 // Settings opens over this page: a warranty window saved there changes which
 // warranties the card lists (0 days after the end: no ended one at all).
 const settings = useSettingsStore()
-// A viewer of the workspace adds nothing from here, and sees the shared layout as it is.
+// A viewer adds no Thing from here; the dashboard says whether its cards may change.
 const canEdit = settings.canEdit()
-const canCustomize = computed(() => canEdit && layoutEditable.value)
+const canCustomize = computed(() => layoutEditable.value)
 watch(
   () => settings.warrantyWindowsSaved,
   () => void load(),
 )
 
-// Two columns from 1024px, as the page always had: the wide one for tiles
-// and rows of Things, the narrow one beside it for totals and short lists.
-const wideQuery = typeof window !== 'undefined' ? window.matchMedia?.('(min-width: 1024px)') : null
-const wide = ref(Boolean(wideQuery?.matches))
-function onWide(event: MediaQueryListEvent) {
-  wide.value = event.matches
-}
-wideQuery?.addEventListener?.('change', onWide)
-onBeforeUnmount(() => wideQuery?.removeEventListener?.('change', onWide))
-
-// --- Customize: a draft of the order and the hidden cards, saved on Done.
+// --- Customize: a draft of every card's place (order, column, span, hidden), saved on Done.
 const customizing = ref(false)
-const draftOrder = ref<string[]>([])
-const draftHidden = ref(new Set<string>())
+const draft = ref<Placed[]>([])
 const saving = ref(false)
 const editingCard = ref<DashboardCard | null>(null)
 const cardDialog = ref(false)
 
 const byKey = computed(() => new Map(cards.value.map((card) => [card.key, card])))
-const order = computed(() =>
-  customizing.value ? draftOrder.value : cards.value.map((card) => card.key),
-)
-const hidden = computed(() =>
-  customizing.value
-    ? draftHidden.value
-    : new Set(cards.value.filter((card) => card.hidden).map((card) => card.key)),
-)
+/** The card as Customize has it now: its draft column and span. */
+function current(key: string): DashboardCard | undefined {
+  const card = byKey.value.get(key)
+  if (!card || !customizing.value) return card
+  const place = draft.value.find((item) => item.key === key)
+  return place ? { ...card, ...place } : card
+}
 
 /** Whether a built-in card has anything to show on the page. */
 function hasContent(card: DashboardCard): boolean {
@@ -138,40 +142,47 @@ function hasContent(card: DashboardCard): boolean {
 }
 
 const empty = computed(() => !board.value?.things && !board.value?.places)
-/** Whether the page shows the card. An empty workspace sees its counts and how to start, as before. */
+/** Whether the page shows the card. An empty workspace sees its groups (the counts) and how to start. */
 function onPage(card: DashboardCard): boolean {
-  return hasContent(card) && (!empty.value || card.builtin_key === 'counts')
+  return hasContent(card) && (!empty.value || card.kind === 'group')
 }
-const visible = computed(() =>
-  order.value.filter((key) => !hidden.value.has(key)).flatMap((key) => byKey.value.get(key) ?? []),
+// Customize lays out every shown card, empty ones too, as the page will once there is something.
+const items = computed<Placed[]>(() =>
+  customizing.value
+    ? draft.value.filter((item) => !item.hidden)
+    : cards.value.filter((card) => !card.hidden && onPage(card)).map(placed),
 )
-// Customize shows every card.
-const shown = computed(() => (customizing.value ? visible.value : visible.value.filter(onPage)))
-// The counts run across both columns while they come first on the page, as
-// they always did, and in Customize too: a card there is as wide as on the
-// page, though an empty card Customize shows comes before them. An empty
-// workspace's page has only the counts; Customize lays the cards out as the
-// page will once there is something, so a move there moves them.
-const topCard = computed(() => {
-  const first = visible.value.find(customizing.value ? hasContent : onPage)
-  return wide.value && first?.builtin_key === 'counts' ? first : null
-})
-// A phone stacks the two columns, the wide one first: the page reads as the
-// desktop does, left column then right, and a card keeps its column's place.
-// The top card belongs to the main column's order, above its cards.
-const mainGroup = computed(() => shown.value.filter((card) => column(card) === 'main'))
-const mainCards = computed(() => mainGroup.value.filter((card) => card !== topCard.value))
-const sideCards = computed(() => shown.value.filter((card) => column(card) === 'side'))
+const laid = computed<Band[]>(() => bands(items.value))
 const hiddenCards = computed(() =>
-  draftOrder.value
-    .filter((key) => draftHidden.value.has(key))
-    .flatMap((key) => byKey.value.get(key) ?? []),
+  draft.value.filter((item) => item.hidden).flatMap((item) => byKey.value.get(item.key) ?? []),
 )
-const listCardCount = computed(() => cards.value.filter((card) => card.kind === 'list').length)
+const cardCount = computed(() => cards.value.length)
+
+// Two columns from 1024px: the wide one for tiles and rows of Things, the
+// narrow one beside it for totals and short lists; a card across the row
+// closes the two and opens a new pair below it. A phone reads each band's
+// wide column, then its narrow one.
+type Lane = { band: number; column: Column | null; keys: string[] }
+const lanes = computed<Lane[]>(() =>
+  laid.value.flatMap((band, at): Lane[] =>
+    band.kind === 'row'
+      ? [{ band: at, column: null, keys: [band.key] }]
+      : [
+          { band: at, column: 'wide', keys: band.wide },
+          { band: at, column: 'narrow', keys: band.narrow },
+        ],
+  ),
+)
+function laneOf(band: number, column: Column | null): number {
+  return lanes.value.findIndex((lane) => lane.band === band && lane.column === column)
+}
+const containers = ref<(HTMLElement | null)[]>([])
+function setContainer(lane: number, el: unknown) {
+  containers.value[lane] = el instanceof HTMLElement ? el : null
+}
 
 function startCustomizing() {
-  draftOrder.value = cards.value.map((card) => card.key)
-  draftHidden.value = new Set(cards.value.filter((card) => card.hidden).map((card) => card.key))
+  draft.value = cards.value.map(placed)
   customizing.value = true
 }
 
@@ -180,18 +191,18 @@ function cancelCustomizing() {
 }
 
 async function done() {
-  if (saving.value) return
+  if (saving.value || !dashboardId.value) return
   const before = cards.value
-  const body = layoutBody(draftOrder.value, draftHidden.value)
+  const body = layoutBody(draft.value)
   // At once on the page; put back if the server refuses it.
-  cards.value = body.order.flatMap((key) => {
-    const card = byKey.value.get(key)
-    return card ? [{ ...card, hidden: draftHidden.value.has(key) }] : []
+  cards.value = draft.value.flatMap((item) => {
+    const card = byKey.value.get(item.key)
+    return card ? [{ ...card, ...item }] : []
   })
   customizing.value = false
   saving.value = true
   try {
-    cards.value = (await api.saveDashboardLayout(body)).cards
+    cards.value = (await api.saveDashboardLayout(dashboardId.value, body)).cards
   } catch (error) {
     cards.value = before
     if (isApiError(error) && error.status === 409) {
@@ -205,121 +216,151 @@ async function done() {
   }
 }
 
-function toggleHidden(card: DashboardCard) {
-  const next = new Set(draftHidden.value)
-  if (next.has(card.key)) next.delete(card.key)
-  else next.add(card.key)
-  draftHidden.value = next
+function patchDraft(key: string, change: Partial<Placed>) {
+  draft.value = draft.value.map((item) => (item.key === key ? { ...item, ...change } : item))
 }
 
-// Drag by the handle, or ↑ ↓ on it, or the Move buttons: a card moves among
-// those of its column (on a phone too), the others keep their places.
+function toggleHidden(card: DashboardCard) {
+  const item = draft.value.find((one) => one.key === card.key)
+  if (item) patchDraft(card.key, { hidden: !item.hidden })
+}
+
+// Drag by the handle (between the columns too, on a phone as well), or the
+// arrows on it, or the buttons: ↑ ↓ along the page, ← → to the other column.
 const hintId = useId()
-const mainEl = ref<HTMLElement | null>(null)
-const sideEl = ref<HTMLElement | null>(null)
-function reorderOf(list: () => DashboardCard[], container: typeof mainEl) {
-  return useReorder({
-    container,
-    enabled: () => customizing.value,
-    handle: '.ik-reorder-handle',
-    label: (index) => {
-      const card = list()[index]
-      return card ? cardTitle(card) : 'Card'
-    },
-    onMove: (from, to) => {
-      const group = list().map((card) => card.key)
-      draftOrder.value = moveWithin(draftOrder.value, group, from, to)
-    },
+const reorder = useReorderLists({
+  containers: () => lanes.value.map((_, at) => containers.value[at] ?? null),
+  enabled: () => customizing.value,
+  handle: '.ik-reorder-handle',
+  // A card across the row moves with its buttons; the columns take each other's cards.
+  accepts: (from, list) =>
+    lanes.value[from.list]?.column !== null && lanes.value[list]?.column !== null,
+  label: (place) => {
+    const key = lanes.value[place.list]?.keys[place.index]
+    const card = key ? current(key) : undefined
+    return card ? cardTitle(card) : 'Card'
+  },
+  listLabel: (list) => (lanes.value[list]?.column === 'narrow' ? 'Narrow column' : 'Wide column'),
+  onMove: (from: ReorderPlace, to: ReorderPlace) => {
+    const source = lanes.value[from.list]
+    const target = lanes.value[to.list]
+    const key = source?.keys[from.index]
+    const band = laid.value[target?.band ?? -1]
+    if (!key || !target?.column || !band || band.kind !== 'columns') return
+    draft.value = moveInto(
+      draft.value,
+      key,
+      [...band.wide, ...band.narrow],
+      target.column,
+      to.index,
+    )
+  },
+})
+
+/**
+ * Keep the focus on the control that moved the card, in its new place if it
+ * changed slot; where that control can go no further now, on the one that
+ * goes back (up for down), else the card's first usable control.
+ */
+function refocus(key: string, control: HTMLElement | undefined) {
+  const name = control?.dataset.control
+  if (!name) return
+  const back: Record<string, string> = { up: 'down', down: 'up' }
+  void nextTick(() => {
+    const slot = [...document.querySelectorAll<HTMLElement>('[data-card]')].find(
+      (el) => el.dataset.card === key,
+    )
+    const controls = [...(slot?.querySelectorAll<HTMLButtonElement>('[data-control]') ?? [])]
+    const named = (one: string | undefined) =>
+      controls.find((el) => el.dataset.control === one && !el.disabled)
+    ;(named(name) ?? named(back[name]) ?? controls.find((el) => !el.disabled))?.focus()
   })
 }
-function setColumn(side: boolean, el: unknown) {
-  const target = side ? sideEl : mainEl
-  target.value = el instanceof HTMLElement ? el : null
+function moveStep(card: DashboardCard, by: -1 | 1, event?: Event) {
+  const next = step(draft.value, card.key, by)
+  if (next) draft.value = next
+  refocus(card.key, event?.currentTarget as HTMLElement | undefined)
 }
-const mainReorder = reorderOf(() => mainCards.value, mainEl)
-const sideReorder = reorderOf(() => sideCards.value, sideEl)
-
-function move(card: DashboardCard, by: -1 | 1, event?: Event) {
-  const inMain = mainGroup.value.includes(card)
-  const list = inMain ? mainGroup.value : sideCards.value
-  const index = list.indexOf(card)
-  const to = index + by
-  if (index < 0 || to < 0 || to >= list.length) return
-  const handle = event?.currentTarget as HTMLElement | undefined
-  const top = inMain ? topCard.value : null
-  if (top && (card === top || list[to] === top)) {
-    // Into or out of the top row, which is not one of the column's items.
-    draftOrder.value = moveWithin(
-      draftOrder.value,
-      list.map((one) => one.key),
-      index,
-      to,
-    )
-  } else {
-    // The column's items are the group without the top card.
-    const at = top ? list.indexOf(top) : -1
-    const offset = (i: number) => (at >= 0 && i > at ? i - 1 : i)
-    ;(inMain ? mainReorder : sideReorder).move(offset(index), offset(to))
-  }
-  if (handle) void nextTick(() => refocus(card, handle))
+function canStep(card: DashboardCard, by: -1 | 1) {
+  return customizing.value && step(draft.value, card.key, by) !== null
 }
-
-/** Keep the focus on the control that moved the card, in its new place if it changed slot. */
-function refocus(card: DashboardCard, handle: HTMLElement) {
-  if (handle.isConnected) return handle.focus()
-  const slot = [...document.querySelectorAll<HTMLElement>('[data-card]')].find(
-    (el) => el.dataset.card === card.key,
-  )
-  const controls = [
-    ...(slot?.querySelectorAll<HTMLButtonElement>('.t-dash-slot__bar button') ?? []),
-  ]
-  const same = controls.find(
-    (el) => el.getAttribute('aria-label') === handle.getAttribute('aria-label'),
-  )
-  ;(same && !same.disabled ? same : controls.find((el) => !el.disabled))?.focus()
+function switchColumn(card: DashboardCard, event?: Event) {
+  const item = draft.value.find((one) => one.key === card.key)
+  if (!item || item.span === 'row') return
+  patchDraft(card.key, { column: item.column === 'wide' ? 'narrow' : 'wide' })
+  refocus(card.key, event?.currentTarget as HTMLElement | undefined)
 }
-
+function toggleSpan(card: DashboardCard, event?: Event) {
+  const item = draft.value.find((one) => one.key === card.key)
+  if (!item) return
+  patchDraft(card.key, { span: item.span === 'row' ? 'column' : 'row' })
+  refocus(card.key, event?.currentTarget as HTMLElement | undefined)
+}
 function onHandleKey(event: KeyboardEvent, card: DashboardCard) {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
   const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
-  if (!by || event.ctrlKey || event.metaKey || event.shiftKey) return
-  event.preventDefault()
-  move(card, by, event)
-}
-
-function canMove(card: DashboardCard, by: -1 | 1) {
-  const list = mainGroup.value.includes(card) ? mainGroup.value : sideCards.value
-  const to = list.indexOf(card) + by
-  return to >= 0 && to < list.length
+  if (by) {
+    event.preventDefault()
+    moveStep(card, by, event)
+    return
+  }
+  const item = draft.value.find((one) => one.key === card.key)
+  const toWide = event.key === 'ArrowLeft' && item?.column === 'narrow'
+  const toNarrow = event.key === 'ArrowRight' && item?.column === 'wide'
+  if (toWide || toNarrow) {
+    event.preventDefault()
+    switchColumn(card, event)
+  }
 }
 
 function addCard() {
   editingCard.value = null
   cardDialog.value = true
 }
-
 function editCard(card: DashboardCard) {
   editingCard.value = card
   cardDialog.value = true
 }
-
 function cardSaved(saved: DashboardCard) {
-  const at = cards.value.findIndex((card) => card.key === saved.key)
-  if (at >= 0) {
+  if (byKey.value.has(saved.key)) {
     cards.value = cards.value.map((card) =>
       card.key === saved.key ? { ...saved, hidden: card.hidden } : card,
     )
     return
   }
   cards.value = [...cards.value, saved]
-  if (customizing.value) draftOrder.value = [...draftOrder.value, saved.key]
+  if (customizing.value) draft.value = [...draft.value, placed(saved)]
 }
-
+async function duplicateCard(card: DashboardCard) {
+  if (!card.id) return
+  try {
+    const copy = await api.duplicateDashboardCard(card.id)
+    // Right after the original, as the server put it.
+    const after = (list: { key: string }[]) => list.findIndex((one) => one.key === card.key) + 1
+    const nextCards = [...cards.value]
+    nextCards.splice(after(nextCards), 0, copy)
+    cards.value = nextCards
+    if (customizing.value) {
+      const nextDraft = [...draft.value]
+      const original = nextDraft.find((one) => one.key === card.key)
+      nextDraft.splice(after(nextDraft), 0, {
+        ...placed(copy),
+        column: original?.column ?? copy.column,
+        span: original?.span ?? copy.span,
+      })
+      draft.value = nextDraft
+    }
+    toast.success(`A copy of ${cardTitle(card)} is on the dashboard`)
+  } catch (error) {
+    toast.error(requestFailureMessage(error, 'The card could not be copied'))
+  }
+}
 async function removeCard(card: DashboardCard) {
   if (!card.id) return
   try {
     await api.deleteDashboardCard(card.id)
     cards.value = cards.value.filter((item) => item.key !== card.key)
-    draftOrder.value = draftOrder.value.filter((key) => key !== card.key)
+    draft.value = draft.value.filter((item) => item.key !== card.key)
     toast.success(`${cardTitle(card)} is off the dashboard`)
   } catch (error) {
     toast.error(requestFailureMessage(error, 'The card could not be removed'))
@@ -330,9 +371,9 @@ async function removeCard(card: DashboardCard) {
 <template>
   <PageShell>
     <DashboardHeader :username="auth.user?.username ?? ''">
-      <template v-if="canEdit" #actions>
+      <template v-if="canEdit || canCustomize" #actions>
         <template v-if="customizing">
-          <PageAction label="Add card" :disabled="listCardCount >= MAX_LIST_CARDS" @click="addCard">
+          <PageAction label="Add card" :disabled="cardCount >= MAX_CARDS" @click="addCard">
             <template #icon><Icon name="add" /></template>
           </PageAction>
           <Button @click="cancelCustomizing">Cancel</Button>
@@ -353,176 +394,96 @@ async function removeCard(card: DashboardCard) {
           >
             <template #icon><Icon name="edit" :size="14" /></template>
           </Button>
-          <PageAction label="Add thing" @click="adding = true">
+          <PageAction v-if="canEdit" label="Add thing" @click="adding = true">
             <template #icon><Icon name="add" /></template>
           </PageAction>
         </template>
       </template>
     </DashboardHeader>
-
     <div class="t-stack">
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
       <Loading v-if="loading" label="Loading…" />
-
       <template v-else-if="board">
-        <div
-          v-if="topCard"
-          class="t-dash-slot"
-          data-card="counts"
-          :class="{ 't-dash-slot--editing': customizing }"
-        >
-          <!-- Across both columns: moved by its buttons, as no column holds it to drag it in. -->
-          <div v-if="customizing" class="t-dash-slot__bar">
-            <span class="t-dash-slot__title t-line">{{ cardTitle(topCard) }}</span>
-            <span class="t-dash-slot__tools">
-              <Button
-                size="small"
-                variant="quiet"
-                icon-only
-                disabled
-                :aria-label="`Move ${cardTitle(topCard)} up`"
-                ><template #icon><Icon name="up" :size="16" /></template></Button
-              >
-              <Button
-                size="small"
-                variant="quiet"
-                icon-only
-                :disabled="!canMove(topCard, 1)"
-                :aria-label="`Move ${cardTitle(topCard)} down`"
-                @click="move(topCard, 1, $event)"
-                ><template #icon><Icon name="down" :size="16" /></template></Button
-              >
-              <Button
-                size="small"
-                variant="quiet"
-                icon-only
-                :aria-label="`Hide ${cardTitle(topCard)}`"
-                @click="toggleHidden(topCard)"
-                ><template #icon><Icon name="hide" :size="16" /></template></Button
-              >
-            </span>
-          </div>
-          <div class="t-dash-slot__body" :inert="customizing || undefined">
-            <DashboardBuiltinCard
-              card-key="counts"
+        <template v-for="(band, at) in laid" :key="band.kind === 'row' ? band.key : `band-${at}`">
+          <div
+            v-if="band.kind === 'row'"
+            :ref="(el) => setContainer(laneOf(at, null), el)"
+            class="t-dash-row"
+          >
+            <DashboardSlot
+              v-for="card in [current(band.key)].filter((one) => !!one) as DashboardCard[]"
+              :key="card.key"
+              v-bind="customizing ? reorder.item(0) : {}"
+              :card="card"
               :board="board"
               :places="places"
               :can-edit="canEdit"
+              :can-change="canCustomize"
               :customizing="customizing"
+              wide
+              :can-up="canStep(card, -1)"
+              :can-down="canStep(card, 1)"
+              :hint-id="hintId"
+              @step="(by, event) => moveStep(card, by, event)"
+              @column="(event) => switchColumn(card, event)"
+              @span="(event) => toggleSpan(card, event)"
+              @handle-key="(event) => onHandleKey(event, card)"
+              @edit="editCard(card)"
+              @duplicate="duplicateCard(card)"
+              @remove="removeCard(card)"
+              @hide="toggleHidden(card)"
+              @changed="maintenanceChanged"
             />
           </div>
-        </div>
-
+          <div
+            v-else
+            class="t-cols"
+            :class="{ 't-cols--single': !band.narrow.length && !customizing }"
+          >
+            <div
+              v-for="column in ['wide', 'narrow'] as const"
+              v-show="band[column].length || customizing"
+              :key="column"
+              :ref="(el) => setContainer(laneOf(at, column), el)"
+              class="t-stack t-dash-column"
+              :data-column="column"
+            >
+              <DashboardSlot
+                v-for="(card, index) in band[column].flatMap((key) => current(key) ?? [])"
+                :key="card.key"
+                v-bind="customizing ? reorder.item(index) : {}"
+                :card="card"
+                :board="board"
+                :places="places"
+                :can-edit="canEdit"
+                :can-change="canCustomize"
+                :customizing="customizing"
+                :wide="false"
+                :can-up="canStep(card, -1)"
+                :can-down="canStep(card, 1)"
+                :hint-id="hintId"
+                @step="(by, event) => moveStep(card, by, event)"
+                @column="(event) => switchColumn(card, event)"
+                @span="(event) => toggleSpan(card, event)"
+                @handle-key="(event) => onHandleKey(event, card)"
+                @edit="editCard(card)"
+                @duplicate="duplicateCard(card)"
+                @remove="removeCard(card)"
+                @hide="toggleHidden(card)"
+                @changed="maintenanceChanged"
+              />
+              <p v-if="customizing && !band[column].length" class="t-dash-drop">
+                {{ column === 'wide' ? 'Wide column' : 'Narrow column' }}: drag a card here
+              </p>
+            </div>
+          </div>
+        </template>
         <Card v-if="empty && !customizing">
           <EmptyState
             title="No things yet"
             description="Start with a place (Garage, Office) and put things inside it, or add a thing on its own."
           />
         </Card>
-
-        <div v-else class="t-cols" :class="{ 't-cols--single': !sideCards.length }">
-          <div
-            v-for="(group, side) in [mainCards, sideCards]"
-            v-show="group.length || (customizing && !side)"
-            :key="side"
-            :ref="(el) => setColumn(Boolean(side), el)"
-            class="t-stack t-dash-column"
-            :data-column="side ? 'side' : 'main'"
-          >
-            <div
-              v-for="(card, index) in group"
-              :key="card.key"
-              class="t-dash-slot"
-              :data-card="card.key"
-              :class="{ 't-dash-slot--editing': customizing }"
-              v-bind="customizing ? (side ? sideReorder : mainReorder).item(index) : {}"
-            >
-              <div v-if="customizing" class="t-dash-slot__bar">
-                <button
-                  type="button"
-                  class="t-dash-slot__handle ik-reorder-handle"
-                  :aria-label="`Move ${cardTitle(card)}`"
-                  aria-roledescription="drag handle"
-                  :aria-describedby="hintId"
-                  title="Drag, or press ↑ ↓, to move"
-                  @keydown="onHandleKey($event, card)"
-                >
-                  <Icon name="drag" :size="18" />
-                </button>
-                <span class="t-dash-slot__title t-line">{{ cardTitle(card) }}</span>
-                <span class="t-dash-slot__tools">
-                  <Button
-                    size="small"
-                    variant="quiet"
-                    icon-only
-                    :disabled="!canMove(card, -1)"
-                    :aria-label="`Move ${cardTitle(card)} up`"
-                    @click="move(card, -1, $event)"
-                    ><template #icon><Icon name="up" :size="16" /></template></Button
-                  >
-                  <Button
-                    size="small"
-                    variant="quiet"
-                    icon-only
-                    :disabled="!canMove(card, 1)"
-                    :aria-label="`Move ${cardTitle(card)} down`"
-                    @click="move(card, 1, $event)"
-                    ><template #icon><Icon name="down" :size="16" /></template></Button
-                  >
-                  <Button
-                    v-if="card.kind === 'list'"
-                    size="small"
-                    variant="quiet"
-                    icon-only
-                    :aria-label="`Edit ${cardTitle(card)}`"
-                    @click="editCard(card)"
-                    ><template #icon><Icon name="edit" :size="16" /></template></Button
-                  >
-                  <Button
-                    v-if="card.kind === 'list'"
-                    size="small"
-                    variant="quiet"
-                    icon-only
-                    :aria-label="`Remove ${cardTitle(card)}`"
-                    @click="removeCard(card)"
-                    ><template #icon><Icon name="delete" :size="16" /></template></Button
-                  >
-                  <Button
-                    size="small"
-                    variant="quiet"
-                    icon-only
-                    :aria-label="`Hide ${cardTitle(card)}`"
-                    @click="toggleHidden(card)"
-                    ><template #icon><Icon name="hide" :size="16" /></template></Button
-                  >
-                </span>
-              </div>
-              <div class="t-dash-slot__body" :inert="customizing || undefined">
-                <DashboardBuiltinCard
-                  v-if="card.kind === 'builtin' && card.builtin_key"
-                  :card-key="card.builtin_key"
-                  :board="board"
-                  :places="places"
-                  :can-edit="canEdit"
-                  :customizing="customizing"
-                  @changed="maintenanceChanged"
-                />
-                <DashboardListCard
-                  v-else-if="card.list && card.aggregate && card.result"
-                  :title="card.title ?? card.list.name"
-                  :list-id="card.list.id"
-                  :aggregate="card.aggregate"
-                  :field="card.field"
-                  :field-label="card.field_label"
-                  :unit="card.unit"
-                  :result="card.result"
-                  :customizing="customizing"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
         <section v-if="customizing" class="t-dash-hidden" aria-label="Hidden cards">
           <p class="t-dash-hidden__label">Hidden cards</p>
           <p v-if="!hiddenCards.length" class="t-empty">None: every card shows.</p>
@@ -540,68 +501,37 @@ async function removeCard(card: DashboardCard) {
           </div>
         </section>
         <span :id="hintId" class="t-dash-spoken"
-          >Drag, or press up or down arrow, to move the card.</span
+          >Drag, or press the up or down arrow, to move the card; left or right to the other
+          column.</span
         >
       </template>
     </div>
-
     <ThingFormModal v-model:show="adding" @saved="added" />
-    <DashboardCardDialog v-model:show="cardDialog" :card="editingCard" @saved="cardSaved" />
+    <DashboardCardDialog
+      v-model:show="cardDialog"
+      :card="editingCard"
+      :dashboard-id="dashboardId"
+      @saved="cardSaved"
+    />
   </PageShell>
 </template>
 
 <style scoped>
 /* A column's cards one under another; the kit's slot (the column's ::after) is drawn in it. */
-.t-dash-column {
+.t-dash-column,
+.t-dash-row {
   position: relative;
   min-width: 0;
 }
-.t-dash-slot {
-  min-width: 0;
-}
-.t-dash-slot--editing {
+.t-dash-drop {
   display: grid;
-  gap: 6px;
-  padding: 6px;
+  place-items: center;
+  min-height: 64px;
+  margin: 0;
   border: 1px dashed var(--color-border);
   border-radius: 14px;
-  background: var(--color-surface-1);
-}
-.t-dash-slot--editing .t-dash-slot__body {
-  pointer-events: none;
-  opacity: 0.85;
-}
-.t-dash-slot__bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.t-dash-slot__title {
-  flex: 1;
-  min-width: 0;
-  font-weight: 600;
-}
-.t-dash-slot__tools {
-  display: inline-flex;
-  gap: 2px;
-}
-.t-dash-slot__handle {
-  display: inline-grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: none;
   color: var(--color-text-muted);
-  cursor: grab;
-  touch-action: none;
-}
-.t-dash-slot__handle:focus-visible {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 1px;
+  font-size: 13px;
 }
 .t-dash-hidden {
   display: grid;

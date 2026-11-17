@@ -63,7 +63,7 @@ async def test_cards_have_a_table_that_refuses_shapes_no_card_has(postgres_datab
                 ),
                 {"id": list_id, "workspace": workspace},
             )
-        _alembic(migrated_url, "head")
+        _alembic(migrated_url, "0024_dashboard_cards")
 
         base = {
             "workspace": workspace,

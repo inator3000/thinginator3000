@@ -11,6 +11,7 @@ import type { Dashboard, ThingSummary } from '../../src/api/contracts'
 
 const api = vi.hoisted(() => ({
   dashboard: vi.fn(),
+  dashboards: vi.fn(),
   dashboardCards: vi.fn(),
   places: vi.fn(),
   markMaintenanceDone: vi.fn(),

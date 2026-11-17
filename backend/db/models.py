@@ -964,12 +964,10 @@ class ListReservation(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, Base):
     )
 
 
-# The dashboard's own cards, in the order a workspace without a layout sees them.
-# ``ck_dashboard_cards_builtin_key`` spells these out: a new key needs a
-# migration that widens it, or saving a layout (which writes a row for every
-# built-in card) fails the CHECK.
+# The dashboard's own cards, in the order a new dashboard has them (after
+# its Counts group). ``ck_dashboard_cards_builtin_key`` spells these out: a
+# new key needs a migration that widens it and adds its rows.
 DASHBOARD_BUILTINS = (
-    "counts",
     "recently_added",
     "places",
     "paid",
@@ -978,7 +976,13 @@ DASHBOARD_BUILTINS = (
     "needs_attention",
     "classes",
 )
-DASHBOARD_AGGREGATES = ("count", "sum", "avg", "top")
+DASHBOARD_CARD_KINDS = ("builtin", "query", "group", "chart")
+DASHBOARD_AGGREGATES = ("count", "sum", "avg", "top", "rows")
+DASHBOARD_TILE_AGGREGATES = ("count", "sum", "avg")
+DASHBOARD_COLUMNS = ("wide", "narrow")
+DASHBOARD_SPANS = ("column", "row")
+DASHBOARD_CHART_BY = ("bought", "added")
+DASHBOARD_CHART_STEPS = ("week", "month", "year")
 
 
 class ListShare(WorkspaceOwnedMixin, Base):
@@ -1018,54 +1022,135 @@ class ListShare(WorkspaceOwnedMixin, Base):
     last_viewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class DashboardCard(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
-    """A card of the workspace's dashboard, shared by its members, at
-    ``position`` and shown unless ``hidden``.
+class Dashboard(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
+    """A dashboard (a page of the dashboard) of the workspace, at ``position``
+    among those of its scope.
 
-    A ``builtin`` card is one of the dashboard's own (``builtin_key``); its row
-    exists once someone saved a layout, and a workspace without one sees them
-    all in ``DASHBOARD_BUILTINS`` order. A ``list`` card counts, adds up,
-    averages or ranks (``aggregate``) the Things of a list by ``field``
-    (``price`` or a number field as ``class.field``) and goes with its list."""
+    Without ``owner_id`` it is shared: every member sees it, owners and
+    editors change it. With one it is that member's own, seen by them alone,
+    and goes with their membership."""
+
+    __tablename__ = "dashboards"
+    __table_args__ = (
+        UniqueConstraint("id", "workspace_id", name="uq_dashboards_id_workspace"),
+        ForeignKeyConstraint(
+            ["workspace_id", "owner_id"],
+            ["workspace_memberships.workspace_id", "workspace_memberships.user_id"],
+            name="fk_dashboards_owner_membership",
+            ondelete="CASCADE",
+        ),
+        Index("ix_dashboards_workspace_owner_position", "workspace_id", "owner_id", "position"),
+    )
+
+    owner_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    name: Mapped[str] = mapped_column(String(40))
+    position: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now(), onupdate=utc_now
+    )
+
+
+class DashboardLastOpened(WorkspaceOwnedMixin, Base):
+    """The dashboard a member opened last in a workspace; gone with either."""
+
+    __tablename__ = "dashboard_last_opened"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "user_id"],
+            ["workspace_memberships.workspace_id", "workspace_memberships.user_id"],
+            name="fk_dashboard_last_opened_membership",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["dashboard_id", "workspace_id"],
+            ["dashboards.id", "dashboards.workspace_id"],
+            name="fk_dashboard_last_opened_dashboard",
+            ondelete="CASCADE",
+        ),
+    )
+
+    # The workspace's own column (scoped as every workspace table is), first of the key.
+    workspace_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    dashboard_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True))
+
+
+class DashboardCard(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
+    """A card of a dashboard, at ``position``, in its ``column`` (or across the
+    ``row``), shown unless ``hidden``.
+
+    ``builtin``: one of the dashboard's own (``builtin_key``). ``query``: the
+    Things a search finds (``query``; empty, every Thing) counted, added up,
+    averaged, the top of them by ``field`` (``price`` or a number field as
+    ``class.field``), or the first ``top_n`` rows in the search's own sort.
+    ``group``: tiles (``DashboardTile``), each a figure of its own search.
+    ``chart``: the Things of ``query`` counted or added up per week, month or
+    year (``chart_step``) by when they were bought or added (``chart_by``),
+    over the last ``chart_steps``.
+
+    ``list_id`` is the list a ``query`` card was made from by 0030 (its
+    search is ``list:"<name>"``), kept for that migration's downgrade only."""
 
     __tablename__ = "dashboard_cards"
     __table_args__ = (
-        CheckConstraint("kind IN ('builtin', 'list')", name="ck_dashboard_cards_kind"),
+        UniqueConstraint("id", "workspace_id", name="uq_dashboard_cards_id_workspace"),
+        CheckConstraint(f"kind IN {DASHBOARD_CARD_KINDS!r}", name="ck_dashboard_cards_kind"),
         CheckConstraint(
             f"builtin_key IS NULL OR builtin_key IN {DASHBOARD_BUILTINS!r}",
             name="ck_dashboard_cards_builtin_key",
         ),
-        CheckConstraint(
-            "(kind = 'builtin' AND builtin_key IS NOT NULL AND list_id IS NULL"
-            " AND aggregate IS NULL AND field IS NULL AND top_n IS NULL AND title IS NULL)"
-            " OR (kind = 'list' AND builtin_key IS NULL AND list_id IS NOT NULL"
-            " AND aggregate IS NOT NULL)",
-            name="ck_dashboard_cards_shape",
-        ),
+        CheckConstraint(f'"column" IN {DASHBOARD_COLUMNS!r}', name="ck_dashboard_cards_column"),
+        CheckConstraint(f"span IN {DASHBOARD_SPANS!r}", name="ck_dashboard_cards_span"),
         CheckConstraint(
             f"aggregate IS NULL OR aggregate IN {DASHBOARD_AGGREGATES!r}",
             name="ck_dashboard_cards_aggregate",
         ),
         CheckConstraint(
-            "(aggregate = 'count') = (field IS NULL) OR kind = 'builtin'",
+            "(kind = 'builtin' AND builtin_key IS NOT NULL AND list_id IS NULL"
+            " AND aggregate IS NULL AND field IS NULL AND top_n IS NULL AND title IS NULL"
+            " AND query IS NULL AND chart_by IS NULL)"
+            " OR (kind = 'query' AND builtin_key IS NULL AND query IS NOT NULL"
+            " AND aggregate IS NOT NULL AND chart_by IS NULL)"
+            " OR (kind = 'group' AND builtin_key IS NULL AND list_id IS NULL"
+            " AND query IS NULL AND aggregate IS NULL AND field IS NULL AND top_n IS NULL"
+            " AND chart_by IS NULL)"
+            " OR (kind = 'chart' AND builtin_key IS NULL AND list_id IS NULL"
+            " AND query IS NOT NULL AND aggregate IN ('count', 'sum') AND top_n IS NULL"
+            " AND chart_by IS NOT NULL)",
+            name="ck_dashboard_cards_shape",
+        ),
+        CheckConstraint(
+            "kind IN ('builtin', 'group') OR (aggregate IN ('count', 'rows')) = (field IS NULL)",
             name="ck_dashboard_cards_field",
         ),
         CheckConstraint(
-            "(aggregate = 'top') = (top_n IS NOT NULL) OR kind = 'builtin'",
+            "kind IN ('builtin', 'group') OR (aggregate IN ('top', 'rows')) = (top_n IS NOT NULL)",
             name="ck_dashboard_cards_top_n",
         ),
         CheckConstraint(
             "top_n IS NULL OR top_n BETWEEN 1 AND 20", name="ck_dashboard_cards_top_n_range"
         ),
+        CheckConstraint(
+            "(chart_by IS NULL AND chart_step IS NULL AND chart_steps IS NULL)"
+            f" OR (chart_by IN {DASHBOARD_CHART_BY!r} AND chart_step IN {DASHBOARD_CHART_STEPS!r}"
+            " AND chart_steps BETWEEN 1 AND 60)",
+            name="ck_dashboard_cards_chart",
+        ),
         ForeignKeyConstraint(
-            ["list_id", "workspace_id"],
-            ["lists.id", "lists.workspace_id"],
-            name="fk_dashboard_cards_list_workspace",
+            ["dashboard_id", "workspace_id"],
+            ["dashboards.id", "dashboards.workspace_id"],
+            name="fk_dashboard_cards_dashboard_workspace",
             ondelete="CASCADE",
         ),
+        Index("ix_dashboard_cards_dashboard_position", "dashboard_id", "position"),
         Index(
-            "uq_dashboard_cards_workspace_builtin",
-            "workspace_id",
+            "uq_dashboard_cards_dashboard_builtin",
+            "dashboard_id",
             "builtin_key",
             unique=True,
             postgresql_where=text("builtin_key IS NOT NULL"),
@@ -1073,15 +1158,62 @@ class DashboardCard(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAudit
         ),
     )
 
+    dashboard_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True))
     kind: Mapped[str] = mapped_column(String(8))
     builtin_key: Mapped[str | None] = mapped_column(String(24), nullable=True)
     list_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    query: Mapped[str | None] = mapped_column(String(500), nullable=True)
     aggregate: Mapped[str | None] = mapped_column(String(8), nullable=True)
     field: Mapped[str | None] = mapped_column(String(401), nullable=True)
     top_n: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     title: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    chart_by: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    chart_step: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    chart_steps: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     position: Mapped[int] = mapped_column(Integer)
+    column: Mapped[str] = mapped_column(String(8), default="narrow", server_default="narrow")
+    span: Mapped[str] = mapped_column(String(8), default="column", server_default="column")
+    click_through: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now(), onupdate=utc_now
+    )
+
+
+class DashboardTile(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
+    """A tile of a ``group`` card, at ``position``: the Things ``query`` finds
+    counted, or their ``field`` added up or averaged, under ``label``.
+    ``note`` is a line under the figure; ``{n}`` in it is how many Things
+    ``note_query`` finds ("+{n} this week")."""
+
+    __tablename__ = "dashboard_tiles"
+    __table_args__ = (
+        CheckConstraint(
+            f"aggregate IN {DASHBOARD_TILE_AGGREGATES!r}", name="ck_dashboard_tiles_aggregate"
+        ),
+        CheckConstraint("(aggregate = 'count') = (field IS NULL)", name="ck_dashboard_tiles_field"),
+        CheckConstraint("tone IS NULL OR tone = 'brand'", name="ck_dashboard_tiles_tone"),
+        ForeignKeyConstraint(
+            ["card_id", "workspace_id"],
+            ["dashboard_cards.id", "dashboard_cards.workspace_id"],
+            name="fk_dashboard_tiles_card_workspace",
+            ondelete="CASCADE",
+        ),
+        Index("ix_dashboard_tiles_card_position", "card_id", "position"),
+    )
+
+    card_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True))
+    position: Mapped[int] = mapped_column(Integer)
+    label: Mapped[str] = mapped_column(String(40))
+    query: Mapped[str] = mapped_column(String(500))
+    aggregate: Mapped[str] = mapped_column(String(8))
+    field: Mapped[str | None] = mapped_column(String(401), nullable=True)
+    tone: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    note: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    note_query: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, server_default=func.now()
     )

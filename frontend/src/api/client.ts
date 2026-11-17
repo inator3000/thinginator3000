@@ -16,6 +16,7 @@ import type {
   DashboardCardPreview,
   DashboardCards,
   DashboardLayout,
+  Dashboards,
   DocumentKind,
   DocumentList,
   DocumentPatch,
@@ -171,24 +172,32 @@ export const api = {
   /** The dashboard as of `today`, the browser's calendar day (`YYYY-MM-DD`). */
   dashboard: (today: string | null, init: ApiRequestOptions = {}) =>
     request<Dashboard>('/dashboard', { ...init, query: { today } }),
-  /** The dashboard's cards in the workspace's order, list cards with their results. */
-  dashboardCards: (init: ApiRequestOptions = {}) =>
-    request<DashboardCards>('/dashboard/cards', init),
+  /** The dashboards the member sees: the shared ones, then their own; the one opened last. */
+  dashboards: (init: ApiRequestOptions = {}) => request<Dashboards>('/dashboards', init),
+  /** A dashboard's cards in order, hidden ones too, each with what it shows. */
+  dashboardCards: (dashboardId: string, init: ApiRequestOptions = {}) =>
+    request<DashboardCards>(`/dashboards/${dashboardId}/cards`, init),
   previewDashboardCard: (data: DashboardCardInput, init: ApiRequestOptions = {}) =>
-    request<DashboardCardPreview>('/dashboard/cards/preview', {
+    request<DashboardCardPreview>('/dashboard-cards/preview', {
       ...init,
       method: 'POST',
       json: data,
     }),
-  createDashboardCard: (data: DashboardCardInput) =>
-    request<DashboardCard>('/dashboard/cards', { method: 'POST', json: data }),
+  createDashboardCard: (dashboardId: string, data: DashboardCardInput) =>
+    request<DashboardCard>(`/dashboards/${dashboardId}/cards`, { method: 'POST', json: data }),
   updateDashboardCard: (id: string, data: DashboardCardPatch) =>
-    request<DashboardCard>(`/dashboard/cards/${id}`, { method: 'PATCH', json: data }),
+    request<DashboardCard>(`/dashboard-cards/${id}`, { method: 'PATCH', json: data }),
   deleteDashboardCard: (id: string) =>
-    request<void>(`/dashboard/cards/${id}`, { method: 'DELETE' }),
-  /** Every card in a new order with those to hide; 409 when the cards changed meanwhile. */
-  saveDashboardLayout: (data: DashboardLayout) =>
-    request<DashboardCards>('/dashboard/layout', { method: 'PUT', json: data }),
+    request<void>(`/dashboard-cards/${id}`, { method: 'DELETE' }),
+  /** A copy of the card right after it, or at the end of `dashboard_id`. */
+  duplicateDashboardCard: (id: string, dashboardId: string | null = null) =>
+    request<DashboardCard>(`/dashboard-cards/${id}/duplicate`, {
+      method: 'POST',
+      json: { dashboard_id: dashboardId },
+    }),
+  /** Every card in a new order, each in its column and span, hidden or not; 409 when the cards changed meanwhile. */
+  saveDashboardLayout: (dashboardId: string, data: DashboardLayout) =>
+    request<DashboardCards>(`/dashboards/${dashboardId}/layout`, { method: 'PUT', json: data }),
   lists: (init: ApiRequestOptions = {}) => request<{ items: ThingList[] }>('/lists', init),
   getList: (id: string, init: ApiRequestOptions = {}) => request<ThingList>(`/lists/${id}`, init),
   createList: (data: ListInput) => request<ThingList>('/lists', { method: 'POST', json: data }),

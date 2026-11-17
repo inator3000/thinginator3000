@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import {
+  Button,
   Card,
   CardAction,
   CardContent,
@@ -12,26 +13,39 @@ import {
   Row,
 } from '@inator/ui-kit/v2'
 import type { DashboardCardResult } from '../../api/contracts'
-import { moneyLines, numberText, rowValueText, thingsText, valuedText } from '../../lib/dashboard'
+import {
+  moneyLines,
+  numberText,
+  rowValueText,
+  thingsLink,
+  thingsText,
+  valuedText,
+} from '../../lib/dashboard'
 import ThingThumb from '../ThingThumb.vue'
 
-// A card from a list: its Things counted ("9 things"), added up ("€1,240
-// total", a line per currency), averaged ("avg RAM 64 GB") or the largest of
-// them by a field, as the server computed them. The header opens the list.
+// A card of the Things a search finds: counted ("9 things"), added up
+// ("€1,240 total", a line per currency), averaged ("avg RAM 64 GB"), the
+// largest of them by a field, or the first of them in the search's own sort
+// (rows), as the server computed them. With click-through the header opens
+// the search on the Things page.
 const props = defineProps<{
   title: string
-  listId: string
-  aggregate: 'count' | 'sum' | 'avg' | 'top'
+  query: string
+  aggregate: 'count' | 'sum' | 'avg' | 'top' | 'rows'
   // `price`, or a number field as `class.field`.
   field?: string | null
   fieldLabel?: string | null
   unit?: string | null
   result: DashboardCardResult
+  clickThrough?: boolean
   // In the Add card dialog: no link out, the header names it a preview.
   preview?: boolean
   // In Customize: the slot's bar carries the title, so no header of its own.
   customizing?: boolean
+  // The member may change the card: a search or field that no longer reads offers Edit.
+  editable?: boolean
 }>()
+const emit = defineEmits<{ edit: [] }>()
 
 const router = useRouter()
 
@@ -52,18 +66,30 @@ const hint = computed(() =>
 const numberWord = computed(
   () => `${props.aggregate === 'avg' ? 'avg' : 'total'} ${props.fieldLabel ?? ''} `,
 )
+// A list named in the search gone (list:"Name"), a mistyped search, a field deleted: the card is fixed by editing it.
+const fixable = computed(
+  () =>
+    props.editable &&
+    !props.preview &&
+    !props.customizing &&
+    (props.result.error === 'query' || props.result.error === 'field'),
+)
 const counted = computed(() => valuedText(props.result, price.value))
 const empty = computed(() => {
   const result = props.result
-  if (result.error === 'query') return "The list's search no longer reads: open the list to fix it."
+  if (result.error === 'query') {
+    return `Its search no longer reads (${result.message ?? 'a part of it'}): edit the card to fix it.`
+  }
   if (result.error === 'field') return 'Its field is gone: edit the card to pick another.'
+  if (result.error === 'slow') return 'This one took too long: it shows again on the next visit.'
+  if (props.aggregate === 'rows' && !result.rows?.length) return 'Its search finds nothing yet.'
   if (props.aggregate === 'top' && !result.rows?.length) {
     return result.others
       ? `None priced in the default currency (${thingsText(result.others)} in others).`
       : 'None of its things has a value yet.'
   }
   if ((props.aggregate === 'sum' || props.aggregate === 'avg') && !result.valued) {
-    return result.things ? 'None of its things has a value yet.' : 'The list is empty.'
+    return result.things ? 'None of its things has a value yet.' : 'Its search finds nothing yet.'
   }
   return ''
 })
@@ -72,12 +98,15 @@ const empty = computed(() => {
 <template>
   <Card class="t-dash-list">
     <CardHeader v-if="!customizing" :title="title" :hint="hint">
-      <template #icon><icons.lists /></template>
-      <template v-if="!preview" #actions>
-        <CardAction :label="`Open ${title}`" :to="`/lists/${listId}`"><icons.next /></CardAction>
+      <template #icon><icons.search /></template>
+      <template v-if="!preview && clickThrough" #actions>
+        <CardAction :label="`Open ${title}`" :to="thingsLink(query)"><icons.next /></CardAction>
       </template>
     </CardHeader>
     <CardEmpty v-if="empty" :interactive="false">{{ empty }}</CardEmpty>
+    <CardContent v-if="fixable">
+      <Button size="small" @click="emit('edit')">Edit card</Button>
+    </CardContent>
     <CardContent v-else-if="aggregate === 'count'">
       <p class="t-dash-list__big t-num">{{ thingsText(result.things ?? 0) }}</p>
     </CardContent>
@@ -111,7 +140,7 @@ const empty = computed(() => {
             ><ThingThumb :name="row.thing.name" :cover="row.thing.cover" /></template
           >
           <span class="t-line t-strong">{{ row.thing.name }}</span>
-          <template #trailing>
+          <template v-if="aggregate === 'top'" #trailing>
             <span class="t-mono t-row__trailing">{{ rowValueText(row, unit) }}</span>
           </template>
         </Row>

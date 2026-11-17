@@ -1,5 +1,6 @@
-"""The dashboard's routes: what it shows, and its layout of cards, which
-every member reads and owners and editors change."""
+"""The dashboard's routes: what the built-in cards show, the member's
+dashboards, and their cards. Every member reads the shared dashboards and
+their own; owners and editors change the shared ones, a member their own."""
 
 from __future__ import annotations
 
@@ -15,15 +16,23 @@ from app.application import errors
 from app.application.dashboard import cards
 from app.application.things import queries
 from app.contracts.dashboard import (
-    DashboardCardIn,
     DashboardCardOut,
     DashboardCardPatch,
     DashboardCardPreviewOut,
     DashboardCardsOut,
+    DashboardCardsOutV1,
     DashboardLayoutIn,
+    DashboardsOut,
+    DuplicateCardIn,
+    QueryCardIn,
 )
 from app.contracts.things import DashboardOut
-from app.transport.dependencies import get_db, get_thing_context, mutation_uow_factory
+from app.transport.dependencies import (
+    get_dashboard_context,
+    get_db,
+    get_thing_context,
+    mutation_uow_factory,
+)
 from app.transport.http_errors import error_responses
 
 router = APIRouter(tags=["things"])
@@ -47,76 +56,103 @@ async def dashboard(
     return await queries.dashboard(workspace=workspace, db=db, today=today)
 
 
-@router.get("/dashboard/cards", response_model=DashboardCardsOut)
-async def dashboard_cards(
-    workspace: OperationContext = Depends(get_thing_context),
+@router.get("/dashboards", response_model=DashboardsOut)
+async def list_dashboards(
+    workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
 ):
-    """The dashboard's cards in the workspace's order, shown and hidden ones:
-    the built-in ones (by ``builtin_key``) and those from lists, each with
-    its ``result`` computed here. A workspace that never saved a layout has
-    every built-in card, in the built-in order."""
+    """The dashboards the member sees: the shared ones, then their own. A
+    workspace without one gets "Home", of the default cards."""
 
-    return await cards.list_cards(workspace=workspace, db=db)
+    return await cards.list_dashboards(
+        workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
+    )
 
 
-_CARD_ERRORS = (
-    errors.LIST_NOT_FOUND,
-    errors.DASHBOARD_FIELD_INVALID,
+@router.get(
+    "/dashboards/{dashboard_id}/cards",
+    response_model=DashboardCardsOut,
+    responses=error_responses(errors.DASHBOARD_NOT_FOUND),
 )
+async def dashboard_cards(
+    dashboard_id: UUID,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """The dashboard's cards in order, shown and hidden ones, each with what
+    it shows computed here. A card whose figures take longer than a few
+    seconds says so (``error: slow``); the others still come."""
+
+    return await cards.list_cards(dashboard_id=dashboard_id, workspace=workspace, db=db)
+
+
+_QUERY_ERRORS = (errors.QUERY_INVALID, errors.DASHBOARD_FIELD_INVALID)
+_CARD_WRITE_ERRORS = (errors.DASHBOARD_CARD_NOT_FOUND, errors.WORKSPACE_EDITOR_REQUIRED)
 
 
 @router.post(
-    "/dashboard/cards/preview",
+    "/dashboard-cards/preview",
     response_model=DashboardCardPreviewOut,
-    responses=error_responses(*_CARD_ERRORS),
+    responses=error_responses(errors.DASHBOARD_FIELD_INVALID),
 )
 async def preview_dashboard_card(
-    payload: DashboardCardIn,
-    workspace: OperationContext = Depends(get_thing_context),
+    payload: QueryCardIn,
+    workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
 ):
-    """What a card from a list would show, without adding it."""
+    """What a card would show, without adding it. A search that does not
+    read comes back as the card's ``error: query`` with its span."""
 
     return await cards.preview_card(payload=payload, workspace=workspace, db=db)
 
 
 @router.post(
-    "/dashboard/cards",
+    "/dashboards/{dashboard_id}/cards",
     response_model=DashboardCardOut,
     status_code=201,
-    responses=error_responses(*_CARD_ERRORS, errors.DASHBOARD_CARD_LIMIT),
+    responses=error_responses(
+        *_QUERY_ERRORS,
+        errors.DASHBOARD_NOT_FOUND,
+        errors.WORKSPACE_EDITOR_REQUIRED,
+        errors.DASHBOARD_CARD_LIMIT,
+    ),
 )
 async def create_dashboard_card(
-    payload: DashboardCardIn,
-    workspace: OperationContext = Depends(get_thing_context),
+    dashboard_id: UUID,
+    payload: QueryCardIn,
+    workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
 ):
-    """A card from a list, at the end of the dashboard: its Things counted,
-    added up or averaged by a field, or the top of them by it."""
+    """A card at the end of the dashboard: the Things a search finds counted,
+    added up or averaged by a field, the top of them by it, or the first of
+    them in the search's own sort."""
 
     return await cards.create_card(
-        payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
+        dashboard_id=dashboard_id,
+        payload=payload,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
     )
 
 
 @router.patch(
-    "/dashboard/cards/{card_id}",
+    "/dashboard-cards/{card_id}",
     response_model=DashboardCardOut,
     responses=error_responses(
-        errors.DASHBOARD_CARD_NOT_FOUND,
+        *_CARD_WRITE_ERRORS,
+        *_QUERY_ERRORS,
         errors.DASHBOARD_BUILTIN_CARD,
         errors.DASHBOARD_CARD_SHAPE,
-        errors.DASHBOARD_FIELD_INVALID,
     ),
 )
 async def update_dashboard_card(
     card_id: UUID,
     payload: DashboardCardPatch,
-    workspace: OperationContext = Depends(get_thing_context),
+    workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
 ):
-    """A list card's title, aggregate, field or top; it keeps its list."""
+    """A card's title, click-through, search, aggregate, field or top."""
 
     return await cards.update_card(
         card_id=card_id,
@@ -128,36 +164,86 @@ async def update_dashboard_card(
 
 
 @router.delete(
-    "/dashboard/cards/{card_id}",
+    "/dashboard-cards/{card_id}",
     status_code=204,
-    responses=error_responses(errors.DASHBOARD_CARD_NOT_FOUND, errors.DASHBOARD_BUILTIN_CARD),
+    responses=error_responses(*_CARD_WRITE_ERRORS, errors.DASHBOARD_BUILTIN_CARD),
 )
 async def delete_dashboard_card(
     card_id: UUID,
-    workspace: OperationContext = Depends(get_thing_context),
+    workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
 ) -> None:
-    """A list card goes; its list stays. A built-in card is hidden instead."""
+    """A card goes, with its tiles. A built-in card is hidden instead."""
 
     await cards.delete_card(
         card_id=card_id, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
     )
 
 
+@router.post(
+    "/dashboard-cards/{card_id}/duplicate",
+    response_model=DashboardCardOut,
+    status_code=201,
+    responses=error_responses(
+        *_CARD_WRITE_ERRORS,
+        errors.DASHBOARD_NOT_FOUND,
+        errors.DASHBOARD_BUILTIN_CARD,
+        errors.DASHBOARD_CARD_LIMIT,
+    ),
+)
+async def duplicate_dashboard_card(
+    card_id: UUID,
+    payload: DuplicateCardIn,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """A copy of the card with its tiles, right after it, or at the end of
+    another dashboard the member may change."""
+
+    return await cards.duplicate_card(
+        card_id=card_id,
+        payload=payload,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
+
+
 @router.put(
-    "/dashboard/layout",
+    "/dashboards/{dashboard_id}/layout",
     response_model=DashboardCardsOut,
-    responses=error_responses(errors.DASHBOARD_LAYOUT_STALE),
+    responses=error_responses(
+        errors.DASHBOARD_NOT_FOUND,
+        errors.WORKSPACE_EDITOR_REQUIRED,
+        errors.DASHBOARD_LAYOUT_STALE,
+    ),
 )
 async def save_dashboard_layout(
+    dashboard_id: UUID,
     payload: DashboardLayoutIn,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Every card of the dashboard in a new order, each in its column, across
+    the row or not, hidden or not. Other cards than the dashboard has now
+    (another member added or removed one meanwhile) are refused: read the
+    cards again."""
+
+    return await cards.save_layout(
+        dashboard_id=dashboard_id,
+        payload=payload,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.get("/dashboard/cards", response_model=DashboardCardsOutV1, deprecated=True)
+async def dashboard_cards_v1(
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
 ):
-    """Every card of the dashboard in a new order, with those to hide. An
-    order of other cards than the dashboard has now (another member added
-    or removed one meanwhile) is refused: read the cards again."""
+    """v1, for a page loaded before dashboards (one release): the first
+    shared dashboard's built-in cards and cards from lists, read-only."""
 
-    return await cards.save_layout(
-        payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
-    )
+    return await cards.list_cards_v1(workspace=workspace, db=db)

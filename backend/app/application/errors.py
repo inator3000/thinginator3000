@@ -645,12 +645,18 @@ def reservation_code_unknown() -> NotFoundError:
     return NotFoundError(RESERVATION_CODE_UNKNOWN, "No reservations for this code")
 
 
+DASHBOARD_NOT_FOUND = "dashboard.not_found"
 DASHBOARD_CARD_NOT_FOUND = "dashboard.card_not_found"
 DASHBOARD_CARD_LIMIT = "dashboard.card_limit"
 DASHBOARD_FIELD_INVALID = "dashboard.field_invalid"
 DASHBOARD_BUILTIN_CARD = "dashboard.builtin_card"
 DASHBOARD_CARD_SHAPE = "dashboard.card_shape"
 DASHBOARD_LAYOUT_STALE = "dashboard.layout_stale"
+
+
+def dashboard_not_found() -> NotFoundError:
+    # Another workspace's dashboard and another member's own read as none.
+    return NotFoundError(DASHBOARD_NOT_FOUND, "Dashboard not found")
 
 
 def dashboard_card_not_found() -> NotFoundError:
@@ -661,7 +667,7 @@ def dashboard_card_not_found() -> NotFoundError:
 def dashboard_card_limit(most: int) -> InvalidInputError:
     return InvalidInputError(
         DASHBOARD_CARD_LIMIT,
-        f"A dashboard holds at most {most} cards from lists",
+        f"A dashboard holds at most {most} cards",
         params={"most": most},
     )
 

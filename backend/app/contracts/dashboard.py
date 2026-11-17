@@ -1,6 +1,9 @@
-"""Request and response schemas of the dashboard's layout: its cards in order,
-the built-in ones and cards from lists, each shown or hidden, shared by the
-workspace's members."""
+"""Request and response schemas of the dashboards: a workspace's pages of
+cards, each card one of the dashboard's own (built-in), a search's Things
+counted, added up, ranked or listed (query), a group of tiles, or a chart.
+
+The v1 shapes at the end (``…V1``) answer ``GET /dashboard/cards`` for one
+release, for a page loaded before v2."""
 
 from __future__ import annotations
 
@@ -18,7 +21,7 @@ from inator_backend_kit import (
 )
 from pydantic import BeforeValidator, Field, model_validator
 
-from app.contracts.lists import ListKind
+from app.contracts.lists import QUERY_MAX_LENGTH, ListKind
 from app.contracts.things import ThingSummaryOut
 from db.models import DASHBOARD_BUILTINS
 
@@ -26,7 +29,7 @@ TITLE_MAX_LENGTH = 80
 TOP_MAX = 20
 # What ``field`` names besides a number field (``class.field``).
 PRICE = "price"
-# The built-in cards and the list cards a layout names at most.
+# The cards a layout names at most (a dashboard holds 24; room for a race).
 MAX_LAYOUT_KEYS = 64
 
 
@@ -35,6 +38,18 @@ class CardAggregate(StrEnum):
     SUM = "sum"
     AVG = "avg"
     TOP = "top"
+    # The first ``top_n`` Things in the search's own sort.
+    ROWS = "rows"
+
+
+class CardColumn(StrEnum):
+    WIDE = "wide"
+    NARROW = "narrow"
+
+
+class CardSpan(StrEnum):
+    COLUMN = "column"
+    ROW = "row"
 
 
 BuiltinKey = Literal[DASHBOARD_BUILTINS]  # type: ignore[valid-type]
@@ -58,68 +73,102 @@ CardField = Annotated[
     Annotated[str, bounded_string(min_length=1, max_length=401, single_line=True)] | None,
     BeforeValidator(_blank_to_none),
 ]
+# A search as the Things page reads it; empty, every Thing.
+CardQuery = Annotated[str, bounded_string(max_length=QUERY_MAX_LENGTH, single_line=True)]
 
 
 def check_shape(aggregate: CardAggregate, field: str | None, top_n: int | None) -> None:
-    if (aggregate == CardAggregate.COUNT) != (field is None):
-        raise ValueError("A count takes no field; a sum, an average and a top take one")
-    if (aggregate == CardAggregate.TOP) != (top_n is not None):
-        raise ValueError("A top takes top_n, how many Things it shows; no other card does")
+    takes_field = aggregate not in (CardAggregate.COUNT, CardAggregate.ROWS)
+    if takes_field != (field is not None):
+        raise ValueError("A count and rows take no field; a sum, an average and a top take one")
+    if (aggregate in (CardAggregate.TOP, CardAggregate.ROWS)) != (top_n is not None):
+        raise ValueError("A top and rows take top_n, how many Things they show; no other card does")
 
 
-class DashboardCardIn(StrictRequestModel):
-    """A card from a list: its Things counted, added up or averaged by
-    ``field``, or the ``top_n`` of them by it (``price``, or a number field
-    as ``class.field``). Without a title it is called as its list is."""
+class DashboardPageOut(StrictResponseModel):
+    id: UUID
+    name: str
+    # ``shared`` with the workspace's members, or the asking member's own.
+    scope: Literal["shared", "personal"]
+    # Whether the asking member may change its cards.
+    can_edit: bool
 
-    list_id: UUID
+
+class DashboardsOut(StrictResponseModel):
+    """The dashboards the asking member sees: the shared ones in their
+    order, then their own."""
+
+    dashboards: list[DashboardPageOut]
+    # The one they opened last, if it is still there.
+    last_id: UUID | None = None
+    # Whether they may add shared dashboards (owners and editors).
+    can_add_shared: bool
+
+
+class QueryCardIn(StrictRequestModel):
+    """A card of the Things ``query`` finds: counted, added up or averaged by
+    ``field``, the ``top_n`` of them by it (``price``, or a number field as
+    ``class.field``), or the first ``top_n`` of them in the search's own sort
+    (``rows``). Without a title it is called "Things"."""
+
+    kind: Literal["query"] = "query"
+    query: CardQuery = ""
     aggregate: CardAggregate
     field: CardField = None
     top_n: Annotated[int | None, Field(ge=1, le=TOP_MAX)] = None
     title: CardTitle = None
+    column: CardColumn = CardColumn.NARROW
+    span: CardSpan = CardSpan.COLUMN
+    click_through: bool = True
 
     @model_validator(mode="after")
-    def _shape(self) -> DashboardCardIn:
+    def _shape(self) -> QueryCardIn:
         check_shape(self.aggregate, self.field, self.top_n)
         return self
 
 
 class DashboardCardPatch(StrictRequestModel):
     """Only the fields sent change; an aggregate is sent with the field and
-    ``top_n`` it takes. A card keeps its list."""
+    ``top_n`` it takes."""
 
+    query: CardQuery | None = None
     aggregate: CardAggregate | None = None
     field: CardField = None
     top_n: Annotated[int | None, Field(ge=1, le=TOP_MAX)] = None
     title: CardTitle = None
+    click_through: bool | None = None
 
 
-# A built-in card's key or a list card's id.
+class DuplicateCardIn(StrictRequestModel):
+    """Into ``dashboard_id`` (one the member may change), else the card's own,
+    right after it."""
+
+    dashboard_id: UUID | None = None
+
+
+# A built-in card's key or a card's id.
 LayoutKey = Annotated[str, bounded_string(min_length=1, max_length=36, single_line=True)]
 
 
-class DashboardLayoutIn(StrictRequestModel):
-    """Every card of the dashboard, each once, in the order wanted (a
-    built-in one by its key, a list card by its id), and those to hide."""
+class LayoutCardIn(StrictRequestModel):
+    key: LayoutKey
+    column: CardColumn
+    span: CardSpan = CardSpan.COLUMN
+    hidden: bool = False
 
-    order: Annotated[list[LayoutKey], bounded_collection(max_length=MAX_LAYOUT_KEYS)]
-    hidden: Annotated[list[LayoutKey], bounded_collection(max_length=MAX_LAYOUT_KEYS)] = Field(
-        default_factory=list
-    )
+
+class DashboardLayoutIn(StrictRequestModel):
+    """Every card of the dashboard, each once, in the order wanted, each with
+    its column, span and whether it is hidden."""
+
+    cards: Annotated[list[LayoutCardIn], bounded_collection(max_length=MAX_LAYOUT_KEYS)]
 
     @model_validator(mode="after")
     def _once(self) -> DashboardLayoutIn:
-        if len(set(self.order)) != len(self.order):
+        keys = [card.key for card in self.cards]
+        if len(set(keys)) != len(keys):
             raise ValueError("Each card is named once")
-        if not set(self.hidden) <= set(self.order):
-            raise ValueError("A hidden card is one of the order's")
         return self
-
-
-class CardListOut(StrictResponseModel):
-    id: UUID
-    name: str
-    kind: ListKind
 
 
 class CardMoneyOut(StrictResponseModel):
@@ -131,17 +180,23 @@ class CardMoneyOut(StrictResponseModel):
 
 class CardRowOut(StrictResponseModel):
     thing: ThingSummaryOut
-    value: Decimal
+    # A top's value; rows have none.
+    value: Decimal | None = None
     # With a price: its currency; a number field has none.
     currency: str | None = None
 
 
 class CardResultOut(StrictResponseModel):
-    """What a list card shows, computed on the server. ``error``: the list's
-    search no longer reads (``query``) or the field is gone (``field``)."""
+    """What a card or a tile shows, computed on the server. ``error``: its
+    search does not read (``query``, with ``message`` and the span
+    ``start``..``end`` it is about: a list it names is gone, say), the field
+    is gone (``field``), or it took too long (``slow``)."""
 
-    error: Literal["query", "field"] | None = None
-    # The Things of the list.
+    error: Literal["query", "field", "slow"] | None = None
+    message: str | None = None
+    start: int | None = None
+    end: int | None = None
+    # The Things the search finds.
     things: int | None = None
     # Of them, those with a value of the field.
     valued: int | None = None
@@ -151,34 +206,55 @@ class CardResultOut(StrictResponseModel):
     # A number field's sum or average.
     amount: Decimal | None = None
     unit: str | None = None
-    # A top: the Things with the largest values, largest first. By price, in
-    # the default currency only; ``others`` counts those priced in another.
+    # A top: the Things with the largest values, largest first (by price, in
+    # the default currency only; ``others`` counts those priced in another).
+    # Rows: the first Things in the search's sort.
     rows: list[CardRowOut] | None = None
     others: int | None = None
 
 
+class TileOut(StrictResponseModel):
+    id: UUID
+    label: str
+    query: str
+    aggregate: Literal["count", "sum", "avg"]
+    field: str | None = None
+    field_label: str | None = None
+    tone: Literal["brand"] | None = None
+    # ``{n}`` in it stands for ``note_count``.
+    note: str | None = None
+    note_query: str | None = None
+    note_count: int | None = None
+    result: CardResultOut
+
+
 class DashboardCardOut(StrictResponseModel):
-    # A built-in card's ``builtin_key``, a list card's id: what a layout names it by.
+    # A built-in card's ``builtin_key``, another card's id: what a layout names it by.
     key: str
-    kind: Literal["builtin", "list"]
+    kind: Literal["builtin", "query", "group", "chart"]
     builtin_key: BuiltinKey | None = None
     id: UUID | None = None
-    list: CardListOut | None = None
+    query: str | None = None
     aggregate: CardAggregate | None = None
     field: str | None = None
     # "Price", or the field's name as its class has it.
     field_label: str | None = None
     unit: str | None = None
     top_n: int | None = None
-    # A list card's own title, else its list's name; ``None`` for a built-in one.
+    # A query card's title ("Things" without one of its own); a group's, if any.
     title: str | None = None
+    column: CardColumn
+    span: CardSpan
+    click_through: bool
     hidden: bool = False
     result: CardResultOut | None = None
+    tiles: list[TileOut] | None = None
 
 
 class DashboardCardsOut(StrictResponseModel):
+    dashboard: DashboardPageOut
     cards: list[DashboardCardOut]
-    # Whether the asking member may change the layout (owners and editors).
+    # Whether the asking member may change its cards and layout.
     can_edit: bool
 
 
@@ -187,3 +263,33 @@ class DashboardCardPreviewOut(StrictResponseModel):
     unit: str | None = None
     title: str
     result: CardResultOut
+
+
+# --- v1, for one release: ``GET /dashboard/cards``.
+
+
+class CardListOutV1(StrictResponseModel):
+    id: UUID
+    name: str
+    kind: ListKind
+
+
+class DashboardCardOutV1(StrictResponseModel):
+    key: str
+    kind: Literal["builtin", "list"]
+    builtin_key: Literal[("counts", *DASHBOARD_BUILTINS)] | None = None  # type: ignore[valid-type]
+    id: UUID | None = None
+    list: CardListOutV1 | None = None
+    aggregate: Literal["count", "sum", "avg", "top"] | None = None
+    field: str | None = None
+    field_label: str | None = None
+    unit: str | None = None
+    top_n: int | None = None
+    title: str | None = None
+    hidden: bool = False
+    result: CardResultOut | None = None
+
+
+class DashboardCardsOutV1(StrictResponseModel):
+    cards: list[DashboardCardOutV1]
+    can_edit: bool

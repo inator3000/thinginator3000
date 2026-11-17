@@ -1,7 +1,7 @@
-"""What a list card shows: the Things of its list (exactly the list's: a
-dynamic list's search and filters, a static list's picked Things, with no
-status of its own added, so a wishlist counts what is wanted) counted, added
-up or averaged by a field, or the largest of them by it.
+"""What a card or a tile shows: the Things its search finds (``Searches``:
+each search read once for a request, as the Things page reads it) counted,
+added up or averaged by a field, the largest of them by it, or the first
+of them in the search's own sort.
 
 By ``price``: a sum adds what each Thing cost (its price times its quantity,
 as "What it cost" does), an average and a top read the price of one; every
@@ -22,10 +22,10 @@ from sqlalchemy.orm import selectinload
 
 from app.application import thing_query
 from app.application.things import columns, presenters, value
-from app.application.things.queries import filtered
+from app.application.things.queries import THING_ORDERS, filtered, order_by, query_order
 from app.contracts.dashboard import PRICE, CardAggregate
-from app.contracts.lists import ListKind
-from db.models import ListItem, Thing, ThingFieldValue, ThingList
+from app.contracts.things import SortDirection, ThingSort
+from db.models import Thing, ThingFieldValue
 
 # An average as a card shows it: to the cent, or to the hundredth of a unit.
 HUNDREDTH = Decimal("0.01")
@@ -69,23 +69,39 @@ def names_field(path: str | None) -> bool:
     return path is not None and path.casefold() != PRICE
 
 
-async def list_thing_ids(db: AsyncSession, workspace_id: UUID, the_list: ThingList) -> Select:
-    """The ids of the list's Things; a ``thing_query.QueryError`` where a
-    dynamic list's search no longer reads."""
+class Searches:
+    """The searches of one request, each read once (``thing_query.read``):
+    a dashboard's cards and tiles often share one."""
 
-    if the_list.kind == ListKind.STATIC:
-        return select(ListItem.thing_id).where(
-            ListItem.workspace_id == workspace_id, ListItem.list_id == the_list.id
-        )
-    return await filtered(
-        select(Thing.id),
-        db,
-        workspace_id,
-        q=the_list.q,
-        within=the_list.place_id,
-        statuses=[the_list.status] if the_list.status else None,
-        tag=the_list.tag,
-    )
+    def __init__(self, db: AsyncSession, workspace_id: UUID) -> None:
+        self.db = db
+        self.workspace_id = workspace_id
+        self._read: dict[str, thing_query.Query | thing_query.QueryError] = {}
+
+    async def read(self, text: str) -> thing_query.Query | None:
+        """``text`` read (``None`` for an empty one: every Thing); a
+        ``thing_query.QueryError`` where it does not read."""
+
+        if not text:
+            return None
+        if text not in self._read:
+            try:
+                self._read[text] = await thing_query.read(self.db, self.workspace_id, text)
+            except thing_query.QueryError as error:
+                self._read[text] = error
+        found = self._read[text]
+        if isinstance(found, thing_query.QueryError):
+            raise found
+        return found
+
+    async def ids(self, text: str) -> Select:
+        """The ids of the Things ``text`` finds, as the Things page finds them."""
+
+        return await filtered(select(Thing.id), self.db, self.workspace_id, q=await self.read(text))
+
+
+def query_error(error: thing_query.QueryError) -> dict:
+    return {"error": "query", "message": error.message, "start": error.start, "end": error.end}
 
 
 def _number(workspace_id: UUID, field: CardField):
@@ -117,23 +133,25 @@ def _plain(amount: Decimal | float | None) -> Decimal | None:
 
 
 async def card_result(
-    db: AsyncSession,
-    workspace_id: UUID,
-    the_list: ThingList,
+    searches: Searches,
+    query: str,
     aggregate: CardAggregate,
     field: CardField | None,
     top_n: int | None,
     *,
     default_currency: str,
 ) -> dict:
+    db, workspace_id = searches.db, searches.workspace_id
     try:
-        ids = await list_thing_ids(db, workspace_id, the_list)
-    except thing_query.QueryError:
-        return {"error": "query"}
+        ids = await searches.ids(query)
+    except thing_query.QueryError as error:
+        return query_error(error)
     in_list = (Thing.workspace_id == workspace_id) & Thing.id.in_(ids)
     things = (await db.execute(select(func.count()).where(in_list))).scalar_one()
     if aggregate == CardAggregate.COUNT:
         return {"things": things}
+    if aggregate == CardAggregate.ROWS:
+        return await _rows(searches, query, in_list, top_n or 0, things)
     if field is None:
         return {"error": "field", "things": things}
 
@@ -215,3 +233,30 @@ async def _top(
         ],
         "others": others,
     }
+
+
+async def _rows(searches: Searches, query: str, in_list, top_n: int, things: int) -> dict:
+    """The first ``top_n`` Things in the search's own sort (``sort:``), else by name."""
+
+    read = await searches.read(query)
+    terms = read.sorts() if read else []
+    order = (
+        query_order(terms, searches.workspace_id)
+        if terms
+        else THING_ORDERS[ThingSort.NAME, SortDirection.ASC]
+    )
+    found = list(
+        (
+            await searches.db.execute(
+                select(Thing)
+                .where(in_list)
+                .options(selectinload(Thing.tags))
+                .order_by(*order_by(order))
+                .limit(top_n)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    summaries = await presenters.summaries(searches.db, searches.workspace_id, found)
+    return {"things": things, "rows": [{"thing": summary} for summary in summaries]}

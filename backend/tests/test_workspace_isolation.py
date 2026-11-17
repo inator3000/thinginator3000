@@ -221,11 +221,17 @@ async def _seed(
         f"/api/lists/{picked['id']}/items",
         {"thing_id": lamp["id"], "note": f"{label} note"},
     )
+    home = (await _send(client, "GET", "/api/dashboards"))["dashboards"][0]
     card = await _send(
         client,
         "POST",
-        "/api/dashboard/cards",
-        {"list_id": view["id"], "aggregate": "count", "title": f"{label} card"},
+        f"/api/dashboards/{home['id']}/cards",
+        {
+            "kind": "query",
+            "query": f'list:"{view["name"]}"',
+            "aggregate": "count",
+            "title": f"{label} card",
+        },
     )
     # A public link on the list, so its share routes answer the owner.
     await _send(client, "PUT", f"/api/lists/{view['id']}/share")
@@ -260,6 +266,7 @@ async def _seed(
         "list_id": view["id"],
         "static_list_id": picked["id"],
         "card_id": card["id"],
+        "dashboard_id": home["id"],
         "reservation_id": await _reserved(database, client, picked["id"]),
     }
 
@@ -362,6 +369,10 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 {"authorization": f"Bearer {token_a}", "x-workspace-id": own["workspace_id"]}
             )
 
+            # A layout names every card its dashboard has: A's control sends A's
+            # cards as they are just before it (B's is refused by its path first).
+            layout_now: list[dict[str, Any]] = []
+
             async def fresh_own_ids(route: str) -> dict[str, str]:
                 # A list's Things change under each control: a fresh static list
                 # of A's holding a fresh Thing (empty for the one that puts one in).
@@ -429,13 +440,12 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 # The two controls that take what they name away get rows of
                 # their own: a shared workspace of A's, one with a member to remove.
                 # Removing a card takes it away: a fresh one of A's.
-                if route == "DELETE /api/dashboard/cards/{card_id}":
-                    lists = await _send(client_a, "GET", "/api/lists")
+                if route == "DELETE /api/dashboard-cards/{card_id}":
                     card = await _send(
                         client_a,
                         "POST",
-                        "/api/dashboard/cards",
-                        {"list_id": lists["items"][0]["id"], "aggregate": "count"},
+                        f"/api/dashboards/{own['dashboard_id']}/cards",
+                        {"kind": "query", "query": "", "aggregate": "count"},
                     )
                     return {"card_id": card["id"]}
                 if route == "DELETE /api/workspaces/{workspace_id}":
@@ -454,6 +464,13 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     await _send(carol, "POST", f"/api/workspace-invites/{invite['code']}/accept")
                     carol_id = (await _send(carol, "GET", "/api/auth/me"))["id"]
                     return {"workspace_id": shared["id"], "user_id": carol_id}
+                if route == "PUT /api/dashboards/{dashboard_id}/layout":
+                    board = own["dashboard_id"]
+                    cards = await _send(client_a, "GET", f"/api/dashboards/{board}/cards")
+                    layout_now[:] = [
+                        {key: card[key] for key in ("key", "column", "span", "hidden")}
+                        for card in cards["cards"]
+                    ]
                 return {}
 
             report = await run_cross_workspace_probes(
@@ -482,6 +499,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "list_id": foreign["list_id"],
                     "place_id": foreign["parent_id"],
                     "card_id": foreign["card_id"],
+                    "dashboard_id": foreign["dashboard_id"],
                     "reservation_id": foreign["reservation_id"],
                 },
                 own_ids={
@@ -505,6 +523,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "list_id": own["list_id"],
                     "place_id": own["parent_id"],
                     "card_id": own["card_id"],
+                    "dashboard_id": own["dashboard_id"],
                     "reservation_id": own["reservation_id"],
                 },
                 route_ids=_route_ids(foreign, own),
@@ -664,14 +683,17 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "PATCH /api/lists/{list_id}/items/{thing_id}": {"note": "probe note"},
                     # By its list alone: A's control is an empty list, put in no order.
                     "PUT /api/lists/{list_id}/order": {"thing_ids": []},
-                    **{
-                        route: lambda ids: {"list_id": ids["list_id"], "aggregate": "count"}
-                        for route in (
-                            "POST /api/dashboard/cards",
-                            "POST /api/dashboard/cards/preview",
-                        )
+                    # A card's search names a list by its name, not its id: no id in the body.
+                    "POST /api/dashboards/{dashboard_id}/cards": {
+                        "kind": "query",
+                        "query": "",
+                        "aggregate": "count",
                     },
-                    "PATCH /api/dashboard/cards/{card_id}": {"title": "probe card"},
+                    "PATCH /api/dashboard-cards/{card_id}": {"title": "probe card"},
+                    "POST /api/dashboard-cards/{card_id}/duplicate": lambda ids: {
+                        "dashboard_id": ids["dashboard_id"]
+                    },
+                    "PUT /api/dashboards/{dashboard_id}/layout": lambda ids: {"cards": layout_now},
                     "POST /api/imports/{import_id}/start": lambda ids: {
                         "conflict_policy": "skip",
                         "destination_id": ids["destination_id"],

@@ -59,6 +59,7 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.RESERVATION_CODES_LOCKED: application_error_http_spec(
         ErrorKind.UNAVAILABLE, status_code=429, headers_renderer=_retry_after
     ),
+    errors.DASHBOARD_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.DASHBOARD_CARD_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.DASHBOARD_CARD_LIMIT: _unprocessable(),
     errors.DASHBOARD_FIELD_INVALID: _unprocessable(),

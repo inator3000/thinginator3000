@@ -1,21 +1,23 @@
-"""Dashboard cards: the workspace's own order of the dashboard's cards, each
-shown or hidden, and cards from lists that count, add up, average or rank a
-list's Things on the server. Shared by the workspace: owners and editors
-change them, a viewer reads them."""
+"""Dashboards and their cards: a workspace's shared dashboard ("Home", of
+the default cards the first time it is read), cards of a search's Things
+counted, added up, averaged, ranked or listed on the server, groups of
+tiles, each card in a column or across the row, shown or hidden. Owners and
+editors change a shared dashboard; a viewer reads it."""
 
 from __future__ import annotations
 
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy import select
 
+from db.models import Dashboard, DashboardCard
 from tests.test_lists_api import _joined
 from tests.things_support import member
 
 pytestmark = pytest.mark.asyncio
 
 BUILTINS = [
-    "counts",
     "recently_added",
     "places",
     "paid",
@@ -26,18 +28,37 @@ BUILTINS = [
 ]
 
 
+async def _home(who) -> str:
+    body = await who.ok("GET", "/api/dashboards")
+    return body["dashboards"][0]["id"]
+
+
 async def _cards(who) -> dict:
-    return await who.ok("GET", "/api/dashboard/cards")
+    return await who.ok("GET", f"/api/dashboards/{await _home(who)}/cards")
 
 
-async def _card(who, list_id: str, aggregate: str, **body) -> dict:
+async def _card(who, query: str, aggregate: str, **body) -> dict:
     return await who.ok(
-        "POST", "/api/dashboard/cards", {"list_id": list_id, "aggregate": aggregate, **body}
+        "POST",
+        f"/api/dashboards/{await _home(who)}/cards",
+        {"query": query, "aggregate": aggregate, **body},
     )
 
 
 async def _currency(who, code: str) -> None:
     await who.ok("PUT", "/api/settings", {"default_currency": code})
+
+
+def _layout(cards: list[dict]) -> list[dict]:
+    return [
+        {
+            "key": card["key"],
+            "column": card["column"],
+            "span": card["span"],
+            "hidden": card["hidden"],
+        }
+        for card in cards
+    ]
 
 
 async def _servers(alice) -> dict:
@@ -69,31 +90,74 @@ async def _servers(alice) -> dict:
     return await alice.ok("POST", "/api/lists", {"name": "Servers", "q": "class:server"})
 
 
-async def test_a_workspace_without_a_layout_sees_every_built_in_card_in_order(
-    api_database,
-) -> None:
+async def test_a_workspace_gets_one_shared_home_of_the_default_cards(api_database) -> None:
     alice = await member(api_database, "fresh")
+    first = await alice.ok("GET", "/api/dashboards")
+    (home,) = first["dashboards"]
+    assert (home["name"], home["scope"], home["can_edit"]) == ("Home", "shared", True)
+    assert first["can_add_shared"] is True and first["last_id"] is None
+    # Read again: the same one, not a second.
+    assert (await alice.ok("GET", "/api/dashboards"))["dashboards"] == [home]
+
     body = await _cards(alice)
-    assert [card["key"] for card in body["cards"]] == BUILTINS
+    counts, *builtins = body["cards"]
+    assert [card["key"] for card in builtins] == BUILTINS
+    assert (counts["kind"], counts["title"], counts["column"], counts["span"]) == (
+        "group",
+        None,
+        "wide",
+        "row",
+    )
+    assert [card["column"] for card in builtins] == ["wide", "wide", *["narrow"] * 5]
+    assert [tile["label"] for tile in counts["tiles"]] == ["Things", "Places", "Wanted", "Gone"]
     assert not any(card["hidden"] for card in body["cards"])
-    assert body["can_edit"] is True
+    assert body["can_edit"] is True and body["dashboard"] == home
 
 
-async def test_a_count_card_counts_exactly_the_lists_things(api_database) -> None:
+async def test_the_counts_group_counts_what_the_page_counted(api_database) -> None:
+    alice = await member(api_database, "counts")
+    garage = await alice.thing("Garage", is_place=True)
+    await alice.thing("Shelf", is_place=True, parent_id=garage["id"])
+    await alice.thing("Drill", parent_id=garage["id"])
+    await alice.thing("Lens", status="wanted")
+    await alice.thing("Old phone", status="gone")
+
+    (counts,) = [card for card in (await _cards(alice))["cards"] if card["kind"] == "group"]
+    tiles = {tile["label"]: tile for tile in counts["tiles"]}
+    assert {label: tile["result"]["things"] for label, tile in tiles.items()} == {
+        "Things": 3,
+        "Places": 2,
+        "Wanted": 1,
+        "Gone": 1,
+    }
+    # The notes: added this week, and the places at the top level.
+    assert (tiles["Things"]["note"], tiles["Things"]["note_count"]) == ("+{n} this week", 3)
+    assert (tiles["Places"]["note"], tiles["Places"]["note_count"]) == ("{n} top level", 1)
+    assert (tiles["Wanted"]["tone"], tiles["Wanted"]["note_count"]) == ("brand", None)
+
+
+async def test_a_count_card_counts_what_its_search_finds_a_list_exactly(api_database) -> None:
     alice = await member(api_database, "count")
     # A wishlist is what is wanted: no implicit "owned" narrows a card.
     for name, status in (("Lens", "wanted"), ("Amp", "wanted"), ("Desk", "owned")):
         await alice.thing(name, status=status)
-    wanted = await alice.ok("POST", "/api/lists", {"name": "Wanted", "status": "wanted"})
+    await alice.ok("POST", "/api/lists", {"name": "Wanted", "status": "wanted"})
     picked = await alice.ok("POST", "/api/lists", {"kind": "static", "name": "Picked"})
     desk = (await alice.ok("GET", "/api/things", q="desk"))["items"][0]
     await alice.ok("POST", f"/api/lists/{picked['id']}/items", {"thing_id": desk["id"]})
 
-    dynamic = await _card(alice, wanted["id"], "count")
-    static = await _card(alice, picked["id"], "count", title="On my desk")
-    assert dynamic["result"]["things"] == 2 and dynamic["title"] == "Wanted"
+    dynamic = await _card(alice, 'list:"Wanted"', "count")
+    static = await _card(alice, 'list:"picked"', "count", title="On my desk")
+    everything = await _card(alice, "", "count")
+    assert dynamic["result"]["things"] == 2 and dynamic["title"] == "Things"
     assert static["result"]["things"] == 1 and static["title"] == "On my desk"
-    assert dynamic["list"] == {"id": wanted["id"], "name": "Wanted", "kind": "dynamic"}
+    # An empty search is every Thing.
+    assert everything["result"]["things"] == 3
+    assert (dynamic["kind"], dynamic["query"], dynamic["click_through"]) == (
+        "query",
+        'list:"Wanted"',
+        True,
+    )
 
 
 async def test_a_price_sum_is_one_line_per_currency_never_converted(api_database) -> None:
@@ -104,9 +168,8 @@ async def test_a_price_sum_is_one_line_per_currency_never_converted(api_database
     await alice.thing("Drill", price="120", currency="EUR")
     await alice.thing("Saw", price="80.50", currency="EUR")
     await alice.thing("Rag")
-    tools = await alice.ok("POST", "/api/lists", {"name": "Tools", "q": "-is:place"})
 
-    card = await _card(alice, tools["id"], "sum", field="price")
+    card = await _card(alice, "-is:place", "sum", field="price")
     result = card["result"]
     # A price times its quantity, per currency, never converted.
     assert result["lines"] == [
@@ -117,7 +180,7 @@ async def test_a_price_sum_is_one_line_per_currency_never_converted(api_database
     assert card["field_label"] == "Price"
 
     # An average reads the price of one, per currency.
-    average = await _card(alice, tools["id"], "avg", field="price")
+    average = await _card(alice, "-is:place", "avg", field="price")
     assert average["result"]["lines"] == [
         {"currency": "USD", "amount": "4.20", "things": 1},
         {"currency": "EUR", "amount": "100.25", "things": 2},
@@ -126,28 +189,20 @@ async def test_a_price_sum_is_one_line_per_currency_never_converted(api_database
 
 async def test_a_number_field_adds_up_and_averages_the_things_with_a_value(api_database) -> None:
     alice = await member(api_database, "ram")
-    servers = await _servers(alice)
+    await _servers(alice)
 
-    total = await _card(alice, servers["id"], "sum", field="server.ram")
-    assert total["result"] == {
-        "error": None,
-        "things": 5,
-        "valued": 4,
-        "lines": None,
-        "amount": "217.5",
-        "unit": "GB",
-        "rows": None,
-        "others": None,
-    }
+    total = await _card(alice, 'list:"Servers"', "sum", field="server.ram")
+    assert (total["result"]["things"], total["result"]["valued"]) == (5, 4)
+    assert (total["result"]["amount"], total["result"]["unit"]) == ("217.5", "GB")
     assert (total["field_label"], total["unit"]) == ("RAM", "GB")
-    average = await _card(alice, servers["id"], "avg", field="Server.RAM")
+    average = await _card(alice, "class:server", "avg", field="Server.RAM")
     assert (average["result"]["amount"], average["result"]["valued"]) == ("54.38", 4)
 
 
 async def test_a_top_card_ranks_the_largest_values_first(api_database) -> None:
     alice = await member(api_database, "top")
-    servers = await _servers(alice)
-    top = await _card(alice, servers["id"], "top", field="server.ram", top_n=3)
+    await _servers(alice)
+    top = await _card(alice, "class:server", "top", field="server.ram", top_n=3)
     assert [(row["thing"]["name"], row["value"]) for row in top["result"]["rows"]] == [
         ("Hulk", "128"),
         ("Atom", "64.5"),
@@ -164,9 +219,8 @@ async def test_a_top_by_price_ranks_the_default_currency_and_counts_the_others(
     await alice.thing("Kettle", price="1200", currency="UAH")
     await alice.thing("Mixer", price="99999", currency="USD")
     await alice.thing("Cup")
-    everything = await alice.ok("POST", "/api/lists", {"name": "All"})
 
-    top = await _card(alice, everything["id"], "top", field="price", top_n=5)
+    top = await _card(alice, "", "top", field="price", top_n=5)
     rows = top["result"]["rows"]
     assert [(row["thing"]["name"], row["value"], row["currency"]) for row in rows] == [
         ("Fridge", "21999.00", "UAH"),
@@ -175,36 +229,61 @@ async def test_a_top_by_price_ranks_the_default_currency_and_counts_the_others(
     assert top["result"]["others"] == 1
 
 
-async def test_a_list_whose_search_no_longer_reads_still_shows_its_card(api_database) -> None:
-    alice = await member(api_database, "broken")
+async def test_rows_are_the_first_things_in_the_searchs_own_sort(api_database) -> None:
+    alice = await member(api_database, "rows")
+    for name in ("Bolt", "Atom", "Cube", "Dart"):
+        await alice.thing(name)
+    by_name = await _card(alice, "", "rows", top_n=3)
+    assert [row["thing"]["name"] for row in by_name["result"]["rows"]] == ["Atom", "Bolt", "Cube"]
+    assert by_name["result"]["things"] == 4
+    newest = await _card(alice, "sort:added:desc", "rows", top_n=2)
+    assert [row["thing"]["name"] for row in newest["result"]["rows"]] == ["Dart", "Cube"]
+    assert newest["result"]["rows"][0]["value"] is None
+
+
+async def test_a_card_whose_list_is_gone_says_so_and_stays(api_database) -> None:
+    alice = await member(api_database, "gone")
     await alice.thing("Lamp")
     lamps = await alice.ok("POST", "/api/lists", {"name": "Lamps", "q": "lamp"})
-    card = await _card(alice, lamps["id"], "count")
+    card = await _card(alice, 'list:"Lamps"', "count", title="Lamps")
     assert card["result"]["things"] == 1
-    # Saved before the language read it otherwise: an unclosed quote.
-    async with api_database.session_factory() as db:
-        from sqlalchemy import update
+    await alice.ok("DELETE", f"/api/lists/{lamps['id']}")
+    (shown,) = [item for item in (await _cards(alice))["cards"] if item["key"] == card["key"]]
+    result = shown["result"]
+    assert result["error"] == "query" and "Lamps" in result["message"]
+    assert 'list:"Lamps"'[result["start"] : result["end"]] in ('"Lamps"', 'list:"Lamps"')
+    assert shown["title"] == "Lamps"
 
-        from db.models import ThingList
 
-        await db.execute(update(ThingList).where(ThingList.name == "Lamps").values(q='name:"lamp'))
-        await db.commit()
-    (shown,) = [item for item in (await _cards(alice))["cards"] if item["kind"] == "list"]
-    assert shown["result"]["error"] == "query" and shown["title"] == "Lamps"
+async def test_a_search_that_does_not_read_is_refused_with_its_span(api_database) -> None:
+    alice = await member(api_database, "badquery")
+    home = await _home(alice)
+    status, reply, _ = await alice.call(
+        "POST", f"/api/dashboards/{home}/cards", {"query": 'name:"lamp', "aggregate": "count"}
+    )
+    assert status == 422 and reply["detail"]["code"] == "thing.query_invalid"
+    assert {"start", "end"} <= set(reply["detail"]["params"])
+    # A preview shows it on the card instead, so the box can underline it.
+    preview = await alice.ok(
+        "POST", "/api/dashboard-cards/preview", {"query": 'name:"lamp', "aggregate": "count"}
+    )
+    assert preview["result"]["error"] == "query" and preview["result"]["end"] > 0
 
 
 async def test_a_card_takes_only_the_price_or_a_number_field_and_a_fitting_shape(
     api_database,
 ) -> None:
     alice = await member(api_database, "fields")
-    servers = await _servers(alice)
+    await _servers(alice)
+    home = await _home(alice)
+    before = len((await _cards(alice))["cards"])
     for body in (
         {"aggregate": "sum", "field": "server.board"},  # text
         {"aggregate": "sum", "field": "server.nothing"},
         {"aggregate": "avg", "field": "name"},
     ):
         status, reply, _ = await alice.call(
-            "POST", "/api/dashboard/cards", {"list_id": servers["id"], **body}
+            "POST", f"/api/dashboards/{home}/cards", {"query": "", **body}
         )
         assert status == 422 and reply["detail"]["code"] == "dashboard.field_invalid", body
     for body in (
@@ -213,159 +292,263 @@ async def test_a_card_takes_only_the_price_or_a_number_field_and_a_fitting_shape
         {"aggregate": "top", "field": "price"},
         {"aggregate": "sum", "field": "price", "top_n": 3},
         {"aggregate": "top", "field": "price", "top_n": 21},
+        {"aggregate": "rows"},
+        {"aggregate": "rows", "field": "price", "top_n": 3},
+        {"aggregate": "count", "column": "middle"},
     ):
         status, _reply, _ = await alice.call(
-            "POST", "/api/dashboard/cards", {"list_id": servers["id"], **body}
+            "POST", f"/api/dashboards/{home}/cards", {"query": "", **body}
         )
         assert status == 422, body
-    assert [card["kind"] for card in (await _cards(alice))["cards"]] == ["builtin"] * 8
+    assert len((await _cards(alice))["cards"]) == before
 
     # A changed aggregate drops the field and top of the one before.
-    card = await _card(alice, servers["id"], "top", field="price", top_n=3)
-    counted = await alice.ok("PATCH", f"/api/dashboard/cards/{card['id']}", {"aggregate": "count"})
+    card = await _card(alice, "class:server", "top", field="price", top_n=3)
+    counted = await alice.ok("PATCH", f"/api/dashboard-cards/{card['id']}", {"aggregate": "count"})
     assert (counted["field"], counted["top_n"], counted["result"]["things"]) == (None, None, 5)
     status, reply, _ = await alice.call(
-        "PATCH", f"/api/dashboard/cards/{card['id']}", {"aggregate": "sum"}
+        "PATCH", f"/api/dashboard-cards/{card['id']}", {"aggregate": "sum"}
     )
     assert status == 422 and reply["detail"]["code"] == "dashboard.card_shape"
+    # The search and click-through change too.
+    changed = await alice.ok(
+        "PATCH",
+        f"/api/dashboard-cards/{card['id']}",
+        {"query": "lamp", "click_through": False},
+    )
+    assert (changed["query"], changed["click_through"], changed["result"]["things"]) == (
+        "lamp",
+        False,
+        1,
+    )
 
 
-async def test_another_workspaces_list_is_not_found(api_database) -> None:
+async def test_another_workspaces_dashboard_and_card_are_not_found(api_database) -> None:
     alice = await member(api_database, "mine")
     bob = await member(api_database, "theirs")
-    theirs = await bob.ok("POST", "/api/lists", {"name": "Bob's"})
-    for path in ("/api/dashboard/cards", "/api/dashboard/cards/preview"):
-        status, reply, _ = await alice.call(
-            "POST", path, {"list_id": theirs["id"], "aggregate": "count"}
-        )
-        assert status == 404 and reply["detail"]["code"] == "list.not_found", path
-    mine = await alice.ok("POST", "/api/lists", {"name": "Mine"})
-    card = await _card(alice, mine["id"], "count")
-    status, _reply, _ = await bob.call("DELETE", f"/api/dashboard/cards/{card['id']}")
-    assert status == 404
+    theirs = await _home(bob)
+    for method, path, body in (
+        ("GET", f"/api/dashboards/{theirs}/cards", None),
+        ("POST", f"/api/dashboards/{theirs}/cards", {"query": "", "aggregate": "count"}),
+        ("PUT", f"/api/dashboards/{theirs}/layout", {"cards": []}),
+    ):
+        status, reply, _ = await alice.call(method, path, body)
+        assert status == 404 and reply["detail"]["code"] == "dashboard.not_found", path
+    card = await _card(alice, "", "count")
+    for method, path, body in (
+        ("DELETE", f"/api/dashboard-cards/{card['id']}", None),
+        ("PATCH", f"/api/dashboard-cards/{card['id']}", {"title": "Mine"}),
+        ("POST", f"/api/dashboard-cards/{card['id']}/duplicate", {}),
+    ):
+        status, _reply, _ = await bob.call(method, path, body)
+        assert status == 404, path
+    # Nor can a card be copied into another workspace's dashboard.
+    status, reply, _ = await alice.call(
+        "POST", f"/api/dashboard-cards/{card['id']}/duplicate", {"dashboard_id": theirs}
+    )
+    assert status == 404 and reply["detail"]["code"] == "dashboard.not_found"
 
 
 async def test_a_preview_computes_a_card_without_adding_it(api_database) -> None:
     alice = await member(api_database, "preview")
-    servers = await _servers(alice)
+    await _servers(alice)
+    before = len((await _cards(alice))["cards"])
     preview = await alice.ok(
         "POST",
-        "/api/dashboard/cards/preview",
-        {"list_id": servers["id"], "aggregate": "sum", "field": "server.ram"},
+        "/api/dashboard-cards/preview",
+        {"query": 'list:"Servers"', "aggregate": "sum", "field": "server.ram", "title": "RAM"},
     )
     assert (preview["title"], preview["unit"], preview["result"]["amount"]) == (
-        "Servers",
+        "RAM",
         "GB",
         "217.5",
     )
-    assert len((await _cards(alice))["cards"]) == len(BUILTINS)
+    assert len((await _cards(alice))["cards"]) == before
 
 
-async def test_a_dashboard_holds_twelve_cards_from_lists(api_database) -> None:
+async def test_a_dashboard_holds_twenty_four_cards(api_database) -> None:
     alice = await member(api_database, "cap")
-    things = await alice.ok("POST", "/api/lists", {"name": "Things"})
-    for _ in range(12):
-        await _card(alice, things["id"], "count")
+    # Home starts with the Counts group and seven built-in cards.
+    for _ in range(24 - 8):
+        await _card(alice, "", "count")
     status, reply, _ = await alice.call(
-        "POST", "/api/dashboard/cards", {"list_id": things["id"], "aggregate": "count"}
+        "POST", f"/api/dashboards/{await _home(alice)}/cards", {"query": "", "aggregate": "count"}
     )
     assert status == 422 and reply["detail"]["code"] == "dashboard.card_limit"
 
 
-async def test_a_deleted_list_takes_its_cards_with_it(api_database) -> None:
-    alice = await member(api_database, "cascade")
-    doomed = await alice.ok("POST", "/api/lists", {"name": "Doomed"})
-    kept = await alice.ok("POST", "/api/lists", {"name": "Kept"})
-    await _card(alice, doomed["id"], "count")
-    stays = await _card(alice, kept["id"], "count")
-    await alice.ok("DELETE", f"/api/lists/{doomed['id']}")
-    keys = [card["key"] for card in (await _cards(alice))["cards"]]
-    assert keys == [*BUILTINS, stays["id"]]
-
-
-async def test_a_layout_keeps_its_order_and_hidden_cards(api_database) -> None:
+async def test_a_layout_keeps_order_columns_spans_and_hidden_cards(api_database) -> None:
     alice = await member(api_database, "layout")
-    things = await alice.ok("POST", "/api/lists", {"name": "Things"})
-    card = await _card(alice, things["id"], "count")
-    # A new card comes after the built-in ones.
-    assert [item["key"] for item in (await _cards(alice))["cards"]] == [*BUILTINS, card["id"]]
+    card = await _card(alice, "", "count", column="wide")
+    cards = (await _cards(alice))["cards"]
+    # A new card comes at the end, in the column asked.
+    assert cards[-1]["key"] == card["id"] and cards[-1]["column"] == "wide"
 
-    order = [card["id"], "paid", *[key for key in BUILTINS if key != "paid"]]
-    saved = await alice.ok(
-        "PUT", "/api/dashboard/layout", {"order": order, "hidden": ["classes", card["id"]]}
-    )
-    assert [item["key"] for item in saved["cards"]] == order
-    again = (await _cards(alice))["cards"]
-    assert [item["key"] for item in again] == order
-    assert {item["key"] for item in again if item["hidden"]} == {"classes", card["id"]}
+    layout = _layout([cards[-1], *cards[:-1]])
+    layout[0].update(span="row")
+    layout[1].update(column="narrow", span="column")
+    layout[-1].update(hidden=True, column="wide")
+    home = await _home(alice)
+    saved = await alice.ok("PUT", f"/api/dashboards/{home}/layout", {"cards": layout})
+    assert _layout(saved["cards"]) == layout
+    assert _layout((await _cards(alice))["cards"]) == layout
 
-    # A built-in card is hidden, not removed.
-    (classes,) = [item for item in again if item["key"] == "classes"]
-    assert classes["id"] is None
-    status, _reply, _ = await alice.call("DELETE", f"/api/dashboard/cards/{card['id']}")
+    # A card goes; a built-in card is hidden, never removed.
+    status, _reply, _ = await alice.call("DELETE", f"/api/dashboard-cards/{card['id']}")
     assert status == 204
-    assert [item["key"] for item in (await _cards(alice))["cards"]] == order[1:]
-
-
-async def test_a_built_in_card_cannot_be_removed(api_database) -> None:
-    alice = await member(api_database, "builtin")
-    await alice.ok("PUT", "/api/dashboard/layout", {"order": BUILTINS, "hidden": []})
+    assert _layout((await _cards(alice))["cards"]) == layout[1:]
     async with api_database.session_factory() as db:
-        from sqlalchemy import select
-
-        from db.models import DashboardCard
-
         builtin_id = (
             await db.execute(select(DashboardCard.id).where(DashboardCard.builtin_key == "paid"))
         ).scalar_one()
-    status, reply, _ = await alice.call("DELETE", f"/api/dashboard/cards/{builtin_id}")
+    status, reply, _ = await alice.call("DELETE", f"/api/dashboard-cards/{builtin_id}")
     assert status == 422 and reply["detail"]["code"] == "dashboard.builtin_card"
 
 
 async def test_a_layout_of_other_cards_than_the_dashboard_has_is_refused(api_database) -> None:
     alice = await member(api_database, "stale")
-    things = await alice.ok("POST", "/api/lists", {"name": "Things"})
-    read = [card["key"] for card in (await _cards(alice))["cards"]]
-    # Another editor adds a card meanwhile: the order read before misses it.
-    added = await _card(alice, things["id"], "count")
-    for order in (read, [*read, added["id"], str(uuid4())], [*read[1:], added["id"]]):
+    home = await _home(alice)
+    read = _layout((await _cards(alice))["cards"])
+    # Another editor adds a card meanwhile: the layout read before misses it.
+    added = await _card(alice, "", "count")
+    mine = {"key": added["id"], "column": "narrow"}
+    stranger = {"key": str(uuid4()), "column": "narrow"}
+    for cards in (read, [*read, mine, stranger], [*read[1:], mine]):
         status, reply, _ = await alice.call(
-            "PUT", "/api/dashboard/layout", {"order": order, "hidden": []}
+            "PUT", f"/api/dashboards/{home}/layout", {"cards": cards}
         )
-        assert status == 409 and reply["detail"]["code"] == "dashboard.layout_stale", order
-    assert [card["key"] for card in (await _cards(alice))["cards"]] == [*read, added["id"]]
-    # A key is a built-in card's name or a card's id: nothing longer is read as one.
-    status, _reply, _ = await alice.call(
-        "PUT", "/api/dashboard/layout", {"order": ["x" * 37], "hidden": []}
+        assert status == 409 and reply["detail"]["code"] == "dashboard.layout_stale"
+    assert [card["key"] for card in (await _cards(alice))["cards"]] == [
+        *(card["key"] for card in read),
+        added["id"],
+    ]
+    # Each card once; a key is a built-in card's name or a card's id.
+    for cards in ([*read, read[0]], [{"key": "x" * 37, "column": "wide"}]):
+        status, _reply, _ = await alice.call(
+            "PUT", f"/api/dashboards/{home}/layout", {"cards": cards}
+        )
+        assert status == 422
+
+
+async def test_a_duplicate_comes_right_after_its_card_with_its_tiles(api_database) -> None:
+    alice = await member(api_database, "copy")
+    cards = (await _cards(alice))["cards"]
+    counts = cards[0]
+    copy = await alice.ok("POST", f"/api/dashboard-cards/{counts['id']}/duplicate", {})
+    assert copy["id"] != counts["id"]
+    assert [tile["label"] for tile in copy["tiles"]] == [tile["label"] for tile in counts["tiles"]]
+    assert {tile["id"] for tile in copy["tiles"]}.isdisjoint(tile["id"] for tile in counts["tiles"])
+    assert (copy["column"], copy["span"]) == (counts["column"], counts["span"])
+    keys = [card["key"] for card in (await _cards(alice))["cards"]]
+    assert keys == [counts["key"], copy["key"], *(card["key"] for card in cards[1:])]
+
+    # Into another dashboard the member may change: at its end.
+    home = UUID(await _home(alice))
+    async with api_database.session_factory() as db:
+        workspace_id = (await db.get(Dashboard, home)).workspace_id
+        other = Dashboard(workspace_id=workspace_id, name="Garage", position=1)
+        db.add(other)
+        await db.commit()
+        other_id = other.id
+    query = await _card(alice, "lamp", "count", title="Lamps")
+    copied = await alice.ok(
+        "POST",
+        f"/api/dashboard-cards/{query['id']}/duplicate",
+        {"dashboard_id": str(other_id)},
     )
-    assert status == 422
+    there = await alice.ok("GET", f"/api/dashboards/{other_id}/cards")
+    assert [card["key"] for card in there["cards"]] == [copied["key"]]
+    assert (copied["title"], copied["query"]) == ("Lamps", "lamp")
+    # A built-in card is one of a kind: it is not copied.
+    async with api_database.session_factory() as db:
+        paid = (
+            await db.execute(select(DashboardCard.id).where(DashboardCard.builtin_key == "paid"))
+        ).scalar_one()
+    status, reply, _ = await alice.call("POST", f"/api/dashboard-cards/{paid}/duplicate", {})
+    assert status == 422 and reply["detail"]["code"] == "dashboard.builtin_card"
 
 
-async def test_a_viewer_sees_the_shared_layout_and_cannot_change_it(api_database) -> None:
+async def test_a_viewer_sees_the_shared_dashboard_and_cannot_change_it(api_database) -> None:
     alice = await member(api_database, "owner")
-    things = await alice.ok("POST", "/api/lists", {"name": "Things"})
-    card = await _card(alice, things["id"], "count")
-    order = [card["id"], *BUILTINS]
-    await alice.ok("PUT", "/api/dashboard/layout", {"order": order, "hidden": ["places"]})
+    card = await _card(alice, "", "count")
+    home = await _home(alice)
+    layout = _layout((await _cards(alice))["cards"])
     viewer = await _joined(api_database, alice, "viewer", "viewer")
     editor = await _joined(api_database, alice, "editor", "editor")
 
-    status, body = await viewer("GET", "/api/dashboard/cards")
+    status, body = await viewer("GET", "/api/dashboards")
+    assert status == 200 and body["can_add_shared"] is False
+    assert [item["can_edit"] for item in body["dashboards"]] == [False]
+    status, body = await viewer("GET", f"/api/dashboards/{home}/cards")
     assert status == 200 and body["can_edit"] is False
-    assert [item["key"] for item in body["cards"]] == order
+    assert _layout(body["cards"]) == layout
     for method, path, payload in (
-        ("POST", "/api/dashboard/cards", {"list_id": things["id"], "aggregate": "count"}),
-        ("POST", "/api/dashboard/cards/preview", {"list_id": things["id"], "aggregate": "count"}),
-        ("PATCH", f"/api/dashboard/cards/{card['id']}", {"title": "Mine"}),
-        ("DELETE", f"/api/dashboard/cards/{card['id']}", None),
-        ("PUT", "/api/dashboard/layout", {"order": order[::-1], "hidden": []}),
+        ("POST", f"/api/dashboards/{home}/cards", {"query": "", "aggregate": "count"}),
+        ("PATCH", f"/api/dashboard-cards/{card['id']}", {"title": "Mine"}),
+        ("DELETE", f"/api/dashboard-cards/{card['id']}", None),
+        ("POST", f"/api/dashboard-cards/{card['id']}/duplicate", {}),
+        ("PUT", f"/api/dashboards/{home}/layout", {"cards": layout[::-1]}),
     ):
-        status, _body = await viewer(method, path, payload)
+        status, reply = await viewer(method, path, payload)
         assert status == 403, (method, path, status)
-
-    status, body = await editor(
-        "PUT", "/api/dashboard/layout", {"order": order[::-1], "hidden": []}
+        assert reply["detail"]["code"] == "workspace.editor_required"
+    # A preview changes nothing: a viewer may try a search too.
+    status, _body = await viewer(
+        "POST", "/api/dashboard-cards/preview", {"query": "", "aggregate": "count"}
     )
+    assert status == 200
+
+    status, body = await editor("PUT", f"/api/dashboards/{home}/layout", {"cards": layout[::-1]})
     assert status == 200 and body["can_edit"] is True
-    status, body = await viewer("GET", "/api/dashboard/cards")
-    assert [item["key"] for item in body["cards"]] == order[::-1]
+    status, body = await viewer("GET", f"/api/dashboards/{home}/cards")
+    assert _layout(body["cards"]) == layout[::-1]
+
+
+async def test_v1_reads_the_first_shared_dashboard_for_a_page_loaded_before(
+    api_database,
+) -> None:
+    alice = await member(api_database, "v1")
+    servers = await _servers(alice)
+    home = await _home(alice)
+    # As 0030 makes a list card: a query card of its list, with list_id kept.
+    from_list = await _card(alice, 'list:"Servers"', "sum", field="server.ram", title="Servers")
+    async with api_database.session_factory() as db:
+        row = await db.get(DashboardCard, UUID(from_list["id"]))
+        row.list_id = UUID(servers["id"])
+        await db.commit()
+    await _card(alice, "", "rows", top_n=3)
+
+    body = await alice.ok("GET", "/api/dashboard/cards")
+    assert body["can_edit"] is False
+    assert [card["key"] for card in body["cards"]] == ["counts", *BUILTINS, from_list["id"]]
+    listed = body["cards"][-1]
+    assert listed["kind"] == "list" and listed["list"]["name"] == "Servers"
+    assert listed["result"]["amount"] == "217.5"
+    status, _reply, _ = await alice.call("GET", f"/api/dashboards/{home}/cards")
+    assert status == 200
+
+
+async def test_a_slow_card_says_so_and_the_others_still_come(api_database, monkeypatch) -> None:
+    async with api_database.session_factory() as db:
+        if db.get_bind().dialect.name != "postgresql":
+            pytest.skip("a statement timeout is PostgreSQL's")
+    from sqlalchemy import text
+
+    from app.application.dashboard import aggregates, cards
+
+    alice = await member(api_database, "slow")
+    slow = await _card(alice, "slow", "count")
+    real = aggregates.card_result
+
+    async def sleepy(searches, query, *args, **kwargs):
+        if query == "slow":
+            await searches.db.execute(text("SELECT pg_sleep(1)"))
+        return await real(searches, query, *args, **kwargs)
+
+    monkeypatch.setattr(cards, "STATEMENT_TIMEOUT", "200ms")
+    monkeypatch.setattr(aggregates, "card_result", sleepy)
+    body = await _cards(alice)
+    by_key = {card["key"]: card for card in body["cards"]}
+    assert by_key[slow["key"]]["result"]["error"] == "slow"
+    counts = next(card for card in body["cards"] if card["kind"] == "group")
+    assert all(tile["result"]["error"] is None for tile in counts["tiles"])

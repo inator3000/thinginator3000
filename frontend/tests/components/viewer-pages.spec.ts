@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   builtinClasses: vi.fn(),
   classes: vi.fn(),
   dashboard: vi.fn(),
+  dashboards: vi.fn(),
   dashboardCards: vi.fn(),
   settings: vi.fn(),
 }))

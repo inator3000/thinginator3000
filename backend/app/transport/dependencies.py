@@ -71,6 +71,18 @@ get_thing_context = make_workspace_operation_dependency(
 )
 
 
+# The dashboards' routes: every member reads, and writes too (a viewer has
+# dashboards of their own); the application decides per dashboard (a shared
+# one is its owners' and editors' to change, an own one its member's).
+get_dashboard_context = make_workspace_operation_dependency(
+    get_current_workspace,
+    get_db,
+    read_methods={"GET", "HEAD", "OPTIONS"},
+    write_roles={"owner", "editor", "viewer"},
+    close_authorization_transaction=False,
+)
+
+
 # Imports write a whole inventory into the workspace: its owners only, for
 # reading the imports as well (a preview shows what the archive holds).
 get_import_context = make_workspace_operation_dependency(

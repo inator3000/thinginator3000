@@ -11,8 +11,6 @@ import {
   CardRows,
   Icon,
   icons,
-  MetricCard,
-  MetricGrid,
   RankedBarRow,
   Row,
   ToneChip,
@@ -137,41 +135,7 @@ const pricedText = computed(() => {
 </script>
 
 <template>
-  <!-- Each count opens what it counts: the things (places are counted apart), the places, the things of a status. -->
-  <MetricGrid v-if="cardKey === 'counts'" :columns="4">
-    <MetricCard
-      label="Things"
-      :value="board.things"
-      :to="{ path: '/things', query: { q: '-is:place' } }"
-      compact
-    >
-      <template #meta>{{
-        board.added_last_7_days ? `+${board.added_last_7_days} this week` : 'none new this week'
-      }}</template>
-    </MetricCard>
-    <MetricCard label="Places" :value="board.places" to="/places" compact>
-      <template #meta>{{ board.top_level_places }} top level</template>
-    </MetricCard>
-    <MetricCard
-      label="Wanted"
-      :value="board.status_counts.wanted"
-      tone="brand"
-      :to="{ path: '/things', query: { q: 'status:wanted -is:place' } }"
-      compact
-    >
-      <template #meta>to get later</template>
-    </MetricCard>
-    <MetricCard
-      label="Gone"
-      :value="board.status_counts.gone"
-      :to="{ path: '/things', query: { q: 'status:gone -is:place' } }"
-      compact
-    >
-      <template #meta>sold, given, thrown</template>
-    </MetricCard>
-  </MetricGrid>
-
-  <Card v-else-if="cardKey === 'recently_added'">
+  <Card v-if="cardKey === 'recently_added'">
     <CardHeader v-if="!customizing" title="Recently added">
       <template #actions>
         <CardAction label="All things" :to="{ path: '/things', query: { q: '' } }"

@@ -1,26 +1,32 @@
-// The dashboard's layout: the workspace's order of its cards, built-in ones
-// and cards from lists, some hidden. Without a saved layout it is the page
-// as it always was (counts on top, Recently added and Places beside the
-// rest); owners and editors put cards in order, hide them and add cards from
-// lists in Customize, and Done saves it for everyone; a viewer sees it.
+// The dashboard (v2): the workspace's "Home" and its cards in bands, a card
+// across the row on its own and the others in a wide and a narrow column.
+// Owners and editors put cards in order, between the columns and across the
+// row, hide, duplicate and remove them and add cards from a search in
+// Customize, and Done saves it for everyone; a viewer sees it.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError } from '@inator/ui-kit/api'
 import type { DashboardCard } from '../../src/api/contracts'
+import { BUILTIN_KEYS, builtin, cardsBody, countsGroup, dashboardsBody } from './dashboard-support'
 import { asRole, type Role } from './workspace-role'
 
 const api = vi.hoisted(() => ({
   dashboard: vi.fn(),
   places: vi.fn(),
+  dashboards: vi.fn(),
   dashboardCards: vi.fn(),
   saveDashboardLayout: vi.fn(),
   previewDashboardCard: vi.fn(),
   createDashboardCard: vi.fn(),
+  duplicateDashboardCard: vi.fn(),
   deleteDashboardCard: vi.fn(),
   lists: vi.fn(),
   classes: vi.fn(),
+  tags: vi.fn(),
+  placeTree: vi.fn(),
+  builtinClasses: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -29,23 +35,14 @@ vi.mock('../../src/api/client', async (original) => {
 
 import DashboardView from '../../src/views/dashboard/DashboardView.vue'
 
-const BUILTINS = [
-  'counts',
-  'recently_added',
-  'places',
-  'paid',
-  'warranties_ending',
-  'maintenance_due',
-  'needs_attention',
-  'classes',
-] as const
+type Key = (typeof BUILTIN_KEYS)[number]
 
 const board = {
   things: 9,
   status_counts: { owned: 7, wanted: 2, gone: 0 },
   places: 1,
   top_level_places: 1,
-  added_last_7_days: 0,
+  added_last_7_days: 3,
   recently_added: [],
   warranties_ending: [],
   warranty_soon_days: 30,
@@ -58,24 +55,23 @@ const board = {
   paid_by_currency: [{ currency: 'EUR', total: '120.00', things: 1 }],
 }
 
-const builtin = (key: (typeof BUILTINS)[number], hidden = false): DashboardCard => ({
-  key,
-  kind: 'builtin',
-  builtin_key: key,
-  hidden,
-})
-
-const servers = { id: 'l1', name: 'Servers', kind: 'dynamic' as const }
+const COUNTS = 'counts-id'
+const counts = () => countsGroup({ things: 9, places: 1, wanted: 2, gone: 0, week: 3, top: 1 })
+/** A workspace's Home as 0030 leaves one that never saved a layout. */
+const home = () => [counts(), ...BUILTIN_KEYS.map((key) => builtin(key))]
 
 const sumCard: DashboardCard = {
   key: 'c1',
-  kind: 'list',
+  kind: 'query',
   id: 'c1',
-  list: servers,
+  query: 'list:"Servers"',
   aggregate: 'sum',
   field: 'price',
   field_label: 'Price',
   title: 'Servers',
+  column: 'narrow',
+  span: 'column',
+  click_through: true,
   hidden: false,
   result: {
     things: 9,
@@ -118,31 +114,10 @@ afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
   document.body.innerHTML = ''
+  vi.clearAllMocks()
 })
 
-/** A screen `wide` (from 1024px: two columns) or a phone's. */
-function screen(wide: boolean) {
-  const real = window.matchMedia.bind(window)
-  vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
-    const result = real(query)
-    if (!query.includes('min-width: 1024px')) return result
-    return Object.create(result, {
-      matches: { value: wide },
-      addEventListener: { value: () => {} },
-      removeEventListener: { value: () => {} },
-    })
-  })
-}
-
-async function open(
-  cards: DashboardCard[] = BUILTINS.map((key) => builtin(key)),
-  { role = 'owner' as Role, wide = true, summary = board } = {},
-) {
-  asRole(role)
-  screen(wide)
-  api.dashboard.mockResolvedValue(summary)
-  api.places.mockResolvedValue({ items: [] })
-  api.dashboardCards.mockResolvedValue({ cards, can_edit: role !== 'viewer' })
+async function mountPage() {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/:rest(.*)*', component: DashboardView }],
@@ -155,18 +130,36 @@ async function open(
   await flushPromises()
 }
 
-/** The cards on the page: above the columns, then each column's, by key. */
-function arrangement() {
-  const top = [...document.querySelectorAll<HTMLElement>('[data-card]')]
-    .filter((el) => !el.parentElement?.closest('[data-column]'))
-    .map((el) => el.dataset.card)
-  const column = (name: string) =>
-    [
-      ...document.querySelectorAll<HTMLElement>(
-        `[data-column="${name}"]:not([style*="display: none"]) > [data-card]`,
-      ),
-    ].map((el) => el.dataset.card)
-  return { top, main: column('main'), side: column('side') }
+async function open(
+  cards: DashboardCard[] = home(),
+  { role = 'owner' as Role, summary = board } = {},
+) {
+  asRole(role)
+  const canEdit = role !== 'viewer'
+  api.dashboard.mockResolvedValue(summary)
+  api.places.mockResolvedValue({ items: [] })
+  api.dashboards.mockResolvedValue(dashboardsBody(canEdit))
+  api.dashboardCards.mockResolvedValue(cardsBody(cards, canEdit))
+  await mountPage()
+}
+
+/** The bands top to bottom: a card across the row by its key, else each column's keys. */
+function layout() {
+  const keys = (el: Element | null) =>
+    [...(el?.querySelectorAll<HTMLElement>(':scope > [data-card]') ?? [])].map(
+      (one) => one.dataset.card,
+    )
+  const column = (band: Element, name: string) => {
+    const el = band.querySelector<HTMLElement>(`[data-column="${name}"]`)
+    return el && el.style.display !== 'none' ? keys(el) : []
+  }
+  return [...document.querySelectorAll('.t-dash-row, .t-cols')]
+    .filter((el) => !el.closest('[data-card]'))
+    .map((band) =>
+      band.classList.contains('t-dash-row')
+        ? keys(band)[0]
+        : { wide: column(band, 'wide'), narrow: column(band, 'narrow') },
+    )
 }
 
 function button(label: string) {
@@ -179,81 +172,109 @@ function button(label: string) {
   return found
 }
 
-/** Every card on the page, in the order a reader meets them. */
+/** Every card on the page, in the order a reader (and a phone) meets them. */
 const onPage = () =>
   [...document.querySelectorAll<HTMLElement>('[data-card]')]
-    .filter(
-      (el) =>
-        el.closest('[data-column]:not([style*="display: none"])') || !el.closest('[data-column]'),
-    )
+    .filter((el) => !el.closest('[data-column][style*="display: none"]'))
     .map((el) => el.dataset.card)
 
 const card = (key: string) => document.querySelector<HTMLElement>(`[data-card="${key}"]`)
 const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+const link = (el: Element | null, label: string) =>
+  el?.querySelector<HTMLAnchorElement>(`a[aria-label="${label}"]`) ?? null
+const dialog = () => document.querySelector('dialog[open], [role="dialog"]')
+
+async function customize() {
+  button('Customize dashboard').click()
+  await flushPromises()
+}
+
+/** Done, the server answering with the layout it was sent. */
+async function done(cards: DashboardCard[]) {
+  api.saveDashboardLayout.mockImplementation(async (_id, body) => {
+    const byKey = new Map(cards.map((one) => [one.key, one]))
+    return cardsBody(
+      body.cards.flatMap((place: Partial<DashboardCard> & { key: string }) => {
+        const one = byKey.get(place.key)
+        return one ? [{ ...one, ...place }] : []
+      }),
+    )
+  })
+  button('Done').click()
+  await flushPromises()
+}
+
+const saved = () =>
+  api.saveDashboardLayout.mock.calls[0]?.[1].cards as {
+    key: string
+    column: string
+    span: string
+    hidden: boolean
+  }[]
 
 describe('the dashboard layout', () => {
-  it('is the page it always was without a saved layout: counts on top, two columns', async () => {
+  it('is the page it always was: Counts across the row, then the two columns', async () => {
     await open()
-    expect(arrangement()).toEqual({
-      top: ['counts'],
-      main: ['recently_added', 'places'],
-      // Maintenance due has nothing due: left out, as before.
-      side: ['paid', 'warranties_ending', 'needs_attention', 'classes'],
-    })
+    expect(api.dashboardCards).toHaveBeenCalledWith('home')
+    expect(layout()).toEqual([
+      COUNTS,
+      {
+        wide: ['recently_added', 'places'],
+        // Maintenance due has nothing due: left out, as before.
+        narrow: ['paid', 'warranties_ending', 'needs_attention', 'classes'],
+      },
+    ])
   })
 
-  it('shows a phone the main column, then the side one, as the desktop reads', async () => {
-    // Saved with the columns interleaved: What it cost before the counts,
+  it('shows a phone each band, its wide column then its narrow one', async () => {
+    // Saved with the columns interleaved: What it cost before Counts,
     // Warranties ending between Recently added and Places.
-    const order = [
-      'paid',
-      'counts',
-      'recently_added',
-      'warranties_ending',
-      'places',
-      'maintenance_due',
-      'needs_attention',
-      'classes',
-    ] as const
-    await open(
-      order.map((key) => builtin(key)),
-      { wide: false },
-    )
+    const order: Key[] = ['recently_added', 'warranties_ending', 'places']
+    await open([
+      builtin('paid'),
+      counts(),
+      ...order.map((key) => builtin(key)),
+      builtin('needs_attention'),
+    ])
     expect(onPage()).toEqual([
-      'counts',
+      'paid',
+      COUNTS,
       'recently_added',
       'places',
-      'paid',
       'warranties_ending',
       'needs_attention',
-      'classes',
     ])
   })
 
   it('shows a viewer the shared layout, hidden cards left out, and no Customize', async () => {
-    await open([sumCard, ...BUILTINS.map((key) => builtin(key, key === 'places'))], {
+    await open([counts(), sumCard, ...BUILTIN_KEYS.map((key) => builtin(key, key === 'places'))], {
       role: 'viewer',
     })
-    expect(arrangement().main).not.toContain('places')
-    expect(arrangement().side[0]).toBe('c1')
+    expect(layout()[1]).toMatchObject({ wide: ['recently_added'] })
+    expect((layout()[1] as { narrow: string[] }).narrow[0]).toBe('c1')
     expect(() => button('Customize dashboard')).toThrow()
   })
 
-  it('is the built-in one, without Customize, when the layout cannot be read', async () => {
-    await open()
-    wrapper?.unmount()
-    api.dashboardCards.mockRejectedValue(new Error('offline'))
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [{ path: '/:rest(.*)*', component: DashboardView }],
-    })
-    await router.push('/')
-    wrapper = mount(
-      { template: '<router-view />' },
-      { attachTo: document.body, global: { plugins: [router, createPinia()] } },
+  it('is the built-in one with the board’s counts, without Customize, when the cards cannot be read', async () => {
+    asRole('owner')
+    api.dashboard.mockResolvedValue(board)
+    api.places.mockResolvedValue({ items: [] })
+    api.dashboards.mockRejectedValue(new Error('offline'))
+    await mountPage()
+    expect(layout()).toEqual([
+      'counts',
+      {
+        wide: ['recently_added', 'places'],
+        narrow: ['paid', 'warranties_ending', 'needs_attention', 'classes'],
+      },
+    ])
+    // The tiles say the board's own figures, each opening its search.
+    const tiles = text(card('counts'))
+    expect(tiles).toMatch(/Things ?9 ?\+3 this week/)
+    expect(tiles).toMatch(/Wanted ?2 ?to get later/)
+    expect(card('counts')?.querySelector('a[href="/things?q=status:wanted+-is:place"]')).not.toBe(
+      null,
     )
-    await flushPromises()
-    expect(arrangement().main).toEqual(['recently_added', 'places'])
     expect(() => button('Customize dashboard')).toThrow()
     button('Add thing')
   })
@@ -263,6 +284,7 @@ describe('the dashboard layout', () => {
       ...sumCard,
       key: 'c3',
       id: 'c3',
+      query: 'class:Server',
       aggregate: 'avg',
       field: 'server.ram',
       field_label: 'RAM',
@@ -276,6 +298,7 @@ describe('the dashboard layout', () => {
       aggregate: 'top',
       top_n: 2,
       title: 'Most RAM',
+      column: 'wide',
       result: {
         things: 9,
         rows: [
@@ -284,15 +307,16 @@ describe('the dashboard layout', () => {
         ],
       },
     }
-    await open([...BUILTINS.map((key) => builtin(key)), avg, top])
+    await open([...home(), avg, top])
     expect(text(card('c3'))).toContain('avg RAM 64 GB')
     expect(text(card('c3'))).toContain('7 of 9 with a value')
     expect(card('c4')?.querySelector('.ik-card__hint')?.textContent?.trim()).toBe('by RAM')
     expect(text(card('c4'))).toMatch(/Hulk.*128 GB.*Atom.*64\.5 GB/)
+    expect(layout()[1]).toMatchObject({ wide: ['recently_added', 'places', 'c4'] })
   })
 
-  it('says a price sum per currency, with how many have no price', async () => {
-    await open([...BUILTINS.map((key) => builtin(key)), sumCard])
+  it('says a price sum per currency, with how many have no price, and opens its search', async () => {
+    await open([...home(), sumCard])
     const shown = text(card('c1'))
     // One amount per currency, the default first, never added together.
     const amounts = [...(card('c1')?.querySelectorAll('.t-dash-list__item') ?? [])].map(text)
@@ -300,55 +324,93 @@ describe('the dashboard layout', () => {
     expect(shown).toContain('total')
     expect(shown).toContain('of 9 things · 2 without a price')
     expect(shown).toContain('prices are never converted')
-    expect(card('c1')?.querySelector('a[href="/lists/l1"]')).not.toBeNull()
+    const open_ = link(card('c1'), 'Open Servers')
+    expect(decodeURIComponent(open_?.getAttribute('href') ?? '')).toBe('/things?q=list:"Servers"')
+  })
+
+  it('opens nothing from a card whose click-through is off', async () => {
+    await open([...home(), { ...sumCard, click_through: false }])
+    expect(card('c1')).not.toBe(null)
+    expect(link(card('c1'), 'Open Servers')).toBe(null)
+  })
+
+  it('says a list named in a card’s search is gone, and offers an editor Edit', async () => {
+    const gone: DashboardCard = {
+      ...sumCard,
+      result: { error: 'query', message: 'There is no list "Servers"', start: 0, end: 14 },
+    }
+    api.lists.mockResolvedValue({ items: [] })
+    api.classes.mockResolvedValue({ items: [] })
+    api.tags.mockResolvedValue([])
+    api.placeTree.mockResolvedValue({ items: [] })
+    api.builtinClasses.mockResolvedValue({ items: [] })
+    api.previewDashboardCard.mockResolvedValue({ title: 'Servers', result: sumCard.result })
+    await open([...home(), gone])
+    expect(text(card('c1'))).toContain('There is no list "Servers"')
+    button('Edit card').click()
+    await flushPromises()
+    expect(text(dialog())).toContain('Edit card')
+    expect(dialog()?.querySelector<HTMLInputElement>('input[aria-label="Search"]')?.value).toBe(
+      'list:"Servers"',
+    )
+  })
+
+  it('offers a viewer no Edit on a shared card whose list is gone', async () => {
+    const gone: DashboardCard = {
+      ...sumCard,
+      result: { error: 'query', message: 'There is no list "Servers"', start: 0, end: 14 },
+    }
+    await open([...home(), gone], { role: 'viewer' })
+    expect(text(card('c1'))).toContain('There is no list "Servers"')
+    expect(() => button('Edit card')).toThrow()
   })
 })
 
 describe('the dashboard header', () => {
   it('has no search field: the Things page searches', async () => {
     await open()
-    expect(
-      document.querySelector('[role="search"], input[type="search"], [role="searchbox"]'),
-    ).toBe(null)
+    // (The Add card dialog, closed, has one of its own.)
+    const fields = [
+      ...document.querySelectorAll('[role="search"], input[type="search"], [role="searchbox"]'),
+    ].filter((el) => !el.closest('dialog, [role="dialog"]'))
+    expect(fields).toEqual([])
   })
 
-  for (const wide of [true, false]) {
-    it(`names the icon-only Customize button and its tooltip (${wide ? 'desktop' : 'phone'})`, async () => {
-      await open(undefined, { wide })
-      const customize = button('Customize dashboard')
-      expect(customize.getAttribute('title')).toBe('Customize dashboard')
-      // The pencil alone: no words beside it.
-      expect(text(customize)).toBe('')
-    })
-  }
+  it('names the icon-only Customize button and its tooltip', async () => {
+    await open()
+    const customize = button('Customize dashboard')
+    expect(customize.getAttribute('title')).toBe('Customize dashboard')
+    // The pencil alone: no words beside it.
+    expect(text(customize)).toBe('')
+  })
 })
 
 describe('Customize', () => {
   it('says nothing above the cards; each card names its own controls', async () => {
     await open()
-    button('Customize dashboard').click()
-    await flushPromises()
+    await customize()
     expect(text(document.body)).not.toContain('Drag a card')
     // No notice of its own over the cards (a card or a dialog may have one).
     const notices = [...document.querySelectorAll('.ik-notice')].filter(
       (notice) => !notice.closest('[data-card], dialog'),
     )
     expect(notices).toEqual([])
-    for (const label of ['Move Places', 'Move Places up', 'Move Places down', 'Hide Places']) {
+    for (const label of [
+      'Move Places',
+      'Move Places up',
+      'Move Places down',
+      'Move Places to the narrow column',
+      'Places across the row',
+      'Hide Places',
+    ]) {
       button(label)
     }
   })
 
   it('names each card once, on its bar, and gives the card its own title back on Done', async () => {
-    await open([...BUILTINS.map((key) => builtin(key)), sumCard])
-    api.saveDashboardLayout.mockImplementation(async (body) => ({
-      cards: [...BUILTINS.map((key) => builtin(key)), sumCard].filter((one) =>
-        body.order.includes(one.key),
-      ),
-      can_edit: true,
-    }))
+    const cards = [...home(), sumCard]
+    await open(cards)
     const times = (key: string, title: string) => text(card(key)).split(title).length - 1
-    // Every card with a header of its own (Counts has none), and a list's card.
     const titles = {
       recently_added: 'Recently added',
       places: 'Places',
@@ -363,15 +425,17 @@ describe('Customize', () => {
     for (const [key, title] of Object.entries(titles))
       if (card(key)) expect(times(key, title)).toBe(1)
 
-    button('Customize dashboard').click()
-    await flushPromises()
+    await customize()
     for (const [key, title] of Object.entries(titles)) {
       expect(times(key, title)).toBe(1)
       expect(text(card(key)?.querySelector('.t-dash-slot__bar') ?? null)).toContain(title)
     }
+    // Counts has no title: its bar names its tiles.
+    expect(text(card(COUNTS)?.querySelector('.t-dash-slot__bar') ?? null)).toContain(
+      'Things · Places · Wanted · Gone',
+    )
 
-    button('Done').click()
-    await flushPromises()
+    await done(cards)
     for (const [key, title] of Object.entries(titles)) {
       if (!card(key)) continue
       expect(card(key)?.querySelector('.t-dash-slot__bar')).toBeNull()
@@ -379,176 +443,137 @@ describe('Customize', () => {
     }
   })
 
-  it('moves a card down its column, hides one, and Done saves the order for everyone', async () => {
-    await open()
-    api.saveDashboardLayout.mockImplementation(async (body) => ({
-      cards: body.order.map((key: (typeof BUILTINS)[number]) =>
-        builtin(key, body.hidden.includes(key)),
-      ),
-      can_edit: true,
-    }))
-    button('Customize dashboard').click()
-    await flushPromises()
-    // In Customize the counts stay above both columns, as on the page.
-    expect(arrangement().top).toEqual(['counts'])
-    expect(arrangement().main).toEqual(['recently_added', 'places'])
+  it('moves a card down its column, hides one, and Done saves every card’s place', async () => {
+    const cards = home()
+    await open(cards)
+    await customize()
     button('Move Recently added down').click()
     await flushPromises()
-    // Among its column's cards: past Places, not into the side column.
-    expect(arrangement().main).toEqual(['places', 'recently_added'])
+    // Among its column's cards: past Places, not into the narrow column.
+    expect(layout()[1]).toMatchObject({ wide: ['places', 'recently_added'] })
     button('Hide Classes').click()
     await flushPromises()
-    expect(arrangement().side).not.toContain('classes')
+    expect((layout()[1] as { narrow: string[] }).narrow).not.toContain('classes')
     button('Show Classes')
-    button('Done').click()
-    await flushPromises()
+    await done(cards)
 
-    expect(api.saveDashboardLayout).toHaveBeenCalledWith({
-      order: [
-        'counts',
+    expect(api.saveDashboardLayout).toHaveBeenCalledTimes(1)
+    expect(api.saveDashboardLayout.mock.calls[0]?.[0]).toBe('home')
+    expect(saved().map((one) => one.key)).toEqual([
+      COUNTS,
+      'places',
+      'recently_added',
+      'paid',
+      'warranties_ending',
+      'maintenance_due',
+      'needs_attention',
+      'classes',
+    ])
+    expect(
+      saved()
+        .filter((one) => one.hidden)
+        .map((one) => one.key),
+    ).toEqual(['classes'])
+    expect(saved()[0]).toEqual({ key: COUNTS, column: 'wide', span: 'row', hidden: false })
+    expect(layout()).toEqual([
+      COUNTS,
+      {
+        wide: ['places', 'recently_added'],
+        narrow: ['paid', 'warranties_ending', 'needs_attention'],
+      },
+    ])
+  })
+
+  it('moves Counts below the columns and back up, the focus on the button pressed', async () => {
+    await open()
+    await customize()
+    const name = 'Things · Places · Wanted · Gone'
+    expect(button(`Move ${name} up`).disabled).toBe(true)
+    const down = button(`Move ${name} down`)
+    down.focus()
+    down.click()
+    await flushPromises()
+    expect(layout()[0]).toMatchObject({ wide: ['recently_added', 'places'] })
+    expect(layout()[1]).toBe(COUNTS)
+    // The focus follows the card; at the bottom, it is on the way back up.
+    expect(button(`Move ${name} down`).disabled).toBe(true)
+    expect(document.activeElement).toBe(button(`Move ${name} up`))
+    button(`Move ${name} up`).click()
+    await flushPromises()
+    expect(layout()[0]).toBe(COUNTS)
+  })
+
+  it('moves a card to the other column with its button and with the arrow keys on its handle', async () => {
+    const cards = home()
+    await open(cards)
+    await customize()
+    button('Move Places to the narrow column').click()
+    await flushPromises()
+    expect(layout()[1]).toEqual({
+      wide: ['recently_added'],
+      narrow: [
         'places',
-        'recently_added',
         'paid',
         'warranties_ending',
         'maintenance_due',
         'needs_attention',
         'classes',
       ],
-      hidden: ['classes'],
     })
-    expect(arrangement()).toEqual({
-      top: ['counts'],
-      main: ['places', 'recently_added'],
-      side: ['paid', 'warranties_ending', 'needs_attention'],
-    })
+    // The focus stays on the card's column button, now pointing back.
+    expect(document.activeElement).toBe(button('Move Places to the wide column'))
+    button('Move What it cost').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }),
+    )
+    await flushPromises()
+    expect(layout()[1]).toMatchObject({ wide: ['recently_added', 'paid'] })
+    await done(cards)
+    const place = (key: string) => saved().find((one) => one.key === key)
+    expect(place('places')).toMatchObject({ column: 'narrow', span: 'column' })
+    expect(place('paid')).toMatchObject({ column: 'wide', span: 'column' })
   })
 
-  it('moves the counts down from the top row into the main column, and back up', async () => {
-    await open()
-    button('Customize dashboard').click()
+  it('lays a card across the row, which closes the columns above it and opens new ones below', async () => {
+    const cards = home()
+    await open(cards)
+    await customize()
+    const across = button('What it cost across the row')
+    expect(across.getAttribute('aria-pressed')).toBe('false')
+    across.click()
     await flushPromises()
-    expect(button('Move Counts up').disabled).toBe(true)
-    const down = button('Move Counts down')
-    down.focus()
-    down.click()
-    await flushPromises()
-    expect(arrangement()).toMatchObject({ top: [], main: ['recently_added', 'counts', 'places'] })
-    // The focus follows the card into its new place.
-    expect(document.activeElement).toBe(button('Move Counts down'))
-    const up = button('Move Counts up')
-    up.focus()
-    up.click()
-    await flushPromises()
-    expect(arrangement()).toMatchObject({ top: ['counts'], main: ['recently_added', 'places'] })
-    // Back in the top row, where it cannot go further up: on its Move down.
-    expect(document.activeElement).toBe(button('Move Counts down'))
-  })
-
-  it('moves the counts out of the top row in an empty workspace too', async () => {
-    // The page shows only the counts; Customize lays out every card as it
-    // will be once there are Things, and Move down moves the counts.
-    await open(undefined, { summary: { ...board, things: 0, places: 0, top_level_places: 0 } })
-    expect(arrangement().top).toEqual(['counts'])
-    button('Customize dashboard').click()
-    await flushPromises()
-    expect(arrangement()).toMatchObject({ top: ['counts'], main: ['recently_added', 'places'] })
-    button('Move Counts down').click()
-    await flushPromises()
-    expect(arrangement()).toMatchObject({ top: [], main: ['recently_added', 'counts', 'places'] })
-  })
-
-  it('keeps the counts in the top row when an empty card is saved before them', async () => {
-    // Nothing is due: the page leaves Maintenance due out, Customize shows it.
-    const order = [
-      'maintenance_due',
-      ...BUILTINS.filter((key) => key !== 'maintenance_due'),
-    ] as (typeof BUILTINS)[number][]
-    await open(order.map((key) => builtin(key)))
-    expect(arrangement()).toMatchObject({ top: ['counts'], main: ['recently_added', 'places'] })
-    button('Customize dashboard').click()
-    await flushPromises()
-    expect(arrangement()).toMatchObject({ top: ['counts'], main: ['recently_added', 'places'] })
-    expect(arrangement().side[0]).toBe('maintenance_due')
+    expect(layout()).toEqual([
+      COUNTS,
+      { wide: ['recently_added', 'places'], narrow: [] },
+      'paid',
+      {
+        wide: [],
+        narrow: ['warranties_ending', 'maintenance_due', 'needs_attention', 'classes'],
+      },
+    ])
+    expect(button('What it cost across the row').getAttribute('aria-pressed')).toBe('true')
+    // Across the row it is in neither column.
+    expect(() => button('Move What it cost to the wide column')).toThrow()
+    await done(cards)
+    expect(saved().find((one) => one.key === 'paid')).toMatchObject({ span: 'row' })
   })
 
   it('moves a card past its column neighbour though the other column sits between them', async () => {
-    // Saved on a phone: What it cost between the counts and Recently added.
-    const order = [
-      'counts',
-      'paid',
-      ...BUILTINS.filter((key) => key !== 'counts' && key !== 'paid'),
-    ]
-    await open(order.map((key) => builtin(key as (typeof BUILTINS)[number])))
-    api.saveDashboardLayout.mockResolvedValue({ cards: [], can_edit: true })
-    button('Customize dashboard').click()
-    await flushPromises()
+    // Saved on a phone: What it cost between Counts and Recently added.
+    const order: Key[] = ['paid', ...BUILTIN_KEYS.filter((key) => key !== 'paid')]
+    const cards = [counts(), ...order.map((key) => builtin(key))]
+    await open(cards)
+    await customize()
     // The last card of its column goes no further down: not into the other one.
     expect(button('Move Places down').disabled).toBe(true)
-    button('Move Recently added up').click()
+    button('Move Recently added down').click()
     await flushPromises()
-    button('Done').click()
-    await flushPromises()
-    expect(api.saveDashboardLayout.mock.calls[0]?.[0].order).toEqual([
-      'recently_added',
+    await done(cards)
+    expect(saved().map((one) => one.key)).toEqual([
+      COUNTS,
       'paid',
-      'counts',
       'places',
-      'warranties_ending',
-      'maintenance_due',
-      'needs_attention',
-      'classes',
-    ])
-  })
-
-  it('moves a card on a phone among its column only, so the desktop agrees', async () => {
-    const order = [
-      'counts',
-      'paid',
-      ...BUILTINS.filter((key) => key !== 'counts' && key !== 'paid'),
-    ]
-    await open(
-      order.map((key) => builtin(key as (typeof BUILTINS)[number])),
-      { wide: false },
-    )
-    api.saveDashboardLayout.mockResolvedValue({ cards: [], can_edit: true })
-    button('Customize dashboard').click()
-    await flushPromises()
-    expect(onPage()).toEqual([
-      'counts',
-      'recently_added',
-      'places',
-      'paid',
-      'warranties_ending',
-      'maintenance_due',
-      'needs_attention',
-      'classes',
-    ])
-    // Places, last of the main cards, and What it cost, first of the side
-    // ones, sit next to each other on a phone; neither passes the other.
-    expect(button('Move Places down').disabled).toBe(true)
-    expect(button('Move What it cost up').disabled).toBe(true)
-    button('Move Warranties ending up').click()
-    await flushPromises()
-    button('Move Recently added up').click()
-    await flushPromises()
-    expect(onPage()).toEqual([
-      'recently_added',
-      'counts',
-      'places',
-      'warranties_ending',
-      'paid',
-      'maintenance_due',
-      'needs_attention',
-      'classes',
-    ])
-    button('Done').click()
-    await flushPromises()
-    expect(api.saveDashboardLayout.mock.calls[0]?.[0].order).toEqual([
       'recently_added',
       'warranties_ending',
-      'counts',
-      'places',
-      'paid',
       'maintenance_due',
       'needs_attention',
       'classes',
@@ -565,77 +590,97 @@ describe('Customize', () => {
         'PUT',
       ),
     )
-    const theirs = [...BUILTINS.map((key) => builtin(key)), sumCard]
-    button('Customize dashboard').click()
-    await flushPromises()
+    await customize()
     button('Move Places up').click()
-    api.dashboardCards.mockResolvedValue({ cards: theirs, can_edit: true })
+    api.dashboardCards.mockResolvedValue(cardsBody([...home(), sumCard]))
     button('Done').click()
     await flushPromises()
 
     expect(api.dashboardCards).toHaveBeenCalledTimes(2)
-    expect(arrangement().main).toEqual(['recently_added', 'places'])
-    expect(arrangement().side).toContain('c1')
+    expect(layout()[1]).toMatchObject({ wide: ['recently_added', 'places'] })
+    expect((layout()[1] as { narrow: string[] }).narrow).toContain('c1')
   })
 
-  it('adds a card from a list, its result previewed before Add', async () => {
+  it('duplicates a card right after it, and removes one', async () => {
+    // Servers first in the narrow column: its copy goes between it and What it cost.
+    await open([counts(), sumCard, ...BUILTIN_KEYS.map((key) => builtin(key))])
+    api.duplicateDashboardCard.mockResolvedValue({ ...sumCard, key: 'c9', id: 'c9' })
+    api.deleteDashboardCard.mockResolvedValue(undefined)
+    const narrow = () => (layout()[1] as { narrow: string[] }).narrow.slice(0, 3)
+    await customize()
+    button('Duplicate Servers').click()
+    await flushPromises()
+    expect(api.duplicateDashboardCard).toHaveBeenCalledWith('c1')
+    expect(narrow()).toEqual(['c1', 'c9', 'paid'])
+    // It is on the dashboard already: Cancel leaves it there, in that place.
+    button('Cancel').click()
+    await flushPromises()
+    expect(narrow()).toEqual(['c1', 'c9', 'paid'])
+
+    await customize()
+    button('Remove Servers').click()
+    await flushPromises()
+    expect(api.deleteDashboardCard).toHaveBeenCalledWith('c1')
+    expect(card('c1')).toBe(null)
+    expect(card('c9')).not.toBe(null)
+  })
+
+  it('adds a card from a search, its result previewed before Add', async () => {
     await open()
-    api.lists.mockResolvedValue({
-      items: [{ ...servers, item_count: 0 }],
-    })
-    api.classes.mockResolvedValue({
-      items: [
-        {
-          id: 'k1',
-          name: 'Server',
-          fields: [{ id: 'f1', name: 'RAM', type: 'number', unit: 'GB' }],
-        },
-      ],
-    })
+    api.lists.mockResolvedValue({ items: [] })
+    api.classes.mockResolvedValue({ items: [] })
+    api.tags.mockResolvedValue([])
+    api.placeTree.mockResolvedValue({ items: [] })
+    api.builtinClasses.mockResolvedValue({ items: [] })
     api.previewDashboardCard.mockResolvedValue({
-      title: 'Servers',
+      title: 'Things',
       field_label: null,
       unit: null,
-      result: { things: 9 },
+      result: { things: 4 },
     })
     api.createDashboardCard.mockResolvedValue({
       ...sumCard,
       key: 'c2',
       id: 'c2',
+      query: 'tag:server',
       aggregate: 'count',
       field: null,
       field_label: null,
-      result: { things: 9 },
+      title: null,
+      result: { things: 4 },
     })
+    const body = {
+      kind: 'query',
+      query: 'tag:server',
+      aggregate: 'count',
+      field: null,
+      top_n: null,
+      title: null,
+      click_through: true,
+      column: 'narrow',
+    }
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
-      button('Customize dashboard').click()
-      await flushPromises()
+      await customize()
       button('Add card').click()
+      await flushPromises()
+      const search = dialog()?.querySelector<HTMLInputElement>('input[aria-label="Search"]')
+      if (!search) throw new Error('No search')
+      search.value = 'tag:server'
+      search.dispatchEvent(new Event('input', { bubbles: true }))
       await flushPromises()
       await vi.advanceTimersByTimeAsync(300)
       await flushPromises()
     } finally {
       vi.useRealTimers()
     }
-    expect(api.previewDashboardCard).toHaveBeenLastCalledWith(
-      // The list's own name is no title of the card's: null follows a renamed list.
-      { list_id: 'l1', aggregate: 'count', field: null, top_n: null, title: null },
-      expect.anything(),
-    )
-    const dialog = document.querySelector('dialog[open], [role="dialog"]')
-    expect(text(dialog)).toContain('Preview')
-    expect(text(dialog)).toContain('9 things')
+    expect(api.previewDashboardCard).toHaveBeenLastCalledWith(body, expect.anything())
+    expect(text(dialog())).toContain('Preview')
+    expect(text(dialog())).toContain('4 things')
 
     button('Add').click()
     await flushPromises()
-    expect(api.createDashboardCard).toHaveBeenCalledWith({
-      list_id: 'l1',
-      aggregate: 'count',
-      field: null,
-      top_n: null,
-      title: null,
-    })
-    expect(arrangement().side).toContain('c2')
+    expect(api.createDashboardCard).toHaveBeenCalledWith('home', body)
+    expect((layout()[1] as { narrow: string[] }).narrow).toContain('c2')
   })
 })
