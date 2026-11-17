@@ -448,6 +448,12 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         {"kind": "query", "query": "", "aggregate": "count"},
                     )
                     return {"card_id": card["id"]}
+                # A group's content is saved on a group: A's Counts.
+                if route == "PUT /api/dashboard-cards/{card_id}/group":
+                    board = own["dashboard_id"]
+                    cards = await _send(client_a, "GET", f"/api/dashboards/{board}/cards")
+                    (group, *_rest) = [one for one in cards["cards"] if one["kind"] == "group"]
+                    return {"card_id": group["id"]}
                 if route == "DELETE /api/workspaces/{workspace_id}":
                     doomed = await _send(
                         client_a, "POST", "/api/workspaces", {"name": "probe doomed"}
@@ -688,6 +694,12 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         "kind": "query",
                         "query": "",
                         "aggregate": "count",
+                    },
+                    "POST /api/dashboards/{dashboard_id}/groups": {
+                        "tiles": [{"label": "probe tile"}]
+                    },
+                    "PUT /api/dashboard-cards/{card_id}/group": {
+                        "tiles": [{"label": "probe tile"}]
                     },
                     "PATCH /api/dashboard-cards/{card_id}": {"title": "probe card"},
                     "POST /api/dashboard-cards/{card_id}/duplicate": lambda ids: {

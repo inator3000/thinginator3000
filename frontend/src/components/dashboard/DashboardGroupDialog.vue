@@ -404,7 +404,7 @@ async function save() {
             <Select v-model="tile.field" :options="fieldOptions" aria-label="Field" />
           </Field>
           <div class="t-group-dialog__line">
-            <Field label="Note" hint="Under the figure; {n} is the count of the search beside it.">
+            <Field label="Note" hint="Under the figure; {n} is how many “Counted for {n}” finds.">
               <TextInput
                 v-model="tile.note"
                 :maxlength="60"
