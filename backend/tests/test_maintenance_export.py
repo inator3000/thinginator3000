@@ -411,6 +411,14 @@ async def test_hand_made_series_are_made_to_fit(api_database, storage) -> None:
         },
         {"id": "s4", "title": "No day", "every": 1, "unit": "year", "anchor": "calendar"},
         {"id": "s5", "every": True, "unit": "day", "anchor": "done", "starts_on": "2026-01-01"},
+        {
+            "id": "s6",
+            "title": "No entries",
+            "every": 1,
+            "unit": "week",
+            "anchor": "done",
+            "starts_on": "2026-01-01",
+        },
     ]
     entries = [
         {"title": "Oil open", "series": "s1", "scheduled_on": "2026-04-01"},
@@ -438,9 +446,9 @@ async def test_hand_made_series_are_made_to_fit(api_database, storage) -> None:
     assert (by_title["Both"]["state"], by_title["Both"]["skipped_on"]) == ("done", None)
     assert by_title["Skipped one-off"]["state"] == "skipped"
     assert by_title["Unknown series"]["series_id"] is None
-    # Five series left out, the second open entry's series, the unknown one
-    # and the skip of the done one.
-    assert warning_counts(result["preview"]["warnings"])["detail_left_out"] == 8
+    # Five series left out, one no entry names, the second open entry's
+    # series, the unknown one and the skip of the done one.
+    assert warning_counts(result["preview"]["warnings"])["detail_left_out"] == 9
 
 
 async def test_an_export_of_version_2_still_imports_its_entries(api_database, storage) -> None:

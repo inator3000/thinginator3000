@@ -421,7 +421,8 @@ async def remove_entry(
     uow_factory: UnitOfWorkFactory,
 ) -> MaintenanceDeletedOut:
     """Deletes one entry. A series whose last occurrence it was goes with it:
-    nothing could plan its next one again."""
+    a series lives in its occurrences (an import brings none without one).
+    One that keeps its history waits for ``next_on`` or an un-done one."""
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:

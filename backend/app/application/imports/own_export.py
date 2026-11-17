@@ -787,6 +787,16 @@ def _read_thing(
         left.details += 1
     events = _read_events(raw.get("events"), left)
     series = _read_series(raw.get("maintenance_series"), default_currency, left)
+    maintenance = _read_maintenance(
+        raw.get("maintenance"),
+        [entry for entry in events if entry.type == HISTORY_MAINTENANCE],
+        default_currency,
+        left,
+        series,
+    )
+    # A series lives in its entries: one no imported entry names is left out.
+    used = {entry.series for entry in maintenance if entry.series is not None}
+    left.details += sum(row.ref not in used for row in series)
     entity = OwnEntity(
         ref=ref,
         parent_ref=str_id(raw.get("parent")),
@@ -817,14 +827,8 @@ def _read_thing(
         slot_ref=str_id(raw.get("slot")),
         slot_limits=_read_limits(raw.get("slot_limits"), fields, left),
         events=[entry for entry in events if entry.type != HISTORY_MAINTENANCE],
-        maintenance=_read_maintenance(
-            raw.get("maintenance"),
-            [entry for entry in events if entry.type == HISTORY_MAINTENANCE],
-            default_currency,
-            left,
-            series,
-        ),
-        maintenance_series=series,
+        maintenance=maintenance,
+        maintenance_series=[row for row in series if row.ref in used],
         wants_number=asset_id is not None,
     )
     left.details += sum(
