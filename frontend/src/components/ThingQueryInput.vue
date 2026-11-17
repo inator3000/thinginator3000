@@ -51,6 +51,7 @@ const problemId = useId()
 const field = useTemplateRef<HTMLElement>('field')
 const mirror = useTemplateRef<HTMLElement>('mirror')
 const panel = useTemplateRef<HTMLElement>('panel')
+const list = useTemplateRef<HTMLElement>('list')
 const caret = ref(0)
 const focused = ref(false)
 // Closed by Escape or a pick until the next keystroke.
@@ -157,7 +158,25 @@ function placePanel() {
   const anchor = control()
   if (!panel.value || !anchor) return
   panel.value.style.width = `${anchor.getBoundingClientRect().width}px`
+  fitRows()
   popover.place()
+}
+
+// One shape for the whole open list: where any row's key leaves its hint too
+// little room beside it, every row puts its hint under its key; else every
+// hint stays beside its key, cut short.
+const stacked = ref(false)
+function fitRows() {
+  const rows = list.value
+  if (!rows) return
+  rows.classList.remove('t-query__list--stacked')
+  const under = [...rows.querySelectorAll<HTMLElement>('.t-query__option')].some((row) => {
+    const label = row.querySelector('.t-query__label')?.getBoundingClientRect()
+    const detail = row.querySelector('.t-query__detail')?.getBoundingClientRect()
+    return !!label && !!detail && detail.top >= label.bottom - 1
+  })
+  rows.classList.toggle('t-query__list--stacked', under)
+  stacked.value = under
 }
 
 watch(open, () => {
@@ -413,7 +432,9 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
       <ul
         v-show="open"
         :id="listId"
+        ref="list"
         class="t-query__list"
+        :class="{ 't-query__list--stacked': stacked }"
         role="listbox"
         :aria-label="`Suggestions for ${ariaLabel}`"
       >
@@ -612,7 +633,8 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
 
 /* What a suggestion writes is never cut: it takes its whole width, breaking
    only a name longer than the panel. The hint has the rest, cut short (its
-   whole text is its title); with too little room it goes under the key. */
+   whole text is its title); with too little room it goes under the key, and
+   then so does every row's (fitRows). */
 .t-query__label {
   flex: 0 1 auto;
   max-width: 100%;
@@ -629,5 +651,10 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
   text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.t-query__list--stacked .t-query__detail {
+  flex-basis: 100%;
+  text-align: left;
 }
 </style>
