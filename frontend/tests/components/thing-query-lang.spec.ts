@@ -38,6 +38,7 @@ const vocabulary = {
   ],
   tags: ['lab', 'Lab spares', 'kitchen'],
   places: ['Garage', 'Rack 2'],
+  lists: ['Wish list', 'Gifts'],
 }
 
 /** Suggestions with the caret at `‸`: their labels and the query each makes. */
@@ -188,6 +189,14 @@ describe('suggestions', () => {
     // What is typed in full needs nothing more.
     expect(offered('status:gone‸')).toEqual([])
     expect(offered('server.ram_gb>=‸')).toEqual([])
+  })
+
+  it('offers list: and changed:, and after list: the lists by name', () => {
+    expect(offered('li‸').map((item) => item.label)).toEqual(['list:', 'link:'])
+    expect(offered('cha‸').map((item) => item.then)).toEqual(['changed:‸'])
+    expect(offered('list:w‸').map((item) => item.then)).toEqual(['list:"Wish list" ‸'])
+    expect(offered('-list:g‸').map((item) => item.then)).toEqual(['-list:Gifts ‸'])
+    expect(offered('sort:cha‸').map((item) => item.then)).toContain('sort:changed‸')
   })
 })
 

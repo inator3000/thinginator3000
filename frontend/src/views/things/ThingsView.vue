@@ -498,11 +498,13 @@ function bulkFinished(failed: string[]) {
 
 async function loadChoices() {
   try {
-    const [tree, tags, builtins] = await Promise.all([
+    const [tree, tags, builtins, lists] = await Promise.all([
       api.placeTree(),
       api.tags(),
       // Without them every sort stays offered.
       api.builtinClasses().catch(() => null),
+      // Without them list: suggests no names; it still searches.
+      api.lists().catch(() => null),
     ])
     if (builtins) {
       hiddenBuiltins.value = hiddenColumns(builtins.items)
@@ -518,6 +520,7 @@ async function loadChoices() {
       ...vocabulary.value,
       tags: tags.map((item) => item.name),
       places: [...new Set(tree.items.map((item) => item.name))],
+      lists: lists ? lists.items.map((item) => item.name) : [],
       sections: builtins ? builtinSections(builtins.items) : {},
     }
   } catch {

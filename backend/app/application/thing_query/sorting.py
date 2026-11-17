@@ -30,6 +30,7 @@ from app.application.thing_query.syntax import (
 SORT_KEYS = (
     "name",
     "added",
+    "changed",
     "bought",
     "price",
     "warranty",

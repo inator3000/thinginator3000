@@ -29,7 +29,9 @@ from app.application.thing_query.catalog import (
     Catalog,
     ClassRef,
     FieldRef,
+    ListRef,
     load_catalog,
+    load_lists,
     ref_key,
     stored_currencies,
 )
@@ -50,6 +52,7 @@ from app.application.thing_query.syntax import (
     parse,
     walk,
 )
+from db.models import name_key
 
 
 def names_classes(node: Node | None) -> bool:
@@ -96,14 +99,39 @@ class Query:
         return sort_terms(self.node, self.catalog)
 
 
+def named_lists(node: Node | None) -> set[str]:
+    """The names (``name_key``) of the lists ``list:`` terms of ``node`` name."""
+
+    out: set[str] = set()
+    if node is None:
+        return out
+    for item in walk(node):
+        if (
+            isinstance(item, Condition)
+            and len(item.key) == 1
+            and KEYS.get(item.key[0].casefold()) == "list"
+            and item.value is not None
+        ):
+            # Each of ``a|b``, or the whole quoted value: a name never read is no harm.
+            out.update(name_key(part) for part in (item.value, *item.value.split("|")))
+    return out
+
+
 async def read(db: AsyncSession, workspace_id: UUID, text: str) -> Query:
-    """``text`` parsed, with the catalog loaded only if it names a class."""
+    """``text`` parsed, with the catalog loaded only if it names a class, and
+    the lists it names (``list:``) with their own searches."""
 
     node = parse(text)
-    catalog = await load_catalog(db, workspace_id) if names_classes(node) else Catalog()
-    if names_currencies(node):
+    lists = await load_lists(db, workspace_id, named_lists(node))
+    nodes = [node, *(item.node for item in lists.values())]
+    catalog = (
+        await load_catalog(db, workspace_id)
+        if any(names_classes(item) for item in nodes)
+        else Catalog()
+    )
+    if any(names_currencies(item) for item in nodes):
         catalog = replace(catalog, currencies=await stored_currencies(db, workspace_id))
-    return Query(node, catalog, workspace_id)
+    return Query(node, replace(catalog, lists=lists), workspace_id)
 
 
 async def condition(db: AsyncSession, workspace_id: UUID, text: str) -> ColumnElement[bool]:
@@ -154,6 +182,7 @@ __all__ = [
     "ClassRef",
     "Condition",
     "FieldRef",
+    "ListRef",
     "Node",
     "Not",
     "Query",
@@ -165,6 +194,8 @@ __all__ = [
     "condition",
     "find_path",
     "load_catalog",
+    "load_lists",
+    "named_lists",
     "names_classes",
     "parse",
     "read",

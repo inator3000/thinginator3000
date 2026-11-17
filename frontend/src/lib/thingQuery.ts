@@ -24,7 +24,8 @@ const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'class', detail: 'Things of a class' },
   { key: 'status', detail: 'owned, wanted or gone' },
   { key: 'tag', detail: 'Things with a tag' },
-  { key: 'place', detail: 'Anywhere inside a place' },
+  { key: 'place', detail: 'Anywhere inside a place; !place: at the top level' },
+  { key: 'list', detail: 'The Things of a list: list:"Wish list"' },
   { key: 'is', detail: 'is:place: the places; -is:place: the rest' },
   { key: 'name', detail: 'Name has the text' },
   { key: 'maker', detail: 'Manufacturer has the text' },
@@ -36,7 +37,8 @@ const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'warranty', detail: 'Warranty until: warranty<2026-01, !warranty' },
   { key: 'qty', detail: 'Quantity: qty>1, qty:2..10' },
   { key: 'quantity', detail: 'Quantity: quantity>1, as qty' },
-  { key: 'added', detail: 'Added on: added:2026-11, added>2026-10-01 (UTC days)' },
+  { key: 'added', detail: 'Added on: added:2026-11, added>2026-10-01 (UTC days), added>-7d' },
+  { key: 'changed', detail: 'Last changed: changed>-7d, changed:2026-11' },
   { key: 'link', detail: 'Link has the text: link:aliexpress, !link' },
   { key: 'currency', detail: 'Price currency, the whole code: currency:eur' },
   { key: 'notes', detail: 'Notes have the text' },
@@ -49,6 +51,7 @@ const QUERY_KEYS: readonly { key: string; detail: string }[] = [
 const SORT_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'name', detail: 'Name' },
   { key: 'added', detail: 'When it was added' },
+  { key: 'changed', detail: 'When it was last changed' },
   { key: 'bought', detail: 'Purchase date' },
   { key: 'price', detail: 'Price, the total of its quantity' },
   { key: 'warranty', detail: 'When the warranty ends' },
@@ -283,6 +286,8 @@ export interface QueryVocabulary {
   classes: { name: string; fields: { name: string; type: string; unit?: string | null }[] }[]
   tags: string[]
   places: string[]
+  /** The workspace's lists, for `list:`. */
+  lists?: string[]
   /** The fields each built-in class's workspace added (`details`, `purchase`). */
   sections?: Record<string, { name: string; type: string; unit?: string | null }[]>
 }
@@ -467,6 +472,7 @@ export function suggestions(
     if (key === 'status') return offer([...STATUSES], 'Status')
     if (key === 'tag') return offer(vocabulary.tags, 'Tag')
     if (key === 'place') return offer(vocabulary.places, 'Place')
+    if (key === 'list') return offer(vocabulary.lists ?? [], 'List')
     if (key === 'is') return offer(['place'], 'Places')
     if (QUERY_KEYS.some((known) => known.key === key) || KEY_ALIASES.has(key)) return anyOffer
     return []

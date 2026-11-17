@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.application import bulk, errors
+from app.application import bulk, errors, thing_query
 from app.application.things import presenters
 from app.application.things.queries import checked_fields, get_owned_thing, order_by, thing_order
 from app.contracts.bulk import BulkOut, BulkOutcome, ListItemsBulkIn
@@ -139,6 +139,26 @@ def _check_kind(the_list: ThingList) -> None:
             raise errors.list_static_filters()
     elif the_list.sort == MANUAL:
         raise errors.list_manual_sort()
+    _check_no_list_term(the_list.q)
+
+
+def _check_no_list_term(q: str) -> None:
+    """A list's search names no list (``list:``): a list of lists could loop.
+    A search that does not read is left as it was saved before."""
+
+    try:
+        node = thing_query.parse(q)
+    except thing_query.QueryError:
+        return
+    for item in thing_query.walk(node) if node is not None else ():
+        if (
+            isinstance(item, thing_query.Condition)
+            and len(item.key) == 1
+            and thing_query.KEYS.get(item.key[0].casefold()) == "list"
+        ):
+            raise errors.query_invalid(
+                "A list's search cannot name a list (list:)", item.span.start, item.span.end
+            )
 
 
 async def _flush(db: AsyncSession) -> None:

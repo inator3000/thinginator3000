@@ -10,8 +10,9 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.application.thing_query.syntax import Node, QueryError, parse
 from app.contracts.currencies import is_currency
-from db.models import ClassField, Thing, ThingClass, ThingClassLink, name_key
+from db.models import ClassField, Thing, ThingClass, ThingClassLink, ThingList, name_key
 
 # What a key name cannot hold: anything but letters, digits, ``_`` and ``-``.
 _NOT_NAME = re.compile(r"[^\w-]+", re.UNICODE)
@@ -61,6 +62,22 @@ class ClassRef:
 
 
 @dataclass(frozen=True)
+class ListRef:
+    """A list a query names: a static one's items, or a dynamic one's search
+    (read) and filters."""
+
+    id: UUID
+    name: str
+    static: bool
+    node: Node | None = None
+    status: str | None = None
+    place_id: UUID | None = None
+    tag: str | None = None
+    # Why a dynamic list's saved search no longer reads, if it does not.
+    problem: str | None = None
+
+
+@dataclass(frozen=True)
 class Catalog:
     # By ``ref_key``; built-in classes (Details, Purchase & warranty) are not named.
     classes: dict[str, ClassRef] = field(default_factory=dict)
@@ -69,6 +86,8 @@ class Catalog:
     # Codes Things here are priced in that are no ISO 4217 code (saved before
     # only those were taken): a search can still name them.
     currencies: frozenset[str] = frozenset()
+    # The lists a query names (``list:``), by ``name_key``.
+    lists: dict[str, ListRef] = field(default_factory=dict)
 
     def find(self, name: str) -> ClassRef | None:
         return self.classes.get(ref_key(name))
@@ -116,3 +135,36 @@ async def stored_currencies(db: AsyncSession, workspace_id: UUID) -> frozenset[s
         .distinct()
     )
     return frozenset(code for code in codes if code is not None and not is_currency(code))
+
+
+async def load_lists(db: AsyncSession, workspace_id: UUID, names: set[str]) -> dict[str, ListRef]:
+    """The workspace's lists of these names (by ``name_key``), each dynamic
+    one's search read."""
+
+    if not names:
+        return {}
+    rows = await db.scalars(
+        select(ThingList).where(
+            ThingList.workspace_id == workspace_id, ThingList.name_key.in_(sorted(names))
+        )
+    )
+    out: dict[str, ListRef] = {}
+    for the_list in rows:
+        static = the_list.kind == "static"
+        node, problem = None, None
+        if not static and the_list.q:
+            try:
+                node = parse(the_list.q)
+            except QueryError as error:
+                problem = error.message
+        out[the_list.name_key] = ListRef(
+            the_list.id,
+            the_list.name,
+            static,
+            node,
+            the_list.status,
+            the_list.place_id,
+            the_list.tag,
+            problem,
+        )
+    return out

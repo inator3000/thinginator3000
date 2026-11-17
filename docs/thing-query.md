@@ -22,12 +22,16 @@ field says ROG. Quote a phrase to match it as one piece: `"rack 2"`.
 | `status:owned`, `status:owned\|wanted` | Things of that status (owned, wanted, gone); `\|` is "either" |
 | `tag:lab`, `tag:*`, `!tag` | Things with the tag (whole name, any case), any tag, none |
 | `place:garage` | Things anywhere inside a place whose name has "garage"; `place=garage` for the whole name |
+| `!place`, `place:*` | Things at the top level, inside nothing (`is:place !place`: the top-level places); Things inside something |
+| `list:"Wish list"`, `list=gifts` | The Things of the list of that name, whole, any case: a static list's items, or what a dynamic list's search and filters find now; `-list:gifts` the rest |
 | `is:place`, `-is:place` | The places themselves; every Thing that is not a place |
 | `name:rack`, `name="rack 2"` | Name has the text, name is the text |
 | `maker:`, `model:`, `serial:`, `shop:`, `link:`, `notes:` | The same for those fields; `maker:*` filled, `!maker` empty |
 | `currency:eur`, `currency=EUR` | The price's currency, the whole ISO 4217 code (`currency:eu` is refused); `!currency` none |
 | `qty>1`, `quantity:2..10`, `qty=1` | The quantity as a number (`qty` and `quantity` are one key); every Thing has one |
 | `added:2026-11`, `added>2026-10-01` | Added in that year, month or on that day, as `bought:` reads them; a day is a UTC day |
+| `changed>-7d`, `changed:2026-11` | Last changed (any edit of the Thing), read as `added:` |
+| `added>-7d`, `added:-7d`, `bought<-12m`, `added:-1y..-1m` | A relative date: so many days (`d`), weeks (`w`), months (`m`) or years (`y`) ago; `:` is since then, as `>=`; `=` and `!=` are refused. For `added` and `changed` it is that moment, for `bought` and `warranty` that UTC day |
 | `asset:000-123`, `asset:123`, `!asset` | That asset id, whole (`asset:12` is not 123); `asset:*` any, `!asset` none; `=` and `!=` too |
 | `price>1000`, `price<=500`, `price:400` | The price compared as a number (`price:>1000` says the same); `price:*`, `!price` |
 | `bought:2025`, `bought:2025-06`, `bought=2025-06-14` | Bought in that year, month or on that day |
@@ -107,7 +111,7 @@ Thing itself.
 
 - `sort:price` sorts from the smallest (earliest, A first); `sort:price:desc`
   from the largest, `sort:price:asc` says the first.
-- The keys: `name`, `added`, `bought`, `price` (the total of its quantity),
+- The keys: `name`, `added`, `changed`, `bought`, `price` (the total of its quantity),
   `warranty`, `status`, `quantity` (`qty`), `maker`, `model`, `serial`, `shop`, `asset` (the asset id), `class` (the
   first applied) and `place` (the one it is directly in), or a class field
   named as in a field filter: `sort:server.ram:desc` (a number field as a
@@ -200,6 +204,13 @@ Unicode code points, end exclusive. A query is at most 500 characters,
 within the workspace asked about, and every value reaches the database as a
 bound parameter.
 
+`list:` names a list by its name: once the list is renamed or deleted the
+query names no list and answers `There is no list "…"` (a dashboard card
+shows that and offers to edit its query). A dynamic list's own search cannot
+name a list (saving one answers 422), so a list never reads itself; one saved
+some other way is refused where it is named, as is a list whose search no
+longer reads (`The search of the list "…": …`, at the `list:` term).
+
 The Things page's Class, Status, Tag and Place filters are the query's own
 terms: each shows the one top-level `class:`, `status:`, `tag:` or `place=`
 term that names one value (not negated, not in a group or an `OR`) and
@@ -236,6 +247,7 @@ from app.application import thing_query
 
 node = thing_query.parse(text)                       # QueryError(message, start, end)
 catalog = await thing_query.load_catalog(db, workspace_id)
+catalog.lists.update(await thing_query.load_lists(db, workspace_id, thing_query.named_lists(node)))
 where = thing_query.compile_query(node, catalog, workspace_id)  # a condition on Thing
 statement = select(Thing).where(Thing.workspace_id == workspace_id, where)
 # or, in one step:

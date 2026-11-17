@@ -12,10 +12,10 @@ from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, func, literal, not_, or_, select, true
+from sqlalchemy import ColumnElement, Select, and_, func, literal, not_, or_, select, true
 from sqlalchemy.orm import aliased
 
-from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef, ref_key
+from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef, ListRef, ref_key
 from app.application.thing_query.sections import PRICE, TOP_LEVEL, Column, column_key, resolve
 from app.application.thing_query.sorting import sort_terms
 from app.application.thing_query.syntax import (
@@ -33,6 +33,7 @@ from app.contracts.asset_ids import parse_asset_id
 from app.contracts.currencies import is_currency
 from db.models import (
     THING_STATUSES,
+    ListItem,
     Tag,
     Thing,
     ThingClassLink,
@@ -61,11 +62,14 @@ KEYS = {
     "qty": "quantity",
     "quantity": "quantity",
     "added": "added",
+    "changed": "changed",
     "link": "link",
     "currency": "currency",
     "notes": "notes",
     # The asset id, whole: ``asset:000-123``.
     "asset": "asset",
+    # A list's Things, by its name: ``list:"Wish list"``.
+    "list": "list",
     # Orders what the rest finds (``sorting.py``); finds every Thing.
     "sort": "sort",
 }
@@ -81,6 +85,9 @@ _AFTER_COLON = re.compile(r"(>=|<=|>|<)(.+)", re.DOTALL)
 # ``1000eur``: an amount in one currency (ISO 4217, any case).
 _IN_CURRENCY = re.compile(r"(.*?)\s*([A-Za-z]{3})", re.DOTALL)
 _DATE = re.compile(r"(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?")
+# ``-7d``, ``-4w``, ``-12m``, ``-1y``: so many days, weeks, months or years ago.
+_AGO = re.compile(r"-(\d{1,4})([dwmy])", re.IGNORECASE)
+RELATIVE_OPS = "A relative date (-7d) is compared with :, >, >=, < or <=; : is since then"
 
 
 def like_pattern(text: str, *, anywhere: bool = True) -> str:
@@ -144,6 +151,28 @@ def period(text: str) -> tuple[date, date] | None:
     return start, start + timedelta(days=1)
 
 
+def ago(text: str, now: datetime) -> datetime | None:
+    """``-7d``, ``-4w``, ``-12m`` or ``-1y`` as the instant that long before
+    ``now`` (a month back from the 31st is the month's last day); ``None`` if
+    it is not one. Raises ``ValueError`` for one before the year 1."""
+
+    match = _AGO.fullmatch(text.strip())
+    if match is None:
+        return None
+    count, unit = int(match.group(1)), match.group(2).casefold()
+    if unit in ("d", "w"):
+        try:
+            return now - timedelta(days=count * (7 if unit == "w" else 1))
+        except OverflowError:
+            raise ValueError(text) from None
+    months = now.year * 12 + now.month - 1 - count * (12 if unit == "y" else 1)
+    year, month = divmod(months, 12)
+    if year < 1:
+        raise ValueError(text)
+    last = (date(year + month // 11, (month + 1) % 12 + 1, 1) - timedelta(days=1)).day
+    return now.replace(year=year, month=month + 1, day=min(now.day, last))
+
+
 def compared(node: Condition) -> tuple[str, str, Span]:
     """The term's operator, value and the value's span, ``key:>value`` read as
     ``key>value`` (a quoted value stays as written)."""
@@ -197,6 +226,8 @@ class _Compiler:
         self.catalog = catalog
         self.workspace_id = workspace_id
         self.walks = 0
+        # What a relative date (``added>-7d``) counts back from, once per query.
+        self.now = datetime.now(UTC)
 
     def known(self, currency: str) -> bool:
         """An ISO 4217 code, or one a Thing here was priced in before."""
@@ -271,6 +302,8 @@ class _Compiler:
             return self.tag(node)
         if about == "place":
             return self.place(node)
+        if about == "list":
+            return self.of_list(node)
         if about == "is":
             return self.kind(node)
         if about == "asset":
@@ -382,19 +415,30 @@ class _Compiler:
         return Thing.is_place.is_(True)
 
     def place(self, node: Condition) -> ColumnElement[bool]:
-        """Anywhere inside a place whose name has (``:``) or is (``=``) the value."""
+        """Anywhere inside a place whose name has (``:``) or is (``=``) the
+        value; ``!place`` at the top level, inside nothing, ``place:*`` inside
+        something."""
 
-        self._ops(node, (":", "="), "place")
+        self._ops(node, (":", "=", "filled", "empty"), "place")
+        if node.op in ("filled", "empty"):
+            inside = Thing.parent_id.is_not(None)
+            return inside if node.op == "filled" else not_(inside)
         value = name_key(node.value or "")
         named = (
             Thing.name_key.like(like_pattern(value), escape="\\")
             if node.op == ":"
             else Thing.name_key == value
         )
-        self.walks += 1
-        start = select(Thing.id.label("id"), literal(1).label("depth")).where(
-            Thing.workspace_id == self.workspace_id, Thing.is_place.is_(True), named
+        return self._below(
+            select(Thing.id.label("id"), literal(1).label("depth")).where(
+                Thing.workspace_id == self.workspace_id, Thing.is_place.is_(True), named
+            )
         )
+
+    def _below(self, start: Select) -> ColumnElement[bool]:
+        """Anywhere below the Things ``start`` selects (``id``, ``depth``)."""
+
+        self.walks += 1
         walk = start.cte(f"query_place_{self.walks}", recursive=True)
         child = aliased(Thing)
         walk = walk.union_all(
@@ -411,6 +455,72 @@ class _Compiler:
                 inside.parent_id.in_(select(walk.c.id)),
             )
         )
+
+    def of_list(self, node: Condition) -> ColumnElement[bool]:
+        """``list:"Wish list"``: the Things of the list of that name (any
+        case, whole): a static list's items, or what a dynamic list's search
+        and filters find now."""
+
+        self._ops(node, (":", "="), "list")
+        found = []
+        for name, span in self._choices(node):
+            the_list = self.catalog.lists.get(name_key(name))
+            if the_list is None:
+                raise _fail(f'There is no list "{name.strip()}"', span)
+            if the_list.problem is not None:
+                raise _fail(f'The search of the list "{the_list.name}": {the_list.problem}', span)
+            if the_list.node is not None and any(
+                isinstance(item, Condition)
+                and len(item.key) == 1
+                and KEYS.get(item.key[0].casefold()) == "list"
+                for item in walk(the_list.node)
+            ):
+                # Saved before list: was refused there (or imported): no cycles.
+                raise _fail(
+                    f'The list "{the_list.name}" searches with list:, which a list cannot', span
+                )
+            found.append(self._list_things(the_list, span))
+        return or_(*found)
+
+    def _list_things(self, the_list: ListRef, span: Span) -> ColumnElement[bool]:
+        if the_list.static:
+            return Thing.id.in_(
+                select(ListItem.thing_id).where(
+                    ListItem.workspace_id == self.workspace_id, ListItem.list_id == the_list.id
+                )
+            )
+        try:
+            terms = [true() if the_list.node is None else self.node(the_list.node)]
+        except QueryError as error:
+            # Its span is in the list's search; the term naming it is what reads wrong here.
+            raise _fail(
+                f'The search of the list "{the_list.name}": {error.message}', span
+            ) from None
+        if the_list.place_id is not None:
+            terms.append(
+                self._below(
+                    select(Thing.id.label("id"), literal(1).label("depth")).where(
+                        Thing.workspace_id == self.workspace_id, Thing.id == the_list.place_id
+                    )
+                )
+            )
+        if the_list.status is not None:
+            terms.append(Thing.status == the_list.status)
+        if the_list.tag is not None:
+            terms.append(
+                Thing.id.in_(
+                    select(ThingTag.thing_id)
+                    .join(
+                        Tag,
+                        (Tag.id == ThingTag.tag_id) & (Tag.workspace_id == ThingTag.workspace_id),
+                    )
+                    .where(
+                        ThingTag.workspace_id == self.workspace_id,
+                        Tag.name_key == name_key(the_list.tag),
+                    )
+                )
+            )
+        return and_(*terms)
 
     # -- the built-in fields: columns of the Thing ----------------------------
 
@@ -469,9 +579,18 @@ class _Compiler:
             return and_(column.is_not(None), condition)
 
         def days_of(text: str, span: Span) -> tuple[date | datetime, date | datetime]:
+            try:
+                point = ago(text, self.now)
+            except ValueError:
+                raise _fail("That is too long ago", span) from None
+            if point is not None:
+                # The moment itself for an instant; its UTC day for a date.
+                if about.instant:
+                    return point, point
+                return point.date(), point.date() + timedelta(days=1)
             days = period(text)
             if days is None:
-                raise _fail(f"{what} is a date: write 2025, 2025-06 or 2025-06-14", span)
+                raise _fail(f"{what} is a date: write 2025, 2025-06, 2025-06-14 or -7d", span)
             if about.instant:
                 start, end = days
                 return (
@@ -484,6 +603,11 @@ class _Compiler:
             (low, low_span), (high, high_span) = ends
             start, end = days_of(low, low_span)[0], days_of(high, high_span)[1]
             return and_(column.is_not(None), column >= start, column < end)
+        if _AGO.fullmatch(text.strip()):
+            # ``added:-7d`` is since then; one moment is no period to equal.
+            if op in ("=", "!="):
+                raise _fail(RELATIVE_OPS, node.span)
+            op = ">=" if op == ":" else op
         start, end = days_of(text, span)
         within = and_(column >= start, column < end)
         compare = {

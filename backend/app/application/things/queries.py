@@ -171,6 +171,8 @@ def _term_keys(
         return literal(0), Thing.name_key, str, "plain"
     if term.key == "added":
         return literal(0), Thing.created_at, datetime, "plain"
+    if term.key == "changed":
+        return literal(0), Thing.updated_at, datetime, "plain"
     if term.key == "price":
         missing, cents, _ = _BY_PRICE.columns
         return missing, cents, int, "cents"

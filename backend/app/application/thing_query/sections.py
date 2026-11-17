@@ -49,6 +49,7 @@ LINK = Column("link", "text", "link")
 WARRANTY = Column("warranty_until", "date", "warranty", "warranty")
 # Top-level keys only: no section shows them.
 ADDED = Column("created_at", "date", "added", "added", every=True, instant=True)
+CHANGED = Column("updated_at", "date", "changed", "changed", every=True, instant=True)
 NOTES = Column("notes", "text", "notes")
 
 # By ``ref_key`` of the field's name on the page: no added field may take one.
@@ -96,6 +97,7 @@ TOP_LEVEL = {
     "qty": QUANTITY,
     "quantity": QUANTITY,
     "added": ADDED,
+    "changed": CHANGED,
     "link": LINK,
     "currency": CURRENCY,
     "notes": NOTES,
