@@ -447,7 +447,7 @@ describe('Customize', () => {
       { wide: false },
     )
     api.saveDashboardLayout.mockResolvedValue({ cards: [], can_edit: true })
-    button('Customize').click()
+    button('Customize dashboard').click()
     await flushPromises()
     expect(onPage()).toEqual([
       'counts',
