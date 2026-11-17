@@ -594,7 +594,8 @@ async def test_a_price_it_can_use_comes_with_its_currency_or_the_exports(
     assert (after["price"], after["currency"]) == kept
 
 
-@pytest.mark.parametrize("currency", ["uah", 7, ["UAH"]])
+# "ZZZ" has the shape of a code but is no ISO 4217 currency.
+@pytest.mark.parametrize("currency", ["uah", 7, ["UAH"], "ZZZ"])
 async def test_a_currency_that_is_none_gives_way_to_the_exports_and_is_counted(
     api_database, storage, currency
 ) -> None:
@@ -625,6 +626,7 @@ async def test_a_currency_that_is_none_gives_way_to_the_exports_and_is_counted(
         ("5", None, None),
         ("5", None, "eur"),
         ("5", None, 7),
+        ("5", None, "ZZZ"),
     ],
 )
 async def test_a_price_it_cannot_use_is_said_and_left_out(

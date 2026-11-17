@@ -15,10 +15,10 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import make_url, text
+from sqlalchemy import make_url, text, update
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from db.models import WorkspaceMembership
+from db.models import Thing, WorkspaceMembership
 from tests.app_http import app_request
 from tests.things_support import member
 
@@ -73,6 +73,63 @@ async def test_a_currency_given_is_kept_and_a_new_default_converts_nothing(
     # Changing the price of a Thing keeps the currency it has.
     drill = await alice.ok("PATCH", f"/api/things/{drill['id']}", {"price": "99"})
     assert drill["currency"] == "EUR"
+
+
+def _refused_on(body: dict, field: str) -> bool:
+    """Whether a 422's errors name ``field`` as the one that is wrong."""
+
+    return any(error["loc"][-1] == field for error in body["detail"])
+
+
+async def test_only_an_iso_4217_code_is_a_currency_wherever_one_is_given(api_database) -> None:
+    alice = await member(api_database, "alice")
+    workspace = (await alice.ok("GET", "/api/workspaces"))["default_workspace_id"]
+    lamp = await alice.thing("Lamp", price="10", currency="EUR")
+    maintenance = f"/api/things/{lamp['id']}/maintenance"
+    entry = {"title": "Bulb", "cost": "3", "done_on": "2026-01-05"}
+    givers = [
+        ("POST", "/api/things", "currency", {"name": "Kettle", "price": "5"}),
+        ("PATCH", f"/api/things/{lamp['id']}", "currency", {}),
+        ("PUT", "/api/settings", "default_currency", {}),
+        ("PATCH", f"/api/workspaces/{workspace}", "default_currency", {}),
+        ("POST", maintenance, "currency", entry),
+    ]
+    for method, path, field, rest in givers:
+        for code in ("ERU", "xyz", "ZZZ"):
+            status, body, _ = await alice.call(method, path, {**rest, field: code})
+            assert status == 422 and _refused_on(body, field), (path, code, body)
+    assert (await alice.ok("GET", f"/api/things/{lamp['id']}"))["currency"] == "EUR"
+    assert (await alice.ok("GET", "/api/settings"))["default_currency"] == "EUR"
+    assert (await alice.ok("GET", maintenance))["items"] == []
+
+    # Any case in, upper case out; a withdrawn code (the kuna) is still one.
+    for method, path, field, rest in givers:
+        await alice.ok(method, path, {**rest, field: "hrk"})
+    assert (await alice.ok("GET", f"/api/things/{lamp['id']}"))["currency"] == "HRK"
+    assert (await alice.ok("GET", "/api/settings"))["default_currency"] == "HRK"
+
+
+async def test_a_thing_saved_in_no_iso_currency_keeps_it_until_its_price_is_edited(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    radio = await alice.thing("Radio", price="40", currency="EUR")
+    # A code saved before only ISO 4217 codes were taken.
+    async with api_database.session_factory() as db:
+        await db.execute(update(Thing).where(Thing.id == UUID(radio["id"])).values(currency="ZZZ"))
+        await db.commit()
+
+    radio = await alice.ok("PATCH", f"/api/things/{radio['id']}", {"name": "Old radio"})
+    assert (radio["name"], radio["price"], radio["currency"]) == ("Old radio", "40.00", "ZZZ")
+
+    status, body, _ = await alice.call(
+        "PATCH", f"/api/things/{radio['id']}", {"price": "35", "currency": "ZZZ"}
+    )
+    assert status == 422 and _refused_on(body, "currency"), body
+    radio = await alice.ok(
+        "PATCH", f"/api/things/{radio['id']}", {"price": "35", "currency": "uah"}
+    )
+    assert (radio["price"], radio["currency"]) == ("35.00", "UAH")
 
 
 async def test_each_workspace_has_its_own_default(api_database) -> None:

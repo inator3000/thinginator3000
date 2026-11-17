@@ -20,6 +20,7 @@ from pydantic import AfterValidator, BeforeValidator, Field, field_validator, mo
 
 from app.contracts.asset_ids import MAX_ASSET_ID, parse_asset_id
 from app.contracts.classes import ClassFieldOut, ClassRefOut, FieldType
+from app.contracts.currencies import is_currency
 from app.contracts.files import ThingCoverOut
 from app.contracts.links import OptionalLink
 
@@ -118,7 +119,18 @@ StatusNote = Annotated[
     bounded_string(max_length=STATUS_NOTE_MAX_LENGTH, single_line=True),
 ]
 OptionalStatusNote = Annotated[StatusNote | None, BeforeValidator(_blank_to_none)]
-CurrencyCode = Annotated[str, BeforeValidator(_upper), Field(pattern=r"^[A-Z]{3}$")]
+
+
+def _iso_currency(value: str) -> str:
+    if not is_currency(value):
+        raise ValueError(f"Unknown currency {value}: use an ISO 4217 code such as EUR")
+    return value
+
+
+# Any case in, stored upper case; only an ISO 4217 code is a currency.
+CurrencyCode = Annotated[
+    str, BeforeValidator(_upper), Field(pattern=r"^[A-Z]{3}$"), AfterValidator(_iso_currency)
+]
 Price = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
 Quantity = Annotated[int, Field(ge=1, le=QUANTITY_MAX)]
 

@@ -47,6 +47,7 @@ from app.application.things.builtin import BLOCKS
 from app.application.things.field_values import MAX_NUMBER
 from app.contracts import lists as list_contract
 from app.contracts.asset_ids import MAX_ASSET_ID
+from app.contracts.currencies import is_currency
 from app.contracts.links import web_link
 from app.contracts.lists import MANUAL, MAX_COLUMNS, MAX_ITEMS, ListIn
 from app.contracts.maintenance import MAINTENANCE_MAX
@@ -82,7 +83,6 @@ EVENT_PAYLOAD_MAX_DEPTH = 16
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _THING_ID = re.compile(r"t[1-9][0-9]{0,8}")
 _FILE_ENTRY = re.compile(r"(files/[1-9][0-9]{0,8}(?:\.[a-z]{3,4})?)")
-_CURRENCY = re.compile(r"[A-Z]{3}")
 _EVENT_TYPE = re.compile(r"[a-z_]{1,32}")
 _SAVE = re.compile(r"s[1-9][0-9]{0,8}")
 # The history entries one save writes with the same ``save_id``.
@@ -463,7 +463,7 @@ def _read_price(
 ) -> tuple[Decimal | None, str | None]:
     value = raw.get("price")
     named = raw.get("currency")
-    own_currency = named if isinstance(named, str) and _CURRENCY.fullmatch(named) else None
+    own_currency = named if isinstance(named, str) and is_currency(named) else None
     if named is not None and own_currency is None:
         left.details += 1
     if value is None:
@@ -914,9 +914,7 @@ def read_export(archive: OwnArchive) -> OwnExport:
         for item in group
     }
     currency = manifest.get("default_currency")
-    default_currency = (
-        currency if isinstance(currency, str) and _CURRENCY.fullmatch(currency) else None
-    )
+    default_currency = currency if isinstance(currency, str) and is_currency(currency) else None
     class_refs = {row.ref for row in classes}
     listed: set[str] = set()
     entities: dict[str, Entity] = {}

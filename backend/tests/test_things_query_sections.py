@@ -331,6 +331,23 @@ async def test_ranges_and_a_currency_after_the_amount(api_database) -> None:
     )
 
 
+async def test_a_currency_that_is_no_iso_code_is_pointed_at(api_database) -> None:
+    alice = await member(api_database, "sections-currency-unknown")
+    await _shop(alice)
+
+    assert await _invalid(alice, "price:>1000eru") == ("Unknown currency", "eru")
+    assert await _invalid(alice, "price>1000ERU") == ("Unknown currency", "ERU")
+    assert await _invalid(alice, "price:100..500xyz") == ("Unknown currency", "xyz")
+    assert await _invalid(alice, "price:100xyz..500") == ("Unknown currency", "xyz")
+    assert await _invalid(alice, "purchase.currency:eru") == ("Unknown currency", "eru")
+    assert await _invalid(alice, "purchase.currency!=xyz") == ("Unknown currency", "xyz")
+    # A real code no Thing is priced in finds nothing; a withdrawn one is a code too.
+    assert await _names(alice, "price>0gbp") == []
+    assert await _names(alice, "price:1..5000hrk") == []
+    assert await _names(alice, "purchase.currency:jpy") == []
+    assert await _names(alice, "purchase.currency:*") == ["NUC", "Ryzen box"]
+
+
 async def test_a_bad_range_or_currency_points_at_its_part(api_database) -> None:
     alice = await member(api_database, "sections-ranges-bad")
     await _shop(alice)

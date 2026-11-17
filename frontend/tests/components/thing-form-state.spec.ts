@@ -2,6 +2,7 @@
 // Thing goes, what reopening the form starts from, Save's busy and failure
 // states, and the workspace's currency arriving late without overriding a
 // currency the user picked or the caller passed.
+import { ApiError } from '@inator/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -19,6 +20,7 @@ const api = vi.hoisted(() => ({
   builtinClasses: vi.fn(),
   nextAssetId: vi.fn(),
   createThing: vi.fn(),
+  updateThing: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -239,5 +241,57 @@ describe('what counts as an unsaved change', () => {
     expect(state.dirty.value).toBe(true)
     await close()
     expect(state.dirty.value).toBe(false)
+  })
+})
+
+describe('a currency the server refuses', () => {
+  // Priced in a code saved before only ISO 4217 codes were taken.
+  const radio = {
+    id: '019f0000-0000-7000-8000-0000000000e3',
+    parent_id: null,
+    name: 'Radio',
+    is_place: false,
+    status: 'owned',
+    quantity: 1,
+    price: '40.00',
+    currency: 'ZZZ',
+    tags: [],
+    path: [],
+    classes: [],
+    applied_classes: [],
+    details_shown: true,
+    hidden_fields: [],
+    builtin_fields: { details: [], purchase: [] },
+    purchase_shown: true,
+  } as unknown as Thing
+  const refused = (field: string) =>
+    new ApiError(
+      new Response(null, { status: 422 }),
+      'Unprocessable',
+      { detail: [{ loc: ['body', field], msg: 'Value error', type: 'value_error' }] },
+      'PATCH',
+    )
+
+  it('is said on the Currency field until another one is picked', async () => {
+    const { state, open } = form({ thing: radio })
+    await open()
+    state.draft.value.price = '35'
+    api.updateThing.mockRejectedValueOnce(refused('currency'))
+    await state.save()
+    expect(api.updateThing.mock.calls[0]![1]).toMatchObject({ price: '35', currency: 'ZZZ' })
+    expect(state.errors.value.currency).toBe('Pick a currency from the list')
+    state.pickCurrency('UAH')
+    await flushPromises()
+    expect(state.errors.value.currency).toBeUndefined()
+  })
+
+  it('is not what another refused field is said on', async () => {
+    const { state, open } = form({ thing: radio })
+    await open()
+    state.draft.value.price = '35'
+    api.updateThing.mockRejectedValueOnce(refused('price'))
+    await state.save()
+    expect(state.failure.value).not.toBe('')
+    expect(state.errors.value.currency).toBeUndefined()
   })
 })

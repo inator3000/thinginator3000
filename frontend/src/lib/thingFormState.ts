@@ -3,6 +3,7 @@
 // holds a change, and the one request Save sends (a new Thing's photos and
 // documents follow it).
 import { computed, ref, watch, type Ref } from 'vue'
+import { isApiError } from '@inator/ui-kit/api'
 import { useToast } from '@inator/ui-kit/v2'
 import { api } from '../api/client'
 import type { BuiltinBlock, Thing, ThingClass, ThingRef } from '../api/contracts'
@@ -68,7 +69,19 @@ export function useThingFormState(
   const toast = useToast()
 
   const editing = computed(() => !!source.thing)
-  const errors = computed(() => (touched.value ? formErrors(draft.value, removed.value) : {}))
+  // The server refused the currency sent (one saved before only ISO 4217
+  // codes were taken): said on the field until another is picked.
+  const refusedCurrency = ref('')
+  watch(
+    () => draft.value.currency,
+    () => (refusedCurrency.value = ''),
+  )
+  const errors = computed(() => {
+    const found = touched.value ? formErrors(draft.value, removed.value) : {}
+    return refusedCurrency.value && !found.currency
+      ? { ...found, currency: refusedCurrency.value }
+      : found
+  })
   // Only the built-in classes the Thing shows. A new place starts without
   // Purchase & warranty; set as the form opens and as "It is a place" flips,
   // never while a purchase field is being typed in.
@@ -169,6 +182,7 @@ export function useThingFormState(
     const thing = source.thing
     failure.value = ''
     touched.value = false
+    refusedCurrency.value = ''
     draft.value = thing
       ? draftFrom(thing, settings.defaultCurrency)
       : emptyDraft(settings.defaultCurrency, source.initial)
@@ -240,6 +254,7 @@ export function useThingFormState(
       onSaved(saved)
     } catch (error) {
       failure.value = saveFailureMessage(error, 'The thing could not be saved')
+      refusedCurrency.value = currencyRefused(error) ? 'Pick a currency from the list' : ''
     } finally {
       saving.value = false
     }
@@ -310,4 +325,14 @@ export function useThingFormState(
     dirty,
     save,
   }
+}
+
+/** Whether the server's 422 names the currency as what it refused. */
+function currencyRefused(error: unknown): boolean {
+  if (!isApiError(error) || error.status !== 422) return false
+  const detail = (error.body as { detail?: unknown } | null)?.detail
+  return (
+    Array.isArray(detail) &&
+    detail.some((item) => (item as { loc?: unknown[] } | null)?.loc?.at(-1) === 'currency')
+  )
 }

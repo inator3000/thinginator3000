@@ -970,6 +970,22 @@ async def test_an_import_started_without_a_currency_takes_the_workspace_default(
     assert status == 422
 
 
+async def test_an_import_cannot_start_in_a_currency_that_is_no_iso_code(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    status, preview = await _upload(alice, homebox_zip([entity("Kettle", purchase_price=990)]))
+    assert status == 201
+
+    status, body, _ = await alice.call(
+        "POST", f"/api/imports/{preview['id']}/start", {"currency": "ZZZ"}
+    )
+    assert status == 422 and body["detail"][0]["loc"][-1] == "currency", body
+    assert (await alice.ok("GET", f"/api/imports/{preview['id']}"))["status"] == preview["status"]
+    started = await alice.ok("POST", f"/api/imports/{preview['id']}/start", {"currency": "pln"})
+    assert started["currency"] == "PLN"
+
+
 async def test_tags_given_at_the_start_go_on_every_imported_thing_once(
     api_database, storage
 ) -> None:

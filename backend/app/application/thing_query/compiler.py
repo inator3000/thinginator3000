@@ -30,6 +30,7 @@ from app.application.thing_query.syntax import (
     walk,
 )
 from app.contracts.asset_ids import parse_asset_id
+from app.contracts.currencies import is_currency
 from db.models import (
     THING_STATUSES,
     Tag,
@@ -391,6 +392,9 @@ class _Compiler:
             if node.op == "empty":
                 return not_(_non_blank(column))
             assert node.value is not None
+            if about.type == "currency" and not is_currency(node.value.strip().upper()):
+                assert node.value_span is not None
+                raise _fail("Unknown currency", node.value_span)
             if node.op == "!=":
                 return and_(_non_blank(column), not_(_equals(column, node.value)))
             if node.op == ":" and about.type == "text":
@@ -410,6 +414,8 @@ class _Compiler:
                 if about is PRICE:
                     text, span, currency, at = _with_currency(text, span)
                     if currency is not None and at is not None:
+                        if not is_currency(currency):
+                            raise _fail("Unknown currency", at)
                         currencies.append((currency, at))
                 given = number(text)
                 if given is None:

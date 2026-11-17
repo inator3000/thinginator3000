@@ -266,6 +266,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
 - **Money.** Each workspace has a default currency (Settings → Workspaces →
   the workspace; EUR
   until changed); a price keeps its currency and nothing is ever converted. A
+  currency is an ISO 4217 code (any case, withdrawn ones such as HRK too):
+  the API, the import and search refuse any other (`price>1000eru` points at
+  `eru`, "Unknown currency"); a code saved before stays shown until the
+  price is edited. A
   price is what one piece cost, as in Homebox: totals (the dashboard's "What
   it cost", what is inside a Thing or a place) add each owned Thing's price
   times its quantity, one currency at a time, and a Thing of several pieces
