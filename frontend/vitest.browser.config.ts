@@ -14,6 +14,7 @@ const scaled = (scale: number) => ({
   include: [
     'tests/browser/maintenance-state-layout.spec.ts',
     'tests/browser/things-query-box.spec.ts',
+    'tests/browser/things-table-lead.spec.ts',
   ],
   provider: playwright({ launchOptions: { args: [`--force-device-scale-factor=${scale}`] } }),
 })
@@ -24,7 +25,7 @@ const scaled = (scale: number) => ({
 const touch = {
   browser: 'chromium' as const,
   name: 'chromium-touch',
-  include: ['tests/browser/touch-*.spec.ts'],
+  include: ['tests/browser/touch-*.spec.ts', 'tests/browser/things-table-lead.spec.ts'],
   provider: playwright({ contextOptions: { hasTouch: true, isMobile: true } }),
 }
 

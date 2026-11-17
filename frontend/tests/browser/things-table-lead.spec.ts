@@ -2,7 +2,8 @@
 // sit on the cell's middle, as every other cell's text does; Select puts its
 // checkbox where the picture was, so no column moves or narrows as selecting
 // starts and ends; and the name is no underlined link until a mouse is over
-// it. Measured in Chromium with the kit's and the app's styles.
+// it. Measured in Chromium with the kit's and the app's styles, at Windows'
+// scales and on a touch screen too (the projects in vitest.browser.config.ts).
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -236,6 +237,44 @@ for (const [width, height] of [
   }
 }
 
+/** Each row's name text: its box and its glyphs' box, where the eye reads it. */
+function nameBoxes() {
+  return nameCells().map((cell) => {
+    const text = cell.querySelector<HTMLElement>('.t-table__name-text')!
+    const glyphs = document.createRange()
+    glyphs.selectNodeContents(text)
+    const [box, ink] = [text.getBoundingClientRect(), glyphs.getBoundingClientRect()]
+    return { left: box.left, top: box.top, height: box.height, inkLeft: ink.left, inkTop: ink.top }
+  })
+}
+
+for (const [width, height] of [
+  [1280, 800],
+  [390, 844],
+]) {
+  it(`at ${width}px the name stays exactly where it is as selecting starts and ends`, async () => {
+    await page.viewport(width, height)
+    await openTable()
+    const before = nameBoxes()
+    selectButton()?.click()
+    await settle()
+    expect(document.querySelector('.t-table__pick')).not.toBeNull()
+    const selecting = nameBoxes()
+    selectButton()?.click()
+    await settle()
+    const after = nameBoxes()
+    for (const [at, rest] of before.entries()) {
+      for (const now of [selecting[at]!, after[at]!]) {
+        for (const key of Object.keys(rest) as (keyof typeof rest)[]) {
+          // The same position, not a close one: within the layout's unit, a
+          // 64th of a pixel (half a pixel off repaints the name a pixel over).
+          expect(Math.abs(now[key] - rest[key]), `row ${at} ${key}`).toBeLessThan(1 / 64)
+        }
+      }
+    }
+  })
+}
+
 it('the name is not underlined at rest, and is under a mouse and with keyboard focus', async () => {
   await page.viewport(1280, 800)
   await openTable()
@@ -243,10 +282,13 @@ it('the name is not underlined at rest, and is under a mouse and with keyboard f
   const text = link.querySelector<HTMLElement>('.t-table__name-text')!
   const line = () => getComputedStyle(text).textDecorationLine
   expect(line()).toBe('none')
-  await userEvent.hover(link)
-  expect(line()).toBe('underline')
-  await userEvent.unhover(link)
-  expect(line()).toBe('none')
+  // A mouse over it, where a pointer hovers (not a touch screen).
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    await userEvent.hover(link)
+    expect(line()).toBe('underline')
+    await userEvent.unhover(link)
+    expect(line()).toBe('none')
+  }
   // Tab onto the name: focus-visible underlines it.
   document.querySelector<HTMLElement>('input[aria-label="Search things"]')!.focus()
   for (let step = 0; step < 40 && document.activeElement !== link; step++) await userEvent.tab()
