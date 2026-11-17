@@ -268,7 +268,7 @@ async function restore(code: string, fromLink: boolean) {
   if (kept && kept !== code && !holdsNothing(page)) {
     notice.value = {
       tone: 'warning',
-      text: 'This browser has reservations of its own on this list, so the code was not used.',
+      text: 'This browser may still hold reservations of its own on this list, so the code was not used.',
     }
     return
   }

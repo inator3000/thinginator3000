@@ -322,7 +322,9 @@ describe('restoring by code', () => {
     await click(dialogButton('Restore'))
 
     expect(api.restoreReservations).not.toHaveBeenCalled()
-    expect(document.body.textContent).toContain('This browser has reservations of its own')
+    expect(document.body.textContent).toContain(
+      'This browser may still hold reservations of its own',
+    )
     expect(keptKeys()).toEqual({ [SCOPE]: 'KEPT000000' })
   })
 
