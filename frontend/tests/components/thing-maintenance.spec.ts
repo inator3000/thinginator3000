@@ -93,7 +93,6 @@ beforeEach(() => {
   api.markMaintenanceDone.mockResolvedValue({ done: { ...descale, state: 'done' }, next: null })
   api.skipMaintenance.mockResolvedValue({ skipped: oil, next: null })
   api.deleteMaintenanceSeries.mockResolvedValue({ ok: true })
-  api.updateMaintenance.mockResolvedValue(descale)
   api.updateMaintenance.mockResolvedValue({ ...descale, done_on: '2026-11-02' })
   api.addMaintenance.mockResolvedValue(descale)
   api.deleteMaintenance.mockResolvedValue({ ok: true })
@@ -276,9 +275,10 @@ describe('a repeating entry', () => {
     await openCard()
     await choose('Oil change', 'Postpone')
     expect(document.body.textContent).toContain('Postpone')
+    await pickDay('2026-12-01')
     await press(button('Save'))
     expect(api.updateMaintenance).toHaveBeenCalledWith(BOILER, oil.id, {
-      scheduled_on: '2026-11-17',
+      scheduled_on: '2026-12-01',
     })
     expect(api.updateMaintenanceSeries).not.toHaveBeenCalled()
   })
