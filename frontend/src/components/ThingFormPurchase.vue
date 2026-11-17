@@ -152,9 +152,11 @@ const cleared = computed(() =>
     background-color 0.12s ease,
     color 0.12s ease;
 }
-.t-warranty-chip:hover {
-  background: color-mix(in srgb, var(--color-text-strong) 14%, transparent);
-  color: var(--color-text-strong);
+@media (hover: hover) and (pointer: fine) {
+  .t-warranty-chip:hover {
+    background: color-mix(in srgb, var(--color-text-strong) 14%, transparent);
+    color: var(--color-text-strong);
+  }
 }
 .t-warranty-chip:active {
   background: color-mix(in srgb, var(--color-text-strong) 18%, transparent);

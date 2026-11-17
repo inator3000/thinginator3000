@@ -327,8 +327,10 @@ async function submit() {
   font-size: 13px;
   cursor: pointer;
 }
-.t-form__more:hover {
-  color: var(--color-text);
+@media (hover: hover) and (pointer: fine) {
+  .t-form__more:hover {
+    color: var(--color-text);
+  }
 }
 .t-form__more:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--color-brand) 45%, transparent);
