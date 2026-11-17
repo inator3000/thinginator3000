@@ -36,11 +36,9 @@ from app.contracts.dashboard import (
     ChartPreviewOut,
     ChartStep,
     DashboardCardOut,
-    DashboardCardOutV1,
     DashboardCardPatch,
     DashboardCardPreviewOut,
     DashboardCardsOut,
-    DashboardCardsOutV1,
     DashboardLayoutIn,
     DashboardPageOut,
     DashboardsOut,
@@ -59,7 +57,6 @@ from db.models import (
     DashboardCard,
     DashboardLastOpened,
     DashboardTile,
-    ThingList,
     Workspace,
 )
 
@@ -775,7 +772,7 @@ async def update_card(
             if "query" in sent and payload.query is not None:
                 await _check_query(db, workspace_id, payload.query)
                 if payload.query != card.query:
-                    # No longer the list card 0030 made: v1 and the downgrade leave it be.
+                    # No longer the list card 0030 made: its downgrade leaves it be.
                     card.list_id = None
                 card.query = payload.query
         await db.flush()
@@ -921,77 +918,3 @@ async def save_layout(
         result = await list_cards(dashboard.id, workspace, db)
         await uow.commit()
         return result
-
-
-async def list_cards_v1(workspace: OperationContext, db: AsyncSession) -> DashboardCardsOutV1:
-    """The first shared dashboard as v1 showed it, for a page loaded before
-    v2: its built-in cards, its first group as the built-in Counts, and the
-    cards 0030 made from list cards whose list is still there; nothing else.
-    It cannot be changed from v1."""
-
-    first = (
-        await db.execute(
-            select(Dashboard)
-            .where(Dashboard.workspace_id == workspace.workspace_id, Dashboard.owner_id.is_(None))
-            .order_by(Dashboard.position, Dashboard.id)
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-    rows = await card_rows(db, first.id) if first else []
-    list_ids = {row.list_id for row in rows if row.kind == "query" and row.list_id}
-    lists = {
-        found.id: found
-        for found in (
-            await db.execute(
-                select(ThingList).where(
-                    ThingList.workspace_id == workspace.workspace_id, ThingList.id.in_(list_ids)
-                )
-            )
-        ).scalars()
-    }
-    reading = await _reading(db, workspace.workspace_id, rows, {})
-    out: list[DashboardCardOutV1] = []
-    counted = False
-    for row in rows:
-        if row.kind == "builtin":
-            out.append(
-                DashboardCardOutV1(
-                    key=row.builtin_key,
-                    kind="builtin",
-                    builtin_key=row.builtin_key,
-                    hidden=row.hidden,
-                )
-            )
-        elif row.kind == "group" and not counted:
-            counted = True
-            out.append(
-                DashboardCardOutV1(
-                    key="counts", kind="builtin", builtin_key="counts", hidden=row.hidden
-                )
-            )
-        elif (
-            row.kind == "query"
-            and row.list_id in lists
-            and row.aggregate in ("count", "sum", "avg", "top")
-        ):
-            the_list = lists[row.list_id]
-            label, unit = _field_label(reading, row.field)
-            out.append(
-                DashboardCardOutV1(
-                    key=str(row.id),
-                    kind="list",
-                    id=row.id,
-                    list={"id": the_list.id, "name": the_list.name, "kind": the_list.kind},
-                    aggregate=row.aggregate,
-                    field=row.field,
-                    field_label=label,
-                    unit=unit,
-                    top_n=row.top_n,
-                    title=row.title or the_list.name,
-                    hidden=row.hidden,
-                    result=await reading.result(
-                        row.query or "", CardAggregate(row.aggregate), row.field, row.top_n
-                    ),
-                )
-            )
-    return DashboardCardsOutV1(cards=out, can_edit=False)

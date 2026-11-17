@@ -1,9 +1,6 @@
 """Request and response schemas of the dashboards: a workspace's pages of
 cards, each card one of the dashboard's own (built-in), a search's Things
-counted, added up, ranked or listed (query), a group of tiles, or a chart.
-
-The v1 shapes at the end (``…V1``) answer ``GET /dashboard/cards`` for one
-release, for a page loaded before v2."""
+counted, added up, ranked or listed (query), a group of tiles, or a chart."""
 
 from __future__ import annotations
 
@@ -22,7 +19,7 @@ from inator_backend_kit import (
 )
 from pydantic import BeforeValidator, Field, model_validator
 
-from app.contracts.lists import QUERY_MAX_LENGTH, ListKind
+from app.contracts.lists import QUERY_MAX_LENGTH
 from app.contracts.things import ThingSummaryOut
 from db.models import DASHBOARD_BUILTINS
 
@@ -525,9 +522,6 @@ class DashboardCardPreviewOut(StrictResponseModel):
     result: CardResultOut
 
 
-# --- v1, for one release: ``GET /dashboard/cards``.
-
-
 class ChartPreviewOut(StrictResponseModel):
     field_label: str | None = None
     unit: str | None = None
@@ -538,30 +532,3 @@ class ChartPreviewOut(StrictResponseModel):
 class GroupPreviewOut(StrictResponseModel):
     title: str | None = None
     tiles: list[TilePreviewOut]
-
-
-class CardListOutV1(StrictResponseModel):
-    id: UUID
-    name: str
-    kind: ListKind
-
-
-class DashboardCardOutV1(StrictResponseModel):
-    key: str
-    kind: Literal["builtin", "list"]
-    builtin_key: Literal[("counts", *DASHBOARD_BUILTINS)] | None = None  # type: ignore[valid-type]
-    id: UUID | None = None
-    list: CardListOutV1 | None = None
-    aggregate: Literal["count", "sum", "avg", "top"] | None = None
-    field: str | None = None
-    field_label: str | None = None
-    unit: str | None = None
-    top_n: int | None = None
-    title: str | None = None
-    hidden: bool = False
-    result: CardResultOut | None = None
-
-
-class DashboardCardsOutV1(StrictResponseModel):
-    cards: list[DashboardCardOutV1]
-    can_edit: bool

@@ -185,20 +185,39 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   "N overdue" header and each row's "overdue 1 day" agree; Things that need attention
   (a required field empty, a slot short of its minimum); classes; what it all
   cost, one total per currency.
-- **Dashboard cards and layout.** Owners and editors press Customize (the
-  pencil in the header, "Customize dashboard") to put
-  the dashboard's cards in another order (drag a card by its handle, or Move
-  up and down from the keyboard), hide the ones they do not need and add up
-  to 12 cards from lists: a list's Things counted, added up or averaged by
-  the price or a number field (`server.ram`), or the top N of them by it;
-  the dialog previews the card as it would show. A price adds up per
-  currency, never converted, the default currency first ("€1,240 · $320
-  total, of 9 things · 2 without a price"); a card counts exactly the
-  list's Things, with no status of its own (a wishlist counts what is
-  wanted). Done saves the layout for everyone in the workspace; a viewer
-  sees it. Without a saved layout the dashboard is the one it always was
-  (migration `0024_dashboard_cards`, a new table: existing workspaces get no
-  rows and keep their page). Two columns from 1024px, one on a phone.
+- **Dashboard pages and cards.** A workspace has dashboard pages: shared
+  ones, which owners and editors change and every member sees, and each
+  member's own ("just for me", any member, viewers too), up to 20 of each.
+  Customize (the pencil in the header) shows the page strip: Add page,
+  Rename, Make shared, Delete (the last shared page stays) and the tabs
+  dragged into another order. The page a member opened last opens next time,
+  and a link names its page (`?page=`). A page holds up to 24 cards, in a
+  wide and a narrow column or across the row, dragged by their handle,
+  hidden or shown; on a phone they stack in one column. A card is one of the built-in ones (Recently added, Places, What it
+  cost, Warranties ending, Maintenance due, Needs attention, Classes) or is
+  made from a search in the query language: its Things counted, listed, added
+  up or averaged by the price or a number field (`server.ram`), or the top
+  1–20 of them by it; a group of 1–8 tiles, each a figure of its own search,
+  with a note that may count another search (`{n}`); or a chart, the search's
+  Things counted or their price added up per week, month or year by when they
+  were bought or added, over the last 1–60 of them (money one currency at a
+  time, picked on the card). Add card offers presets (Spend per month, Added
+  per week and the built-in cards as searches). A card can open its search
+  on the Things page. A price adds up per currency, never converted, the
+  default currency first ("€1,240 · $320 total, of 9 things · 2 without a
+  price"). Migration `0030_dashboards_v2` gives every workspace a shared
+  page, Home, with the cards it had: a list card becomes a card of
+  `list:"<its list's name>"` (exactly the list's Things), the counts a group
+  of four tiles.
+- **A dashboard page as JSON.** In Customize the page's ⋮ has Edit JSON and
+  Export (`<page>.dashboard.json`), and Add page has Import from JSON…
+  ([`docs/dashboard-json.md`](docs/dashboard-json.md)). The format (version
+  1) holds the page's name and its cards in order, with lists, classes and
+  fields by name and no ids, so a page moves to another workspace that has
+  lists and classes of the same names. Edit JSON saves the name and every
+  card at once, or nothing: each problem is named with its card, and a page
+  someone changed after it was opened is not overwritten. Import always makes
+  a new page, shared or just for me.
 - **List descriptions.** A list has a description of its own: plain text
   of up to 2000 characters that keeps its lines (a delivery address, a
   date), its `http(s)` addresses shown as links (new tab, `nofollow`),
@@ -607,14 +626,26 @@ token alone with its account (`username`), `via`, `token_name`,
 - `GET /things/shop-suggestion?domain=aliexpress.com`: the Shop the
   workspace's Things with a Link on that site (or a subdomain) name most often,
   in any case, on a tie the one added last; `null` when none does.
-- `GET /dashboard/cards` (the layout in order, each list card with its
-  `result` computed on the server, and `can_edit`); `POST /dashboard/cards`
-  and `POST /dashboard/cards/preview` (`list_id`, `aggregate`: count, sum,
-  avg or top, `field`: `price` or `class.field`, `top_n` 1–20, `title`);
-  `PATCH`/`DELETE /dashboard/cards/{id}` (a built-in card is hidden, not
-  deleted: 422); `PUT /dashboard/layout` (`order`, every card's key once,
+- Dashboard pages: `GET`/`POST /dashboards` (`scope`: `shared` or
+  `personal`), `PATCH`/`DELETE /dashboards/{id}` (422
+  `dashboard.last_shared` for the last shared page), `PUT /dashboards/order`
+  (409 `dashboard.order_stale`) and `PUT /dashboards/last`. Their cards:
+  `GET /dashboards/{id}/cards` (in order, each with its `result` computed on
+  the server, and `can_edit`); `POST /dashboards/{id}/cards`, `…/groups` and
+  `…/charts`; `PATCH`/`DELETE /dashboard-cards/{id}` (a built-in card is
+  hidden, not deleted), `PUT /dashboard-cards/{id}/group` and `…/chart`,
+  `POST /dashboard-cards/{id}/duplicate`; `POST /dashboard-cards/preview`,
+  `/dashboard-groups/preview` and `/dashboard-charts/preview`;
+  `PUT /dashboards/{id}/layout` (every card once with its `column`, `span`
   and `hidden`; 409 `dashboard.layout_stale` when the cards changed
-  meanwhile). Owners and editors write, viewers read.
+  meanwhile). A page as JSON: `GET /dashboards/{id}/definition`,
+  `PUT /dashboards/{id}/definition` (`{read, definition}`; 409
+  `dashboard.definition_stale` when the page is no longer `read`, 422 with
+  every problem's `loc` and nothing saved) and `POST /dashboards/import`
+  (`{scope, definition}`, a new page). Owners and editors write shared pages,
+  a member their own; viewers read. The first card API
+  (`/dashboard/cards`, `/dashboard/layout`) is gone: `0030_dashboards_v2`
+  moves its cards onto Home.
 - Amounts sent as strings (`total`, `cost`, prices) are still checked as
   decimals, but `docs/openapi.json` no longer gives them a `pattern`:
   pydantic 2.14 stopped writing one.

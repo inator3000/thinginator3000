@@ -504,30 +504,6 @@ async def test_a_viewer_sees_the_shared_dashboard_and_cannot_change_it(api_datab
     assert _layout(body["cards"]) == layout[::-1]
 
 
-async def test_v1_reads_the_first_shared_dashboard_for_a_page_loaded_before(
-    api_database,
-) -> None:
-    alice = await member(api_database, "v1")
-    servers = await _servers(alice)
-    home = await _home(alice)
-    # As 0030 makes a list card: a query card of its list, with list_id kept.
-    from_list = await _card(alice, 'list:"Servers"', "sum", field="server.ram", title="Servers")
-    async with api_database.session_factory() as db:
-        row = await db.get(DashboardCard, UUID(from_list["id"]))
-        row.list_id = UUID(servers["id"])
-        await db.commit()
-    await _card(alice, "", "rows", top_n=3)
-
-    body = await alice.ok("GET", "/api/dashboard/cards")
-    assert body["can_edit"] is False
-    assert [card["key"] for card in body["cards"]] == ["counts", *BUILTINS, from_list["id"]]
-    listed = body["cards"][-1]
-    assert listed["kind"] == "list" and listed["list"]["name"] == "Servers"
-    assert listed["result"]["amount"] == "217.5"
-    status, _reply, _ = await alice.call("GET", f"/api/dashboards/{home}/cards")
-    assert status == 200
-
-
 async def test_a_converted_list_card_whose_search_changes_is_no_longer_its_list(
     api_database,
 ) -> None:
@@ -545,12 +521,10 @@ async def test_a_converted_list_card_whose_search_changes_is_no_longer_its_list(
         "PATCH", f"/api/dashboard-cards/{kept['id']}", {"title": "Still", "query": 'list:"Servers"'}
     )
 
-    body = await alice.ok("GET", "/api/dashboard/cards")
-    listed = {card["key"]: card for card in body["cards"]}
-    assert from_list["id"] not in listed
-    assert listed[kept["id"]]["kind"] == "list" and listed[kept["id"]]["list"]["name"] == "Servers"
+    # 0030's downgrade makes a card with a list_id its list card again.
     async with api_database.session_factory() as db:
         assert (await db.get(DashboardCard, UUID(from_list["id"]))).list_id is None
+        assert (await db.get(DashboardCard, UUID(kept["id"]))).list_id == UUID(servers["id"])
 
 
 async def test_a_slow_card_says_so_and_the_others_still_come(api_database, monkeypatch) -> None:

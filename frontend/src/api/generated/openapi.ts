@@ -530,28 +530,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/dashboard/cards": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Dashboard Cards V1
-         * @deprecated
-         * @description v1, for a page loaded before dashboards (one release): the first
-         *     shared dashboard's built-in cards and cards from lists, read-only.
-         */
-        get: operations["dashboard_cards_v1_api_dashboard_cards_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/dashboards": {
         parameters: {
             query?: never;
@@ -2703,17 +2681,6 @@ export interface components {
          * @enum {string}
          */
         CardColumn: "wide" | "narrow";
-        /** CardListOutV1 */
-        CardListOutV1: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            kind: components["schemas"]["ListKind"];
-            /** Name */
-            name: string;
-        };
         /** CardMoneyOut */
         CardMoneyOut: {
             /** Amount */
@@ -3160,39 +3127,6 @@ export interface components {
             /** Unit */
             unit?: string | null;
         };
-        /** DashboardCardOutV1 */
-        DashboardCardOutV1: {
-            /** Aggregate */
-            aggregate?: ("count" | "sum" | "avg" | "top") | null;
-            /** Builtin Key */
-            builtin_key?: ("counts" | "recently_added" | "places" | "paid" | "warranties_ending" | "maintenance_due" | "needs_attention" | "classes") | null;
-            /** Field */
-            field?: string | null;
-            /** Field Label */
-            field_label?: string | null;
-            /**
-             * Hidden
-             * @default false
-             */
-            hidden?: boolean;
-            /** Id */
-            id?: string | null;
-            /** Key */
-            key: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "builtin" | "list";
-            list?: components["schemas"]["CardListOutV1"] | null;
-            result?: components["schemas"]["CardResultOut"] | null;
-            /** Title */
-            title?: string | null;
-            /** Top N */
-            top_n?: number | null;
-            /** Unit */
-            unit?: string | null;
-        };
         /**
          * DashboardCardPatch
          * @description Only the fields sent change; an aggregate is sent with the field and
@@ -3228,13 +3162,6 @@ export interface components {
             /** Cards */
             cards: components["schemas"]["DashboardCardOut"][];
             dashboard: components["schemas"]["DashboardPageOut"];
-        };
-        /** DashboardCardsOutV1 */
-        DashboardCardsOutV1: {
-            /** Can Edit */
-            can_edit: boolean;
-            /** Cards */
-            cards: components["schemas"]["DashboardCardOutV1"][];
         };
         /**
          * DashboardDefinition
@@ -10409,129 +10336,6 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "request_body_too_large";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description The database is busy; retry after the Retry-After delay */
-            503: {
-                headers: {
-                    /** @description Seconds to wait before retrying */
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "database_busy";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-        };
-    };
-    dashboard_cards_v1_api_dashboard_cards_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Workspace-ID"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DashboardCardsOutV1"];
-                };
-            };
-            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "workspace_id_invalid" | "workspace_required";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: string | {
-                            /** @enum {string} */
-                            code: "api_token_workspace_missing";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "workspace_mismatch" | "workspace_role_invalid" | "workspace_unavailable";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description The workspace does not exist or the user is not a member of it */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "workspace_not_found";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

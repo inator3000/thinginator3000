@@ -23,7 +23,6 @@ from app.contracts.dashboard import (
     DashboardCardPatch,
     DashboardCardPreviewOut,
     DashboardCardsOut,
-    DashboardCardsOutV1,
     DashboardDefinition,
     DashboardDefinitionSaveIn,
     DashboardImportIn,
@@ -573,14 +572,3 @@ async def save_dashboard_layout(
         db=db,
         uow_factory=mutation_uow_factory(db),
     )
-
-
-@router.get("/dashboard/cards", response_model=DashboardCardsOutV1, deprecated=True)
-async def dashboard_cards_v1(
-    workspace: OperationContext = Depends(get_thing_context),
-    db: AsyncSession = Depends(get_db),
-):
-    """v1, for a page loaded before dashboards (one release): the first
-    shared dashboard's built-in cards and cards from lists, read-only."""
-
-    return await cards.list_cards_v1(workspace=workspace, db=db)
