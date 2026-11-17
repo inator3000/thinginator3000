@@ -140,7 +140,10 @@ async function pageAction(key: string | number) {
 
 async function reorder(group: string | undefined, ids: string[]) {
   // A viewer's shared pages stay where the workspace put them.
-  if (group === 'shared' && !props.canAddShared) return
+  if (group === 'shared' && !props.canAddShared) {
+    toast.info('Shared pages are put in order by the workspace’s owners and editors.')
+    return
+  }
   try {
     emit('pages', (await api.orderDashboards(ids)).dashboards)
   } catch (error) {

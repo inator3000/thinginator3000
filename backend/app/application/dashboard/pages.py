@@ -167,6 +167,9 @@ async def remember_dashboard(
     """The dashboard the member opened last, opened first next time."""
 
     async with uow_factory() as uow:
+        # Under the workspace's lock, as the other page writes: two first
+        # visits never both insert, and a page being deleted is not remembered.
+        await _lock(db, workspace.workspace_id)
         dashboard = await _visible(db, workspace, dashboard_id)
         row = (
             await db.execute(

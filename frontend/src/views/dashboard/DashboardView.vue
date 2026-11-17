@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   Button,
   Card,
+  createLatestRequestGate,
   DashboardHeader,
   EmptyState,
   Icon,
@@ -70,10 +71,23 @@ const adding = ref(false)
 // Whether the cards could not be read: the page is then the built-in one.
 const fallback = ref(false)
 
-async function readCards(id: string) {
-  const body = await api.dashboardCards(id)
-  cards.value = body.cards
-  layoutEditable.value = body.can_edit
+// The latest page asked for wins: an answer for a page the member has left
+// (←/→ along the strip opens one per key) is dropped, its failure too.
+const cardsGate = createLatestRequestGate()
+
+/** The page's cards, unless another page was asked for meanwhile (false). */
+async function readCards(id: string): Promise<boolean> {
+  const request = cardsGate.start()
+  try {
+    const body = await api.dashboardCards(id)
+    if (!request.isCurrent()) return false
+    cards.value = body.cards
+    layoutEditable.value = body.can_edit
+    return true
+  } catch (error) {
+    if (!request.isCurrent()) return false
+    throw error
+  }
 }
 
 async function loadCards() {
@@ -276,15 +290,17 @@ async function openPage(id: string | null) {
   if (from && stays && customizing.value && layoutChanged() && !(await saveLayout(from))) return
   dashboardId.value = id
   void router.replace({ query: { ...route.query, page: id } })
-  api.rememberDashboard(id).catch(() => undefined)
   try {
-    await readCards(id)
+    if (!(await readCards(id))) return
   } catch (error) {
     cards.value = []
     layoutEditable.value = false
     toast.error(requestFailureMessage(error, 'The page could not be loaded'))
+    return
   }
   if (customize.value) draft.value = cards.value.map(placed)
+  // Only the page that stayed open is remembered.
+  api.rememberDashboard(id).catch(() => undefined)
 }
 
 function patchDraft(key: string, change: Partial<Placed>) {

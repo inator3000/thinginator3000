@@ -8,7 +8,7 @@ import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError } from '@inator/ui-kit/api'
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ConfirmHost, clearToasts, Toaster } from '@inator/ui-kit/v2'
 import type { DashboardCard, DashboardPage } from '../../src/api/contracts'
 import { builtin, cardsBody, countsGroup } from './dashboard-support'
 import { asRole, type Role } from './workspace-role'
@@ -64,6 +64,7 @@ let router: ReturnType<typeof createRouter>
 afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
+  clearToasts()
   document.body.innerHTML = ''
   vi.clearAllMocks()
 })
@@ -93,7 +94,7 @@ async function open(
   })
   await router.push(path)
   wrapper = mount(
-    { components: { ConfirmHost }, template: '<router-view /><ConfirmHost />' },
+    { components: { ConfirmHost, Toaster }, template: '<router-view /><ConfirmHost /><Toaster />' },
     { attachTo: document.body, global: { plugins: [router, createPinia()] } },
   )
   await flushPromises()
@@ -162,6 +163,30 @@ describe('the page strip', () => {
     expect(router.currentRoute.value.query.page).toBe('garage')
     expect(document.querySelector('[data-card="recently_added"]')).not.toBeNull()
     expect(document.querySelector('[data-card="places"]')).toBeNull()
+  })
+
+  it('shows the page asked for last, not the answer that lands last', async () => {
+    await open([HOME, GARAGE, MINE])
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const pages = [HOME, GARAGE, MINE]
+    api.dashboardCards.mockImplementation(async (id: string) => {
+      if (id === 'garage') await held
+      const at = pages.find((one) => one.id === id)
+      return { ...cardsBody(id === 'garage' ? GARAGE_CARDS : []), dashboard: at }
+    })
+    tab('Garage')?.click()
+    await flushPromises()
+    tab('Mine')?.click()
+    await flushPromises()
+    release()
+    await flushPromises()
+    expect(router.currentRoute.value.query.page).toBe('mine')
+    expect(document.querySelector('[data-card="recently_added"]')).toBeNull()
+    expect(text(document.body)).toContain('No cards on this page yet')
+    expect(api.rememberDashboard.mock.calls).toEqual([['mine']])
   })
 
   it('opens the page the link names, else the one opened last', async () => {
@@ -282,6 +307,24 @@ describe('Customize', () => {
     await flushPromises()
     expect(api.dashboards.mock.calls.length).toBe(reads + 1)
     expect(tabs()).toEqual(['Garage', 'Home', 'New'])
+  })
+
+  it('tells a viewer the shared pages keep the workspace’s order', async () => {
+    const shared = [
+      page('home', 'Home', 'shared', false),
+      page('garage', 'Garage', 'shared', false),
+    ]
+    await open([...shared, MINE], { role: 'viewer' })
+    await customize()
+    tab('Home')?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }),
+    )
+    await flushPromises()
+    expect(api.orderDashboards).not.toHaveBeenCalled()
+    expect(tabs()).toEqual(['Home', 'Garage', 'Mine'])
+    expect(text(document.querySelector('.ik-toast__text'))).toContain(
+      'Shared pages are put in order by the workspace’s owners and editors',
+    )
   })
 
   it('offers no Delete for the last shared page', async () => {
