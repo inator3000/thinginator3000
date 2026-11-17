@@ -1,8 +1,10 @@
-// In Customize every card's title stays readable beside its tools: on a phone
-// (390) the tools once squeezed "Consumables" and "Spending" to "Co…" and
-// "Spe…" (Misaka). Where they do not fit on one line they move to a second
-// one, and no tool leaves its card. Measured in Chromium with the kit's
-// stylesheet and the page's own.
+// In Customize a card's tools stay on its title's row at every width, and the
+// title gives way: it is cut with an ellipsis (its whole name on hover). The
+// tools once moved to a second line where they did not fit, which looked
+// crooked (Misaka). No tool leaves its card, and no card's content leaves the
+// dashed frame around it: the Classes bars once pushed the frame's contents
+// (and its hide button) past its right edge. Measured in Chromium with the
+// kit's stylesheet and the page's own.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -54,10 +56,13 @@ function query(key: string, title: string, column: 'wide' | 'narrow'): Dashboard
   }
 }
 
+const LONG = 'Consumables and spare parts for the rack servers'
+
 const CARDS = [
   countsGroup({ things: 9, places: 1, wanted: 2, gone: 0 }),
   query('consumables', 'Consumables', 'wide'),
   query('spending', 'Spending', 'narrow'),
+  query('long', LONG, 'narrow'),
   ...BUILTIN_KEYS.filter((key) => key !== 'maintenance_due').map((key) => builtin(key)),
 ]
 
@@ -73,10 +78,54 @@ const board = {
   maintenance_due: [],
   maintenance_due_count: 0,
   maintenance_overdue_count: 0,
-  needs_attention_count: 0,
-  needs_attention: [],
-  classes: [],
+  needs_attention_count: 3,
+  needs_attention: [
+    attention('1', 'EVA-07', ['CPU', 'RAM', 'PSU']),
+    attention('2', 'Motherboard Aorus B550M Elite', ['BIOS version']),
+    attention('3', 'Motherboard Asus ROG STRIX X870E-E Gaming WiFi', ['CPU']),
+  ],
+  classes: [
+    ['RAM', 28],
+    ['CPU', 12],
+    ['Motherboard', 10],
+    ['GPU', 9],
+    ['Server', 5],
+    ['SSD', 1],
+  ].map(([name, count], at) => ({
+    id: `019f0000-0000-7000-8000-00000000c00${at}`,
+    name: String(name),
+    things_count: Number(count),
+  })),
   paid_by_currency: [{ currency: 'EUR', total: '120.00', things: 1 }],
+}
+
+function attention(id: string, name: string, missing: string[]) {
+  return {
+    id: `019f0000-0000-7000-8000-00000000a00${id}`,
+    parent_id: null,
+    name,
+    asset_id: null,
+    asset_label: null,
+    is_place: false,
+    status: 'owned',
+    quantity: 1,
+    manufacturer: null,
+    model: null,
+    purchased_at: null,
+    price: null,
+    currency: null,
+    warranty_until: null,
+    tags: [],
+    path: [],
+    children_count: 0,
+    slot_field_id: null,
+    classes: [],
+    missing_required: missing,
+    hidden_fields: [],
+    cover: null,
+    created_at: '2026-10-01T10:00:00Z',
+    updated_at: '2026-10-01T10:00:00Z',
+  }
 }
 
 let wrapper: ReturnType<typeof mount> | undefined
@@ -111,50 +160,72 @@ async function customize() {
   await settle()
 }
 
-describe('a card title in Customize', () => {
-  for (const [width, height] of [
-    [390, 844],
-    [1280, 900],
-  ] as const) {
-    it(`is shown whole beside its tools at ${width}`, async () => {
+const WIDTHS = [
+  [390, 844],
+  [1280, 900],
+] as const
+
+const slots = () => [...document.querySelectorAll<HTMLElement>('.t-dash-slot--editing')]
+const rect = (el: Element | null | undefined) => el?.getBoundingClientRect()
+
+describe('a card in Customize', () => {
+  for (const [width, height] of WIDTHS) {
+    it(`keeps its tools on its title's row at ${width}, the title cut instead`, async () => {
       await page.viewport(width, height)
       await customize()
-      const slots = [...document.querySelectorAll<HTMLElement>('.t-dash-slot--editing')]
-      expect(slots).toHaveLength(CARDS.length)
-      const cut = slots
-        .map((slot) => slot.querySelector<HTMLElement>('.t-dash-slot__title'))
-        .filter((title) => title && title.scrollWidth > title.clientWidth)
-        .map((title) => title?.textContent)
-      expect(cut).toEqual([])
-      let wrapped = 0
-      for (const slot of slots) {
-        const box = slot.getBoundingClientRect()
-        // Tools on a line of their own end at the bar's right edge, not under the handle.
-        const bar = slot.querySelector('.t-dash-slot__bar')?.getBoundingClientRect()
-        const title = slot.querySelector('.t-dash-slot__title')?.getBoundingClientRect()
-        const tools = slot.querySelector('.t-dash-slot__tools')?.getBoundingClientRect()
-        if (bar && title && tools && tools.top >= title.bottom) {
-          wrapped += 1
-          const last = [...slot.querySelectorAll('.t-dash-slot__tools [data-control]')].at(-1)
-          expect(last?.getBoundingClientRect().right ?? 0).toBeGreaterThanOrEqual(bar.right - 2)
-        }
-        for (const tool of slot.querySelectorAll('[data-control]')) {
-          const at = tool.getBoundingClientRect()
-          expect(
-            at.right,
-            `${slot.dataset.card} ${tool.getAttribute('data-control')}`,
-          ).toBeLessThanOrEqual(box.right + 0.5)
-        }
+      expect(slots()).toHaveLength(CARDS.length)
+      for (const slot of slots()) {
+        const name = slot.dataset.card
+        const title = slot.querySelector<HTMLElement>('.t-dash-slot__title')
+        const tools = rect(slot.querySelector('.t-dash-slot__tools'))
+        const at = rect(title)
+        if (!title || !tools || !at) throw new Error(`${name}: no bar`)
+        // One row: the tools sit beside the title, not under it.
+        expect(tools.top, `${name} tools`).toBeLessThan(at.bottom)
+        expect(at.top, `${name} title`).toBeLessThan(tools.bottom)
+        expect(at.right, `${name} title`).toBeLessThanOrEqual(tools.left + 0.5)
+        expect(title.title, `${name} title`).toBe(title.textContent)
       }
-      // On a phone every bar wraps; on a desktop the narrow column's do.
-      expect(wrapped).toBeGreaterThan(0)
-      for (const name of ['Consumables', 'Spending']) {
-        const title = [...document.querySelectorAll<HTMLElement>('.t-dash-slot__title')].find(
-          (el) => el.textContent === name,
-        )
-        expect(title?.getBoundingClientRect().width ?? 0).toBeGreaterThanOrEqual(
-          title?.scrollWidth ?? 1,
-        )
+      // The long title gives way to the tools, cut with an ellipsis.
+      const long = [...document.querySelectorAll<HTMLElement>('.t-dash-slot__title')].find(
+        (el) => el.textContent === LONG,
+      )
+      expect(long && long.scrollWidth > long.clientWidth).toBe(true)
+      expect(long && getComputedStyle(long).textOverflow).toBe('ellipsis')
+    })
+
+    it(`keeps every tool and its content inside its frame at ${width}`, async () => {
+      await page.viewport(width, height)
+      await customize()
+      const frames = slots()
+      expect(frames).toHaveLength(CARDS.length)
+      // Classes and Needs attention sit in the narrow column on a desktop.
+      expect(frames.map((slot) => slot.dataset.card)).toEqual(
+        expect.arrayContaining(['classes', 'needs_attention']),
+      )
+      for (const slot of frames) {
+        const name = slot.dataset.card
+        const frame = slot.getBoundingClientRect()
+        expect(frame.right, `${name} frame`).toBeLessThanOrEqual(window.innerWidth + 0.5)
+        const body = slot.querySelector('.t-dash-slot__body')
+        const inside = [
+          body,
+          body?.firstElementChild,
+          ...slot.querySelectorAll('[data-control], .ik-ranked-bar, .ik-ranked-bar__value'),
+        ]
+        for (const el of inside) {
+          const box = rect(el)
+          if (!el || !box) throw new Error(`${name}: missing`)
+          const what = `${name} ${el.getAttribute('data-control') ?? el.className}`
+          expect(box.left, what).toBeGreaterThanOrEqual(frame.left - 0.5)
+          expect(box.right, what).toBeLessThanOrEqual(frame.right + 0.5)
+        }
+        // A tool is not clipped by the bar either.
+        const bar = rect(slot.querySelector('.t-dash-slot__bar'))
+        for (const tool of slot.querySelectorAll('[data-control]')) {
+          const box = rect(tool)
+          expect(box && bar && box.right <= bar.right + 0.5, `${name} tool`).toBe(true)
+        }
       }
     })
   }

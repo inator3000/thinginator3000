@@ -52,7 +52,7 @@ const emit = defineEmits<{
       >
         <Icon name="drag" :size="18" />
       </button>
-      <span class="t-dash-slot__title t-line">{{ cardTitle(card) }}</span>
+      <span class="t-dash-slot__title t-line" :title="cardTitle(card)">{{ cardTitle(card) }}</span>
       <span class="t-dash-slot__tools">
         <Button
           size="small"
@@ -196,8 +196,11 @@ const emit = defineEmits<{
 .t-dash-slot {
   min-width: 0;
 }
+/* One track no wider than the frame: an auto track grew to its content's
+   least width (the Classes bars') and pushed the bar and card past it. */
 .t-dash-slot--editing {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   padding: 6px;
   border: 1px dashed var(--color-border);
@@ -208,27 +211,23 @@ const emit = defineEmits<{
   pointer-events: none;
   opacity: 0.85;
 }
-/* Where the title and the tools do not fit on one line (a phone, the narrow
-   column), the tools go to a second line and the title keeps the first: it
-   claims at least 12em, or the line beside the handle if that is less. */
+/* The tools keep the title's row at every width; the title gives way, cut
+   with an ellipsis (its whole name on hover). */
 .t-dash-slot__bar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
 .t-dash-slot__title {
   flex: 1 1 0;
-  min-width: min(12em, calc(100% - 40px));
+  min-width: 0;
   font-weight: 600;
 }
 .t-dash-slot__tools {
   display: inline-flex;
-  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 2px;
-  margin-left: auto;
 }
 .t-dash-slot__handle {
   display: inline-grid;
