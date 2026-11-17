@@ -50,6 +50,15 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.LIST_ITEM_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.LIST_ITEM_LIMIT: application_error_http_spec(ErrorKind.CONFLICT),
     errors.LIST_ORDER_STALE: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.LIST_RESERVATIONS_STATIC: _unprocessable(),
+    errors.RESERVATION_FULL: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.RESERVATION_NOT_RESERVABLE: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.RESERVATION_LIMIT: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.RESERVATION_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
+    errors.RESERVATION_CODE_UNKNOWN: application_error_http_spec(ErrorKind.NOT_FOUND),
+    errors.RESERVATION_CODES_LOCKED: application_error_http_spec(
+        ErrorKind.UNAVAILABLE, status_code=429, headers_renderer=_retry_after
+    ),
     errors.DASHBOARD_CARD_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.DASHBOARD_CARD_LIMIT: _unprocessable(),
     errors.DASHBOARD_FIELD_INVALID: _unprocessable(),

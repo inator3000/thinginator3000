@@ -9,7 +9,7 @@ from inator_backend_kit.context import OperationContext
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
-from app.application.lists import commands, shares
+from app.application.lists import commands, reservations, shares
 from app.contracts.bulk import BulkOut, ListItemsBulkIn
 from app.contracts.lists import (
     ListDeletedOut,
@@ -24,6 +24,7 @@ from app.contracts.lists import (
     ListOrderOut,
     ListOut,
     ListPatch,
+    ListReservationsOut,
     ListShareOut,
     ListSort,
     ThingListsOut,
@@ -96,6 +97,7 @@ async def get_list(
         errors.LIST_NAME_TAKEN,
         errors.LIST_STATIC_FILTERS,
         errors.LIST_MANUAL_SORT,
+        errors.LIST_RESERVATIONS_STATIC,
         errors.THING_NOT_FOUND,
     ),
 )
@@ -349,6 +351,60 @@ async def unshare_list(
     """Turns the list's public link off; it stops working at once."""
 
     await shares.share_off(list_id, workspace, db, mutation_uow_factory(db))
+    return Response(status_code=204)
+
+
+@router.get(
+    "/lists/{list_id}/reservations",
+    response_model=ListReservationsOut,
+    responses=error_responses(errors.LIST_NOT_FOUND),
+)
+async def get_list_reservations(
+    list_id: UUID,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """What visitors of the list's link reserved: each reservation, with
+    the name a visitor gave, in ``shown`` mode; only how many in
+    ``surprise`` mode, for every member alike."""
+
+    return await reservations.list_reservations(list_id, workspace, db)
+
+
+@router.delete(
+    "/lists/{list_id}/reservations/{reservation_id}",
+    status_code=204,
+    response_class=Response,
+    responses=error_responses(errors.LIST_NOT_FOUND, errors.RESERVATION_NOT_FOUND),
+)
+async def remove_list_reservation(
+    list_id: UUID,
+    reservation_id: UUID,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """One reservation gone: its Thing is free to reserve again."""
+
+    await reservations.remove_reservation(
+        list_id, reservation_id, workspace, db, mutation_uow_factory(db)
+    )
+    return Response(status_code=204)
+
+
+@router.delete(
+    "/lists/{list_id}/reservations",
+    status_code=204,
+    response_class=Response,
+    responses=error_responses(errors.LIST_NOT_FOUND),
+)
+async def clear_list_reservations(
+    list_id: UUID,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Every reservation of the list gone."""
+
+    await reservations.clear_reservations(list_id, workspace, db, mutation_uow_factory(db))
     return Response(status_code=204)
 
 

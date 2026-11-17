@@ -221,6 +221,24 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   is not shared (migration `0025_list_shares`, a new table: no list is
   shared until someone turns it on). The token is an HMAC under
   `JWT_SECRET`: a new `JWT_SECRET` ends every link.
+- **Reservations on a public list.** A static list's link can take
+  reservations (`reservations` on `PATCH /lists/{id}`: `off`, the default,
+  `shown` or `surprise`; a dynamic list's stay `off`, 422
+  `list.reservations_static`): a visitor reserves some of a wanted Thing
+  (all of its quantity at most, beside everyone else's) under an optional
+  name, without an account, and the link shows it Reserved ("2 of 4
+  reserved") to everyone. The visitor's browser keeps a key per list, its
+  recovery code (ten Crockford base32 characters), sent as `X-Visitor-Key`
+  and never as a cookie; the server keeps only an HMAC of it under
+  `JWT_SECRET` bound to the list (no key, IP address or user agent), so only
+  that key takes its reservation back, and a code restores it on another
+  browser. The list's members see each reservation and its name in `shown`
+  mode and only how many in `surprise` mode (every member alike), and
+  remove one or all. A Thing that leaves wanted, a lower quantity, a link
+  turned off or replaced, or reservations turned off delete nothing
+  (migration `0027_list_reservations`: a new table and `lists.reservations`
+  `off` for every list). Exports leave reservations out. A new
+  `JWT_SECRET` leaves reservations to the list's members.
 - **Classes and slots.** A class (Server, Phone, Camera; starter templates
   included; a workspace being created starts with Desktop PC, Laptop,
   Server, Phone, Display, Memory module and Drive, their RAM and storage
@@ -460,6 +478,22 @@ token alone with its account (`username`), `via`, `token_name`,
   `THING_PUBLIC_LIST_PHOTO_RATE_PER_MINUTE` (1200) covers per client (429), `no-store`,
   `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`; anything a link
   does not open is 404 `list_share.not_found`.
+- Reservations: `GET /public/lists/{token}` adds `reservations`,
+  `visitor_scope` and, per Thing, `ref` (per link), `reservable`, `wanted`,
+  `reserved` and `mine` (with `X-Visitor-Key`). `PUT
+  /public/lists/{token}/reservations/{ref}` (`{count, name?}`; 409
+  `reservation.full`, `reservation.not_reservable`, `reservation.limit`
+  past `THING_PUBLIC_RESERVE_MAX_PER_VISITOR` (10) Things a key holds on a
+  list), `DELETE` the same (204, idempotent) and `POST
+  /public/lists/{token}/restore` (a recovery code's page, or 404
+  `reservation.code_unknown`) share `THING_PUBLIC_RESERVE_RATE_PER_MINUTE`
+  (10) per client; codes that match nothing, read or restored, count per
+  list, and past `THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE` (10) the
+  list takes none for a minute (429 `reservation.codes_locked`). Members:
+  `GET /lists/{id}/reservations` (`{reservations, total, items}`, `items`
+  null unless `shown`); owners and editors `DELETE
+  /lists/{id}/reservations/{reservation_id}` and `DELETE
+  /lists/{id}/reservations`.
 - Bulk: `POST /things:bulk` (`{action: move, ids, parent_id}`, `{action:
   status, ids, status}`, `{action: delete, ids, children}`, `{action: class,
   ids, class_id}`: a class the workspace does not have fails the whole

@@ -24,8 +24,30 @@ from tests.things_support import member
 pytestmark = pytest.mark.asyncio
 
 # Keys a link's page may hold; anything else leaks something of the workspace.
-PUBLIC_LIST_KEYS = {"name", "description", "kind", "view", "things", "truncated"}
-PUBLIC_THING_KEYS = {"name", "status", "note", "price", "photo_url", "photo_large_url", "link"}
+PUBLIC_LIST_KEYS = {
+    "name",
+    "description",
+    "kind",
+    "view",
+    "things",
+    "truncated",
+    "reservations",
+    "visitor_scope",
+}
+PUBLIC_THING_KEYS = {
+    "name",
+    "status",
+    "note",
+    "price",
+    "photo_url",
+    "photo_large_url",
+    "link",
+    "ref",
+    "reservable",
+    "wanted",
+    "reserved",
+    "mine",
+}
 
 
 def _token(path: str) -> str:
@@ -96,6 +118,9 @@ async def test_a_link_opens_the_list_without_an_account_and_shows_nothing_else(
     first = page["things"][0]
     assert set(first) == PUBLIC_THING_KEYS
     assert (first["status"], first["note"]) == ("wanted", "blue one")
+    # A list takes no reservations until someone turns them on.
+    assert (page["reservations"], page["visitor_scope"]) == ("off", None)
+    assert (first["ref"], first["reservable"], first["reserved"]) == (None, False, None)
     assert first["price"] == {"amount": "129.90", "currency": "EUR"}
     assert first["link"] == "https://shop.example/makita"
     assert (page["things"][1]["price"], page["things"][1]["link"]) == (None, None)

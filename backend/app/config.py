@@ -64,3 +64,12 @@ THING_PUBLIC_LIST_RATE_PER_MINUTE = int(os.getenv("THING_PUBLIC_LIST_RATE_PER_MI
 THING_PUBLIC_LIST_PHOTO_RATE_PER_MINUTE = int(
     os.getenv("THING_PUBLIC_LIST_PHOTO_RATE_PER_MINUTE", "1200")
 )
+# Reserving and un-reserving on a public link, per client: a write anyone can send.
+THING_PUBLIC_RESERVE_RATE_PER_MINUTE = int(os.getenv("THING_PUBLIC_RESERVE_RATE_PER_MINUTE", "10"))
+# The most Things of one list a visitor's key reserves (a soft cap: a new key starts again).
+THING_PUBLIC_RESERVE_MAX_PER_VISITOR = int(os.getenv("THING_PUBLIC_RESERVE_MAX_PER_VISITOR", "10"))
+# Recovery codes that match nothing, per list and minute, whoever sends them:
+# past it, the list takes no code until the minute is over.
+THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE = int(
+    os.getenv("THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE", "10")
+)

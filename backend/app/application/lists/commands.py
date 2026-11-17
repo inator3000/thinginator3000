@@ -39,6 +39,7 @@ from app.contracts.lists import (
     ListOrderOut,
     ListOut,
     ListPatch,
+    ReservationMode,
     ThingListRefOut,
     ThingListsOut,
 )
@@ -72,6 +73,7 @@ def _out(the_list: ThingList, item_count: int | None, shared: bool) -> ListOut:
             **{name: getattr(the_list, name) for name in _STATE},
             "item_count": item_count if the_list.kind == ListKind.STATIC else None,
             "shared": shared,
+            "reservations": the_list.reservations,
             "created_at": the_list.created_at,
             "updated_at": the_list.updated_at,
         }
@@ -229,6 +231,10 @@ async def update_list(
             the_list.name = payload.name
         if "description" in sent:
             the_list.description = payload.description
+        if "reservations" in sent:
+            if the_list.kind != ListKind.STATIC and payload.reservations != ReservationMode.OFF:
+                raise errors.list_reservations_static()
+            the_list.reservations = payload.reservations
         for name in _STATE:
             if name in sent:
                 setattr(the_list, name, getattr(payload, name))

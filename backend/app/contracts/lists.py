@@ -44,6 +44,23 @@ MANUAL = "manual"
 ListSort = ThingSort | Literal["manual"]
 
 
+class ReservationMode(StrEnum):
+    """Whether a static list's public link takes reservations, and what its
+    members see of them: who reserved what (``shown``) or only how many
+    (``surprise``)."""
+
+    OFF = "off"
+    SHOWN = "shown"
+    SURPRISE = "surprise"
+
+
+RESERVER_NAME_MAX_LENGTH = 40
+# A visitor's key, which the page shows as its recovery code: ten Crockford
+# base32 characters (50 bits), upper case, without the dashes it is shown with.
+VISITOR_KEY = re.compile(r"[0-9A-HJKMNP-TV-Z]{10}")
+MAX_RESERVE_COUNT = 1000
+
+
 class ViewMode(StrEnum):
     ROWS = "rows"
     CARDS = "cards"
@@ -164,6 +181,8 @@ class ListPatch(StrictRequestModel):
     sort: ListSort | None = None
     sort_field: OptionalSortField = None
     direction: SortDirection | None = None
+    # A static list's only; a dynamic one is refused (list.reservations_static).
+    reservations: ReservationMode | None = None
 
     @model_validator(mode="after")
     def _sort(self) -> ListPatch:
@@ -171,7 +190,7 @@ class ListPatch(StrictRequestModel):
         for name in ("sort_field", "direction"):
             if name in sent and "sort" not in sent:
                 raise ValueError(f"{name} is sent with its sort")
-        for name in ("name", "q", "view", "columns", "sort"):
+        for name in ("name", "q", "view", "columns", "sort", "reservations"):
             if name in sent and getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be null")
         _check_sort(self.sort, self.sort_field, self.direction)
@@ -197,6 +216,8 @@ class ListOut(StrictResponseModel):
     item_count: int | None
     # Whether the list has a public link; only owners and editors read the link.
     shared: bool
+    # Whether its link takes reservations; a dynamic list's are ``off``.
+    reservations: ReservationMode
     created_at: datetime
     updated_at: datetime
 
@@ -308,6 +329,18 @@ class PublicThingOut(StrictResponseModel):
     # The Thing's Link, an ``http(s)`` address only, while it shows its
     # Purchase block and the workspace does not hide the field.
     link: str | None
+    # The rest is the list's reservations (all ``null``, and ``reservable``
+    # false, while it takes none). ``ref`` names the item for this link only
+    # (a new link, new refs) and is no id of anything.
+    ref: str | None
+    # Wanted, and on a list that takes reservations.
+    reservable: bool
+    # How many the list wants (the Thing's quantity), and how many of them
+    # are reserved, never more than that.
+    wanted: int | None
+    reserved: int | None
+    # How many the visitor's key reserved (``X-Visitor-Key``); null without one.
+    mine: int | None
 
 
 class PublicListOut(StrictResponseModel):
@@ -320,3 +353,57 @@ class PublicListOut(StrictResponseModel):
     things: list[PublicThingOut]
     # More Things than a link shows (a dynamic list that finds a great many).
     truncated: bool
+    reservations: ReservationMode
+    # The list, for the page's own keeping of a visitor's key: opaque, and
+    # the same under a new link. Null while the list takes no reservations.
+    visitor_scope: str | None
+
+
+ReserverName = Annotated[
+    Annotated[
+        str,
+        bounded_string(
+            max_length=RESERVER_NAME_MAX_LENGTH, strip_whitespace=True, single_line=True
+        ),
+    ]
+    | None,
+    BeforeValidator(_blank_to_none),
+]
+
+
+class ReserveIn(StrictRequestModel):
+    """How many of a Thing the visitor reserves (all of theirs, not more),
+    and the name the list's members see in ``shown`` mode; none is anonymous."""
+
+    count: int = Field(default=1, ge=1, le=MAX_RESERVE_COUNT)
+    name: ReserverName = None
+
+
+class PublicReservationOut(StrictResponseModel):
+    """One Thing's reservations as the link shows them, after a change."""
+
+    ref: str
+    reservable: bool
+    wanted: int
+    reserved: int
+    mine: int
+
+
+class ListReservationOut(StrictResponseModel):
+    id: UUID
+    thing_id: UUID
+    # The visitor's own name for it; null is anonymous.
+    name: str | None
+    count: int
+    created_at: datetime
+
+
+class ListReservationsOut(StrictResponseModel):
+    """A list's reservations for its members: every one in ``shown`` mode,
+    only how many there are otherwise (``items`` null). Kept while the list
+    takes none, and back when it takes them again."""
+
+    reservations: ReservationMode
+    # The Things reserved, counted (a reservation of 2 is 2).
+    total: int
+    items: list[ListReservationOut] | None

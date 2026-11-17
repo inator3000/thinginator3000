@@ -40,11 +40,18 @@ from app.application.classes import state as class_state
 from app.application.files import media
 from app.application.files import presenters as files
 from app.application.files.presenters import PHOTO
+from app.application.lists import reservations
 from app.application.lists.commands import _owned, static_list_items
 from app.application.things import presenters
 from app.application.things.queries import filtered, order_by, query_order, thing_order
 from app.contracts.links import web_link
-from app.contracts.lists import ListKind, ListShareOut, PublicListOut, ViewMode
+from app.contracts.lists import (
+    ListKind,
+    ListShareOut,
+    PublicListOut,
+    ReservationMode,
+    ViewMode,
+)
 from app.contracts.things import SortDirection, ThingSort
 from app.ports.files import FileStore, StoredObject, Variant
 from app.ports.persistence import UnitOfWorkFactory
@@ -260,9 +267,22 @@ async def _shown(db: AsyncSession, the_list: ThingList) -> list[_Shown]:
     return [_Shown(summary, None) for summary in summaries]
 
 
-async def _public_out(token: str, db: AsyncSession, the_list: ThingList) -> PublicListOut:
+async def _public_out(
+    token: str,
+    db: AsyncSession,
+    share: ListShare,
+    the_list: ThingList,
+    secret: str,
+    holder: str | None = None,
+) -> PublicListOut:
     hidden = await class_state.hidden_columns(db, the_list.workspace_id)
     shown = await _shown(db, the_list)
+    reserving = reservations.takes_reservations(the_list)
+    states = (
+        await reservations.public_states(db, the_list, share.nonce, secret, holder)
+        if reserving
+        else {}
+    )
     # A Thing that leaves its Purchase block out keeps its price and Link private too.
     purchase = (
         {
@@ -288,6 +308,7 @@ async def _public_out(token: str, db: AsyncSession, the_list: ThingList) -> Publ
         # Price column is how its own pages show it, not what the link reads.
         price = summary.get("price") if summary["id"] in purchase else None
         link = purchase.get(summary["id"]) if "link" not in hidden else None
+        state = states.get(summary["id"])
         things.append(
             {
                 "name": summary["name"],
@@ -304,6 +325,11 @@ async def _public_out(token: str, db: AsyncSession, the_list: ThingList) -> Publ
                 ),
                 # Only a web address: a value saved before Links were checked may be anything.
                 "link": web_link(link) if link else None,
+                "ref": state.ref if state else None,
+                "reservable": state.reservable if state else False,
+                "wanted": state.wanted if state else None,
+                "reserved": state.reserved if state else None,
+                "mine": state.mine if state else None,
             }
         )
     return PublicListOut.model_validate(
@@ -314,19 +340,55 @@ async def _public_out(token: str, db: AsyncSession, the_list: ThingList) -> Publ
             "view": ViewMode.CARDS if the_list.view == ViewMode.CARDS else ViewMode.ROWS,
             "things": things,
             "truncated": len(shown) > PUBLIC_MAX_THINGS,
+            "reservations": the_list.reservations if reserving else ReservationMode.OFF,
+            "visitor_scope": (
+                reservations.visitor_scope(secret, the_list.id) if reserving else None
+            ),
         }
     )
 
 
+async def _holder_of(
+    db: AsyncSession,
+    the_list: ThingList,
+    key: str | None,
+    secret: str,
+    failed_codes: reservations.FailedCodes | None,
+) -> str | None:
+    """The visitor's ``holder_hash`` for ``mine``, or ``None``: no key, or
+    one the page should not be told about. A key that holds nothing on the
+    list counts as a code that matched nothing, so reading the list is no
+    way round the codes' limit; while the list is past it, no key is read."""
+
+    if key is None or not reservations.takes_reservations(the_list):
+        return None
+    if not reservations.valid_key(key):
+        return None
+    if failed_codes is not None and failed_codes.locked_for(the_list.id):
+        return None
+    holder = reservations.holder_hash(secret, the_list.id, key)
+    if failed_codes is not None and not await reservations.holds_any(db, the_list, holder):
+        failed_codes.fail(the_list.id)
+    return holder
+
+
 async def public_list(
-    token: str, db: AsyncSession, uow_factory: UnitOfWorkFactory, secret: str
+    token: str,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+    secret: str,
+    visitor_key: str | None = None,
+    failed_codes: reservations.FailedCodes | None = None,
 ) -> PublicListOut:
     """What the link opens, built whole before the share's ``last_viewed_at``
-    is stamped (at most once an hour); a read that stamps nothing commits nothing."""
+    is stamped (at most once an hour); a read that stamps nothing commits nothing.
+    With a visitor's key (``X-Visitor-Key``), each Thing says how many of it
+    the key reserved."""
 
     async with uow_factory() as uow:
         share, the_list = await _resolve(token, db, secret)
-        result = await _public_out(token, db, the_list)
+        holder = await _holder_of(db, the_list, visitor_key, secret, failed_codes)
+        result = await _public_out(token, db, share, the_list, secret, holder)
         now = utc_now()
         if share.last_viewed_at is None or now - share.last_viewed_at >= VIEW_STAMP_EVERY:
             # A link turned off or replaced meanwhile matches no row: no stamp, no error.

@@ -735,6 +735,9 @@ class ThingMaintenance(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAu
 
 LIST_VIEW_MODES = ("rows", "cards", "table")
 LIST_KINDS = ("dynamic", "static")
+# Whether a static list's public link takes reservations and whether its
+# members see who reserved what (``shown``) or only how many (``surprise``).
+LIST_RESERVATION_MODES = ("off", "shown", "surprise")
 MANUAL_SORT = "manual"
 
 
@@ -768,6 +771,12 @@ class ThingList(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixi
         CheckConstraint(
             f"kind = 'static' OR sort <> '{MANUAL_SORT}'", name="ck_lists_manual_static"
         ),
+        CheckConstraint(
+            f"reservations IN {LIST_RESERVATION_MODES!r}", name="ck_lists_reservations"
+        ),
+        CheckConstraint(
+            "kind = 'static' OR reservations = 'off'", name="ck_lists_reservations_static"
+        ),
     )
 
     kind: Mapped[str] = mapped_column(String(8), default="dynamic", server_default="dynamic")
@@ -780,6 +789,8 @@ class ThingList(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixi
     view: Mapped[str] = mapped_column(String(8), default="rows", server_default="rows")
     # Its own text, shown on its page and its public link (``contracts.lists``).
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # A static list's only: ``off`` unless its link takes reservations.
+    reservations: Mapped[str] = mapped_column(String(8), default="off", server_default="off")
     # Column keys in order: built-in ones (``name``, ``status``) and class fields (``server.ram``).
     columns: Mapped[list] = mapped_column(json_type(), default=list, server_default=text("'[]'"))
     sort: Mapped[str] = mapped_column(String(16), default="name", server_default="name")
@@ -818,6 +829,8 @@ class ListItem(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin
             ondelete="CASCADE",
         ),
         UniqueConstraint("list_id", "thing_id", name="uq_list_items_list_thing"),
+        # What a reservation's composite foreign key points at.
+        UniqueConstraint("id", "workspace_id", name="uq_list_items_id_workspace"),
         Index("ix_list_items_list_position", "list_id", "position"),
         Index("ix_list_items_workspace_thing", "workspace_id", "thing_id"),
     )
@@ -828,6 +841,45 @@ class ListItem(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin
     note: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+
+
+class ListReservation(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, Base):
+    """A visitor's reservation of a Thing on a static list's public link:
+    ``count`` of its quantity, under an optional ``name``, once per visitor
+    per item. It goes with its item, and so with its list or its Thing.
+
+    Visitors have no account: ``holder_hash`` is an HMAC, under the app's
+    ``JWT_SECRET``, of the visitor's key bound to this list
+    (``application.lists.reservations``). No key, IP address or user agent
+    is stored, and the hash names no visitor across lists. Exports leave
+    reservations out, as they do shares."""
+
+    __tablename__ = "list_reservations"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["list_item_id", "workspace_id"],
+            ["list_items.id", "list_items.workspace_id"],
+            name="fk_list_reservations_item_workspace",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("list_item_id", "holder_hash", name="uq_list_reservations_item_holder"),
+        CheckConstraint("count >= 1", name="ck_list_reservations_count"),
+        CheckConstraint(
+            "name IS NULL OR length(name) BETWEEN 1 AND 40",
+            name="ck_list_reservations_name",
+        ),
+    )
+
+    list_item_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True))
+    holder_hash: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    count: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now(), onupdate=utc_now
     )
 
 

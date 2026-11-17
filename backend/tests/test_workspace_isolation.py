@@ -15,7 +15,7 @@ import os
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 import sqlalchemy as sa
@@ -30,7 +30,7 @@ from inator_backend_kit.workspace_testing import (
 )
 
 from db.base import Base
-from db.models import Thing, User, Workspace, WorkspaceMembership
+from db.models import ListItem, ListReservation, Thing, User, Workspace, WorkspaceMembership
 from tests.databases import fresh_database
 from tests.files_support import PDF, image_bytes, upload
 from tests.homebox_support import entity, homebox_zip, run_queued_import, upload_export
@@ -78,6 +78,9 @@ PUBLIC_LIST_ROUTES = (
     "GET /api/public/lists/{token}",
     "GET /api/public/lists/{token}/photos/{photo_id}",
     "GET /api/public/lists/{token}/photos/{photo_id}/large",
+    "PUT /api/public/lists/{token}/reservations/{ref}",
+    "DELETE /api/public/lists/{token}/reservations/{ref}",
+    "POST /api/public/lists/{token}/restore",
 )
 
 
@@ -98,6 +101,23 @@ async def _member(database, label: str) -> tuple[ProbeClient, str]:
     )
     token = registered["access_token"]
     return _client({"authorization": f"Bearer {token}"}), token
+
+
+async def _reserved(database, client: ProbeClient, list_id: str) -> str:
+    """A visitor's reservation on the static list's first Thing, as its link
+    makes one; the id the list's members remove it by."""
+
+    await _send(client, "PATCH", f"/api/lists/{list_id}", {"reservations": "shown"})
+    async with database.session_factory() as db:
+        item = (
+            await db.execute(sa.select(ListItem).where(ListItem.list_id == UUID(list_id)).limit(1))
+        ).scalar_one()
+        reservation = ListReservation(
+            workspace_id=item.workspace_id, list_item_id=item.id, holder_hash=uuid4().hex * 2
+        )
+        db.add(reservation)
+        await db.commit()
+        return str(reservation.id)
 
 
 async def _seed(
@@ -228,6 +248,7 @@ async def _seed(
         "list_id": view["id"],
         "static_list_id": picked["id"],
         "card_id": card["id"],
+        "reservation_id": await _reserved(database, client, picked["id"]),
     }
 
 
@@ -268,6 +289,15 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
             )
         },
         "PUT /api/lists/{list_id}/order": ids(list_id="static_list_id"),
+        # A static list's reservations: B's list with B's visitor's, A's with A's.
+        **{
+            route: ids(list_id="static_list_id")
+            for route in (
+                "GET /api/lists/{list_id}/reservations",
+                "DELETE /api/lists/{list_id}/reservations",
+                "DELETE /api/lists/{list_id}/reservations/{reservation_id}",
+            )
+        },
         "PUT /api/classes/{class_id}": ids(class_id="spare_class_id"),
         "DELETE /api/classes/{class_id}": ids(class_id="spare_class_id"),
         # Starting A's pending import makes it run: the delete takes the one that ran.
@@ -342,6 +372,23 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                             {"thing_id": thing["id"]},
                         )
                     return {"list_id": fresh["id"], "thing_id": thing["id"]}
+                # Removing reservations takes them away: a fresh list of A's with one.
+                if route.startswith("DELETE /api/lists/{list_id}/reservations"):
+                    fresh = await _send(
+                        client_a,
+                        "POST",
+                        "/api/lists",
+                        {"kind": "static", "name": f"probe reserved {uuid4().hex[:6]}"},
+                    )
+                    thing = await _send(client_a, "POST", "/api/things", {"name": "probe gift"})
+                    await _send(
+                        client_a,
+                        "POST",
+                        f"/api/lists/{fresh['id']}/items",
+                        {"thing_id": thing["id"]},
+                    )
+                    reservation = await _reserved(database, client_a, fresh["id"])
+                    return {"list_id": fresh["id"], "reservation_id": reservation}
                 # A list's link changes under each control: a fresh shared list of A's.
                 if "/api/lists/{list_id}/share" in route:
                     fresh = await _send(
@@ -404,6 +451,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "list_id": foreign["list_id"],
                     "place_id": foreign["parent_id"],
                     "card_id": foreign["card_id"],
+                    "reservation_id": foreign["reservation_id"],
                 },
                 own_ids={
                     "thing_id": own["spare_id"],
@@ -425,6 +473,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "list_id": own["list_id"],
                     "place_id": own["parent_id"],
                     "card_id": own["card_id"],
+                    "reservation_id": own["reservation_id"],
                 },
                 route_ids=_route_ids(foreign, own),
                 # An asset id is a number, not a uuid: one neither workspace has.
@@ -466,7 +515,8 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         route: (
                             "a public link's token is the capability to read its list, by "
                             "design, with no workspace or account; test_list_shares_api covers "
-                            "replaced and turned-off links and photos outside the list"
+                            "replaced and turned-off links and photos outside the list, "
+                            "test_list_reservations_api refs of another link and keys"
                         )
                         for route in PUBLIC_LIST_ROUTES
                     },

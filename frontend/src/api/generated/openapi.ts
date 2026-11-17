@@ -823,6 +823,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lists/{list_id}/reservations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get List Reservations
+         * @description What visitors of the list's link reserved: each reservation, with
+         *     the name a visitor gave, in ``shown`` mode; only how many in
+         *     ``surprise`` mode, for every member alike.
+         */
+        get: operations["get_list_reservations_api_lists__list_id__reservations_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Clear List Reservations
+         * @description Every reservation of the list gone.
+         */
+        delete: operations["clear_list_reservations_api_lists__list_id__reservations_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lists/{list_id}/reservations/{reservation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove List Reservation
+         * @description One reservation gone: its Thing is free to reserve again.
+         */
+        delete: operations["remove_list_reservation_api_lists__list_id__reservations__reservation_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lists/{list_id}/share": {
         parameters: {
             query?: never;
@@ -919,7 +965,9 @@ export interface paths {
          * Public List
          * @description The list a public link opens: its name and, for each of its Things,
          *     the name, status, cover and the list's note, its price and where-to-buy
-         *     Link. A link that opens nothing is the same 404 every time.
+         *     Link, and, on a list that takes reservations, how many are wanted and
+         *     reserved (and, with ``X-Visitor-Key``, how many by this visitor). A link
+         *     that opens nothing is the same 404 every time.
          */
         get: operations["public_list_api_public_lists__token__get"];
         put?: never;
@@ -966,6 +1014,57 @@ export interface paths {
         get: operations["public_list_photo_large_api_public_lists__token__photos__photo_id__large_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/lists/{token}/reservations/{ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reserve
+         * @description Reserves ``count`` of a wanted Thing for the visitor's key, in place
+         *     of what the key reserved of it before, if that many are left. Its name,
+         *     if any, only the list's members see, and only in ``shown`` mode.
+         */
+        put: operations["reserve_api_public_lists__token__reservations__ref__put"];
+        post?: never;
+        /**
+         * Unreserve
+         * @description Takes back the key's reservation of the Thing; a key with none there
+         *     is no error, and nobody else's is touched.
+         */
+        delete: operations["unreserve_api_public_lists__token__reservations__ref__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/lists/{token}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore
+         * @description The list as the recovery code's own browser sees it, for a code that
+         *     holds a reservation here; otherwise "no reservations for this code"
+         *     and nothing more. Codes that match nothing count per list: past
+         *     ``THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE`` the list takes none
+         *     for a minute.
+         */
+        post: operations["restore_api_public_lists__token__restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2952,6 +3051,7 @@ export interface components {
             place_id: string | null;
             /** Q */
             q: string;
+            reservations: components["schemas"]["ReservationMode"];
             /** Shared */
             shared: boolean;
             /** Sort */
@@ -2985,6 +3085,7 @@ export interface components {
             place_id?: string | null;
             /** Q */
             q?: string | null;
+            reservations?: components["schemas"]["ReservationMode"] | null;
             /** Sort */
             sort?: components["schemas"]["ThingSort"] | "manual" | null;
             /** Sort Field */
@@ -2993,6 +3094,41 @@ export interface components {
             /** Tag */
             tag?: string | null;
             view?: components["schemas"]["ViewMode"] | null;
+        };
+        /** ListReservationOut */
+        ListReservationOut: {
+            /** Count */
+            count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string | null;
+            /**
+             * Thing Id
+             * Format: uuid
+             */
+            thing_id: string;
+        };
+        /**
+         * ListReservationsOut
+         * @description A list's reservations for its members: every one in ``shown`` mode,
+         *     only how many there are otherwise (``items`` null). Kept while the list
+         *     takes none, and back when it takes them again.
+         */
+        ListReservationsOut: {
+            /** Items */
+            items: components["schemas"]["ListReservationOut"][] | null;
+            reservations: components["schemas"]["ReservationMode"];
+            /** Total */
+            total: number;
         };
         /**
          * ListShareOut
@@ -3246,6 +3382,7 @@ export interface components {
             kind: components["schemas"]["ListKind"];
             /** Name */
             name: string;
+            reservations: components["schemas"]["ReservationMode"];
             /** Things */
             things: components["schemas"]["PublicThingOut"][];
             /** Truncated */
@@ -3255,6 +3392,8 @@ export interface components {
              * @enum {string}
              */
             view: "rows" | "cards";
+            /** Visitor Scope */
+            visitor_scope: string | null;
         };
         /** PublicMoneyOut */
         PublicMoneyOut: {
@@ -3264,6 +3403,22 @@ export interface components {
             currency: string | null;
         };
         /**
+         * PublicReservationOut
+         * @description One Thing's reservations as the link shows them, after a change.
+         */
+        PublicReservationOut: {
+            /** Mine */
+            mine: number;
+            /** Ref */
+            ref: string;
+            /** Reservable */
+            reservable: boolean;
+            /** Reserved */
+            reserved: number;
+            /** Wanted */
+            wanted: number;
+        };
+        /**
          * PublicThingOut
          * @description A Thing as a list's public link shows it: nothing that names where it
          *     is, what else it holds, or how to find it in the workspace.
@@ -3271,6 +3426,8 @@ export interface components {
         PublicThingOut: {
             /** Link */
             link: string | null;
+            /** Mine */
+            mine: number | null;
             /** Name */
             name: string;
             /** Note */
@@ -3280,7 +3437,15 @@ export interface components {
             /** Photo Url */
             photo_url: string | null;
             price: components["schemas"]["PublicMoneyOut"] | null;
+            /** Ref */
+            ref: string | null;
+            /** Reservable */
+            reservable: boolean;
+            /** Reserved */
+            reserved: number | null;
             status: components["schemas"]["ThingStatus"];
+            /** Wanted */
+            wanted: number | null;
         };
         /** RegisterIn */
         RegisterIn: {
@@ -3308,6 +3473,28 @@ export interface components {
              * @enum {string}
              */
             mode: "invite" | "open" | "closed" | "bootstrap";
+        };
+        /**
+         * ReservationMode
+         * @description Whether a static list's public link takes reservations, and what its
+         *     members see of them: who reserved what (``shown``) or only how many
+         *     (``surprise``).
+         * @enum {string}
+         */
+        ReservationMode: "off" | "shown" | "surprise";
+        /**
+         * ReserveIn
+         * @description How many of a Thing the visitor reserves (all of theirs, not more),
+         *     and the name the list's members see in ``shown`` mode; none is anonymous.
+         */
+        ReserveIn: {
+            /**
+             * Count
+             * @default 1
+             */
+            count?: number;
+            /** Name */
+            name?: string | null;
         };
         /** SlotCandidateOut */
         SlotCandidateOut: {
@@ -11741,6 +11928,378 @@ export interface operations {
             };
         };
     };
+    get_list_reservations_api_lists__list_id__reservations_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                list_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListReservationsOut"];
+                };
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: list.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "list.not_found" | "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    clear_list_reservations_api_lists__list_id__reservations_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                list_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_read_only" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: list.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "list.not_found" | "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    remove_list_reservation_api_lists__list_id__reservations__reservation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                list_id: string;
+                reservation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_read_only" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: list.not_found, reservation.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "list.not_found" | "reservation.not_found" | "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
     get_list_share_api_lists__list_id__share_get: {
         parameters: {
             query?: never;
@@ -12488,7 +13047,9 @@ export interface operations {
     public_list_api_public_lists__token__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Visitor-Key"?: string | null;
+            };
             path: {
                 token: string;
             };
@@ -12708,6 +13269,341 @@ export interface operations {
                 content: {
                     "application/json": {
                         detail: string;
+                    };
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    reserve_api_public_lists__token__reservations__ref__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Visitor-Key"?: string | null;
+            };
+            path: {
+                token: string;
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReserveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicReservationOut"];
+                };
+            };
+            /** @description Application error: list_share.not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "list_share.not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body was not received in time */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: reservation.full, reservation.limit, reservation.not_reservable */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "reservation.full" | "reservation.limit" | "reservation.not_reservable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body is larger than 1048576 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_too_large";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many requests from this client; retry after the Retry-After delay */
+            429: {
+                headers: {
+                    /** @description Seconds until the next request can be accepted */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    unreserve_api_public_lists__token__reservations__ref__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Visitor-Key"?: string | null;
+            };
+            path: {
+                token: string;
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Application error: list_share.not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "list_share.not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: reservation.not_reservable */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "reservation.not_reservable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many requests from this client; retry after the Retry-After delay */
+            429: {
+                headers: {
+                    /** @description Seconds until the next request can be accepted */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    restore_api_public_lists__token__restore_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Visitor-Key"?: string | null;
+            };
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicListOut"];
+                };
+            };
+            /** @description Application error: list_share.not_found, reservation.code_unknown */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "list_share.not_found" | "reservation.code_unknown";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Application error: reservation.codes_locked; Too many requests from this client; retry after the Retry-After delay */
+            429: {
+                headers: {
+                    /** @description Seconds until the next request can be accepted */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "reservation.codes_locked";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        } | string;
                     };
                 };
             };

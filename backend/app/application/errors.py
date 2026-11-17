@@ -491,6 +491,13 @@ LIST_ITEM_EXISTS = "list.item_exists"
 LIST_ITEM_NOT_FOUND = "list.item_not_found"
 LIST_ITEM_LIMIT = "list.item_limit"
 LIST_ORDER_STALE = "list.order_stale"
+LIST_RESERVATIONS_STATIC = "list.reservations_static"
+RESERVATION_FULL = "reservation.full"
+RESERVATION_NOT_RESERVABLE = "reservation.not_reservable"
+RESERVATION_LIMIT = "reservation.limit"
+RESERVATION_NOT_FOUND = "reservation.not_found"
+RESERVATION_CODE_UNKNOWN = "reservation.code_unknown"
+RESERVATION_CODES_LOCKED = "reservation.codes_locked"
 
 
 def list_not_found() -> NotFoundError:
@@ -554,6 +561,52 @@ def list_order_stale() -> ConflictError:
     return ConflictError(
         LIST_ORDER_STALE, "The list changed meanwhile: its Things are not the ones in this order"
     )
+
+
+def list_reservations_static() -> InvalidInputError:
+    return InvalidInputError(
+        LIST_RESERVATIONS_STATIC,
+        "Only a static list takes reservations: a dynamic one's Things come and go",
+    )
+
+
+def reservation_full(left: int) -> ConflictError:
+    return ConflictError(
+        RESERVATION_FULL,
+        "Someone else reserved this meanwhile: fewer are left than asked for",
+        params={"left": left},
+    )
+
+
+def reservation_not_reservable() -> ConflictError:
+    return ConflictError(RESERVATION_NOT_RESERVABLE, "This Thing cannot be reserved")
+
+
+def reservation_limit(most: int) -> ConflictError:
+    return ConflictError(
+        RESERVATION_LIMIT,
+        f"One visitor reserves at most {most} Things of a list",
+        params={"most": most},
+    )
+
+
+def reservation_not_found() -> NotFoundError:
+    # Another list's reservation answers like one that never existed.
+    return NotFoundError(RESERVATION_NOT_FOUND, "Reservation not found")
+
+
+def reservation_codes_locked(retry_after_seconds: int) -> UnavailableError:
+    # Too many codes that matched nothing on this list, from anyone: a minute's pause.
+    return UnavailableError(
+        RESERVATION_CODES_LOCKED,
+        "Too many codes tried on this list; try again in a minute",
+        params={"retry_after_seconds": retry_after_seconds},
+    )
+
+
+def reservation_code_unknown() -> NotFoundError:
+    # A code that never reserved here and one whose reservations are gone read the same.
+    return NotFoundError(RESERVATION_CODE_UNKNOWN, "No reservations for this code")
 
 
 DASHBOARD_CARD_NOT_FOUND = "dashboard.card_not_found"

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Header, Request, Response
 from inator_backend_kit import SlidingWindowRateLimiter
 from inator_backend_kit.file_responses import FileCache, stored_file_response
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,8 +21,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app import config
 from app.application import errors
 from app.application.files import media
-from app.application.lists import shares
-from app.contracts.lists import PublicListOut
+from app.application.lists import public_reservations, reservations, shares
+from app.contracts.lists import PublicListOut, PublicReservationOut, ReserveIn
 from app.infrastructure.file_store import get_file_store
 from app.ports.files import FileStore
 from app.transport.dependencies import SECURITY, get_db, mutation_uow_factory
@@ -41,6 +41,19 @@ public_list_photo_rate_limit = SlidingWindowRateLimiter(
     limit=config.THING_PUBLIC_LIST_PHOTO_RATE_PER_MINUTE,
     detail="Too many requests; try again in a minute",
 )
+
+# Reserving, un-reserving and restoring by code, one limit for all three: a
+# write anyone holding the link can send, and a code that could be guessed.
+public_reserve_rate_limit = SlidingWindowRateLimiter(
+    limit=config.THING_PUBLIC_RESERVE_RATE_PER_MINUTE,
+    detail="Too many requests; try again in a minute",
+)
+# Codes that match nothing, per list from anyone (``reservations.FailedCodes``).
+failed_codes = reservations.FailedCodes(limit=config.THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE)
+
+# The page's key for this list: header only, never a cookie, so a request
+# from another site would need a CORS preflight the app does not allow.
+VisitorKey = Header(default=None, alias="X-Visitor-Key", max_length=64)
 
 API_PREFIX = "/api/public/lists/"
 PAGE_PREFIX = "/l/"
@@ -80,12 +93,106 @@ class PublicListHeaders:
     # Read without an account: the token is the only credential.
     openapi_extra={"security": []},
 )
-async def public_list(token: str, db: AsyncSession = Depends(get_db)):
+async def public_list(
+    token: str,
+    db: AsyncSession = Depends(get_db),
+    x_visitor_key: str | None = VisitorKey,
+):
     """The list a public link opens: its name and, for each of its Things,
     the name, status, cover and the list's note, its price and where-to-buy
-    Link. A link that opens nothing is the same 404 every time."""
+    Link, and, on a list that takes reservations, how many are wanted and
+    reserved (and, with ``X-Visitor-Key``, how many by this visitor). A link
+    that opens nothing is the same 404 every time."""
 
-    return await shares.public_list(token, db, mutation_uow_factory(db), SECURITY.secret)
+    return await shares.public_list(
+        token, db, mutation_uow_factory(db), SECURITY.secret, x_visitor_key, failed_codes
+    )
+
+
+_RESERVE_ERRORS = (
+    errors.LIST_SHARE_NOT_FOUND,
+    errors.RESERVATION_NOT_RESERVABLE,
+)
+
+
+@router.put(
+    "/public/lists/{token}/reservations/{ref}",
+    response_model=PublicReservationOut,
+    responses=error_responses(*_RESERVE_ERRORS, errors.RESERVATION_FULL, errors.RESERVATION_LIMIT),
+    dependencies=[Depends(public_reserve_rate_limit)],
+    openapi_extra={"security": []},
+)
+async def reserve(
+    token: str,
+    ref: str,
+    payload: ReserveIn,
+    db: AsyncSession = Depends(get_db),
+    x_visitor_key: str | None = VisitorKey,
+):
+    """Reserves ``count`` of a wanted Thing for the visitor's key, in place
+    of what the key reserved of it before, if that many are left. Its name,
+    if any, only the list's members see, and only in ``shown`` mode."""
+
+    return await public_reservations.reserve(
+        token,
+        ref,
+        payload,
+        x_visitor_key,
+        db,
+        mutation_uow_factory(db),
+        SECURITY.secret,
+        config.THING_PUBLIC_RESERVE_MAX_PER_VISITOR,
+    )
+
+
+@router.delete(
+    "/public/lists/{token}/reservations/{ref}",
+    status_code=204,
+    response_class=Response,
+    responses=error_responses(*_RESERVE_ERRORS),
+    dependencies=[Depends(public_reserve_rate_limit)],
+    openapi_extra={"security": []},
+)
+async def unreserve(
+    token: str,
+    ref: str,
+    db: AsyncSession = Depends(get_db),
+    x_visitor_key: str | None = VisitorKey,
+):
+    """Takes back the key's reservation of the Thing; a key with none there
+    is no error, and nobody else's is touched."""
+
+    await public_reservations.unreserve(
+        token, ref, x_visitor_key, db, mutation_uow_factory(db), SECURITY.secret
+    )
+    return Response(status_code=204)
+
+
+@router.post(
+    "/public/lists/{token}/restore",
+    response_model=PublicListOut,
+    responses=error_responses(
+        errors.LIST_SHARE_NOT_FOUND,
+        errors.RESERVATION_CODE_UNKNOWN,
+        errors.RESERVATION_CODES_LOCKED,
+    ),
+    dependencies=[Depends(public_reserve_rate_limit)],
+    openapi_extra={"security": []},
+)
+async def restore(
+    token: str,
+    db: AsyncSession = Depends(get_db),
+    x_visitor_key: str | None = VisitorKey,
+):
+    """The list as the recovery code's own browser sees it, for a code that
+    holds a reservation here; otherwise "no reservations for this code"
+    and nothing more. Codes that match nothing count per list: past
+    ``THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE`` the list takes none
+    for a minute."""
+
+    return await public_reservations.restore(
+        token, x_visitor_key, db, mutation_uow_factory(db), SECURITY.secret, failed_codes
+    )
 
 
 @router.get(
