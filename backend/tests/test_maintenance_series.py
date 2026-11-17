@@ -23,7 +23,7 @@ from tests.databases import database_bundle
 from tests.things_support import member
 
 BACKEND = Path(__file__).parents[1]
-VECTORS = BACKEND.parent / "frontend" / "tests" / "fixtures" / "maintenance-next-dates.json"
+VECTORS = BACKEND / "tests" / "fixtures" / "maintenance-next-dates.json"
 
 
 def _path(thing: dict, entry: dict | None = None, action: str | None = None) -> str:
