@@ -87,11 +87,14 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   value in place of where it lives (`Cores · 16`, `RAM · 64 GB`; a Thing
   without one keeps its place), and the table shows each sorted-by
   column right after Name for as long as the sort lasts, without adding it
-  to the chosen columns. It shows rows,
+  to the chosen columns; with several `sort:` terms each sorted column's
+  header shows its arrow, the first one the sort, the later ones fainter.
+  It shows rows,
   cards or a **table**. The table's columns are Name (with its picture),
   Class, Place, Status and Qty to begin with; Columns adds, removes and
-  reorders them, among them maker, model, serial, price, bought, warranty
-  and any class field (`server.ram`, grouped by class, found by a search);
+  reorders them, among them maker, model, serial, price, bought, warranty,
+  added (when the Thing was added, off until chosen, newest first on the
+  first press) and any class field (`server.ram`, grouped by class, found by a search);
   an empty cell shows "—". A header sorts the list by its column on the
   server (a class field's header writes `sort:server.ram` into the search;
   `GET /things?sort=field&sort_field=server.ram` still sorts by one, and
