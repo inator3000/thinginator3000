@@ -20,11 +20,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application.errors import thing_not_found
-from app.application.maintenance.queries import entry_out, spent
+from app.application.maintenance.queries import entry_out, series_out, spent_lines
 from app.application.settings.commands import default_currency
 from app.application.things import presenters, tree
 from app.contracts.things import ThingStatus
-from db.models import Tag, Thing, ThingMaintenance, ThingTag, name_key
+from db.models import MaintenanceSeries, Tag, Thing, ThingMaintenance, ThingTag, name_key
 
 View = Literal["upcoming", "history"]
 Due = Literal["overdue", "7", "30", "90", "all"]
@@ -138,6 +138,7 @@ async def list_workspace(
             db, workspace_id, list({thing.id: thing for _entry, thing in page}.values())
         )
     }
+    series = await _series_of(db, workspace_id, {e.series_id for e, _t in page if e.series_id})
     next_cursor = None
     if has_more and page:
         last = page[-1][0]
@@ -155,6 +156,7 @@ async def list_workspace(
                 "days_left": (entry.scheduled_on - day).days
                 if view == "upcoming" and entry.scheduled_on is not None
                 else None,
+                "series": series.get(entry.series_id) if entry.series_id else None,
             }
             for entry, thing in page
         ],
@@ -163,10 +165,43 @@ async def list_workspace(
         "spent": None,
     }
     if view == "history" and cursor is None:
-        # What the whole filtered history cost, once, with its first page.
-        every = [entry for entry, _thing in await db.execute(statement)]
-        result["spent"] = spent(every, await default_currency(db, workspace_id))
+        # What the whole filtered history cost, once, with its first page:
+        # summed in the database, however long the history grows.
+        totals = await db.execute(
+            statement.with_only_columns(
+                ThingMaintenance.currency,
+                func.sum(ThingMaintenance.cost),
+                func.count(),
+            )
+            .where(ThingMaintenance.done_on.is_not(None), ThingMaintenance.cost.is_not(None))
+            .group_by(ThingMaintenance.currency)
+        )
+        result["spent"] = spent_lines(list(totals), await default_currency(db, workspace_id))
     return result
+
+
+async def _series_of(db: AsyncSession, workspace_id: UUID, ids: set[UUID]) -> dict[UUID, dict]:
+    """The series of a page's rows, each with its open entry."""
+
+    if not ids:
+        return {}
+    rows = await db.scalars(
+        select(MaintenanceSeries).where(
+            MaintenanceSeries.workspace_id == workspace_id, MaintenanceSeries.id.in_(ids)
+        )
+    )
+    # A result has keys() of its own: dict() would read it as a mapping.
+    open_ids = {
+        series_id: entry_id
+        for series_id, entry_id in await db.execute(
+            select(ThingMaintenance.series_id, ThingMaintenance.id).where(
+                ThingMaintenance.workspace_id == workspace_id,
+                ThingMaintenance.series_id.in_(ids),
+                *_OPEN,
+            )
+        )
+    }
+    return {row.id: series_out(row, open_ids.get(row.id)) for row in rows}
 
 
 async def _filtered(db, workspace_id, statement, q, place_id, tag, repeating):

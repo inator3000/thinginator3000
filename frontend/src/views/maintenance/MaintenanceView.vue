@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Button,
@@ -149,23 +149,55 @@ async function load(next: string | null = null) {
   }
 }
 
+/** The address of these filters: only what differs from the defaults. */
+function toQuery(f: Filters): Record<string, string> {
+  const next: Record<string, string> = {}
+  if (f.view === 'history') next.view = 'history'
+  if (f.view === 'upcoming' && f.due !== 'all') next.due = f.due
+  if (f.q.trim()) next.q = f.q.trim()
+  if (f.place_id) next.place_id = f.place_id
+  if (f.tag) next.tag = f.tag
+  if (f.repeating !== 'any') next.repeating = f.repeating
+  if (f.view === 'history' && f.from) next.from = f.from
+  if (f.view === 'history' && f.to) next.to = f.to
+  return next
+}
+const sameAddress = (a: Filters, b: Filters) =>
+  JSON.stringify(toQuery(a)) === JSON.stringify(toQuery(b))
+
 // Each filter goes into the address, and the list reads again.
 watch(
   filters,
   (f) => {
-    const next: Record<string, string> = {}
-    if (f.view === 'history') next.view = 'history'
-    if (f.view === 'upcoming' && f.due !== 'all') next.due = f.due
-    if (f.q.trim()) next.q = f.q.trim()
-    if (f.place_id) next.place_id = f.place_id
-    if (f.tag) next.tag = f.tag
-    if (f.repeating !== 'any') next.repeating = f.repeating
-    if (f.view === 'history' && f.from) next.from = f.from
-    if (f.view === 'history' && f.to) next.to = f.to
-    void router.replace({ query: next })
+    void router.replace({ query: toQuery(f) })
     void load()
   },
   { deep: true },
+)
+
+// Search reads after a pause in typing, as on Things; the other filters at once.
+const search = ref(filters.value.q)
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(search, (text) => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    filters.value.q = text
+  }, 250)
+})
+onBeforeUnmount(() => clearTimeout(searchTimer))
+
+// Another address of this page (the menu's Maintenance, a link, Back): the
+// filters follow it, as a reload of that address would show.
+watch(
+  () => route.query,
+  () => {
+    if (route.path !== '/maintenance') return
+    const next = fromRoute()
+    if (sameAddress(next, filters.value)) return
+    clearTimeout(searchTimer)
+    filters.value = next
+    search.value = next.q
+  },
 )
 
 onMounted(async () => {
@@ -210,7 +242,7 @@ const empty = computed(() =>
         />
         <FormGrid>
           <TextInput
-            v-model="filters.q"
+            v-model="search"
             placeholder="Search a thing or an entry"
             aria-label="Search"
           />
@@ -282,6 +314,7 @@ const empty = computed(() =>
       v-model:show="doneOpen"
       :thing-id="marking?.thing.id ?? ''"
       :entry="marking"
+      :series="marking?.series ?? null"
       mode="done"
       @saved="marked"
     />

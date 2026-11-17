@@ -202,6 +202,8 @@ class WorkspaceMaintenanceOut(MaintenanceOut):
     thing: ThingSummaryOut
     # Upcoming only: days until ``scheduled_on``; below zero, overdue by that many.
     days_left: int | None
+    # Its series' rule, for Mark done's "Next:"; null for a one-off.
+    series: MaintenanceSeriesOut | None
 
 
 class WorkspaceMaintenancePageOut(StrictResponseModel):

@@ -4,6 +4,7 @@ them, and what they cost."""
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterable
 from decimal import Decimal
 from uuid import UUID
 
@@ -97,9 +98,15 @@ def spent(entries: list[ThingMaintenance], first: str) -> list[dict]:
         if entry.done_on is not None and entry.cost is not None:
             totals[entry.currency][0] += entry.cost
             totals[entry.currency][1] += 1
+    return spent_lines(((c, total, count) for c, (total, count) in totals.items()), first)
+
+
+def spent_lines(totals: Iterable[tuple[str, Decimal, int]], first: str) -> list[dict]:
+    """``(currency, total, entries)`` in the order ``spent`` gives them."""
+
     lines = [
-        {"currency": currency, "total": total.quantize(CENT), "entries": count}
-        for currency, (total, count) in totals.items()
+        {"currency": currency, "total": Decimal(total).quantize(CENT), "entries": count}
+        for currency, total, count in totals
     ]
     lines.sort(key=lambda line: (line["currency"] != first, -line["entries"], line["currency"]))
     return lines

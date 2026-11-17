@@ -8120,6 +8120,16 @@
             ],
             "title": "Scheduled On"
           },
+          "series": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MaintenanceSeriesOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "series_id": {
             "anyOf": [
               {
@@ -8186,7 +8196,8 @@
           "created_at",
           "updated_at",
           "thing",
-          "days_left"
+          "days_left",
+          "series"
         ],
         "title": "WorkspaceMaintenanceOut",
         "type": "object"

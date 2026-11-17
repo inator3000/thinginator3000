@@ -4731,6 +4731,7 @@ export interface components {
             notes: string | null;
             /** Scheduled On */
             scheduled_on: string | null;
+            series: components["schemas"]["MaintenanceSeriesOut"] | null;
             /** Series Id */
             series_id: string | null;
             /** Skipped On */

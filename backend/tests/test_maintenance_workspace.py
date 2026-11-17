@@ -97,6 +97,12 @@ async def test_skipped_and_done_entries_are_history_not_upcoming(api_database) -
     assert summary["overdue"] == 0
     assert _titles(history) == ["Fee", "Wash", "Oil", "Polish"]
     assert [item["state"] for item in history["items"]][2] == "skipped"
+    # A series' rows carry its rule and its open entry (Mark done's "Next:"); a one-off none.
+    nxt = upcoming["items"][0]
+    rule = nxt["series"]
+    assert (rule["every"], rule["unit"], rule["open_id"]) == (1, "year", nxt["id"])
+    assert history["items"][2]["series"]["open_id"] == nxt["id"]
+    assert history["items"][1]["series"] is None
     assert {line["currency"]: line["total"] for line in history["spent"]} == {
         "EUR": "15.00",
         "UAH": "100.00",
@@ -106,6 +112,12 @@ async def test_skipped_and_done_entries_are_history_not_upcoming(api_database) -
     )
     assert _titles(ranged) == ["Wash", "Oil"]
     assert ranged["spent"] == [{"currency": "EUR", "total": "10.00", "entries": 1}]
+
+    # Its open entry deleted, the series waits: no open entry, whatever its history holds.
+    await alice.ok("DELETE", f"/api/things/{car['id']}/maintenance/{nxt['id']}")
+    waiting = await alice.ok("GET", "/api/maintenance", view="history")
+    skipped = next(item for item in waiting["items"] if item["title"] == "Oil")
+    assert skipped["series"]["id"] == rule["id"] and skipped["series"]["open_id"] is None
 
 
 async def test_filters_by_search_place_tag_and_repeating(api_database) -> None:

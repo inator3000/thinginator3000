@@ -46,6 +46,7 @@ const oil = {
   created_at: '2026-10-01T10:00:00Z',
   updated_at: '2026-10-01T10:00:00Z',
   days_left: -3,
+  series: null,
   thing: { id: CAR, name: 'Car', is_place: false, cover: null },
 } as unknown as WorkspaceMaintenance
 
@@ -108,15 +109,38 @@ it('opens on the address: the overdue ones, counted from the reader’s day', as
   expect(document.body.textContent).toContain('Car')
 })
 
-it('asks for what a filter names and keeps it in the address', async () => {
+it('asks for what a filter names and keeps it in the address, the search after a pause in typing', async () => {
   await open('/maintenance')
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  vi.setSystemTime(new Date(2026, 10, 2, 9, 0))
   const search = document.body.querySelector<HTMLInputElement>('input[aria-label="Search"]')
   if (!search) throw new Error('no search')
-  search.value = 'oil'
-  search.dispatchEvent(new Event('input'))
+  const asked = api.workspaceMaintenance.mock.calls.length
+  for (const text of ['o', 'oi', 'oil']) {
+    search.value = text
+    search.dispatchEvent(new Event('input'))
+    await flushPromises()
+  }
+  expect(api.workspaceMaintenance).toHaveBeenCalledTimes(asked)
+  vi.advanceTimersByTime(250)
   await flushPromises()
+  expect(api.workspaceMaintenance).toHaveBeenCalledTimes(asked + 1)
   expect(lastQuery()).toMatchObject({ q: 'oil', view: 'upcoming' })
   expect(router.currentRoute.value.query).toEqual({ q: 'oil' })
+})
+
+it('another address of the page reads its filters, as a reload of it would', async () => {
+  await open('/maintenance?due=overdue')
+  expect(lastQuery()).toMatchObject({ due: 'overdue' })
+  await router.push('/maintenance')
+  await flushPromises()
+  expect(lastQuery()).toMatchObject({ view: 'upcoming', due: 'all' })
+  await router.push('/maintenance?view=history&q=oil')
+  await flushPromises()
+  expect(lastQuery()).toMatchObject({ view: 'history', q: 'oil' })
+  expect(document.body.querySelector<HTMLInputElement>('input[aria-label="Search"]')?.value).toBe(
+    'oil',
+  )
 })
 
 it('History asks for done and skipped ones and says what they cost', async () => {
@@ -155,6 +179,34 @@ it('Done marks the entry done on the reader’s day and reads the list again', a
   )
   expect(api.workspaceMaintenance).toHaveBeenCalledTimes(2)
   expect(router.currentRoute.value.path).toBe('/maintenance')
+})
+
+it('Done on a repeating entry says where the next one lands', async () => {
+  const series = {
+    id: '019f0000-0000-7000-8000-0000000000f1',
+    thing_id: CAR,
+    title: 'Oil change',
+    notes: null,
+    cost: null,
+    currency: null,
+    every: 3,
+    unit: 'month',
+    anchor: 'done',
+    starts_on: '2026-07-30',
+    open_id: oil.id,
+    created_at: '2026-07-30T10:00:00Z',
+    updated_at: '2026-07-30T10:00:00Z',
+  }
+  api.workspaceMaintenance.mockResolvedValue({
+    items: [{ ...oil, series_id: series.id, series }],
+    next_cursor: null,
+    has_more: false,
+    spent: null,
+  })
+  await open('/maintenance')
+  button('Done')?.click()
+  await flushPromises()
+  expect(document.body.querySelector('dialog[open]')?.textContent).toContain('Next: 2 Feb 2027')
 })
 
 it('offers a viewer no Done', async () => {
