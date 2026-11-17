@@ -524,13 +524,20 @@ def _history_maintenance(entry: OwnEvent, default_currency: str | None, left: _L
     )
 
 
-def _read_series(rows: Any, default_currency: str | None, left: _Left) -> list[OwnSeries]:
-    """The Thing's repeating series, at most ``MAINTENANCE_SERIES_MAX``; one
-    whose rule cannot be read is left out, its entries kept as one-offs."""
+def _read_series(
+    rows: Any, named: set[str], default_currency: str | None, left: _Left
+) -> list[OwnSeries]:
+    """The Thing's repeating series an entry names (``named``), at most
+    ``MAINTENANCE_SERIES_MAX``; one whose rule cannot be read is left out, its
+    entries kept as one-offs."""
 
     series: list[OwnSeries] = []
     for raw in object_rows(rows):
         ref = str_id(raw.get("id"))
+        if ref not in named:
+            # No entry names it: it takes no place under the cap.
+            left.details += 1
+            continue
         every = _int_in(raw.get("every"), 1, 999)
         unit, anchor = raw.get("unit"), raw.get("anchor")
         starts_on = day_of(raw.get("starts_on"))
@@ -786,7 +793,8 @@ def _read_thing(
     if status is not None and status not in THING_STATUSES:
         left.details += 1
     events = _read_events(raw.get("events"), left)
-    series = _read_series(raw.get("maintenance_series"), default_currency, left)
+    named = {str_id(row.get("series")) for row in object_rows(raw.get("maintenance"))}
+    series = _read_series(raw.get("maintenance_series"), named, default_currency, left)
     maintenance = _read_maintenance(
         raw.get("maintenance"),
         [entry for entry in events if entry.type == HISTORY_MAINTENANCE],

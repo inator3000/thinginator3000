@@ -476,3 +476,28 @@ async def test_an_export_of_version_2_still_imports_its_entries(api_database, st
         ("Service", "done", None),
     ]
     assert listed["series"] == []
+
+
+async def test_series_no_entry_names_take_no_place_under_the_cap(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    rule = {"every": 1, "unit": "week", "anchor": "done", "starts_on": "2026-01-01"}
+    unused = [{"id": f"u{number}", "title": "Unused", **rule} for number in range(50)]
+    data = own_zip(
+        [
+            {
+                "id": "t1",
+                "name": "Car",
+                "maintenance_series": [*unused, {"id": "s1", "title": "Oil", **rule}],
+                "maintenance": [{"title": "Oil", "series": "s1", "scheduled_on": "2026-04-01"}],
+            }
+        ],
+        manifest={"version": 3},
+    )
+
+    result = await import_own(api_database, bob, data)
+
+    car = (await things_by_name(bob))["Car"]
+    listed = await bob.ok("GET", f"/api/things/{car['id']}/maintenance")
+    [kept] = listed["series"]
+    assert (kept["title"], kept["open_id"]) == ("Oil", listed["items"][0]["id"])
+    assert warning_counts(result["preview"]["warnings"])["detail_left_out"] == 50
