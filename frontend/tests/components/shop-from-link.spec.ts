@@ -53,7 +53,10 @@ describe('Shop in the form', () => {
     document.body.innerHTML = ''
   })
 
-  function open(start: { vendor?: string; link?: string } = {}) {
+  function open(
+    start: { vendor?: string; link?: string } = {},
+    shows: (column: string) => boolean = () => true,
+  ) {
     const draft = reactive({ ...emptyDraft(), ...start })
     wrapper = mount(
       () =>
@@ -61,7 +64,7 @@ describe('Shop in the form', () => {
           draft,
           values: {},
           fields: [],
-          shows: () => true,
+          shows,
           errors: {},
           currencyChoices: [],
           removed: false,
@@ -110,6 +113,13 @@ describe('Shop in the form', () => {
     await type('vendor', 'Uncle Bob')
     await type('link', 'https://rozetka.com.ua/ua/123/p123/')
     expect(draft.vendor).toBe('Uncle Bob')
+  })
+
+  it('is left alone where the workspace hides it', async () => {
+    const draft = open({}, (column) => column !== 'vendor')
+    await type('link', 'https://www.amazon.de/dp/B0C1')
+    expect(draft.link).toBe('https://www.amazon.de/dp/B0C1')
+    expect(draft.vendor).toBe('')
   })
 
   it('keeps the shop a saved thing has when its link changes', async () => {
