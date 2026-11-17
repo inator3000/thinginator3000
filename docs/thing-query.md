@@ -39,7 +39,9 @@ orders by the total of its quantity). A plain amount compares in any
 currency; a currency written after it (`1000eur`) keeps that one alone, as
 `purchase.currency=eur` does. A range is in one currency: `1eur..5usd` is
 refused, and so is a code that is no ISO 4217 currency (`1000eru`,
-"Unknown currency"); a real one no Thing is priced in finds nothing. A quoted value is one value, never a range (`price:"1..2"`). A date is written `2025`, `2025-06` or `2025-06-14`.
+"Unknown currency") unless a Thing in the workspace is still priced in it
+(saved before only ISO codes were taken); a real one no Thing is priced in
+finds nothing. A quoted value is one value, never a range (`price:"1..2"`). A date is written `2025`, `2025-06` or `2025-06-14`.
 
 ## Details and Purchase & warranty
 

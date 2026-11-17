@@ -10,6 +10,7 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contracts.currencies import is_currency
 from db.models import ClassField, Thing, ThingClass, ThingClassLink, name_key
 
 # What a key name cannot hold: anything but letters, digits, ``_`` and ``-``.
@@ -65,6 +66,9 @@ class Catalog:
     classes: dict[str, ClassRef] = field(default_factory=dict)
     # The built-in classes the workspace has changed, by key, with their added fields.
     sections: dict[str, ClassRef] = field(default_factory=dict)
+    # Codes Things here are priced in that are no ISO 4217 code (saved before
+    # only those were taken): a search can still name them.
+    currencies: frozenset[str] = frozenset()
 
     def find(self, name: str) -> ClassRef | None:
         return self.classes.get(ref_key(name))
@@ -101,3 +105,14 @@ async def load_catalog(db: AsyncSession, workspace_id: UUID) -> Catalog:
             FieldRef(class_field.id, class_field.name, class_field.field_type, class_field.unit),
         )
     return Catalog(classes, sections)
+
+
+async def stored_currencies(db: AsyncSession, workspace_id: UUID) -> frozenset[str]:
+    """The codes the workspace's Things are priced in that are no ISO 4217 code."""
+
+    codes = await db.scalars(
+        select(Thing.currency)
+        .where(Thing.workspace_id == workspace_id, Thing.currency.is_not(None))
+        .distinct()
+    )
+    return frozenset(code for code in codes if code is not None and not is_currency(code))

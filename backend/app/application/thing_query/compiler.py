@@ -189,6 +189,11 @@ class _Compiler:
         self.workspace_id = workspace_id
         self.walks = 0
 
+    def known(self, currency: str) -> bool:
+        """An ISO 4217 code, or one a Thing here was priced in before."""
+
+        return is_currency(currency) or currency in self.catalog.currencies
+
     def node(self, node: Node) -> ColumnElement[bool]:
         if isinstance(node, All):
             return and_(*(self.node(item) for item in without_overridden(node.items, self.catalog)))
@@ -392,7 +397,7 @@ class _Compiler:
             if node.op == "empty":
                 return not_(_non_blank(column))
             assert node.value is not None
-            if about.type == "currency" and not is_currency(node.value.strip().upper()):
+            if about.type == "currency" and not self.known(node.value.strip().upper()):
                 assert node.value_span is not None
                 raise _fail("Unknown currency", node.value_span)
             if node.op == "!=":
@@ -414,7 +419,7 @@ class _Compiler:
                 if about is PRICE:
                     text, span, currency, at = _with_currency(text, span)
                     if currency is not None and at is not None:
-                        if not is_currency(currency):
+                        if not self.known(currency):
                             raise _fail("Unknown currency", at)
                         currencies.append((currency, at))
                 given = number(text)

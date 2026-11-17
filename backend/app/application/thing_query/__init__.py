@@ -18,7 +18,7 @@ columns a table view of its results would show first).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from uuid import UUID
 
 from sqlalchemy import ColumnElement
@@ -31,6 +31,7 @@ from app.application.thing_query.catalog import (
     FieldRef,
     load_catalog,
     ref_key,
+    stored_currencies,
 )
 from app.application.thing_query.compiler import KEYS, compile_query
 from app.application.thing_query.sorting import SORT_KEYS, SortTerm, names_fields, sort_terms
@@ -62,6 +63,19 @@ def names_classes(node: Node | None) -> bool:
     )
 
 
+def names_currencies(node: Node | None) -> bool:
+    """Whether a term compares a price or a currency, which may name a code."""
+
+    if node is None:
+        return False
+    return any(
+        isinstance(item, Condition)
+        and item.value is not None
+        and item.key[-1].casefold() in ("price", "currency")
+        for item in walk(node)
+    )
+
+
 @dataclass(frozen=True)
 class Query:
     """A query read once: its syntax and, where it names classes or their
@@ -87,6 +101,8 @@ async def read(db: AsyncSession, workspace_id: UUID, text: str) -> Query:
 
     node = parse(text)
     catalog = await load_catalog(db, workspace_id) if names_classes(node) else Catalog()
+    if names_currencies(node):
+        catalog = replace(catalog, currencies=await stored_currencies(db, workspace_id))
     return Query(node, catalog, workspace_id)
 
 

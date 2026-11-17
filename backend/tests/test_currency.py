@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from db.models import Thing, WorkspaceMembership
 from tests.app_http import app_request
+from tests.test_things_query_api import _invalid, _names
 from tests.things_support import member
 
 pytestmark = pytest.mark.asyncio
@@ -121,6 +122,11 @@ async def test_a_thing_saved_in_no_iso_currency_keeps_it_until_its_price_is_edit
 
     radio = await alice.ok("PATCH", f"/api/things/{radio['id']}", {"name": "Old radio"})
     assert (radio["name"], radio["price"], radio["currency"]) == ("Old radio", "40.00", "ZZZ")
+    # Its workspace can still search by it; another one, with no such Thing, cannot.
+    for q in ("price>10zzz", "price:1..50ZZZ", "purchase.currency:zzz"):
+        assert await _names(alice, q) == ["Old radio"], q
+    bob = await member(api_database, "bob")
+    assert await _invalid(bob, "price>10zzz") == ("Unknown currency", "zzz")
 
     status, body, _ = await alice.call(
         "PATCH", f"/api/things/{radio['id']}", {"price": "35", "currency": "ZZZ"}
@@ -132,6 +138,8 @@ async def test_a_thing_saved_in_no_iso_currency_keeps_it_until_its_price_is_edit
         "PATCH", f"/api/things/{radio['id']}", {"price": "35", "currency": "uah"}
     )
     assert (radio["price"], radio["currency"]) == ("35.00", "UAH")
+    # Once no Thing is priced in it, it is unknown here too.
+    assert await _invalid(alice, "purchase.currency:zzz") == ("Unknown currency", "zzz")
 
 
 async def test_each_workspace_has_its_own_default(api_database) -> None:
