@@ -136,11 +136,11 @@ function screen(wide: boolean) {
 
 async function open(
   cards: DashboardCard[] = BUILTINS.map((key) => builtin(key)),
-  { role = 'owner' as Role, wide = true } = {},
+  { role = 'owner' as Role, wide = true, summary = board } = {},
 ) {
   asRole(role)
   screen(wide)
-  api.dashboard.mockResolvedValue(board)
+  api.dashboard.mockResolvedValue(summary)
   api.places.mockResolvedValue({ items: [] })
   api.dashboardCards.mockResolvedValue({ cards, can_edit: role !== 'viewer' })
   const router = createRouter({
@@ -442,6 +442,19 @@ describe('Customize', () => {
     expect(arrangement()).toMatchObject({ top: ['counts'], main: ['recently_added', 'places'] })
     // Back in the top row, where it cannot go further up: on its Move down.
     expect(document.activeElement).toBe(button('Move Counts down'))
+  })
+
+  it('moves the counts out of the top row in an empty workspace too', async () => {
+    // The page shows only the counts; Customize lays out every card as it
+    // will be once there are Things, and Move down moves the counts.
+    await open(undefined, { summary: { ...board, things: 0, places: 0, top_level_places: 0 } })
+    expect(arrangement().top).toEqual(['counts'])
+    button('Customize dashboard').click()
+    await flushPromises()
+    expect(arrangement()).toMatchObject({ top: ['counts'], main: ['recently_added', 'places'] })
+    button('Move Counts down').click()
+    await flushPromises()
+    expect(arrangement()).toMatchObject({ top: [], main: ['recently_added', 'counts', 'places'] })
   })
 
   it('keeps the counts in the top row when an empty card is saved before them', async () => {

@@ -149,9 +149,11 @@ const visible = computed(() =>
 const shown = computed(() => (customizing.value ? visible.value : visible.value.filter(onPage)))
 // The counts run across both columns while they come first on the page, as
 // they always did, and in Customize too: a card there is as wide as on the
-// page, though an empty card Customize shows comes before them.
+// page, though an empty card Customize shows comes before them. An empty
+// workspace's page has only the counts; Customize lays the cards out as the
+// page will once there is something, so a move there moves them.
 const topCard = computed(() => {
-  const first = visible.value.find(onPage)
+  const first = visible.value.find(customizing.value ? hasContent : onPage)
   return wide.value && first?.builtin_key === 'counts' ? first : null
 })
 // A phone stacks the two columns, the wide one first: the page reads as the
