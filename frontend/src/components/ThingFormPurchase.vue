@@ -30,11 +30,15 @@ const warranty = computed(() =>
 )
 
 // A link typed or pasted names the shop: Shop is filled from its domain while
-// it is empty or still the name the link before gave it, never over one typed.
+// it is empty or still the name this form put there, never over one typed or
+// saved (a saved "Amazon" beside an amazon.de link is the user's).
+let filled: { draft: ThingDraft; shop: string } | null = null
 function setLink(link: string) {
   const vendor = props.draft.vendor.trim()
-  if (!vendor || vendor === shopFromLink(props.draft.link)) {
-    props.draft.vendor = shopFromLink(link) ?? ''
+  if (!vendor || (filled?.draft === props.draft && vendor === filled.shop)) {
+    const shop = shopFromLink(link) ?? ''
+    props.draft.vendor = shop
+    filled = { draft: props.draft, shop }
   }
   props.draft.link = link
 }

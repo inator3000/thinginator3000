@@ -116,5 +116,13 @@ describe('Shop in the form', () => {
     const draft = open({ vendor: 'Epicentr', link: 'https://www.ikea.com/ua/x' })
     await type('link', 'https://www.amazon.de/dp/B0C1')
     expect(draft.vendor).toBe('Epicentr')
+    wrapper?.unmount()
+
+    // Even when it is the name its link would give: the user's, not the form's.
+    const saved = open({ vendor: 'Amazon', link: 'https://www.amazon.de/dp/B0C1' })
+    await type('link', '')
+    expect(saved.vendor).toBe('Amazon')
+    await type('link', 'https://www.aliexpress.com/item/1.html')
+    expect(saved.vendor).toBe('Amazon')
   })
 })

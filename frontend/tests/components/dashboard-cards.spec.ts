@@ -305,7 +305,7 @@ describe('the dashboard layout', () => {
 })
 
 describe('the dashboard header', () => {
-  it('has no search field: the global search finds a thing', async () => {
+  it('has no search field: the Things page searches', async () => {
     await open()
     expect(
       document.querySelector('[role="search"], input[type="search"], [role="searchbox"]'),
