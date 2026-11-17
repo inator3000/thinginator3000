@@ -56,6 +56,10 @@ describe('the site a link is on', () => {
     expect(registrableDomain('shop.foo.ck', list)).toBe('shop.foo.ck')
     expect(registrableDomain('foo.ck', list)).toBeNull()
     expect(registrableDomain('a.www.ck', list)).toBe('www.ck')
+    // A rule in another script matches the punycode a browser reads a host as.
+    const idn = parseSuffixList('укр\nорг.укр\n')
+    const host = (name: string) => new URL(`http://${name}`).hostname
+    expect(registrableDomain(host('shop.лайка.орг.укр'), idn)).toBe(host('лайка.орг.укр'))
     // A top-level domain the list lacks is a suffix all the same.
     expect(registrableDomain('shop.example.zzz', list)).toBe('example.zzz')
   })
@@ -132,6 +136,14 @@ describe('Shop in the form', () => {
     await type('link', 'https://www.aliexpress.com/item/2.html')
     expect(draft.vendor).toBe('AliExpress')
     expect(api.shopSuggestion).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks the workspace for a site in another script by its punycode', async () => {
+    api.shopSuggestion.mockResolvedValue({ shop: 'Лайка' })
+    const draft = open()
+    await type('link', 'https://лайка.укр/чайник')
+    expect(api.shopSuggestion).toHaveBeenCalledWith('xn--80aa0aec.xn--j1amh')
+    expect(draft.vendor).toBe('Лайка')
   })
 
   it('follows the link while it is still the name the form gave it', async () => {

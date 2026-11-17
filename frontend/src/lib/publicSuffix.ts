@@ -51,8 +51,14 @@ export function registrableDomain(host: string, list: Suffixes): string | null {
 
 let loading: Promise<Suffixes> | null = null
 
-/** The vendored list, read once. */
+/** The vendored list, read once; a load that failed (offline, a chunk gone after a deploy) is tried again next time. */
 export function publicSuffixes(): Promise<Suffixes> {
-  loading ??= import('./publicSuffixList.dat?raw').then((module) => parseSuffixList(module.default))
+  loading ??= import('./publicSuffixList.dat?raw').then(
+    (module) => parseSuffixList(module.default),
+    (error: unknown) => {
+      loading = null
+      throw error
+    },
+  )
   return loading
 }

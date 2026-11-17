@@ -34,12 +34,14 @@ export function linkError(value: string | undefined | null): string {
 /**
  * The site a link is on, as its registrable domain: `s.click.aliexpress.com`
  * → aliexpress.com, `rozetka.com.ua` stays. Null for what is no site's
- * address (no http(s), an IP, `localhost`).
+ * address (no http(s), an IP, `localhost`), or while the list cannot load.
  */
 export async function linkDomain(url: string | null | undefined): Promise<string | null> {
   const parts = linkParts(url?.trim())
   if (!parts) return null
-  return registrableDomain(new URL(parts.href).hostname, await publicSuffixes())
+  // Without the list (it could not load) no site is named, and Shop stays.
+  const list = await publicSuffixes().catch(() => null)
+  return list && registrableDomain(new URL(parts.href).hostname, list)
 }
 
 /** A site's own name, capitalised: aliexpress.com → Aliexpress; null for a punycode one. */

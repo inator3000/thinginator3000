@@ -32,6 +32,16 @@ async def test_the_shop_named_most_often_for_the_site_wins(api_database) -> None
     assert await _shop(alice, "rozetka.com.ua") is None
 
 
+async def test_a_site_with_a_name_in_another_script_is_found(api_database) -> None:
+    alice = await member(api_database, "alice")
+    await alice.thing("Kettle", vendor="Лайка", link="https://лайка.укр/чайник")
+    await alice.thing("Pan", vendor="лайка", link="https://shop.ЛАЙКА.укр/pan")
+    await alice.thing("Cup", vendor="Lajka", link="https://xn--80aa0aec.xn--j1amh/cup")
+    await alice.thing("Plate", vendor="Other", link="https://інша.укр/plate")
+    # The domain as the browser reads the host: in punycode.
+    assert await _shop(alice, "xn--80aa0aec.xn--j1amh") == "лайка"
+
+
 async def test_a_tie_goes_to_the_thing_added_last(api_database) -> None:
     alice = await member(api_database, "alice")
     await alice.thing("Cable", vendor="Rozetka UA", link="https://rozetka.com.ua/p1/")
