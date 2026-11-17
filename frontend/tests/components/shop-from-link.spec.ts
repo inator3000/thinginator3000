@@ -3,7 +3,7 @@
 // gave it; a shop typed by hand stays.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
-import { h, reactive } from 'vue'
+import { h, reactive, shallowRef } from 'vue'
 import ThingFormPurchase from '../../src/components/ThingFormPurchase.vue'
 import { shopFromLink } from '../../src/lib/links'
 import { emptyDraft } from '../../src/lib/thingForm'
@@ -124,5 +124,37 @@ describe('Shop in the form', () => {
     expect(saved.vendor).toBe('Amazon')
     await type('link', 'https://www.aliexpress.com/item/1.html')
     expect(saved.vendor).toBe('Amazon')
+  })
+
+  it("keeps the next thing's shop when the same form opens it", async () => {
+    const first = reactive({ ...emptyDraft() })
+    const current = shallowRef(first)
+    wrapper = mount(
+      () =>
+        h(ThingFormPurchase, {
+          draft: current.value,
+          values: {},
+          fields: [],
+          shows: () => true,
+          errors: {},
+          currencyChoices: [],
+          removed: false,
+          lit: false,
+        }),
+      { attachTo: document.body },
+    )
+    await type('link', 'https://www.amazon.de/dp/B0C1')
+    expect(first.vendor).toBe('Amazon')
+
+    // The form fills in another thing: its "Amazon" is saved, not the form's.
+    const next = reactive({
+      ...emptyDraft(),
+      vendor: 'Amazon',
+      link: 'https://www.amazon.de/dp/B0C1',
+    })
+    current.value = next
+    await flushPromises()
+    await type('link', 'https://www.aliexpress.com/item/1.html')
+    expect(next.vendor).toBe('Amazon')
   })
 })
