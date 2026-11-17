@@ -47,7 +47,8 @@ const AGGREGATES: { value: Aggregate; label: string }[] = [
 // built-in shows them (a sum of prices adds price times quantity, one line per
 // currency). Warranties ending reads the workspace's default windows, 7 days
 // back and 30 ahead; the built-in one follows the workspace's own. A preset
-// sets the whole card: its field is the price and its N 5 unless it says.
+// sets the whole card: its field is the price and its N 5 unless it says,
+// and it opens its search, as the built-in does.
 const PRESETS: {
   key: string
   label: string
@@ -153,6 +154,7 @@ watch(startFrom, (key) => {
     title.value = preset.title
     field.value = preset.field ?? PRICE
     topN.value = preset.topN ?? 5
+    clickThrough.value = true
   } else if (picked) {
     query.value = listQuery(picked)
     title.value = picked.name

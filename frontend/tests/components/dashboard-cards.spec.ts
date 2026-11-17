@@ -698,6 +698,7 @@ describe('Customize', () => {
       top_n: 3,
       title: 'Most RAM',
       column: 'wide',
+      click_through: false,
       result: { things: 9, rows: [] },
     }
     await open([...home(), top])
@@ -729,9 +730,14 @@ describe('Customize', () => {
         await vi.advanceTimersByTimeAsync(300)
         await flushPromises()
       }
-      // The RAM the card was ranked by is not what it cost.
+      // The RAM the card was ranked by is not what it cost, and it opens its search.
       await pick('What it cost')
-      expect(last()).toMatchObject({ aggregate: 'sum', field: 'price', top_n: null })
+      expect(last()).toMatchObject({
+        aggregate: 'sum',
+        field: 'price',
+        top_n: null,
+        click_through: true,
+      })
       // The card's own 3 is not Recently changed's N.
       await pick('Recently changed')
       expect(last()).toMatchObject({ aggregate: 'rows', field: null, top_n: 5 })
