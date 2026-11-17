@@ -78,8 +78,15 @@ async def test_upcoming_windows_and_the_badge_count_from_the_readers_day(api_dat
 async def test_skipped_and_done_entries_are_history_not_upcoming(api_database) -> None:
     alice = await member(api_database, "alice")
     car = await alice.thing("Car")
+    # Skipped keeps its planned cost: History's spent must still leave it out.
     oil = await _add(
-        alice, car, title="Oil", scheduled_on=_day(-5), repeat={"every": 1, "unit": "year"}
+        alice,
+        car,
+        title="Oil",
+        scheduled_on=_day(-5),
+        cost="7",
+        currency="EUR",
+        repeat={"every": 1, "unit": "year"},
     )
     await alice.ok(
         "POST", f"/api/things/{car['id']}/maintenance/{oil['id']}/skip", {"on": _day(-4)}
