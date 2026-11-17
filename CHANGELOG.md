@@ -185,7 +185,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   "N overdue" header and each row's "overdue 1 day" agree; Things that need attention
   (a required field empty, a slot short of its minimum); classes; what it all
   cost, one total per currency.
-- **Dashboard cards and layout.** Owners and editors press Customize to put
+- **Dashboard cards and layout.** Owners and editors press Customize (the
+  pencil in the header, "Customize dashboard") to put
   the dashboard's cards in another order (drag a card by its handle, or Move
   up and down from the keyboard), hide the ones they do not need and add up
   to 12 cards from lists: a list's Things counted, added up or averaged by
@@ -278,7 +279,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
 - **Built-in classes.** Details (manufacturer, model, serial number,
   quantity) and Purchase & warranty (bought on, price, shop, link, warranty)
   work like classes (the link, `link` on a Thing, is where it was bought
-  online: an `http(s)` address, as a link field takes): a Thing can drop either, and a workspace can hide their
+  online: an `http(s)` address, as a link field takes; typed or pasted while
+  Shop is empty, it fills Shop with the shop's name from its domain,
+  `s.click.aliexpress.com` → AliExpress, and never over a shop typed by hand): a Thing can drop either, and a workspace can hide their
   fields (quantity and price stay) or add fields of its own. Under "Warranty
   until", +1y / +2y / +3y count calendar years from "Bought on" (29 February
   lands on 28 February), or from today without it.

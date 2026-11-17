@@ -117,7 +117,7 @@ const fixText = computed(() => {
             <template #icon><icons.move /></template>
           </Button>
           <!-- The pencil's strokes run corner to corner of its box, where the
-               arrows and the dots leave a margin: drawn a size down, it looks
+               folder and the dots leave a margin: drawn a size down, it looks
                the size of its neighbours. -->
           <Button icon-only aria-label="Edit" title="Edit" @click="emit('edit')">
             <template #icon><Icon name="edit" :size="14" /></template>
