@@ -687,6 +687,59 @@ describe('Customize', () => {
     expect(api.createDashboardCard).toHaveBeenCalledWith('home', body)
     expect((layout()[1] as { narrow: string[] }).narrow).toContain('c2')
   })
+  it('sets the whole card from a preset, whatever the dialog held before', async () => {
+    const top: DashboardCard = {
+      ...sumCard,
+      key: 'c4',
+      id: 'c4',
+      aggregate: 'top',
+      field: 'server.ram',
+      field_label: 'RAM',
+      top_n: 3,
+      title: 'Most RAM',
+      column: 'wide',
+      result: { things: 9, rows: [] },
+    }
+    await open([...home(), top])
+    api.lists.mockResolvedValue({ items: [] })
+    api.classes.mockResolvedValue({ items: [] })
+    api.tags.mockResolvedValue([])
+    api.placeTree.mockResolvedValue({ items: [] })
+    api.builtinClasses.mockResolvedValue({ items: [] })
+    api.previewDashboardCard.mockResolvedValue({
+      title: 'x',
+      field_label: null,
+      unit: null,
+      result: { things: 4 },
+    })
+    const last = () => api.previewDashboardCard.mock.lastCall?.[0]
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await customize()
+      button('Edit Most RAM').click()
+      await flushPromises()
+      const start = dialog()?.querySelector<HTMLSelectElement>('select[aria-label="Start from"]')
+      if (!start) throw new Error('No Start from')
+      const pick = async (label: string) => {
+        const preset = [...start.options].find((one) => one.text === label)
+        if (!preset) throw new Error(`No ${label} to start from`)
+        start.value = preset.value
+        start.dispatchEvent(new Event('change', { bubbles: true }))
+        await flushPromises()
+        await vi.advanceTimersByTimeAsync(300)
+        await flushPromises()
+      }
+      // The RAM the card was ranked by is not what it cost.
+      await pick('What it cost')
+      expect(last()).toMatchObject({ aggregate: 'sum', field: 'price', top_n: null })
+      // The card's own 3 is not Recently changed's N.
+      await pick('Recently changed')
+      expect(last()).toMatchObject({ aggregate: 'rows', field: null, top_n: 5 })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   // A built-in card a search says as well: picked on any page, its search
   // and what to do with it filled in as the built-in shows them.
   it.each([

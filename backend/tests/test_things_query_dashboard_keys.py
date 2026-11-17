@@ -199,7 +199,7 @@ async def test_a_relative_date_is_a_day_for_a_date(api_database) -> None:
 
 async def test_a_relative_date_ahead_counts_forward_from_today(api_database) -> None:
     """``+30d`` is thirty days ahead: what the "Warranties ending" preset
-    (``warranty:-30d..+30d``) needs."""
+    (``warranty:-7d..+30d``) needs."""
 
     alice = await member(api_database, "keys-relative-ahead")
     today = datetime.now(UTC).date()
