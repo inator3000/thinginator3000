@@ -279,6 +279,24 @@ describe('Edit JSON', () => {
     expect(primary('Save').disabled).toBe(false)
   })
 
+  it('saves nothing, and imports nothing, until it has read the page', async () => {
+    await open([HOME])
+    api.dashboardDefinition.mockRejectedValueOnce(new Error('offline'))
+    await pick('Home: page actions', 'Edit JSON')
+    expect(text(dialog())).toContain('offline')
+    await write(JSON.stringify(DEFINITION))
+    expect(primary('Save').disabled).toBe(true)
+    primary('Save').click()
+    await flushPromises()
+    expect(api.saveDashboardDefinition).not.toHaveBeenCalled()
+    expect(api.importDashboard).not.toHaveBeenCalled()
+
+    button('Reload', dialog() ?? document).click()
+    await flushPromises()
+    expect(JSON.parse(editor()?.value ?? '')).toEqual(DEFINITION)
+    expect(primary('Save').disabled).toBe(false)
+  })
+
   it('saves what Customize moved before reading the page', async () => {
     await open([HOME])
     api.saveDashboardLayout.mockImplementation(async () => cardsBody(HOME_CARDS))

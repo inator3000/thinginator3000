@@ -48,6 +48,8 @@ const gutter = ref<HTMLElement | null>(null)
 const picker = ref<HTMLInputElement | null>(null)
 
 const editing = computed(() => Boolean(props.page))
+// Edit JSON saves only over the page it read: until then there is nothing to save.
+const unread = computed(() => editing.value && !read.value)
 const lines = computed(() => Math.max(1, text.value.split('\n').length))
 
 /** The text as JSON, or where it stops being JSON ("Line 4: …"). */
@@ -128,7 +130,8 @@ async function save() {
   failure.value = ''
   problems.value = []
   try {
-    if (props.page && read.value) {
+    if (props.page) {
+      if (!read.value) return
       emit('saved', await api.saveDashboardDefinition(props.page.id, read.value, result.value))
     } else {
       emit('imported', await api.importDashboard({ scope: scope.value, definition: result.value }))
@@ -233,14 +236,18 @@ function follow() {
           <Button size="small" variant="soft" @click="open">Reload</Button>
         </template>
       </InlineNotice>
-      <InlineNotice v-if="failure" tone="error" role="alert" :message="failure" />
+      <InlineNotice v-if="failure" tone="error" role="alert" :message="failure">
+        <template v-if="unread" #actions>
+          <Button size="small" variant="soft" @click="open">Reload</Button>
+        </template>
+      </InlineNotice>
     </FormStack>
     <template #footer="{ requestClose }">
       <ModalFooter>
         <Button :disabled="saving" @click="requestClose">Cancel</Button>
         <Button
           variant="primary"
-          :disabled="loading || stale || !('value' in parsed)"
+          :disabled="loading || stale || unread || !('value' in parsed)"
           :loading="saving"
           @click="save"
         >
