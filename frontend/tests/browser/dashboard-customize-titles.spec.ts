@@ -126,8 +126,18 @@ describe('a card title in Customize', () => {
         .filter((title) => title && title.scrollWidth > title.clientWidth)
         .map((title) => title?.textContent)
       expect(cut).toEqual([])
+      let wrapped = 0
       for (const slot of slots) {
         const box = slot.getBoundingClientRect()
+        // Tools on a line of their own end at the bar's right edge, not under the handle.
+        const bar = slot.querySelector('.t-dash-slot__bar')?.getBoundingClientRect()
+        const title = slot.querySelector('.t-dash-slot__title')?.getBoundingClientRect()
+        const tools = slot.querySelector('.t-dash-slot__tools')?.getBoundingClientRect()
+        if (bar && title && tools && tools.top >= title.bottom) {
+          wrapped += 1
+          const last = [...slot.querySelectorAll('.t-dash-slot__tools [data-control]')].at(-1)
+          expect(last?.getBoundingClientRect().right ?? 0).toBeGreaterThanOrEqual(bar.right - 2)
+        }
         for (const tool of slot.querySelectorAll('[data-control]')) {
           const at = tool.getBoundingClientRect()
           expect(
@@ -136,6 +146,8 @@ describe('a card title in Customize', () => {
           ).toBeLessThanOrEqual(box.right + 0.5)
         }
       }
+      // On a phone every bar wraps; on a desktop the narrow column's do.
+      expect(wrapped).toBeGreaterThan(0)
       for (const name of ['Consumables', 'Spending']) {
         const title = [...document.querySelectorAll<HTMLElement>('.t-dash-slot__title')].find(
           (el) => el.textContent === name,

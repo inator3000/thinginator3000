@@ -16,6 +16,9 @@ from app.application import errors
 from app.application.dashboard import cards
 from app.application.things import queries
 from app.contracts.dashboard import (
+    ChartCardIn,
+    ChartContentIn,
+    ChartPreviewOut,
     DashboardCardOut,
     DashboardCardPatch,
     DashboardCardPreviewOut,
@@ -205,6 +208,77 @@ async def save_dashboard_group(
     the group as it was)."""
 
     return await cards.save_group(
+        card_id=card_id,
+        payload=payload,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.post(
+    "/dashboard-charts/preview",
+    response_model=ChartPreviewOut,
+    responses=error_responses(errors.DASHBOARD_FIELD_INVALID),
+)
+async def preview_dashboard_chart(
+    payload: ChartContentIn,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """What a chart would show, without saving it. A search that does not
+    read comes back as ``chart.error: query`` with its span."""
+
+    return await cards.preview_chart(payload=payload, workspace=workspace, db=db)
+
+
+@router.post(
+    "/dashboards/{dashboard_id}/charts",
+    response_model=DashboardCardOut,
+    status_code=201,
+    responses=error_responses(
+        *_QUERY_ERRORS,
+        errors.DASHBOARD_NOT_FOUND,
+        errors.WORKSPACE_EDITOR_REQUIRED,
+        errors.DASHBOARD_CARD_LIMIT,
+    ),
+)
+async def create_dashboard_chart(
+    dashboard_id: UUID,
+    payload: ChartCardIn,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """A chart at the end of the dashboard: its search's Things counted or
+    added up per week, month or year by when they were bought or added."""
+
+    return await cards.create_chart(
+        dashboard_id=dashboard_id,
+        payload=payload,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.put(
+    "/dashboard-cards/{card_id}/chart",
+    response_model=DashboardCardOut,
+    responses=error_responses(
+        *_CARD_WRITE_ERRORS,
+        *_QUERY_ERRORS,
+        errors.DASHBOARD_CARD_SHAPE,
+    ),
+)
+async def save_dashboard_chart(
+    card_id: UUID,
+    payload: ChartContentIn,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """A chart's search, measure, periods, title and click-through, all at once."""
+
+    return await cards.save_chart(
         card_id=card_id,
         payload=payload,
         workspace=workspace,

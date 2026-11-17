@@ -7,6 +7,7 @@ release, for a page loaded before v2."""
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Literal
@@ -29,6 +30,8 @@ TITLE_MAX_LENGTH = 80
 TOP_MAX = 20
 # A group holds one to eight tiles.
 TILES_MAX = 8
+# A chart's periods at most.
+CHART_STEPS_MAX = 60
 TILE_LABEL_MAX_LENGTH = 40
 TILE_NOTE_MAX_LENGTH = 60
 # Where a tile's note shows the count of its ``note_query``.
@@ -56,6 +59,19 @@ class CardColumn(StrEnum):
 class CardSpan(StrEnum):
     COLUMN = "column"
     ROW = "row"
+
+
+class ChartBy(StrEnum):
+    """When a chart puts a Thing: the day it was bought, or added."""
+
+    BOUGHT = "bought"
+    ADDED = "added"
+
+
+class ChartStep(StrEnum):
+    WEEK = "week"
+    MONTH = "month"
+    YEAR = "year"
 
 
 BuiltinKey = Literal[DASHBOARD_BUILTINS]  # type: ignore[valid-type]
@@ -154,6 +170,36 @@ TileNoteQuery = Annotated[
     | None,
     BeforeValidator(_blank_to_none),
 ]
+
+
+class ChartContentIn(StrictRequestModel):
+    """A chart's Things (``query``), counted or added up by ``field`` (the
+    price, or a number field as ``class.field``) per ``step`` by when they were
+    bought or added (``by``), over the last ``steps``, the current one last.
+    Without a title it is called "Things"."""
+
+    query: CardQuery = ""
+    aggregate: Literal["count", "sum"] = "count"
+    field: CardField = None
+    by: ChartBy = ChartBy.BOUGHT
+    step: ChartStep = ChartStep.MONTH
+    steps: Annotated[int, Field(ge=1, le=CHART_STEPS_MAX)] = 12
+    title: CardTitle = None
+    click_through: bool = True
+
+    @model_validator(mode="after")
+    def _shape(self) -> ChartContentIn:
+        if (self.aggregate == "sum") != (self.field is not None):
+            raise ValueError("A count takes no field; a sum takes one")
+        return self
+
+
+class ChartCardIn(ChartContentIn):
+    """A chart at the end of the dashboard: across the wide column by default."""
+
+    kind: Literal["chart"] = "chart"
+    column: CardColumn = CardColumn.WIDE
+    span: CardSpan = CardSpan.COLUMN
 
 
 class TileIn(StrictRequestModel):
@@ -290,6 +336,32 @@ class CardResultOut(StrictResponseModel):
     others: int | None = None
 
 
+class ChartSeriesOut(StrictResponseModel):
+    # A price's currency; a count and a number field have none.
+    currency: str | None = None
+    unit: str | None = None
+    # One per period, as ``periods`` has them.
+    values: list[Decimal]
+    total: Decimal
+    # The Things it adds up (with a price in ``currency``, a value of the field).
+    things: int
+
+
+class ChartResultOut(StrictResponseModel):
+    """A chart as the server computes it; ``error`` as a card's result has it."""
+
+    error: Literal["query", "field", "slow"] | None = None
+    message: str | None = None
+    start: int | None = None
+    end: int | None = None
+    # The first day of each period, oldest first, the current one last.
+    periods: list[date] | None = None
+    # A price: a series per currency, never converted, the default one first.
+    series: list[ChartSeriesOut] | None = None
+    # The Things the periods hold.
+    things: int | None = None
+
+
 class TilePreviewOut(StrictResponseModel):
     label: str
     query: str
@@ -329,6 +401,11 @@ class DashboardCardOut(StrictResponseModel):
     hidden: bool = False
     result: CardResultOut | None = None
     tiles: list[TileOut] | None = None
+    # A chart's: by when, per what, over how many periods, and what it shows.
+    chart_by: ChartBy | None = None
+    chart_step: ChartStep | None = None
+    chart_steps: int | None = None
+    chart: ChartResultOut | None = None
 
 
 class DashboardCardsOut(StrictResponseModel):
@@ -346,6 +423,13 @@ class DashboardCardPreviewOut(StrictResponseModel):
 
 
 # --- v1, for one release: ``GET /dashboard/cards``.
+
+
+class ChartPreviewOut(StrictResponseModel):
+    field_label: str | None = None
+    unit: str | None = None
+    title: str
+    chart: ChartResultOut
 
 
 class GroupPreviewOut(StrictResponseModel):

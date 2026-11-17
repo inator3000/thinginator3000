@@ -297,3 +297,34 @@ export function tileMeta(tile: DashboardTile): string {
   const note = tile.note ?? ''
   return note.replaceAll('{n}', String(tile.note_count ?? 0))
 }
+
+type ChartStep = 'week' | 'month' | 'year'
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** A chart period under its bar, from its first day: "Mar", "2 Mar" (a week from Monday), "2026". */
+export function chartPeriodLabel(start: string, step: ChartStep): string {
+  const [year, month, day] = start.split('-')
+  if (step === 'year') return year ?? start
+  const name = MONTHS[Number(month) - 1] ?? month
+  return step === 'month' ? (name ?? start) : `${Number(day)} ${name}`
+}
+
+/** A period as the search reads it: `2026-03`, `2026`, or a week's seven days. */
+export function chartPeriodQuery(start: string, step: ChartStep): string {
+  if (step === 'year') return start.slice(0, 4)
+  if (step === 'month') return start.slice(0, 7)
+  const end = new Date(`${start}T00:00:00Z`)
+  end.setUTCDate(end.getUTCDate() + 6)
+  return `${start}..${end.toISOString().slice(0, 10)}`
+}
+
+/** Where a chart's bar opens: its search, narrowed to the bar's period. */
+export function chartBarLink(
+  query: string | null | undefined,
+  by: 'bought' | 'added',
+  start: string,
+  step: ChartStep,
+) {
+  return thingsLink(`${query ?? ''} ${by}:${chartPeriodQuery(start, step)}`.trim())
+}

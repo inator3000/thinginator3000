@@ -3,6 +3,7 @@ import { Button, Icon } from '@inator/ui-kit/v2'
 import type { Dashboard, DashboardCard, PlaceSummary } from '../../api/contracts'
 import { cardTitle } from '../../lib/dashboard'
 import DashboardBuiltinCard from './DashboardBuiltinCard.vue'
+import DashboardChartCard from './DashboardChartCard.vue'
 import DashboardGroupCard from './DashboardGroupCard.vue'
 import DashboardQueryCard from './DashboardQueryCard.vue'
 
@@ -100,7 +101,7 @@ const emit = defineEmits<{
           ><template #icon><Icon name="expand" :size="16" /></template></Button
         >
         <Button
-          v-if="card.kind === 'query' || card.kind === 'group'"
+          v-if="card.kind !== 'builtin'"
           size="small"
           variant="quiet"
           icon-only
@@ -167,6 +168,21 @@ const emit = defineEmits<{
         :field-label="card.field_label"
         :unit="card.unit"
         :result="card.result"
+        :click-through="card.click_through"
+        :customizing="customizing"
+        :editable="canChange"
+        @edit="emit('edit')"
+      />
+      <DashboardChartCard
+        v-else-if="card.kind === 'chart' && card.chart && card.chart_by && card.chart_step"
+        :title="cardTitle(card)"
+        :query="card.query ?? ''"
+        :by="card.chart_by"
+        :step="card.chart_step"
+        :chart="card.chart"
+        :field="card.field"
+        :field-label="card.field_label"
+        :unit="card.unit"
         :click-through="card.click_through"
         :customizing="customizing"
         :editable="canChange"

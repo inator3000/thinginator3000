@@ -45,7 +45,7 @@ type Metric = NonNullable<DashboardTileInput['aggregate']>
 // sends the title, the click-through and every tile at once.
 const props = defineProps<{ card?: DashboardCard | null; dashboardId: string | null }>()
 const show = defineModel<boolean>('show', { required: true })
-const emit = defineEmits<{ saved: [card: DashboardCard]; search: [] }>()
+const emit = defineEmits<{ saved: [card: DashboardCard]; switch: [kind: 'search' | 'chart'] }>()
 
 const MAX_TILES = 8
 const PRICE = 'price'
@@ -331,10 +331,13 @@ async function save() {
         :options="[
           { value: 'search', label: 'Search card' },
           { value: 'group', label: 'Group of tiles' },
+          { value: 'chart', label: 'Chart' },
         ]"
         aria-label="Card"
         fit="equal"
-        @update:model-value="(value: string) => value === 'search' && emit('search')"
+        @update:model-value="
+          (value: string) => (value === 'search' || value === 'chart') && emit('switch', value)
+        "
       />
       <Field label="Title" hint="Empty: the group has no heading, as Counts.">
         <TextInput

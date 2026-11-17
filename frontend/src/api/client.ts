@@ -17,6 +17,9 @@ import type {
   DashboardCards,
   DashboardGroupContent,
   DashboardGroupInput,
+  DashboardChartContent,
+  DashboardChartInput,
+  DashboardChartPreview,
   DashboardGroupPreview,
   DashboardLayout,
   Dashboards,
@@ -201,6 +204,17 @@ export const api = {
   /** A group's title, click-through and tiles at once; its tiles are replaced by the ones sent. */
   saveDashboardGroup: (id: string, data: DashboardGroupContent) =>
     request<DashboardCard>(`/dashboard-cards/${id}/group`, { method: 'PUT', json: data }),
+  previewDashboardChart: (data: DashboardChartContent, init: ApiRequestOptions = {}) =>
+    request<DashboardChartPreview>('/dashboard-charts/preview', {
+      ...init,
+      method: 'POST',
+      json: data,
+    }),
+  createDashboardChart: (dashboardId: string, data: DashboardChartInput) =>
+    request<DashboardCard>(`/dashboards/${dashboardId}/charts`, { method: 'POST', json: data }),
+  /** A chart's search, measure, periods, title and click-through at once. */
+  saveDashboardChart: (id: string, data: DashboardChartContent) =>
+    request<DashboardCard>(`/dashboard-cards/${id}/chart`, { method: 'PUT', json: data }),
   deleteDashboardCard: (id: string) =>
     request<void>(`/dashboard-cards/${id}`, { method: 'DELETE' }),
   /** A copy of the card right after it, or at the end of `dashboard_id`. */

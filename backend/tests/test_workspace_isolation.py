@@ -454,6 +454,12 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     cards = await _send(client_a, "GET", f"/api/dashboards/{board}/cards")
                     (group, *_rest) = [one for one in cards["cards"] if one["kind"] == "group"]
                     return {"card_id": group["id"]}
+                # A chart's content is saved on a chart: a fresh one of A's.
+                if route == "PUT /api/dashboard-cards/{card_id}/chart":
+                    chart = await _send(
+                        client_a, "POST", f"/api/dashboards/{own['dashboard_id']}/charts", {}
+                    )
+                    return {"card_id": chart["id"]}
                 if route == "DELETE /api/workspaces/{workspace_id}":
                     doomed = await _send(
                         client_a, "POST", "/api/workspaces", {"name": "probe doomed"}
@@ -701,6 +707,8 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "PUT /api/dashboard-cards/{card_id}/group": {
                         "tiles": [{"label": "probe tile"}]
                     },
+                    "POST /api/dashboards/{dashboard_id}/charts": {"title": "probe chart"},
+                    "PUT /api/dashboard-cards/{card_id}/chart": {"title": "probe chart"},
                     "PATCH /api/dashboard-cards/{card_id}": {"title": "probe card"},
                     "POST /api/dashboard-cards/{card_id}/duplicate": lambda ids: {
                         "dashboard_id": ids["dashboard_id"]

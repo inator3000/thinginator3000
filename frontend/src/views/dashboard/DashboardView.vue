@@ -20,6 +20,7 @@ import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Dashboard, DashboardCard, PlaceSummary, Thing } from '../../api/contracts'
 import DashboardCardDialog from '../../components/dashboard/DashboardCardDialog.vue'
+import DashboardChartDialog from '../../components/dashboard/DashboardChartDialog.vue'
 import DashboardGroupDialog from '../../components/dashboard/DashboardGroupDialog.vue'
 import DashboardSlot from '../../components/dashboard/DashboardSlot.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
@@ -124,6 +125,7 @@ const saving = ref(false)
 const editingCard = ref<DashboardCard | null>(null)
 const cardDialog = ref(false)
 const groupDialog = ref(false)
+const chartDialog = ref(false)
 
 const byKey = computed(() => new Map(cards.value.map((card) => [card.key, card])))
 /** The card as Customize has it now: its draft column and span. */
@@ -319,15 +321,17 @@ function addCard() {
   editingCard.value = null
   cardDialog.value = true
 }
-// "Add card" offers a search card or a group: the dialog switched to.
-function addInstead(kind: 'search' | 'group') {
+// "Add card" offers a search card, a group or a chart: the dialog switched to.
+function addInstead(kind: 'search' | 'group' | 'chart') {
   editingCard.value = null
   cardDialog.value = kind === 'search'
   groupDialog.value = kind === 'group'
+  chartDialog.value = kind === 'chart'
 }
 function editCard(card: DashboardCard) {
   editingCard.value = card
   if (card.kind === 'group') groupDialog.value = true
+  else if (card.kind === 'chart') chartDialog.value = true
   else cardDialog.value = true
 }
 function cardSaved(saved: DashboardCard) {
@@ -521,14 +525,21 @@ async function removeCard(card: DashboardCard) {
       :card="editingCard"
       :dashboard-id="dashboardId"
       @saved="cardSaved"
-      @group="addInstead('group')"
+      @switch="addInstead"
     />
     <DashboardGroupDialog
       v-model:show="groupDialog"
       :card="editingCard"
       :dashboard-id="dashboardId"
       @saved="cardSaved"
-      @search="addInstead('search')"
+      @switch="addInstead"
+    />
+    <DashboardChartDialog
+      v-model:show="chartDialog"
+      :card="editingCard"
+      :dashboard-id="dashboardId"
+      @saved="cardSaved"
+      @switch="addInstead"
     />
   </PageShell>
 </template>

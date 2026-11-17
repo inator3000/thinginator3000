@@ -104,7 +104,7 @@ def query_error(error: thing_query.QueryError) -> dict:
     return {"error": "query", "message": error.message, "start": error.start, "end": error.end}
 
 
-def _number(workspace_id: UUID, field: CardField):
+def number_of(workspace_id: UUID, field: CardField):
     """The field's value of a Thing, ``NULL`` where it has none (a Thing
     without the class has none: its values go with the class)."""
 
@@ -123,7 +123,7 @@ def _quantize(amount: Decimal | float | None) -> Decimal | None:
     return None if amount is None else Decimal(amount).quantize(HUNDREDTH)
 
 
-def _plain(amount: Decimal | float | None) -> Decimal | None:
+def plain(amount: Decimal | float | None) -> Decimal | None:
     """A sum of a number field as it adds up, without the column's trailing zeros."""
 
     if amount is None:
@@ -172,7 +172,7 @@ async def card_result(
         ]
         return {"things": things, "valued": sum(line["things"] for line in lines), "lines": lines}
 
-    number = _number(workspace_id, field)
+    number = number_of(workspace_id, field)
     valued, total, average = (
         await db.execute(
             select(func.count(number), func.sum(number), func.avg(number)).where(in_list)
@@ -182,7 +182,7 @@ async def card_result(
     return {
         "things": things,
         "valued": valued,
-        "amount": _plain(amount),
+        "amount": plain(amount),
         "unit": field.unit,
     }
 
@@ -208,7 +208,7 @@ async def _top(
             )
         ).scalar_one()
     else:
-        ranked = _number(workspace_id, field)
+        ranked = number_of(workspace_id, field)
         where = (in_list, ranked.is_not(None))
     rows = list(
         await db.execute(
@@ -226,7 +226,7 @@ async def _top(
         "rows": [
             {
                 "thing": by_id[thing.id],
-                "value": _plain(amount) if not field.is_price else Decimal(amount),
+                "value": plain(amount) if not field.is_price else Decimal(amount),
                 "currency": thing.currency if field.is_price else None,
             }
             for thing, amount in rows

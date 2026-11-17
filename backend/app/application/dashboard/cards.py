@@ -23,12 +23,17 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors, thing_query
-from app.application.dashboard import aggregates
+from app.application.dashboard import aggregates, charts
 from app.application.settings.commands import default_currency
 from app.contracts.dashboard import (
     CardAggregate,
     CardColumn,
     CardSpan,
+    ChartBy,
+    ChartCardIn,
+    ChartContentIn,
+    ChartPreviewOut,
+    ChartStep,
     DashboardCardOut,
     DashboardCardOutV1,
     DashboardCardPatch,
@@ -283,6 +288,29 @@ class _Reading:
                 self.searches, query, aggregate, field, top_n, default_currency=self.currency
             )
 
+        return await self._guard(compute)
+
+    async def chart(
+        self, query: str, path: str | None, by: ChartBy, step: ChartStep, steps: int
+    ) -> dict:
+        field = aggregates.find_field(self.catalog, path) if path else None
+        if path and field is None:
+            return {"error": "field"}
+
+        async def compute() -> dict:
+            return await charts.chart_result(
+                self.searches,
+                query,
+                by=by,
+                step=step,
+                steps=steps,
+                field=field,
+                default_currency=self.currency,
+            )
+
+        return await self._guard(compute)
+
+    async def _guard(self, compute) -> dict:
         if not self.guarded:
             return await compute()
         try:
@@ -365,6 +393,23 @@ async def _card_out(
         )
     label, unit = _field_label(reading, card.field)
     aggregate = CardAggregate(card.aggregate)
+    if card.kind == "chart":
+        by, step = ChartBy(card.chart_by), ChartStep(card.chart_step)
+        steps = card.chart_steps or 1
+        return DashboardCardOut(
+            **common,
+            id=card.id,
+            query=card.query,
+            aggregate=aggregate,
+            field=card.field,
+            field_label=label,
+            unit=unit,
+            title=card.title or UNTITLED,
+            chart_by=by,
+            chart_step=step,
+            chart_steps=steps,
+            chart=await reading.chart(card.query or "", card.field, by, step, steps),
+        )
     return DashboardCardOut(
         **common,
         id=card.id,
@@ -418,6 +463,93 @@ async def preview_card(
         title=payload.title or UNTITLED,
         result=result,
     )
+
+
+async def preview_chart(
+    payload: ChartContentIn, workspace: OperationContext, db: AsyncSession
+) -> ChartPreviewOut:
+    """What a chart would show, as it is being edited."""
+
+    workspace_id = workspace.workspace_id
+    catalog = await _catalog(db, workspace_id, payload.field)
+    field = _checked_field(catalog, payload.field)
+    reading = _Reading(
+        aggregates.Searches(db, workspace_id),
+        catalog,
+        await default_currency(db, workspace_id),
+        guarded=False,
+    )
+    chart = await reading.chart(
+        payload.query, payload.field, payload.by, payload.step, payload.steps
+    )
+    return ChartPreviewOut(
+        field_label=field.label if field else None,
+        unit=field.unit if field else None,
+        title=payload.title or UNTITLED,
+        chart=chart,
+    )
+
+
+def _chart_content(card: DashboardCard, payload: ChartContentIn) -> None:
+    card.query, card.aggregate, card.field = payload.query, payload.aggregate, payload.field
+    card.chart_by, card.chart_step = payload.by.value, payload.step.value
+    card.chart_steps = payload.steps
+    card.title, card.click_through = payload.title, payload.click_through
+
+
+async def create_chart(
+    dashboard_id: UUID,
+    payload: ChartCardIn,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> DashboardCardOut:
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        await _lock(db, workspace_id)
+        dashboard = await _editable(db, workspace, dashboard_id)
+        await _check_query(db, workspace_id, payload.query)
+        _checked_field(await _catalog(db, workspace_id, payload.field), payload.field)
+        if await _held(db, dashboard.id) >= MAX_CARDS:
+            raise errors.dashboard_card_limit(MAX_CARDS)
+        card = DashboardCard(
+            workspace_id=workspace_id,
+            dashboard_id=dashboard.id,
+            kind="chart",
+            column=payload.column.value,
+            span=payload.span.value,
+            position=await _end(db, dashboard.id),
+            hidden=False,
+        )
+        _chart_content(card, payload)
+        db.add(card)
+        await db.flush()
+        (result,) = await _outs(db, workspace_id, [card])
+        await uow.commit()
+        return result
+
+
+async def save_chart(
+    card_id: UUID,
+    payload: ChartContentIn,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> DashboardCardOut:
+    """A chart's search, measure, periods, title and click-through, all at once."""
+
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        card = await _owned_card(db, workspace, card_id)
+        if card.kind != "chart":
+            raise errors.dashboard_card_shape("Only a chart has periods")
+        await _check_query(db, workspace_id, payload.query)
+        _checked_field(await _catalog(db, workspace_id, payload.field), payload.field)
+        _chart_content(card, payload)
+        await db.flush()
+        (result,) = await _outs(db, workspace_id, [card])
+        await uow.commit()
+        return result
 
 
 async def preview_group(

@@ -16,16 +16,11 @@ import {
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
-import type {
-  DashboardCard,
-  DashboardCardInput,
-  DashboardCardPreview,
-  ThingList,
-} from '../../api/contracts'
+import type { DashboardCard, DashboardCardInput, DashboardCardPreview } from '../../api/contracts'
 import { saveFailureMessage } from '../../lib/saveFailure'
-import { builtinSections, type QueryProblem, type QueryVocabulary } from '../../lib/thingQuery'
-import { classFieldColumns } from '../../lib/thingTable'
+import type { QueryProblem } from '../../lib/thingQuery'
 import ThingQueryInput from '../ThingQueryInput.vue'
+import { listQuery, PRICE, useCardSources } from './cardSources'
 import DashboardQueryCard from './DashboardQueryCard.vue'
 
 type Aggregate = DashboardCardInput['aggregate']
@@ -39,7 +34,7 @@ type Aggregate = DashboardCardInput['aggregate']
 // Add puts it at the end of the dashboard.
 const props = defineProps<{ card?: DashboardCard | null; dashboardId: string | null }>()
 const show = defineModel<boolean>('show', { required: true })
-const emit = defineEmits<{ saved: [card: DashboardCard]; group: [] }>()
+const emit = defineEmits<{ saved: [card: DashboardCard]; switch: [kind: 'group' | 'chart'] }>()
 
 const AGGREGATES: { value: Aggregate; label: string }[] = [
   { value: 'count', label: 'Count' },
@@ -48,7 +43,6 @@ const AGGREGATES: { value: Aggregate; label: string }[] = [
   { value: 'top', label: 'Top N' },
   { value: 'rows', label: 'Rows' },
 ]
-const PRICE = 'price'
 const PRESETS: {
   key: string
   label: string
@@ -65,9 +59,7 @@ const PRESETS: {
   },
 ]
 
-const lists = ref<ThingList[]>([])
-const fields = ref<{ value: string; label: string; unit: string | null }[]>([])
-const vocabulary = ref<QueryVocabulary>({ classes: [], tags: [], places: [] })
+const { lists, vocabulary, fieldOptions, load } = useCardSources()
 const loading = ref(false)
 const failure = ref('')
 const saving = ref(false)
@@ -88,13 +80,6 @@ const editing = computed(() => Boolean(props.card))
 const startOptions = computed(() => [
   ...PRESETS.map((preset) => ({ value: preset.key, label: preset.label, group: 'Presets' })),
   ...lists.value.map((one) => ({ value: one.id, label: one.name, group: 'Lists' })),
-])
-const fieldOptions = computed(() => [
-  { value: PRICE, label: 'Price' },
-  ...fields.value.map((one) => ({
-    value: one.value,
-    label: one.unit ? `${one.label} (${one.unit})` : one.label,
-  })),
 ])
 const needsField = computed(() => aggregate.value !== 'count' && aggregate.value !== 'rows')
 const needsN = computed(() => aggregate.value === 'top' || aggregate.value === 'rows')
@@ -118,12 +103,6 @@ function body(): DashboardCardInput | null {
     // Rows and a top read as a list: the wide column; a figure, the narrow one.
     column: needsN.value ? 'wide' : 'narrow',
   }
-}
-
-/** A dynamic list without filters beside its search is its search; any other is named. */
-function listQuery(one: ThingList): string {
-  if (one.kind === 'dynamic' && !one.status && !one.place_id && !one.tag) return one.q
-  return `list:"${one.name.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
 }
 
 watch(startFrom, (key) => {
@@ -153,28 +132,7 @@ async function open() {
   title.value = card?.title && card.title !== 'Things' ? card.title : ''
   clickThrough.value = card?.click_through ?? true
   try {
-    const [found, classes, tags, tree, builtins] = await Promise.all([
-      api.lists(),
-      api.classes(),
-      api.tags(),
-      api.placeTree(),
-      api.builtinClasses().catch(() => null),
-    ])
-    lists.value = found.items
-    fields.value = [...classFieldColumns(classes.items)]
-      .filter(([, info]) => info.number)
-      .map(([key, info]) => ({
-        value: key,
-        label: `${info.className} · ${info.label}`,
-        unit: info.unit,
-      }))
-    vocabulary.value = {
-      classes: classes.items.map((item) => ({ name: item.name, fields: item.fields })),
-      tags: tags.map((item) => item.name),
-      places: [...new Set(tree.items.map((item) => item.name))],
-      lists: found.items.map((item) => item.name),
-      sections: builtins ? builtinSections(builtins.items) : {},
-    }
+    await load()
   } catch (error) {
     failure.value = requestFailureMessage(error, 'The lists and classes could not be loaded')
   } finally {
@@ -277,10 +235,13 @@ async function save() {
         :options="[
           { value: 'search', label: 'Search card' },
           { value: 'group', label: 'Group of tiles' },
+          { value: 'chart', label: 'Chart' },
         ]"
         aria-label="Card"
         fit="equal"
-        @update:model-value="(value: string) => value === 'group' && emit('group')"
+        @update:model-value="
+          (value: string) => (value === 'group' || value === 'chart') && emit('switch', value)
+        "
       />
       <Field label="Search" hint="Empty: every thing. As on the Things page.">
         <div class="t-card-dialog__search">
