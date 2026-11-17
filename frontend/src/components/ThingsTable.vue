@@ -138,7 +138,8 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
 </template>
 
 <style scoped>
-/* No wider than the cell, so a long name is cut short inside it. */
+/* Checkbox internals until the kit offers them (ui-kit#266): the label no
+   wider than the cell, so a long name is cut short inside it. */
 .t-table__pick :deep(.ik-check__label) {
   min-width: 0;
 }
@@ -147,7 +148,7 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
   gap: 10px;
   max-width: 100%;
 }
-/* The 16px box centred in the picture's 28px square. */
+/* The 16px box centred in the picture's 28px square (ui-kit#266). */
 .t-table__pick :deep(.ik-check__box) {
   margin: 0 6px;
 }
