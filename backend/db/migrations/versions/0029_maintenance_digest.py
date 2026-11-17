@@ -37,7 +37,7 @@ def upgrade() -> None:
         "maintenance_digest_settings",
         sa.Column("user_id", sa.Uuid(), nullable=False),
         sa.Column("enabled", sa.Boolean(), server_default=sa.text("false"), nullable=False),
-        sa.Column("send_at", sa.Time(), server_default=sa.text("'09:00:00'"), nullable=False),
+        sa.Column("send_at", sa.Time(), nullable=False),
         sa.Column(
             "time_zone",
             sa.String(length=64),

@@ -77,7 +77,10 @@ async def test_the_digest_tables_come_and_go_and_follow_their_account(
                 count = (await connection.execute(sa.text(f"SELECT count(*) FROM {table}"))).one()
                 assert count == (0,), table
             await connection.execute(
-                sa.text("INSERT INTO maintenance_digest_settings (user_id) VALUES (:id)"),
+                sa.text(
+                    "INSERT INTO maintenance_digest_settings (user_id, send_at)"
+                    " VALUES (:id, '09:00')"
+                ),
                 {"id": user},
             )
             defaults = (

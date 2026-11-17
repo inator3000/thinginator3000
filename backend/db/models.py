@@ -1181,9 +1181,9 @@ class MaintenanceDigestSetting(Base):
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
-    send_at: Mapped[time] = mapped_column(
-        Time, default=DIGEST_DEFAULT_AT, server_default=text("'09:00:00'")
-    )
+    # No server default: a row is written only by the account's own PUT, with
+    # every field. (backend-kit's schema check cannot compare a time default.)
+    send_at: Mapped[time] = mapped_column(Time, default=DIGEST_DEFAULT_AT)
     time_zone: Mapped[str] = mapped_column(
         String(64), default=DIGEST_DEFAULT_ZONE, server_default=text("'Europe/Kyiv'")
     )
