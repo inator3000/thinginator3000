@@ -448,8 +448,12 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         {"kind": "query", "query": "", "aggregate": "count"},
                     )
                     return {"card_id": card["id"]}
-                # Deleting a dashboard takes it away (and A keeps its last shared one): a fresh one.
-                if route == "DELETE /api/dashboards/{dashboard_id}":
+                # Deleting a dashboard takes it away (and A keeps its last shared one),
+                # saving a definition replaces its cards: a fresh one.
+                if route in (
+                    "DELETE /api/dashboards/{dashboard_id}",
+                    "PUT /api/dashboards/{dashboard_id}/definition",
+                ):
                     page = await _send(
                         client_a, "POST", "/api/dashboards", {"name": "probe", "scope": "shared"}
                     )
@@ -715,6 +719,12 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     },
                     "POST /api/dashboards/{dashboard_id}/charts": {"title": "probe chart"},
                     "PATCH /api/dashboards/{dashboard_id}": {"name": "probe page"},
+                    # A definition names nothing by id.
+                    "PUT /api/dashboards/{dashboard_id}/definition": {
+                        "version": 1,
+                        "name": "probe page",
+                        "cards": [],
+                    },
                     "PUT /api/dashboard-cards/{card_id}/chart": {"title": "probe chart"},
                     "PATCH /api/dashboard-cards/{card_id}": {"title": "probe card"},
                     "POST /api/dashboard-cards/{card_id}/duplicate": lambda ids: {

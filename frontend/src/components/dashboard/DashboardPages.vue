@@ -10,20 +10,27 @@ import {
   useToast,
 } from '@inator/ui-kit/v2'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
+import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../../api/client'
-import type { DashboardPage } from '../../api/contracts'
+import type { DashboardCards, DashboardPage } from '../../api/contracts'
 import ListNameModal from '../ListNameModal.vue'
+import DashboardJsonDialog from './DashboardJsonDialog.vue'
 
 // The dashboard's pages, as dashinator's: the shared ones, a divider, then the
 // member's own (a person before them). No strip while there is one page,
 // except in Customize, where it carries Add page (shared, for owners and
-// editors, or just for me, for anyone), the open page's Rename, Make shared
-// and Delete, and tabs dragged into another order within their group.
+// editors, or just for me, for anyone, or imported from JSON), the open
+// page's Rename, Make shared, Edit JSON, Export and Delete (Export for anyone
+// who sees it, the rest for who may change it), and tabs dragged into another
+// order within their group.
 const props = defineProps<{
   pages: DashboardPage[]
   customizing: boolean
   canAddShared: boolean
   panelId?: string
+  // Saves what Customize changed on the open page before Edit JSON reads it;
+  // false when it could not.
+  settle?: () => Promise<boolean>
 }>()
 const open = defineModel<string | null>({ required: true })
 const emit = defineEmits<{
@@ -31,6 +38,8 @@ const emit = defineEmits<{
   pages: [pages: DashboardPage[]]
   // They changed meanwhile: read them again.
   stale: []
+  // The open page's cards as Edit JSON saved them.
+  cards: [cards: DashboardCards]
 }>()
 const toast = useToast()
 const confirmAction = useConfirmAction()
@@ -52,16 +61,22 @@ const sharedCount = computed(() => props.pages.filter((page) => page.scope === '
 const addOptions = computed<ActionMenuOption[]>(() => [
   ...(props.canAddShared ? [{ label: 'Shared with the workspace', key: 'shared' }] : []),
   { label: 'Just for me', key: 'personal' },
+  { type: 'divider' as const, key: 'before-import' },
+  { label: 'Import from JSON…', key: 'import' },
 ])
 const pageOptions = computed<ActionMenuOption[]>(() => {
   const page = current.value
-  if (!page?.can_edit) return []
+  if (!page) return []
+  const exported = { label: 'Export', key: 'export' }
+  if (!page.can_edit) return [exported]
   const lastShared = page.scope === 'shared' && sharedCount.value <= 1
   return [
     { label: 'Rename', key: 'rename' },
     ...(page.scope === 'personal' && props.canAddShared
       ? [{ label: 'Make shared', key: 'share' }]
       : []),
+    { label: 'Edit JSON', key: 'json' },
+    exported,
     ...(lastShared
       ? []
       : [
@@ -82,9 +97,48 @@ function sorted(pages: DashboardPage[]): DashboardPage[] {
   ]
 }
 
+// Edit JSON (the open page) or Import (a new one).
+const json = ref(false)
+const jsonPage = ref<DashboardPage | null>(null)
+
 function add(scope: string | number) {
+  if (scope === 'import') {
+    jsonPage.value = null
+    json.value = true
+    return
+  }
   adding.value = scope === 'shared' ? 'shared' : 'personal'
   naming.value = true
+}
+
+/** "Garage & tools" → "Garage & tools.dashboard.json"; what a file name may not hold, a dash. */
+function fileName(name: string) {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it removes
+  const safe = name.replace(/[\u0000-\u001f/\\:*?"<>|]+/g, '-').trim()
+  return `${safe || 'dashboard'}.dashboard.json`
+}
+
+async function exportPage(page: DashboardPage) {
+  try {
+    const definition = await api.dashboardDefinition(page.id)
+    const body = `${JSON.stringify(definition, null, 2)}\n`
+    downloadBlob(new Blob([body], { type: 'application/json' }), fileName(page.name))
+  } catch (error) {
+    toast.error(requestFailureMessage(error, 'The page could not be exported'))
+  }
+}
+
+function saved(body: DashboardCards) {
+  emit(
+    'pages',
+    props.pages.map((one) => (one.id === body.dashboard.id ? body.dashboard : one)),
+  )
+  emit('cards', body)
+}
+
+function imported(made: DashboardPage) {
+  emit('pages', sorted([...props.pages, made]))
+  open.value = made.id
 }
 
 async function saveName(name: string) {
@@ -109,6 +163,12 @@ async function pageAction(key: string | number) {
   if (key === 'rename') {
     adding.value = null
     naming.value = true
+  } else if (key === 'json') {
+    if (props.settle && !(await props.settle())) return
+    jsonPage.value = page
+    json.value = true
+  } else if (key === 'export') {
+    await exportPage(page)
   } else if (key === 'share') {
     try {
       const shared = await api.updateDashboard(page.id, { scope: 'shared' })
@@ -203,5 +263,12 @@ async function reorder(group: string | undefined, ids: string[]) {
     :maxlength="NAME_MAX"
     failure-text="The page could not be saved"
     :save="saveName"
+  />
+  <DashboardJsonDialog
+    v-model:show="json"
+    :page="jsonPage"
+    :can-add-shared="canAddShared"
+    @saved="saved"
+    @imported="imported"
   />
 </template>

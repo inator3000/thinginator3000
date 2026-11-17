@@ -22,6 +22,7 @@ import { api } from '../../api/client'
 import type {
   Dashboard,
   DashboardCard,
+  DashboardCards,
   DashboardPage,
   PlaceSummary,
   Thing,
@@ -315,6 +316,21 @@ async function saveLayout(id: string): Promise<boolean> {
 }
 
 // Another page: in Customize the open page's layout is saved first, as Done
+// Before Edit JSON reads the open page: what Customize moved there is saved.
+async function settleLayout(): Promise<boolean> {
+  const id = dashboardId.value
+  if (!id || !customizing.value || !layoutChanged()) return true
+  return saveLayout(id)
+}
+
+// Edit JSON saved the open page whole: its cards as they are now, Customize's too.
+function applyCards(body: DashboardCards) {
+  if (body.dashboard.id !== dashboardId.value) return
+  cards.value = body.cards
+  layoutEditable.value = body.can_edit
+  if (customize.value) draft.value = cards.value.map(placed)
+}
+
 // would; Customize goes on there. The link says which page (`?page=`), and
 // it opens first next time.
 async function openPage(id: string | null) {
@@ -566,8 +582,10 @@ async function removeCard(card: DashboardCard) {
       :customizing="customize"
       :can-add-shared="canAddShared"
       @update:model-value="openPage"
+      :settle="settleLayout"
       @pages="(next) => (pages = next)"
       @stale="loadCards"
+      @cards="applyCards"
     />
     <div class="t-stack">
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>

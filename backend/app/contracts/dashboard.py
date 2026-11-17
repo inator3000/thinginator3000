@@ -38,8 +38,12 @@ TILE_NOTE_MAX_LENGTH = 60
 NOTE_COUNT = "{n}"
 # What ``field`` names besides a number field (``class.field``).
 PRICE = "price"
+# The cards a dashboard holds at most.
+DASHBOARD_CARDS_MAX = 24
 # The cards a layout names at most (a dashboard holds 24; room for a race).
 MAX_LAYOUT_KEYS = 64
+# The version of a dashboard's definition as JSON (export, Edit JSON, import).
+DEFINITION_VERSION = 1
 DASHBOARD_NAME_MAX_LENGTH = 40
 
 
@@ -413,6 +417,61 @@ class TilePreviewOut(StrictResponseModel):
 
 class TileOut(TilePreviewOut):
     id: UUID
+
+
+class BuiltinCardDef(StrictRequestModel):
+    """One of the dashboard's own cards, at most once on a page. Without a
+    column it takes the one it has on Home."""
+
+    kind: Literal["builtin"]
+    builtin_key: BuiltinKey
+    column: CardColumn | None = None
+    span: CardSpan = CardSpan.COLUMN
+    hidden: bool = False
+
+
+class QueryCardDef(QueryCardIn):
+    hidden: bool = False
+
+
+class GroupCardDef(GroupCardIn):
+    hidden: bool = False
+
+
+class ChartCardDef(ChartCardIn):
+    hidden: bool = False
+
+
+CardDef = Annotated[
+    BuiltinCardDef | QueryCardDef | GroupCardDef | ChartCardDef, Field(discriminator="kind")
+]
+
+
+class DashboardDefinition(StrictRequestModel):
+    """A dashboard page as JSON (export, Edit JSON, import): its name and its
+    cards in order, each as ``POST /dashboards/{id}/cards`` (``/groups``,
+    ``/charts``) takes it, with whether it is hidden. A list, class or field is
+    named in a card's search, never by id; nothing else of the workspace is in
+    it. Unknown keys are refused."""
+
+    version: Literal[1]
+    name: DashboardName
+    cards: Annotated[list[CardDef], bounded_collection(max_length=DASHBOARD_CARDS_MAX)]
+
+    @model_validator(mode="after")
+    def _builtins_once(self) -> DashboardDefinition:
+        keys = [card.builtin_key for card in self.cards if isinstance(card, BuiltinCardDef)]
+        if len(set(keys)) != len(keys):
+            raise ValueError("Each built-in card is on a page once")
+        return self
+
+
+class DashboardImportIn(StrictRequestModel):
+    """A new page, last of its scope, from a definition: ``shared`` with the
+    workspace (owners and editors), or the member's own (any member)."""
+
+    scope: Literal["shared", "personal"] = "personal"
+    definition: DashboardDefinition
 
 
 class DashboardCardOut(StrictResponseModel):

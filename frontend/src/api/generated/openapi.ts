@@ -579,6 +579,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dashboards/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Dashboard
+         * @description A new dashboard, last of its scope, of a definition (as ``GET
+         *     /dashboards/{id}/definition`` gives it): shared with the workspace
+         *     (owners and editors) or the member's own (any member). It never changes
+         *     a dashboard that is there. Problems are a 422 as ``PUT
+         *     /dashboards/{id}/definition``'s, under ``definition``.
+         */
+        post: operations["import_dashboard_api_dashboards_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/dashboards/last": {
         parameters: {
             query?: never;
@@ -688,6 +712,35 @@ export interface paths {
          *     added up per week, month or year by when they were bought or added.
          */
         post: operations["create_dashboard_chart_api_dashboards__dashboard_id__charts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dashboards/{dashboard_id}/definition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Dashboard
+         * @description The dashboard as JSON (``version: 1``): its name and its cards in
+         *     order, as ``PUT`` here and ``POST /dashboards/import`` take them. Any
+         *     member who sees the dashboard may read it.
+         */
+        get: operations["export_dashboard_api_dashboards__dashboard_id__definition_get"];
+        /**
+         * Save Dashboard Definition
+         * @description The dashboard's name and cards become these, all at once: a card not
+         *     in them goes, built-in ones too. A search that does not read or a field
+         *     that is not the price or a number field is a 422 naming where it is
+         *     (``loc``: ``body, cards, 2, query``), and nothing is saved.
+         */
+        put: operations["save_dashboard_definition_api_dashboards__dashboard_id__definition_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2497,6 +2550,31 @@ export interface components {
          */
         BuiltinBlock: "details" | "purchase";
         /**
+         * BuiltinCardDef
+         * @description One of the dashboard's own cards, at most once on a page. Without a
+         *     column it takes the one it has on Home.
+         */
+        BuiltinCardDef: {
+            /**
+             * Builtin Key
+             * @enum {string}
+             */
+            builtin_key: "recently_added" | "places" | "paid" | "warranties_ending" | "maintenance_due" | "needs_attention" | "classes";
+            column?: components["schemas"]["CardColumn"] | null;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "builtin";
+            /** @default column */
+            span?: components["schemas"]["CardSpan"];
+        };
+        /**
          * BuiltinClassIn
          * @description A built-in class as the workspace has it; ``PUT`` replaces both lists.
          *
@@ -2692,6 +2770,52 @@ export interface components {
          * @enum {string}
          */
         ChartBy: "bought" | "added";
+        /** ChartCardDef */
+        ChartCardDef: {
+            /**
+             * Aggregate
+             * @default count
+             * @enum {string}
+             */
+            aggregate?: "count" | "sum";
+            /** @default bought */
+            by?: components["schemas"]["ChartBy"];
+            /**
+             * Click Through
+             * @default true
+             */
+            click_through?: boolean;
+            /** @default wide */
+            column?: components["schemas"]["CardColumn"];
+            /** Field */
+            field?: string | null;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "chart";
+            /**
+             * Query
+             * @default
+             */
+            query?: string;
+            /** @default column */
+            span?: components["schemas"]["CardSpan"];
+            /** @default month */
+            step?: components["schemas"]["ChartStep"];
+            /**
+             * Steps
+             * @default 12
+             */
+            steps?: number;
+            /** Title */
+            title?: string | null;
+        };
         /**
          * ChartCardIn
          * @description A chart at the end of the dashboard: across the wide column by default.
@@ -3110,6 +3234,39 @@ export interface components {
             cards: components["schemas"]["DashboardCardOutV1"][];
         };
         /**
+         * DashboardDefinition
+         * @description A dashboard page as JSON (export, Edit JSON, import): its name and its
+         *     cards in order, each as ``POST /dashboards/{id}/cards`` (``/groups``,
+         *     ``/charts``) takes it, with whether it is hidden. A list, class or field is
+         *     named in a card's search, never by id; nothing else of the workspace is in
+         *     it. Unknown keys are refused.
+         */
+        DashboardDefinition: {
+            /** Cards */
+            cards: (components["schemas"]["BuiltinCardDef"] | components["schemas"]["QueryCardDef"] | components["schemas"]["GroupCardDef"] | components["schemas"]["ChartCardDef"])[];
+            /** Name */
+            name: string;
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
+        /**
+         * DashboardImportIn
+         * @description A new page, last of its scope, from a definition: ``shared`` with the
+         *     workspace (owners and editors), or the member's own (any member).
+         */
+        DashboardImportIn: {
+            definition: components["schemas"]["DashboardDefinition"];
+            /**
+             * Scope
+             * @default personal
+             * @enum {string}
+             */
+            scope?: "shared" | "personal";
+        };
+        /**
          * DashboardIn
          * @description A new dashboard, without cards, last of its scope: ``shared`` with the
          *     workspace (owners and editors), or the member's own (any member).
@@ -3310,6 +3467,32 @@ export interface components {
         FileDeletedOut: {
             /** Ok */
             ok: boolean;
+        };
+        /** GroupCardDef */
+        GroupCardDef: {
+            /**
+             * Click Through
+             * @default true
+             */
+            click_through?: boolean;
+            /** @default wide */
+            column?: components["schemas"]["CardColumn"];
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "group";
+            /** @default row */
+            span?: components["schemas"]["CardSpan"];
+            /** Tiles */
+            tiles: components["schemas"]["TileIn"][];
+            /** Title */
+            title?: string | null;
         };
         /**
          * GroupCardIn
@@ -4347,6 +4530,40 @@ export interface components {
             status: components["schemas"]["ThingStatus"];
             /** Wanted */
             wanted: number | null;
+        };
+        /** QueryCardDef */
+        QueryCardDef: {
+            aggregate: components["schemas"]["CardAggregate"];
+            /**
+             * Click Through
+             * @default true
+             */
+            click_through?: boolean;
+            /** @default narrow */
+            column?: components["schemas"]["CardColumn"];
+            /** Field */
+            field?: string | null;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "query";
+            /**
+             * Query
+             * @default
+             */
+            query?: string;
+            /** @default column */
+            span?: components["schemas"]["CardSpan"];
+            /** Title */
+            title?: string | null;
+            /** Top N */
+            top_n?: number | null;
         };
         /**
          * QueryCardIn
@@ -10627,6 +10844,169 @@ export interface operations {
             };
         };
     };
+    import_dashboard_api_dashboards_import_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardImportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardPageOut"];
+                };
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: workspace.editor_required; The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation (workspace_mismatch, workspace_read_only, workspace_role_invalid, workspace_unavailable) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace.editor_required" | "workspace_mismatch" | "workspace_read_only" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The workspace does not exist or the user is not a member of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body was not received in time */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body is larger than 1048576 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_too_large";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
     remember_dashboard_api_dashboards_last_put: {
         parameters: {
             query?: never;
@@ -11571,6 +11951,296 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardCardOut"];
+                };
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: workspace.editor_required; The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation (workspace_mismatch, workspace_read_only, workspace_role_invalid, workspace_unavailable) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace.editor_required" | "workspace_mismatch" | "workspace_read_only" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: dashboard.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "dashboard.not_found" | "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body was not received in time */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body is larger than 1048576 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_too_large";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    export_dashboard_api_dashboards__dashboard_id__definition_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardDefinition"];
+                };
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: dashboard.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "dashboard.not_found" | "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    save_dashboard_definition_api_dashboards__dashboard_id__definition_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardDefinition"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardCardsOut"];
                 };
             };
             /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */

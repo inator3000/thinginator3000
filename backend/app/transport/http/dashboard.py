@@ -9,11 +9,12 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.exceptions import RequestValidationError
 from inator_backend_kit.context import OperationContext
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
-from app.application.dashboard import cards, pages
+from app.application.dashboard import cards, definitions, pages
 from app.application.things import queries
 from app.contracts.dashboard import (
     ChartCardIn,
@@ -24,6 +25,8 @@ from app.contracts.dashboard import (
     DashboardCardPreviewOut,
     DashboardCardsOut,
     DashboardCardsOutV1,
+    DashboardDefinition,
+    DashboardImportIn,
     DashboardIn,
     DashboardLastIn,
     DashboardLayoutIn,
@@ -185,6 +188,88 @@ async def delete_dashboard(
         db=db,
         uow_factory=mutation_uow_factory(db),
     )
+
+
+def _invalid(error: definitions.DefinitionInvalid, *at: str) -> RequestValidationError:
+    """A definition's searches and fields that do not hold, as the 422 of a
+    body that does not: each with its ``loc`` in the body and its ``msg``."""
+
+    return RequestValidationError(
+        [
+            {"type": "value_error", "loc": ("body", *at, *where), "msg": message}
+            for where, message in error.problems
+        ]
+    )
+
+
+@router.get(
+    "/dashboards/{dashboard_id}/definition",
+    response_model=DashboardDefinition,
+    responses=error_responses(errors.DASHBOARD_NOT_FOUND),
+)
+async def export_dashboard(
+    dashboard_id: UUID,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """The dashboard as JSON (``version: 1``): its name and its cards in
+    order, as ``PUT`` here and ``POST /dashboards/import`` take them. Any
+    member who sees the dashboard may read it."""
+
+    return await definitions.export_dashboard(dashboard_id=dashboard_id, workspace=workspace, db=db)
+
+
+@router.put(
+    "/dashboards/{dashboard_id}/definition",
+    response_model=DashboardCardsOut,
+    responses=error_responses(errors.DASHBOARD_NOT_FOUND, errors.WORKSPACE_EDITOR_REQUIRED),
+)
+async def save_dashboard_definition(
+    dashboard_id: UUID,
+    payload: DashboardDefinition,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """The dashboard's name and cards become these, all at once: a card not
+    in them goes, built-in ones too. A search that does not read or a field
+    that is not the price or a number field is a 422 naming where it is
+    (``loc``: ``body, cards, 2, query``), and nothing is saved."""
+
+    try:
+        return await definitions.save_definition(
+            dashboard_id=dashboard_id,
+            payload=payload,
+            workspace=workspace,
+            db=db,
+            uow_factory=mutation_uow_factory(db),
+        )
+    except definitions.DefinitionInvalid as error:
+        raise _invalid(error) from None
+
+
+@router.post(
+    "/dashboards/import",
+    response_model=DashboardPageOut,
+    status_code=201,
+    responses=error_responses(errors.WORKSPACE_EDITOR_REQUIRED, errors.DASHBOARD_LIMIT),
+)
+async def import_dashboard(
+    payload: DashboardImportIn,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """A new dashboard, last of its scope, of a definition (as ``GET
+    /dashboards/{id}/definition`` gives it): shared with the workspace
+    (owners and editors) or the member's own (any member). It never changes
+    a dashboard that is there. Problems are a 422 as ``PUT
+    /dashboards/{id}/definition``'s, under ``definition``."""
+
+    try:
+        return await definitions.import_dashboard(
+            payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
+        )
+    except definitions.DefinitionInvalid as error:
+        raise _invalid(error, "definition") from None
 
 
 @router.get(

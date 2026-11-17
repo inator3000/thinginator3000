@@ -1,0 +1,265 @@
+"""A dashboard page as JSON: exported, saved whole from Edit JSON (all of it
+or nothing) and imported as a new page; problems named where they are; who
+may do which.
+
+Every test runs on a SQLite file and, with ``INATOR_TEST_POSTGRES_URL``, on
+its own PostgreSQL database.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+
+from tests.test_dashboard_cards import _home, _servers
+from tests.test_lists_api import _joined
+from tests.things_support import member
+
+pytestmark = pytest.mark.asyncio
+
+UUID_TEXT = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+async def _definition(who, dashboard_id: str) -> dict:
+    return await who.ok("GET", f"/api/dashboards/{dashboard_id}/definition")
+
+
+async def _furnished(alice) -> str:
+    """Home with a card of each kind besides its own: a sum by a class field
+    over a list, a group with a note count, a chart; one built-in hidden, one
+    card moved across the row."""
+
+    home = await _home(alice)
+    await _servers(alice)
+    await alice.ok(
+        "POST",
+        f"/api/dashboards/{home}/cards",
+        {"query": 'list:"Servers"', "aggregate": "sum", "field": "server.ram", "title": "RAM"},
+    )
+    await alice.ok(
+        "POST",
+        f"/api/dashboards/{home}/groups",
+        {
+            "title": "Lab",
+            "tiles": [
+                {"label": "Servers", "query": "class:server"},
+                {
+                    "label": "New",
+                    "query": "-is:place",
+                    "tone": "brand",
+                    "note": "+{n} today",
+                    "note_query": "added>-1d",
+                },
+            ],
+        },
+    )
+    await alice.ok(
+        "POST",
+        f"/api/dashboards/{home}/charts",
+        {"query": "", "aggregate": "sum", "field": "price", "step": "week", "steps": 8},
+    )
+    cards = (await alice.ok("GET", f"/api/dashboards/{home}/cards"))["cards"]
+    layout = [
+        {
+            "key": card["key"],
+            "column": "narrow" if card["key"] == "places" else card["column"],
+            "span": "row" if card["key"] == "recently_added" else card["span"],
+            "hidden": card["key"] == "classes",
+        }
+        for card in cards
+    ]
+    await alice.ok("PUT", f"/api/dashboards/{home}/layout", {"cards": layout})
+    return home
+
+
+def _unkeyed(cards: list[dict]) -> list[dict]:
+    """The cards without their ids, which a new page's cards do not share."""
+
+    return [
+        {k: v for k, v in card.items() if k not in ("key", "id")}
+        | {"tiles": [{k: v for k, v in t.items() if k != "id"} for t in card["tiles"] or []]}
+        for card in cards
+    ]
+
+
+async def test_an_exported_page_imports_as_the_same_page(api_database) -> None:
+    alice = await member(api_database, "def-trip")
+    home = await _furnished(alice)
+    exported = await _definition(alice, home)
+    assert exported["version"] == 1 and exported["name"] == "Home"
+    assert [card["kind"] for card in exported["cards"]] == [
+        "group",
+        *["builtin"] * 7,
+        "query",
+        "group",
+        "chart",
+    ]
+    # Lists and fields go by name; no id of anything in the workspace is in it.
+    assert exported["cards"][8]["query"] == 'list:"Servers"'
+    assert not UUID_TEXT.search(json.dumps(exported))
+
+    made = await alice.ok(
+        "POST", "/api/dashboards/import", {"scope": "personal", "definition": exported}
+    )
+    assert (made["name"], made["scope"], made["can_edit"]) == ("Home", "personal", True)
+    assert made["id"] != home
+    assert await _definition(alice, made["id"]) == exported
+    # The cards come out as Home's do, figures and all.
+    before = (await alice.ok("GET", f"/api/dashboards/{home}/cards"))["cards"]
+    after = (await alice.ok("GET", f"/api/dashboards/{made['id']}/cards"))["cards"]
+    assert _unkeyed(after) == _unkeyed(before)
+
+
+async def test_an_import_adds_a_page_and_changes_none_there_is(api_database) -> None:
+    alice = await member(api_database, "def-new")
+    home = await _home(alice)
+    exported = await _definition(alice, home)
+    for _ in range(2):
+        await alice.ok(
+            "POST", "/api/dashboards/import", {"scope": "shared", "definition": exported}
+        )
+    listed = await alice.ok("GET", "/api/dashboards")
+    assert [(one["name"], one["scope"]) for one in listed["dashboards"]] == [("Home", "shared")] * 3
+    assert await _definition(alice, home) == exported
+
+
+async def test_edit_json_saves_the_name_and_every_card_at_once(api_database) -> None:
+    alice = await member(api_database, "def-save")
+    home = await _home(alice)
+    saved = await alice.ok(
+        "PUT",
+        f"/api/dashboards/{home}/definition",
+        {
+            "version": 1,
+            "name": "  Overview ",
+            "cards": [
+                {"kind": "builtin", "builtin_key": "maintenance_due"},
+                {"kind": "query", "query": "status:wanted", "aggregate": "count", "hidden": True},
+            ],
+        },
+    )
+    assert saved["dashboard"]["name"] == "Overview"
+    assert [
+        (card["kind"], card["key"] if card["kind"] == "builtin" else card["query"], card["hidden"])
+        for card in saved["cards"]
+    ] == [("builtin", "maintenance_due", False), ("query", "status:wanted", True)]
+    # A built-in without a column takes its own; the rest went, built-in ones too.
+    assert saved["cards"][0]["column"] == "narrow"
+    cards = (await alice.ok("GET", f"/api/dashboards/{home}/cards"))["cards"]
+    assert [card["kind"] for card in cards] == ["builtin", "query"]
+    listed = await alice.ok("GET", "/api/dashboards")
+    assert listed["dashboards"][0]["name"] == "Overview"
+
+
+async def test_a_definition_that_does_not_hold_is_refused_where_it_is_and_saves_nothing(
+    api_database,
+) -> None:
+    alice = await member(api_database, "def-bad")
+    home = await _home(alice)
+    before = await _definition(alice, home)
+
+    async def refused(body: dict) -> list[tuple[tuple, str]]:
+        status, reply, _ = await alice.call("PUT", f"/api/dashboards/{home}/definition", body)
+        assert status == 422, reply
+        return [(tuple(one["loc"]), one["msg"]) for one in reply["detail"]]
+
+    page = {"version": 1, "name": "Home"}
+    # Every search and field that does not hold, in the definition's order.
+    problems = await refused(
+        {
+            **page,
+            "cards": [
+                {"kind": "query", "query": "tag:lab", "aggregate": "count"},
+                {"kind": "query", "query": 'name:"lamp', "aggregate": "sum", "field": "gpu.vram"},
+                {
+                    "kind": "group",
+                    "tiles": [
+                        {"label": "A", "query": "is:place"},
+                        {"label": "B", "query": "bought>soon", "note": "{n}", "note_query": "("},
+                    ],
+                },
+                {"kind": "chart", "query": 'list:"Gone"'},
+            ],
+        }
+    )
+    assert [loc for loc, _msg in problems] == [
+        ("body", "cards", 1, "field"),
+        ("body", "cards", 1, "query"),
+        ("body", "cards", 2, "tiles", 1, "note_query"),
+        ("body", "cards", 2, "tiles", 1, "query"),
+        ("body", "cards", 3, "query"),
+    ]
+    assert "price or a number field" in problems[0][1]
+    assert "Gone" in problems[4][1]
+
+    # Its shape: an unknown key, a version this server does not read, a
+    # built-in twice, a card without a kind, too many cards.
+    loc, msg = (await refused({**page, "cards": [], "colour": "red"}))[0]
+    assert loc == ("body", "colour") and "xtra" in msg
+    loc, _msg = (await refused({**page, "version": 2, "cards": []}))[0]
+    assert loc == ("body", "version")
+    builtin = {"kind": "builtin", "builtin_key": "places"}
+    assert "once" in (await refused({**page, "cards": [builtin, builtin]}))[0][1]
+    loc, _msg = (await refused({**page, "cards": [{"query": "", "aggregate": "count"}]}))[0]
+    assert loc == ("body", "cards", 0)
+    count = {"kind": "query", "query": "", "aggregate": "count"}
+    loc, _msg = (await refused({**page, "cards": [count] * 25}))[0]
+    assert loc == ("body", "cards")
+
+    assert await _definition(alice, home) == before
+
+
+async def test_an_import_names_its_problems_under_definition(api_database) -> None:
+    alice = await member(api_database, "def-bad-import")
+    await _home(alice)
+    status, reply, _ = await alice.call(
+        "POST",
+        "/api/dashboards/import",
+        {
+            "definition": {
+                "version": 1,
+                "name": "Lab",
+                "cards": [{"kind": "query", "query": 'list:"Servers"', "aggregate": "count"}],
+            }
+        },
+    )
+    assert status == 422
+    # The list is not here: the card naming it is.
+    assert [tuple(one["loc"]) for one in reply["detail"]] == [
+        ("body", "definition", "cards", 0, "query")
+    ]
+    listed = await alice.ok("GET", "/api/dashboards")
+    assert [one["name"] for one in listed["dashboards"]] == ["Home"]
+
+
+async def test_who_may_export_save_and_import(api_database) -> None:
+    alice = await member(api_database, "def-roles")
+    home = await _home(alice)
+    exported = await _definition(alice, home)
+    secret = await alice.ok("POST", "/api/dashboards", {"name": "Alice only"})
+    viewer = await _joined(api_database, alice, "def-rolesv", "viewer")
+
+    # A viewer reads a shared page's definition, but saves none and imports none shared.
+    status, body = await viewer("GET", f"/api/dashboards/{home}/definition")
+    assert status == 200 and body == exported
+    status, reply = await viewer("PUT", f"/api/dashboards/{home}/definition", exported)
+    assert status == 403 and reply["detail"]["code"] == "workspace.editor_required"
+    status, reply = await viewer(
+        "POST", "/api/dashboards/import", {"scope": "shared", "definition": exported}
+    )
+    assert status == 403 and reply["detail"]["code"] == "workspace.editor_required"
+    # Their own page they import and save; another member's own is none of theirs.
+    status, own = await viewer(
+        "POST", "/api/dashboards/import", {"scope": "personal", "definition": exported}
+    )
+    assert status == 201 and own["scope"] == "personal"
+    status, _saved = await viewer(
+        "PUT", f"/api/dashboards/{own['id']}/definition", {**exported, "name": "Mine"}
+    )
+    assert status == 200
+    for method, payload in (("GET", None), ("PUT", exported)):
+        status, reply = await viewer(method, f"/api/dashboards/{secret['id']}/definition", payload)
+        assert status == 404, method
+    assert await _definition(alice, home) == exported

@@ -1,0 +1,296 @@
+"""A dashboard page as JSON: what Export writes and Edit JSON shows
+(``export_dashboard``), Edit JSON's Save (``save_definition``: the page's
+name and every card at once, or nothing) and Import (``import_dashboard``: a
+new page, never one that exists).
+
+Every search a definition holds is read and put together as the Things page
+would run it before anything is written: one that does not read, names a list
+that is not here (a list goes by its name) or a date that is none, or a field
+that is not the price or a number field, comes back as a ``DefinitionInvalid``
+naming where it is (``("cards", 2, "query")``), all of them at once.
+"""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from inator_backend_kit import uuid7
+from inator_backend_kit.context import OperationContext
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.application import errors, thing_query
+from app.application.dashboard import aggregates, pages
+from app.application.dashboard.cards import (
+    WIDE_BUILTINS,
+    WRITE_ROLES,
+    _catalog,
+    _chart_content,
+    _dashboard_out,
+    _editable,
+    _lock,
+    _outs,
+    _rows,
+    _tile_rows,
+    _tiles,
+    _visible,
+)
+from app.contracts.dashboard import (
+    DEFINITION_VERSION,
+    BuiltinCardDef,
+    CardColumn,
+    ChartCardDef,
+    DashboardCardsOut,
+    DashboardDefinition,
+    DashboardImportIn,
+    DashboardPageOut,
+    GroupCardDef,
+    QueryCardDef,
+    TileIn,
+)
+from app.ports.persistence import UnitOfWorkFactory
+from db.models import Dashboard, DashboardCard, DashboardTile
+
+FIELD_INVALID = "A card adds up, averages or ranks by price or a number field (class.field)"
+
+Location = tuple[str | int, ...]
+
+
+class DefinitionInvalid(Exception):
+    """What in a definition does not hold, each with where it is."""
+
+    def __init__(self, problems: list[tuple[Location, str]]) -> None:
+        super().__init__(problems)
+        self.problems = problems
+
+
+async def export_dashboard(
+    dashboard_id: UUID, workspace: OperationContext, db: AsyncSession
+) -> DashboardDefinition:
+    """The page as its definition: any member who sees it may export it."""
+
+    dashboard = await _visible(db, workspace, dashboard_id)
+    rows = await _rows(db, dashboard.id)
+    tiles = await _tiles(db, rows)
+    cards: list[BuiltinCardDef | QueryCardDef | GroupCardDef | ChartCardDef] = []
+    for row in rows:
+        common = {"column": row.column, "span": row.span, "hidden": row.hidden}
+        if row.kind == "builtin":
+            cards.append(BuiltinCardDef(kind="builtin", builtin_key=row.builtin_key, **common))
+            continue
+        shown = {"title": row.title, "click_through": row.click_through, **common}
+        if row.kind == "query":
+            cards.append(
+                QueryCardDef(
+                    kind="query",
+                    query=row.query or "",
+                    aggregate=row.aggregate,
+                    field=row.field,
+                    top_n=row.top_n,
+                    **shown,
+                )
+            )
+        elif row.kind == "group":
+            cards.append(
+                GroupCardDef(
+                    kind="group",
+                    tiles=[
+                        TileIn(
+                            label=tile.label,
+                            query=tile.query,
+                            aggregate=tile.aggregate,
+                            field=tile.field,
+                            tone=tile.tone,
+                            note=tile.note,
+                            note_query=tile.note_query,
+                        )
+                        for tile in tiles[row.id]
+                    ],
+                    **shown,
+                )
+            )
+        else:
+            cards.append(
+                ChartCardDef(
+                    kind="chart",
+                    query=row.query or "",
+                    aggregate=row.aggregate,
+                    field=row.field,
+                    by=row.chart_by,
+                    step=row.chart_step,
+                    steps=row.chart_steps,
+                    **shown,
+                )
+            )
+    return DashboardDefinition(version=DEFINITION_VERSION, name=dashboard.name, cards=cards)
+
+
+async def _problems(
+    db: AsyncSession, workspace_id: UUID, definition: DashboardDefinition
+) -> list[tuple[Location, str]]:
+    """Every search that does not read and every field that is not the price
+    or a number field, where it is."""
+
+    searches: list[tuple[Location, str]] = []
+    fields: list[tuple[Location, str]] = []
+    for index, card in enumerate(definition.cards):
+        at: Location = ("cards", index)
+        if isinstance(card, GroupCardDef):
+            for number, tile in enumerate(card.tiles):
+                tile_at = (*at, "tiles", number)
+                searches.append(((*tile_at, "query"), tile.query))
+                if tile.note_query is not None:
+                    searches.append(((*tile_at, "note_query"), tile.note_query))
+                if tile.field is not None:
+                    fields.append(((*tile_at, "field"), tile.field))
+        elif isinstance(card, QueryCardDef | ChartCardDef):
+            searches.append(((*at, "query"), card.query))
+            if card.field is not None:
+                fields.append(((*at, "field"), card.field))
+
+    problems: list[tuple[Location, str]] = []
+    reader = aggregates.Searches(db, workspace_id)
+    for at, query in searches:
+        try:
+            await reader.ids(query)
+        except thing_query.QueryError as error:
+            problems.append((at, error.message))
+    catalog = await _catalog(db, workspace_id, *(path for _at, path in fields))
+    for at, path in fields:
+        if aggregates.find_field(catalog, path) is None:
+            problems.append((at, FIELD_INVALID))
+    # In the definition's order: by card, then tile, then key.
+    return sorted(
+        problems,
+        key=lambda problem: [
+            (0, part, "") if isinstance(part, int) else (1, 0, part) for part in problem[0]
+        ],
+    )
+
+
+async def _checked(db: AsyncSession, workspace_id: UUID, definition: DashboardDefinition) -> None:
+    problems = await _problems(db, workspace_id, definition)
+    if problems:
+        raise DefinitionInvalid(problems)
+
+
+def _card_rows(
+    workspace_id: UUID, dashboard_id: UUID, definition: DashboardDefinition
+) -> tuple[list[DashboardCard], list[DashboardTile]]:
+    cards: list[DashboardCard] = []
+    tiles: list[DashboardTile] = []
+    for position, card in enumerate(definition.cards):
+        common = {
+            "workspace_id": workspace_id,
+            "dashboard_id": dashboard_id,
+            "position": position,
+            "span": card.span.value,
+            "hidden": card.hidden,
+        }
+        if isinstance(card, BuiltinCardDef):
+            column = card.column or (
+                CardColumn.WIDE if card.builtin_key in WIDE_BUILTINS else CardColumn.NARROW
+            )
+            cards.append(
+                DashboardCard(
+                    kind="builtin", builtin_key=card.builtin_key, column=column.value, **common
+                )
+            )
+            continue
+        common["column"] = card.column.value
+        if isinstance(card, QueryCardDef):
+            cards.append(
+                DashboardCard(
+                    kind="query",
+                    query=card.query,
+                    aggregate=card.aggregate.value,
+                    field=card.field,
+                    top_n=card.top_n,
+                    title=card.title,
+                    click_through=card.click_through,
+                    **common,
+                )
+            )
+        elif isinstance(card, GroupCardDef):
+            row = DashboardCard(
+                id=uuid7(),
+                kind="group",
+                title=card.title,
+                click_through=card.click_through,
+                **common,
+            )
+            cards.append(row)
+            tiles.extend(_tile_rows(workspace_id, row.id, card.tiles))
+        else:
+            row = DashboardCard(kind="chart", **common)
+            _chart_content(row, card)
+            cards.append(row)
+    return cards, tiles
+
+
+async def save_definition(
+    dashboard_id: UUID,
+    payload: DashboardDefinition,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> DashboardCardsOut:
+    """The page's name and cards become the definition's, all at once: its
+    cards that are not in it go (built-in ones too), and nothing is written
+    unless all of it holds."""
+
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        await _lock(db, workspace_id)
+        dashboard = await _editable(db, workspace, dashboard_id)
+        await _checked(db, workspace_id, payload)
+        held = select(DashboardCard.id).where(DashboardCard.dashboard_id == dashboard.id)
+        await db.execute(delete(DashboardTile).where(DashboardTile.card_id.in_(held)))
+        await db.execute(delete(DashboardCard).where(DashboardCard.dashboard_id == dashboard.id))
+        dashboard.name = payload.name
+        cards, tiles = _card_rows(workspace_id, dashboard.id, payload)
+        db.add_all(cards)
+        db.add_all(tiles)
+        await db.flush()
+        out = DashboardCardsOut(
+            dashboard=_dashboard_out(workspace, dashboard),
+            cards=await _outs(db, workspace_id, cards),
+            can_edit=True,
+        )
+        await uow.commit()
+        return out
+
+
+async def import_dashboard(
+    payload: DashboardImportIn,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> DashboardPageOut:
+    """A new page of the definition, last of its scope."""
+
+    workspace_id = workspace.workspace_id
+    shared = payload.scope == "shared"
+    if shared and workspace.role not in WRITE_ROLES:
+        raise errors.workspace_editor_required()
+    owner_id = None if shared else workspace.actor_id
+    async with uow_factory() as uow:
+        await _lock(db, workspace_id)
+        if await pages._held(db, workspace_id, owner_id) >= pages.MAX_DASHBOARDS:
+            raise errors.dashboard_limit(pages.MAX_DASHBOARDS)
+        await _checked(db, workspace_id, payload.definition)
+        dashboard = Dashboard(
+            workspace_id=workspace_id,
+            owner_id=owner_id,
+            name=payload.definition.name,
+            position=await pages._end(db, workspace_id, owner_id),
+        )
+        db.add(dashboard)
+        await db.flush()
+        cards, tiles = _card_rows(workspace_id, dashboard.id, payload.definition)
+        db.add_all(cards)
+        db.add_all(tiles)
+        await db.flush()
+        out = _dashboard_out(workspace, dashboard)
+        await uow.commit()
+        return out

@@ -26,6 +26,7 @@ from app.application import errors, thing_query
 from app.application.dashboard import aggregates, charts
 from app.application.settings.commands import default_currency
 from app.contracts.dashboard import (
+    DASHBOARD_CARDS_MAX,
     CardAggregate,
     CardColumn,
     CardSpan,
@@ -63,7 +64,7 @@ from db.models import (
 )
 
 # The cards a dashboard holds at most.
-MAX_CARDS = 24
+MAX_CARDS = DASHBOARD_CARDS_MAX
 WRITE_ROLES = frozenset({"owner", "editor"})
 HOME = "Home"
 # A query card without a title of its own.

@@ -20,7 +20,9 @@ import type {
   DashboardChartContent,
   DashboardChartInput,
   DashboardChartPreview,
+  DashboardDefinition,
   DashboardGroupPreview,
+  DashboardImportInput,
   DashboardLayout,
   DashboardPage,
   DashboardPageInput,
@@ -196,6 +198,21 @@ export const api = {
   /** The dashboard opened last, opened first next time. */
   rememberDashboard: (id: string) =>
     request<void>('/dashboards/last', { method: 'PUT', json: { id } }),
+  /** A dashboard as JSON: its name and cards, as Export writes and Edit JSON shows them. */
+  dashboardDefinition: (dashboardId: string) =>
+    request<DashboardDefinition>(`/dashboards/${dashboardId}/definition`),
+  /**
+   * Edit JSON's Save: the name and every card at once, as written (the server
+   * checks it); a 422 names each problem's place and nothing is saved.
+   */
+  saveDashboardDefinition: (dashboardId: string, definition: unknown) =>
+    request<DashboardCards>(`/dashboards/${dashboardId}/definition`, {
+      method: 'PUT',
+      json: definition,
+    }),
+  /** A new dashboard of a definition as written; never one that is there. */
+  importDashboard: (data: Omit<DashboardImportInput, 'definition'> & { definition: unknown }) =>
+    request<DashboardPage>('/dashboards/import', { method: 'POST', json: data }),
   /** A dashboard's cards in order, hidden ones too, each with what it shows. */
   dashboardCards: (dashboardId: string, init: ApiRequestOptions = {}) =>
     request<DashboardCards>(`/dashboards/${dashboardId}/cards`, init),
