@@ -662,6 +662,9 @@ DASHBOARD_FIELD_INVALID = "dashboard.field_invalid"
 DASHBOARD_BUILTIN_CARD = "dashboard.builtin_card"
 DASHBOARD_CARD_SHAPE = "dashboard.card_shape"
 DASHBOARD_LAYOUT_STALE = "dashboard.layout_stale"
+DASHBOARD_LIMIT = "dashboard.limit"
+DASHBOARD_LAST_SHARED = "dashboard.last_shared"
+DASHBOARD_ORDER_STALE = "dashboard.order_stale"
 
 
 def dashboard_not_found() -> NotFoundError:
@@ -697,6 +700,28 @@ def dashboard_builtin_card() -> InvalidInputError:
 
 def dashboard_card_shape(message: str) -> InvalidInputError:
     return InvalidInputError(DASHBOARD_CARD_SHAPE, message)
+
+
+def dashboard_limit(most: int) -> InvalidInputError:
+    return InvalidInputError(
+        DASHBOARD_LIMIT,
+        f"At most {most} shared dashboards, and {most} of a member's own",
+        params={"most": most},
+    )
+
+
+def dashboard_last_shared() -> InvalidInputError:
+    return InvalidInputError(
+        DASHBOARD_LAST_SHARED, "A workspace keeps one shared dashboard at least"
+    )
+
+
+def dashboard_order_stale() -> ConflictError:
+    # The order sent names other dashboards than the shared ones, or the member's own.
+    return ConflictError(
+        DASHBOARD_ORDER_STALE,
+        "The dashboards changed meanwhile: they are not the ones in this order",
+    )
 
 
 def dashboard_layout_stale() -> ConflictError:

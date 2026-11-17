@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   Button,
   Card,
@@ -18,10 +18,17 @@ import {
 } from '@inator/ui-kit/v2'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
-import type { Dashboard, DashboardCard, PlaceSummary, Thing } from '../../api/contracts'
+import type {
+  Dashboard,
+  DashboardCard,
+  DashboardPage,
+  PlaceSummary,
+  Thing,
+} from '../../api/contracts'
 import DashboardCardDialog from '../../components/dashboard/DashboardCardDialog.vue'
 import DashboardChartDialog from '../../components/dashboard/DashboardChartDialog.vue'
 import DashboardGroupDialog from '../../components/dashboard/DashboardGroupDialog.vue'
+import DashboardPages from '../../components/dashboard/DashboardPages.vue'
 import DashboardSlot from '../../components/dashboard/DashboardSlot.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
 import { refreshMaintenanceSummary } from '../../lib/maintenanceSummary'
@@ -43,12 +50,16 @@ import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 const toast = useToast()
 
 const board = ref<Dashboard | null>(null)
 const places = ref<PlaceSummary[]>([])
-// The dashboard shown (the one opened last, else the first) and its cards in order, hidden ones too.
+// The member's pages (shared, then their own) and whether they may add shared ones.
+const pages = ref<DashboardPage[]>([])
+const canAddShared = ref(false)
+// The page shown (`?page=`, else the one opened last, else the first) and its cards in order, hidden ones too.
 const dashboardId = ref<string | null>(null)
 const cards = ref<DashboardCard[]>(defaultCards())
 const layoutEditable = ref(false)
@@ -59,16 +70,29 @@ const adding = ref(false)
 // Whether the cards could not be read: the page is then the built-in one.
 const fallback = ref(false)
 
+async function readCards(id: string) {
+  const body = await api.dashboardCards(id)
+  cards.value = body.cards
+  layoutEditable.value = body.can_edit
+}
+
 async function loadCards() {
   fallback.value = false
   try {
     const found = await api.dashboards()
-    const id = found.last_id ?? found.dashboards[0]?.id ?? null
+    pages.value = found.dashboards
+    canAddShared.value = found.can_add_shared
+    const known = (id: unknown) =>
+      typeof id === 'string' && found.dashboards.some((one) => one.id === id) ? id : null
+    const id =
+      known(dashboardId.value) ??
+      known(route.query.page) ??
+      found.last_id ??
+      found.dashboards[0]?.id ??
+      null
     dashboardId.value = id
     if (!id) throw new Error('No dashboard')
-    const body = await api.dashboardCards(id)
-    cards.value = body.cards
-    layoutEditable.value = body.can_edit
+    await readCards(id)
   } catch {
     // Without its cards the dashboard is the built-in one, and cannot be customized now.
     fallback.value = true
@@ -112,14 +136,18 @@ onMounted(load)
 const settings = useSettingsStore()
 // A viewer adds no Thing from here; the dashboard says whether its cards may change.
 const canEdit = settings.canEdit()
-const canCustomize = computed(() => layoutEditable.value)
+// Customize is every member's: a viewer adds pages of their own there, and
+// edits the cards of those; the cards of a page they may not change stay as they are.
+const canCustomize = computed(() => !fallback.value && dashboardId.value !== null)
 watch(
   () => settings.warrantyWindowsSaved,
   () => void load(),
 )
 
-// --- Customize: a draft of every card's place (order, column, span, hidden), saved on Done.
-const customizing = ref(false)
+// --- Customize: the pages' tools, and on a page the member may change a
+// draft of every card's place (order, column, span, hidden), saved on Done.
+const customize = ref(false)
+const customizing = computed(() => customize.value && layoutEditable.value)
 const draft = ref<Placed[]>([])
 const saving = ref(false)
 const editingCard = ref<DashboardCard | null>(null)
@@ -187,15 +215,32 @@ function setContainer(lane: number, el: unknown) {
 
 function startCustomizing() {
   draft.value = cards.value.map(placed)
-  customizing.value = true
+  customize.value = true
 }
 
 function cancelCustomizing() {
-  customizing.value = false
+  customize.value = false
 }
 
 async function done() {
+  if (!customizing.value) {
+    customize.value = false
+    return
+  }
   if (saving.value || !dashboardId.value) return
+  customize.value = false
+  await saveLayout(dashboardId.value)
+}
+
+/** Whether Customize moved, hid or showed a card on the open page. */
+function layoutChanged(): boolean {
+  return (
+    JSON.stringify(layoutBody(draft.value)) !== JSON.stringify(layoutBody(cards.value.map(placed)))
+  )
+}
+
+/** The draft saved for the page `id`: at once on the page, put back if the server refuses it. */
+async function saveLayout(id: string): Promise<boolean> {
   const before = cards.value
   const body = layoutBody(draft.value)
   // At once on the page; put back if the server refuses it.
@@ -203,10 +248,10 @@ async function done() {
     const card = byKey.value.get(item.key)
     return card ? [{ ...card, ...item }] : []
   })
-  customizing.value = false
   saving.value = true
   try {
-    cards.value = (await api.saveDashboardLayout(dashboardId.value, body)).cards
+    cards.value = (await api.saveDashboardLayout(id, body)).cards
+    return true
   } catch (error) {
     cards.value = before
     if (isApiError(error) && error.status === 409) {
@@ -215,9 +260,31 @@ async function done() {
     } else {
       toast.error(requestFailureMessage(error, 'The layout could not be saved'))
     }
+    return false
   } finally {
     saving.value = false
   }
+}
+
+// Another page: in Customize the open page's layout is saved first, as Done
+// would; Customize goes on there. The link says which page (`?page=`), and
+// it opens first next time.
+async function openPage(id: string | null) {
+  const from = dashboardId.value
+  if (!id || id === from) return
+  const stays = pages.value.some((page) => page.id === from)
+  if (from && stays && customizing.value && layoutChanged() && !(await saveLayout(from))) return
+  dashboardId.value = id
+  void router.replace({ query: { ...route.query, page: id } })
+  api.rememberDashboard(id).catch(() => undefined)
+  try {
+    await readCards(id)
+  } catch (error) {
+    cards.value = []
+    layoutEditable.value = false
+    toast.error(requestFailureMessage(error, 'The page could not be loaded'))
+  }
+  if (customize.value) draft.value = cards.value.map(placed)
 }
 
 function patchDraft(key: string, change: Partial<Placed>) {
@@ -385,11 +452,16 @@ async function removeCard(card: DashboardCard) {
   <PageShell>
     <DashboardHeader :username="auth.user?.username ?? ''">
       <template v-if="canEdit || canCustomize" #actions>
-        <template v-if="customizing">
-          <PageAction label="Add card" :disabled="cardCount >= MAX_CARDS" @click="addCard">
+        <template v-if="customize">
+          <PageAction
+            v-if="customizing"
+            label="Add card"
+            :disabled="cardCount >= MAX_CARDS"
+            @click="addCard"
+          >
             <template #icon><Icon name="add" /></template>
           </PageAction>
-          <Button @click="cancelCustomizing">Cancel</Button>
+          <Button v-if="customizing" @click="cancelCustomizing">Cancel</Button>
           <Button variant="primary" @click="done">Done</Button>
         </template>
         <template v-else>
@@ -413,6 +485,16 @@ async function removeCard(card: DashboardCard) {
         </template>
       </template>
     </DashboardHeader>
+    <DashboardPages
+      v-if="pages.length && !fallback"
+      :model-value="dashboardId"
+      :pages="pages"
+      :customizing="customize"
+      :can-add-shared="canAddShared"
+      @update:model-value="openPage"
+      @pages="(next) => (pages = next)"
+      @stale="loadCards"
+    />
     <div class="t-stack">
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
       <Loading v-if="loading" label="Loading…" />
@@ -431,7 +513,7 @@ async function removeCard(card: DashboardCard) {
               :board="board"
               :places="places"
               :can-edit="canEdit"
-              :can-change="canCustomize"
+              :can-change="layoutEditable"
               :customizing="customizing"
               wide
               :can-up="canStep(card, -1)"
@@ -469,7 +551,7 @@ async function removeCard(card: DashboardCard) {
                 :board="board"
                 :places="places"
                 :can-edit="canEdit"
-                :can-change="canCustomize"
+                :can-change="layoutEditable"
                 :customizing="customizing"
                 :wide="false"
                 :can-up="canStep(card, -1)"
@@ -491,6 +573,16 @@ async function removeCard(card: DashboardCard) {
             </div>
           </div>
         </template>
+        <Card v-if="!cards.length && !customizing && !empty">
+          <EmptyState
+            title="No cards on this page yet"
+            :description="
+              layoutEditable
+                ? 'Customize, then Add card: a search, a group of tiles or a chart.'
+                : 'Its cards are added by the workspace\'s owners and editors.'
+            "
+          />
+        </Card>
         <Card v-if="empty && !customizing">
           <EmptyState
             title="No things yet"

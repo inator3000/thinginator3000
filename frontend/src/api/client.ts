@@ -22,6 +22,9 @@ import type {
   DashboardChartPreview,
   DashboardGroupPreview,
   DashboardLayout,
+  DashboardPage,
+  DashboardPageInput,
+  DashboardPagePatch,
   Dashboards,
   DocumentKind,
   DocumentList,
@@ -180,6 +183,19 @@ export const api = {
     request<Dashboard>('/dashboard', { ...init, query: { today } }),
   /** The dashboards the member sees: the shared ones, then their own; the one opened last. */
   dashboards: (init: ApiRequestOptions = {}) => request<Dashboards>('/dashboards', init),
+  /** A new dashboard without cards, last of the shared ones or of the member's own. */
+  createDashboard: (data: DashboardPageInput) =>
+    request<DashboardPage>('/dashboards', { method: 'POST', json: data }),
+  /** Its name, or `scope: 'shared'` to make an owner's or editor's own the workspace's. */
+  updateDashboard: (id: string, data: DashboardPagePatch) =>
+    request<DashboardPage>(`/dashboards/${id}`, { method: 'PATCH', json: data }),
+  deleteDashboard: (id: string) => request<void>(`/dashboards/${id}`, { method: 'DELETE' }),
+  /** The shared dashboards, or the member's own, in a new order; 409 when they changed meanwhile. */
+  orderDashboards: (ids: string[]) =>
+    request<Dashboards>('/dashboards/order', { method: 'PUT', json: { ids } }),
+  /** The dashboard opened last, opened first next time. */
+  rememberDashboard: (id: string) =>
+    request<void>('/dashboards/last', { method: 'PUT', json: { id } }),
   /** A dashboard's cards in order, hidden ones too, each with what it shows. */
   dashboardCards: (dashboardId: string, init: ApiRequestOptions = {}) =>
     request<DashboardCards>(`/dashboards/${dashboardId}/cards`, init),

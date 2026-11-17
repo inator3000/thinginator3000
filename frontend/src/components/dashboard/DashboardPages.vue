@@ -1,0 +1,204 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import {
+  ActionMenu,
+  type ActionMenuOption,
+  Icon,
+  type PageTab,
+  PageTabs,
+  useConfirmAction,
+  useToast,
+} from '@inator/ui-kit/v2'
+import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
+import { api } from '../../api/client'
+import type { DashboardPage } from '../../api/contracts'
+import ListNameModal from '../ListNameModal.vue'
+
+// The dashboard's pages, as dashinator's: the shared ones, a divider, then the
+// member's own (a person before them). No strip while there is one page,
+// except in Customize, where it carries Add page (shared, for owners and
+// editors, or just for me, for anyone), the open page's Rename, Make shared
+// and Delete, and tabs dragged into another order within their group.
+const props = defineProps<{
+  pages: DashboardPage[]
+  customizing: boolean
+  canAddShared: boolean
+  panelId?: string
+}>()
+const open = defineModel<string | null>({ required: true })
+const emit = defineEmits<{
+  // The pages as they are after a change made here.
+  pages: [pages: DashboardPage[]]
+  // They changed meanwhile: read them again.
+  stale: []
+}>()
+const toast = useToast()
+const confirmAction = useConfirmAction()
+
+const NAME_MAX = 40
+const GROUPS = ['shared', 'personal']
+
+const tabs = computed<PageTab[]>(() =>
+  props.pages.map((page) => ({
+    id: page.id,
+    label: page.name,
+    group: page.scope,
+    ...(page.scope === 'personal' ? { icon: 'profile' as const } : {}),
+  })),
+)
+const current = computed(() => props.pages.find((page) => page.id === open.value) ?? null)
+const sharedCount = computed(() => props.pages.filter((page) => page.scope === 'shared').length)
+
+const addOptions = computed<ActionMenuOption[]>(() => [
+  ...(props.canAddShared ? [{ label: 'Shared with the workspace', key: 'shared' }] : []),
+  { label: 'Just for me', key: 'personal' },
+])
+const pageOptions = computed<ActionMenuOption[]>(() => {
+  const page = current.value
+  if (!page?.can_edit) return []
+  const lastShared = page.scope === 'shared' && sharedCount.value <= 1
+  return [
+    { label: 'Rename', key: 'rename' },
+    ...(page.scope === 'personal' && props.canAddShared
+      ? [{ label: 'Make shared', key: 'share' }]
+      : []),
+    ...(lastShared
+      ? []
+      : [
+          { type: 'divider' as const, key: 'before-delete' },
+          { label: 'Delete page', key: 'delete', tone: 'danger' as const },
+        ]),
+  ]
+})
+
+// The name dialog: a new page of a scope, or the open one renamed.
+const naming = ref(false)
+const adding = ref<'shared' | 'personal' | null>(null)
+
+function sorted(pages: DashboardPage[]): DashboardPage[] {
+  return [
+    ...pages.filter((page) => page.scope === 'shared'),
+    ...pages.filter((page) => page.scope === 'personal'),
+  ]
+}
+
+function add(scope: string | number) {
+  adding.value = scope === 'shared' ? 'shared' : 'personal'
+  naming.value = true
+}
+
+async function saveName(name: string) {
+  if (adding.value) {
+    const made = await api.createDashboard({ name, scope: adding.value })
+    emit('pages', sorted([...props.pages, made]))
+    open.value = made.id
+    return
+  }
+  const page = current.value
+  if (!page) return
+  const renamed = await api.updateDashboard(page.id, { name })
+  emit(
+    'pages',
+    props.pages.map((one) => (one.id === renamed.id ? renamed : one)),
+  )
+}
+
+async function pageAction(key: string | number) {
+  const page = current.value
+  if (!page) return
+  if (key === 'rename') {
+    adding.value = null
+    naming.value = true
+  } else if (key === 'share') {
+    try {
+      const shared = await api.updateDashboard(page.id, { scope: 'shared' })
+      emit('pages', sorted(props.pages.map((one) => (one.id === shared.id ? shared : one))))
+    } catch (error) {
+      toast.error(requestFailureMessage(error, 'The page could not be shared'))
+    }
+  } else if (key === 'delete') {
+    const yes = await confirmAction({
+      title: `Delete “${page.name}”?`,
+      content:
+        page.scope === 'shared'
+          ? 'The page and its cards go for everyone in this workspace. The Things stay as they are.'
+          : 'The page and its cards go. The Things stay as they are.',
+      confirmLabel: 'Delete',
+      tone: 'danger',
+    })
+    if (!yes) return
+    try {
+      await api.deleteDashboard(page.id)
+      const left = props.pages.filter((one) => one.id !== page.id)
+      emit('pages', left)
+      open.value = left[0]?.id ?? null
+    } catch (error) {
+      toast.error(requestFailureMessage(error, 'The page could not be deleted'))
+    }
+  }
+}
+
+async function reorder(group: string | undefined, ids: string[]) {
+  // A viewer's shared pages stay where the workspace put them.
+  if (group === 'shared' && !props.canAddShared) return
+  try {
+    emit('pages', (await api.orderDashboards(ids)).dashboards)
+  } catch (error) {
+    if (isApiError(error) && error.status === 409) {
+      toast.error('The pages changed meanwhile: here they are as they are now.')
+      emit('stale')
+    } else {
+      toast.error(requestFailureMessage(error, 'The order could not be saved'))
+    }
+  }
+}
+</script>
+
+<template>
+  <PageTabs
+    v-model="open"
+    :tabs="tabs"
+    :groups="GROUPS"
+    aria-label="Dashboard pages"
+    :panel-id="panelId"
+    :show-single="customizing"
+    :reorderable="customizing"
+    @reorder="reorder"
+  >
+    <template v-if="customizing" #tools>
+      <ActionMenu
+        :options="addOptions"
+        label="Add page"
+        aria-label="Add page"
+        variant="soft"
+        size="small"
+        @select="add"
+      >
+        <template #icon><Icon name="add" /></template>
+      </ActionMenu>
+      <ActionMenu
+        v-if="pageOptions.length && current"
+        :options="pageOptions"
+        :aria-label="`${current.name}: page actions`"
+        variant="quiet"
+        size="small"
+        @select="pageAction"
+      />
+    </template>
+  </PageTabs>
+  <ListNameModal
+    v-model:show="naming"
+    :title="
+      adding === 'shared'
+        ? 'New shared page'
+        : adding === 'personal'
+          ? 'New page, just for me'
+          : 'Rename page'
+    "
+    :action="adding ? 'Add page' : 'Rename'"
+    :initial="adding ? '' : (current?.name ?? '')"
+    :maxlength="NAME_MAX"
+    failure-text="The page could not be saved"
+    :save="saveName"
+  />
+</template>

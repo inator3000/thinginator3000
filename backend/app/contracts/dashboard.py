@@ -40,6 +40,7 @@ NOTE_COUNT = "{n}"
 PRICE = "price"
 # The cards a layout names at most (a dashboard holds 24; room for a race).
 MAX_LAYOUT_KEYS = 64
+DASHBOARD_NAME_MAX_LENGTH = 40
 
 
 class CardAggregate(StrEnum):
@@ -114,6 +115,40 @@ class DashboardPageOut(StrictResponseModel):
     scope: Literal["shared", "personal"]
     # Whether the asking member may change its cards.
     can_edit: bool
+
+
+DashboardName = Annotated[
+    str,
+    bounded_string(
+        min_length=1, max_length=DASHBOARD_NAME_MAX_LENGTH, strip_whitespace=True, single_line=True
+    ),
+]
+
+
+class DashboardIn(StrictRequestModel):
+    """A new dashboard, without cards, last of its scope: ``shared`` with the
+    workspace (owners and editors), or the member's own (any member)."""
+
+    name: DashboardName
+    scope: Literal["shared", "personal"] = "personal"
+
+
+class DashboardPatch(StrictRequestModel):
+    """A new name; ``scope: shared`` makes an owner's or editor's own
+    dashboard the workspace's, last of the shared ones."""
+
+    name: DashboardName | None = None
+    scope: Literal["shared"] | None = None
+
+
+class DashboardOrderIn(StrictRequestModel):
+    """The shared dashboards, or the member's own, each once, in the order wanted."""
+
+    ids: Annotated[list[UUID], bounded_collection(min_length=1, max_length=MAX_LAYOUT_KEYS)]
+
+
+class DashboardLastIn(StrictRequestModel):
+    id: UUID
 
 
 class DashboardsOut(StrictResponseModel):

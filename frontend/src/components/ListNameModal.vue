@@ -10,17 +10,20 @@ import {
   requestFailureMessage,
 } from '@inator/ui-kit/v2'
 
-// A list's name: for a new list, or another one for a list. `save` does the
-// request; the dialog stays open with its failure until it succeeds.
+// A list's name (or a dashboard page's): for a new one, or another one for
+// it. `save` does the request; the dialog stays open with its failure until
+// it succeeds.
 const props = withDefaults(
   defineProps<{
     title: string
     action: string
     initial?: string
     hint?: string
+    maxlength?: number
+    failureText?: string
     save: (name: string) => Promise<unknown>
   }>(),
-  { initial: '', hint: '' },
+  { initial: '', hint: '', maxlength: 80, failureText: 'The list could not be saved' },
 )
 const show = defineModel<boolean>('show', { required: true })
 
@@ -42,7 +45,7 @@ async function submit() {
     await props.save(wanted)
     show.value = false
   } catch (error) {
-    failure.value = requestFailureMessage(error, 'The list could not be saved')
+    failure.value = requestFailureMessage(error, props.failureText)
   } finally {
     busy.value = false
   }
@@ -60,7 +63,7 @@ async function submit() {
     <form @submit.prevent="submit">
       <FormStack>
         <Field label="Name" :hint="hint" :error="failure">
-          <TextInput v-model="name" :maxlength="80" aria-label="Name" autocomplete="off" />
+          <TextInput v-model="name" :maxlength="maxlength" aria-label="Name" autocomplete="off" />
         </Field>
       </FormStack>
     </form>

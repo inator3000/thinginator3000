@@ -246,13 +246,17 @@ describe('the dashboard layout', () => {
     ])
   })
 
-  it('shows a viewer the shared layout, hidden cards left out, and no Customize', async () => {
+  it('shows a viewer the shared layout, hidden cards left out, its cards not customizable', async () => {
     await open([counts(), sumCard, ...BUILTIN_KEYS.map((key) => builtin(key, key === 'places'))], {
       role: 'viewer',
     })
     expect(layout()[1]).toMatchObject({ wide: ['recently_added'] })
     expect((layout()[1] as { narrow: string[] }).narrow[0]).toBe('c1')
-    expect(() => button('Customize dashboard')).toThrow()
+    // Customize is there for pages of their own; the shared page's cards stay put.
+    button('Customize dashboard').click()
+    await flushPromises()
+    expect(document.querySelector('.t-dash-slot__bar')).toBeNull()
+    expect(() => button('Add card')).toThrow()
   })
 
   it('is the built-in one with the board’s counts, without Customize, when the cards cannot be read', async () => {

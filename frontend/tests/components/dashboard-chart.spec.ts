@@ -8,6 +8,7 @@ import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { DashboardCard } from '../../src/api/contracts'
+import DashboardChartCard from '../../src/components/dashboard/DashboardChartCard.vue'
 import { chartPeriodQuery } from '../../src/lib/dashboard'
 import { builtin, cardsBody, countsGroup, dashboardsBody } from './dashboard-support'
 import { asRole } from './workspace-role'
@@ -180,6 +181,13 @@ describe('a chart card', () => {
     })
     await open([count])
     expect(chartCard()?.querySelectorAll('a')).toHaveLength(0)
+    // Each bar still reads as its period and value.
+    const bars = [...(chartCard()?.querySelectorAll('ol [role="img"]') ?? [])]
+    expect(bars.map((bar) => bar.getAttribute('aria-label'))).toEqual([
+      'Sep 2026: 0',
+      'Oct 2026: 2',
+      'Nov 2026: 0',
+    ])
     expect(chartCard()?.querySelector('button[aria-label^="Currency"]')).toBeNull()
     expect(text(chartCard()?.querySelector('strong'))).toBe('2')
     expect(text(chartCard())).toContain('bought in 3 months')
@@ -276,5 +284,82 @@ describe('the chart dialog', () => {
       title: 'Spend',
       click_through: true,
     })
+  })
+})
+
+describe('a chart card on its own', () => {
+  const card = (chart: DashboardCard['chart'], step: 'month' | 'year' = 'month') => ({
+    title: 'Spend',
+    query: 'tag:tools',
+    by: 'bought' as const,
+    step,
+    chart: chart ?? {},
+    field: 'price',
+    clickThrough: false,
+  })
+  function mountCard(props: ReturnType<typeof card>) {
+    const local = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:p(.*)*', component: { template: '<i />' } }],
+    })
+    return mount(DashboardChartCard, {
+      props,
+      attachTo: document.body,
+      global: { plugins: [local] },
+    })
+  }
+  const bars = (root: Element) => [...root.querySelectorAll<HTMLElement>('ol [role="img"]')]
+
+  it('keeps the currency picked when its cards are read again, and falls back when it is gone', async () => {
+    const one = mountCard(card(spend().chart))
+    one.element.querySelector<HTMLButtonElement>('button[aria-label^="Currency"]')?.click()
+    await flushPromises()
+    ;[...document.querySelectorAll<HTMLElement>('[role="option"], [role="menuitemradio"]')]
+      .find((el) => el.textContent?.trim() === 'UAH')
+      ?.click()
+    await flushPromises()
+    expect(text(one.element)).toContain('900')
+    const again = spend().chart
+    if (!again?.series?.[1]) throw new Error('No UAH series')
+    again.series[1] = { ...again.series[1], total: '950.00', values: ['950.00', '0.00', '0.00'] }
+    await one.setProps({ chart: again })
+    expect(text(one.element)).toContain('950')
+    await one.setProps({ chart: { ...again, series: again.series.slice(0, 1) } })
+    expect(text(one.element)).toContain('€165')
+    one.unmount()
+  })
+
+  it('names a yearly bar by its year once', () => {
+    const one = mountCard(
+      card(
+        {
+          periods: ['2025-01-01', '2026-01-01'],
+          things: 1,
+          series: [{ currency: 'EUR', values: ['0.00', '40.00'], total: '40.00', things: 1 }],
+        },
+        'year',
+      ),
+    )
+    expect(bars(one.element).map((bar) => bar.getAttribute('aria-label'))).toEqual([
+      '2025: €0',
+      '2026: €40',
+    ])
+    one.unmount()
+  })
+
+  it('draws no bar for a period below zero and marks it', () => {
+    const one = mountCard({
+      ...card({
+        periods: PERIODS,
+        things: 3,
+        series: [{ currency: null, unit: '°C', values: ['-5', '10', '0'], total: '5', things: 3 }],
+      }),
+      field: 'lab.temp',
+    })
+    const drawn = bars(one.element).map((bar) => bar.querySelector<HTMLElement>('.t-chart__bar'))
+    expect(drawn.map((bar) => bar?.style.height)).toEqual(['0px', '100%', '0px'])
+    expect(drawn[0]?.classList.contains('t-chart__bar--below')).toBe(true)
+    expect(bars(one.element)[0]?.getAttribute('aria-label')).toBe('Sep 2026: -5 °C')
+    one.unmount()
   })
 })

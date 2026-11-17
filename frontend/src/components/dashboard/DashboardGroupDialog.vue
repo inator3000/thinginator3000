@@ -24,14 +24,9 @@ import type {
   DashboardTileInput,
 } from '../../api/contracts'
 import { saveFailureMessage } from '../../lib/saveFailure'
-import {
-  builtinSections,
-  queryProblem,
-  type QueryProblem,
-  type QueryVocabulary,
-} from '../../lib/thingQuery'
-import { classFieldColumns } from '../../lib/thingTable'
+import { queryProblem, type QueryProblem } from '../../lib/thingQuery'
 import ThingQueryInput from '../ThingQueryInput.vue'
+import { PRICE, useCardSources } from './cardSources'
 import DashboardGroupCard from './DashboardGroupCard.vue'
 
 type Metric = NonNullable<DashboardTileInput['aggregate']>
@@ -48,7 +43,6 @@ const show = defineModel<boolean>('show', { required: true })
 const emit = defineEmits<{ saved: [card: DashboardCard]; switch: [kind: 'search' | 'chart'] }>()
 
 const MAX_TILES = 8
-const PRICE = 'price'
 const NOTE_COUNT = '{n}'
 const METRICS: { value: Metric; label: string }[] = [
   { value: 'count', label: 'Count' },
@@ -84,8 +78,7 @@ function draftOf(tile?: DashboardTile): TileDraft {
 const title = ref('')
 const clickThrough = ref(true)
 const tiles = ref<TileDraft[]>([])
-const fields = ref<{ value: string; label: string; unit: string | null }[]>([])
-const vocabulary = ref<QueryVocabulary>({ classes: [], tags: [], places: [] })
+const { vocabulary, fieldOptions, load } = useCardSources()
 const loading = ref(false)
 const failure = ref('')
 const saving = ref(false)
@@ -99,13 +92,6 @@ const previewFailure = ref('')
 const previewing = ref(false)
 
 const editing = computed(() => Boolean(props.card))
-const fieldOptions = computed(() => [
-  { value: PRICE, label: 'Price' },
-  ...fields.value.map((one) => ({
-    value: one.value,
-    label: one.unit ? `${one.label} (${one.unit})` : one.label,
-  })),
-])
 
 function tileBody(tile: TileDraft): DashboardTileInput {
   const note = tile.note.trim()
@@ -195,27 +181,7 @@ async function open() {
   clickThrough.value = card?.click_through ?? true
   tiles.value = card?.tiles?.length ? card.tiles.map(draftOf) : [draftOf()]
   try {
-    const [found, classes, tags, tree, builtins] = await Promise.all([
-      api.lists(),
-      api.classes(),
-      api.tags(),
-      api.placeTree(),
-      api.builtinClasses().catch(() => null),
-    ])
-    fields.value = [...classFieldColumns(classes.items)]
-      .filter(([, info]) => info.number)
-      .map(([key, info]) => ({
-        value: key,
-        label: `${info.className} · ${info.label}`,
-        unit: info.unit,
-      }))
-    vocabulary.value = {
-      classes: classes.items.map((item) => ({ name: item.name, fields: item.fields })),
-      tags: tags.map((item) => item.name),
-      places: [...new Set(tree.items.map((item) => item.name))],
-      lists: found.items.map((item) => item.name),
-      sections: builtins ? builtinSections(builtins.items) : {},
-    }
+    await load()
   } catch (error) {
     failure.value = requestFailureMessage(error, 'The lists and classes could not be loaded')
   } finally {

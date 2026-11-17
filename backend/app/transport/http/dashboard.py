@@ -13,7 +13,7 @@ from inator_backend_kit.context import OperationContext
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
-from app.application.dashboard import cards
+from app.application.dashboard import cards, pages
 from app.application.things import queries
 from app.contracts.dashboard import (
     ChartCardIn,
@@ -24,7 +24,12 @@ from app.contracts.dashboard import (
     DashboardCardPreviewOut,
     DashboardCardsOut,
     DashboardCardsOutV1,
+    DashboardIn,
+    DashboardLastIn,
     DashboardLayoutIn,
+    DashboardOrderIn,
+    DashboardPageOut,
+    DashboardPatch,
     DashboardsOut,
     DuplicateCardIn,
     GroupCardIn,
@@ -72,6 +77,113 @@ async def list_dashboards(
 
     return await cards.list_dashboards(
         workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
+    )
+
+
+@router.post(
+    "/dashboards",
+    response_model=DashboardPageOut,
+    status_code=201,
+    responses=error_responses(errors.WORKSPACE_EDITOR_REQUIRED, errors.DASHBOARD_LIMIT),
+)
+async def create_dashboard(
+    payload: DashboardIn,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """A new dashboard without cards, last of its scope: shared with the
+    workspace (owners and editors), or the member's own (any member, viewers
+    too; only they see it)."""
+
+    return await pages.create_dashboard(
+        payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
+    )
+
+
+@router.put(
+    "/dashboards/order",
+    response_model=DashboardsOut,
+    responses=error_responses(
+        errors.DASHBOARD_NOT_FOUND, errors.WORKSPACE_EDITOR_REQUIRED, errors.DASHBOARD_ORDER_STALE
+    ),
+)
+async def order_dashboards(
+    payload: DashboardOrderIn,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """The shared dashboards, or the member's own, each once in the order
+    wanted; 409 when they are not the ones there are now."""
+
+    return await pages.order_dashboards(
+        payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
+    )
+
+
+@router.put(
+    "/dashboards/last",
+    status_code=204,
+    responses=error_responses(errors.DASHBOARD_NOT_FOUND),
+)
+async def remember_dashboard(
+    payload: DashboardLastIn,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """The dashboard the member opened last: ``last_id`` of ``GET /dashboards``."""
+
+    await pages.remember_dashboard(
+        dashboard_id=payload.id,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.patch(
+    "/dashboards/{dashboard_id}",
+    response_model=DashboardPageOut,
+    responses=error_responses(
+        errors.DASHBOARD_NOT_FOUND, errors.WORKSPACE_EDITOR_REQUIRED, errors.DASHBOARD_LIMIT
+    ),
+)
+async def update_dashboard(
+    dashboard_id: UUID,
+    payload: DashboardPatch,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """A new name; ``scope: shared`` makes an owner's or editor's own
+    dashboard the workspace's."""
+
+    return await pages.update_dashboard(
+        dashboard_id=dashboard_id,
+        payload=payload,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.delete(
+    "/dashboards/{dashboard_id}",
+    status_code=204,
+    responses=error_responses(
+        errors.DASHBOARD_NOT_FOUND, errors.WORKSPACE_EDITOR_REQUIRED, errors.DASHBOARD_LAST_SHARED
+    ),
+)
+async def delete_dashboard(
+    dashboard_id: UUID,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """The dashboard and its cards. The workspace keeps one shared dashboard."""
+
+    await pages.delete_dashboard(
+        dashboard_id=dashboard_id,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
     )
 
 

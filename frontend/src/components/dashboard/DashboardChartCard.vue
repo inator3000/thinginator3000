@@ -69,7 +69,13 @@ const links = computed(() => Boolean(props.clickThrough && !props.preview && !pr
 const per = computed(() => `${props.by} per ${props.step}`)
 const periods = computed(() => props.chart.periods ?? [])
 const values = computed(() => (shown.value?.values ?? []).map((value) => Number(value)))
+// Bars rise from zero to the largest period; a period below zero (a number
+// field can sum to less) draws none and is marked, its value in its label.
 const max = computed(() => Math.max(0, ...values.value))
+function barHeight(index: number): string {
+  const value = values.value[index] ?? 0
+  return max.value && value > 0 ? `${(value / max.value) * 100}%` : '0'
+}
 // A label under every few bars, counted back from the current period: about a
 // dozen months or years, half a dozen weeks ("21 Sep" is wider); half as many
 // on a narrow card. The others say theirs when read or hovered.
@@ -112,7 +118,11 @@ const counted = computed(() => (props.field ? `of ${thingsText(shown.value?.thin
 
 function barLabel(index: number): string {
   const start = periods.value[index] ?? ''
-  return `${chartPeriodLabel(start, props.step)} ${start.slice(0, 4)}: ${amountText(values.value[index] ?? 0)}`
+  const period =
+    props.step === 'year'
+      ? chartPeriodLabel(start, props.step)
+      : `${chartPeriodLabel(start, props.step)} ${start.slice(0, 4)}`
+  return `${period}: ${amountText(values.value[index] ?? 0)}`
 }
 </script>
 
@@ -148,14 +158,17 @@ function barLabel(index: number): string {
             :is="links ? RouterLink : 'span'"
             class="t-chart__hit"
             :class="{ 't-chart__hit--link': links }"
-            v-bind="links ? { to: chartBarLink(query, by, start, step) } : {}"
+            v-bind="links ? { to: chartBarLink(query, by, start, step) } : { role: 'img' }"
             :aria-label="barLabel(index)"
             :title="barLabel(index)"
           >
             <span
               class="t-chart__bar"
-              :class="{ 't-chart__bar--none': !values[index] }"
-              :style="{ height: max ? `${((values[index] ?? 0) / max) * 100}%` : '0' }"
+              :class="{
+                't-chart__bar--none': !values[index],
+                't-chart__bar--below': (values[index] ?? 0) < 0,
+              }"
+              :style="{ height: barHeight(index) }"
             />
           </component>
           <span
@@ -241,6 +254,10 @@ function barLabel(index: number): string {
 }
 .t-chart__bar--none {
   background: var(--color-border);
+}
+/* Below zero: a muted mark under the baseline's height, not a bar. */
+.t-chart__bar--below {
+  background: var(--color-text-muted);
 }
 .t-chart__hit--link:hover .t-chart__bar {
   opacity: 1;
