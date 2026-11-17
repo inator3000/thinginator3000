@@ -738,6 +738,7 @@ async def dashboard(
     due_filter = (
         ThingMaintenance.workspace_id == workspace_id,
         ThingMaintenance.done_on.is_(None),
+        ThingMaintenance.skipped_on.is_(None),
         ThingMaintenance.scheduled_on <= today + timedelta(days=MAINTENANCE_AHEAD_DAYS),
         Thing.status == ThingStatus.OWNED.value,
     )

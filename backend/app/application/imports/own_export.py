@@ -13,7 +13,7 @@ import json
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -43,6 +43,7 @@ from app.application.imports.reading import (
     whole_quantity,
 )
 from app.application.lists.commands import MAX_LISTS
+from app.application.maintenance.recurrence import ANCHORS, UNITS
 from app.application.things.builtin import BLOCKS
 from app.application.things.field_values import MAX_NUMBER
 from app.contracts import lists as list_contract
@@ -50,7 +51,7 @@ from app.contracts.asset_ids import MAX_ASSET_ID
 from app.contracts.currencies import is_currency
 from app.contracts.links import web_link
 from app.contracts.lists import MANUAL, MAX_COLUMNS, MAX_ITEMS, ListIn
-from app.contracts.maintenance import MAINTENANCE_MAX
+from app.contracts.maintenance import MAINTENANCE_MAX, MAINTENANCE_SERIES_MAX
 from app.contracts.things import (
     NAME_MAX_LENGTH,
     NOTES_MAX_LENGTH,
@@ -159,6 +160,22 @@ class OwnEntity(Entity):
     slot_ref: str | None = None
     slot_limits: list[OwnSlotLimit] = field(default_factory=list)
     events: list[OwnEvent] = field(default_factory=list)
+    maintenance_series: list[OwnSeries] = field(default_factory=list)
+
+
+@dataclass
+class OwnSeries:
+    """A Thing's repeating maintenance: its rule and template."""
+
+    ref: str
+    title: str
+    notes: str | None
+    cost: Decimal | None
+    currency: str | None
+    every: int
+    unit: str
+    anchor: str
+    starts_on: date
 
 
 @dataclass
@@ -507,12 +524,60 @@ def _history_maintenance(entry: OwnEvent, default_currency: str | None, left: _L
     )
 
 
+def _read_series(rows: Any, default_currency: str | None, left: _Left) -> list[OwnSeries]:
+    """The Thing's repeating series, at most ``MAINTENANCE_SERIES_MAX``; one
+    whose rule cannot be read is left out, its entries kept as one-offs."""
+
+    series: list[OwnSeries] = []
+    for raw in object_rows(rows):
+        ref = str_id(raw.get("id"))
+        every = _int_in(raw.get("every"), 1, 999)
+        unit, anchor = raw.get("unit"), raw.get("anchor")
+        starts_on = day_of(raw.get("starts_on"))
+        if (
+            ref is None
+            or any(row.ref == ref for row in series)
+            or every is None
+            or unit not in UNITS
+            or anchor not in ANCHORS
+            or starts_on is None
+            or len(series) >= MAINTENANCE_SERIES_MAX
+        ):
+            left.details += 1
+            continue
+        cost, currency = _read_price(
+            {"price": raw.get("cost"), "currency": raw.get("currency")}, default_currency, left
+        )
+        title = short_text(raw.get("title"), NAME_MAX_LENGTH, left.cut, left.joined)
+        series.append(
+            OwnSeries(
+                ref=ref,
+                title=title or "Maintenance",
+                notes=short_text(raw.get("notes"), NOTES_MAX_LENGTH, left.cut),
+                cost=cost,
+                currency=currency,
+                every=every,
+                unit=unit,
+                anchor=anchor,
+                starts_on=starts_on,
+            )
+        )
+    return series
+
+
 def _read_maintenance(
-    rows: Any, history: list[OwnEvent], default_currency: str | None, left: _Left
+    rows: Any,
+    history: list[OwnEvent],
+    default_currency: str | None,
+    left: _Left,
+    series: list[OwnSeries] = (),
 ) -> list[Maintenance]:
     """The Thing's ``maintenance`` rows, then its old ``maintenance`` history
-    entries, at most ``MAINTENANCE_MAX`` together."""
+    entries, at most ``MAINTENANCE_MAX`` together. An entry keeps its series
+    if the Thing has it; a series' second open entry becomes a one-off."""
 
+    known = {row.ref for row in series}
+    opened: set[str] = set()
     entries: list[Maintenance] = []
     for raw in object_rows(rows):
         if len(entries) >= MAINTENANCE_MAX:
@@ -530,7 +595,18 @@ def _read_maintenance(
             scheduled_on=day_of(raw.get("scheduled_on")),
             done_on=day_of(raw.get("done_on")),
             created_at=instant_of(raw.get("created_at")),
+            skipped_on=day_of(raw.get("skipped_on")),
+            series=str_id(raw.get("series")),
         )
+        if entry.done_on is not None and entry.skipped_on is not None:
+            # Done and skipped at once: done.
+            entry.skipped_on = None
+        if entry.series not in known or (
+            entry.done_on is None and entry.skipped_on is None and entry.series in opened
+        ):
+            entry.series = None
+        elif entry.done_on is None and entry.skipped_on is None:
+            opened.add(entry.series)
         left.details += sum(
             kept is None and raw.get(key) not in (None, "")
             for key, kept in (
@@ -538,6 +614,8 @@ def _read_maintenance(
                 ("notes", entry.notes),
                 ("scheduled_on", entry.scheduled_on),
                 ("done_on", entry.done_on),
+                ("skipped_on", entry.skipped_on),
+                ("series", entry.series),
                 ("created_at", entry.created_at),
             )
         )
@@ -692,6 +770,7 @@ def _read_thing(
             ("slot_limits", list),
             ("events", list),
             ("maintenance", list),
+            ("maintenance_series", list),
             ("parent", str),
             ("slot", str),
         )
@@ -707,6 +786,7 @@ def _read_thing(
     if status is not None and status not in THING_STATUSES:
         left.details += 1
     events = _read_events(raw.get("events"), left)
+    series = _read_series(raw.get("maintenance_series"), default_currency, left)
     entity = OwnEntity(
         ref=ref,
         parent_ref=str_id(raw.get("parent")),
@@ -742,7 +822,9 @@ def _read_thing(
             [entry for entry in events if entry.type == HISTORY_MAINTENANCE],
             default_currency,
             left,
+            series,
         ),
+        maintenance_series=series,
         wants_number=asset_id is not None,
     )
     left.details += sum(

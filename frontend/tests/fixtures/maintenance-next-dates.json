@@ -1,0 +1,215 @@
+{
+  "about": "When a repeating maintenance series' next occurrence falls. The backend's recurrence and the frontend's Mark done preview both read these: closed_on is the day the occurrence was done or skipped, next is null past 9999-12-30.",
+  "vectors": [
+    {
+      "name": "every 10 days from done",
+      "every": 10,
+      "unit": "day",
+      "anchor": "done",
+      "starts_on": "2026-01-01",
+      "scheduled_on": "2026-01-01",
+      "closed_on": "2026-01-05",
+      "next": "2026-01-15"
+    },
+    {
+      "name": "every 2 weeks from done",
+      "every": 2,
+      "unit": "week",
+      "anchor": "done",
+      "starts_on": "2026-03-01",
+      "scheduled_on": "2026-03-01",
+      "closed_on": "2026-03-03",
+      "next": "2026-03-17"
+    },
+    {
+      "name": "every 3 months from done",
+      "every": 3,
+      "unit": "month",
+      "anchor": "done",
+      "starts_on": "2026-11-17",
+      "scheduled_on": "2026-11-17",
+      "closed_on": "2026-11-17",
+      "next": "2027-02-17"
+    },
+    {
+      "name": "every year from done",
+      "every": 1,
+      "unit": "year",
+      "anchor": "done",
+      "starts_on": "2026-05-04",
+      "scheduled_on": "2026-05-04",
+      "closed_on": "2026-05-10",
+      "next": "2027-05-10"
+    },
+    {
+      "name": "a month after Jan 31 is Feb 28",
+      "every": 1,
+      "unit": "month",
+      "anchor": "done",
+      "starts_on": "2027-01-31",
+      "scheduled_on": "2027-01-31",
+      "closed_on": "2027-01-31",
+      "next": "2027-02-28"
+    },
+    {
+      "name": "a month after Jan 31 in a leap year is Feb 29",
+      "every": 1,
+      "unit": "month",
+      "anchor": "done",
+      "starts_on": "2028-01-31",
+      "scheduled_on": "2028-01-31",
+      "closed_on": "2028-01-31",
+      "next": "2028-02-29"
+    },
+    {
+      "name": "from done, a month end drifts",
+      "every": 1,
+      "unit": "month",
+      "anchor": "done",
+      "starts_on": "2027-01-31",
+      "scheduled_on": "2027-02-28",
+      "closed_on": "2027-02-28",
+      "next": "2027-03-28"
+    },
+    {
+      "name": "a year after Feb 29 is Feb 28",
+      "every": 1,
+      "unit": "year",
+      "anchor": "done",
+      "starts_on": "2028-02-29",
+      "scheduled_on": "2028-02-29",
+      "closed_on": "2028-02-29",
+      "next": "2029-02-28"
+    },
+    {
+      "name": "calendar month ends do not drift: Feb 28 then Mar 31",
+      "every": 1,
+      "unit": "month",
+      "anchor": "calendar",
+      "starts_on": "2027-01-31",
+      "scheduled_on": "2027-02-28",
+      "closed_on": "2027-02-28",
+      "next": "2027-03-31"
+    },
+    {
+      "name": "calendar Jan 31 then Feb 28",
+      "every": 1,
+      "unit": "month",
+      "anchor": "calendar",
+      "starts_on": "2027-01-31",
+      "scheduled_on": "2027-01-31",
+      "closed_on": "2027-01-31",
+      "next": "2027-02-28"
+    },
+    {
+      "name": "calendar Feb 29 yearly falls on Feb 28, then back on Feb 29",
+      "every": 1,
+      "unit": "year",
+      "anchor": "calendar",
+      "starts_on": "2028-02-29",
+      "scheduled_on": "2031-02-28",
+      "closed_on": "2031-02-28",
+      "next": "2032-02-29"
+    },
+    {
+      "name": "calendar Feb 29 yearly, the year after",
+      "every": 1,
+      "unit": "year",
+      "anchor": "calendar",
+      "starts_on": "2028-02-29",
+      "scheduled_on": "2028-02-29",
+      "closed_on": "2028-03-01",
+      "next": "2029-02-28"
+    },
+    {
+      "name": "calendar, done late: the first slot after the done day",
+      "every": 1,
+      "unit": "month",
+      "anchor": "calendar",
+      "starts_on": "2026-01-10",
+      "scheduled_on": "2026-02-10",
+      "closed_on": "2026-04-20",
+      "next": "2026-05-10"
+    },
+    {
+      "name": "calendar, done on a slot day: the slot after it",
+      "every": 1,
+      "unit": "month",
+      "anchor": "calendar",
+      "starts_on": "2026-01-10",
+      "scheduled_on": "2026-02-10",
+      "closed_on": "2026-03-10",
+      "next": "2026-04-10"
+    },
+    {
+      "name": "calendar, done early: the slot after the planned day",
+      "every": 3,
+      "unit": "month",
+      "anchor": "calendar",
+      "starts_on": "2026-01-15",
+      "scheduled_on": "2026-04-15",
+      "closed_on": "2026-03-01",
+      "next": "2026-07-15"
+    },
+    {
+      "name": "from done, done early: counts from the done day",
+      "every": 3,
+      "unit": "month",
+      "anchor": "done",
+      "starts_on": "2026-01-15",
+      "scheduled_on": "2026-04-15",
+      "closed_on": "2026-03-01",
+      "next": "2026-06-01"
+    },
+    {
+      "name": "calendar every 2 weeks, done late",
+      "every": 2,
+      "unit": "week",
+      "anchor": "calendar",
+      "starts_on": "2026-01-05",
+      "scheduled_on": "2026-01-19",
+      "closed_on": "2026-02-03",
+      "next": "2026-02-16"
+    },
+    {
+      "name": "calendar every 10 days, undated occurrence",
+      "every": 10,
+      "unit": "day",
+      "anchor": "calendar",
+      "starts_on": "2026-01-01",
+      "scheduled_on": null,
+      "closed_on": "2026-01-25",
+      "next": "2026-01-31"
+    },
+    {
+      "name": "calendar every 2 years",
+      "every": 2,
+      "unit": "year",
+      "anchor": "calendar",
+      "starts_on": "2026-06-30",
+      "scheduled_on": "2026-06-30",
+      "closed_on": "2026-07-02",
+      "next": "2028-06-30"
+    },
+    {
+      "name": "past the last day a date holds",
+      "every": 1,
+      "unit": "year",
+      "anchor": "done",
+      "starts_on": "9999-06-01",
+      "scheduled_on": "9999-06-01",
+      "closed_on": "9999-06-01",
+      "next": null
+    },
+    {
+      "name": "calendar past the last day a date holds",
+      "every": 6,
+      "unit": "day",
+      "anchor": "calendar",
+      "starts_on": "9999-12-20",
+      "scheduled_on": "9999-12-26",
+      "closed_on": "9999-12-26",
+      "next": null
+    }
+  ]
+}

@@ -684,11 +684,69 @@ class ThingFile(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixi
     )
 
 
-class ThingMaintenance(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
-    """One maintenance entry of a Thing: planned (``done_on`` empty, maybe a
-    ``scheduled_on`` day) or done. Its cost keeps the money rules of a price.
+class MaintenanceSeries(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
+    """A Thing's repeating maintenance: the rule (``every`` ``unit``s, counted
+    from the day it was done or on its own calendar from ``starts_on``) and
+    the template each next occurrence copies. Its occurrences are ordinary
+    ``thing_maintenance`` rows naming it; at most one of them is open.
 
     Rows go with their Thing (``ON DELETE CASCADE``).
+    """
+
+    __tablename__ = "maintenance_series"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["thing_id", "workspace_id"],
+            ["things.id", "things.workspace_id"],
+            name="fk_maintenance_series_thing_workspace",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("every BETWEEN 1 AND 999", name="ck_maintenance_series_every"),
+        CheckConstraint(
+            "unit IN ('day', 'week', 'month', 'year')", name="ck_maintenance_series_unit"
+        ),
+        CheckConstraint("anchor IN ('done', 'calendar')", name="ck_maintenance_series_anchor"),
+        CheckConstraint("cost IS NULL OR cost >= 0", name="ck_maintenance_series_cost"),
+        CheckConstraint(
+            "currency IS NULL OR (length(currency) = 3 AND upper(currency) = currency)",
+            name="ck_maintenance_series_currency",
+        ),
+        CheckConstraint(
+            "cost IS NULL OR currency IS NOT NULL", name="ck_maintenance_series_costed_currency"
+        ),
+        Index("ix_maintenance_series_workspace_thing", "workspace_id", "thing_id"),
+    )
+
+    thing_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True))
+    title: Mapped[str] = mapped_column(String(200))
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cost: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    every: Mapped[int] = mapped_column(SmallInteger)
+    unit: Mapped[str] = mapped_column(String(5))
+    anchor: Mapped[str] = mapped_column(String(8))
+    starts_on: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now(), onupdate=utc_now
+    )
+
+
+# An occurrence nobody has done or skipped yet.
+MAINTENANCE_OPEN = "done_on IS NULL AND skipped_on IS NULL"
+
+
+class ThingMaintenance(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
+    """One maintenance entry of a Thing: planned (``done_on`` and
+    ``skipped_on`` empty, maybe a ``scheduled_on`` day), done or skipped (a
+    series' occurrence only). Its cost keeps the money rules of a price.
+
+    Rows go with their Thing (``ON DELETE CASCADE``); a removed series leaves
+    its history as one-off entries (``ON DELETE SET NULL``). That key is the
+    series id alone, so the workspace column is never nulled with it: the
+    commands check that a series and its rows share a workspace.
     """
 
     __tablename__ = "thing_maintenance"
@@ -707,14 +765,27 @@ class ThingMaintenance(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAu
         CheckConstraint(
             "cost IS NULL OR currency IS NOT NULL", name="ck_thing_maintenance_costed_currency"
         ),
+        CheckConstraint(
+            "done_on IS NULL OR skipped_on IS NULL", name="ck_thing_maintenance_one_outcome"
+        ),
         Index("ix_thing_maintenance_workspace_thing", "workspace_id", "thing_id"),
         # The dashboard's "Maintenance due": planned entries by their day.
         Index(
             "ix_thing_maintenance_workspace_planned",
             "workspace_id",
             "scheduled_on",
-            postgresql_where=text("done_on IS NULL"),
-            sqlite_where=text("done_on IS NULL"),
+            postgresql_where=text(MAINTENANCE_OPEN),
+            sqlite_where=text(MAINTENANCE_OPEN),
+        ),
+        Index("ix_thing_maintenance_series", "series_id"),
+        # A series has one open occurrence at most: a second Mark done of the
+        # same one can never plan two next ones.
+        Index(
+            "ux_thing_maintenance_series_open",
+            "series_id",
+            unique=True,
+            postgresql_where=text(f"series_id IS NOT NULL AND {MAINTENANCE_OPEN}"),
+            sqlite_where=text(f"series_id IS NOT NULL AND {MAINTENANCE_OPEN}"),
         ),
     )
 
@@ -725,6 +796,14 @@ class ThingMaintenance(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAu
     currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     scheduled_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     done_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    skipped_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    series_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey(
+            "maintenance_series.id", name="fk_thing_maintenance_series", ondelete="SET NULL"
+        ),
+        nullable=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, server_default=func.now()
     )

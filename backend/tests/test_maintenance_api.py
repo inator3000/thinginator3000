@@ -140,7 +140,13 @@ async def test_a_new_thing_without_entries_lists_none(api_database) -> None:
     alice = await member(api_database, "alice")
     lamp = await alice.thing("Lamp")
 
-    assert await alice.ok("GET", _path(lamp)) == {"items": [], "spent": [], "limit": 500}
+    assert await alice.ok("GET", _path(lamp)) == {
+        "items": [],
+        "series": [],
+        "spent": [],
+        "limit": 500,
+        "series_limit": 50,
+    }
 
 
 async def test_marking_done_editing_and_deleting_write_history(api_database) -> None:

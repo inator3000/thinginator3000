@@ -183,7 +183,11 @@ async def _seed(
         client,
         "POST",
         f"/api/things/{owner}/maintenance",
-        {"title": f"{label} service", "scheduled_on": datetime.now(UTC).date().isoformat()},
+        {
+            "title": f"{label} service",
+            "scheduled_on": datetime.now(UTC).date().isoformat(),
+            "repeat": {"every": 1, "unit": "year"},
+        },
     )
     history = await _send(client, "GET", f"/api/things/{lamp['id']}/events")
     # One import that ran (it stays listed), one uploaded and not started.
@@ -238,6 +242,7 @@ async def _seed(
         "photo_id": photo["id"],
         "document_id": document["id"],
         "entry_id": service["id"],
+        "series_id": service["series_id"],
         "event_id": history["items"][-1]["id"],
         "class_id": rack["id"],
         "spare_class_id": spare_class["id"],
@@ -312,6 +317,10 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
                 "DELETE /api/things/{thing_id}/documents/{document_id}",
                 "PATCH /api/things/{thing_id}/maintenance/{entry_id}",
                 "DELETE /api/things/{thing_id}/maintenance/{entry_id}",
+                "POST /api/things/{thing_id}/maintenance/{entry_id}/done",
+                "POST /api/things/{thing_id}/maintenance/{entry_id}/skip",
+                "PATCH /api/things/{thing_id}/maintenance-series/{series_id}",
+                "DELETE /api/things/{thing_id}/maintenance-series/{series_id}",
             )
         },
     }
@@ -396,6 +405,20 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     )
                     await _send(client_a, "PUT", f"/api/lists/{fresh['id']}/share")
                     return {"list_id": fresh["id"]}
+                # Closing or stopping a series takes its open entry away: a
+                # fresh repeating one of A's.
+                if route in (
+                    "POST /api/things/{thing_id}/maintenance/{entry_id}/done",
+                    "POST /api/things/{thing_id}/maintenance/{entry_id}/skip",
+                    "DELETE /api/things/{thing_id}/maintenance-series/{series_id}",
+                ):
+                    entry = await _send(
+                        client_a,
+                        "POST",
+                        f"/api/things/{own['parent_id']}/maintenance",
+                        {"title": "probe repeat", "repeat": {"every": 1, "unit": "week"}},
+                    )
+                    return {"entry_id": entry["id"], "series_id": entry["series_id"]}
                 # The two controls that take what they name away get rows of
                 # their own: a shared workspace of A's, one with a member to remove.
                 # Removing a card takes it away: a fresh one of A's.
@@ -443,6 +466,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "photo_id": foreign["photo_id"],
                     "document_id": foreign["document_id"],
                     "entry_id": foreign["entry_id"],
+                    "series_id": foreign["series_id"],
                     "import_id": foreign["import_id"],
                     "destination_id": foreign["parent_id"],
                     "workspace_id": foreign["workspace_id"],
@@ -465,6 +489,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "photo_id": own["photo_id"],
                     "document_id": own["document_id"],
                     "entry_id": own["entry_id"],
+                    "series_id": own["series_id"],
                     "import_id": own["import_id"],
                     "destination_id": own["parent_id"],
                     "workspace_id": own["workspace_id"],
@@ -602,6 +627,11 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "PATCH /api/things/{thing_id}/maintenance/{entry_id}": lambda ids: {
                         "title": "probe"
                     },
+                    "POST /api/things/{thing_id}/maintenance/{entry_id}/done": {
+                        "done_on": "2026-01-01"
+                    },
+                    "POST /api/things/{thing_id}/maintenance/{entry_id}/skip": {"on": "2026-01-01"},
+                    "PATCH /api/things/{thing_id}/maintenance-series/{series_id}": {"every": 2},
                     "PUT /api/things/{thing_id}/slot": lambda ids: {
                         "slot_field_id": ids["slot_field_id"]
                     },

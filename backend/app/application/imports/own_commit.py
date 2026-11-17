@@ -48,6 +48,7 @@ from app.application.things.builtin import BLOCKS, PURCHASE
 from app.application.things.history import event
 from db.models import (
     ClassField,
+    MaintenanceSeries,
     Thing,
     ThingClass,
     ThingClassLink,
@@ -494,7 +495,32 @@ async def add_thing(
     dropped = _add_values(db, workspace_id, entity, thing, plan, applied)
     if dropped:
         progress.warn("value_left_out", f"{entity.name}: {dropped} of its values left out")
-    thing_commit.add_maintenance(db, workspace_id, thing, entity.maintenance, None)
+    series = {}
+    for row in entity.maintenance_series:
+        added = MaintenanceSeries(
+            workspace_id=workspace_id,
+            thing_id=thing.id,
+            title=row.title,
+            notes=row.notes,
+            cost=row.cost,
+            currency=row.currency,
+            every=row.every,
+            unit=row.unit,
+            anchor=row.anchor,
+            starts_on=row.starts_on,
+        )
+        db.add(added)
+        series[row.ref] = added
+    if series:
+        await db.flush()
+    thing_commit.add_maintenance(
+        db,
+        workspace_id,
+        thing,
+        entity.maintenance,
+        None,
+        {ref: added.id for ref, added in series.items()},
+    )
     saves: dict[str, UUID] = {}
     for entry in entity.events:
         save_id = None if entry.save is None else saves.setdefault(entry.save, uuid7())

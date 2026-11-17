@@ -8,14 +8,20 @@ only (``t1``, ``c1``, ``f1``): no row id, workspace, user, email or token ever
 leaves. ``lists.json`` (version 2, the whole workspace's export only) holds its
 lists, a static one's Things named by those ids. ``files/`` holds each photo's
 and document's bytes as uploaded, under a number, without thumbnails.
+
+A Thing's repeating maintenance (version 3) is its ``maintenance_series``,
+each named by an id of that Thing only (``s1``) that its entries' ``series``
+names; a skipped entry has its ``skipped_on``.
 """
 
 from __future__ import annotations
 
 FORMAT = "thinginator-export"
 # 2: ``lists.json``. A version 1 export has no lists and imports as before.
-VERSION = 2
+# 3: maintenance series and skipped entries; an older one has neither.
+VERSION = 3
 LISTS_VERSION = 2
+MAINTENANCE_SERIES_VERSION = 3
 MANIFEST_ENTRY = "manifest.json"
 THINGS_ENTRY = "things.json"
 LISTS_ENTRY = "lists.json"

@@ -238,6 +238,42 @@ def maintenance_limit(limit: int) -> ConflictError:
     )
 
 
+MAINTENANCE_NOT_OPEN = "maintenance.not_open"
+MAINTENANCE_NOT_REPEATING = "maintenance.not_repeating"
+MAINTENANCE_SERIES_OPEN_EXISTS = "maintenance.series_open_exists"
+MAINTENANCE_SERIES_NOT_FOUND = "maintenance.series_not_found"
+MAINTENANCE_SERIES_LIMIT = "maintenance.series_limit_reached"
+
+
+def maintenance_not_open() -> ConflictError:
+    # Done or skipped already: a second Mark done plans no second next one.
+    return ConflictError(MAINTENANCE_NOT_OPEN, "This maintenance entry is done or skipped already")
+
+
+def maintenance_not_repeating() -> ConflictError:
+    return ConflictError(MAINTENANCE_NOT_REPEATING, "Only a repeating entry can be skipped")
+
+
+def maintenance_series_open_exists() -> ConflictError:
+    # Un-doing a done occurrence while the next one it planned is still open.
+    return ConflictError(
+        MAINTENANCE_SERIES_OPEN_EXISTS,
+        "This series already has an open entry; delete it first",
+    )
+
+
+def maintenance_series_not_found() -> NotFoundError:
+    return NotFoundError(MAINTENANCE_SERIES_NOT_FOUND, "Maintenance series not found")
+
+
+def maintenance_series_limit(limit: int) -> ConflictError:
+    return ConflictError(
+        MAINTENANCE_SERIES_LIMIT,
+        f"A thing holds at most {limit} repeating maintenance series",
+        params={"limit": limit},
+    )
+
+
 FILE_NOT_FOUND = "file.not_found"
 FILE_MISSING = "file.missing"
 FILE_TOO_LARGE = "file.too_large"

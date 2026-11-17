@@ -224,14 +224,19 @@ def add_maintenance(
     thing: Thing,
     entries: list[homebox.Maintenance],
     currency: str | None,
+    series: dict[str, UUID] | None = None,
 ) -> None:
-    """The Thing's maintenance entries; a cost naming no currency is in ``currency``."""
+    """The Thing's maintenance entries; a cost naming no currency is in
+    ``currency``. ``series``: the Thing's new series by the ids its export
+    names them by."""
 
     for entry in entries:
         db.add(
             ThingMaintenance(
                 workspace_id=workspace_id,
                 thing_id=thing.id,
+                series_id=(series or {}).get(entry.series) if entry.series else None,
+                skipped_on=entry.skipped_on,
                 title=entry.title,
                 notes=entry.notes,
                 cost=entry.cost,

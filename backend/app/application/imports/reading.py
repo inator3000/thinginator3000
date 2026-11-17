@@ -249,7 +249,7 @@ class Attachment:
 
 @dataclass
 class Maintenance:
-    """A maintenance entry: planned (no ``done_on``) or done."""
+    """A maintenance entry: planned (no ``done_on``), done or skipped."""
 
     title: str
     notes: str | None
@@ -259,6 +259,9 @@ class Maintenance:
     scheduled_on: date | None
     done_on: date | None
     created_at: datetime | None = None
+    skipped_on: date | None = None
+    # The id its Thing's export names its series by; Homebox has none.
+    series: str | None = None
 
     @property
     def day(self) -> date | None:

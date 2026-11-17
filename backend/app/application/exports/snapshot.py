@@ -31,6 +31,7 @@ from app.application.things.presenters import json_value
 from app.ports.imports import ImportLimits
 from db.models import (
     ListItem,
+    MaintenanceSeries,
     Tag,
     Thing,
     ThingClass,
@@ -296,6 +297,7 @@ class _Page:
     files: dict[UUID, list[ThingFile]]
     events: dict[UUID, list[ThingEvent]]
     maintenance: dict[UUID, list[ThingMaintenance]]
+    series: dict[UUID, list[MaintenanceSeries]]
 
 
 async def _read_page(db: AsyncSession, workspace_id: UUID, page: list[UUID]) -> _Page:
@@ -317,6 +319,7 @@ async def _read_page(db: AsyncSession, workspace_id: UUID, page: list[UUID]) -> 
         files=defaultdict(list),
         events=defaultdict(list),
         maintenance=defaultdict(list),
+        series=defaultdict(list),
     )
     for thing_id, name in await db.execute(
         select(ThingTag.thing_id, Tag.name)
@@ -364,7 +367,20 @@ async def _read_page(db: AsyncSession, workspace_id: UUID, page: list[UUID]) -> 
     )
     for row in rows.scalars():
         out.maintenance[row.thing_id].append(row)
+    rows = await db.execute(
+        select(MaintenanceSeries)
+        .where(MaintenanceSeries.workspace_id == workspace_id, MaintenanceSeries.thing_id.in_(page))
+        .order_by(MaintenanceSeries.created_at, MaintenanceSeries.id)
+    )
+    for row in rows.scalars():
+        out.series[row.thing_id].append(row)
     return out
+
+
+def _series_refs(series: list[MaintenanceSeries]) -> dict[UUID, str]:
+    """A Thing's series by the ids its export names them by: ``s1``, ``s2``…"""
+
+    return {row.id: f"s{number}" for number, row in enumerate(series, 1)}
 
 
 def _value_out(row: ThingFieldValue, ids: _ClassIds) -> dict | None:
@@ -418,6 +434,7 @@ class _Writer:
         parent = self.local_ids.get(thing.parent_id)
         values = (_value_out(row, self.ids) for row in page.values.get(thing.id, []))
         limits = (_limit_out(row, self.ids) for row in page.limits.get(thing.id, []))
+        series_refs = _series_refs(page.series.get(thing.id, []))
         out = _present(
             json_value(
                 {
@@ -450,6 +467,22 @@ class _Writer:
                     "slot_limits": [limit for limit in limits if limit is not None],
                     "photos": [self._file_out(row) for row in files if row.role == PHOTO],
                     "documents": [self._file_out(row) for row in files if row.role != PHOTO],
+                    "maintenance_series": [
+                        _present(
+                            {
+                                "id": series_refs[row.id],
+                                "title": row.title,
+                                "notes": row.notes,
+                                "cost": row.cost,
+                                "currency": row.currency,
+                                "every": row.every,
+                                "unit": row.unit,
+                                "anchor": row.anchor,
+                                "starts_on": row.starts_on,
+                            }
+                        )
+                        for row in page.series.get(thing.id, [])
+                    ],
                     "maintenance": [
                         _present(
                             {
@@ -459,6 +492,8 @@ class _Writer:
                                 "currency": row.currency,
                                 "scheduled_on": row.scheduled_on,
                                 "done_on": row.done_on,
+                                "skipped_on": row.skipped_on,
+                                "series": series_refs.get(row.series_id),
                                 "created_at": row.created_at.isoformat(),
                             }
                         )

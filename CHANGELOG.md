@@ -311,6 +311,17 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   done entries cost, one amount per currency; maintenance is not added to
   "What it cost" or to what a Thing's contents are worth. Up to 500 entries
   per Thing.
+  An entry can repeat (`repeat` on `POST /things/{id}/maintenance`: every N
+  days, weeks, months or years, counted from the day it was done or on its
+  own calendar, where Jan 31 monthly is Feb 28, then Mar 31). Its series
+  keeps one open entry: Mark done (`POST …/maintenance/{entry_id}/done`) or
+  Skip (`…/skip`) closes it and plans the next in the same step, never two;
+  the planned ones count toward the 500. Moving the open entry's day moves
+  that one only. Edit repeat (`PATCH /things/{id}/maintenance-series/{id}`)
+  changes the rule and what the next ones copy; Stop repeating (`DELETE`)
+  removes the open entry and keeps the done and skipped ones. Up to 50
+  series per Thing (migration `0028_maintenance_series`; existing entries
+  stay one-offs, as they were).
 - **History** of what happened to each Thing: created, changed (which
   fields), moved, status, classes and slots, files, maintenance added, done,
   changed or removed, imports. Any member who can edit can delete an entry.
@@ -329,7 +340,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   The whole workspace's export carries its lists too (format version 2,
   `lists.json`): a dynamic one's search, filters, view, columns and sort as
   saved, a static one's Things in its own order with their notes. A Thing's
-  export has none.
+  export has none. Version 3 carries each Thing's repeating maintenance and
+  skipped entries; an older export imports as before.
 - **Import of a Thinginator export.** Settings → General → Contents → Import
   → Thinginator export brings what an Export made, here or in another Thinginator: the tree,
   classes (the same class is used, one with other fields or units comes as
@@ -527,8 +539,12 @@ token alone with its account (`username`), `via`, `token_name`,
 - Files: `/things/{id}/photos` (order, cover, thumbnail, original) and
   `/things/{id}/documents`.
 - Maintenance: `GET`/`POST /things/{id}/maintenance` (planned first, then
-  done; `spent` per currency), `PATCH`/`DELETE
-  /things/{id}/maintenance/{entry_id}`.
+  done and skipped; `spent` per currency; `series`), `PATCH`/`DELETE
+  /things/{id}/maintenance/{entry_id}`, `POST …/{entry_id}/done` and
+  `…/skip` (`{done|skipped, next}`), `PATCH`/`DELETE
+  /things/{id}/maintenance-series/{series_id}`. A `done_on` sent by `PATCH`
+  completes a series' entry as `…/done` does; un-doing one while its next
+  is open answers 409 `maintenance.series_open_exists`.
 - Exports: `/export`, `/things/{id}/export` (`?contents=false`: alone).
 - Accounts: `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/me`
   (with `is_admin`), `/auth/password`, `/auth/logout`, `/auth/revoke-all`;
