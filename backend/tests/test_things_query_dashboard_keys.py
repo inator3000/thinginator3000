@@ -14,6 +14,7 @@ from uuid import UUID
 import pytest
 from sqlalchemy import update
 
+from app.application.thing_query.compiler import ago
 from db.models import Thing, ThingList
 from tests.test_things_query_api import _invalid, _names
 from tests.test_things_table import _walk
@@ -72,7 +73,17 @@ async def test_list_finds_what_a_dynamic_lists_search_and_filters_find(api_datab
             "tag": "tools",
         },
     )
-    # The list's own view finds the same.
+    # What the list's own view finds: its search within its place, of its status and tag.
+    view = await alice.ok(
+        "GET",
+        "/api/things",
+        q="name:d",
+        within=garage["id"],
+        status="owned",
+        tag="tools",
+        limit=200,
+    )
+    assert sorted(item["name"] for item in view["items"]) == ["Drill"]
     assert await _names(alice, 'list:"Garage tools"') == ["Drill"]
     assert await _names(alice, 'list:"garage tools" OR name:saw') == ["Drill", "Saw"]
 
@@ -115,6 +126,18 @@ async def test_a_lists_search_names_no_list(api_database) -> None:
         await db.commit()
     message, at = await _invalid(alice, "list:plain")
     assert message.startswith('The search of the list "Plain": ') and at == "plain"
+    # A sort its own view refuses is refused here too.
+    async with api_database.session_factory() as db:
+        await db.execute(
+            update(ThingList)
+            .where(ThingList.id == UUID(plain["id"]))
+            .values(q="name:amp sort:nope.ram")
+        )
+        await db.commit()
+    status, body, _ = await alice.call("GET", "/api/things", q="name:amp sort:nope.ram")
+    assert status == 422 and body["detail"]["message"] == 'There is no class "nope"', body
+    message, at = await _invalid(alice, "list:plain")
+    assert message == 'The search of the list "Plain": There is no class "nope"' and at == "plain"
 
 
 async def test_changed_is_when_a_thing_was_last_changed(api_database) -> None:
@@ -187,3 +210,38 @@ async def test_not_place_is_the_top_level(api_database) -> None:
     assert await _names(alice, "-place:*") == ["Garage", "Lamp"]
     # ``place:any`` lets go of it.
     assert await _names(alice, "!place place:any") == ["Drill", "Garage", "Lamp", "Rack"]
+
+
+@pytest.mark.parametrize(
+    ("now", "text", "then"),
+    [
+        (datetime(2026, 3, 31, 9, 30, tzinfo=UTC), "-1m", datetime(2026, 2, 28, 9, 30, tzinfo=UTC)),
+        (datetime(2024, 3, 31, 9, 30, tzinfo=UTC), "-1m", datetime(2024, 2, 29, 9, 30, tzinfo=UTC)),
+        (
+            datetime(2026, 1, 31, 9, 30, tzinfo=UTC),
+            "-2m",
+            datetime(2025, 11, 30, 9, 30, tzinfo=UTC),
+        ),
+        (datetime(2024, 2, 29, 9, 30, tzinfo=UTC), "-1y", datetime(2023, 2, 28, 9, 30, tzinfo=UTC)),
+        (
+            datetime(2026, 1, 15, 9, 30, tzinfo=UTC),
+            "-1m",
+            datetime(2025, 12, 15, 9, 30, tzinfo=UTC),
+        ),
+        (
+            datetime(2026, 11, 17, 9, 30, tzinfo=UTC),
+            "-2w",
+            datetime(2026, 11, 3, 9, 30, tzinfo=UTC),
+        ),
+        (
+            datetime(2026, 11, 17, 9, 30, tzinfo=UTC),
+            "-7D",
+            datetime(2026, 11, 10, 9, 30, tzinfo=UTC),
+        ),
+    ],
+)
+async def test_a_month_back_from_its_end_is_the_shorter_months_last_day(now, text, then) -> None:
+    """``ago`` with its clock given: a month or a year back from the 29th to
+    31st lands on the last day of a shorter month, never fails."""
+
+    assert ago(text, now) == then

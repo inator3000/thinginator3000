@@ -490,6 +490,8 @@ class _Compiler:
                 )
             )
         try:
+            # As its own view reads it: a wrong sort: is wrong here too.
+            sort_terms(the_list.node, self.catalog)
             terms = [true() if the_list.node is None else self.node(the_list.node)]
         except QueryError as error:
             # Its span is in the list's search; the term naming it is what reads wrong here.
