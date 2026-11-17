@@ -259,6 +259,9 @@ describe('the group editor', () => {
     await settle()
     expect(button('Save', dialog() ?? document).disabled).toBe(true)
     expect(text(dialog())).toContain('Places: its note says {n}; give the search it counts.')
+    // The live preview still asks: the {n} shows as … and no empty search goes with it.
+    const asked = api.previewDashboardGroup.mock.calls.at(-1)?.[0]
+    expect(asked.tiles[1]).toMatchObject({ label: 'Places', note: '… top level', note_query: null })
   })
 
   it('shows a search the server refused on the box of the tile it is in', async () => {

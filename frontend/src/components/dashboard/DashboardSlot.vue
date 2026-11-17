@@ -192,15 +192,19 @@ const emit = defineEmits<{
   pointer-events: none;
   opacity: 0.85;
 }
+/* Where the title and the tools do not fit on one line (a phone, the narrow
+   column), the tools go to a second line and the title keeps the first: it
+   claims at least 12em, or the line beside the handle if that is less. */
 .t-dash-slot__bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
 .t-dash-slot__title {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: min(12em, calc(100% - 40px));
   font-weight: 600;
 }
 .t-dash-slot__tools {
@@ -208,6 +212,7 @@ const emit = defineEmits<{
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 2px;
+  margin-left: auto;
 }
 .t-dash-slot__handle {
   display: inline-grid;
