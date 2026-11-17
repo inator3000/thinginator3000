@@ -68,8 +68,13 @@ THING_PUBLIC_LIST_PHOTO_RATE_PER_MINUTE = int(
 THING_PUBLIC_RESERVE_RATE_PER_MINUTE = int(os.getenv("THING_PUBLIC_RESERVE_RATE_PER_MINUTE", "10"))
 # The most Things of one list a visitor's key reserves (a soft cap: a new key starts again).
 THING_PUBLIC_RESERVE_MAX_PER_VISITOR = int(os.getenv("THING_PUBLIC_RESERVE_MAX_PER_VISITOR", "10"))
-# Recovery codes that match nothing, per list and minute, whoever sends them:
-# past it, the list takes no code until the minute is over.
+# Recovery codes that match nothing, per client and list a minute: past it,
+# that client's codes on the list are refused until the minute is over.
 THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE = int(
     os.getenv("THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE", "10")
+)
+# Codes restored that match nothing on a list a minute, from all clients:
+# past it, the list's restores are refused until the minute is over.
+THING_PUBLIC_RESERVE_FAILED_CODES_PER_LIST_PER_MINUTE = int(
+    os.getenv("THING_PUBLIC_RESERVE_FAILED_CODES_PER_LIST_PER_MINUTE", "100")
 )

@@ -175,23 +175,25 @@ async def restore(
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
     secret: str,
-    failed_codes: reservations.FailedCodes,
+    codes: reservations.CodeLimits,
+    client: str,
 ) -> PublicListOut:
     """The list as the key's own page shows it, when the key holds a
     reservation here; otherwise "no reservations for this code", counted
-    against the list's codes. Past their limit the list takes no code for a
+    against this client's codes on the list and the list's backstop. Past
+    either limit the client's restores on the list are refused for a
     minute, right or wrong."""
 
     async with uow_factory():
         share, the_list = await shares._resolve(token, db, secret)
         if not reservations.takes_reservations(the_list) or not reservations.valid_key(key):
             raise errors.reservation_code_unknown()
-        wait = failed_codes.locked_for(the_list.id)
+        wait = codes.restore_locked_for(the_list.id, client)
         if wait:
             raise errors.reservation_codes_locked(wait)
         holder = reservations.holder_hash(secret, the_list.id, key)
         if not await reservations.holds_any(db, the_list, holder):
-            failed_codes.fail(the_list.id)
+            codes.fail(the_list.id, client, restoring=True)
             raise errors.reservation_code_unknown()
         # A read: nothing is written, the link's view stamp included.
         return await shares._public_out(token, db, share, the_list, secret, holder)

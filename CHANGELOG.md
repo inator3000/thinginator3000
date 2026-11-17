@@ -487,9 +487,13 @@ token alone with its account (`username`), `via`, `token_name`,
   list), `DELETE` the same (204, idempotent) and `POST
   /public/lists/{token}/restore` (a recovery code's page, or 404
   `reservation.code_unknown`) share `THING_PUBLIC_RESERVE_RATE_PER_MINUTE`
-  (10) per client; codes that match nothing, read or restored, count per
-  list, and past `THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE` (10) the
-  list takes none for a minute (429 `reservation.codes_locked`). Members:
+  (10) per client. Codes that match nothing, read or restored, count per
+  client and list: past `THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE` (10)
+  that client's codes on the list are refused for a minute (429
+  `reservation.codes_locked`, and its reads show no `mine`). Restores from
+  all clients together also count toward a list-wide backstop,
+  `THING_PUBLIC_RESERVE_FAILED_CODES_PER_LIST_PER_MINUTE` (100), which
+  refuses restores only. Members:
   `GET /lists/{id}/reservations` (`{reservations, total, items}`, `items`
   null unless `shown`); owners and editors `DELETE
   /lists/{id}/reservations/{reservation_id}` and `DELETE

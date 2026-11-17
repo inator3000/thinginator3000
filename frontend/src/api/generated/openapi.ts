@@ -1060,9 +1060,11 @@ export interface paths {
          * Restore
          * @description The list as the recovery code's own browser sees it, for a code that
          *     holds a reservation here; otherwise "no reservations for this code"
-         *     and nothing more. Codes that match nothing count per list: past
-         *     ``THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE`` the list takes none
-         *     for a minute.
+         *     and nothing more. Codes that match nothing count per client and list:
+         *     past ``THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE`` that client's
+         *     restores on the list are refused for a minute, and past
+         *     ``THING_PUBLIC_RESERVE_FAILED_CODES_PER_LIST_PER_MINUTE`` restores from
+         *     all clients together are.
          */
         post: operations["restore_api_public_lists__token__restore_post"];
         delete?: never;

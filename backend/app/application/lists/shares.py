@@ -353,22 +353,24 @@ async def _holder_of(
     the_list: ThingList,
     key: str | None,
     secret: str,
-    failed_codes: reservations.FailedCodes | None,
+    codes: reservations.CodeLimits | None,
+    client: str,
 ) -> str | None:
     """The visitor's ``holder_hash`` for ``mine``, or ``None``: no key, or
     one the page should not be told about. A key that holds nothing on the
-    list counts as a code that matched nothing, so reading the list is no
-    way round the codes' limit; while the list is past it, no key is read."""
+    list counts as this client's code that matched nothing, so reading the
+    list is no way round the codes' limit; while this client is past it, no
+    key of theirs is read."""
 
     if key is None or not reservations.takes_reservations(the_list):
         return None
     if not reservations.valid_key(key):
         return None
-    if failed_codes is not None and failed_codes.locked_for(the_list.id):
+    if codes is not None and codes.read_locked(the_list.id, client):
         return None
     holder = reservations.holder_hash(secret, the_list.id, key)
-    if failed_codes is not None and not await reservations.holds_any(db, the_list, holder):
-        failed_codes.fail(the_list.id)
+    if codes is not None and not await reservations.holds_any(db, the_list, holder):
+        codes.fail(the_list.id, client, restoring=False)
     return holder
 
 
@@ -378,7 +380,8 @@ async def public_list(
     uow_factory: UnitOfWorkFactory,
     secret: str,
     visitor_key: str | None = None,
-    failed_codes: reservations.FailedCodes | None = None,
+    codes: reservations.CodeLimits | None = None,
+    client: str = "",
 ) -> PublicListOut:
     """What the link opens, built whole before the share's ``last_viewed_at``
     is stamped (at most once an hour); a read that stamps nothing commits nothing.
@@ -387,7 +390,7 @@ async def public_list(
 
     async with uow_factory() as uow:
         share, the_list = await _resolve(token, db, secret)
-        holder = await _holder_of(db, the_list, visitor_key, secret, failed_codes)
+        holder = await _holder_of(db, the_list, visitor_key, secret, codes, client)
         result = await _public_out(token, db, share, the_list, secret, holder)
         now = utc_now()
         if share.last_viewed_at is None or now - share.last_viewed_at >= VIEW_STAMP_EVERY:

@@ -55,8 +55,8 @@ async def _visit(
     return status, json.loads(body) if body else {}, {k.lower(): v for k, v in raw_headers}
 
 
-async def _page(token: str, key: str | None = None) -> dict:
-    status, page, _ = await _visit("GET", f"/api/public/lists/{token}", key=key)
+async def _page(token: str, key: str | None = None, host: str | None = None) -> dict:
+    status, page, _ = await _visit("GET", f"/api/public/lists/{token}", key=key, host=host)
     assert status == 200, page
     return page
 
@@ -397,27 +397,54 @@ async def test_a_recovery_code_restores_the_page_of_its_list_only(api_database) 
     assert (status, body["detail"]["code"]) == (404, "reservation.code_unknown")
 
 
-async def test_codes_that_match_nothing_lock_the_list_for_everyone(
+async def test_codes_that_match_nothing_lock_only_the_client_that_sent_them(
     api_database, monkeypatch
 ) -> None:
-    from app.transport.http.public_lists import failed_codes
+    from app.transport.http.public_lists import code_limits
 
-    monkeypatch.setattr(failed_codes, "limit", 3)
+    monkeypatch.setattr(code_limits.per_client, "limit", 3)
+    alice = await member(api_database, "alice")
+    _wishlist_row, token, _ = await _wishlist(alice)
+    anna = new_key()
+    assert (await _reserve(token, _by_name(await _page(token))["Lamp"]["ref"], anna))[0] == 200
+    guesser = f"guesser-{uuid4().hex[:8]}"
+
+    # Reading the list with a key that holds nothing counts too: no way round.
+    assert _by_name(await _page(token, new_key(), host=guesser))["Lamp"]["mine"] == 0
+    for _ in range(2):
+        assert (await _restore(token, new_key(), host=guesser))[0] == 404
+    status, body, headers = await _restore(token, anna, host=guesser)
+    assert (status, body["detail"]["code"]) == (429, "reservation.codes_locked"), "right or wrong"
+    assert int(headers["retry-after"]) >= 1
+    assert headers["x-robots-tag"] == "noindex, nofollow"
+    assert _by_name(await _page(token, anna, host=guesser))["Lamp"]["mine"] is None
+
+    # Everyone else reads and restores as before.
+    assert _by_name(await _page(token, anna))["Lamp"]["mine"] == 1
+    assert (await _restore(token, anna))[0] == 200
+
+
+async def test_codes_restored_from_many_clients_lock_the_lists_restores_only(
+    api_database, monkeypatch
+) -> None:
+    from app.transport.http.public_lists import code_limits
+
+    monkeypatch.setattr(code_limits.per_list, "limit", 2)
     alice = await member(api_database, "alice")
     _wishlist_row, token, _ = await _wishlist(alice)
     anna = new_key()
     assert (await _reserve(token, _by_name(await _page(token))["Lamp"]["ref"], anna))[0] == 200
 
-    # Reading the list with a key that holds nothing counts too: no way round.
-    assert _by_name(await _page(token, new_key()))["Lamp"]["mine"] == 0
+    # Reads with keys that hold nothing, from anyone, never lock the list.
+    for _ in range(3):
+        assert _by_name(await _page(token, new_key()))["Lamp"]["mine"] == 0
+    assert (await _restore(token, anna))[0] == 200
+
     for _ in range(2):
-        status, _, _ = await _restore(token, new_key())
-        assert status == 404
-    status, body, headers = await _restore(token, anna)
-    assert (status, body["detail"]["code"]) == (429, "reservation.codes_locked"), "right or wrong"
-    assert int(headers["retry-after"]) >= 1
-    assert headers["x-robots-tag"] == "noindex, nofollow"
-    assert _by_name(await _page(token, anna))["Lamp"]["mine"] is None, "no key is read meanwhile"
+        assert (await _restore(token, new_key()))[0] == 404
+    status, body, _ = await _restore(token, anna)
+    assert (status, body["detail"]["code"]) == (429, "reservation.codes_locked")
+    assert _by_name(await _page(token, anna))["Lamp"]["mine"] == 1, "reading is never blinded"
 
     bob = await member(api_database, "bob")
     _other, other_token, _ = await _wishlist(bob)
@@ -488,7 +515,7 @@ async def test_two_visitors_racing_for_the_last_one_get_one_each_answer(api_data
         assert _by_name(await _page(token))[f"Gift {round_number}"]["reserved"] == 1
 
 
-def test_a_visitor_key_is_ten_crockford_characters() -> None:
+async def test_a_visitor_key_is_ten_crockford_characters() -> None:
     from app.application.lists import reservations
 
     assert reservations.valid_key("0123456789")

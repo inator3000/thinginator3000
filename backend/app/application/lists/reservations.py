@@ -22,6 +22,7 @@ import base64
 import hashlib
 import hmac
 from collections import OrderedDict, deque
+from collections.abc import Hashable
 from dataclasses import dataclass
 from math import ceil
 from threading import Lock
@@ -81,10 +82,10 @@ def takes_reservations(the_list: ThingList) -> bool:
 
 
 class FailedCodes:
-    """Codes that matched nothing, per list, over the last minute, whoever
-    sent them: past ``limit`` the list takes no code until the oldest
-    failure is a minute old. Kept in this process only (at most ``max_keys``
-    lists), and only list ids: no client address or code."""
+    """Codes that matched nothing over the last minute, per key (a list, or
+    a list and a client): past ``limit`` the key takes no code until its
+    oldest failure is a minute old. Kept in this process only, for at most
+    ``max_keys`` keys; never a code."""
 
     def __init__(
         self, *, limit: int, window_seconds: float = 60.0, max_keys: int = 4096, clock=monotonic
@@ -95,45 +96,71 @@ class FailedCodes:
         self._window = window_seconds
         self._max_keys = max_keys
         self._clock = clock
-        self._failures: OrderedDict[UUID, deque[float]] = OrderedDict()
+        self._failures: OrderedDict[Hashable, deque[float]] = OrderedDict()
         self._lock = Lock()
 
-    def _bucket(self, list_id: UUID, now: float) -> deque[float] | None:
-        bucket = self._failures.get(list_id)
+    def _bucket(self, key: Hashable, now: float) -> deque[float] | None:
+        bucket = self._failures.get(key)
         if bucket is None:
             return None
         while bucket and bucket[0] <= now - self._window:
             bucket.popleft()
         if not bucket:
-            del self._failures[list_id]
+            del self._failures[key]
             return None
         return bucket
 
-    def locked_for(self, list_id: UUID) -> int:
-        """Seconds until the list takes codes again; 0 while it does."""
+    def locked_for(self, key: Hashable) -> int:
+        """Seconds until the key takes codes again; 0 while it does."""
 
         now = self._clock()
         with self._lock:
-            bucket = self._bucket(list_id, now)
+            bucket = self._bucket(key, now)
             if bucket is None or len(bucket) < self.limit:
                 return 0
             return max(1, ceil(bucket[0] + self._window - now))
 
-    def fail(self, list_id: UUID) -> None:
+    def fail(self, key: Hashable) -> None:
         now = self._clock()
         with self._lock:
-            bucket = self._bucket(list_id, now)
+            bucket = self._bucket(key, now)
             if bucket is None:
                 if len(self._failures) >= self._max_keys:
                     self._failures.popitem(last=False)
                 bucket = deque()
-                self._failures[list_id] = bucket
+                self._failures[key] = bucket
             bucket.append(now)
-            self._failures.move_to_end(list_id)
+            self._failures.move_to_end(key)
 
     def clear(self) -> None:
         with self._lock:
             self._failures.clear()
+
+
+class CodeLimits:
+    """How many codes that match nothing a list takes. Each client has its
+    own count per list (``per_client``): reading the list with a key that
+    holds nothing there counts, as a restore does, and locks that client's
+    codes on that list only, so no one can blind the other visitors. Codes
+    restored, from all clients together, also count toward a list-wide
+    backstop (``per_list``, much higher), which only locks restores. The
+    client is the limiter's address, kept in this process only, as the
+    rate limiters keep it."""
+
+    def __init__(self, *, per_client: int, per_list: int, clock=monotonic) -> None:
+        self.per_client = FailedCodes(limit=per_client, clock=clock)
+        self.per_list = FailedCodes(limit=per_list, clock=clock)
+
+    def read_locked(self, list_id: UUID, client: str) -> bool:
+        return self.per_client.locked_for((list_id, client)) > 0
+
+    def restore_locked_for(self, list_id: UUID, client: str) -> int:
+        return max(self.per_client.locked_for((list_id, client)), self.per_list.locked_for(list_id))
+
+    def fail(self, list_id: UUID, client: str, *, restoring: bool) -> None:
+        self.per_client.fail((list_id, client))
+        if restoring:
+            self.per_list.fail(list_id)
 
 
 @dataclass(frozen=True)

@@ -14,6 +14,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Request, Response
 from inator_backend_kit import SlidingWindowRateLimiter
 from inator_backend_kit.file_responses import FileCache, stored_file_response
+from inator_backend_kit.rate_limit import request_client_host
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -48,8 +49,12 @@ public_reserve_rate_limit = SlidingWindowRateLimiter(
     limit=config.THING_PUBLIC_RESERVE_RATE_PER_MINUTE,
     detail="Too many requests; try again in a minute",
 )
-# Codes that match nothing, per list from anyone (``reservations.FailedCodes``).
-failed_codes = reservations.FailedCodes(limit=config.THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE)
+# Codes that match nothing, per client and list, and a list-wide backstop
+# for restores (``reservations.CodeLimits``).
+code_limits = reservations.CodeLimits(
+    per_client=config.THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE,
+    per_list=config.THING_PUBLIC_RESERVE_FAILED_CODES_PER_LIST_PER_MINUTE,
+)
 
 # The page's key for this list: header only, never a cookie, so a request
 # from another site would need a CORS preflight the app does not allow.
@@ -94,6 +99,7 @@ class PublicListHeaders:
     openapi_extra={"security": []},
 )
 async def public_list(
+    request: Request,
     token: str,
     db: AsyncSession = Depends(get_db),
     x_visitor_key: str | None = VisitorKey,
@@ -105,7 +111,13 @@ async def public_list(
     that opens nothing is the same 404 every time."""
 
     return await shares.public_list(
-        token, db, mutation_uow_factory(db), SECURITY.secret, x_visitor_key, failed_codes
+        token,
+        db,
+        mutation_uow_factory(db),
+        SECURITY.secret,
+        x_visitor_key,
+        code_limits,
+        request_client_host(request),
     )
 
 
@@ -180,18 +192,27 @@ async def unreserve(
     openapi_extra={"security": []},
 )
 async def restore(
+    request: Request,
     token: str,
     db: AsyncSession = Depends(get_db),
     x_visitor_key: str | None = VisitorKey,
 ):
     """The list as the recovery code's own browser sees it, for a code that
     holds a reservation here; otherwise "no reservations for this code"
-    and nothing more. Codes that match nothing count per list: past
-    ``THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE`` the list takes none
-    for a minute."""
+    and nothing more. Codes that match nothing count per client and list:
+    past ``THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE`` that client's
+    restores on the list are refused for a minute, and past
+    ``THING_PUBLIC_RESERVE_FAILED_CODES_PER_LIST_PER_MINUTE`` restores from
+    all clients together are."""
 
     return await public_reservations.restore(
-        token, x_visitor_key, db, mutation_uow_factory(db), SECURITY.secret, failed_codes
+        token,
+        x_visitor_key,
+        db,
+        mutation_uow_factory(db),
+        SECURITY.secret,
+        code_limits,
+        request_client_host(request),
     )
 
 
