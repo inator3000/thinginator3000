@@ -432,7 +432,7 @@ npx playwright install chromium   # once
 npm run test:e2e   # the specs that look at pixels, in Chromium
 CI_KIT_ROOT=/path/to/ci-kit npm run api:check
 npm run build
-npm audit
+CI_KIT_ROOT=/path/to/ci-kit npm run audit   # node-check's audit: the kit's gate at low
 npm run knip
 ```
 
