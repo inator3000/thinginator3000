@@ -97,6 +97,11 @@ export type ListItems = Component<'ListItemsOut'>
 export type ListShare = Component<'ListShareOut'>
 export type PublicList = Component<'PublicListOut'>
 export type PublicThing = Component<'PublicThingOut'>
+export type PublicReservation = Component<'PublicReservationOut'>
+export type ReserveInput = Component<'ReserveIn'>
+export type ReservationMode = Component<'ReservationMode'>
+export type ListReservation = Component<'ListReservationOut'>
+export type ListReservations = Component<'ListReservationsOut'>
 export type ThingListRef = Component<'ThingListRefOut'>
 
 export type ThingClass = Component<'ClassOut'>

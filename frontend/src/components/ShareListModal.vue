@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   Button,
   Field,
@@ -8,6 +8,8 @@ import {
   Loading,
   Modal,
   ModalFooter,
+  Radio,
+  RadioGroup,
   TextInput,
   requestFailureMessage,
   useConfirmAction,
@@ -15,15 +17,22 @@ import {
 } from '@inator/ui-kit/v2'
 import { isApiError } from '@inator/ui-kit/api'
 import { api } from '../api/client'
-import type { ListShare, ThingList } from '../api/contracts'
+import type { ListReservations, ListShare, ReservationMode, ThingList } from '../api/contracts'
 import { publicListLink } from '../lib/lists'
 
 // A list's public link, for its owners and editors: off, or a link anyone
 // holding it opens without an account. The link can be copied again any
 // time; a new one ends the old one, and turning it off ends it.
-const props = defineProps<{ list: Pick<ThingList, 'id' | 'kind' | 'name'> }>()
+//
+// A static list's link can also take reservations: visitors mark a wanted
+// Thing as theirs to buy, and the list's members see who (Show me) or only
+// how many (Keep it a surprise).
+const props = defineProps<{ list: Pick<ThingList, 'id' | 'kind' | 'name' | 'reservations'> }>()
 const show = defineModel<boolean>('show', { required: true })
-const emit = defineEmits<{ shared: [shared: boolean] }>()
+const emit = defineEmits<{
+  shared: [shared: boolean]
+  reservations: [mode: ReservationMode, held: ListReservations | null]
+}>()
 const toast = useToast()
 const confirmAction = useConfirmAction()
 
@@ -32,14 +41,25 @@ const loading = ref(false)
 const busy = ref(false)
 const failure = ref('')
 
+const mode = ref<ReservationMode>('off')
+const held = ref<ListReservations | null>(null)
+const takes = computed(() => props.list.kind === 'static')
+
+async function readHeld() {
+  held.value = takes.value ? await api.listReservations(props.list.id) : null
+}
+
 watch(
   show,
   async (open) => {
     if (!open) return
     share.value = null
+    held.value = null
     failure.value = ''
+    mode.value = props.list.reservations
     loading.value = true
     try {
+      if (takes.value) void readHeld().catch(() => undefined)
       share.value = await api.listShare(props.list.id)
     } catch (error) {
       // No link yet is a 404 of its own: the dialog offers to make one.
@@ -99,6 +119,51 @@ async function turnOff() {
   if (done) toast.success('The link is off')
 }
 
+async function setMode(next: ReservationMode) {
+  if (busy.value || next === mode.value) return
+  const before = mode.value
+  mode.value = next
+  busy.value = true
+  failure.value = ''
+  try {
+    await api.updateList(props.list.id, { reservations: next })
+    await readHeld().catch(() => undefined)
+    emit('reservations', next, held.value)
+  } catch (error) {
+    mode.value = before
+    failure.value = requestFailureMessage(error, 'The setting could not be saved')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function clearAll() {
+  const yes = await confirmAction({
+    title: 'Clear every reservation?',
+    content: 'Every Thing on the list can be reserved again. Visitors are not told.',
+    confirmLabel: 'Clear all',
+    tone: 'danger',
+  })
+  if (!yes) return
+  busy.value = true
+  failure.value = ''
+  try {
+    await api.clearReservations(props.list.id)
+    await readHeld().catch(() => undefined)
+    emit('reservations', mode.value, held.value)
+    toast.success('Reservations cleared')
+  } catch (error) {
+    failure.value = requestFailureMessage(error, 'The reservations could not be cleared')
+  } finally {
+    busy.value = false
+  }
+}
+
+const heldText = computed(() => {
+  const total = held.value?.total ?? 0
+  return total === 1 ? '1 thing reserved' : `${total} things reserved`
+})
+
 async function copy() {
   if (!share.value) return
   try {
@@ -137,6 +202,35 @@ async function copy() {
           aria-label="Public link"
         />
       </Field>
+      <Field v-if="share && takes" label="Reservations">
+        <RadioGroup
+          :model-value="mode"
+          :disabled="busy"
+          aria-label="Reservations"
+          @update:model-value="(value: ReservationMode) => setMode(value)"
+        >
+          <Radio value="off" description="Visitors only look.">Off</Radio>
+          <Radio
+            value="shown"
+            description="Visitors reserve what they'll get; you see who reserved what."
+            >Show me</Radio
+          >
+          <Radio
+            value="surprise"
+            description="Visitors reserve what they'll get; you see only how many."
+            >Keep it a surprise</Radio
+          >
+        </RadioGroup>
+      </Field>
+      <p v-if="share && takes && mode === 'surprise'" class="t-share__text">
+        Opening your own link still shows which Things are reserved.
+      </p>
+      <div v-if="share && takes && held && held.total > 0" class="t-share__held">
+        <span>{{ heldText }}</span>
+        <Button size="small" variant="quiet" tone="danger" :disabled="busy" @click="clearAll">
+          Clear all
+        </Button>
+      </div>
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
     </FormStack>
     <template #footer="{ requestClose }">
@@ -164,5 +258,12 @@ async function copy() {
   margin: 0;
   color: var(--color-text-muted);
   line-height: 1.5;
+}
+.t-share__held {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--color-text);
 }
 </style>

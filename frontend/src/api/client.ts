@@ -37,8 +37,11 @@ import type {
   ListItem,
   ListItems,
   ListPatch,
+  ListReservations,
   ListShare,
   PublicList,
+  PublicReservation,
+  ReserveInput,
   ThingList,
   ThingListRef,
   Tag,
@@ -191,6 +194,31 @@ export const api = {
       ...init,
       workspace: false,
     }),
+  // A visitor's reservations on a public link, by the list's key in a header
+  // (never a cookie): reserve, take back, and restore a recovery code's page.
+  reserve: (token: string, ref: string, key: string, data: ReserveInput) =>
+    request<PublicReservation>(
+      `/public/lists/${encodeURIComponent(token)}/reservations/${encodeURIComponent(ref)}`,
+      { method: 'PUT', json: data, headers: visitor(key), workspace: false },
+    ),
+  unreserve: (token: string, ref: string, key: string) =>
+    request<void>(
+      `/public/lists/${encodeURIComponent(token)}/reservations/${encodeURIComponent(ref)}`,
+      { method: 'DELETE', headers: visitor(key), workspace: false },
+    ),
+  restoreReservations: (token: string, key: string) =>
+    request<PublicList>(`/public/lists/${encodeURIComponent(token)}/restore`, {
+      method: 'POST',
+      headers: visitor(key),
+      workspace: false,
+    }),
+  /** What visitors reserved on a list: every one in `shown` mode, only how many otherwise. */
+  listReservations: (id: string, init: ApiRequestOptions = {}) =>
+    request<ListReservations>(`/lists/${id}/reservations`, init),
+  removeReservation: (id: string, reservationId: string) =>
+    request<void>(`/lists/${id}/reservations/${reservationId}`, { method: 'DELETE' }),
+  clearReservations: (id: string) =>
+    request<void>(`/lists/${id}/reservations`, { method: 'DELETE' }),
   /**
    * A static list's Things, in its sort or the one `sort` asks for this once,
    * with the class fields `fields` names.
@@ -424,4 +452,9 @@ function fileForm(file: File, fields: Record<string, string | null | undefined> 
   }
   form.append('file', file, file.name)
   return form
+}
+
+/** A visitor's key for a public list, as the server reads it. */
+function visitor(key: string): Record<string, string> {
+  return { 'X-Visitor-Key': key }
 }

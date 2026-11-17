@@ -240,7 +240,15 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   turned off or replaced, or reservations turned off delete nothing
   (migration `0027_list_reservations`: a new table and `lists.reservations`
   `off` for every list). Exports leave reservations out. A new
-  `JWT_SECRET` leaves reservations to the list's members.
+  `JWT_SECRET` leaves reservations to the list's members. In the app, the
+  list's Share link… dialog has Off / Show me / Keep it a surprise, how many
+  are reserved and Clear all; in Show me, each Thing reads "Reserved ·
+  Anna" ("Over-reserved" past its quantity) and its ⋮ removes one. On the
+  link, a Thing's dialog has Reserve (a name and how many, as the mode
+  asks) and "Reserved by you · Undo"; after the first reservation it shows
+  the code for this list, to copy or as a link carrying it in its fragment
+  (`#r=…`, read and taken out of the address on load), and "I reserved
+  something — enter code" restores it on another browser.
 - **Classes and slots.** A class (Server, Phone, Camera; starter templates
   included; a workspace being created starts with Desktop PC, Laptop,
   Server, Phone, Display, Memory module and Drive, their RAM and storage

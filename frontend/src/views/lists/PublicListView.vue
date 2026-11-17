@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   Button,
@@ -14,10 +14,25 @@ import {
   PageShell,
   Row,
   ToneChip,
+  InlineNotice,
+  apiErrorCode,
 } from '@inator/ui-kit/v2'
 import { isApiError } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
-import type { PublicList, PublicThing } from '../../api/contracts'
+import type { PublicList, PublicReservation, PublicThing } from '../../api/contracts'
+import RecoveryCode from '../../components/RecoveryCode.vue'
+import ReserveBox from '../../components/ReserveBox.vue'
+import RestoreCodeModal from '../../components/RestoreCodeModal.vue'
+import {
+  codeInFragment,
+  ensureKey,
+  forgetKey,
+  keepKey,
+  keyForScope,
+  keyForToken,
+  rememberScope,
+  reservedText,
+} from '../../lib/reservations'
 import { formatMoney } from '../../lib/currency'
 import LinkedText from '../../components/LinkedText.vue'
 import LinkValue from '../../components/LinkValue.vue'
@@ -39,10 +54,46 @@ const failure = ref('')
 const META = { robots: 'noindex, nofollow', referrer: 'no-referrer' }
 const added: HTMLMetaElement[] = []
 
-async function load() {
+const token = computed(() => String(route.params.token))
+// This browser's key for the list (its recovery code), sent as X-Visitor-Key.
+const key = ref<string | null>(null)
+const notice = ref<{ tone: 'success' | 'warning' | 'error'; text: string } | null>(null)
+
+function read(withKey: string | null) {
+  return withKey
+    ? api.publicList(token.value, { headers: { 'X-Visitor-Key': withKey } })
+    : api.publicList(token.value)
+}
+
+// A key that holds nothing on the list any more is forgotten (and so not
+// sent again): the next reservation makes a new one. A `mine` the server
+// left unread (null) tells nothing, and a list cut short may hold it further on.
+function settleKey() {
+  const page = list.value
+  if (!page?.visitor_scope || !key.value || page.truncated || !page.things.length) return
+  if (page.things.every((thing) => thing.mine === 0)) {
+    forgetKey(page.visitor_scope)
+    key.value = null
+  }
+}
+
+async function load(code: string | null) {
   loading.value = true
   try {
-    list.value = await api.publicList(String(route.params.token))
+    key.value = keyForToken(token.value)
+    let page = await read(key.value)
+    if (page.visitor_scope) {
+      rememberScope(token.value, page.visitor_scope)
+      // A new link to a list this browser reserved on: its key still holds.
+      const kept = keyForScope(page.visitor_scope)
+      if (kept && kept !== key.value) {
+        key.value = kept
+        page = await read(kept)
+      }
+    }
+    list.value = page
+    settleKey()
+    if (code) await restore(code, true)
   } catch (error) {
     if (isApiError(error) && error.status === 404) gone.value = true
     else if (isApiError(error) && error.status === 429)
@@ -54,6 +105,16 @@ async function load() {
 }
 
 onMounted(() => {
+  // A recovery link's code (#r=ABCD-EFGH-JK) is read once and taken out of
+  // the address at once, so it stays out of the history and any copy of it.
+  const code = codeInFragment(window.location.hash)
+  if (/^#r=/.test(window.location.hash)) {
+    window.history.replaceState(
+      window.history.state,
+      '',
+      window.location.pathname + window.location.search,
+    )
+  }
   for (const [name, content] of Object.entries(META)) {
     const meta = document.createElement('meta')
     meta.name = name
@@ -61,7 +122,7 @@ onMounted(() => {
     document.head.appendChild(meta)
     added.push(meta)
   }
-  void load()
+  void load(code)
 })
 onBeforeUnmount(() => {
   for (const meta of added.splice(0)) meta.remove()
@@ -83,6 +144,151 @@ const buyable = computed(() => list.value?.things.map((thing) => !!linkParts(thi
 const opened = ref<number | null>(null)
 const shown = computed(() => (opened.value === null ? null : list.value?.things[opened.value]))
 const shownLink = computed(() => linkParts(shown.value?.link))
+
+// Reservations: a static list's link that takes them, in `shown` or `surprise` mode.
+const mode = computed(() => {
+  const value = list.value?.reservations
+  return value === 'shown' || value === 'surprise' ? value : null
+})
+const pageUrl = computed(() => `${window.location.origin}/l/${token.value}`)
+const mineCount = computed(
+  () => list.value?.things.reduce((sum, thing) => sum + ((thing.mine ?? 0) > 0 ? 1 : 0), 0) ?? 0,
+)
+const reserveBusy = ref(false)
+const reserveFailure = ref('')
+// The code is shown open right after this browser's first reservation on the list.
+const codeOpen = ref(false)
+watch(opened, () => {
+  reserveFailure.value = ''
+  codeOpen.value = false
+})
+
+function tileLabel(thing: PublicThing): string {
+  if (!mode.value) return ''
+  if ((thing.mine ?? 0) > 0 && (thing.reserved ?? 0) >= (thing.wanted ?? 1))
+    return 'Reserved by you'
+  return reservedText(thing)
+}
+
+function patch(index: number, state: Partial<PublicReservation>) {
+  const page = list.value
+  const thing = page?.things[index]
+  if (!page || !thing) return
+  page.things[index] = { ...thing, ...state }
+}
+
+async function refresh() {
+  try {
+    list.value = await read(key.value)
+  } catch {
+    // The page keeps what it showed; the next try says what went wrong.
+  }
+}
+
+function reserveMessage(error: unknown): string {
+  const code = apiErrorCode(error)
+  if (code === 'reservation.full') return 'Someone else reserved this meanwhile.'
+  if (code === 'reservation.limit')
+    return "That's as many things on this list as one person can reserve."
+  if (code === 'reservation.not_reservable') return "This can't be reserved any more."
+  if (isApiError(error) && error.status === 429)
+    return 'Too many tries from here. Try again in a minute.'
+  if (isApiError(error) && error.status === 404) return "This link doesn't work any more."
+  return 'That did not work. Try again in a moment.'
+}
+
+async function reserve(count: number, name: string) {
+  const page = list.value
+  const index = opened.value
+  const thing = index === null ? undefined : page?.things[index]
+  if (!page?.visitor_scope || !thing?.ref || index === null || reserveBusy.value) return
+  const first = mineCount.value === 0
+  const visitorKey = ensureKey(page.visitor_scope)
+  key.value = visitorKey
+  reserveBusy.value = true
+  reserveFailure.value = ''
+  try {
+    patch(
+      index,
+      await api.reserve(token.value, thing.ref, visitorKey, { count, name: name || null }),
+    )
+    codeOpen.value = first
+  } catch (error) {
+    // A key made for this try holds nothing: it is not kept.
+    if (first) {
+      forgetKey(page.visitor_scope)
+      key.value = null
+    }
+    reserveFailure.value = reserveMessage(error)
+    const code = apiErrorCode(error)
+    if (code === 'reservation.full' || code === 'reservation.not_reservable') await refresh()
+  } finally {
+    reserveBusy.value = false
+  }
+}
+
+async function undo() {
+  const page = list.value
+  const index = opened.value
+  const thing = index === null ? undefined : page?.things[index]
+  if (!thing?.ref || !key.value || index === null || reserveBusy.value) return
+  reserveBusy.value = true
+  reserveFailure.value = ''
+  try {
+    await api.unreserve(token.value, thing.ref, key.value)
+    patch(index, { mine: 0, reserved: Math.max((thing.reserved ?? 0) - (thing.mine ?? 0), 0) })
+    codeOpen.value = false
+    settleKey()
+  } catch (error) {
+    reserveFailure.value = reserveMessage(error)
+  } finally {
+    reserveBusy.value = false
+  }
+}
+
+// "I reserved something": a code from another browser, typed or in a link.
+const restoring = ref(false)
+const restoreOpen = ref(false)
+const restoreFailure = ref('')
+const codeShown = ref(false)
+
+async function restore(code: string, fromLink: boolean) {
+  const page = list.value
+  if (!page?.visitor_scope) {
+    if (fromLink) notice.value = { tone: 'warning', text: 'This list takes no reservations now.' }
+    return
+  }
+  if (key.value && key.value !== code && mineCount.value > 0) {
+    notice.value = {
+      tone: 'warning',
+      text: 'This browser has reservations of its own on this list, so the code was not used.',
+    }
+    return
+  }
+  restoring.value = true
+  restoreFailure.value = ''
+  try {
+    list.value = await api.restoreReservations(token.value, code)
+    keepKey(page.visitor_scope, code)
+    key.value = code
+    restoreOpen.value = false
+    notice.value = {
+      tone: 'success',
+      text: 'Your reservations on this list are back in this browser.',
+    }
+  } catch (error) {
+    const message =
+      isApiError(error) && error.status === 404
+        ? 'No reservations for this code on this list.'
+        : isApiError(error) && error.status === 429
+          ? 'Too many codes tried on this list. Try again in a minute.'
+          : 'The code could not be checked. Try again in a moment.'
+    if (fromLink) notice.value = { tone: 'error', text: message }
+    else restoreFailure.value = message
+  } finally {
+    restoring.value = false
+  }
+}
 </script>
 
 <template>
@@ -103,6 +309,21 @@ const shownLink = computed(() => linkParts(shown.value?.link))
         <Card v-if="list.description">
           <CardContent><LinkedText :text="list.description" /></CardContent>
         </Card>
+        <InlineNotice v-if="notice" :tone="notice.tone">{{ notice.text }}</InlineNotice>
+        <p v-if="mode && list.things.length" class="p-reserve-bar">
+          <template v-if="key && mineCount">
+            <span>
+              You reserved {{ mineCount === 1 ? 'one thing' : `${mineCount} things` }} here.
+            </span>
+            <Button variant="quiet" size="small" @click="codeShown = true">Show my code</Button>
+          </template>
+          <template v-else>
+            <span class="t-muted">Open a Thing to reserve it.</span>
+            <Button variant="quiet" size="small" @click="restoreOpen = true">
+              I reserved something — enter code
+            </Button>
+          </template>
+        </p>
         <Card v-if="!list.things.length">
           <EmptyState title="Nothing here yet" description="The list is empty for now." />
         </Card>
@@ -117,6 +338,7 @@ const shownLink = computed(() => linkParts(shown.value?.link))
             :photo="thing.photo_url"
             :status="thing.status"
             :note="thing.note ?? ''"
+            :badge="tileLabel(thing)"
             @click="opened = index"
           >
             <template #meta>
@@ -146,6 +368,9 @@ const shownLink = computed(() => linkParts(shown.value?.link))
               >
               <template #trailing>
                 <span v-if="price(thing)" class="p-price">{{ price(thing) }}</span>
+                <ToneChip v-if="tileLabel(thing)" tone="info" compact>{{
+                  tileLabel(thing)
+                }}</ToneChip>
                 <ToneChip :tone="STATUS_TONES[thing.status]" compact>
                   {{ STATUS_LABELS[thing.status] }}
                 </ToneChip>
@@ -178,7 +403,7 @@ const shownLink = computed(() => linkParts(shown.value?.link))
               </span>
               <span v-if="price(shown)" class="p-thing__price">{{ price(shown) }}</span>
               <p v-if="shown.note" class="p-thing__note">{{ shown.note }}</p>
-              <!-- The Thing's actions: Buy now; a Reserve beside it later. -->
+              <!-- The Thing's actions: Buy at its shop, and Reserve on a list that takes it. -->
               <div v-if="shownLink" class="p-thing__actions">
                 <Button
                   variant="primary"
@@ -191,9 +416,30 @@ const shownLink = computed(() => linkParts(shown.value?.link))
                   ><span class="p-sr"> (opens in a new tab)</span></Button
                 >
               </div>
+              <ReserveBox
+                v-if="mode && shown.ref && (shown.reservable || (shown.reserved ?? 0) > 0)"
+                :thing="shown"
+                :mode="mode"
+                :busy="reserveBusy"
+                :failure="reserveFailure"
+                :code="key"
+                :code-open="codeOpen"
+                :page-url="pageUrl"
+                @reserve="reserve"
+                @undo="undo"
+              />
             </div>
           </div>
         </Modal>
+        <Modal v-model:show="codeShown" title="Your code for this list" size="compact">
+          <RecoveryCode v-if="key" :code="key" :page-url="pageUrl" />
+        </Modal>
+        <RestoreCodeModal
+          v-model:show="restoreOpen"
+          :busy="restoring"
+          :failure="restoreFailure"
+          @restore="(code: string) => restore(code, false)"
+        />
       </template>
     </PageShell>
   </div>
@@ -316,5 +562,14 @@ const shownLink = computed(() => linkParts(shown.value?.link))
 .p-more {
   text-align: center;
   margin: 0;
+}
+.p-reserve-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--color-text);
+  font-size: 14px;
 }
 </style>

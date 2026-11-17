@@ -35,7 +35,16 @@ import {
 } from '@inator/ui-kit/v2'
 import { isApiError } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
-import type { BuiltinClass, ListItem, ThingClass, ThingList } from '../../api/contracts'
+import type {
+  BuiltinClass,
+  ListItem,
+  ListReservation,
+  ListReservations,
+  ReservationMode,
+  ThingClass,
+  ThingList,
+  ThingSummary,
+} from '../../api/contracts'
 import AddThingsModal from '../../components/AddThingsModal.vue'
 import LinkedText from '../../components/LinkedText.vue'
 import ListDescriptionModal from '../../components/ListDescriptionModal.vue'
@@ -145,6 +154,7 @@ async function load() {
     columns.value = state.columns
     sortKey.value = state.sort
     direction.value = state.direction
+    void loadReservations()
     await loadItems()
   } catch (error) {
     if (isApiError(error) && error.status === 404) missing.value = true
@@ -283,13 +293,79 @@ function itemMenu(index: number): ActionMenuOption[] {
     ...(steps && index < last ? [{ label: later, key: 'later' }] : []),
     ...(manual.value && index > 0 ? [{ label: 'Move to top', key: 'top' }] : []),
     ...(manual.value && index < last ? [{ label: 'Move to bottom', key: 'bottom' }] : []),
+    ...(items.value[index] ? reservationMenu(items.value[index].thing) : []),
     { type: 'divider', key: 'before-remove' },
     { label: 'Remove from list', key: 'remove', tone: 'danger' },
   ]
 }
+// What visitors of the list's link reserved, in `shown` mode: on each Thing
+// "Reserved · Anna", and its ⋮ removes one. In `surprise` mode nothing here.
+const reservations = ref<ListReservations | null>(null)
+async function loadReservations() {
+  const current = list.value
+  if (!current || current.reservations !== 'shown') {
+    reservations.value = null
+    return
+  }
+  try {
+    reservations.value = await api.listReservations(current.id)
+  } catch {
+    // The list shows without them; the share dialog says what went wrong.
+    reservations.value = null
+  }
+}
+const reservedBy = computed(() => {
+  const map = new Map<string, ListReservation[]>()
+  for (const row of reservations.value?.items ?? []) {
+    map.set(row.thing_id, [...(map.get(row.thing_id) ?? []), row])
+  }
+  return map
+})
+const holder = (row: ListReservation) => row.name ?? 'anonymous'
+function reservedLabel(thing: ThingSummary): string {
+  const rows = reservedBy.value.get(thing.id)
+  if (!rows?.length) return ''
+  const total = rows.reduce((sum, row) => sum + row.count, 0)
+  const names = rows.map(holder).join(', ')
+  if (total > thing.quantity) return `Over-reserved · ${names}`
+  const head =
+    thing.quantity > 1 && total < thing.quantity
+      ? `${total} of ${thing.quantity} reserved`
+      : 'Reserved'
+  return `${head} · ${names}`
+}
+function reservationMenu(thing: ThingSummary): ActionMenuOption[] {
+  return (reservedBy.value.get(thing.id) ?? []).map((row) => ({
+    label: `Remove reservation · ${holder(row)}`,
+    key: `unreserve:${row.id}`,
+  }))
+}
+async function unreserve(id: string) {
+  if (!list.value) return
+  try {
+    await api.removeReservation(list.value.id, id)
+    if (reservations.value?.items) {
+      const items = reservations.value.items.filter((row) => row.id !== id)
+      const total = items.reduce((sum, row) => sum + row.count, 0)
+      reservations.value = { ...reservations.value, items, total }
+    }
+    toast.success('Reservation removed: it can be reserved again')
+  } catch (error) {
+    toast.error(requestFailureMessage(error, 'The reservation could not be removed'))
+  }
+}
+function reservationsChanged(mode: ReservationMode, held: ListReservations | null) {
+  if (list.value) list.value = { ...list.value, reservations: mode }
+  reservations.value = mode === 'shown' ? held : null
+}
+
 function itemAction(key: string | number, index: number) {
   const item = items.value[index]
   if (!item) return
+  if (typeof key === 'string' && key.startsWith('unreserve:')) {
+    void unreserve(key.slice('unreserve:'.length))
+    return
+  }
   if (key === 'note') openNote(item)
   else if (key === 'earlier') order.value.move(index, index - 1)
   else if (key === 'later') order.value.move(index, index + 1)
@@ -542,6 +618,7 @@ const subtitle = computed(() => {
                 meta="path"
                 :figure="figure(item.thing)"
                 :note="item.note ?? ''"
+                :flag="reservedLabel(item.thing)"
                 link
               >
                 <template v-if="canEdit" #actions>
@@ -606,6 +683,7 @@ const subtitle = computed(() => {
                   meta="path"
                   :figure="figure(item.thing)"
                   :note="item.note ?? ''"
+                  :badge="reservedLabel(item.thing)"
                 />
                 <span v-if="canEdit" class="l-tile__menu">
                   <ActionMenu
@@ -630,7 +708,13 @@ const subtitle = computed(() => {
         :in-list="inList"
         @added="added"
       />
-      <ShareListModal v-if="canEdit" v-model:show="sharing" :list="list" @shared="shared" />
+      <ShareListModal
+        v-if="canEdit"
+        v-model:show="sharing"
+        :list="list"
+        @shared="shared"
+        @reservations="reservationsChanged"
+      />
       <ListDescriptionModal
         v-if="canEdit"
         v-model:show="describing"

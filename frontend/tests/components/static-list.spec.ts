@@ -34,6 +34,8 @@ const api = vi.hoisted(() => ({
   addListItem: vi.fn(),
   classes: vi.fn(),
   builtinClasses: vi.fn(),
+  listReservations: vi.fn(),
+  removeReservation: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -203,6 +205,44 @@ describe('a static list', () => {
     await flushPromises()
     // As the server has it now, not as it was moved here.
     expect(names()).toEqual(['Tripod', 'Lens'])
+  })
+
+  it('shows who reserved what in shown mode, and removes one reservation from the Thing’s ⋮', async () => {
+    const [lens, amp] = [ITEMS[0]!.thing, ITEMS[1]!.thing]
+    api.getList.mockResolvedValue({ ...WISHLIST, reservations: 'shown' })
+    api.listItems.mockResolvedValue({
+      items: [{ ...ITEMS[0]!, thing: { ...lens, quantity: 3 } }, ...ITEMS.slice(1)],
+      total: 3,
+    })
+    api.listReservations.mockResolvedValue({
+      reservations: 'shown',
+      total: 3,
+      items: [
+        { id: 'r1', thing_id: lens.id, name: 'Anna', count: 1, created_at: '2026-11-17T00:00:00Z' },
+        { id: 'r2', thing_id: amp.id, name: null, count: 1, created_at: '2026-11-17T00:00:00Z' },
+        { id: 'r3', thing_id: amp.id, name: 'Bob', count: 1, created_at: '2026-11-17T00:00:00Z' },
+      ],
+    })
+    api.removeReservation.mockResolvedValue(undefined)
+    await open()
+
+    const rows = [...document.querySelectorAll<HTMLElement>('.t-thing-row')]
+    expect(rows[0]?.textContent).toContain('1 of 3 reserved · Anna')
+    expect(rows[1]?.textContent).toContain('Over-reserved · anonymous, Bob')
+    expect(rows[2]?.textContent).not.toContain('eserved')
+
+    await pick('Amp: list item actions', 'Remove reservation · Bob')
+    expect(api.removeReservation).toHaveBeenCalledWith('l-wish', 'r3')
+    expect(document.querySelectorAll('.t-thing-row')[1]?.textContent).toContain(
+      'Reserved · anonymous',
+    )
+  })
+
+  it('shows no one’s reservation on its Things in surprise mode', async () => {
+    api.getList.mockResolvedValue({ ...WISHLIST, reservations: 'surprise' })
+    await open()
+    expect(api.listReservations).not.toHaveBeenCalled()
+    expect(document.body.textContent).not.toContain('eserved')
   })
 
   it('writes a note and takes a Thing out', async () => {
