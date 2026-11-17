@@ -66,6 +66,23 @@ const entry = (title: string, days: number, scheduled: string, cost: string | nu
   thing: boiler,
 })
 
+/** The Thing's own list, as `GET /things/{id}/maintenance` gives it. */
+const ownList = (items: ReturnType<typeof entry>[], extra: Record<string, unknown> = {}) => ({
+  items: items.map((item) => ({
+    ...item,
+    thing_id: boiler.id,
+    notes: null,
+    done_on: null,
+    skipped_on: null,
+    state: 'planned',
+    series_id: null,
+    ...extra,
+  })),
+  series: [],
+  spent: [],
+  limit: 500,
+})
+
 let wrapper: ReturnType<typeof mount> | undefined
 
 beforeEach(() => {
@@ -177,7 +194,7 @@ it('links to the overdue ones on the Maintenance page', async () => {
   expect(link?.getAttribute('href')).toBe('/maintenance?due=overdue')
 })
 
-it('marks a due entry done from its row and reads the board again', async () => {
+it('marks a due entry done from its row, keeping its notes, and reads the board again', async () => {
   asRole('editor')
   api.places.mockResolvedValue({ items: [] })
   api.settings.mockResolvedValue({ default_currency: 'UAH' })
@@ -185,7 +202,7 @@ it('marks a due entry done from its row and reads the board again', async () => 
   api.markMaintenanceDone.mockResolvedValue({ done: {}, next: null })
   const late = entry('Чистка пальника', -3, '2026-10-30', '1800.00')
   api.dashboard.mockResolvedValue(board([late]))
-  api.maintenance.mockRejectedValue(new Error('offline'))
+  api.maintenance.mockResolvedValue(ownList([late], { notes: 'Майстер Олег, 067…' }))
   await pageText()
   const asked = api.dashboard.mock.calls.length
 
@@ -196,12 +213,57 @@ it('marks a due entry done from its row and reads the board again', async () => 
 
   expect(api.markMaintenanceDone).toHaveBeenCalledWith(boiler.id, late.id, {
     done_on: '2026-11-03',
-    notes: null,
+    notes: 'Майстер Олег, 067…',
     cost: '1800.00',
     currency: 'UAH',
   })
   expect(api.dashboard.mock.calls.length).toBeGreaterThan(asked)
   expect(api.maintenanceSummary).toHaveBeenCalled()
+})
+
+it('opens no form when the entry cannot be read, so nothing it holds is lost', async () => {
+  asRole('editor')
+  api.places.mockResolvedValue({ items: [] })
+  api.settings.mockResolvedValue({ default_currency: 'UAH' })
+  const late = entry('Чистка пальника', -3, '2026-10-30', '1800.00')
+  api.dashboard.mockResolvedValue(board([late]))
+  api.maintenance.mockRejectedValue(new Error('offline'))
+  await pageText()
+
+  visible('Done')[0]?.click()
+  await flushPromises()
+
+  expect(document.body.querySelector('dialog[open]')).toBeNull()
+  expect(api.markMaintenanceDone).not.toHaveBeenCalled()
+})
+
+it('the latest Done wins when the first one’s entry arrives late', async () => {
+  asRole('editor')
+  api.places.mockResolvedValue({ items: [] })
+  api.settings.mockResolvedValue({ default_currency: 'UAH' })
+  api.maintenanceSummary.mockResolvedValue({ overdue: 0, due_soon: 0, today: '2026-11-03' })
+  api.markMaintenanceDone.mockResolvedValue({ done: {}, next: null })
+  const first = entry('Чистка пальника', -3, '2026-10-30')
+  const second = entry('Тиск у системі', -2, '2026-10-31')
+  api.dashboard.mockResolvedValue(board([first, second]))
+  let releaseFirst: (value: unknown) => void = () => {}
+  api.maintenance
+    .mockImplementationOnce(() => new Promise((resolve) => (releaseFirst = resolve)))
+    .mockResolvedValueOnce(ownList([first, second]))
+  await pageText()
+
+  const [doneFirst, doneSecond] = visible('Done')
+  doneFirst?.click()
+  await flushPromises()
+  doneSecond?.click()
+  await flushPromises()
+  releaseFirst(ownList([first, second]))
+  await flushPromises()
+  visible('Mark done')[0]?.click()
+  await flushPromises()
+
+  expect(api.markMaintenanceDone).toHaveBeenCalledTimes(1)
+  expect(api.markMaintenanceDone.mock.calls[0]?.[1]).toBe(second.id)
 })
 
 it('Done on a repeating entry says where the next one lands', async () => {

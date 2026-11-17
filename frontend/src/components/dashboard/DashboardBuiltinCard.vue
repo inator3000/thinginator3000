@@ -16,6 +16,8 @@ import {
   RankedBarRow,
   Row,
   ToneChip,
+  requestFailureMessage,
+  useToast,
 } from '@inator/ui-kit/v2'
 import { api } from '../../api/client'
 import type {
@@ -53,38 +55,31 @@ const marking = ref<DueItem | null>(null)
 const doneOpen = ref(false)
 const markingEntry = ref<MaintenanceEntry | null>(null)
 const markingSeries = ref<MaintenanceSeries | null>(null)
-// What the board knows of the entry, when its Thing's list cannot be read.
-function boardEntry(item: DueItem): MaintenanceEntry {
-  return {
-    id: item.id,
-    thing_id: item.thing.id,
-    title: item.title,
-    notes: null,
-    cost: item.cost,
-    currency: item.currency,
-    scheduled_on: item.scheduled_on,
-    done_on: null,
-    skipped_on: null,
-    state: 'planned',
-    series_id: null,
-  } as unknown as MaintenanceEntry
-}
-// The Thing's own entry and its series, so the form says where the next one lands.
+const reading = ref<string | null>(null)
+const toast = useToast()
+// Done reads the Thing's own entry and series first: Mark done keeps its notes,
+// and a repeating one says where the next one lands. The latest Done wins.
 async function markDone(item: DueItem) {
   marking.value = item
-  markingEntry.value = boardEntry(item)
-  markingSeries.value = null
+  reading.value = item.id
   try {
     const list = await api.maintenance(item.thing.id)
+    if (marking.value !== item) return
     const found = list.items.find((entry) => entry.id === item.id)
-    if (found) {
-      markingEntry.value = found
-      markingSeries.value = list.series.find((series) => series.id === found.series_id) ?? null
+    if (!found) {
+      toast.error('This entry is no longer planned')
+      emit('changed')
+      return
     }
-  } catch {
-    // The form still marks it done; it only cannot say where the next one lands.
+    markingEntry.value = found
+    markingSeries.value = list.series.find((series) => series.id === found.series_id) ?? null
+    doneOpen.value = true
+  } catch (error) {
+    if (marking.value === item)
+      toast.error(requestFailureMessage(error, 'The entry could not be read'))
+  } finally {
+    if (reading.value === item.id) reading.value = null
   }
-  doneOpen.value = true
 }
 
 const expired = computed(
@@ -316,7 +311,9 @@ const pricedText = computed(() => {
           </ToneChip>
         </template>
         <template v-if="canEdit && !customizing" #actions>
-          <Button size="small" @click.stop="markDone(item)">Done</Button>
+          <Button size="small" :loading="reading === item.id" @click.stop="markDone(item)"
+            >Done</Button
+          >
         </template>
       </Row>
     </CardRows>
@@ -329,7 +326,7 @@ const pricedText = computed(() => {
     </CardContent>
     <MaintenanceModal
       v-model:show="doneOpen"
-      :thing-id="marking?.thing.id ?? ''"
+      :thing-id="markingEntry?.thing_id ?? ''"
       :entry="markingEntry"
       :series="markingSeries"
       mode="done"
