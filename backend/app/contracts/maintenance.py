@@ -98,7 +98,11 @@ class MaintenanceSkipIn(StrictRequestModel):
 
 class MaintenanceSeriesPatch(StrictRequestModel):
     """The series' rule and template. Only the fields sent change; the title
-    and notes reach its open occurrence too, the rule the next one it plans."""
+    and notes reach its open occurrence too, the rule the next one it plans.
+
+    ``next_on`` plans the open occurrence of a series that has none (its open
+    one was deleted) on that day, from the template; a series with an open
+    occurrence answers 409 ``maintenance.series_open_exists``."""
 
     title: ThingName | None = None
     notes: OptionalNotes = None
@@ -107,8 +111,9 @@ class MaintenanceSeriesPatch(StrictRequestModel):
     every: RepeatEvery | None = None
     unit: RepeatUnit | None = None
     anchor: RepeatAnchor | None = None
+    next_on: BoundedDate | None = None
 
-    @field_validator("title", "every", "unit", "anchor")
+    @field_validator("title", "every", "unit", "anchor", "next_on")
     @classmethod
     def _not_cleared(cls, value: object) -> object:
         if value is None:
@@ -146,7 +151,9 @@ class MaintenanceSeriesOut(StrictResponseModel):
     anchor: RepeatAnchor
     # Its first occurrence's day: where a calendar series counts from.
     starts_on: date
-    # Its occurrence nobody has done or skipped yet, if any.
+    # Its occurrence nobody has done or skipped yet. None: its open one was
+    # deleted; Mark done plans no next until ``next_on`` plans one (or a done
+    # one is un-done).
     open_id: UUID | None
     created_at: datetime
     updated_at: datetime

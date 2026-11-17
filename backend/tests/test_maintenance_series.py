@@ -405,6 +405,88 @@ async def test_stop_repeating_deletes_the_open_occurrence_and_keeps_history(api_
 
 
 @pytest.mark.asyncio
+async def test_deleting_a_series_only_occurrence_deletes_the_series(api_database) -> None:
+    alice = await member(api_database, "alice")
+    car = await alice.thing("Car")
+    entry = await alice.ok(
+        "POST", _path(car), {"title": "Oil", "repeat": {"every": 1, "unit": "month"}}
+    )
+
+    await alice.ok("DELETE", _path(car, entry))
+
+    listed = await alice.ok("GET", _path(car))
+    assert (listed["items"], listed["series"]) == ([], [])
+    assert any(
+        event["event_type"] == "maintenance_series_removed" for event in await _events(alice, car)
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_series_whose_open_occurrence_was_deleted_plans_again_by_next_on(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    car = await alice.thing("Car")
+    entry = await alice.ok(
+        "POST",
+        _path(car),
+        {
+            "title": "Oil",
+            "cost": "40",
+            "currency": "EUR",
+            "scheduled_on": "2026-01-10",
+            "repeat": {"every": 1, "unit": "month"},
+        },
+    )
+    following = (await alice.ok("POST", _path(car, entry, "done"), {"done_on": "2026-01-10"}))[
+        "next"
+    ]
+    series_path = _series_path(car, entry["series_id"])
+    status, body, _ = await alice.call("PATCH", series_path, {"next_on": "2026-03-01"})
+    assert (status, body["detail"]["code"]) == (409, "maintenance.series_open_exists")
+
+    await alice.ok("DELETE", _path(car, following))
+
+    [series] = (await alice.ok("GET", _path(car)))["series"]
+    # The done one keeps it: un-doing that one, or next_on, plans again.
+    assert series["open_id"] is None
+    planned = await alice.ok("PATCH", series_path, {"next_on": "2026-03-01"})
+    listed = await alice.ok("GET", _path(car))
+    [current] = _open(listed)
+    assert planned["open_id"] == current["id"]
+    assert (current["scheduled_on"], current["cost"], current["series_id"]) == (
+        "2026-03-01",
+        "40.00",
+        entry["series_id"],
+    )
+    done = await alice.ok("POST", _path(car, current, "done"), {"done_on": "2026-03-02"})
+    assert done["next"]["scheduled_on"] == "2026-04-02"
+
+
+@pytest.mark.asyncio
+async def test_next_on_needs_room_for_the_occurrence(api_database) -> None:
+    alice = await member(api_database, "alice")
+    shed = await alice.thing("Shed")
+    entry = await alice.ok(
+        "POST",
+        _path(shed),
+        {"title": "Mower", "scheduled_on": "2026-05-01", "repeat": {"every": 1, "unit": "month"}},
+    )
+    following = (await alice.ok("POST", _path(shed, entry, "done"), {"done_on": "2026-05-01"}))[
+        "next"
+    ]
+    await alice.ok("DELETE", _path(shed, following))
+    await _fill(api_database, shed, entry["id"], 499)
+
+    status, body, _ = await alice.call(
+        "PATCH", _series_path(shed, entry["series_id"]), {"next_on": "2026-07-01"}
+    )
+
+    assert (status, body["detail"]["code"]) == (409, "maintenance.limit_reached")
+    assert _open(await alice.ok("GET", _path(shed))) == []
+
+
+@pytest.mark.asyncio
 async def test_a_repeating_entry_added_done_plans_its_next_right_away(api_database) -> None:
     alice = await member(api_database, "alice")
     boiler = await alice.thing("Boiler")

@@ -145,7 +145,12 @@ async def skip_maintenance(
 @router.patch(
     "/things/{thing_id}/maintenance-series/{series_id}",
     response_model=MaintenanceSeriesOut,
-    responses=error_responses(errors.THING_NOT_FOUND, errors.MAINTENANCE_SERIES_NOT_FOUND),
+    responses=error_responses(
+        errors.THING_NOT_FOUND,
+        errors.MAINTENANCE_SERIES_NOT_FOUND,
+        errors.MAINTENANCE_SERIES_OPEN_EXISTS,
+        errors.MAINTENANCE_LIMIT,
+    ),
 )
 async def update_maintenance_series(
     thing_id: UUID,

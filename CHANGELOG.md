@@ -319,7 +319,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   the planned ones count toward the 500. Moving the open entry's day moves
   that one only. Edit repeat (`PATCH /things/{id}/maintenance-series/{id}`)
   changes the rule and what the next ones copy; Stop repeating (`DELETE`)
-  removes the open entry and keeps the done and skipped ones. Up to 50
+  removes the open entry and keeps the done and skipped ones. Deleting a
+  series' open entry leaves it waiting (`open_id` null) until `next_on` on
+  that `PATCH` plans one; deleting its last entry removes it. Up to 50
   series per Thing (migration `0028_maintenance_series`; existing entries
   stay one-offs, as they were).
 - **History** of what happened to each Thing: created, changed (which

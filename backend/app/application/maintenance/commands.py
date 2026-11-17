@@ -110,7 +110,16 @@ async def _plan_next(
     )
     if day is None:
         return None
-    entry = ThingMaintenance(
+    entry = _occurrence(series, day)
+    db.add(entry)
+    await db.flush()
+    return entry
+
+
+def _occurrence(series: MaintenanceSeries, day: date) -> ThingMaintenance:
+    """An open occurrence of ``series`` on ``day``, from its template."""
+
+    return ThingMaintenance(
         workspace_id=series.workspace_id,
         thing_id=series.thing_id,
         series_id=series.id,
@@ -120,9 +129,6 @@ async def _plan_next(
         currency=series.currency,
         scheduled_on=day,
     )
-    db.add(entry)
-    await db.flush()
-    return entry
 
 
 async def _series_of(
@@ -414,9 +420,12 @@ async def remove_entry(
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
 ) -> MaintenanceDeletedOut:
+    """Deletes one entry. A series whose last occurrence it was goes with it:
+    nothing could plan its next one again."""
+
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        thing = await get_owned_thing(db, workspace_id, thing_id)
+        thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
         entry = await owned_entry(db, workspace_id, thing.id, entry_id)
         db.add(
             event(
@@ -426,9 +435,41 @@ async def remove_entry(
                 {"maintenance": ref(entry), "done_on": entry.done_on},
             )
         )
+        series = (
+            None
+            if entry.series_id is None
+            else await db.scalar(
+                select(MaintenanceSeries).where(
+                    MaintenanceSeries.id == entry.series_id,
+                    MaintenanceSeries.workspace_id == workspace_id,
+                )
+            )
+        )
         await db.delete(entry)
+        await db.flush()
+        if series is not None and not await _has_occurrences(db, workspace_id, series):
+            db.add(
+                event(
+                    workspace_id,
+                    thing.id,
+                    "maintenance_series_removed",
+                    {"series": ref(series), "removed": None},
+                )
+            )
+            await db.delete(series)
         await uow.commit()
     return MaintenanceDeletedOut(ok=True)
+
+
+async def _has_occurrences(db: AsyncSession, workspace_id: UUID, series: MaintenanceSeries) -> bool:
+    return (
+        await db.execute(
+            select(ThingMaintenance.id).where(
+                ThingMaintenance.workspace_id == workspace_id,
+                ThingMaintenance.series_id == series.id,
+            )
+        )
+    ).first() is not None
 
 
 async def _open_occurrence(
@@ -455,7 +496,8 @@ async def update_series(
     uow_factory: UnitOfWorkFactory,
 ) -> MaintenanceSeriesOut:
     """The series' rule and template; its title and notes reach its open
-    occurrence too. A new rule plans from the next Mark done on."""
+    occurrence too. A new rule plans from the next Mark done on. ``next_on``
+    plans the open occurrence of a series that has none."""
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
@@ -479,10 +521,19 @@ async def update_series(
             series.notes = patch["notes"]
         current = await _open_occurrence(db, workspace_id, series)
         if current is not None:
+            if "next_on" in patch:
+                raise maintenance_series_open_exists()
             if "title" in patch:
                 current.title = series.title
             if "notes" in patch:
                 current.notes = series.notes
+        elif "next_on" in patch:
+            await _room_for(db, workspace_id, thing.id, 1)
+            await db.flush()
+            current = _occurrence(series, patch["next_on"])
+            db.add(current)
+            await db.flush()
+            changes["next"] = {"from": None, "to": _next_ref(current)}
         if changes or notes_changed:
             db.add(
                 event(

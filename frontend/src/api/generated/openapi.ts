@@ -3402,6 +3402,10 @@ export interface components {
          * MaintenanceSeriesPatch
          * @description The series' rule and template. Only the fields sent change; the title
          *     and notes reach its open occurrence too, the rule the next one it plans.
+         *
+         *     ``next_on`` plans the open occurrence of a series that has none (its open
+         *     one was deleted) on that day, from the template; a series with an open
+         *     occurrence answers 409 ``maintenance.series_open_exists``.
          */
         MaintenanceSeriesPatch: {
             /** Anchor */
@@ -3412,6 +3416,8 @@ export interface components {
             currency?: string | null;
             /** Every */
             every?: number | null;
+            /** Next On */
+            next_on?: string | null;
             /** Notes */
             notes?: string | null;
             /** Title */
@@ -17939,6 +17945,24 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: maintenance.limit_reached, maintenance.series_open_exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "maintenance.limit_reached" | "maintenance.series_open_exists";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

@@ -4048,7 +4048,7 @@
       },
       "MaintenanceSeriesPatch": {
         "additionalProperties": false,
-        "description": "The series' rule and template. Only the fields sent change; the title\nand notes reach its open occurrence too, the rule the next one it plans.",
+        "description": "The series' rule and template. Only the fields sent change; the title\nand notes reach its open occurrence too, the rule the next one it plans.\n\n``next_on`` plans the open occurrence of a series that has none (its open\none was deleted) on that day, from the template; a series with an open\noccurrence answers 409 ``maintenance.series_open_exists``.",
         "properties": {
           "anchor": {
             "anyOf": [
@@ -4103,6 +4103,18 @@
               }
             ],
             "title": "Every"
+          },
+          "next_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next On"
           },
           "notes": {
             "anyOf": [
@@ -46112,6 +46124,63 @@
               }
             },
             "description": "The request body was not received in time"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "maintenance.limit_reached",
+                            "maintenance.series_open_exists"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Application error: maintenance.limit_reached, maintenance.series_open_exists"
           },
           "413": {
             "content": {
