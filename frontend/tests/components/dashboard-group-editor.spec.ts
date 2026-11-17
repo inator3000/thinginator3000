@@ -233,7 +233,7 @@ describe('the group editor', () => {
     expect(document.querySelector('[data-card="g2"]')).not.toBeNull()
   })
 
-  it('holds eight tiles at most, and a count note only where its note says {n}', async () => {
+  it('holds eight tiles at most, and a note’s {n} only with the search it counts', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     await open()
     await editCounts()
@@ -253,6 +253,12 @@ describe('the group editor', () => {
     await settle()
     expect(button('Save', dialog() ?? document).disabled).toBe(true)
     expect(text(dialog())).toContain('Places: its note shows the count where it says {n}.')
+    // And the other way: a note that says {n} without the search it counts.
+    type(places?.querySelector<HTMLInputElement>('input[aria-label="Note"]'), '{n} top level')
+    type(places?.querySelector<HTMLInputElement>('input[aria-label="Counted for {n}"]'), '')
+    await settle()
+    expect(button('Save', dialog() ?? document).disabled).toBe(true)
+    expect(text(dialog())).toContain('Places: its note says {n}; give the search it counts.')
   })
 
   it('shows a search the server refused on the box of the tile it is in', async () => {

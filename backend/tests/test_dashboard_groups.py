@@ -107,6 +107,7 @@ async def test_a_tile_that_does_not_check_leaves_the_group_as_it_was(api_databas
         ([_tile("Count", field="price")], "field"),
         ([_tile("Top", aggregate="top", field="price")], "aggregate"),
         ([_tile("Note", note="this week", note_query="added>-7d")], "{n}"),
+        ([_tile("Note", note="{n} this week")], "{n}"),
         ([_tile("Tone", tone="red")], "tone"),
         ([_tile("Note", note="y" * 61)], "note"),
     ],
@@ -167,7 +168,7 @@ async def test_a_preview_computes_the_tiles_without_saving_them(api_database) ->
             "tiles": [
                 _tile("Tools", "tag:tools"),
                 _tile("Bad", 'name:"lamp'),
-                _tile("Wanted", "status:wanted", note="{n} in all", note_query=""),
+                _tile("Wanted", "status:wanted", note="in all", note_query=""),
             ],
         },
     )

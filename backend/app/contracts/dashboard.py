@@ -173,8 +173,10 @@ class TileIn(StrictRequestModel):
     @model_validator(mode="after")
     def _shape(self) -> TileIn:
         check_shape(CardAggregate(self.aggregate), self.field, None)
-        if self.note_query is not None and NOTE_COUNT not in (self.note or ""):
-            raise ValueError("A note's count shows where its note says {n}")
+        if (self.note_query is not None) != (NOTE_COUNT in (self.note or "")):
+            raise ValueError(
+                "A note says {n} where the count of its note_query shows: both or neither"
+            )
         return self
 
 

@@ -117,7 +117,7 @@ function tileBody(tile: TileDraft): DashboardTileInput {
     field: tile.aggregate === 'count' ? null : tile.field,
     tone: tile.brand ? 'brand' : null,
     note: note || null,
-    note_query: noteQuery && note.includes(NOTE_COUNT) ? noteQuery : null,
+    note_query: noteQuery || null,
   }
 }
 
@@ -130,6 +130,10 @@ const blocker = computed(() => {
     (tile) => tile.noteQuery.trim() && !tile.note.includes(NOTE_COUNT),
   )
   if (countless) return `${countless.label.trim()}: its note shows the count where it says {n}.`
+  const uncounted = tiles.value.find(
+    (tile) => tile.note.includes(NOTE_COUNT) && !tile.noteQuery.trim(),
+  )
+  if (uncounted) return `${uncounted.label.trim()}: its note says {n}; give the search it counts.`
   return null
 })
 
@@ -230,11 +234,17 @@ async function refresh() {
     return
   }
   const request = body()
-  // A tile not named yet is previewed under its number.
-  request.tiles = request.tiles.map((tile, index) => ({
-    ...tile,
-    label: tile.label || `Tile ${index + 1}`,
-  }))
+  // A tile not named yet is previewed under its number; a note's {n} and
+  // the search it counts, only once both are there.
+  request.tiles = request.tiles.map((tile, index) => {
+    const counts = Boolean(tile.note_query) && Boolean(tile.note?.includes(NOTE_COUNT))
+    return {
+      ...tile,
+      label: tile.label || `Tile ${index + 1}`,
+      note: counts ? tile.note : (tile.note?.replaceAll(NOTE_COUNT, '…') ?? null),
+      note_query: counts ? tile.note_query : null,
+    }
+  })
   const own = new AbortController()
   controller = own
   previewing.value = true
