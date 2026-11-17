@@ -169,6 +169,7 @@ describe('Settings on a desktop', () => {
     ).toEqual(['Account', 'Workspace'])
     expect(navLabels(dialog)).toEqual([
       'Account',
+      'Notifications',
       'API tokens',
       'Invites',
       'General',
