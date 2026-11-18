@@ -191,8 +191,10 @@ const fixText = computed(() => {
   min-width: 0;
 }
 /* A list chip is a link: a long name is cut inside the chip (the title has it
-   whole), hover tints it the brand's colour, and its tap area reaches 32 px
-   tall without spacing the row out. */
+   whole), a mouse's hover rings it in the brand's colour, and its tap area
+   reaches 32 px tall without spacing the row out. The kit has no link chip
+   yet (ui-kit #286): the link wraps the kit's label chip and styles only
+   itself. */
 .t-head__list {
   position: relative;
   display: inline-flex;
@@ -206,8 +208,10 @@ const fixText = computed(() => {
   position: absolute;
   inset: -6px 0;
 }
-.t-head__list:hover :deep(.ik-chip) {
-  --ik-chip-color: var(--color-brand);
+@media (hover: hover) and (pointer: fine) {
+  .t-head__list:hover {
+    box-shadow: 0 0 0 1px var(--color-brand);
+  }
 }
 .t-head__list:focus-visible {
   outline: 2px solid var(--color-brand);
