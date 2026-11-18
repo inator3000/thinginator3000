@@ -555,12 +555,13 @@ async function removeCard(card: DashboardCard) {
   <PageShell>
     <DashboardHeader :username="auth.user?.username ?? ''">
       <template v-if="canEdit || canCustomize" #actions>
-        <!-- Add card last, where Add thing was, and Cancel beside it, where
-             Customize was: entering Customize moves no button from under the
-             pointer. -->
+        <!-- Entering Customize moves no button from under the pointer: Add card
+             last, where Add thing was, and Cancel beside it, where Customize
+             was. A viewer has no Add thing, so Customize stood last: Cancel
+             goes there instead. -->
         <template v-if="customize">
           <Button variant="primary" @click="done">Done</Button>
-          <Button v-if="customizing" @click="cancelCustomizing">Cancel</Button>
+          <Button v-if="customizing && canEdit" @click="cancelCustomizing">Cancel</Button>
           <PageAction
             v-if="customizing"
             label="Add card"
@@ -569,6 +570,7 @@ async function removeCard(card: DashboardCard) {
           >
             <template #icon><Icon name="add" /></template>
           </PageAction>
+          <Button v-if="customizing && !canEdit" @click="cancelCustomizing">Cancel</Button>
         </template>
         <template v-else>
           <!-- The sliders alone, unframed, at every width: the greeting keeps the

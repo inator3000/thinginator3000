@@ -4,6 +4,8 @@
 // adds a card or saves. On a phone the page's action floats at the same place
 // in both modes, and the header's buttons go to a row of their own under the
 // greeting (as they did before), Cancel at the right edge, under Customize.
+// A viewer customizes too but has no Add thing: Customize stood last, so
+// Cancel does, and Add card stands before it.
 // Measured in Chromium with the kit's stylesheet and the page's.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
@@ -62,7 +64,7 @@ afterEach(() => {
 const settle = () =>
   new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
 
-async function open() {
+async function open(role: 'owner' | 'viewer') {
   const pinia = createPinia()
   setActivePinia(pinia)
   // The greeting at its real length: "Good morning, misaka" leaves the header's
@@ -77,7 +79,7 @@ async function open() {
     workspaces: [],
     default_workspace_id: null,
   })
-  asRole('owner')
+  asRole(role)
   api.dashboard.mockResolvedValue(board)
   api.places.mockResolvedValue({ items: [] })
   api.dashboards.mockResolvedValue(dashboardsBody())
@@ -112,6 +114,27 @@ const across = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max
 const overlap = (a: DOMRect, b: DOMRect) =>
   across(a, b) && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0
 
+async function enter() {
+  const customize = button('Customize dashboard')
+  const pencil = customize.getBoundingClientRect()
+  customize.click()
+  await flushPromises()
+  await settle()
+  return pencil
+}
+
+/** Cancel where Customize was (at 390, its column on the row the buttons wrap to), Done first. */
+function expectCancelOver(pencil: DOMRect, width: number) {
+  const cancel = button('Cancel').getBoundingClientRect()
+  if (width > 767) expect(overlap(cancel, pencil)).toBe(true)
+  else expect(across(cancel, pencil)).toBe(true)
+  expect(overlap(button('Add card').getBoundingClientRect(), pencil)).toBe(false)
+  const done = button('Done')
+  expect(done.className).toMatch(/primary/)
+  expect(done.getBoundingClientRect().right).toBeLessThanOrEqual(cancel.left)
+  expect(across(done.getBoundingClientRect(), pencil)).toBe(false)
+}
+
 describe('the dashboard header entering Customize', () => {
   for (const [width, height] of [
     [1280, 900],
@@ -119,28 +142,21 @@ describe('the dashboard header entering Customize', () => {
   ] as const) {
     it(`keeps Add card where Add thing was and Cancel where Customize was at ${width}`, async () => {
       await page.viewport(width, height)
-      await open()
+      await open('owner')
       const addThing = button('Add thing').getBoundingClientRect()
-      const customize = button('Customize dashboard')
-      const pencil = customize.getBoundingClientRect()
-
-      customize.click()
-      await flushPromises()
-      await settle()
+      const pencil = await enter()
 
       const addCard = button('Add card').getBoundingClientRect()
       expect(addCard.right).toBeCloseTo(addThing.right, 0)
       expect(addCard.top).toBeCloseTo(addThing.top, 0)
-      const cancel = button('Cancel').getBoundingClientRect()
-      if (width > 767) expect(overlap(cancel, pencil)).toBe(true)
-      else expect(across(cancel, pencil)).toBe(true)
-      // Done comes first, still the page's primary button, away from both.
-      const done = button('Done')
-      expect(done.className).toMatch(/primary/)
-      expect(done.getBoundingClientRect().right).toBeLessThanOrEqual(
-        button('Cancel').getBoundingClientRect().left,
-      )
-      expect(across(done.getBoundingClientRect(), pencil)).toBe(false)
+      expectCancelOver(pencil, width)
+    })
+
+    it(`keeps Cancel where Customize was for a viewer, who has no Add thing, at ${width}`, async () => {
+      await page.viewport(width, height)
+      await open('viewer')
+      expect(() => button('Add thing')).toThrow()
+      expectCancelOver(await enter(), width)
     })
   }
 })
