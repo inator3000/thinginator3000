@@ -25,6 +25,7 @@ import NewWorkspaceModal from '../../src/components/NewWorkspaceModal.vue'
 import { useAuthStore } from '../../src/stores/auth'
 import MemberInvites from '../../src/views/settings/MemberInvites.vue'
 import WorkspaceGeneral from '../../src/views/settings/WorkspaceGeneral.vue'
+import { openSettings } from './settings-support'
 
 const home = {
   id: '019f71aa-0000-7000-8000-0000000000a1',
@@ -261,7 +262,7 @@ describe('a workspace’s General page', () => {
 
   it('shows an owner what is in it and why the only owner cannot leave', async () => {
     await open(detail())
-    expect(row('Contents').textContent).toContain('214 things · 12 places · 9 classes')
+    expect(row('In this workspace').textContent).toContain('214 things · 12 places · 9 classes')
     expect(button('Export').disabled).toBe(false)
     expect(row('Leave workspace').textContent).toContain('You are the only owner')
     expect(button('Leave workspace').disabled).toBe(true)
@@ -272,7 +273,7 @@ describe('a workspace’s General page', () => {
     await open(detail(), {
       'GET /api/imports': () => Response.json({ items: [] }),
     })
-    const contents = row('Contents')
+    const contents = row('In this workspace')
     expect(button('Import', contents).disabled).toBe(false)
     expect(button('Export', contents).disabled).toBe(false)
     button('Import', contents).click()
@@ -288,12 +289,12 @@ describe('a workspace’s General page', () => {
     })
     wrapper?.findComponent({ name: 'ImportModal' }).vm.$emit('imported')
     await flushPromises()
-    expect(row('Contents').textContent).toContain('260 things')
+    expect(row('In this workspace').textContent).toContain('260 things')
   })
 
   it('gives an editor the export without the import', async () => {
     await open(detail({ role: 'editor', leave_blocked: null, delete_blocked: 'not_owner' }))
-    const contents = row('Contents')
+    const contents = row('In this workspace')
     expect(button('Export', contents).disabled).toBe(false)
     expect(contents.textContent).not.toContain('Import')
   })
@@ -519,8 +520,55 @@ describe('a workspace’s General page', () => {
     expect(button('Leave workspace').disabled).toBe(false)
     // A viewer exports and imports nothing.
     expect(document.body.textContent).not.toContain('Export')
-    expect(row('Contents').textContent).not.toContain('Import')
+    expect(row('In this workspace').textContent).not.toContain('Import')
   })
+
+  it('frames its settings under their own headings: the workspace’s, Warranties, Search, Contents, then the danger zone', async () => {
+    await open(detail())
+    const groups = [...document.body.querySelectorAll('.ik-settings-group')].map((group) => ({
+      title: group.querySelector('.ik-settings-group__title')?.textContent?.trim(),
+      rows: [...group.querySelectorAll('.ik-settings-row__label')].map((label) =>
+        label.textContent?.trim(),
+      ),
+    }))
+    expect(groups).toEqual([
+      { title: 'Office', rows: ['Name', 'Default currency'] },
+      {
+        title: 'Warranties',
+        rows: ['Warranty ends soon', 'Keep ended warranties on the dashboard'],
+      },
+      { title: 'Search', rows: ['Default search'] },
+      { title: 'Contents', rows: ['In this workspace'] },
+      { title: expect.any(String), rows: ['Leave workspace', 'Delete workspace'] },
+    ])
+  })
+})
+
+describe('the Settings search', () => {
+  /** The Settings nav's entries, by their names. */
+  const navEntries = () =>
+    [...document.body.querySelectorAll('dialog[open] nav li')].map(
+      (one) => one.textContent?.trim() ?? '',
+    )
+
+  for (const query of [
+    'currency',
+    'warranty',
+    'warranties',
+    'default search',
+    'contents',
+    'import',
+  ]) {
+    it(`finds the workspace’s General page by “${query}”`, async () => {
+      answer({ [`GET /api/workspaces/${office.id}`]: () => Response.json(detail()) })
+      ;({ wrapper } = await openSettings('/settings/account'))
+      const input = document.body.querySelector<HTMLInputElement>(
+        'dialog[open] input[type="search"], dialog[open] input[aria-label="Search settings"]',
+      )
+      await fill(input, query)
+      expect(navEntries()).toEqual(['General'])
+    })
+  }
 })
 
 describe('a workspace’s member invites', () => {

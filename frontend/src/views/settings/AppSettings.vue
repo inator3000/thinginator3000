@@ -59,7 +59,16 @@ const sections = computed<SettingsDialogSection[]>(() => [
   settingsSections.invites,
   {
     ...settingsSections.general,
-    keywords: [...(settingsSections.general.keywords ?? []), 'currency', 'warranty', 'export'],
+    keywords: [
+      ...(settingsSections.general.keywords ?? []),
+      'currency',
+      'warranty',
+      'warranties',
+      'default search',
+      'contents',
+      'import',
+      'export',
+    ],
   },
   settingsSections.members,
   ...(owner.value

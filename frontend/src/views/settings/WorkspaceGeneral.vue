@@ -8,6 +8,7 @@ import {
   Loading,
   NumberInput,
   SettingsGeneralPage,
+  SettingsGroup,
   SettingsRow,
   requestFailureMessage,
   useMediaQuery,
@@ -32,9 +33,9 @@ import { useAuthStore } from '../../stores/auth'
 import { useSettingsStore } from '../../stores/settings'
 
 // Settings → Workspace → General for the workspace in use: the kit's page
-// (its name, leaving it) with Thinginator's rows after the name: the default
-// currency, the warranty windows, what is in it with its import (owners)
-// and export (owners and editors), and a delete
+// (its name, leaving it) with Thinginator's default currency after the name,
+// then a frame each for the warranty windows, the default search, and what is
+// in it with its import (owners) and export (owners and editors), and a delete
 // that asks for the name typed. Owners change it; the others see it.
 const props = defineProps<{ id: string }>()
 
@@ -322,112 +323,122 @@ function openDelete() {
             @update:model-value="pickCurrency"
           />
         </SettingsRow>
-        <SettingsRow
-          label="Warranty ends soon"
-          :layout="owner ? wideLayout : 'inline'"
-          :description="
-            owner
-              ? 'A warranty turns amber and shows on the dashboard this many days before it ends.'
-              : 'The workspace’s owners change it.'
-          "
-        >
-          <form
-            v-if="owner"
-            class="t-workspace-days"
-            @submit.prevent="saveWindow('warranty_soon_days')"
+      </template>
+      <template #groups>
+        <SettingsGroup title="Warranties">
+          <SettingsRow
+            label="Warranty ends soon"
+            :layout="owner ? wideLayout : 'inline'"
+            :description="
+              owner
+                ? 'A warranty turns amber and shows on the dashboard this many days before it ends.'
+                : 'The workspace’s owners change it.'
+            "
           >
-            <NumberInput
-              v-model="soonDays"
-              :min="0"
-              :max="WARRANTY_WINDOW_MAX"
-              :precision="0"
-              suffix="days before"
-              :disabled="savingWindow === 'warranty_soon_days'"
-              aria-label="Warranty ends soon, days before"
-            />
-            <Button
-              v-if="windowChanged('warranty_soon_days')"
-              type="submit"
-              size="small"
-              variant="primary"
-              :loading="savingWindow === 'warranty_soon_days'"
+            <form
+              v-if="owner"
+              class="t-workspace-days"
+              @submit.prevent="saveWindow('warranty_soon_days')"
             >
-              Save
-            </Button>
-          </form>
-          <span v-else class="t-workspace-value">{{
-            daysText(detail.warranty_soon_days, ' before')
-          }}</span>
-        </SettingsRow>
-        <SettingsRow
-          label="Keep ended warranties on the dashboard"
-          :layout="owner ? wideLayout : 'inline'"
-          :description="
-            owner
-              ? 'How many days an ended warranty stays in Warranties ending; 0 shows none.'
-              : 'The workspace’s owners change it.'
-          "
-        >
-          <form
-            v-if="owner"
-            class="t-workspace-days"
-            @submit.prevent="saveWindow('warranty_ended_days')"
+              <NumberInput
+                v-model="soonDays"
+                :min="0"
+                :max="WARRANTY_WINDOW_MAX"
+                :precision="0"
+                suffix="days before"
+                :disabled="savingWindow === 'warranty_soon_days'"
+                aria-label="Warranty ends soon, days before"
+              />
+              <Button
+                v-if="windowChanged('warranty_soon_days')"
+                type="submit"
+                size="small"
+                variant="primary"
+                :loading="savingWindow === 'warranty_soon_days'"
+              >
+                Save
+              </Button>
+            </form>
+            <span v-else class="t-workspace-value">{{
+              daysText(detail.warranty_soon_days, ' before')
+            }}</span>
+          </SettingsRow>
+          <SettingsRow
+            label="Keep ended warranties on the dashboard"
+            :layout="owner ? wideLayout : 'inline'"
+            :description="
+              owner
+                ? 'How many days an ended warranty stays in Warranties ending; 0 shows none.'
+                : 'The workspace’s owners change it.'
+            "
           >
-            <NumberInput
-              v-model="endedDays"
-              :min="0"
-              :max="WARRANTY_WINDOW_MAX"
-              :precision="0"
-              suffix="days"
-              :disabled="savingWindow === 'warranty_ended_days'"
-              aria-label="Keep ended warranties on the dashboard, days"
-            />
-            <Button
-              v-if="windowChanged('warranty_ended_days')"
-              type="submit"
-              size="small"
-              variant="primary"
-              :loading="savingWindow === 'warranty_ended_days'"
+            <form
+              v-if="owner"
+              class="t-workspace-days"
+              @submit.prevent="saveWindow('warranty_ended_days')"
             >
-              Save
-            </Button>
-          </form>
-          <span v-else class="t-workspace-value">{{ daysText(detail.warranty_ended_days) }}</span>
-        </SettingsRow>
-        <SettingsRow
-          label="Default search"
-          :layout="canSearchEdit ? 'stacked' : 'inline'"
-          :description="
-            canSearchEdit
-              ? 'Things opens with it, the search box empty. What is typed replaces its term on the same key; key:any drops it. Empty: everything.'
-              : 'Things opens with it. The workspace’s owners and editors change it.'
-          "
-        >
-          <form v-if="canSearchEdit" class="t-workspace-search" @submit.prevent="saveSearch">
-            <ThingQueryInput
-              v-model="searchDraft"
-              :vocabulary="vocabulary"
-              :problem="searchProblem"
-              placeholder="Everything"
-              aria-label="Default search"
-            />
-            <Button
-              v-if="searchChanged"
-              type="submit"
-              size="small"
-              variant="primary"
-              :loading="savingSearch"
-            >
-              Save
-            </Button>
-          </form>
-          <code v-else class="t-workspace-value">{{ detail.default_search || 'Everything' }}</code>
-        </SettingsRow>
-        <SettingsRow label="Contents">
-          <template #meta>{{ summary }}</template>
-          <Button v-if="owner" size="small" @click="importing = true">Import</Button>
-          <Button v-if="canExport" size="small" @click="exporting = true">Export</Button>
-        </SettingsRow>
+              <NumberInput
+                v-model="endedDays"
+                :min="0"
+                :max="WARRANTY_WINDOW_MAX"
+                :precision="0"
+                suffix="days"
+                :disabled="savingWindow === 'warranty_ended_days'"
+                aria-label="Keep ended warranties on the dashboard, days"
+              />
+              <Button
+                v-if="windowChanged('warranty_ended_days')"
+                type="submit"
+                size="small"
+                variant="primary"
+                :loading="savingWindow === 'warranty_ended_days'"
+              >
+                Save
+              </Button>
+            </form>
+            <span v-else class="t-workspace-value">{{ daysText(detail.warranty_ended_days) }}</span>
+          </SettingsRow>
+        </SettingsGroup>
+        <SettingsGroup title="Search">
+          <SettingsRow
+            label="Default search"
+            :layout="canSearchEdit ? 'stacked' : 'inline'"
+            :description="
+              canSearchEdit
+                ? 'Things opens with it, the search box empty. What is typed replaces its term on the same key; key:any drops it. Empty: everything.'
+                : 'Things opens with it. The workspace’s owners and editors change it.'
+            "
+          >
+            <form v-if="canSearchEdit" class="t-workspace-search" @submit.prevent="saveSearch">
+              <ThingQueryInput
+                v-model="searchDraft"
+                :vocabulary="vocabulary"
+                :problem="searchProblem"
+                placeholder="Everything"
+                aria-label="Default search"
+              />
+              <Button
+                v-if="searchChanged"
+                type="submit"
+                size="small"
+                variant="primary"
+                :loading="savingSearch"
+              >
+                Save
+              </Button>
+            </form>
+            <code v-else class="t-workspace-value">{{
+              detail.default_search || 'Everything'
+            }}</code>
+          </SettingsRow>
+        </SettingsGroup>
+        <SettingsGroup title="Contents">
+          <SettingsRow label="In this workspace">
+            <template #meta>{{ summary }}</template>
+            <Button v-if="owner" size="small" @click="importing = true">Import</Button>
+            <Button v-if="canExport" size="small" @click="exporting = true">Export</Button>
+          </SettingsRow>
+        </SettingsGroup>
       </template>
       <template #danger>
         <SettingsRow label="Delete workspace" :description="deleteReason">
