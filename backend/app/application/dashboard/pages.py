@@ -16,8 +16,8 @@ from app.application import errors
 from app.application.dashboard.cards import (
     WRITE_ROLES,
     dashboard_out,
+    dashboards_out,
     editable_dashboard,
-    list_dashboards,
     lock_workspace,
     visible_dashboard,
 )
@@ -155,8 +155,11 @@ async def order_dashboards(
             raise errors.dashboard_order_stale()
         for position, dashboard_id in enumerate(payload.ids):
             rows[dashboard_id].position = position
+        await db.flush()
+        # The answer before the commit: when it fails, nothing is saved.
+        out = await dashboards_out(workspace, db)
         await uow.commit()
-    return await list_dashboards(workspace=workspace, db=db, uow_factory=uow_factory)
+    return out
 
 
 async def remember_dashboard(

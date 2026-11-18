@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import pytest
 
+from app.application.dashboard import cards
+from tests.test_dashboard_all_pages import _fails
 from tests.test_dashboard_cards import _home
 from tests.test_lists_api import _joined
 from tests.things_support import member
@@ -143,6 +145,26 @@ async def test_pages_are_put_in_order_within_their_scope(api_database) -> None:
     )
     assert status == 200
     assert [page["name"] for page in body["dashboards"]][-2:] == ["B", "A"]
+
+
+async def test_an_order_whose_answer_fails_saves_nothing(api_database, monkeypatch) -> None:
+    alice = await member(api_database, "pageso3")
+    home = await _home(alice)
+    one = await _page(alice, "One", "shared")
+    before = await _names(alice)
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("a page could not be shown")
+
+    # Each page in the answer is shown by this one.
+    monkeypatch.setattr(cards, "dashboard_out", broken)
+    await _fails(alice.call("PUT", "/api/dashboards/order", {"ids": [one["id"], home]}))
+    monkeypatch.undo()
+
+    # The order was not kept, so the order sent again is the change it was.
+    assert await _names(alice) == before
+    body = await alice.ok("PUT", "/api/dashboards/order", {"ids": [one["id"], home]})
+    assert [page["name"] for page in body["dashboards"]] == ["One", "Home"]
 
 
 async def test_the_page_opened_last_is_remembered_per_member(api_database) -> None:
