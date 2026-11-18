@@ -3,7 +3,9 @@
 // one left empty. The empty wide column once dropped out of the grid and the
 // narrow card took its place at the wide width (Misaka). On a phone (390) the
 // columns stack and the empty one leaves no gap above the card. A band with
-// only wide cards still takes the whole row, and a mixed one keeps both.
+// only wide cards keeps them at the wide column's width on the left, as
+// Customize shows it (it once took the whole row after Done: Misaka); a card
+// meant to take the whole row says so with its span. A mixed band keeps both.
 // Measured in Chromium with the kit's stylesheet and the page's own.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
@@ -125,12 +127,38 @@ describe('a band with cards in one column only', () => {
     expect(row.height).toBeCloseTo(card.height, 1)
   })
 
-  it('gives a wide-only card the whole row at 1280', async () => {
+  it('keeps a wide-only card at the wide column width at 1280, as Customize shows it', async () => {
     await page.viewport(1280, 900)
+    await open([builtin('places'), builtin('paid')])
+    const mixed = box('places')
+    wrapper?.unmount()
+    await open([builtin('places')])
+    const normal = box('places')
+    expect(normal.card.left).toBeCloseTo(normal.row.left, 1)
+    expect(normal.card.width).toBeCloseTo(mixed.card.width, 1)
+    expect(normal.card.right).toBeLessThan(normal.row.right - 300)
+
+    await customize()
+    const editing = box('places')
+    expect(normal.card.left).toBeCloseTo(editing.card.left, 1)
+    expect(normal.card.width).toBeCloseTo(editing.card.width, 1)
+  })
+
+  it('leaves no gap beside or under a wide-only card at 390', async () => {
+    await page.viewport(390, 844)
     await open([builtin('places')])
     const { card, row } = box('places')
-    expect(card.left).toBeCloseTo(row.left, 1)
+    expect(card.top).toBeCloseTo(row.top, 1)
     expect(card.width).toBeCloseTo(row.width, 1)
+    expect(row.height).toBeCloseTo(card.height, 1)
+  })
+
+  it('gives a card across the row the whole width at 1280', async () => {
+    await page.viewport(1280, 900)
+    await open([{ ...builtin('places'), span: 'row' }, builtin('paid')])
+    const across = box('places')
+    expect(across.card.left).toBeCloseTo(across.row.left, 1)
+    expect(across.card.width).toBeCloseTo(across.row.width, 1)
   })
 
   it('keeps a mixed band wide on the left and narrow on the right at 1280', async () => {

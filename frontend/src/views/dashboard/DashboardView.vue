@@ -655,11 +655,7 @@ async function removeCard(card: DashboardCard) {
               @changed="maintenanceChanged"
             />
           </div>
-          <div
-            v-else
-            class="t-cols"
-            :class="{ 't-cols--single': !band.narrow.length && !customizing }"
-          >
+          <div v-else class="t-cols">
             <div
               v-for="column in ['wide', 'narrow'] as const"
               v-show="band[column].length || customizing"
