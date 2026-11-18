@@ -1,11 +1,11 @@
-// Entering Customize moves no button from under the pointer (Misaka): Add
-// card stands where Add thing stood, Cancel where the Customize button stood,
-// Done before them. A press on Customize and then where it was cancels, not
-// adds a card or saves. On a phone the page's action floats at the same place
-// in both modes, and the header's buttons go to a row of their own under the
-// greeting (as they did before), Cancel at the right edge, under Customize.
-// A viewer customizes too but has no Add thing: Customize stood last, so
-// Cancel does, and Add card stands before it.
+// Entering Customize moves no button from under the pointer (Misaka): Done
+// stands where the Customize button stood, Add card where Add thing stood.
+// There is no Cancel: everything else in Customize saves at once, so Done is
+// the only way out. A press on Customize and then where it was is Done, not
+// Add card. On a phone the page's action floats at the same place in both
+// modes, and Done goes to a row of its own under the greeting, at its right
+// edge, under Customize. A viewer customizes too but has no Add thing:
+// Customize stood last, so Done does, and Add card stands before it.
 // Measured in Chromium with the kit's stylesheet and the page's.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
@@ -116,23 +116,22 @@ const overlap = (a: DOMRect, b: DOMRect) =>
 
 async function enter() {
   const customize = button('Customize dashboard')
-  const pencil = customize.getBoundingClientRect()
+  const sliders = customize.getBoundingClientRect()
   customize.click()
   await flushPromises()
   await settle()
-  return pencil
+  return sliders
 }
 
-/** Cancel where Customize was (at 390, its column on the row the buttons wrap to), Done first. */
-function expectCancelOver(pencil: DOMRect, width: number) {
-  const cancel = button('Cancel').getBoundingClientRect()
-  if (width > 767) expect(overlap(cancel, pencil)).toBe(true)
-  else expect(across(cancel, pencil)).toBe(true)
-  expect(overlap(button('Add card').getBoundingClientRect(), pencil)).toBe(false)
+/** Done where Customize was (at 390, its column on the row the buttons wrap to), and no Cancel. */
+function expectDoneOver(sliders: DOMRect, width: number) {
   const done = button('Done')
   expect(done.className).toMatch(/primary/)
-  expect(done.getBoundingClientRect().right).toBeLessThanOrEqual(cancel.left)
-  expect(across(done.getBoundingClientRect(), pencil)).toBe(false)
+  const box = done.getBoundingClientRect()
+  if (width > 767) expect(overlap(box, sliders)).toBe(true)
+  else expect(across(box, sliders)).toBe(true)
+  expect(overlap(button('Add card').getBoundingClientRect(), sliders)).toBe(false)
+  expect(() => button('Cancel')).toThrow()
 }
 
 describe('the dashboard header entering Customize', () => {
@@ -140,23 +139,23 @@ describe('the dashboard header entering Customize', () => {
     [1280, 900],
     [390, 844],
   ] as const) {
-    it(`keeps Add card where Add thing was and Cancel where Customize was at ${width}`, async () => {
+    it(`keeps Add card where Add thing was and Done where Customize was at ${width}`, async () => {
       await page.viewport(width, height)
       await open('owner')
       const addThing = button('Add thing').getBoundingClientRect()
-      const pencil = await enter()
+      const sliders = await enter()
 
       const addCard = button('Add card').getBoundingClientRect()
       expect(addCard.right).toBeCloseTo(addThing.right, 0)
       expect(addCard.top).toBeCloseTo(addThing.top, 0)
-      expectCancelOver(pencil, width)
+      expectDoneOver(sliders, width)
     })
 
-    it(`keeps Cancel where Customize was for a viewer, who has no Add thing, at ${width}`, async () => {
+    it(`keeps Done where Customize was for a viewer, who has no Add thing, at ${width}`, async () => {
       await page.viewport(width, height)
       await open('viewer')
       expect(() => button('Add thing')).toThrow()
-      expectCancelOver(await enter(), width)
+      expectDoneOver(await enter(), width)
     })
   }
 })

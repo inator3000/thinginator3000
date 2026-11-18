@@ -191,12 +191,14 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
 - **Dashboard pages and cards.** A workspace has dashboard pages: shared
   ones, which owners and editors change and every member sees, and each
   member's own ("just for me", any member, viewers too), up to 20 of each.
-  Customize (the pencil in the header) shows the page strip: Add page,
+  Customize (the sliders in the header) shows the page strip: Add page,
   Rename, Make shared, Delete (the last shared page stays) and the tabs
   dragged into another order. The page a member opened last opens next time,
   and a link names its page (`?page=`). A page holds up to 24 cards, in a
   wide and a narrow column or across the row, dragged by their handle,
-  hidden or shown; on a phone they stack in one column. A card is made from a
+  hidden or shown; on a phone they stack in one column. Their places are
+  saved by Done, on opening another page or on leaving the dashboard;
+  everything else in Customize saves at once, so it has no Cancel. A card is made from a
   search in the query language: its Things counted, listed, added up or
   averaged by the price or a number field (`server.ram`), the top 1–20 of
   them by it, or the first 1–20 of them in one of the formats the built-in

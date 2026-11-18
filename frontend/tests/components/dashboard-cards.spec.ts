@@ -607,8 +607,10 @@ describe('Customize', () => {
 
   it('duplicates a card right after it, and removes one', async () => {
     // Servers first in the narrow column: its copy goes between it and What it cost.
-    await open([counts(), sumCard, ...BUILTIN_KEYS.map((key) => builtin(key))])
-    api.duplicateDashboardCard.mockResolvedValue({ ...sumCard, key: 'c9', id: 'c9' })
+    const all = [counts(), sumCard, ...BUILTIN_KEYS.map((key) => builtin(key))]
+    await open(all)
+    const copy = { ...sumCard, key: 'c9', id: 'c9' }
+    api.duplicateDashboardCard.mockResolvedValue(copy)
     api.deleteDashboardCard.mockResolvedValue(undefined)
     const narrow = () => (layout()[1] as { narrow: string[] }).narrow.slice(0, 3)
     await customize()
@@ -616,9 +618,8 @@ describe('Customize', () => {
     await flushPromises()
     expect(api.duplicateDashboardCard).toHaveBeenCalledWith('c1')
     expect(narrow()).toEqual(['c1', 'c9', 'paid'])
-    // It is on the dashboard already: Cancel leaves it there, in that place.
-    button('Cancel').click()
-    await flushPromises()
+    // It is on the dashboard already: Done leaves it there, in that place.
+    await done([...all, copy])
     expect(narrow()).toEqual(['c1', 'c9', 'paid'])
 
     await customize()

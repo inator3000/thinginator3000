@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import {
   Button,
   Card,
@@ -258,10 +258,6 @@ function startCustomizing() {
   customize.value = true
 }
 
-function cancelCustomizing() {
-  customize.value = false
-}
-
 async function done() {
   if (!customizing.value) {
     customize.value = false
@@ -312,6 +308,12 @@ async function settleLayout(): Promise<boolean> {
   if (!id || !customizing.value || !layoutChanged()) return true
   return saveLayout(id)
 }
+
+// Leaving the dashboard in Customize saves the open page's layout, as Done
+// would; a failure says so and the way goes on, as after Done.
+onBeforeRouteLeave(async () => {
+  await settleLayout()
+})
 
 // Edit JSON saved the open page whole: its cards as they are now, Customize's too.
 function applyCards(body: DashboardCards) {
@@ -555,13 +557,13 @@ async function removeCard(card: DashboardCard) {
   <PageShell>
     <DashboardHeader :username="auth.user?.username ?? ''">
       <template v-if="canEdit || canCustomize" #actions>
-        <!-- Entering Customize moves no button from under the pointer: Add card
-             last, where Add thing was, and Cancel beside it, where Customize
-             was. A viewer has no Add thing, so Customize stood last: Cancel
-             goes there instead. -->
+        <!-- Entering Customize moves no button from under the pointer: Done
+             where Customize was, Add card where Add thing was. Everything else
+             in Customize saves at once, so Done (the layout) is the only way
+             out. A viewer has no Add thing, so Customize stood last: Done
+             goes last for them. -->
         <template v-if="customize">
-          <Button variant="primary" @click="done">Done</Button>
-          <Button v-if="customizing && canEdit" @click="cancelCustomizing">Cancel</Button>
+          <Button v-if="canEdit" variant="primary" @click="done">Done</Button>
           <PageAction
             v-if="customizing"
             label="Add card"
@@ -570,7 +572,7 @@ async function removeCard(card: DashboardCard) {
           >
             <template #icon><Icon name="add" /></template>
           </PageAction>
-          <Button v-if="customizing && !canEdit" @click="cancelCustomizing">Cancel</Button>
+          <Button v-if="!canEdit" variant="primary" @click="done">Done</Button>
         </template>
         <template v-else>
           <!-- The sliders alone, unframed, at every width: the greeting keeps the

@@ -92,7 +92,10 @@ async function open(
   api.rememberDashboard.mockResolvedValue(undefined)
   router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/:rest(.*)*', component: DashboardView }],
+    routes: [
+      { path: '/things', component: { template: '<p>Things</p>' } },
+      { path: '/:rest(.*)*', component: DashboardView },
+    ],
   })
   await router.push(path)
   wrapper = mount(
@@ -258,6 +261,33 @@ describe('Customize', () => {
     expect(api.dashboardCards).toHaveBeenLastCalledWith('garage', TODAY)
     // Still in Customize, on the other page.
     expect(document.querySelector('[data-card="recently_added"] .t-dash-slot__bar')).not.toBeNull()
+  })
+
+  it('saves the changed layout when the member leaves the dashboard in Customize', async () => {
+    await open([HOME, GARAGE])
+    api.saveDashboardLayout.mockImplementation(async () => cardsBody(HOME_CARDS))
+    await customize()
+    button('Hide Places').click()
+    await flushPromises()
+    await router.push('/things')
+    await flushPromises()
+    expect(api.saveDashboardLayout).toHaveBeenCalledTimes(1)
+    const [id, body] = api.saveDashboardLayout.mock.calls[0] ?? []
+    expect(id).toBe('home')
+    const places = (body as { cards: { key: string; hidden: boolean }[] }).cards.find(
+      (card) => card.key === 'places',
+    )
+    expect(places?.hidden).toBe(true)
+    expect(router.currentRoute.value.path).toBe('/things')
+  })
+
+  it('saves nothing on leaving when Customize changed no place', async () => {
+    await open([HOME, GARAGE])
+    await customize()
+    await router.push('/things')
+    await flushPromises()
+    expect(api.saveDashboardLayout).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.path).toBe('/things')
   })
 
   it('deletes the open page after asking, and opens the first one', async () => {
