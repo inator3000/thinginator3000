@@ -51,6 +51,29 @@ class CardAggregate(StrEnum):
     TOP = "top"
     # The first ``top_n`` Things in the search's own sort.
     ROWS = "rows"
+    # The formats of the built-in cards, each of the first ``top_n`` Things
+    # in the search's own sort: photo tiles (Recently added), places with
+    # what is in them (Places), with their warranty's end (Warranties
+    # ending), their maintenance due within 30 days or overdue, soonest first
+    # (Maintenance due), those missing what their classes require (Needs
+    # attention, newest first without a sort), and the classes ranked by how
+    # many of the Things are in each (Classes).
+    TILES = "tiles"
+    PLACES = "places"
+    WARRANTY = "warranty"
+    DUE = "due"
+    MISSING = "missing"
+    CLASSES = "classes"
+
+
+# The aggregates that add up, average or rank by a field.
+FIELD_AGGREGATES = frozenset({CardAggregate.SUM, CardAggregate.AVG, CardAggregate.TOP})
+# Those that show so many of the Things (``top_n``): a top, rows and the formats.
+SHOWN_AGGREGATES = frozenset(CardAggregate) - {
+    CardAggregate.COUNT,
+    CardAggregate.SUM,
+    CardAggregate.AVG,
+}
 
 
 class CardColumn(StrEnum):
@@ -102,11 +125,14 @@ CardQuery = Annotated[str, bounded_string(max_length=QUERY_MAX_LENGTH, single_li
 
 
 def check_shape(aggregate: CardAggregate, field: str | None, top_n: int | None) -> None:
-    takes_field = aggregate not in (CardAggregate.COUNT, CardAggregate.ROWS)
-    if takes_field != (field is not None):
-        raise ValueError("A count and rows take no field; a sum, an average and a top take one")
-    if (aggregate in (CardAggregate.TOP, CardAggregate.ROWS)) != (top_n is not None):
-        raise ValueError("A top and rows take top_n, how many Things they show; no other card does")
+    if (aggregate in FIELD_AGGREGATES) != (field is not None):
+        raise ValueError(
+            "A sum, an average and a top take a field; a count, rows and a format take none"
+        )
+    if (aggregate in SHOWN_AGGREGATES) != (top_n is not None):
+        raise ValueError(
+            "A top, rows and a format take top_n, how many they show; a figure does not"
+        )
 
 
 class DashboardPageOut(StrictResponseModel):
@@ -167,7 +193,8 @@ class QueryCardIn(StrictRequestModel):
     """A card of the Things ``query`` finds: counted, added up or averaged by
     ``field``, the ``top_n`` of them by it (``price``, or a number field as
     ``class.field``), or the first ``top_n`` of them in the search's own sort
-    (``rows``). Without a title it is called "Things"."""
+    (``rows``, or a built-in card's format: ``CardAggregate``). Without a
+    title it is called "Things"."""
 
     kind: Literal["query"] = "query"
     query: CardQuery = ""
@@ -305,7 +332,7 @@ class DuplicateCardIn(StrictRequestModel):
     dashboard_id: UUID | None = None
 
 
-# A built-in card's key or a card's id.
+# A card's id (a page's built-in row went by its key before 0031).
 LayoutKey = Annotated[str, bounded_string(min_length=1, max_length=36, single_line=True)]
 
 
@@ -343,6 +370,29 @@ class CardRowOut(StrictResponseModel):
     value: Decimal | None = None
     # With a price: its currency; a number field has none.
     currency: str | None = None
+    # ``places``: a few of the Things directly inside, by name, and how many
+    # Things are inside at all.
+    preview: list[str] | None = None
+    descendants: int | None = None
+
+
+class CardDueOut(StrictResponseModel):
+    """A planned maintenance entry of ``due``, with its Thing."""
+
+    id: UUID
+    title: str
+    scheduled_on: date
+    cost: Decimal | None = None
+    currency: str | None = None
+    thing: ThingSummaryOut
+
+
+class CardClassOut(StrictResponseModel):
+    """A class of ``classes``: how many of the search's Things are in it."""
+
+    id: UUID
+    name: str
+    things: int
 
 
 class CardResultOut(StrictResponseModel):
@@ -370,6 +420,19 @@ class CardResultOut(StrictResponseModel):
     # Rows: the first Things in the search's sort.
     rows: list[CardRowOut] | None = None
     others: int | None = None
+    # ``due``: the first entries, how many are due (``things`` counts the
+    # Things) and how many of those are overdue.
+    entries: list[CardDueOut] | None = None
+    due: int | None = None
+    overdue: int | None = None
+    # ``missing``: whether the workspace has a class at all; ``classes``: its
+    # classes, most Things first, and how many it has.
+    has_classes: bool | None = None
+    classes: list[CardClassOut] | None = None
+    class_count: int | None = None
+    # ``warranty``: from how many days ahead a warranty's end shows amber,
+    # as the workspace says.
+    soon_days: int | None = None
 
 
 class ChartSeriesOut(StrictResponseModel):
@@ -417,8 +480,10 @@ class TileOut(TilePreviewOut):
 
 
 class BuiltinCardDef(StrictRequestModel):
-    """One of the dashboard's own cards, at most once on a page. Without a
-    column it takes the one it has on Home."""
+    """One of the dashboard's own cards, at most once on a page, as a
+    definition before formats had it: it is saved as the query card it is now
+    (``app.application.dashboard.builtins``), and an export never writes one.
+    Without a column it takes the one it has on Home."""
 
     kind: Literal["builtin"]
     builtin_key: BuiltinKey
@@ -481,11 +546,13 @@ class DashboardImportIn(StrictRequestModel):
 
 
 class DashboardCardOut(StrictResponseModel):
-    # A built-in card's ``builtin_key``, another card's id: what a layout names it by.
+    """A card; a built-in row is shown as the ``query`` card it is now, and an
+    edit makes it one."""
+
+    # Its id: what a layout names it by.
     key: str
-    kind: Literal["builtin", "query", "group", "chart"]
-    builtin_key: BuiltinKey | None = None
-    id: UUID | None = None
+    kind: Literal["query", "group", "chart"]
+    id: UUID
     query: str | None = None
     aggregate: CardAggregate | None = None
     field: str | None = None

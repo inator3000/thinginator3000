@@ -977,7 +977,12 @@ DASHBOARD_BUILTINS = (
     "classes",
 )
 DASHBOARD_CARD_KINDS = ("builtin", "query", "group", "chart")
-DASHBOARD_AGGREGATES = ("count", "sum", "avg", "top", "rows")
+# How a query card shows its Things in the look of a built-in card (0031):
+# as photo tiles, as places with what is in them, with their warranty's end,
+# their maintenance due, what their classes miss, or the classes they are in.
+# Each takes ``top_n`` (how many it shows) and no field, as ``rows`` does.
+DASHBOARD_FORMATS = ("tiles", "places", "warranty", "due", "missing", "classes")
+DASHBOARD_AGGREGATES = ("count", "sum", "avg", "top", "rows", *DASHBOARD_FORMATS)
 DASHBOARD_TILE_AGGREGATES = ("count", "sum", "avg")
 DASHBOARD_COLUMNS = ("wide", "narrow")
 DASHBOARD_SPANS = ("column", "row")
@@ -1084,10 +1089,14 @@ class DashboardCard(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAudit
     """A card of a dashboard, at ``position``, in its ``column`` (or across the
     ``row``), shown unless ``hidden``.
 
-    ``builtin``: one of the dashboard's own (``builtin_key``). ``query``: the
-    Things a search finds (``query``; empty, every Thing) counted, added up,
-    averaged, the top of them by ``field`` (``price`` or a number field as
-    ``class.field``), or the first ``top_n`` rows in the search's own sort.
+    ``builtin``: one of the dashboard's own (``builtin_key``), as a page made
+    before 0031 has it: the API shows it as the ``query`` card it is now
+    (``app.application.dashboard.builtins``) and an edit makes it one.
+    ``query``: the Things a search finds (``query``; empty, every Thing)
+    counted, added up, averaged, the top of them by ``field`` (``price`` or a
+    number field as ``class.field``), the first ``top_n`` rows in the search's
+    own sort, or the first ``top_n`` of them in a built-in card's look
+    (``DASHBOARD_FORMATS``).
     ``group``: tiles (``DashboardTile``), each a figure of its own search.
     ``chart``: the Things of ``query`` counted or added up per week, month or
     year (``chart_step``) by when they were bought or added (``chart_by``),
@@ -1125,11 +1134,13 @@ class DashboardCard(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAudit
             name="ck_dashboard_cards_shape",
         ),
         CheckConstraint(
-            "kind IN ('builtin', 'group') OR (aggregate IN ('count', 'rows')) = (field IS NULL)",
+            "kind IN ('builtin', 'group')"
+            f" OR (aggregate IN {('count', 'rows', *DASHBOARD_FORMATS)!r}) = (field IS NULL)",
             name="ck_dashboard_cards_field",
         ),
         CheckConstraint(
-            "kind IN ('builtin', 'group') OR (aggregate IN ('top', 'rows')) = (top_n IS NOT NULL)",
+            "kind IN ('builtin', 'group')"
+            f" OR (aggregate IN {('top', 'rows', *DASHBOARD_FORMATS)!r}) = (top_n IS NOT NULL)",
             name="ck_dashboard_cards_top_n",
         ),
         CheckConstraint(

@@ -26,6 +26,44 @@ BUILTINS = [
     "needs_attention",
     "classes",
 ]
+# The built-in cards as a new Home has them: query cards, each its search in its format.
+HOME_CARDS = [
+    ("Recently added", "-is:place sort:added:desc", "tiles", 10),
+    ("Places", "is:place !place sort:name", "places", 20),
+    ("What it cost", "status:owned", "sum", None),
+    ("Warranties ending", "status:owned warranty:-7d..+30d sort:warranty", "warranty", 8),
+    ("Maintenance due", "status:owned", "due", 8),
+    ("Needs attention", "status:owned", "missing", 5),
+    ("Classes", "", "classes", 6),
+]
+
+
+async def legacy_builtins(api_database, who, keys=BUILTINS) -> list[UUID]:
+    """Built-in rows on the member's Home after its cards, as a page made
+    before 0031 holds them; their ids."""
+
+    home = UUID(await _home(who))
+    async with api_database.session_factory() as db:
+        dashboard = await db.get(Dashboard, home)
+        start = len(
+            (
+                await db.execute(select(DashboardCard.id).where(DashboardCard.dashboard_id == home))
+            ).all()
+        )
+        rows = [
+            DashboardCard(
+                workspace_id=dashboard.workspace_id,
+                dashboard_id=home,
+                kind="builtin",
+                builtin_key=key,
+                position=start + index,
+                column="wide" if key in ("recently_added", "places") else "narrow",
+            )
+            for index, key in enumerate(keys)
+        ]
+        db.add_all(rows)
+        await db.commit()
+        return [row.id for row in rows]
 
 
 async def _home(who) -> str:
@@ -101,7 +139,16 @@ async def test_a_workspace_gets_one_shared_home_of_the_default_cards(api_databas
 
     body = await _cards(alice)
     counts, *builtins = body["cards"]
-    assert [card["key"] for card in builtins] == BUILTINS
+    # No built-in row: each is a query card, edited as any other.
+    assert [
+        (card["kind"], card["title"], card["query"], card["aggregate"], card["top_n"])
+        for card in builtins
+    ] == [("query", *card) for card in HOME_CARDS]
+    assert builtins[2]["field"] == "price"
+    assert all(card["click_through"] and card["key"] == card["id"] for card in builtins)
+    async with api_database.session_factory() as db:
+        kinds = (await db.execute(select(DashboardCard.kind))).scalars().all()
+    assert "builtin" not in kinds
     assert (counts["kind"], counts["title"], counts["column"], counts["span"]) == (
         "group",
         None,
@@ -393,16 +440,57 @@ async def test_a_layout_keeps_order_columns_spans_and_hidden_cards(api_database)
     assert _layout(saved["cards"]) == layout
     assert _layout((await _cards(alice))["cards"]) == layout
 
-    # A card goes; a built-in card is hidden, never removed.
+    # A card goes.
     status, _reply, _ = await alice.call("DELETE", f"/api/dashboard-cards/{card['id']}")
     assert status == 204
     assert _layout((await _cards(alice))["cards"]) == layout[1:]
+
+
+async def test_a_built_in_row_is_shown_and_edited_as_its_query_card(api_database) -> None:
+    alice = await member(api_database, "legacy")
+    await alice.thing("Drill", status="owned", price="120", currency="UAH")
+    made = {card["title"]: card for card in (await _cards(alice))["cards"][1:]}
+    ids = await legacy_builtins(api_database, alice)
+    cards = (await _cards(alice))["cards"]
+    legacy = cards[-len(BUILTINS) :]
+    # As a page made before 0031 holds them: each the card a new Home has.
+    keep = ("kind", "title", "query", "aggregate", "field", "top_n", "column", "result")
+    assert [card["id"] for card in legacy] == [str(one) for one in ids]
+    assert [{key: card[key] for key in keep} for card in legacy] == [
+        {key: card[key] for key in keep} for card in made.values()
+    ]
+    assert all(card["key"] == card["id"] for card in legacy)
+
+    # Its layout goes by its id; Edit makes it the query card, in its place.
+    home = await _home(alice)
+    layout = _layout(cards)
+    layout[-5].update(hidden=True)
+    await alice.ok("PUT", f"/api/dashboards/{home}/layout", {"cards": layout})
+    paid = legacy[2]
+    edited = await alice.ok(
+        "PATCH", f"/api/dashboard-cards/{paid['id']}", {"query": "drill", "title": "Drills"}
+    )
+    assert (edited["id"], edited["title"], edited["query"]) == (paid["id"], "Drills", "drill")
+    assert (edited["aggregate"], edited["field"]) == ("sum", "price")
+    assert edited["result"]["lines"] == paid["result"]["lines"]
+    assert _layout((await _cards(alice))["cards"]) == layout
     async with api_database.session_factory() as db:
-        builtin_id = (
-            await db.execute(select(DashboardCard.id).where(DashboardCard.builtin_key == "paid"))
-        ).scalar_one()
-    status, reply, _ = await alice.call("DELETE", f"/api/dashboard-cards/{builtin_id}")
-    assert status == 422 and reply["detail"]["code"] == "dashboard.builtin_card"
+        row = await db.get(DashboardCard, UUID(paid["id"]))
+        assert (row.kind, row.builtin_key, row.query) == ("query", None, "drill")
+
+    # A copy of one is its query card; the row stays as it was. It may go.
+    places = legacy[1]
+    copy = await alice.ok("POST", f"/api/dashboard-cards/{places['id']}/duplicate", {})
+    assert (copy["kind"], copy["aggregate"], copy["query"]) == (
+        "query",
+        "places",
+        "is:place !place sort:name",
+    )
+    async with api_database.session_factory() as db:
+        assert (await db.get(DashboardCard, UUID(places["id"]))).kind == "builtin"
+    status, _reply, _ = await alice.call("DELETE", f"/api/dashboard-cards/{places['id']}")
+    assert status == 204
+    assert places["id"] not in {card["id"] for card in (await _cards(alice))["cards"]}
 
 
 async def test_a_layout_of_other_cards_than_the_dashboard_has_is_refused(api_database) -> None:
@@ -459,13 +547,6 @@ async def test_a_duplicate_comes_right_after_its_card_with_its_tiles(api_databas
     there = await alice.ok("GET", f"/api/dashboards/{other_id}/cards")
     assert [card["key"] for card in there["cards"]] == [copied["key"]]
     assert (copied["title"], copied["query"]) == ("Lamps", "lamp")
-    # A built-in card is one of a kind: it is not copied.
-    async with api_database.session_factory() as db:
-        paid = (
-            await db.execute(select(DashboardCard.id).where(DashboardCard.builtin_key == "paid"))
-        ).scalar_one()
-    status, reply, _ = await alice.call("POST", f"/api/dashboard-cards/{paid}/duplicate", {})
-    assert status == 422 and reply["detail"]["code"] == "dashboard.builtin_card"
 
 
 async def test_a_viewer_sees_the_shared_dashboard_and_cannot_change_it(api_database) -> None:

@@ -51,20 +51,23 @@ from app.transport.http_errors import error_responses
 router = APIRouter(tags=["things"])
 
 
+ReaderDay = Annotated[
+    date | None,
+    Query(
+        description=(
+            "The reader's calendar day: what is overdue and how many days are left "
+            "count from it. A day further than one from the server's UTC day reads as "
+            "the nearest such day; without it, the UTC day."
+        )
+    ),
+]
+
+
 @router.get("/dashboard", response_model=DashboardOut)
 async def dashboard(
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
-    today: Annotated[
-        date | None,
-        Query(
-            description=(
-                "The reader's calendar day: what is overdue and how many days are left "
-                "count from it. A day further than one from the server's UTC day reads as "
-                "the nearest such day; without it, the UTC day."
-            )
-        ),
-    ] = None,
+    today: ReaderDay = None,
 ):
     return await queries.dashboard(workspace=workspace, db=db, today=today)
 
@@ -269,12 +272,16 @@ async def dashboard_cards(
     dashboard_id: UUID,
     workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
+    today: ReaderDay = None,
 ):
     """The dashboard's cards in order, shown and hidden ones, each with what
     it shows computed here. A card whose figures take longer than a few
-    seconds says so (``error: slow``); the others still come."""
+    seconds says so (``error: slow``); the others still come. Maintenance
+    ``due`` counts from ``today``."""
 
-    return await cards.list_cards(dashboard_id=dashboard_id, workspace=workspace, db=db)
+    return await cards.list_cards(
+        dashboard_id=dashboard_id, workspace=workspace, db=db, today=today
+    )
 
 
 _QUERY_ERRORS = (errors.QUERY_INVALID, errors.DASHBOARD_FIELD_INVALID)
@@ -290,11 +297,12 @@ async def preview_dashboard_card(
     payload: QueryCardIn,
     workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
+    today: ReaderDay = None,
 ):
     """What a card would show, without adding it. A search that does not
     read comes back as the card's ``error: query`` with its span."""
 
-    return await cards.preview_card(payload=payload, workspace=workspace, db=db)
+    return await cards.preview_card(payload=payload, workspace=workspace, db=db, today=today)
 
 
 @router.post(
@@ -478,7 +486,6 @@ async def save_dashboard_chart(
     responses=error_responses(
         *_CARD_WRITE_ERRORS,
         *_QUERY_ERRORS,
-        errors.DASHBOARD_BUILTIN_CARD,
         errors.DASHBOARD_CARD_SHAPE,
     ),
 )
@@ -488,7 +495,8 @@ async def update_dashboard_card(
     workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
 ):
-    """A card's title, click-through, search, aggregate, field or top."""
+    """A card's title, click-through, search, aggregate, field or top. A
+    page's built-in row becomes the query card it is shown as, then changes."""
 
     return await cards.update_card(
         card_id=card_id,
@@ -502,14 +510,14 @@ async def update_dashboard_card(
 @router.delete(
     "/dashboard-cards/{card_id}",
     status_code=204,
-    responses=error_responses(*_CARD_WRITE_ERRORS, errors.DASHBOARD_BUILTIN_CARD),
+    responses=error_responses(*_CARD_WRITE_ERRORS),
 )
 async def delete_dashboard_card(
     card_id: UUID,
     workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
 ) -> None:
-    """A card goes, with its tiles. A built-in card is hidden instead."""
+    """A card goes, with its tiles."""
 
     await cards.delete_card(
         card_id=card_id, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
@@ -523,7 +531,6 @@ async def delete_dashboard_card(
     responses=error_responses(
         *_CARD_WRITE_ERRORS,
         errors.DASHBOARD_NOT_FOUND,
-        errors.DASHBOARD_BUILTIN_CARD,
         errors.DASHBOARD_CARD_LIMIT,
     ),
 )

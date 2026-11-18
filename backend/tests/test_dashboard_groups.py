@@ -140,8 +140,6 @@ async def test_a_tile_sums_a_number_field_and_refuses_one_that_is_not(api_databa
 
 async def test_only_a_group_has_tiles(api_database) -> None:
     alice = await member(api_database, "notgroup")
-    cards = (await _cards(alice))["cards"]
-    builtin = next(card for card in cards if card["kind"] == "builtin")
     query = await alice.ok(
         "POST", f"/api/dashboards/{await _home(alice)}/cards", {"query": "", "aggregate": "count"}
     )
@@ -149,11 +147,6 @@ async def test_only_a_group_has_tiles(api_database) -> None:
         "PUT", f"/api/dashboard-cards/{query['id']}/group", {"tiles": [_tile("A")]}
     )
     assert status == 422 and reply["detail"]["code"] == "dashboard.card_shape"
-    # A built-in card has no id to send: its key is not a card's.
-    status, _reply, _ = await alice.call(
-        "PUT", f"/api/dashboard-cards/{builtin['key']}/group", {"tiles": [_tile("A")]}
-    )
-    assert status == 422
 
 
 async def test_a_preview_computes_the_tiles_without_saving_them(api_database) -> None:

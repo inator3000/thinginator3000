@@ -659,7 +659,6 @@ DASHBOARD_NOT_FOUND = "dashboard.not_found"
 DASHBOARD_CARD_NOT_FOUND = "dashboard.card_not_found"
 DASHBOARD_CARD_LIMIT = "dashboard.card_limit"
 DASHBOARD_FIELD_INVALID = "dashboard.field_invalid"
-DASHBOARD_BUILTIN_CARD = "dashboard.builtin_card"
 DASHBOARD_CARD_SHAPE = "dashboard.card_shape"
 DASHBOARD_LAYOUT_STALE = "dashboard.layout_stale"
 DASHBOARD_LIMIT = "dashboard.limit"
@@ -704,12 +703,6 @@ def dashboard_field_invalid() -> InvalidInputError:
     return InvalidInputError(
         DASHBOARD_FIELD_INVALID,
         "A card adds up, averages or ranks by price or a number field (class.field)",
-    )
-
-
-def dashboard_builtin_card() -> InvalidInputError:
-    return InvalidInputError(
-        DASHBOARD_BUILTIN_CARD, "A built-in card stays on the dashboard: hide it instead"
     )
 
 

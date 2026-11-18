@@ -1,7 +1,7 @@
 """What a card or a tile shows: the Things its search finds (``Searches``:
 each search read once for a request, as the Things page reads it) counted,
-added up or averaged by a field, the largest of them by it, or the first
-of them in the search's own sort.
+added up or averaged by a field, the largest of them by it, the first of
+them in the search's own sort, or as a built-in card shows them (``formats``).
 
 By ``price``: a sum adds what each Thing cost (its price times its quantity,
 as "What it cost" does), an average and a top read the price of one; every
@@ -13,6 +13,7 @@ others. By a number field (``class.field``): the values of the Things that have 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
@@ -21,10 +22,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application import thing_query
+from app.application.dashboard import formats
 from app.application.things import columns, presenters, value
-from app.application.things.queries import THING_ORDERS, filtered, order_by, query_order
+from app.application.things.queries import filtered
 from app.contracts.dashboard import PRICE, CardAggregate
-from app.contracts.things import SortDirection, ThingSort
 from db.models import Thing, ThingFieldValue
 
 # An average as a card shows it: to the cent, or to the hundredth of a unit.
@@ -140,6 +141,7 @@ async def card_result(
     top_n: int | None,
     *,
     default_currency: str,
+    today: date,
 ) -> dict:
     db, workspace_id = searches.db, searches.workspace_id
     try:
@@ -151,7 +153,11 @@ async def card_result(
     if aggregate == CardAggregate.COUNT:
         return {"things": things}
     if aggregate == CardAggregate.ROWS:
-        return await _rows(searches, query, in_list, top_n or 0, things)
+        return await formats.rows(searches, query, in_list, top_n or 0, things)
+    if aggregate in formats.FORMATS:
+        return await formats.format_result(
+            searches, query, aggregate, in_list, top_n or 0, things, today
+        )
     if field is None:
         return {"error": "field", "things": things}
 
@@ -233,30 +239,3 @@ async def _top(
         ],
         "others": others,
     }
-
-
-async def _rows(searches: Searches, query: str, in_list, top_n: int, things: int) -> dict:
-    """The first ``top_n`` Things in the search's own sort (``sort:``), else by name."""
-
-    read = await searches.read(query)
-    terms = read.sorts() if read else []
-    order = (
-        query_order(terms, searches.workspace_id)
-        if terms
-        else THING_ORDERS[ThingSort.NAME, SortDirection.ASC]
-    )
-    found = list(
-        (
-            await searches.db.execute(
-                select(Thing)
-                .where(in_list)
-                .options(selectinload(Thing.tags))
-                .order_by(*order_by(order))
-                .limit(top_n)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    summaries = await presenters.summaries(searches.db, searches.workspace_id, found)
-    return {"things": things, "rows": [{"thing": summary} for summary in summaries]}

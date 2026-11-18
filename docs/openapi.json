@@ -387,7 +387,7 @@
       },
       "BuiltinCardDef": {
         "additionalProperties": false,
-        "description": "One of the dashboard's own cards, at most once on a page. Without a\ncolumn it takes the one it has on Home.",
+        "description": "One of the dashboard's own cards, at most once on a page, as a\ndefinition before formats had it: it is saved as the query card it is now\n(``app.application.dashboard.builtins``), and an export never writes one.\nWithout a column it takes the one it has on Home.",
         "properties": {
           "builtin_key": {
             "enum": [
@@ -725,10 +725,42 @@
           "sum",
           "avg",
           "top",
-          "rows"
+          "rows",
+          "tiles",
+          "places",
+          "warranty",
+          "due",
+          "missing",
+          "classes"
         ],
         "title": "CardAggregate",
         "type": "string"
+      },
+      "CardClassOut": {
+        "additionalProperties": false,
+        "description": "A class of ``classes``: how many of the search's Things are in it.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "things": {
+            "title": "Things",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "things"
+        ],
+        "title": "CardClassOut",
+        "type": "object"
       },
       "CardColumn": {
         "enum": [
@@ -737,6 +769,59 @@
         ],
         "title": "CardColumn",
         "type": "string"
+      },
+      "CardDueOut": {
+        "additionalProperties": false,
+        "description": "A planned maintenance entry of ``due``, with its Thing.",
+        "properties": {
+          "cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "scheduled_on": {
+            "format": "date",
+            "title": "Scheduled On",
+            "type": "string"
+          },
+          "thing": {
+            "$ref": "#/components/schemas/ThingSummaryOut"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "scheduled_on",
+          "thing"
+        ],
+        "title": "CardDueOut",
+        "type": "object"
       },
       "CardMoneyOut": {
         "additionalProperties": false,
@@ -777,6 +862,42 @@
             ],
             "title": "Amount"
           },
+          "class_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Count"
+          },
+          "classes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CardClassOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classes"
+          },
+          "due": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due"
+          },
           "end": {
             "anyOf": [
               {
@@ -787,6 +908,20 @@
               }
             ],
             "title": "End"
+          },
+          "entries": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CardDueOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entries"
           },
           "error": {
             "anyOf": [
@@ -803,6 +938,17 @@
               }
             ],
             "title": "Error"
+          },
+          "has_classes": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Classes"
           },
           "lines": {
             "anyOf": [
@@ -840,6 +986,17 @@
             ],
             "title": "Others"
           },
+          "overdue": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue"
+          },
           "rows": {
             "anyOf": [
               {
@@ -853,6 +1010,17 @@
               }
             ],
             "title": "Rows"
+          },
+          "soon_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soon Days"
           },
           "start": {
             "anyOf": [
@@ -915,6 +1083,31 @@
               }
             ],
             "title": "Currency"
+          },
+          "descendants": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descendants"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview"
           },
           "thing": {
             "$ref": "#/components/schemas/ThingSummaryOut"
@@ -1816,6 +2009,7 @@
       },
       "DashboardCardOut": {
         "additionalProperties": false,
+        "description": "A card; a built-in row is shown as the ``query`` card it is now, and an\nedit makes it one.",
         "properties": {
           "aggregate": {
             "anyOf": [
@@ -1826,26 +2020,6 @@
                 "type": "null"
               }
             ]
-          },
-          "builtin_key": {
-            "anyOf": [
-              {
-                "enum": [
-                  "recently_added",
-                  "places",
-                  "paid",
-                  "warranties_ending",
-                  "maintenance_due",
-                  "needs_attention",
-                  "classes"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Builtin Key"
           },
           "chart": {
             "anyOf": [
@@ -1923,16 +2097,9 @@
             "type": "boolean"
           },
           "id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Id"
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
           },
           "key": {
             "title": "Key",
@@ -1940,7 +2107,6 @@
           },
           "kind": {
             "enum": [
-              "builtin",
               "query",
               "group",
               "chart"
@@ -2023,6 +2189,7 @@
         "required": [
           "key",
           "kind",
+          "id",
           "column",
           "span",
           "click_through"
@@ -6017,7 +6184,7 @@
       },
       "QueryCardIn": {
         "additionalProperties": false,
-        "description": "A card of the Things ``query`` finds: counted, added up or averaged by\n``field``, the ``top_n`` of them by it (``price``, or a number field as\n``class.field``), or the first ``top_n`` of them in the search's own sort\n(``rows``). Without a title it is called \"Things\".",
+        "description": "A card of the Things ``query`` finds: counted, added up or averaged by\n``field``, the ``top_n`` of them by it (``price``, or a number field as\n``class.field``), or the first ``top_n`` of them in the search's own sort\n(``rows``, or a built-in card's format: ``CardAggregate``). Without a\ntitle it is called \"Things\".",
         "properties": {
           "aggregate": {
             "$ref": "#/components/schemas/CardAggregate"
@@ -19001,6 +19168,25 @@
         "operationId": "preview_dashboard_card_api_dashboard_cards_preview_post",
         "parameters": [
           {
+            "description": "The reader's calendar day: what is overdue and how many days are left count from it. A day further than one from the server's UTC day reads as the nearest such day; without it, the UTC day.",
+            "in": "query",
+            "name": "today",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The reader's calendar day: what is overdue and how many days are left count from it. A day further than one from the server's UTC day reads as the nearest such day; without it, the UTC day.",
+              "title": "Today"
+            }
+          },
+          {
             "in": "header",
             "name": "X-Workspace-ID",
             "required": false,
@@ -19473,7 +19659,7 @@
     },
     "/api/dashboard-cards/{card_id}": {
       "delete": {
-        "description": "A card goes, with its tiles. A built-in card is hidden instead.",
+        "description": "A card goes, with its tiles.",
         "operationId": "delete_dashboard_card_api_dashboard_cards__card_id__delete",
         "parameters": [
           {
@@ -19830,7 +20016,7 @@
         ]
       },
       "patch": {
-        "description": "A card's title, click-through, search, aggregate, field or top.",
+        "description": "A card's title, click-through, search, aggregate, field or top. A\npage's built-in row becomes the query card it is shown as, then changes.",
         "operationId": "update_dashboard_card_api_dashboard_cards__card_id__patch",
         "parameters": [
           {
@@ -25889,7 +26075,7 @@
     },
     "/api/dashboards/{dashboard_id}/cards": {
       "get": {
-        "description": "The dashboard's cards in order, shown and hidden ones, each with what\nit shows computed here. A card whose figures take longer than a few\nseconds says so (``error: slow``); the others still come.",
+        "description": "The dashboard's cards in order, shown and hidden ones, each with what\nit shows computed here. A card whose figures take longer than a few\nseconds says so (``error: slow``); the others still come. Maintenance\n``due`` counts from ``today``.",
         "operationId": "dashboard_cards_api_dashboards__dashboard_id__cards_get",
         "parameters": [
           {
@@ -25900,6 +26086,25 @@
               "format": "uuid",
               "title": "Dashboard Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "The reader's calendar day: what is overdue and how many days are left count from it. A day further than one from the server's UTC day reads as the nearest such day; without it, the UTC day.",
+            "in": "query",
+            "name": "today",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The reader's calendar day: what is overdue and how many days are left count from it. A day further than one from the server's UTC day reads as the nearest such day; without it, the UTC day.",
+              "title": "Today"
             }
           },
           {

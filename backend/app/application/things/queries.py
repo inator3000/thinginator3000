@@ -656,18 +656,23 @@ async def place_tree(workspace: OperationContext, db: AsyncSession) -> dict:
     return {"items": items}
 
 
+def reader_today(today: date | None) -> date:
+    """The reader's day (their browser's calendar), so a header's "N overdue"
+    and each row's "overdue 3 days" agree after local midnight. Every clock on
+    Earth (UTC-12..UTC+14) is within a day of UTC; a further one is wrong."""
+
+    utc_today = datetime.now(UTC).date()
+    return min(
+        max(today or utc_today, utc_today - timedelta(days=1)), utc_today + timedelta(days=1)
+    )
+
+
 async def dashboard(
     workspace: OperationContext, db: AsyncSession, today: date | None = None
 ) -> dict:
     workspace_id = workspace.workspace_id
     in_workspace = Thing.workspace_id == workspace_id
-    # The reader's day (their browser's calendar), so the header's "N overdue"
-    # and each row's "overdue 3 days" agree after local midnight. Every clock on
-    # Earth (UTC-12..UTC+14) is within a day of UTC; a further one is wrong.
-    utc_today = datetime.now(UTC).date()
-    today = min(
-        max(today or utc_today, utc_today - timedelta(days=1)), utc_today + timedelta(days=1)
-    )
+    today = reader_today(today)
     # "Things" and its status counts are what a place holds, not the places:
     # 40 items in 30 boxes are 40 things beside 30 places, not 70.
     not_place = Thing.is_place.is_(False)

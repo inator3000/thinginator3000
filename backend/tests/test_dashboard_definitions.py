@@ -16,7 +16,7 @@ import pytest
 from sqlalchemy import select
 
 from db.models import DashboardCard
-from tests.test_dashboard_cards import _card, _home, _servers
+from tests.test_dashboard_cards import _card, _home, _servers, legacy_builtins
 from tests.test_lists_api import _joined
 from tests.things_support import member
 
@@ -67,9 +67,9 @@ async def _furnished(alice) -> str:
     layout = [
         {
             "key": card["key"],
-            "column": "narrow" if card["key"] == "places" else card["column"],
-            "span": "row" if card["key"] == "recently_added" else card["span"],
-            "hidden": card["key"] == "classes",
+            "column": "narrow" if card["title"] == "Places" else card["column"],
+            "span": "row" if card["title"] == "Recently added" else card["span"],
+            "hidden": card["title"] == "Classes",
         }
         for card in cards
     ]
@@ -92,12 +92,21 @@ async def test_an_exported_page_imports_as_the_same_page(api_database) -> None:
     home = await _furnished(alice)
     exported = await _definition(alice, home)
     assert exported["version"] == 1 and exported["name"] == "Home"
+    # The built-in cards are query cards of their format, as any other.
     assert [card["kind"] for card in exported["cards"]] == [
         "group",
-        *["builtin"] * 7,
-        "query",
+        *["query"] * 8,
         "group",
         "chart",
+    ]
+    assert [card["aggregate"] for card in exported["cards"][1:8]] == [
+        "tiles",
+        "places",
+        "sum",
+        "warranty",
+        "due",
+        "missing",
+        "classes",
     ]
     # Lists and fields go by name; no id of anything in the workspace is in it.
     assert exported["cards"][8]["query"] == 'list:"Servers"'
@@ -152,14 +161,21 @@ async def test_edit_json_saves_the_name_and_every_card_at_once(api_database) -> 
         },
     )
     assert saved["dashboard"]["name"] == "Overview"
+    # A built-in card of a definition is saved as the query card it is now.
     assert [
-        (card["kind"], card["key"] if card["kind"] == "builtin" else card["query"], card["hidden"])
+        (card["kind"], card["title"], card["query"], card["aggregate"], card["hidden"])
         for card in saved["cards"]
-    ] == [("builtin", "maintenance_due", False), ("query", "status:wanted", True)]
-    # A built-in without a column takes its own; the rest went, built-in ones too.
+    ] == [
+        ("query", "Maintenance due", "status:owned", "due", False),
+        ("query", "Things", "status:wanted", "count", True),
+    ]
+    # Without a column it takes its own; the rest went.
     assert saved["cards"][0]["column"] == "narrow"
     cards = (await alice.ok("GET", f"/api/dashboards/{home}/cards"))["cards"]
-    assert [card["kind"] for card in cards] == ["builtin", "query"]
+    assert [card["kind"] for card in cards] == ["query", "query"]
+    async with api_database.session_factory() as db:
+        kinds = (await db.execute(select(DashboardCard.kind))).scalars().all()
+    assert "builtin" not in kinds
     listed = await alice.ok("GET", "/api/dashboards")
     assert listed["dashboards"][0]["name"] == "Overview"
 
@@ -218,7 +234,7 @@ async def test_a_save_keeps_the_list_a_card_was_made_from(api_database) -> None:
                 )
             )
         ).all()
-    assert [tuple(row) for row in kept] == [('list:"Servers"', UUID(servers["id"]))]
+    assert [tuple(row) for row in kept if row.list_id] == [('list:"Servers"', UUID(servers["id"]))]
 
 
 async def test_a_definition_that_does_not_hold_is_refused_where_it_is_and_saves_nothing(
@@ -338,3 +354,52 @@ async def test_who_may_export_save_and_import(api_database) -> None:
         status, reply = await viewer(method, f"/api/dashboards/{secret['id']}/definition", payload)
         assert status == 404, method
     assert await _definition(alice, home) == exported
+
+
+async def test_built_in_cards_of_a_definition_import_as_their_query_cards(api_database) -> None:
+    """A version-1 definition written before 0031 names built-in cards; they
+    come in as the cards a new Home has, and a page still holding built-in
+    rows exports them as those cards."""
+
+    alice = await member(api_database, "def-builtin")
+    home = await _home(alice)
+    keys = [
+        "recently_added",
+        "places",
+        "paid",
+        "warranties_ending",
+        "maintenance_due",
+        "needs_attention",
+        "classes",
+    ]
+    old = {
+        "version": 1,
+        "name": "Before",
+        "cards": [
+            {"kind": "builtin", "builtin_key": key, "hidden": key == "classes"}
+            | ({"column": "narrow", "span": "row"} if key == "places" else {})
+            for key in keys
+        ],
+    }
+    made = await alice.ok("POST", "/api/dashboards/import", {"scope": "shared", "definition": old})
+    imported = (await _definition(alice, made["id"]))["cards"]
+    built = (await _definition(alice, home))["cards"][1:]
+    assert all(card["kind"] == "query" for card in imported)
+    as_home = [
+        card
+        | ({"column": "narrow", "span": "row"} if card["title"] == "Places" else {})
+        | {"hidden": card["title"] == "Classes"}
+        for card in built
+    ]
+    assert imported == as_home
+
+    await legacy_builtins(api_database, alice)
+    exported = (await _definition(alice, home))["cards"]
+    assert exported[-7:] == built
+    # Edit JSON reads it so and saves it unchanged: no row is built-in after.
+    read = await _definition(alice, home)
+    await alice.ok("PUT", f"/api/dashboards/{home}/definition", {"read": read, "definition": read})
+    assert await _definition(alice, home) == read
+    async with api_database.session_factory() as db:
+        kinds = (await db.execute(select(DashboardCard.kind))).scalars().all()
+    assert "builtin" not in kinds

@@ -3,17 +3,20 @@
 A workspace has shared dashboards, seen by every member and changed by its
 owners and editors, and each member may have their own, seen and changed by
 them alone. The first time a workspace's dashboards are read it gets one
-shared dashboard, "Home", of the default cards: the Counts group, then every
-built-in card in the built-in order (``DASHBOARD_BUILTINS``).
+shared dashboard, "Home", of the default cards: the Counts group, then the
+query card of every built-in card in the built-in order (``builtins``).
 
 A card sits in the wide or the narrow column, or across the row (``span``);
-it is a built-in card, a search's Things counted, added up, averaged, ranked
-or listed (``query``), or a group of tiles. Changes to a workspace's cards
-take its row lock, one at a time.
+it is a search's Things counted, added up, averaged, ranked, listed or shown
+in a built-in card's format (``query``), a group of tiles, or a chart. A
+built-in row of a page made before 0031 is shown as its query card, and an
+edit makes it one. Changes to a workspace's cards take its row lock, one at
+a time.
 """
 
 from __future__ import annotations
 
+from datetime import date
 from uuid import UUID
 
 from inator_backend_kit import uuid7
@@ -23,8 +26,9 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors, thing_query
-from app.application.dashboard import aggregates, charts
+from app.application.dashboard import aggregates, builtins, charts
 from app.application.settings.commands import default_currency
+from app.application.things.queries import reader_today
 from app.contracts.dashboard import (
     DASHBOARD_CARDS_MAX,
     CardAggregate,
@@ -52,7 +56,6 @@ from app.contracts.dashboard import (
 )
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import (
-    DASHBOARD_BUILTINS,
     Dashboard,
     DashboardCard,
     DashboardLastOpened,
@@ -69,8 +72,6 @@ UNTITLED = "Things"
 # How long a dashboard's figures may take before a card says it is slow.
 STATEMENT_TIMEOUT = "3s"
 
-# The built-in cards the page draws in its wide column; the others go in the narrow one.
-WIDE_BUILTINS = frozenset({"recently_added", "places"})
 # The default Counts group: label, query, tone, note, note_query.
 COUNTS_TILES = (
     ("Things", "-is:place", None, "+{n} this week", "-is:place added>-7d"),
@@ -81,15 +82,15 @@ COUNTS_TILES = (
 
 
 def _key(card: DashboardCard) -> str:
-    return card.builtin_key if card.kind == "builtin" else str(card.id)
+    return str(card.id)
 
 
 async def lock_workspace(db: AsyncSession, workspace_id: UUID) -> None:
     await db.execute(select(Workspace.id).where(Workspace.id == workspace_id).with_for_update())
 
 
-def _default_cards(db: AsyncSession, dashboard: Dashboard) -> None:
-    """A new shared dashboard's cards: the Counts group, then the built-in ones."""
+async def _default_cards(db: AsyncSession, dashboard: Dashboard) -> None:
+    """A new shared dashboard's cards: the Counts group, then the built-in ones' query cards."""
 
     counts = DashboardCard(
         id=uuid7(),
@@ -115,17 +116,31 @@ def _default_cards(db: AsyncSession, dashboard: Dashboard) -> None:
                 note_query=note_query,
             )
         )
-    for position, key in enumerate(DASHBOARD_BUILTINS, start=1):
+    windows = await builtins.windows(db, dashboard.workspace_id)
+    for position, made in enumerate(builtins.home_cards(windows), start=1):
         db.add(
             DashboardCard(
                 workspace_id=dashboard.workspace_id,
                 dashboard_id=dashboard.id,
-                kind="builtin",
-                builtin_key=key,
+                kind="query",
+                query=made.query,
+                aggregate=made.aggregate.value,
+                field=made.field,
+                top_n=made.top_n,
+                title=made.title,
                 position=position,
-                column=(CardColumn.WIDE if key in WIDE_BUILTINS else CardColumn.NARROW).value,
+                column=made.column.value,
             )
         )
+
+
+def make_query(card: DashboardCard, windows: builtins.Windows) -> None:
+    """A built-in row made the query card it is shown as, in its place."""
+
+    made = builtins.builtin_card(card.builtin_key, windows)
+    card.kind, card.builtin_key = "query", None
+    card.query, card.aggregate, card.field = made.query, made.aggregate.value, made.field
+    card.top_n, card.title = made.top_n, made.title
 
 
 def _can_edit(workspace: OperationContext, dashboard: Dashboard) -> bool:
@@ -189,7 +204,7 @@ async def _ensure_home(db: AsyncSession, workspace_id: UUID) -> None:
     home = Dashboard(workspace_id=workspace_id, owner_id=None, name=HOME, position=0)
     db.add(home)
     await db.flush()
-    _default_cards(db, home)
+    await _default_cards(db, home)
     await db.flush()
 
 
@@ -273,14 +288,23 @@ def _checked_field(catalog: thing_query.Catalog, path: str | None) -> aggregates
 
 class _Reading:
     """What a request reads its cards with: the searches, each read once,
-    the catalog where a field is named, the default currency, and whether
-    a slow card is cut short (a GET on PostgreSQL)."""
+    the catalog where a field is named, the default currency, the reader's
+    day, and whether a slow card is cut short (a GET on PostgreSQL)."""
 
-    def __init__(self, searches, catalog, currency: str, guarded: bool) -> None:
+    def __init__(
+        self, searches, catalog, currency: str, guarded: bool, today: date | None = None
+    ) -> None:
         self.searches = searches
         self.catalog = catalog
         self.currency = currency
         self.guarded = guarded
+        self.today = reader_today(today)
+        self._windows: builtins.Windows | None = None
+
+    async def windows(self) -> builtins.Windows:
+        if self._windows is None:
+            self._windows = await builtins.windows(self.searches.db, self.searches.workspace_id)
+        return self._windows
 
     async def result(
         self, query: str, aggregate: CardAggregate, path: str | None, top_n: int | None
@@ -289,7 +313,13 @@ class _Reading:
 
         async def compute() -> dict:
             return await aggregates.card_result(
-                self.searches, query, aggregate, field, top_n, default_currency=self.currency
+                self.searches,
+                query,
+                aggregate,
+                field,
+                top_n,
+                default_currency=self.currency,
+                today=self.today,
             )
 
         return await self._guard(compute)
@@ -334,6 +364,7 @@ async def _reading(
     tiles: dict[UUID, list[DashboardTile]],
     *,
     guarded: bool = False,
+    today: date | None = None,
 ) -> _Reading:
     paths = [card.field for card in cards] + [
         tile.field for group in tiles.values() for tile in group
@@ -346,6 +377,7 @@ async def _reading(
         await field_catalog(db, workspace_id, *paths),
         await default_currency(db, workspace_id),
         guarded,
+        today,
     )
 
 
@@ -378,78 +410,99 @@ async def _tile_out(reading: _Reading, tile: DashboardTile) -> dict:
 async def _card_out(
     reading: _Reading, card: DashboardCard, tiles: dict[UUID, list[DashboardTile]]
 ) -> DashboardCardOut:
+    if card.kind == "builtin":
+        made = builtins.builtin_card(card.builtin_key, await reading.windows())
+        query, aggregate, field, top_n, title = (
+            made.query,
+            made.aggregate,
+            made.field,
+            made.top_n,
+            made.title,
+        )
+    else:
+        query, field, top_n, title = card.query, card.field, card.top_n, card.title
+        aggregate = CardAggregate(card.aggregate) if card.aggregate else None
     common = {
         "key": _key(card),
-        "kind": card.kind,
+        "kind": "query" if card.kind == "builtin" else card.kind,
+        "id": card.id,
         "column": card.column,
         "span": card.span,
         "click_through": card.click_through,
         "hidden": card.hidden,
     }
-    if card.kind == "builtin":
-        return DashboardCardOut(**common, builtin_key=card.builtin_key)
     if card.kind == "group":
         return DashboardCardOut(
             **common,
-            id=card.id,
-            title=card.title,
+            title=title,
             tiles=[await _tile_out(reading, tile) for tile in tiles.get(card.id, [])],
         )
-    label, unit = _field_label(reading, card.field)
-    aggregate = CardAggregate(card.aggregate)
+    assert aggregate is not None
+    label, unit = _field_label(reading, field)
     if card.kind == "chart":
         by, step = ChartBy(card.chart_by), ChartStep(card.chart_step)
         steps = card.chart_steps or 1
         return DashboardCardOut(
             **common,
-            id=card.id,
-            query=card.query,
+            query=query,
             aggregate=aggregate,
-            field=card.field,
+            field=field,
             field_label=label,
             unit=unit,
-            title=card.title or UNTITLED,
+            title=title or UNTITLED,
             chart_by=by,
             chart_step=step,
             chart_steps=steps,
-            chart=await reading.chart(card.query or "", card.field, by, step, steps),
+            chart=await reading.chart(query or "", field, by, step, steps),
         )
     return DashboardCardOut(
         **common,
-        id=card.id,
-        query=card.query,
+        query=query,
         aggregate=aggregate,
-        field=card.field,
+        field=field,
         field_label=label,
         unit=unit,
-        top_n=card.top_n,
-        title=card.title or UNTITLED,
-        result=await reading.result(card.query or "", aggregate, card.field, card.top_n),
+        top_n=top_n,
+        title=title or UNTITLED,
+        result=await reading.result(query or "", aggregate, field, top_n),
     )
 
 
 async def card_outs(
-    db: AsyncSession, workspace_id: UUID, cards: list[DashboardCard], *, guarded: bool = False
+    db: AsyncSession,
+    workspace_id: UUID,
+    cards: list[DashboardCard],
+    *,
+    guarded: bool = False,
+    today: date | None = None,
 ) -> list[DashboardCardOut]:
     tiles = await card_tiles(db, cards)
-    reading = await _reading(db, workspace_id, cards, tiles, guarded=guarded)
+    reading = await _reading(db, workspace_id, cards, tiles, guarded=guarded, today=today)
     return [await _card_out(reading, card, tiles) for card in cards]
 
 
 async def list_cards(
-    dashboard_id: UUID, workspace: OperationContext, db: AsyncSession
+    dashboard_id: UUID,
+    workspace: OperationContext,
+    db: AsyncSession,
+    today: date | None = None,
 ) -> DashboardCardsOut:
+    """``today``: the reader's day, as ``GET /dashboard`` takes it (``reader_today``)."""
+
     dashboard = await visible_dashboard(db, workspace, dashboard_id)
     cards = await card_rows(db, dashboard.id)
     return DashboardCardsOut(
         dashboard=dashboard_out(workspace, dashboard),
-        cards=await card_outs(db, workspace.workspace_id, cards, guarded=True),
+        cards=await card_outs(db, workspace.workspace_id, cards, guarded=True, today=today),
         can_edit=_can_edit(workspace, dashboard),
     )
 
 
 async def preview_card(
-    payload: QueryCardIn, workspace: OperationContext, db: AsyncSession
+    payload: QueryCardIn,
+    workspace: OperationContext,
+    db: AsyncSession,
+    today: date | None = None,
 ) -> DashboardCardPreviewOut:
     workspace_id = workspace.workspace_id
     catalog = await field_catalog(db, workspace_id, payload.field)
@@ -459,6 +512,7 @@ async def preview_card(
         catalog,
         await default_currency(db, workspace_id),
         guarded=False,
+        today=today,
     )
     result = await reading.result(payload.query, payload.aggregate, payload.field, payload.top_n)
     return DashboardCardPreviewOut(
@@ -747,7 +801,7 @@ async def update_card(
         card = await _owned_card(db, workspace, card_id)
         sent = payload.model_fields_set
         if card.kind == "builtin":
-            raise errors.dashboard_builtin_card()
+            make_query(card, await builtins.windows(db, workspace_id))
         if "click_through" in sent and payload.click_through is not None:
             card.click_through = payload.click_through
         if "title" in sent:
@@ -816,8 +870,6 @@ async def delete_card(
     async with uow_factory() as uow:
         await lock_workspace(db, workspace.workspace_id)
         card = await _owned_card(db, workspace, card_id)
-        if card.kind == "builtin":
-            raise errors.dashboard_builtin_card()
         await db.delete(card)
         await uow.commit()
 
@@ -836,8 +888,6 @@ async def duplicate_card(
     async with uow_factory() as uow:
         await lock_workspace(db, workspace_id)
         card = await _owned_card(db, workspace, card_id)
-        if card.kind == "builtin":
-            raise errors.dashboard_builtin_card()
         into = card.dashboard_id
         if payload.dashboard_id is not None and payload.dashboard_id != card.dashboard_id:
             into = (await editable_dashboard(db, workspace, payload.dashboard_id)).id
@@ -857,6 +907,7 @@ async def duplicate_card(
             workspace_id=workspace_id,
             dashboard_id=into,
             kind=card.kind,
+            builtin_key=card.builtin_key,
             list_id=None,
             query=card.query,
             aggregate=card.aggregate,
@@ -872,6 +923,9 @@ async def duplicate_card(
             position=position,
             hidden=False,
         )
+        if copy.kind == "builtin":
+            # A copy of a built-in row is the query card it is shown as.
+            make_query(copy, await builtins.windows(db, workspace_id))
         db.add(copy)
         await db.flush()
         for tile in (await card_tiles(db, [card])).get(card.id, []):

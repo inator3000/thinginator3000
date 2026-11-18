@@ -72,7 +72,6 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.DASHBOARD_CARD_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.DASHBOARD_CARD_LIMIT: _unprocessable(),
     errors.DASHBOARD_FIELD_INVALID: _unprocessable(),
-    errors.DASHBOARD_BUILTIN_CARD: _unprocessable(),
     errors.DASHBOARD_CARD_SHAPE: _unprocessable(),
     errors.DASHBOARD_LAYOUT_STALE: application_error_http_spec(ErrorKind.CONFLICT),
     errors.DASHBOARD_LIMIT: _unprocessable(),
