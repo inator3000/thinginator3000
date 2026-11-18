@@ -413,14 +413,15 @@ export interface paths {
         post?: never;
         /**
          * Delete Dashboard Card
-         * @description A card goes, with its tiles. A built-in card is hidden instead.
+         * @description A card goes, with its tiles.
          */
         delete: operations["delete_dashboard_card_api_dashboard_cards__card_id__delete"];
         options?: never;
         head?: never;
         /**
          * Update Dashboard Card
-         * @description A card's title, click-through, search, aggregate, field or top.
+         * @description A card's title, click-through, search, aggregate, field or top. A
+         *     page's built-in row becomes the query card it is shown as, then changes.
          */
         patch: operations["update_dashboard_card_api_dashboard_cards__card_id__patch"];
         trace?: never;
@@ -658,7 +659,8 @@ export interface paths {
          * Dashboard Cards
          * @description The dashboard's cards in order, shown and hidden ones, each with what
          *     it shows computed here. A card whose figures take longer than a few
-         *     seconds says so (``error: slow``); the others still come.
+         *     seconds says so (``error: slow``); the others still come. Maintenance
+         *     ``due`` counts from ``today``.
          */
         get: operations["dashboard_cards_api_dashboards__dashboard_id__cards_get"];
         put?: never;
@@ -2532,8 +2534,10 @@ export interface components {
         BuiltinBlock: "details" | "purchase";
         /**
          * BuiltinCardDef
-         * @description One of the dashboard's own cards, at most once on a page. Without a
-         *     column it takes the one it has on Home.
+         * @description One of the dashboard's own cards, at most once on a page, as a
+         *     definition before formats had it: it is saved as the query card it is now
+         *     (``app.application.dashboard.builtins``), and an export never writes one.
+         *     Without a column it takes the one it has on Home.
          */
         BuiltinCardDef: {
             /**
@@ -2675,12 +2679,50 @@ export interface components {
          * CardAggregate
          * @enum {string}
          */
-        CardAggregate: "count" | "sum" | "avg" | "top" | "rows";
+        CardAggregate: "count" | "sum" | "avg" | "top" | "rows" | "tiles" | "places" | "warranty" | "due" | "missing" | "classes";
+        /**
+         * CardClassOut
+         * @description A class of ``classes``: how many of the search's Things are in it.
+         */
+        CardClassOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Things */
+            things: number;
+        };
         /**
          * CardColumn
          * @enum {string}
          */
         CardColumn: "wide" | "narrow";
+        /**
+         * CardDueOut
+         * @description A planned maintenance entry of ``due``, with its Thing.
+         */
+        CardDueOut: {
+            /** Cost */
+            cost?: string | null;
+            /** Currency */
+            currency?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Scheduled On
+             * Format: date
+             */
+            scheduled_on: string;
+            thing: components["schemas"]["ThingSummaryOut"];
+            /** Title */
+            title: string;
+        };
         /** CardMoneyOut */
         CardMoneyOut: {
             /** Amount */
@@ -2700,18 +2742,32 @@ export interface components {
         CardResultOut: {
             /** Amount */
             amount?: string | null;
+            /** Class Count */
+            class_count?: number | null;
+            /** Classes */
+            classes?: components["schemas"]["CardClassOut"][] | null;
+            /** Due */
+            due?: number | null;
             /** End */
             end?: number | null;
+            /** Entries */
+            entries?: components["schemas"]["CardDueOut"][] | null;
             /** Error */
             error?: ("query" | "field" | "slow") | null;
+            /** Has Classes */
+            has_classes?: boolean | null;
             /** Lines */
             lines?: components["schemas"]["CardMoneyOut"][] | null;
             /** Message */
             message?: string | null;
             /** Others */
             others?: number | null;
+            /** Overdue */
+            overdue?: number | null;
             /** Rows */
             rows?: components["schemas"]["CardRowOut"][] | null;
+            /** Soon Days */
+            soon_days?: number | null;
             /** Start */
             start?: number | null;
             /** Things */
@@ -2725,6 +2781,10 @@ export interface components {
         CardRowOut: {
             /** Currency */
             currency?: string | null;
+            /** Descendants */
+            descendants?: number | null;
+            /** Preview */
+            preview?: string[] | null;
             thing: components["schemas"]["ThingSummaryOut"];
             /** Value */
             value?: string | null;
@@ -3083,11 +3143,13 @@ export interface components {
             /** Total */
             total: string;
         };
-        /** DashboardCardOut */
+        /**
+         * DashboardCardOut
+         * @description A card; a built-in row is shown as the ``query`` card it is now, and an
+         *     edit makes it one.
+         */
         DashboardCardOut: {
             aggregate?: components["schemas"]["CardAggregate"] | null;
-            /** Builtin Key */
-            builtin_key?: ("recently_added" | "places" | "paid" | "warranties_ending" | "maintenance_due" | "needs_attention" | "classes") | null;
             chart?: components["schemas"]["ChartResultOut"] | null;
             chart_by?: components["schemas"]["ChartBy"] | null;
             chart_step?: components["schemas"]["ChartStep"] | null;
@@ -3105,15 +3167,18 @@ export interface components {
              * @default false
              */
             hidden?: boolean;
-            /** Id */
-            id?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
             /** Key */
             key: string;
             /**
              * Kind
              * @enum {string}
              */
-            kind: "builtin" | "query" | "group" | "chart";
+            kind: "query" | "group" | "chart";
             /** Query */
             query?: string | null;
             result?: components["schemas"]["CardResultOut"] | null;
@@ -4510,7 +4575,8 @@ export interface components {
          * @description A card of the Things ``query`` finds: counted, added up or averaged by
          *     ``field``, the ``top_n`` of them by it (``price``, or a number field as
          *     ``class.field``), or the first ``top_n`` of them in the search's own sort
-         *     (``rows``). Without a title it is called "Things".
+         *     (``rows``, or a built-in card's format: ``CardAggregate``). Without a
+         *     title it is called "Things".
          */
         QueryCardIn: {
             aggregate: components["schemas"]["CardAggregate"];
@@ -9105,7 +9171,10 @@ export interface operations {
     };
     preview_dashboard_card_api_dashboard_cards_preview_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The reader's calendar day: what is overdue and how many days are left count from it. A day further than one from the server's UTC day reads as the nearest such day; without it, the UTC day. */
+                today?: string | null;
+            };
             header?: {
                 "X-Workspace-ID"?: string | null;
             };
@@ -11456,7 +11525,10 @@ export interface operations {
     };
     dashboard_cards_api_dashboards__dashboard_id__cards_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The reader's calendar day: what is overdue and how many days are left count from it. A day further than one from the server's UTC day reads as the nearest such day; without it, the UTC day. */
+                today?: string | null;
+            };
             header?: {
                 "X-Workspace-ID"?: string | null;
             };

@@ -7,7 +7,7 @@ In Customize, the open page's ⋮ has **Edit JSON** and **Export**, and
   page may export it, viewers too.
 - **Edit JSON** shows the page in that format. **Save** replaces the page's
   name and all of its cards in one step. A card left out of the JSON is
-  removed, built-in cards included. If any part of the JSON is wrong, nothing
+  removed. If any part of the JSON is wrong, nothing
   is saved. Owners and editors may edit shared pages; any member may edit
   their own pages. If someone else changed the page after the editor opened
   it, Save refuses to overwrite their change and offers to reload the page
@@ -23,7 +23,8 @@ In Customize, the open page's ⋮ has **Edit JSON** and **Export**, and
   "version": 1,
   "name": "Garage",
   "cards": [
-    { "kind": "builtin", "builtin_key": "maintenance_due", "column": "narrow", "span": "column", "hidden": false },
+    { "kind": "query", "query": "status:owned", "aggregate": "due", "top_n": 8, "field": null,
+      "title": "Maintenance due", "column": "narrow", "span": "column", "click_through": true, "hidden": false },
     { "kind": "query", "query": "list:\"Tools\" sort:added:desc", "aggregate": "rows", "top_n": 8,
       "field": null, "title": "Tools", "column": "wide", "span": "column", "click_through": true, "hidden": false },
     { "kind": "group", "title": null, "column": "wide", "span": "row", "click_through": true, "hidden": false,
@@ -42,8 +43,22 @@ In Customize, the open page's ⋮ has **Edit JSON** and **Export**, and
   a card on the page but does not show it.
 - A card's keys and limits are those of `POST /dashboards/{id}/cards`,
   `…/groups` and `…/charts` (see the API). A page holds up to 24 cards, a group
-  up to 8 tiles and a chart up to 60 steps. A built-in card can be on a page
-  only once. If its `column` is left out, it uses the column it has on Home.
+  up to 8 tiles and a chart up to 60 steps.
+- A query card's `aggregate` is `count`, `sum`, `avg`, `top` or `rows`, or one
+  of the built-in cards' formats, each of the first `top_n` Things of its
+  search and without a `field`: `tiles` (photo tiles, as Recently added),
+  `places` (places with a few of the Things inside and how many, as Places),
+  `warranty` (each with its warranty's end, as Warranties ending), `due`
+  (their maintenance due within 30 days or overdue, as Maintenance due),
+  `missing` (those missing what their classes require, as Needs attention)
+  and `classes` (the classes, most of its Things first, as Classes).
+- A file written before formats may hold built-in cards,
+  `{ "kind": "builtin", "builtin_key": "maintenance_due", "column": "narrow" }`
+  (each at most once). They are still read, each as the query card a new Home
+  has for it (Maintenance due: `status:owned` as `due`, 8 of them;
+  Warranties ending's search uses the workspace's own windows); a `column`
+  left out is the one it has on Home. An export writes every card as a
+  query, group or chart card, never a built-in one.
 - A key the format does not have is refused, and so is any `version` other
   than 1.
 - Lists, classes and fields are written by **name** in the searches

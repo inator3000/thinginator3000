@@ -24,7 +24,6 @@ import type {
   DashboardCard,
   DashboardCards,
   DashboardPage,
-  PlaceSummary,
   Thing,
 } from '../../api/contracts'
 import DashboardCardDialog from '../../components/dashboard/DashboardCardDialog.vue'
@@ -58,7 +57,6 @@ const auth = useAuthStore()
 const toast = useToast()
 
 const board = ref<Dashboard | null>(null)
-const places = ref<PlaceSummary[]>([])
 // The member's pages (shared, then their own) and whether they may add shared ones.
 const pages = ref<DashboardPage[]>([])
 const canAddShared = ref(false)
@@ -81,7 +79,7 @@ const cardsGate = createLatestRequestGate()
 async function readCards(id: string): Promise<boolean> {
   const request = cardsGate.start()
   try {
-    const body = await api.dashboardCards(id)
+    const body = await api.dashboardCards(id, { query: { today: localDateKey() } })
     if (!request.isCurrent()) return false
     cards.value = body.cards
     layoutEditable.value = body.can_edit
@@ -127,13 +125,8 @@ async function load() {
   failure.value = ''
   try {
     // Overdue and days left count on the browser's calendar, like each row's chip.
-    const [summary, top] = await Promise.all([
-      api.dashboard(localDateKey()),
-      api.places(),
-      loadCards(),
-    ])
+    const [summary] = await Promise.all([api.dashboard(localDateKey()), loadCards()])
     board.value = summary
-    places.value = top.items
     if (fallback.value) cards.value = defaultCards(summary)
   } catch (error) {
     failure.value = requestFailureMessage(error, 'The dashboard could not be loaded')
@@ -180,13 +173,11 @@ function current(key: string): DashboardCard | undefined {
   return place ? { ...card, ...place } : card
 }
 
-/** Whether a built-in card has anything to show on the page. */
+/** Whether a card has anything to show on the page: Maintenance due, nothing due, has none. */
 function hasContent(card: DashboardCard): boolean {
-  const summary = board.value
-  if (card.kind !== 'builtin' || !summary) return true
-  if (card.builtin_key === 'paid') return summary.paid_by_currency.length > 0
-  if (card.builtin_key === 'maintenance_due') return summary.maintenance_due.length > 0
-  return true
+  const result = card.result
+  if (card.aggregate !== 'due' || !result || result.error) return true
+  return Boolean(result.entries?.length)
 }
 
 const empty = computed(() => !board.value?.things && !board.value?.places)
@@ -635,8 +626,6 @@ async function removeCard(card: DashboardCard) {
               :key="card.key"
               v-bind="customizing ? reorder.item(0) : {}"
               :card="card"
-              :board="board"
-              :places="places"
               :can-edit="canEdit"
               :can-change="layoutEditable"
               :customizing="customizing"
@@ -669,8 +658,6 @@ async function removeCard(card: DashboardCard) {
                 :key="card.key"
                 v-bind="customizing ? reorder.item(index) : {}"
                 :card="card"
-                :board="board"
-                :places="places"
                 :can-edit="canEdit"
                 :can-change="layoutEditable"
                 :customizing="customizing"

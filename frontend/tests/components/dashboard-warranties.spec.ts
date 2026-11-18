@@ -1,18 +1,18 @@
-// The dashboard's "Warranties ending": the server picks the Things by the
-// workspace's own windows and says which "Warranty ends soon" it used (30 days
-// unless changed); the page says how far ahead it looks and colours each chip
-// amber within it, green further out, grey once ended.
+// The dashboard's "Warranties ending", a card of the warranty format: the
+// server finds its search's Things and says which "Warranty ends soon" the
+// workspace has (30 days unless changed); the page colours each chip amber
+// within it, green further out, grey once ended, and counts the ended ones.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { Dashboard, ThingSummary } from '../../src/api/contracts'
+import { builtin, cardsBody, dashboardsBody } from './dashboard-support'
 
 const api = vi.hoisted(() => ({
   dashboard: vi.fn(),
   dashboards: vi.fn(),
   dashboardCards: vi.fn(),
-  places: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -30,42 +30,52 @@ const thing = (name: string, warranty_until: string) =>
     warranty_until,
   }) as unknown as ThingSummary
 
-function board(ending: Dashboard['warranties_ending'], soonDays = 30): Dashboard {
-  return {
-    // A workspace with Things in it: an empty one shows its own welcome instead.
-    things: 5,
-    status_counts: { owned: 5, wanted: 0, gone: 0 },
-    places: 0,
-    top_level_places: 0,
-    added_last_7_days: 0,
-    recently_added: [],
-    warranties_ending: ending,
-    warranty_soon_days: soonDays,
-    maintenance_due: [],
-    maintenance_due_count: 0,
-    maintenance_overdue_count: 0,
-    needs_attention_count: 0,
-    needs_attention: [],
-    classes: [],
-    paid_by_currency: [],
-  }
+const board: Dashboard = {
+  // A workspace with Things in it: an empty one shows its own welcome instead.
+  things: 5,
+  status_counts: { owned: 5, wanted: 0, gone: 0 },
+  places: 0,
+  top_level_places: 0,
+  added_last_7_days: 0,
+  recently_added: [],
+  warranties_ending: [],
+  warranty_soon_days: 30,
+  maintenance_due: [],
+  maintenance_due_count: 0,
+  maintenance_overdue_count: 0,
+  needs_attention_count: 0,
+  needs_attention: [],
+  classes: [],
+  paid_by_currency: [],
+}
+
+/** The page's cards: Warranties ending, of these Things, in a workspace that says `soonDays`. */
+function shown(things: ThingSummary[], soonDays = 30) {
+  return cardsBody([
+    builtin('warranties_ending', false, {
+      things: things.length,
+      rows: things.map((one) => ({ thing: one })),
+      soon_days: soonDays,
+    }),
+  ])
 }
 
 // 13 Nov 2026: 30 days ahead is 13 Dec, 31 is 14 Dec, 3 days ago is 10 Nov.
-const ending = board([
-  { thing: thing('ended3', '2026-11-10'), days_left: -3 },
-  { thing: thing('in30', '2026-12-13'), days_left: 30 },
-  { thing: thing('in31', '2026-12-14'), days_left: 31 },
-  { thing: thing('in40', '2026-12-23'), days_left: 40 },
-])
+const ending = [
+  thing('ended3', '2026-11-10'),
+  thing('in30', '2026-12-13'),
+  thing('in31', '2026-12-14'),
+  thing('in40', '2026-12-23'),
+]
 
 let wrapper: ReturnType<typeof mount> | undefined
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 10, 13, 12))
-  api.places.mockResolvedValue({ items: [] })
-  api.dashboard.mockResolvedValue(ending)
+  api.dashboard.mockResolvedValue(board)
+  api.dashboards.mockResolvedValue(dashboardsBody())
+  api.dashboardCards.mockResolvedValue(shown(ending))
 })
 
 afterEach(() => {
@@ -123,32 +133,27 @@ it('is amber 30 days ahead and green from 31 in a workspace that keeps the defau
   expect(card().textContent).toContain('1 expired')
 })
 
-it('follows the workspace’s own "Warranty ends soon" and says how far ahead it looks', async () => {
-  api.dashboard.mockResolvedValue(
-    board([{ thing: thing('in40', '2026-12-23'), days_left: 40 }], 45),
-  )
+it('follows the workspace’s own "Warranty ends soon"', async () => {
+  api.dashboardCards.mockResolvedValue(shown([thing('in40', '2026-12-23')], 45))
   await open()
 
   expect(chips()).toEqual([['in40', 'warning']])
-  expect(card().textContent).toContain('next 45 days')
+  expect(card().textContent).not.toContain('expired')
 })
 
-it('says nothing ends within the workspace’s window when nothing does', async () => {
-  api.dashboard.mockResolvedValue(board([], 14))
+it('says its search finds nothing when it does', async () => {
+  api.dashboardCards.mockResolvedValue(shown([], 14))
   await open()
 
-  expect(card().textContent).toContain('Nothing ends in the next 14 days.')
+  expect(card().textContent).toContain('Its search finds nothing yet.')
 })
 
 it('asks again when Settings changes the windows over it: 0 days drops the ended ones', async () => {
   await open()
   expect(chips().map(([name]) => name)).toContain('ended3')
-  api.dashboard.mockResolvedValue({
-    ...ending,
-    warranties_ending: ending.warranties_ending.filter((item) => item.days_left >= 0),
-  })
+  api.dashboardCards.mockResolvedValue(shown(ending.filter((one) => one.name !== 'ended3')))
   useSettingsStore().adoptWarrantyWindows(30, 0)
   await flushPromises()
-  expect(api.dashboard).toHaveBeenCalledTimes(2)
+  expect(api.dashboardCards).toHaveBeenCalledTimes(2)
   expect(chips().map(([name]) => name)).not.toContain('ended3')
 })

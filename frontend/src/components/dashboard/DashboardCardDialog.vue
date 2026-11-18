@@ -13,10 +13,12 @@ import {
   SegmentedPicker,
   Select,
   TextInput,
+  localDateKey,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { DashboardCard, DashboardCardInput, DashboardCardPreview } from '../../api/contracts'
+import { aggregateColumn, BUILT_IN_CARDS, type CardPreset } from '../../lib/dashboard'
 import { saveFailureMessage } from '../../lib/saveFailure'
 import type { QueryProblem } from '../../lib/thingQuery'
 import ThingQueryInput from '../ThingQueryInput.vue'
@@ -36,66 +38,34 @@ const props = defineProps<{ card?: DashboardCard | null; dashboardId: string | n
 const show = defineModel<boolean>('show', { required: true })
 const emit = defineEmits<{ saved: [card: DashboardCard]; switch: [kind: 'group' | 'chart'] }>()
 
-const AGGREGATES: { value: Aggregate; label: string }[] = [
-  { value: 'count', label: 'Count' },
-  { value: 'sum', label: 'Sum' },
-  { value: 'avg', label: 'Average' },
-  { value: 'top', label: 'Top N' },
-  { value: 'rows', label: 'Rows' },
+// What the card does with its Things: a figure, a list of them, or one of
+// the built-in cards' formats (photo tiles, places with what is in them,
+// warranty ends, maintenance due, what their classes miss, their classes).
+const AGGREGATES: { value: Aggregate; label: string; group: string }[] = [
+  { value: 'count', label: 'Count', group: 'Figures' },
+  { value: 'sum', label: 'Sum', group: 'Figures' },
+  { value: 'avg', label: 'Average', group: 'Figures' },
+  { value: 'top', label: 'Top N', group: 'Lists' },
+  { value: 'rows', label: 'Rows', group: 'Lists' },
+  { value: 'tiles', label: 'Photo tiles', group: 'Formats' },
+  { value: 'places', label: 'Places', group: 'Formats' },
+  { value: 'warranty', label: 'Warranty ends', group: 'Formats' },
+  { value: 'due', label: 'Maintenance due', group: 'Formats' },
+  { value: 'missing', label: 'Missing fields', group: 'Formats' },
+  { value: 'classes', label: 'Classes', group: 'Formats' },
 ]
-// Recently changed, then the built-in cards a search says as well, as the
-// built-in shows them (a sum of prices adds price times quantity, one line per
-// currency). Warranties ending reads the workspace's default windows, 7 days
-// back and 30 ahead; the built-in one follows the workspace's own. A preset
-// sets the whole card: its field is the price and its N 5 unless it says,
-// and it opens its search, as the built-in does.
-const PRESETS: {
-  key: string
-  label: string
-  query: string
-  aggregate: Aggregate
-  title: string
-  field?: string
-  topN?: number
-}[] = [
+// Recently changed, then the built-in cards, each the card a new Home has
+// (a sum of prices adds price times quantity, one line per currency). A
+// preset sets the whole card: its field is the price and its N 5 unless it
+// says, and it opens its search, as the built-in does.
+const PRESETS: readonly CardPreset[] = [
   {
     key: 'preset:changed',
-    label: 'Recently changed',
+    title: 'Recently changed',
     query: 'sort:changed:desc',
     aggregate: 'rows',
-    title: 'Recently changed',
   },
-  {
-    key: 'preset:added',
-    label: 'Recently added',
-    query: '-is:place sort:added:desc',
-    aggregate: 'rows',
-    title: 'Recently added',
-    topN: 10,
-  },
-  {
-    key: 'preset:places',
-    label: 'Places',
-    query: 'is:place !place sort:name',
-    aggregate: 'rows',
-    title: 'Places',
-    topN: 10,
-  },
-  {
-    key: 'preset:paid',
-    label: 'What it cost',
-    query: 'status:owned',
-    aggregate: 'sum',
-    title: 'What it cost',
-  },
-  {
-    key: 'preset:warranties',
-    label: 'Warranties ending',
-    query: 'status:owned warranty:-7d..+30d sort:warranty',
-    aggregate: 'rows',
-    title: 'Warranties ending',
-    topN: 8,
-  },
+  ...BUILT_IN_CARDS,
 ]
 
 const { lists, vocabulary, fieldOptions, load } = useCardSources()
@@ -117,11 +87,11 @@ const previewing = ref(false)
 
 const editing = computed(() => Boolean(props.card))
 const startOptions = computed(() => [
-  ...PRESETS.map((preset) => ({ value: preset.key, label: preset.label, group: 'Presets' })),
+  ...PRESETS.map((preset) => ({ value: preset.key, label: preset.title, group: 'Presets' })),
   ...lists.value.map((one) => ({ value: one.id, label: one.name, group: 'Lists' })),
 ])
-const needsField = computed(() => aggregate.value !== 'count' && aggregate.value !== 'rows')
-const needsN = computed(() => aggregate.value === 'top' || aggregate.value === 'rows')
+const needsField = computed(() => ['sum', 'avg', 'top'].includes(aggregate.value))
+const needsN = computed(() => !['count', 'sum', 'avg'].includes(aggregate.value))
 // The preview's word on a search that does not read, under the part it is about.
 const problem = computed<QueryProblem | null>(() => {
   const result = preview.value?.result
@@ -139,8 +109,9 @@ function body(): DashboardCardInput | null {
     top_n: needsN.value ? Math.min(20, Math.max(1, topN.value ?? 5)) : null,
     title: title.value.trim() || null,
     click_through: clickThrough.value,
-    // Rows and a top read as a list: the wide column; a figure, the narrow one.
-    column: needsN.value ? 'wide' : 'narrow',
+    // Rows, a top, tiles and places read as a list: the wide column; a
+    // figure or a short list, the narrow one.
+    column: aggregateColumn(aggregate.value),
   }
 }
 
@@ -197,7 +168,10 @@ async function refresh() {
   controller = own
   previewing.value = true
   try {
-    const answer = await api.previewDashboardCard(request, { signal: own.signal })
+    const answer = await api.previewDashboardCard(request, {
+      signal: own.signal,
+      query: { today: localDateKey() },
+    })
     if (controller !== own) return
     preview.value = answer
     previewFailure.value = ''
@@ -303,7 +277,7 @@ async function save() {
         </div>
       </Field>
       <Field label="Show">
-        <SegmentedPicker v-model="aggregate" :options="AGGREGATES" aria-label="Show" fit="equal" />
+        <Select v-model="aggregate" :options="AGGREGATES" aria-label="Show" />
       </Field>
       <div v-if="needsField || needsN" class="t-card-dialog__line">
         <Field v-if="needsField" :label="aggregate === 'top' ? 'Ranked by' : 'Of'">

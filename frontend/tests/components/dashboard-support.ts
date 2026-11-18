@@ -1,5 +1,10 @@
 // Dashboard v2 answers for the component tests: the workspace's "Home" and its cards.
-import type { DashboardCard, DashboardCards, Dashboards } from '../../src/api/contracts'
+import type {
+  DashboardCard,
+  DashboardCardResult,
+  DashboardCards,
+  Dashboards,
+} from '../../src/api/contracts'
 
 const HOME = { id: 'home', name: 'Home', scope: 'shared', can_edit: true } as const
 
@@ -73,23 +78,6 @@ export function countsGroup(counts: {
   }
 }
 
-/** A built-in card where the page draws it by default. */
-export function builtin(
-  key: NonNullable<DashboardCard['builtin_key']>,
-  hidden = false,
-): DashboardCard {
-  const wide = key === 'recently_added' || key === 'places'
-  return {
-    key,
-    kind: 'builtin',
-    builtin_key: key,
-    column: wide ? 'wide' : 'narrow',
-    span: 'column',
-    click_through: true,
-    hidden,
-  }
-}
-
 export const BUILTIN_KEYS = [
   'recently_added',
   'places',
@@ -99,3 +87,83 @@ export const BUILTIN_KEYS = [
   'needs_attention',
   'classes',
 ] as const
+type BuiltinKey = (typeof BUILTIN_KEYS)[number]
+
+const HOME_CARDS: Record<BuiltinKey, Partial<DashboardCard> & { result: DashboardCardResult }> = {
+  recently_added: {
+    title: 'Recently added',
+    query: '-is:place sort:added:desc',
+    aggregate: 'tiles',
+    top_n: 10,
+    result: { things: 0, rows: [] },
+  },
+  places: {
+    title: 'Places',
+    query: 'is:place !place sort:name',
+    aggregate: 'places',
+    top_n: 20,
+    result: { things: 0, rows: [] },
+  },
+  paid: {
+    title: 'What it cost',
+    query: 'status:owned',
+    aggregate: 'sum',
+    field: 'price',
+    field_label: 'Price',
+    result: { things: 0, valued: 0, lines: [] },
+  },
+  warranties_ending: {
+    title: 'Warranties ending',
+    query: 'status:owned warranty:-7d..+30d sort:warranty',
+    aggregate: 'warranty',
+    top_n: 8,
+    result: { things: 0, rows: [], soon_days: 30 },
+  },
+  maintenance_due: {
+    title: 'Maintenance due',
+    query: 'status:owned',
+    aggregate: 'due',
+    top_n: 8,
+    result: { things: 0, due: 0, overdue: 0, entries: [] },
+  },
+  needs_attention: {
+    title: 'Needs attention',
+    query: 'status:owned',
+    aggregate: 'missing',
+    top_n: 5,
+    result: { things: 0, rows: [], has_classes: false },
+  },
+  classes: {
+    title: 'Classes',
+    query: '',
+    aggregate: 'classes',
+    top_n: 6,
+    result: { things: 0, classes: [], class_count: 0 },
+  },
+}
+
+/**
+ * A built-in card as a new Home has it (a query card of its format), where
+ * the page draws it by default; its id is the built-in's key. `result`
+ * replaces what it shows (nothing, by default).
+ */
+export function builtin(
+  key: BuiltinKey,
+  hidden = false,
+  result?: Partial<DashboardCardResult>,
+): DashboardCard {
+  const card = HOME_CARDS[key]
+  return {
+    key,
+    id: key,
+    kind: 'query',
+    field: null,
+    top_n: null,
+    column: key === 'recently_added' || key === 'places' ? 'wide' : 'narrow',
+    span: 'column',
+    click_through: true,
+    hidden,
+    ...card,
+    result: { ...card.result, ...result },
+  }
+}

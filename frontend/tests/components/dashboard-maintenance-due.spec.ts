@@ -13,7 +13,6 @@ const api = vi.hoisted(() => ({
   dashboard: vi.fn(),
   dashboards: vi.fn(),
   dashboardCards: vi.fn(),
-  places: vi.fn(),
   markMaintenanceDone: vi.fn(),
   maintenance: vi.fn(),
   maintenanceSummary: vi.fn(),
@@ -26,6 +25,7 @@ vi.mock('../../src/api/client', async (original) => {
 
 import { workspaceStore } from '../../src/api/client'
 import DashboardView from '../../src/views/dashboard/DashboardView.vue'
+import { builtin, cardsBody, dashboardsBody } from './dashboard-support'
 import { asRole } from './workspace-role'
 
 const boiler = {
@@ -84,6 +84,29 @@ const ownList = (items: ReturnType<typeof entry>[], extra: Record<string, unknow
   limit: 500,
 })
 
+/**
+ * The board, and Home's Warranties ending and Maintenance due of the same
+ * entries, as of the day the page asks for (`today`, the browser's).
+ */
+function serve(make: (today: string | null) => Dashboard) {
+  api.dashboard.mockImplementation(async (today: string | null) => make(today))
+  api.dashboards.mockResolvedValue(dashboardsBody())
+  api.dashboardCards.mockImplementation(
+    async (_id: string, init: { query?: { today?: string } } = {}) => {
+      const summary = make(init.query?.today ?? null)
+      return cardsBody([
+        builtin('warranties_ending'),
+        builtin('maintenance_due', false, {
+          things: summary.maintenance_due_count,
+          due: summary.maintenance_due_count,
+          overdue: summary.maintenance_overdue_count,
+          entries: summary.maintenance_due,
+        }),
+      ])
+    },
+  )
+}
+
 let wrapper: ReturnType<typeof mount> | undefined
 
 beforeEach(() => {
@@ -118,8 +141,7 @@ async function pageText() {
 }
 
 it('names each due entry with its thing, day and cost', async () => {
-  api.places.mockResolvedValue({ items: [] })
-  api.dashboard.mockResolvedValue(
+  serve(() =>
     board(
       [
         // The server's days_left (UTC), a day behind the browser's calendar.
@@ -144,10 +166,7 @@ it('names each due entry with its thing, day and cost', async () => {
 })
 
 it('counts every overdue entry in the header, not only those it names', async () => {
-  api.places.mockResolvedValue({ items: [] })
-  api.dashboard.mockResolvedValue(
-    board([entry('Oldest', -10, '2026-10-24'), entry('Next', -9, '2026-10-25')], 12, 10),
-  )
+  serve(() => board([entry('Oldest', -10, '2026-10-24'), entry('Next', -9, '2026-10-25')], 12, 10))
 
   const text = await pageText()
 
@@ -159,10 +178,7 @@ it('counts overdue in the header on the same calendar as the chips', async () =>
   // 00:30 on 3 Nov in the browser (UTC+2): 22:30 on 2 Nov on the server's UTC
   // clock. The server counts from the day it is asked for, else its own.
   vi.setSystemTime(new Date(2026, 10, 3, 0, 30))
-  api.places.mockResolvedValue({ items: [] })
-  api.dashboard.mockImplementation(async (today: string | null) =>
-    board([entry('Чистка пальника', today === '2026-11-03' ? -1 : 0, '2026-11-02')]),
-  )
+  serve((today) => board([entry('Чистка пальника', today === '2026-11-03' ? -1 : 0, '2026-11-02')]))
 
   const text = await pageText()
 
@@ -171,13 +187,12 @@ it('counts overdue in the header on the same calendar as the chips', async () =>
 })
 
 it('shows no card when nothing is due', async () => {
-  api.places.mockResolvedValue({ items: [] })
-  api.dashboard.mockResolvedValue(board([]))
+  serve(() => board([]))
 
-  const text = await pageText()
-
-  expect(text).toContain('Warranties ending')
-  expect(text).not.toContain('Maintenance due')
+  await pageText()
+  const cards = [...document.body.querySelectorAll('.ik-card')].map((card) => card.textContent)
+  expect(cards.some((text) => text?.includes('Warranties ending'))).toBe(true)
+  expect(cards.some((text) => text?.includes('Maintenance due'))).toBe(false)
 })
 
 const visible = (label: string) =>
@@ -188,8 +203,7 @@ const visible = (label: string) =>
   )
 
 it('links to the overdue ones on the Maintenance page', async () => {
-  api.places.mockResolvedValue({ items: [] })
-  api.dashboard.mockResolvedValue(board([entry('Late', -2, '2026-11-01')]))
+  serve(() => board([entry('Late', -2, '2026-11-01')]))
   await pageText()
   const [link] = visible('All maintenance')
   expect(link?.getAttribute('href')).toBe('/maintenance?due=overdue')
@@ -197,12 +211,11 @@ it('links to the overdue ones on the Maintenance page', async () => {
 
 it('marks a due entry done from its row, keeping its notes, and reads the board again', async () => {
   asRole('editor')
-  api.places.mockResolvedValue({ items: [] })
   api.settings.mockResolvedValue({ default_currency: 'UAH' })
   api.maintenanceSummary.mockResolvedValue({ overdue: 0, due_soon: 0, today: '2026-11-03' })
   api.markMaintenanceDone.mockResolvedValue({ done: {}, next: null })
   const late = entry('Чистка пальника', -3, '2026-10-30', '1800.00')
-  api.dashboard.mockResolvedValue(board([late]))
+  serve(() => board([late]))
   api.maintenance.mockResolvedValue(ownList([late], { notes: 'Майстер Олег, 067…' }))
   await pageText()
   const asked = api.dashboard.mock.calls.length
@@ -224,10 +237,9 @@ it('marks a due entry done from its row, keeping its notes, and reads the board 
 
 it('opens no form when the entry cannot be read, so nothing it holds is lost', async () => {
   asRole('editor')
-  api.places.mockResolvedValue({ items: [] })
   api.settings.mockResolvedValue({ default_currency: 'UAH' })
   const late = entry('Чистка пальника', -3, '2026-10-30', '1800.00')
-  api.dashboard.mockResolvedValue(board([late]))
+  serve(() => board([late]))
   api.maintenance.mockRejectedValue(new Error('offline'))
   await pageText()
 
@@ -240,10 +252,9 @@ it('opens no form when the entry cannot be read, so nothing it holds is lost', a
 
 it('an entry done elsewhere opens no form, and the board reads again', async () => {
   asRole('editor')
-  api.places.mockResolvedValue({ items: [] })
   api.settings.mockResolvedValue({ default_currency: 'UAH' })
   const late = entry('Чистка пальника', -3, '2026-10-30', '1800.00')
-  api.dashboard.mockResolvedValue(board([late]))
+  serve(() => board([late]))
   api.maintenance.mockResolvedValue(ownList([late], { state: 'done', done_on: '2026-11-02' }))
   await pageText()
   const asked = api.dashboard.mock.calls.length
@@ -257,13 +268,12 @@ it('an entry done elsewhere opens no form, and the board reads again', async () 
 
 it('the latest Done wins when the first one’s entry arrives late', async () => {
   asRole('editor')
-  api.places.mockResolvedValue({ items: [] })
   api.settings.mockResolvedValue({ default_currency: 'UAH' })
   api.maintenanceSummary.mockResolvedValue({ overdue: 0, due_soon: 0, today: '2026-11-03' })
   api.markMaintenanceDone.mockResolvedValue({ done: {}, next: null })
   const first = entry('Чистка пальника', -3, '2026-10-30')
   const second = entry('Тиск у системі', -2, '2026-10-31')
-  api.dashboard.mockResolvedValue(board([first, second]))
+  serve(() => board([first, second]))
   let releaseFirst: (value: unknown) => void = () => {}
   api.maintenance
     .mockImplementationOnce(() => new Promise((resolve) => (releaseFirst = resolve)))
@@ -286,12 +296,11 @@ it('the latest Done wins when the first one’s entry arrives late', async () =>
 
 it('Done on a repeating entry says where the next one lands', async () => {
   asRole('editor')
-  api.places.mockResolvedValue({ items: [] })
   api.settings.mockResolvedValue({ default_currency: 'UAH' })
   api.maintenanceSummary.mockResolvedValue({ overdue: 0, due_soon: 0, today: '2026-11-03' })
   const late = entry('Чистка пальника', -3, '2026-10-30', '1800.00')
   const seriesId = '019f0000-0000-7000-8000-0000000000f1'
-  api.dashboard.mockResolvedValue(board([late]))
+  serve(() => board([late]))
   api.maintenance.mockResolvedValue({
     items: [
       {
@@ -333,8 +342,7 @@ it('Done on a repeating entry says where the next one lands', async () => {
 
 it('offers a viewer no Done', async () => {
   asRole('viewer')
-  api.places.mockResolvedValue({ items: [] })
-  api.dashboard.mockResolvedValue(board([entry('Late', -2, '2026-11-01')]))
+  serve(() => board([entry('Late', -2, '2026-11-01')]))
   await pageText()
   expect(document.body.textContent).toContain('Late')
   expect(visible('Done')).toEqual([])

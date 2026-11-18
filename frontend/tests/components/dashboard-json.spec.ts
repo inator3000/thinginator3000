@@ -13,6 +13,8 @@ import type { DashboardCard, DashboardPage } from '../../src/api/contracts'
 import { builtin, cardsBody, countsGroup } from './dashboard-support'
 import { asRole, type Role } from './workspace-role'
 
+// The cards are read as of the browser's calendar day.
+const TODAY = { query: { today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) } }
 const api = vi.hoisted(() => ({
   dashboard: vi.fn(),
   places: vi.fn(),
@@ -333,7 +335,7 @@ describe('Export and Import', () => {
     expect(api.importDashboard).toHaveBeenCalledWith({ scope: 'shared', definition })
     expect(api.saveDashboardDefinition).not.toHaveBeenCalled()
     expect(tabs()).toEqual(['Home', 'Lab'])
-    expect(api.dashboardCards).toHaveBeenLastCalledWith('lab')
+    expect(api.dashboardCards).toHaveBeenLastCalledWith('lab', TODAY)
   })
 
   it('lets a viewer export a shared page and import one just for them', async () => {

@@ -12,9 +12,10 @@ import type { DashboardCard } from '../../src/api/contracts'
 import { BUILTIN_KEYS, builtin, cardsBody, countsGroup, dashboardsBody } from './dashboard-support'
 import { asRole, type Role } from './workspace-role'
 
+// The cards are read as of the browser's calendar day.
+const TODAY = { query: { today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) } }
 const api = vi.hoisted(() => ({
   dashboard: vi.fn(),
-  places: vi.fn(),
   dashboards: vi.fn(),
   dashboardCards: vi.fn(),
   saveDashboardLayout: vi.fn(),
@@ -137,7 +138,6 @@ async function open(
   asRole(role)
   const canEdit = role !== 'viewer'
   api.dashboard.mockResolvedValue(summary)
-  api.places.mockResolvedValue({ items: [] })
   api.dashboards.mockResolvedValue(dashboardsBody(canEdit))
   api.dashboardCards.mockResolvedValue(cardsBody(cards, canEdit))
   await mountPage()
@@ -215,7 +215,7 @@ const saved = () =>
 describe('the dashboard layout', () => {
   it('is the page it always was: Counts across the row, then the two columns', async () => {
     await open()
-    expect(api.dashboardCards).toHaveBeenCalledWith('home')
+    expect(api.dashboardCards).toHaveBeenCalledWith('home', TODAY)
     expect(layout()).toEqual([
       COUNTS,
       {
@@ -262,14 +262,14 @@ describe('the dashboard layout', () => {
   it('is the built-in one with the board’s counts, without Customize, when the cards cannot be read', async () => {
     asRole('owner')
     api.dashboard.mockResolvedValue(board)
-    api.places.mockResolvedValue({ items: [] })
     api.dashboards.mockRejectedValue(new Error('offline'))
     await mountPage()
+    // The built-in cards of the board's figures; Places is not on the board.
     expect(layout()).toEqual([
       'counts',
       {
-        wide: ['recently_added', 'places'],
-        narrow: ['paid', 'warranties_ending', 'needs_attention', 'classes'],
+        wide: ['preset:added'],
+        narrow: ['preset:paid', 'preset:warranties', 'preset:attention', 'preset:classes'],
       },
     ])
     // The tiles say the board's own figures, each opening its search.
@@ -746,13 +746,23 @@ describe('Customize', () => {
     }
   })
 
-  // A built-in card a search says as well: picked on any page, its search
-  // and what to do with it filled in as the built-in shows them.
+  // Every built-in card, picked on any page: its search and its format
+  // filled in as a new Home has it.
   it.each([
-    ['Recently added', '-is:place sort:added:desc', 'rows', null, 10, 'wide'],
-    ['Places', 'is:place !place sort:name', 'rows', null, 10, 'wide'],
+    ['Recently added', '-is:place sort:added:desc', 'tiles', null, 10, 'wide'],
+    ['Places', 'is:place !place sort:name', 'places', null, 20, 'wide'],
     ['What it cost', 'status:owned', 'sum', 'price', null, 'narrow'],
-    ['Warranties ending', 'status:owned warranty:-7d..+30d sort:warranty', 'rows', null, 8, 'wide'],
+    [
+      'Warranties ending',
+      'status:owned warranty:-7d..+30d sort:warranty',
+      'warranty',
+      null,
+      8,
+      'narrow',
+    ],
+    ['Maintenance due', 'status:owned', 'due', null, 8, 'narrow'],
+    ['Needs attention', 'status:owned', 'missing', null, 5, 'narrow'],
+    ['Classes', '', 'classes', null, 6, 'narrow'],
   ])('starts a card from the %s preset', async (label, query, aggregate, field, topN, column) => {
     await open()
     api.lists.mockResolvedValue({ items: [] })

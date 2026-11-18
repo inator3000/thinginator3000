@@ -14,6 +14,8 @@ import {
 } from '@inator/ui-kit/v2'
 import type { DashboardCardResult } from '../../api/contracts'
 import {
+  type Aggregate,
+  isFormat,
   moneyLines,
   numberText,
   rowValueText,
@@ -22,16 +24,18 @@ import {
   valuedText,
 } from '../../lib/dashboard'
 import ThingThumb from '../ThingThumb.vue'
+import DashboardFormatCard from './DashboardFormatCard.vue'
 
 // A card of the Things a search finds: counted ("9 things"), added up
 // ("€1,240 total", a line per currency), averaged ("avg RAM 64 GB"), the
 // largest of them by a field, or the first of them in the search's own sort
-// (rows), as the server computed them. With click-through the header opens
-// the search on the Things page.
+// (rows), as the server computed them, or in a built-in card's format
+// (DashboardFormatCard). With click-through the header opens the search on
+// the Things page.
 const props = defineProps<{
   title: string
   query: string
-  aggregate: 'count' | 'sum' | 'avg' | 'top' | 'rows'
+  aggregate: Aggregate
   // `price`, or a number field as `class.field`.
   field?: string | null
   fieldLabel?: string | null
@@ -44,8 +48,10 @@ const props = defineProps<{
   customizing?: boolean
   // The member may change the card: a search or field that no longer reads offers Edit.
   editable?: boolean
+  // The member may change the workspace's Things (a format's Done, New class).
+  canEdit?: boolean
 }>()
-const emit = defineEmits<{ edit: [] }>()
+const emit = defineEmits<{ edit: []; changed: [] }>()
 
 const router = useRouter()
 
@@ -96,7 +102,21 @@ const empty = computed(() => {
 </script>
 
 <template>
-  <Card class="t-dash-list">
+  <DashboardFormatCard
+    v-if="isFormat(aggregate)"
+    :title="title"
+    :query="query"
+    :format="aggregate"
+    :result="result"
+    :click-through="clickThrough"
+    :preview="preview"
+    :customizing="customizing"
+    :can-edit="canEdit"
+    :editable="editable"
+    @edit="emit('edit')"
+    @changed="emit('changed')"
+  />
+  <Card v-else class="t-dash-list">
     <CardHeader v-if="!customizing" :title="title" :hint="hint">
       <template #icon><icons.search /></template>
       <template v-if="!preview && clickThrough" #actions>

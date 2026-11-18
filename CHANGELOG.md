@@ -193,16 +193,25 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   dragged into another order. The page a member opened last opens next time,
   and a link names its page (`?page=`). A page holds up to 24 cards, in a
   wide and a narrow column or across the row, dragged by their handle,
-  hidden or shown; on a phone they stack in one column. A card is one of the built-in ones (Recently added, Places, What it
-  cost, Warranties ending, Maintenance due, Needs attention, Classes) or is
-  made from a search in the query language: its Things counted, listed, added
-  up or averaged by the price or a number field (`server.ram`), or the top
-  1–20 of them by it; a group of 1–8 tiles, each a figure of its own search,
+  hidden or shown; on a phone they stack in one column. A card is made from a
+  search in the query language: its Things counted, listed, added up or
+  averaged by the price or a number field (`server.ram`), the top 1–20 of
+  them by it, or the first 1–20 of them in one of the formats the built-in
+  cards had: photo tiles (`tiles`), places with what is in them (`places`),
+  each with its warranty's end (`warranty`), their maintenance due within 30
+  days or overdue with a quick Done (`due`), what their classes miss
+  (`missing`), or the classes they are in (`classes`); a group of 1–8 tiles, each a figure of its own search,
   with a note that may count another search (`{n}`); or a chart, the search's
   Things counted or their price added up per week, month or year by when they
   were bought or added, over the last 1–60 of them (money one currency at a
-  time, picked on the card). Add card offers presets (Spend per month, Added
-  per week and the built-in cards as searches). A card can open its search
+  time, picked on the card). Every card opens Edit card. Add card offers
+  presets (Spend per month, Added per week, Recently changed and every
+  built-in card: Recently added, Places, What it cost, Warranties ending,
+  Maintenance due, Needs attention, Classes, each its search in its format);
+  a new workspace's Home has those cards, and a page that still holds a
+  built-in card shows it as that card, which an edit makes it (migration
+  `0031_dashboard_card_formats` lets a card's `aggregate` be a format). A
+  card can open its search
   on the Things page. A price adds up per currency, never converted, the
   default currency first ("€1,240 · $320 total, of 9 things · 2 without a
   price"). Migration `0030_dashboards_v2` gives every workspace a shared
@@ -632,13 +641,15 @@ token alone with its account (`username`), `via`, `token_name`,
   (409 `dashboard.order_stale`) and `PUT /dashboards/last`. Their cards:
   `GET /dashboards/{id}/cards` (in order, each with its `result` computed on
   the server, and `can_edit`); `POST /dashboards/{id}/cards`, `…/groups` and
-  `…/charts`; `PATCH`/`DELETE /dashboard-cards/{id}` (a built-in card is
-  hidden, not deleted), `PUT /dashboard-cards/{id}/group` and `…/chart`,
+  `…/charts`; `PATCH`/`DELETE /dashboard-cards/{id}`, `PUT /dashboard-cards/{id}/group` and `…/chart`,
   `POST /dashboard-cards/{id}/duplicate`; `POST /dashboard-cards/preview`,
   `/dashboard-groups/preview` and `/dashboard-charts/preview`;
   `PUT /dashboards/{id}/layout` (every card once with its `column`, `span`
   and `hidden`; 409 `dashboard.layout_stale` when the cards changed
-  meanwhile). A page as JSON: `GET /dashboards/{id}/definition`,
+  meanwhile). `GET /dashboards/{id}/cards` and `POST /dashboard-cards/preview`
+  take `?today=` as `/dashboard` does (a `due` card's overdue count). A card
+  is never `kind: builtin` in an answer: a built-in row comes as the `query`
+  card it is shown as, keyed by its id. A page as JSON: `GET /dashboards/{id}/definition`,
   `PUT /dashboards/{id}/definition` (`{read, definition}`; 409
   `dashboard.definition_stale` when the page is no longer `read`, 422 with
   every problem's `loc` and nothing saved) and `POST /dashboards/import`

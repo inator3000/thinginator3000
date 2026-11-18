@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { Button, Icon } from '@inator/ui-kit/v2'
-import type { Dashboard, DashboardCard, PlaceSummary } from '../../api/contracts'
+import type { DashboardCard } from '../../api/contracts'
 import { cardTitle } from '../../lib/dashboard'
-import DashboardBuiltinCard from './DashboardBuiltinCard.vue'
 import DashboardChartCard from './DashboardChartCard.vue'
 import DashboardGroupCard from './DashboardGroupCard.vue'
 import DashboardQueryCard from './DashboardQueryCard.vue'
@@ -12,8 +11,7 @@ import DashboardQueryCard from './DashboardQueryCard.vue'
 // duplicate, remove and hide. The card itself is inert there.
 defineProps<{
   card: DashboardCard
-  board: Dashboard
-  places: PlaceSummary[]
+  // The member may change the workspace's Things (Maintenance due's Done).
   canEdit: boolean
   // The member may change this dashboard's cards.
   canChange?: boolean
@@ -101,7 +99,6 @@ const emit = defineEmits<{
           ><template #icon><Icon name="expand" :size="16" /></template></Button
         >
         <Button
-          v-if="card.kind !== 'builtin'"
           size="small"
           variant="quiet"
           icon-only
@@ -111,7 +108,6 @@ const emit = defineEmits<{
           ><template #icon><Icon name="edit" :size="16" /></template></Button
         >
         <Button
-          v-if="card.kind !== 'builtin'"
           size="small"
           variant="quiet"
           icon-only
@@ -121,7 +117,6 @@ const emit = defineEmits<{
           ><template #icon><Icon name="duplicate" :size="16" /></template></Button
         >
         <Button
-          v-if="card.kind !== 'builtin'"
           size="small"
           variant="quiet"
           icon-only
@@ -142,17 +137,8 @@ const emit = defineEmits<{
       </span>
     </div>
     <div class="t-dash-slot__body" :inert="customizing || undefined">
-      <DashboardBuiltinCard
-        v-if="card.kind === 'builtin' && card.builtin_key"
-        :card-key="card.builtin_key"
-        :board="board"
-        :places="places"
-        :can-edit="canEdit"
-        :customizing="customizing"
-        @changed="emit('changed')"
-      />
       <DashboardGroupCard
-        v-else-if="card.kind === 'group'"
+        v-if="card.kind === 'group'"
         :title="card.title"
         :tiles="card.tiles ?? []"
         :click-through="card.click_through"
@@ -171,7 +157,9 @@ const emit = defineEmits<{
         :click-through="card.click_through"
         :customizing="customizing"
         :editable="canChange"
+        :can-edit="canEdit"
         @edit="emit('edit')"
+        @changed="emit('changed')"
       />
       <DashboardChartCard
         v-else-if="card.kind === 'chart' && card.chart && card.chart_by && card.chart_step"

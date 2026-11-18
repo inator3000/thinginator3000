@@ -6,12 +6,12 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { builtin, cardsBody, dashboardsBody } from './dashboard-support'
 
 const api = vi.hoisted(() => ({
   dashboard: vi.fn(),
   dashboards: vi.fn(),
   dashboardCards: vi.fn(),
-  places: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -54,7 +54,20 @@ afterEach(() => {
 
 async function open() {
   api.dashboard.mockResolvedValue(board())
-  api.places.mockResolvedValue({ items: [] })
+  api.dashboards.mockResolvedValue(dashboardsBody())
+  api.dashboardCards.mockResolvedValue(
+    cardsBody([
+      builtin('classes', false, {
+        things: 7,
+        classes: board().classes.map((one) => ({
+          id: one.id,
+          name: one.name,
+          things: one.things_count,
+        })),
+        class_count: 2,
+      }),
+    ]),
+  )
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/:rest(.*)*', component: DashboardView }],

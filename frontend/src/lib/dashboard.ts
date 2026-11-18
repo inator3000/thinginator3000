@@ -1,44 +1,98 @@
 import type { Dashboard, DashboardCard, DashboardCardResult, DashboardTile } from '../api/contracts'
 import { formatMoney } from './currency'
 
-/** A built-in card's key, as the layout names it. */
-export type BuiltinKey = NonNullable<DashboardCard['builtin_key']>
+/** What a query card does with its Things: a figure, a list, or a built-in card's format. */
+export type Aggregate = NonNullable<DashboardCard['aggregate']>
 /** The wide column (tiles and rows of Things) or the narrow one beside it (totals, short lists). */
 export type Column = DashboardCard['column']
 /** One column, or the whole row. */
 type Span = DashboardCard['span']
 
-const BUILTINS: readonly BuiltinKey[] = [
-  'recently_added',
-  'places',
-  'paid',
-  'warranties_ending',
-  'maintenance_due',
-  'needs_attention',
-  'classes',
-]
-const WIDE_BUILTINS: ReadonlySet<BuiltinKey> = new Set(['recently_added', 'places'])
+/**
+ * The built-in cards' formats: the search's Things as photo tiles, as
+ * places with what is in them, with their warranty's end, their maintenance
+ * due, what their classes miss, or the classes they are in.
+ */
+const FORMATS = ['tiles', 'places', 'warranty', 'due', 'missing', 'classes'] as const
+export type Format = (typeof FORMATS)[number]
 
-const BUILTIN_TITLES: Record<BuiltinKey, string> = {
-  recently_added: 'Recently added',
-  places: 'Places',
-  paid: 'What it cost',
-  warranties_ending: 'Warranties ending',
-  maintenance_due: 'Maintenance due',
-  needs_attention: 'Needs attention',
-  classes: 'Classes',
+export function isFormat(aggregate: Aggregate | null | undefined): aggregate is Format {
+  return (FORMATS as readonly string[]).includes(aggregate ?? '')
 }
+
+/** What shows as a list (the wide column); a figure or a short list goes in the narrow one. */
+const WIDE_AGGREGATES: ReadonlySet<Aggregate> = new Set(['top', 'rows', 'tiles', 'places'])
+
+export function aggregateColumn(aggregate: Aggregate): Column {
+  return WIDE_AGGREGATES.has(aggregate) ? 'wide' : 'narrow'
+}
+
+/** A card Add card fills in whole: a search, what it does with it, its title, field and N. */
+export interface CardPreset {
+  key: string
+  title: string
+  query: string
+  aggregate: Aggregate
+  field?: string
+  topN?: number
+}
+
+/**
+ * The dashboard's built-in cards, each a search in its format, as a new Home
+ * has them (the server's `builtins`) and Add card offers them. Warranties
+ * ending reads the workspace's default windows here, 7 days back and 30
+ * ahead; Home's follows the workspace's own.
+ */
+export const BUILT_IN_CARDS: readonly CardPreset[] = [
+  {
+    key: 'preset:added',
+    title: 'Recently added',
+    query: '-is:place sort:added:desc',
+    aggregate: 'tiles',
+    topN: 10,
+  },
+  {
+    key: 'preset:places',
+    title: 'Places',
+    query: 'is:place !place sort:name',
+    aggregate: 'places',
+    topN: 20,
+  },
+  { key: 'preset:paid', title: 'What it cost', query: 'status:owned', aggregate: 'sum' },
+  {
+    key: 'preset:warranties',
+    title: 'Warranties ending',
+    query: 'status:owned warranty:-7d..+30d sort:warranty',
+    aggregate: 'warranty',
+    topN: 8,
+  },
+  {
+    key: 'preset:due',
+    title: 'Maintenance due',
+    query: 'status:owned',
+    aggregate: 'due',
+    topN: 8,
+  },
+  {
+    key: 'preset:attention',
+    title: 'Needs attention',
+    query: 'status:owned',
+    aggregate: 'missing',
+    topN: 5,
+  },
+  { key: 'preset:classes', title: 'Classes', query: '', aggregate: 'classes', topN: 6 },
+]
 
 /** The cards a dashboard holds at most (the server's cap). */
 export const MAX_CARDS = 24
 
 /**
- * What the page shows when the dashboard's cards could not be read: the
- * Counts group (from the board's own counts, once it is read) above the
- * built-in cards.
+ * What the page shows when the dashboard's cards could not be read: once
+ * the board is read, the Counts group and the built-in cards of its
+ * figures (all but Places, which the board does not hold).
  */
 export function defaultCards(summary?: Dashboard | null): DashboardCard[] {
-  return [...(summary ? [countsGroup(summary)] : []), ...builtinCards()]
+  return summary ? [countsGroup(summary), ...boardCards(summary)] : []
 }
 
 /** The Counts group a new dashboard has, its figures the board's. */
@@ -53,6 +107,7 @@ function countsGroup(summary: Dashboard): DashboardCard {
   ): DashboardTile => ({ id, label, query, aggregate: 'count', note, result: { things }, ...extra })
   return {
     key: 'counts',
+    id: 'counts',
     kind: 'group',
     title: null,
     column: 'wide',
@@ -87,21 +142,71 @@ function countsGroup(summary: Dashboard): DashboardCard {
   }
 }
 
-function builtinCards(): DashboardCard[] {
-  return BUILTINS.map((key) => ({
-    key,
-    kind: 'builtin',
-    builtin_key: key,
-    column: WIDE_BUILTINS.has(key) ? 'wide' : 'narrow',
-    span: 'column',
-    click_through: true,
-    hidden: false,
-  }))
+/** The built-in cards as the board has their figures, in its order. */
+function boardCards(summary: Dashboard): DashboardCard[] {
+  const results: Record<string, DashboardCardResult> = {
+    'preset:added': {
+      things: summary.recently_added.length,
+      rows: summary.recently_added.map((thing) => ({ thing })),
+    },
+    'preset:paid': {
+      things: summary.things,
+      valued: summary.paid_by_currency.reduce((sum, line) => sum + line.things, 0),
+      lines: summary.paid_by_currency.map((line) => ({
+        currency: line.currency,
+        amount: line.total,
+        things: line.things,
+      })),
+    },
+    'preset:warranties': {
+      things: summary.warranties_ending.length,
+      rows: summary.warranties_ending.map((item) => ({ thing: item.thing })),
+      soon_days: summary.warranty_soon_days,
+    },
+    'preset:due': {
+      things: summary.maintenance_due_count,
+      due: summary.maintenance_due_count,
+      overdue: summary.maintenance_overdue_count,
+      entries: summary.maintenance_due,
+    },
+    'preset:attention': {
+      things: summary.needs_attention_count,
+      rows: summary.needs_attention.map((thing) => ({ thing })),
+      has_classes: summary.classes.length > 0,
+    },
+    'preset:classes': {
+      things: summary.things,
+      classes: summary.classes
+        .slice(0, 6)
+        .map((one) => ({ id: one.id, name: one.name, things: one.things_count })),
+      class_count: summary.classes.length,
+    },
+  }
+  return BUILT_IN_CARDS.flatMap((preset) => {
+    const result = results[preset.key]
+    if (!result) return []
+    return [
+      {
+        key: preset.key,
+        id: preset.key,
+        kind: 'query',
+        title: preset.title,
+        query: preset.query,
+        aggregate: preset.aggregate,
+        field: preset.aggregate === 'sum' ? 'price' : null,
+        top_n: preset.topN ?? null,
+        column: aggregateColumn(preset.aggregate),
+        span: 'column',
+        click_through: true,
+        hidden: false,
+        result,
+      },
+    ]
+  })
 }
 
-/** What a card is called in Customize: its title, a built-in card's name, a group's tiles. */
+/** What a card is called in Customize: its title, a group's tiles. */
 export function cardTitle(card: DashboardCard): string {
-  if (card.kind === 'builtin' && card.builtin_key) return BUILTIN_TITLES[card.builtin_key]
   if (card.title) return card.title
   if (card.kind === 'group') return card.tiles?.map((tile) => tile.label).join(' · ') || 'Group'
   return 'Things'

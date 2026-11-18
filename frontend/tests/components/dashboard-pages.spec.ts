@@ -13,6 +13,8 @@ import type { DashboardCard, DashboardPage } from '../../src/api/contracts'
 import { builtin, cardsBody, countsGroup } from './dashboard-support'
 import { asRole, type Role } from './workspace-role'
 
+// The cards are read as of the browser's calendar day.
+const TODAY = { query: { today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) } }
 const api = vi.hoisted(() => ({
   dashboard: vi.fn(),
   places: vi.fn(),
@@ -155,10 +157,10 @@ describe('the page strip', () => {
   it('switches pages: their cards, the link and the one opened last', async () => {
     await open([HOME, GARAGE, MINE])
     expect(tabs()).toEqual(['Home', 'Garage', 'Mine'])
-    expect(api.dashboardCards).toHaveBeenLastCalledWith('home')
+    expect(api.dashboardCards).toHaveBeenLastCalledWith('home', TODAY)
     tab('Garage')?.click()
     await flushPromises()
-    expect(api.dashboardCards).toHaveBeenLastCalledWith('garage')
+    expect(api.dashboardCards).toHaveBeenLastCalledWith('garage', TODAY)
     expect(api.rememberDashboard).toHaveBeenCalledWith('garage')
     expect(router.currentRoute.value.query.page).toBe('garage')
     expect(document.querySelector('[data-card="recently_added"]')).not.toBeNull()
@@ -211,11 +213,11 @@ describe('the page strip', () => {
 
   it('opens the page the link names, else the one opened last', async () => {
     await open([HOME, GARAGE, MINE], { path: '/?page=mine', last: 'garage' })
-    expect(api.dashboardCards).toHaveBeenCalledWith('mine')
+    expect(api.dashboardCards).toHaveBeenCalledWith('mine', TODAY)
     expect(text(document.body)).toContain('No cards on this page yet')
     wrapper?.unmount()
     await open([HOME, GARAGE, MINE], { last: 'garage' })
-    expect(api.dashboardCards).toHaveBeenLastCalledWith('garage')
+    expect(api.dashboardCards).toHaveBeenLastCalledWith('garage', TODAY)
   })
 })
 
@@ -240,7 +242,7 @@ describe('Customize', () => {
     await flushPromises()
     expect(api.createDashboard).toHaveBeenCalledWith({ name: 'Mine', scope: 'personal' })
     expect(tabs()).toEqual(['Home', 'Mine'])
-    expect(api.dashboardCards).toHaveBeenLastCalledWith('mine')
+    expect(api.dashboardCards).toHaveBeenLastCalledWith('mine', TODAY)
   })
 
   it('saves the open page’s changed layout before it opens another', async () => {
@@ -253,7 +255,7 @@ describe('Customize', () => {
     await flushPromises()
     expect(api.saveDashboardLayout).toHaveBeenCalledTimes(1)
     expect(api.saveDashboardLayout.mock.calls[0]?.[0]).toBe('home')
-    expect(api.dashboardCards).toHaveBeenLastCalledWith('garage')
+    expect(api.dashboardCards).toHaveBeenLastCalledWith('garage', TODAY)
     // Still in Customize, on the other page.
     expect(document.querySelector('[data-card="recently_added"] .t-dash-slot__bar')).not.toBeNull()
   })
@@ -267,7 +269,7 @@ describe('Customize', () => {
     await flushPromises()
     expect(api.deleteDashboard).toHaveBeenCalledWith('garage')
     expect(tabs()).toEqual(['Home'])
-    expect(api.dashboardCards).toHaveBeenLastCalledWith('home')
+    expect(api.dashboardCards).toHaveBeenLastCalledWith('home', TODAY)
   })
 
   it('renames the open page', async () => {
