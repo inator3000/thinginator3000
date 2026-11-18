@@ -159,11 +159,6 @@ describe.each([
     await page.viewport(width, height)
     await editAll()
     expect(shown()).toContain('place:garage')
-    // In the field already, as when reading it: a click that first focuses
-    // CodeMirror redraws the line under it, and the placeholder's own click
-    // can then miss (about one run in ten).
-    ;(document.querySelector('.cm-content') as HTMLElement).focus()
-    await settle()
     // The marker on the line that opens the second page: `{` before "id": "garage".
     const lines = [...document.querySelectorAll<HTMLElement>('.cm-line')]
     const opening = lines[lines.findIndex((line) => line.textContent?.includes('"garage"')) - 1]
@@ -176,6 +171,9 @@ describe.each([
     await vi.waitFor(() => expect(document.querySelector('.cm-foldPlaceholder')).not.toBeNull())
     expect(shown()).not.toContain('place:garage')
     expect(shown()).toContain('"Home"')
+    // Not focused first, as a member opening the dialog: the press on the
+    // "…" focuses the field (the kit opens it on that press's release).
+    expect(document.activeElement).not.toBe(document.querySelector('.cm-content'))
     await userEvent.click(document.querySelector('.cm-foldPlaceholder') as HTMLElement)
     await vi.waitFor(() => expect(shown()).toContain('place:garage'))
   })
