@@ -21,9 +21,9 @@ import DashboardJsonDialog from './DashboardJsonDialog.vue'
 // except in Customize, where it carries Add page (a + right after the tabs,
 // as a browser's new-tab button: shared, for owners and editors, or just for
 // me, for anyone, or imported from JSON), the open page's Rename, Make
-// shared, Edit JSON, Export and Delete (its ⋮, after the +; Export for anyone
-// who sees it, the rest for who may change it), and tabs dragged into another
-// order within their group.
+// shared, Edit JSON, Export and Delete (its ⋮, at the row's right end however
+// few the tabs; Export for anyone who sees it, the rest for who may change
+// it), and tabs dragged into another order within their group.
 const props = defineProps<{
   pages: DashboardPage[]
   customizing: boolean
@@ -221,6 +221,7 @@ async function reorder(group: string | undefined, ids: string[]) {
 <template>
   <PageTabs
     v-model="open"
+    class="t-pages"
     :tabs="tabs"
     :groups="GROUPS"
     aria-label="Dashboard pages"
@@ -241,6 +242,7 @@ async function reorder(group: string | undefined, ids: string[]) {
       </ActionMenu>
       <ActionMenu
         v-if="pageOptions.length && current"
+        class="t-pages__menu"
         :options="pageOptions"
         :aria-label="`${current.name}: page actions`"
         variant="quiet"
@@ -271,3 +273,14 @@ async function reorder(group: string | undefined, ids: string[]) {
     @imported="imported"
   />
 </template>
+
+<style scoped>
+/* The tools fill the row past the strip: the + stays right after the last
+   tab, the ⋮ at the row's right end, over the cards' edge. */
+.t-pages :deep(.ik-page-tabs__tools) {
+  flex: 1 0 auto;
+}
+.t-pages__menu {
+  margin-left: auto;
+}
+</style>

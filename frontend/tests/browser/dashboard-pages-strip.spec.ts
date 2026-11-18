@@ -123,7 +123,7 @@ describe('the page strip with six pages', () => {
 // Misaka's strip (topic 1144): page names far longer than a tab, more of
 // them than the row holds. Each name is cut, the last tab is reached, the
 // page stays as wide as the screen, and in Customize the + (Add page) stands
-// right after the strip with the page's ⋮ after it.
+// right after the strip with the page's ⋮ at the row's right end.
 const LONG = 'superlongpagename'.repeat(3)
 const LONG_PAGES: DashboardPage[] = Array.from(
   { length: 9 },
@@ -155,6 +155,8 @@ const within = (
   inner.right <= outer.right - by + 0.5 &&
   inner.top >= outer.top + by - 0.5 &&
   inner.bottom <= outer.bottom - by + 0.5
+/** The strip's row (its line under the tabs), on the screen. */
+const row = () => strip().closest<HTMLElement>('.ik-page-tabs')!.getBoundingClientRect()
 const tool = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="menu"]')].find(
     (el) => el.getAttribute('aria-label') === label,
@@ -210,7 +212,7 @@ describe('the page strip with many long-named pages', () => {
     [390, 844],
     [1280, 900],
   ] as const) {
-    it(`cuts the names, reaches the last tab and keeps + and ⋮ right after the strip at ${width}`, async () => {
+    it(`cuts the names, reaches the last tab and keeps + after the strip, ⋮ at the row's end at ${width}`, async () => {
       await page.viewport(width, height)
       await open(LONG_PAGES)
       expect(tabs()).toHaveLength(LONG_PAGES.length)
@@ -255,10 +257,11 @@ describe('the page strip with many long-named pages', () => {
       const more = actions!.getBoundingClientRect()
       expect(plus.width).toBeGreaterThanOrEqual(32)
       expect(plus.height).toBeGreaterThanOrEqual(32)
-      // Right after the strip, the ⋮ after it, both on the screen.
+      // Right after the strip, the ⋮ at the row's right end, both on the screen.
       expect(plus.left - shown().right).toBeGreaterThanOrEqual(0)
       expect(plus.left - shown().right).toBeLessThanOrEqual(8)
       expect(more.left).toBeGreaterThan(plus.right)
+      expect(Math.abs(more.right - row().right)).toBeLessThanOrEqual(2)
       expect(more.right).toBeLessThanOrEqual(window.innerWidth)
 
       // Its menu open: the tooltip is the button's, none of the rows'.
@@ -337,6 +340,42 @@ describe('the page strip with many long-named pages', () => {
       await still()
       expect(seen().more).toBe(true)
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+    })
+  }
+})
+
+// Misaka (topic 1144): with a page or two the + is a browser's new-tab
+// button right after the last tab, while the page's ⋮ keeps to the row's
+// right end, over the cards' edge, not next to the +.
+const FEW_PAGES: DashboardPage[] = [
+  { id: 'home', name: 'Home', scope: 'shared', can_edit: true },
+  { id: 'buy', name: 'Buy it', scope: 'shared', can_edit: true },
+] as DashboardPage[]
+
+describe('the page strip with two pages, in Customize', () => {
+  for (const [width, height] of [
+    [390, 844],
+    [1280, 900],
+  ] as const) {
+    it(`keeps + after the last tab and ⋮ at the row's right end at ${width}`, async () => {
+      await page.viewport(width, height)
+      await open(FEW_PAGES)
+      document.querySelector<HTMLButtonElement>('button[aria-label="Customize dashboard"]')?.click()
+      await flushPromises()
+      await settle()
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+      const last = tabs().at(-1)!.getBoundingClientRect()
+      const plus = tool('Add page')!.getBoundingClientRect()
+      const more = tool('Home: page actions')!.getBoundingClientRect()
+      const line = row()
+      expect(plus.left - last.right).toBeGreaterThanOrEqual(0)
+      expect(plus.left - last.right).toBeLessThanOrEqual(12)
+      expect(Math.abs(more.right - line.right), JSON.stringify({ more, line })).toBeLessThanOrEqual(
+        2,
+      )
+      // Far from the + on a row this empty.
+      expect(more.left - plus.right).toBeGreaterThan(width / 3)
+      expect(line.right).toBeLessThanOrEqual(window.innerWidth)
     })
   }
 })
