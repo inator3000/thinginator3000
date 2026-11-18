@@ -20,7 +20,9 @@ import {
   classCleared as classClearedText,
   formClasses as formClassesOf,
   formErrors,
+  numberErrors,
   openingValues,
+  refusedField,
   savedValues,
   storedBuiltinValues,
   type FormClass,
@@ -116,6 +118,26 @@ export function useThingFormState(
     formClassesOf(source.thing?.applied_classes ?? [], classIds.value, classes.value),
   )
   const kept = (block: FormClass) => classIds.value.includes(block.id)
+  // The text and number fields the form shows: the built-in blocks' shown, the classes' kept.
+  const shownFields = computed<BlockField[]>(() => [
+    ...(['details', 'purchase'] as const)
+      .filter(blockShown)
+      .flatMap((block) => builtinFields.value[block]),
+    ...formClasses.value.filter(kept).flatMap((block) => block.fields),
+  ])
+  // The field a Save the server refused named, said at that field until its value changes.
+  const refused = ref<{ id: string; message: string; value: string | undefined } | null>(null)
+  /** The class fields' errors by field id: a number that is no number (once
+   * Save was pressed, then as typed), the field the server refused. */
+  const fieldErrors = computed<Record<string, string>>(() => {
+    const found = touched.value ? numberErrors(shownFields.value, fieldValues.value) : {}
+    const server = refused.value
+    if (server && !found[server.id] && fieldValues.value[server.id] === server.value)
+      found[server.id] = server.message
+    return found
+  })
+  /** What the notice under the form says of them: each field by its name. */
+  const fieldSummary = computed(() => Object.values(fieldErrors.value).join('. '))
   const classCleared = (block: FormClass) => classClearedText(block, fieldValues.value)
 
   function removeClassBlock(id: string) {
@@ -183,6 +205,7 @@ export function useThingFormState(
     failure.value = ''
     touched.value = false
     refusedCurrency.value = ''
+    refused.value = null
     draft.value = thing
       ? draftFrom(thing, settings.defaultCurrency)
       : emptyDraft(settings.defaultCurrency, source.initial)
@@ -220,8 +243,10 @@ export function useThingFormState(
   async function save() {
     touched.value = true
     if (Object.keys(formErrors(draft.value, removed.value)).length) return
+    if (Object.keys(fieldErrors.value).length) return
     saving.value = true
     failure.value = ''
+    refused.value = null
     // One request either way: the server saves the whole form in one
     // transaction, the blocks taken off included, or nothing of it.
     try {
@@ -253,7 +278,13 @@ export function useThingFormState(
       }
       onSaved(saved)
     } catch (error) {
-      failure.value = saveFailureMessage(error, 'The thing could not be saved')
+      const field =
+        isApiError(error) && error.status === 422
+          ? refusedField(shownFields.value, (error.body as { detail?: unknown } | null)?.detail)
+          : null
+      // A field the server named is said at that field, and by its name under the form.
+      if (field) refused.value = { ...field, value: fieldValues.value[field.id] }
+      else failure.value = saveFailureMessage(error, 'The thing could not be saved')
       refusedCurrency.value = currencyRefused(error) ? 'Pick a currency from the list' : ''
     } finally {
       saving.value = false
@@ -310,6 +341,8 @@ export function useThingFormState(
     nextAsset,
     editing,
     errors,
+    fieldErrors,
+    fieldSummary,
     detailsShown,
     purchaseShown,
     classOptions,

@@ -31,9 +31,9 @@ def _parse_number(item: ClassField, text: str) -> Decimal:
         # whole digit. Past the context's 28 digits quantize itself refuses.
         number = Decimal(text.strip().replace(",", ".")).quantize(Decimal("0.000001"))
     except InvalidOperation:
-        raise errors.invalid_number(item.name) from None
+        raise errors.invalid_number(item.name, item.id) from None
     if not number.is_finite() or abs(number) >= MAX_NUMBER:
-        raise errors.invalid_number(item.name)
+        raise errors.invalid_number(item.name, item.id)
     return number
 
 
@@ -61,7 +61,7 @@ async def write_values(
         elif text is not None and item.field_type == "url":
             text = web_link(text)
             if text is None:
-                raise errors.invalid_url(item.name)
+                raise errors.invalid_url(item.name, item.id)
         if text == old:
             continue
         current = classes.values.get(item.id)

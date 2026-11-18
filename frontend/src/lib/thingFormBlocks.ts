@@ -157,3 +157,48 @@ export function savedValues(values: Record<string, string>): Record<string, stri
       .filter(([, value]) => value),
   )
 }
+
+/** A field's name as its label shows it, with its unit: "Capacity (GB)". */
+export function fieldLabel(field: BlockField): string {
+  return field.unit ? `${field.name} (${field.unit})` : field.name
+}
+
+// What the server reads as a number (a decimal, with a point or a comma,
+// digits grouped by _, an exponent); its own bounds it checks itself.
+const NUMBER = /^[+-]?(?:\d[\d_]*(?:[.,][\d_]*)?|[.,]\d[\d_]*)(?:e[+-]?\d+)?$/i
+
+/** The number fields among `fields` whose text is no number, by id: "Capacity (GB) must be a number". */
+export function numberErrors(
+  fields: readonly BlockField[],
+  values: Record<string, string | undefined>,
+): Record<string, string> {
+  return Object.fromEntries(
+    fields
+      .filter((field) => field.type === 'number')
+      .filter((field) => {
+        const text = values[field.id]?.trim() ?? ''
+        return text !== '' && !NUMBER.test(text)
+      })
+      .map((field) => [field.id, `${fieldLabel(field)} must be a number`]),
+  )
+}
+
+/** The field a Save the server refused names (`params.field_id` of a
+ * number's or a link's 422), with the words for it there, or null. */
+export function refusedField(
+  fields: readonly BlockField[],
+  detail: unknown,
+): { id: string; message: string } | null {
+  const { code, params } = (detail ?? {}) as { code?: unknown; params?: { field_id?: unknown } }
+  const field = fields.find((item) => item.id === params?.field_id)
+  if (!field) return null
+  if (code === 'thing.invalid_number')
+    return { id: field.id, message: `${fieldLabel(field)} must be a number` }
+  if (code === 'thing.invalid_url') {
+    return {
+      id: field.id,
+      message: `${fieldLabel(field)} must be an address starting with http:// or https://`,
+    }
+  }
+  return null
+}

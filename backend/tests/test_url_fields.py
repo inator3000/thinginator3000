@@ -55,7 +55,7 @@ async def test_a_url_field_keeps_an_http_address_and_refuses_anything_else(api_d
         # A long one is refused by the request's own bound before the field's rule.
         if len(bad) <= 2000:
             assert body["detail"]["code"] == "thing.invalid_url", bad
-            assert body["detail"]["params"] == {"field": "Datasheet"}, bad
+            assert body["detail"]["params"] == {"field": "Datasheet", "field_id": field_id}, bad
 
     saved = await alice.ok(
         "PUT",

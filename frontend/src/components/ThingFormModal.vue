@@ -67,6 +67,8 @@ const {
   nextAsset,
   editing,
   errors,
+  fieldErrors,
+  fieldSummary,
   detailsShown,
   purchaseShown,
   classOptions,
@@ -138,10 +140,11 @@ async function importInstead(requestClose: () => Promise<boolean>) {
 }
 
 // A Save the form refused shows why: the first field it marked, scrolled to and focused.
-// A Save the server refused shows why where the user is: its notice is revealed.
+// So does one the server refused for a field it named (a number that is no number).
+// A Save the server refused otherwise shows why where the user is: its notice is revealed.
 async function submit() {
   await save()
-  if (Object.keys(errors.value).length) void revealInvalid(form.value)
+  if (Object.keys(errors.value).length || fieldSummary.value) void revealInvalid(form.value)
 }
 </script>
 
@@ -254,6 +257,7 @@ async function submit() {
           :fields="builtinFields.details"
           :shows="shows"
           :quantity-error="errors.quantity"
+          :field-errors="fieldErrors"
           :removed="removed.details"
           :lit="flashing === 'details'"
           @remove="removed.details = true"
@@ -266,6 +270,7 @@ async function submit() {
             v-if="(kept(block) || block.applied) && (block.fields.length || block.slots.length)"
             :block="block"
             :values="fieldValues"
+            :field-errors="fieldErrors"
             :kept="kept(block)"
             :cleared="classCleared(block)"
             :lit="flashing === `class:${block.id}`"
@@ -282,6 +287,7 @@ async function submit() {
           :fields="builtinFields.purchase"
           :shows="shows"
           :errors="errors"
+          :field-errors="fieldErrors"
           :currency-choices="currencyChoices"
           :removed="removed.purchase"
           :lit="flashing === 'purchase'"
@@ -291,7 +297,9 @@ async function submit() {
         />
 
         <ThingFormNotes :draft="draft" :tag-options="tagOptions" :lit="flashing === 'notes'" />
-        <InlineNotice v-if="failure" tone="error" reveal>{{ failure }}</InlineNotice>
+        <!-- Fields' errors are said there too, by the fields' names; the field took the focus. -->
+        <InlineNotice v-if="fieldSummary" tone="error">{{ fieldSummary }}</InlineNotice>
+        <InlineNotice v-else-if="failure" tone="error" reveal>{{ failure }}</InlineNotice>
       </FormStack>
     </form>
     <template #footer="{ requestClose }">

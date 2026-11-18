@@ -2,23 +2,26 @@
 import { computed, ref } from 'vue'
 import { Field, TextInput } from '@inator/ui-kit/v2'
 import { linkError } from '../lib/links'
+import { fieldLabel } from '../lib/thingFormBlocks'
 
 /** A text, number or link field of a class, or a custom field of a built-in class, in the Thing form. */
 const props = defineProps<{
   field: { id: string; name: string; type: string; unit?: string | null; required: boolean }
+  /** What the form says of it: a number that is no number, a value the server refused. */
+  error?: string
 }>()
 const value = defineModel<string | undefined>({ required: true })
 
 // A link that is no web address is said once it is entered (the field left), not while typed.
 const left = ref(false)
-const error = computed(() =>
-  props.field.type === 'url' && left.value ? linkError(value.value) : '',
+const error = computed(
+  () => props.error || (props.field.type === 'url' && left.value ? linkError(value.value) : ''),
 )
 </script>
 
 <template>
   <Field
-    :label="field.unit ? `${field.name} (${field.unit})` : field.name"
+    :label="fieldLabel(field)"
     :optional="!field.required"
     :error="error"
     :data-focus="`field:${field.id}`"

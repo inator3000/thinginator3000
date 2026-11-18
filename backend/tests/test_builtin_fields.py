@@ -102,6 +102,8 @@ async def test_number_fields_keep_units_and_required_fields_need_attention(api_d
         {"field_values": [{"field_id": weight, "value": "heavy"}]},
     )
     assert status == 422 and body["detail"]["code"] == "thing.invalid_number"
+    # Named and keyed by the id the request sent, for the form to show it at the field.
+    assert body["detail"]["params"] == {"field": "Weight", "field_id": weight}
     saved = await alice.ok(
         "PATCH",
         f"/api/things/{drill['id']}",

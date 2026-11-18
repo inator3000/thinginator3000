@@ -17,6 +17,8 @@ import ClassFieldInput from './ClassFieldInput.vue'
 defineProps<{
   block: FormClass
   values: Record<string, string>
+  /** The fields' errors by field id. */
+  fieldErrors: Record<string, string>
   /** Still on the Thing; off, the block folds until Save. */
   kept: boolean
   cleared: string
@@ -49,6 +51,7 @@ const emit = defineEmits<{ remove: []; undo: []; limits: [] }>()
           :key="field.id"
           v-model="values[field.id]"
           :field="field"
+          :error="fieldErrors[field.id]"
         />
       </FormGrid>
       <!-- The slots by name; how they work is behind the ⓘ, not in the form's way. -->

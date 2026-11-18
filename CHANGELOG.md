@@ -301,7 +301,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   existing workspace keeps the classes it has) gives its Things text, number, link and item fields, and a
   description of several lines. A link field (`url`) takes an `http://` or
   `https://` address of at most 2000 characters (422 `thing.invalid_url`
-  naming the field otherwise) and opens in a new tab; export and import keep
+  naming the field otherwise, by name and by id: `params.field`,
+  `params.field_id`, as `thing.invalid_number` does for a number field; the
+  Thing form says it under that field and focuses it, and checks a number
+  field's text itself before Save) and opens in a new tab; export and import keep
   it, and an import leaves out a link that is no such address (migration
   `0016_url_fields`). Item fields are slots the Things inside fill (a server's
   RAM or PSU), with a required minimum, an optional maximum the server

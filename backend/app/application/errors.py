@@ -199,17 +199,21 @@ def field_not_applicable() -> InvalidInputError:
     )
 
 
-def invalid_number(field: str) -> InvalidInputError:
+# The field by name, for the words, and by id (``field_id``, as the request
+# sent it), so a form shows the error at that field.
+def invalid_number(field: str, field_id: UUID) -> InvalidInputError:
     return InvalidInputError(
-        INVALID_NUMBER, "The value of a number field must be a number", params={"field": field}
+        INVALID_NUMBER,
+        "The value of a number field must be a number",
+        params={"field": field, "field_id": str(field_id)},
     )
 
 
-def invalid_url(field: str) -> InvalidInputError:
+def invalid_url(field: str, field_id: UUID) -> InvalidInputError:
     return InvalidInputError(
         INVALID_URL,
         "The value of a link field must be an http:// or https:// address",
-        params={"field": field},
+        params={"field": field, "field_id": str(field_id)},
     )
 
 

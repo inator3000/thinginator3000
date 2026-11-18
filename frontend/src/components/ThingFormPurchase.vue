@@ -17,6 +17,8 @@ const props = defineProps<{
   values: Record<string, string>
   /** The workspace's custom fields of Purchase & warranty. */
   fields: BlockField[]
+  /** Its custom fields' errors by field id. */
+  fieldErrors: Record<string, string>
   shows: (column: string) => boolean
   errors: { price?: string; currency?: string; link?: string }
   currencyChoices: CurrencyChoice[]
@@ -155,6 +157,7 @@ const cleared = computed(() =>
         :key="field.id"
         v-model="values[field.id]"
         :field="field"
+        :error="fieldErrors[field.id]"
       />
     </FormGrid>
   </FormSection>
