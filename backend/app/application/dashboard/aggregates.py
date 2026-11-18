@@ -1,7 +1,7 @@
 """What a card or a tile shows: the Things its search finds (``Searches``:
 each search read once for a request, as the Things page reads it) counted,
 added up or averaged by a field, the largest of them by it, the first of
-them in the search's own sort, or as a built-in card shows them (``formats``).
+them in the search's own sort, or in a format (``formats``).
 
 By ``price``: a sum adds what each Thing cost (its price times its quantity,
 as "What it cost" does), an average and a top read the price of one; every

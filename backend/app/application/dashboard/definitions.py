@@ -11,10 +11,6 @@ that is not the price or a number field, comes back as a
 (``("definition", "cards", 2, "query")``), all of them at once. Save
 overwrites only the page the editor was given: one changed meanwhile is
 ``dashboard.definition_stale``.
-
-A built-in card (``{"kind": "builtin", "builtin_key": ...}``, as exports made
-before 0031 have them) is read as the query card it is now (``builtins``);
-an export writes every card as the card it is shown as, so never one.
 """
 
 from __future__ import annotations
@@ -27,7 +23,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors, thing_query
-from app.application.dashboard import aggregates, builtins, pages
+from app.application.dashboard import aggregates, pages
 from app.application.dashboard.cards import (
     WRITE_ROLES,
     card_outs,
@@ -43,7 +39,6 @@ from app.application.dashboard.cards import (
 )
 from app.contracts.dashboard import (
     DEFINITION_VERSION,
-    BuiltinCardDef,
     ChartCardDef,
     DashboardCardsOut,
     DashboardDefinition,
@@ -71,36 +66,6 @@ async def export_dashboard(
     return await _definition(db, dashboard, await card_rows(db, dashboard.id))
 
 
-def _from_builtin(card: BuiltinCardDef) -> QueryCardDef:
-    made = builtins.builtin_card(card.builtin_key)
-    return QueryCardDef(
-        kind="query",
-        query=made.query,
-        aggregate=made.aggregate,
-        field=made.field,
-        top_n=made.top_n,
-        title=made.title,
-        column=card.column or made.column,
-        span=card.span,
-        hidden=card.hidden,
-    )
-
-
-def editable(definition: DashboardDefinition) -> DashboardDefinition:
-    """The definition with each built-in card the query card it is now."""
-
-    if not any(isinstance(card, BuiltinCardDef) for card in definition.cards):
-        return definition
-    return definition.model_copy(
-        update={
-            "cards": [
-                _from_builtin(card) if isinstance(card, BuiltinCardDef) else card
-                for card in definition.cards
-            ]
-        }
-    )
-
-
 async def _definition(
     db: AsyncSession, dashboard: Dashboard, rows: list[DashboardCard]
 ) -> DashboardDefinition:
@@ -108,10 +73,6 @@ async def _definition(
     cards: list[QueryCardDef | GroupCardDef | ChartCardDef] = []
     for row in rows:
         common = {"column": row.column, "span": row.span, "hidden": row.hidden}
-        if row.kind == "builtin":
-            builtin = BuiltinCardDef(kind="builtin", builtin_key=row.builtin_key, **common)
-            cards.append(_from_builtin(builtin))
-            continue
         shown = {"title": row.title, "click_through": row.click_through, **common}
         if row.kind == "query":
             cards.append(
@@ -233,11 +194,9 @@ def _card_rows(
             "dashboard_id": dashboard_id,
             "position": position,
             "span": card.span.value,
+            "column": card.column.value,
             "hidden": card.hidden,
         }
-        # ``editable`` made every built-in card a query card.
-        assert not isinstance(card, BuiltinCardDef)
-        common["column"] = card.column.value
         if isinstance(card, QueryCardDef):
             cards.append(
                 DashboardCard(
@@ -288,11 +247,9 @@ async def save_definition(
         dashboard = await editable_dashboard(db, workspace, dashboard_id)
         rows = await card_rows(db, dashboard.id)
         now = await _definition(db, dashboard, rows)
-        read = editable(payload.read)
-        if now.model_dump(mode="json") != read.model_dump(mode="json"):
+        if now.model_dump(mode="json") != payload.read.model_dump(mode="json"):
             raise errors.dashboard_definition_stale()
-        definition = editable(payload.definition)
-        await _checked(db, workspace_id, definition, "definition")
+        await _checked(db, workspace_id, payload.definition, "definition")
         list_ids = {
             row.query: row.list_id
             for row in reversed(rows)
@@ -301,8 +258,8 @@ async def save_definition(
         held = select(DashboardCard.id).where(DashboardCard.dashboard_id == dashboard.id)
         await db.execute(delete(DashboardTile).where(DashboardTile.card_id.in_(held)))
         await db.execute(delete(DashboardCard).where(DashboardCard.dashboard_id == dashboard.id))
-        dashboard.name = definition.name
-        cards, tiles = _card_rows(workspace_id, dashboard.id, definition, list_ids)
+        dashboard.name = payload.definition.name
+        cards, tiles = _card_rows(workspace_id, dashboard.id, payload.definition, list_ids)
         db.add_all(cards)
         db.add_all(tiles)
         await db.flush()
@@ -332,17 +289,16 @@ async def import_dashboard(
         await lock_workspace(db, workspace_id)
         if await pages.held_dashboards(db, workspace_id, owner_id) >= pages.MAX_DASHBOARDS:
             raise errors.dashboard_limit(pages.MAX_DASHBOARDS)
-        definition = editable(payload.definition)
-        await _checked(db, workspace_id, definition, "definition")
+        await _checked(db, workspace_id, payload.definition, "definition")
         dashboard = Dashboard(
             workspace_id=workspace_id,
             owner_id=owner_id,
-            name=definition.name,
+            name=payload.definition.name,
             position=await pages.end_position(db, workspace_id, owner_id),
         )
         db.add(dashboard)
         await db.flush()
-        cards, tiles = _card_rows(workspace_id, dashboard.id, definition)
+        cards, tiles = _card_rows(workspace_id, dashboard.id, payload.definition)
         db.add_all(cards)
         db.add_all(tiles)
         await db.flush()

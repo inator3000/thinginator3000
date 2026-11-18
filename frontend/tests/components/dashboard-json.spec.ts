@@ -61,10 +61,21 @@ const page = (id: string, name: string, scope: 'shared' | 'personal', canEdit = 
 const HOME = page('home', 'Home', 'shared')
 const HOME_CARDS = [countsGroup({ things: 9, places: 1, wanted: 2, gone: 0 }), builtin('places')]
 const DEFINITION = {
-  version: 1,
+  version: 2,
   name: 'Home',
   cards: [
-    { kind: 'builtin', builtin_key: 'places', column: 'wide', span: 'column', hidden: false },
+    {
+      kind: 'query',
+      query: 'is:place !place sort:name',
+      aggregate: 'places',
+      field: null,
+      top_n: 20,
+      title: 'Places',
+      column: 'wide',
+      span: 'column',
+      click_through: true,
+      hidden: false,
+    },
     {
       kind: 'query',
       query: 'list:"Servers"',
@@ -192,7 +203,7 @@ describe('Edit JSON', () => {
   it('says where the text stops being JSON and sends nothing', async () => {
     await open([HOME])
     await pick('Home: page actions', 'Edit JSON')
-    await write('{\n  "version": 1,\n  "name": "Home",\n}')
+    await write('{\n  "version": 2,\n  "name": "Home",\n}')
     expect(text(dialog())).toMatch(/Not JSON.*Line 4/)
     expect(primary('Save').disabled).toBe(true)
     expect(api.saveDashboardDefinition).not.toHaveBeenCalled()
@@ -239,7 +250,7 @@ describe('Edit JSON', () => {
     const problems = [...(dialog()?.querySelectorAll('[aria-label="Problems"] li') ?? [])].map(text)
     expect(problems).toEqual([
       'Card 2 “Servers” · query: Unclosed quote',
-      'Card 1 “places” · colour: Extra inputs are not permitted',
+      'Card 1 “Places” · colour: Extra inputs are not permitted',
       // A card the text does not have is named by its place.
       'Card 3 · tile 1 · note_query: Unclosed (',
       "Card 2 “Servers” · aggregate: Input should be 'count', 'sum', 'avg' or 'top'",

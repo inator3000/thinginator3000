@@ -26,7 +26,7 @@ const emit = defineEmits<{ saved: [cards: DashboardCards]; imported: [page: Dash
 
 type Problem = { at: string; message: string }
 
-const PLACEHOLDER = '{ "version": 1, "name": "Garage", "cards": [ … ] }'
+const PLACEHOLDER = '{ "version": 2, "name": "Garage", "cards": [ … ] }'
 
 const SCOPES = [
   { value: 'shared', label: 'Shared' },
@@ -98,7 +98,7 @@ function where(loc: unknown[], value: unknown): string {
   if (path[0] !== 'cards' || typeof path[1] !== 'number') return path.join(' · ') || 'The page'
   const cards = (value as { cards?: unknown[] } | null)?.cards
   const card = (Array.isArray(cards) ? cards[path[1]] : null) as Record<string, unknown> | null
-  const name = card?.title ?? card?.builtin_key
+  const name = card?.title
   const head = `Card ${path[1] + 1}${typeof name === 'string' ? ` “${name}”` : ''}`
   // A card's shape is checked by its kind, which comes first ("query ·
   // aggregate"); the card's own search, "query", stays.
@@ -181,7 +181,7 @@ function follow() {
       </Field>
       <div class="t-json">
         <div class="t-json__tools">
-          <span class="t-json__hint">version 1 · cards in their order</span>
+          <span class="t-json__hint">version 2 · cards in their order</span>
           <template v-if="!editing">
             <input
               ref="picker"

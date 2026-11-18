@@ -1,6 +1,6 @@
-"""The dashboard's routes: what the built-in cards show, the member's
-dashboards, and their cards. Every member reads the shared dashboards and
-their own; owners and editors change the shared ones, a member their own."""
+"""The dashboard's routes: the member's dashboards and their cards. Every
+member reads the shared dashboards and their own; owners and editors change
+the shared ones, a member their own."""
 
 from __future__ import annotations
 
@@ -225,7 +225,7 @@ async def save_dashboard_definition(
     db: AsyncSession = Depends(get_db),
 ):
     """The dashboard's name and cards become ``definition``'s, all at once: a
-    card not in it goes, built-in ones too. ``read`` is the definition the
+    card not in it goes. ``read`` is the definition the
     editor was given (``GET`` here); when the dashboard is no longer that, it
     is a 409 ``dashboard.definition_stale`` and nothing is saved. A search that
     does not read or a field that is not the price or a number field is a 422
@@ -495,8 +495,7 @@ async def update_dashboard_card(
     workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
 ):
-    """A card's title, click-through, search, aggregate, field or top. A
-    page's built-in row becomes the query card it is shown as, then changes."""
+    """A card's title, click-through, search, aggregate, field or top."""
 
     return await cards.update_card(
         card_id=card_id,

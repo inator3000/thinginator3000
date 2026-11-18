@@ -385,55 +385,6 @@
         "title": "BuiltinBlock",
         "type": "string"
       },
-      "BuiltinCardDef": {
-        "additionalProperties": false,
-        "description": "One of the dashboard's own cards, at most once on a page, as a\ndefinition before formats had it: it is saved as the query card it is now\n(``app.application.dashboard.builtins``), and an export never writes one.\nWithout a column it takes the one it has on Home.",
-        "properties": {
-          "builtin_key": {
-            "enum": [
-              "recently_added",
-              "places",
-              "paid",
-              "warranties_ending",
-              "maintenance_due",
-              "needs_attention",
-              "classes"
-            ],
-            "title": "Builtin Key",
-            "type": "string"
-          },
-          "column": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CardColumn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "hidden": {
-            "default": false,
-            "title": "Hidden",
-            "type": "boolean"
-          },
-          "kind": {
-            "const": "builtin",
-            "title": "Kind",
-            "type": "string"
-          },
-          "span": {
-            "$ref": "#/components/schemas/CardSpan",
-            "default": "column"
-          }
-        },
-        "required": [
-          "kind",
-          "builtin_key"
-        ],
-        "title": "BuiltinCardDef",
-        "type": "object"
-      },
       "BuiltinClassIn": {
         "additionalProperties": false,
         "description": "A built-in class as the workspace has it; ``PUT`` replaces both lists.\n\n``hidden_fields``: its own fields (``serial_number``…) the workspace's\npages leave out; their values stay, and come back with the field.\nQuantity and price (with its currency) cannot be hidden. ``fields``: the\ncustom fields Things showing the block fill, like a class's (``text``,\n``number`` and ``url`` only: a built-in class has no slots).",
@@ -2362,7 +2313,6 @@
             "items": {
               "discriminator": {
                 "mapping": {
-                  "builtin": "#/components/schemas/BuiltinCardDef",
                   "chart": "#/components/schemas/ChartCardDef",
                   "group": "#/components/schemas/GroupCardDef",
                   "query": "#/components/schemas/QueryCardDef"
@@ -2370,9 +2320,6 @@
                 "propertyName": "kind"
               },
               "oneOf": [
-                {
-                  "$ref": "#/components/schemas/BuiltinCardDef"
-                },
                 {
                   "$ref": "#/components/schemas/QueryCardDef"
                 },
@@ -2395,7 +2342,7 @@
             "type": "string"
           },
           "version": {
-            "const": 1,
+            "const": 2,
             "title": "Version",
             "type": "integer"
           }
@@ -20027,7 +19974,7 @@
         ]
       },
       "patch": {
-        "description": "A card's title, click-through, search, aggregate, field or top. A\npage's built-in row becomes the query card it is shown as, then changes.",
+        "description": "A card's title, click-through, search, aggregate, field or top.",
         "operationId": "update_dashboard_card_api_dashboard_cards__card_id__patch",
         "parameters": [
           {
@@ -27805,7 +27752,7 @@
         ]
       },
       "put": {
-        "description": "The dashboard's name and cards become ``definition``'s, all at once: a\ncard not in it goes, built-in ones too. ``read`` is the definition the\neditor was given (``GET`` here); when the dashboard is no longer that, it\nis a 409 ``dashboard.definition_stale`` and nothing is saved. A search that\ndoes not read or a field that is not the price or a number field is a 422\nnaming where it is (``loc``: ``body, definition, cards, 2, query``), and\nnothing is saved.",
+        "description": "The dashboard's name and cards become ``definition``'s, all at once: a\ncard not in it goes. ``read`` is the definition the\neditor was given (``GET`` here); when the dashboard is no longer that, it\nis a 409 ``dashboard.definition_stale`` and nothing is saved. A search that\ndoes not read or a field that is not the price or a number field is a 422\nnaming where it is (``loc``: ``body, definition, cards, 2, query``), and\nnothing is saved.",
         "operationId": "save_dashboard_definition_api_dashboards__dashboard_id__definition_put",
         "parameters": [
           {

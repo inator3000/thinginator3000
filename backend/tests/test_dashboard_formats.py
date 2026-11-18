@@ -18,7 +18,7 @@ from sqlalchemy import update
 
 from db.models import Thing
 from tests.test_builtin_fields import _set
-from tests.test_dashboard_cards import _cards, _home, legacy_builtins
+from tests.test_dashboard_cards import _cards, _home
 from tests.things_support import member
 
 pytestmark = pytest.mark.asyncio
@@ -149,28 +149,18 @@ async def test_a_new_home_shows_what_the_built_in_cards_showed(api_database) -> 
     )
 
 
-async def test_a_page_of_built_in_rows_shows_the_same(api_database) -> None:
-    alice = await member(api_database, "formats-legacy")
-    await _furnished(api_database, alice)
-    await legacy_builtins(api_database, alice)
-    cards = (await _cards(alice))["cards"][-7:]
-    await _same_as_the_built_in_cards(alice, cards)
-
-
 async def test_warranties_ending_follows_the_workspace_s_windows_after_it_is_made(
     api_database,
 ) -> None:
     alice = await member(api_database, "formats-window")
     await _furnished(api_database, alice)
-    # Home, a built-in row and a copy of it, made at the default windows (30 ahead, 7 back).
+    # Home and a copy of its card, made at the default windows (30 ahead, 7 back).
     home = await _home(alice)
-    await legacy_builtins(api_database, alice, ["warranties_ending"])
-    cards = (await _cards(alice))["cards"]
-    made, legacy = cards[4], cards[-1]
-    assert made["query"] == legacy["query"] == "status:owned sort:warranty"
+    made = (await _cards(alice))["cards"][4]
+    assert made["query"] == "status:owned sort:warranty"
     assert _names(made["result"]["rows"]) == ["Kettle", "Phone", "Fridge"]
     assert made["result"]["window"] == "warranty:-7d..+30d"
-    copy = await alice.ok("POST", f"/api/dashboard-cards/{legacy['id']}/duplicate", {})
+    copy = await alice.ok("POST", f"/api/dashboard-cards/{made['id']}/duplicate", {})
     settings = await alice.ok("GET", "/api/settings")
     await alice.ok(
         "PUT",
@@ -185,7 +175,7 @@ async def test_warranties_ending_follows_the_workspace_s_windows_after_it_is_mad
     board = await alice.ok("GET", "/api/dashboard")
     assert _names(board["warranties_ending"]) == ["Phone"]
     by_id = {card["id"]: card for card in (await _cards(alice))["cards"]}
-    for card in (by_id[made["id"]], by_id[legacy["id"]], by_id[copy["id"]]):
+    for card in (by_id[made["id"]], by_id[copy["id"]]):
         assert _names(card["result"]["rows"]) == ["Phone"], card["title"]
         assert card["result"]["things"] == 1
         assert card["result"]["soon_days"] == 3

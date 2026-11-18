@@ -964,21 +964,9 @@ class ListReservation(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, Base):
     )
 
 
-# The dashboard's own cards, in the order a new dashboard has them (after
-# its Counts group). ``ck_dashboard_cards_builtin_key`` spells these out: a
-# new key needs a migration that widens it and adds its rows.
-DASHBOARD_BUILTINS = (
-    "recently_added",
-    "places",
-    "paid",
-    "warranties_ending",
-    "maintenance_due",
-    "needs_attention",
-    "classes",
-)
-DASHBOARD_CARD_KINDS = ("builtin", "query", "group", "chart")
-# How a query card shows its Things in the look of a built-in card (0031):
-# as photo tiles, as places with what is in them, with their warranty's end,
+DASHBOARD_CARD_KINDS = ("query", "group", "chart")
+# How a query card shows its Things in a look of its own (0031): as photo
+# tiles, as places with what is in them, with their warranty's end,
 # their maintenance due, what their classes miss, or the classes they are in.
 # Each takes ``top_n`` (how many it shows) and no field, as ``rows`` does.
 DASHBOARD_FORMATS = ("tiles", "places", "warranty", "due", "missing", "classes")
@@ -1089,14 +1077,10 @@ class DashboardCard(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAudit
     """A card of a dashboard, at ``position``, in its ``column`` (or across the
     ``row``), shown unless ``hidden``.
 
-    ``builtin``: one of the dashboard's own (``builtin_key``), as a page made
-    before 0031 has it: the API shows it as the ``query`` card it is now
-    (``app.application.dashboard.builtins``) and an edit makes it one.
     ``query``: the Things a search finds (``query``; empty, every Thing)
     counted, added up, averaged, the top of them by ``field`` (``price`` or a
     number field as ``class.field``), the first ``top_n`` rows in the search's
-    own sort, or the first ``top_n`` of them in a built-in card's look
-    (``DASHBOARD_FORMATS``).
+    own sort, or the first ``top_n`` of them in a format (``DASHBOARD_FORMATS``).
     ``group``: tiles (``DashboardTile``), each a figure of its own search.
     ``chart``: the Things of ``query`` counted or added up per week, month or
     year (``chart_step``) by when they were bought or added (``chart_by``),
@@ -1109,10 +1093,6 @@ class DashboardCard(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAudit
     __table_args__ = (
         UniqueConstraint("id", "workspace_id", name="uq_dashboard_cards_id_workspace"),
         CheckConstraint(f"kind IN {DASHBOARD_CARD_KINDS!r}", name="ck_dashboard_cards_kind"),
-        CheckConstraint(
-            f"builtin_key IS NULL OR builtin_key IN {DASHBOARD_BUILTINS!r}",
-            name="ck_dashboard_cards_builtin_key",
-        ),
         CheckConstraint(f'"column" IN {DASHBOARD_COLUMNS!r}', name="ck_dashboard_cards_column"),
         CheckConstraint(f"span IN {DASHBOARD_SPANS!r}", name="ck_dashboard_cards_span"),
         CheckConstraint(
@@ -1120,26 +1100,21 @@ class DashboardCard(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAudit
             name="ck_dashboard_cards_aggregate",
         ),
         CheckConstraint(
-            "(kind = 'builtin' AND builtin_key IS NOT NULL AND list_id IS NULL"
-            " AND aggregate IS NULL AND field IS NULL AND top_n IS NULL AND title IS NULL"
-            " AND query IS NULL AND chart_by IS NULL)"
-            " OR (kind = 'query' AND builtin_key IS NULL AND query IS NOT NULL"
-            " AND aggregate IS NOT NULL AND chart_by IS NULL)"
-            " OR (kind = 'group' AND builtin_key IS NULL AND list_id IS NULL"
-            " AND query IS NULL AND aggregate IS NULL AND field IS NULL AND top_n IS NULL"
+            "(kind = 'query' AND query IS NOT NULL AND aggregate IS NOT NULL"
             " AND chart_by IS NULL)"
-            " OR (kind = 'chart' AND builtin_key IS NULL AND list_id IS NULL"
-            " AND query IS NOT NULL AND aggregate IN ('count', 'sum') AND top_n IS NULL"
-            " AND chart_by IS NOT NULL)",
+            " OR (kind = 'group' AND list_id IS NULL AND query IS NULL"
+            " AND aggregate IS NULL AND field IS NULL AND top_n IS NULL AND chart_by IS NULL)"
+            " OR (kind = 'chart' AND list_id IS NULL AND query IS NOT NULL"
+            " AND aggregate IN ('count', 'sum') AND top_n IS NULL AND chart_by IS NOT NULL)",
             name="ck_dashboard_cards_shape",
         ),
         CheckConstraint(
-            "kind IN ('builtin', 'group')"
+            "kind = 'group'"
             f" OR (aggregate IN {('count', 'rows', *DASHBOARD_FORMATS)!r}) = (field IS NULL)",
             name="ck_dashboard_cards_field",
         ),
         CheckConstraint(
-            "kind IN ('builtin', 'group')"
+            "kind = 'group'"
             f" OR (aggregate IN {('top', 'rows', *DASHBOARD_FORMATS)!r}) = (top_n IS NOT NULL)",
             name="ck_dashboard_cards_top_n",
         ),
@@ -1159,19 +1134,10 @@ class DashboardCard(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAudit
             ondelete="CASCADE",
         ),
         Index("ix_dashboard_cards_dashboard_position", "dashboard_id", "position"),
-        Index(
-            "uq_dashboard_cards_dashboard_builtin",
-            "dashboard_id",
-            "builtin_key",
-            unique=True,
-            postgresql_where=text("builtin_key IS NOT NULL"),
-            sqlite_where=text("builtin_key IS NOT NULL"),
-        ),
     )
 
     dashboard_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True))
     kind: Mapped[str] = mapped_column(String(8))
-    builtin_key: Mapped[str | None] = mapped_column(String(24), nullable=True)
     list_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     query: Mapped[str | None] = mapped_column(String(500), nullable=True)
     aggregate: Mapped[str | None] = mapped_column(String(8), nullable=True)

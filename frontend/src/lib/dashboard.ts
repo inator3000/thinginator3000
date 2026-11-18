@@ -1,7 +1,7 @@
 import type { Dashboard, DashboardCard, DashboardCardResult, DashboardTile } from '../api/contracts'
 import { formatMoney } from './currency'
 
-/** What a query card does with its Things: a figure, a list, or a built-in card's format. */
+/** What a query card does with its Things: a figure, a list, or a format. */
 export type Aggregate = NonNullable<DashboardCard['aggregate']>
 /** The wide column (tiles and rows of Things) or the narrow one beside it (totals, short lists). */
 export type Column = DashboardCard['column']
@@ -9,7 +9,7 @@ export type Column = DashboardCard['column']
 type Span = DashboardCard['span']
 
 /**
- * The built-in cards' formats: the search's Things as photo tiles, as
+ * The formats: the search's Things as photo tiles, as
  * places with what is in them, with their warranty's end, their maintenance
  * due, what their classes miss, or the classes they are in.
  */
@@ -39,7 +39,7 @@ export interface CardPreset {
 
 /**
  * The dashboard's built-in cards, each a search in its format, as a new Home
- * has them (the server's `builtins`) and Add card offers them. Warranties
+ * has them (the server's `home`) and Add card offers them. Warranties
  * ending names no window: the server lists the workspace's own (Settings).
  */
 export const BUILT_IN_CARDS: readonly CardPreset[] = [

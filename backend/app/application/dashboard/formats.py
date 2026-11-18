@@ -1,7 +1,5 @@
-"""What a query card in a built-in card's format shows, of the Things its
-search finds: the built-in card's figures for any search. With the search a
-built-in card is made with (``builtins``) it shows what that card showed
-(``GET /api/dashboard``).
+"""What a query card in a format shows, of the Things its search finds
+(``GET /api/dashboard``); a new Home has a card of each (``home``).
 
 - ``tiles``: the first ``top_n`` of them, as photo tiles.
 - ``places``: the first ``top_n`` of them, each with a few of the Things

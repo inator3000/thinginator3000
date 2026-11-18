@@ -4,14 +4,12 @@ A workspace has shared dashboards, seen by every member and changed by its
 owners and editors, and each member may have their own, seen and changed by
 them alone. The first time a workspace's dashboards are read it gets one
 shared dashboard, "Home", of the default cards: the Counts group, then the
-query card of every built-in card in the built-in order (``builtins``).
+query cards of ``home``.
 
 A card sits in the wide or the narrow column, or across the row (``span``);
 it is a search's Things counted, added up, averaged, ranked, listed or shown
-in a built-in card's format (``query``), a group of tiles, or a chart. A
-built-in row of a page made before 0031 is shown as its query card, and an
-edit makes it one. Changes to a workspace's cards take its row lock, one at
-a time.
+in a format (``query``), a group of tiles, or a chart. Changes to a
+workspace's cards take its row lock, one at a time.
 """
 
 from __future__ import annotations
@@ -26,7 +24,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors, thing_query
-from app.application.dashboard import aggregates, builtins, charts
+from app.application.dashboard import aggregates, charts, home
 from app.application.settings.commands import default_currency
 from app.application.things.queries import reader_today
 from app.contracts.dashboard import (
@@ -116,7 +114,7 @@ async def _default_cards(db: AsyncSession, dashboard: Dashboard) -> None:
                 note_query=note_query,
             )
         )
-    for position, made in enumerate(builtins.home_cards(), start=1):
+    for position, made in enumerate(home.HOME_CARDS, start=1):
         db.add(
             DashboardCard(
                 workspace_id=dashboard.workspace_id,
@@ -131,15 +129,6 @@ async def _default_cards(db: AsyncSession, dashboard: Dashboard) -> None:
                 column=made.column.value,
             )
         )
-
-
-def make_query(card: DashboardCard) -> None:
-    """A built-in row made the query card it is shown as, in its place."""
-
-    made = builtins.builtin_card(card.builtin_key)
-    card.kind, card.builtin_key = "query", None
-    card.query, card.aggregate, card.field = made.query, made.aggregate.value, made.field
-    card.top_n, card.title = made.top_n, made.title
 
 
 def _can_edit(workspace: OperationContext, dashboard: Dashboard) -> bool:
@@ -403,21 +392,11 @@ async def _tile_out(reading: _Reading, tile: DashboardTile) -> dict:
 async def _card_out(
     reading: _Reading, card: DashboardCard, tiles: dict[UUID, list[DashboardTile]]
 ) -> DashboardCardOut:
-    if card.kind == "builtin":
-        made = builtins.builtin_card(card.builtin_key)
-        query, aggregate, field, top_n, title = (
-            made.query,
-            made.aggregate,
-            made.field,
-            made.top_n,
-            made.title,
-        )
-    else:
-        query, field, top_n, title = card.query, card.field, card.top_n, card.title
-        aggregate = CardAggregate(card.aggregate) if card.aggregate else None
+    query, field, top_n, title = card.query, card.field, card.top_n, card.title
+    aggregate = CardAggregate(card.aggregate) if card.aggregate else None
     common = {
         "key": _key(card),
-        "kind": "query" if card.kind == "builtin" else card.kind,
+        "kind": card.kind,
         "id": card.id,
         "column": card.column,
         "span": card.span,
@@ -793,8 +772,6 @@ async def update_card(
     async with uow_factory() as uow:
         card = await _owned_card(db, workspace, card_id)
         sent = payload.model_fields_set
-        if card.kind == "builtin":
-            make_query(card)
         if "click_through" in sent and payload.click_through is not None:
             card.click_through = payload.click_through
         if "title" in sent:
@@ -900,7 +877,6 @@ async def duplicate_card(
             workspace_id=workspace_id,
             dashboard_id=into,
             kind=card.kind,
-            builtin_key=card.builtin_key,
             list_id=None,
             query=card.query,
             aggregate=card.aggregate,
@@ -916,9 +892,6 @@ async def duplicate_card(
             position=position,
             hidden=False,
         )
-        if copy.kind == "builtin":
-            # A copy of a built-in row is the query card it is shown as.
-            make_query(copy)
         db.add(copy)
         await db.flush()
         for tile in (await card_tiles(db, [card])).get(card.id, []):

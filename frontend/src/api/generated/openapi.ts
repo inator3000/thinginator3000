@@ -420,8 +420,7 @@ export interface paths {
         head?: never;
         /**
          * Update Dashboard Card
-         * @description A card's title, click-through, search, aggregate, field or top. A
-         *     page's built-in row becomes the query card it is shown as, then changes.
+         * @description A card's title, click-through, search, aggregate, field or top.
          */
         patch: operations["update_dashboard_card_api_dashboard_cards__card_id__patch"];
         trace?: never;
@@ -715,7 +714,7 @@ export interface paths {
         /**
          * Save Dashboard Definition
          * @description The dashboard's name and cards become ``definition``'s, all at once: a
-         *     card not in it goes, built-in ones too. ``read`` is the definition the
+         *     card not in it goes. ``read`` is the definition the
          *     editor was given (``GET`` here); when the dashboard is no longer that, it
          *     is a 409 ``dashboard.definition_stale`` and nothing is saved. A search that
          *     does not read or a field that is not the price or a number field is a 422
@@ -2533,33 +2532,6 @@ export interface components {
          */
         BuiltinBlock: "details" | "purchase";
         /**
-         * BuiltinCardDef
-         * @description One of the dashboard's own cards, at most once on a page, as a
-         *     definition before formats had it: it is saved as the query card it is now
-         *     (``app.application.dashboard.builtins``), and an export never writes one.
-         *     Without a column it takes the one it has on Home.
-         */
-        BuiltinCardDef: {
-            /**
-             * Builtin Key
-             * @enum {string}
-             */
-            builtin_key: "recently_added" | "places" | "paid" | "warranties_ending" | "maintenance_due" | "needs_attention" | "classes";
-            column?: components["schemas"]["CardColumn"] | null;
-            /**
-             * Hidden
-             * @default false
-             */
-            hidden?: boolean;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "builtin";
-            /** @default column */
-            span?: components["schemas"]["CardSpan"];
-        };
-        /**
          * BuiltinClassIn
          * @description A built-in class as the workspace has it; ``PUT`` replaces both lists.
          *
@@ -3240,14 +3212,14 @@ export interface components {
          */
         DashboardDefinition: {
             /** Cards */
-            cards: (components["schemas"]["BuiltinCardDef"] | components["schemas"]["QueryCardDef"] | components["schemas"]["GroupCardDef"] | components["schemas"]["ChartCardDef"])[];
+            cards: (components["schemas"]["QueryCardDef"] | components["schemas"]["GroupCardDef"] | components["schemas"]["ChartCardDef"])[];
             /** Name */
             name: string;
             /**
              * Version
              * @constant
              */
-            version: 1;
+            version: 2;
         };
         /**
          * DashboardDefinitionSaveIn

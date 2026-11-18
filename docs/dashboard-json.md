@@ -1,7 +1,7 @@
 # A dashboard page as JSON
 
 In Customize, the open page's ⋮ has **Edit JSON** and **Export**, and
-**Add page** has **Import from JSON…**. All three use one format, version 1.
+**Add page** has **Import from JSON…**. All three use one format, version 2.
 
 - **Export** downloads `<page name>.dashboard.json`. Any member who sees the
   page may export it, viewers too.
@@ -20,7 +20,7 @@ In Customize, the open page's ⋮ has **Edit JSON** and **Export**, and
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "name": "Garage",
   "cards": [
     { "kind": "query", "query": "status:owned", "aggregate": "due", "top_n": 8, "field": null,
@@ -44,24 +44,24 @@ In Customize, the open page's ⋮ has **Edit JSON** and **Export**, and
 - A card's keys and limits are those of `POST /dashboards/{id}/cards`,
   `…/groups` and `…/charts` (see the API). A page holds up to 24 cards, a group
   up to 8 tiles and a chart up to 60 steps.
-- A query card's `aggregate` is `count`, `sum`, `avg`, `top` or `rows`, or one
-  of the built-in cards' formats, each of the first `top_n` Things of its
-  search and without a `field`: `tiles` (photo tiles, as Recently added),
+- A query card's `aggregate` is `count`, `sum`, `avg`, `top` or `rows`, or a
+  format, each of the first `top_n` Things of its search and without a
+  `field`: `tiles` (photo tiles, as Recently added),
   `places` (places with a few of the Things inside and how many, as Places),
   `warranty` (each with its warranty's end, as Warranties ending), `due`
   (their maintenance due within 30 days or overdue, as Maintenance due),
   `missing` (those missing what their classes require, as Needs attention)
   and `classes` (the classes, most of its Things first, as Classes).
-- A file written before formats may hold built-in cards,
-  `{ "kind": "builtin", "builtin_key": "maintenance_due", "column": "narrow" }`
-  (each at most once). They are still read, each as the query card a new Home
-  has for it (Maintenance due: `status:owned` as `due`, 8 of them;
-  Warranties ending: `status:owned sort:warranty` as `warranty`, which lists
-  the workspace's own windows while its search has no `warranty:` term); a `column`
-  left out is the one it has on Home. An export writes every card as a
-  query, group or chart card, never a built-in one.
+  A `warranty` card whose search has no `warranty:` term lists the
+  workspace's own windows (Settings → Warranty ends soon).
 - A key the format does not have is refused, and so is any `version` other
-  than 1.
+  than 2. Version 1 also had built-in cards
+  (`{ "kind": "builtin", "builtin_key": … }`); version 2 has none, and a
+  version 1 file is refused whole. To bring one in, write `"version": 2` and
+  replace each built-in card with the query card a new Home has for it
+  (Export of a new page shows them all), e.g. Maintenance due:
+  `{ "kind": "query", "query": "status:owned", "aggregate": "due", "top_n": 8,
+  "title": "Maintenance due" }`.
 - Lists, classes and fields are written by **name** in the searches
   (`list:"Tools"`, `server.ram`), never by id. Nothing else about the
   workspace goes into the file, so it can be imported into another workspace

@@ -209,9 +209,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   presets (Spend per month, Added per week, Recently changed and every
   built-in card: Recently added, Places, What it cost, Warranties ending,
   Maintenance due, Needs attention, Classes, each its search in its format);
-  a new workspace's Home has those cards, and a page that still holds a
-  built-in card shows it as that card, which an edit makes it (migration
-  `0031_dashboard_card_formats` lets a card's `aggregate` be a format). A
+  a new workspace's Home has those cards. Migration
+  `0031_dashboard_card_formats` makes every built-in card already on a page
+  that query card, in its place, column and span, hidden or not, and drops
+  the built-in kind (`builtin_key`); its downgrade turns them back. A
   card can open its search
   on the Things page. A price adds up per currency, never converted, the
   default currency first ("€1,240 · $320 total, of 9 things · 2 without a
@@ -648,9 +649,10 @@ token alone with its account (`username`), `via`, `token_name`,
   `PUT /dashboards/{id}/layout` (every card once with its `column`, `span`
   and `hidden`; 409 `dashboard.layout_stale` when the cards changed
   meanwhile). `GET /dashboards/{id}/cards` and `POST /dashboard-cards/preview`
-  take `?today=` as `/dashboard` does (a `due` card's overdue count). A card
-  is never `kind: builtin` in an answer: a built-in row comes as the `query`
-  card it is shown as, keyed by its id. A page as JSON: `GET /dashboards/{id}/definition`,
+  take `?today=` as `/dashboard` does (a `due` card's overdue count). A card's
+  `kind` is `query`, `group` or `chart`. A page as JSON (version 2:
+  version 1's built-in cards are gone, and a version 1 file is refused;
+  [`docs/dashboard-json.md`](docs/dashboard-json.md)): `GET /dashboards/{id}/definition`,
   `PUT /dashboards/{id}/definition` (`{read, definition}`; 409
   `dashboard.definition_stale` when the page is no longer `read`, 422 with
   every problem's `loc` and nothing saved) and `POST /dashboards/import`

@@ -21,7 +21,6 @@ from pydantic import BeforeValidator, Field, model_validator
 
 from app.contracts.lists import QUERY_MAX_LENGTH
 from app.contracts.things import ThingSummaryOut
-from db.models import DASHBOARD_BUILTINS
 
 TITLE_MAX_LENGTH = 80
 TOP_MAX = 20
@@ -39,8 +38,9 @@ PRICE = "price"
 DASHBOARD_CARDS_MAX = 24
 # The cards a layout names at most (a dashboard holds 24; room for a race).
 MAX_LAYOUT_KEYS = 64
-# The version of a dashboard's definition as JSON (export, Edit JSON, import).
-DEFINITION_VERSION = 1
+# The version of a dashboard's definition as JSON (export, Edit JSON, import):
+# 2 has no built-in card (0031 made each a query card in its format).
+DEFINITION_VERSION = 2
 DASHBOARD_NAME_MAX_LENGTH = 40
 
 
@@ -97,9 +97,6 @@ class ChartStep(StrEnum):
     WEEK = "week"
     MONTH = "month"
     YEAR = "year"
-
-
-BuiltinKey = Literal[DASHBOARD_BUILTINS]  # type: ignore[valid-type]
 
 
 def _blank_to_none(value: object) -> object:
@@ -482,19 +479,6 @@ class TileOut(TilePreviewOut):
     id: UUID
 
 
-class BuiltinCardDef(StrictRequestModel):
-    """One of the dashboard's own cards, at most once on a page, as a
-    definition before formats had it: it is saved as the query card it is now
-    (``app.application.dashboard.builtins``), and an export never writes one.
-    Without a column it takes the one it has on Home."""
-
-    kind: Literal["builtin"]
-    builtin_key: BuiltinKey
-    column: CardColumn | None = None
-    span: CardSpan = CardSpan.COLUMN
-    hidden: bool = False
-
-
 class QueryCardDef(QueryCardIn):
     hidden: bool = False
 
@@ -507,9 +491,7 @@ class ChartCardDef(ChartCardIn):
     hidden: bool = False
 
 
-CardDef = Annotated[
-    BuiltinCardDef | QueryCardDef | GroupCardDef | ChartCardDef, Field(discriminator="kind")
-]
+CardDef = Annotated[QueryCardDef | GroupCardDef | ChartCardDef, Field(discriminator="kind")]
 
 
 class DashboardDefinition(StrictRequestModel):
@@ -519,16 +501,9 @@ class DashboardDefinition(StrictRequestModel):
     named in a card's search, never by id; nothing else of the workspace is in
     it. Unknown keys are refused."""
 
-    version: Literal[1]
+    version: Literal[2]
     name: DashboardName
     cards: Annotated[list[CardDef], bounded_collection(max_length=DASHBOARD_CARDS_MAX)]
-
-    @model_validator(mode="after")
-    def _builtins_once(self) -> DashboardDefinition:
-        keys = [card.builtin_key for card in self.cards if isinstance(card, BuiltinCardDef)]
-        if len(set(keys)) != len(keys):
-            raise ValueError("Each built-in card is on a page once")
-        return self
 
 
 class DashboardDefinitionSaveIn(StrictRequestModel):
