@@ -555,7 +555,12 @@ async function removeCard(card: DashboardCard) {
   <PageShell>
     <DashboardHeader :username="auth.user?.username ?? ''">
       <template v-if="canEdit || canCustomize" #actions>
+        <!-- Add card last, where Add thing was, and Cancel beside it, where
+             Customize was: entering Customize moves no button from under the
+             pointer. -->
         <template v-if="customize">
+          <Button variant="primary" @click="done">Done</Button>
+          <Button v-if="customizing" @click="cancelCustomizing">Cancel</Button>
           <PageAction
             v-if="customizing"
             label="Add card"
@@ -564,11 +569,9 @@ async function removeCard(card: DashboardCard) {
           >
             <template #icon><Icon name="add" /></template>
           </PageAction>
-          <Button v-if="customizing" @click="cancelCustomizing">Cancel</Button>
-          <Button variant="primary" @click="done">Done</Button>
         </template>
         <template v-else>
-          <!-- The pencil alone, unframed, at every width: the greeting keeps the
+          <!-- The sliders alone, unframed, at every width: the greeting keeps the
                header's width; the browser's own tooltip names it. -->
           <Button
             v-if="canCustomize"
@@ -580,7 +583,7 @@ async function removeCard(card: DashboardCard) {
             title="Customize dashboard"
             @click="startCustomizing"
           >
-            <template #icon><Icon name="edit" :size="14" /></template>
+            <template #icon><Icon name="options" :size="14" /></template>
           </Button>
           <PageAction v-if="canEdit" label="Add thing" @click="adding = true">
             <template #icon><Icon name="add" /></template>
