@@ -281,6 +281,25 @@ describe('Customize', () => {
     expect(router.currentRoute.value.path).toBe('/things')
   })
 
+  it('leaves anyway when the layout cannot be saved, saying it was not', async () => {
+    await open([HOME, GARAGE])
+    api.saveDashboardLayout.mockRejectedValue(
+      new ApiError(new Response(null, { status: 409 }), 'Changed', {}, 'PUT'),
+    )
+    await customize()
+    button('Hide Places').click()
+    await flushPromises()
+    const reads = api.dashboards.mock.calls.length
+    await router.push('/things')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/things')
+    expect(text(document.querySelector('.ik-toast__text'))).toBe(
+      'Someone changed the dashboard meanwhile: the layout was not saved.',
+    )
+    // Not read again for a dashboard the member has left.
+    expect(api.dashboards.mock.calls.length).toBe(reads)
+  })
+
   it('saves nothing on leaving when Customize changed no place', async () => {
     await open([HOME, GARAGE])
     await customize()

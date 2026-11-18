@@ -275,8 +275,12 @@ function layoutChanged(): boolean {
   )
 }
 
-/** The draft saved for the page `id`: at once on the page, put back if the server refuses it. */
-async function saveLayout(id: string): Promise<boolean> {
+/**
+ * The draft saved for the page `id`: at once on the page, put back if the
+ * server refuses it. `leaving`: the member is leaving the dashboard, so a
+ * refusal only says the layout was not saved; nothing is read again.
+ */
+async function saveLayout(id: string, leaving = false): Promise<boolean> {
   const before = cards.value
   const body = layoutBody(draft.value)
   // At once on the page; put back if the server refuses it.
@@ -291,8 +295,12 @@ async function saveLayout(id: string): Promise<boolean> {
   } catch (error) {
     cards.value = before
     if (isApiError(error) && error.status === 409) {
-      toast.error('Someone changed the dashboard meanwhile: here it is as it is now.')
-      await loadCards()
+      if (leaving) {
+        toast.error('Someone changed the dashboard meanwhile: the layout was not saved.')
+      } else {
+        toast.error('Someone changed the dashboard meanwhile: here it is as it is now.')
+        await loadCards()
+      }
     } else {
       toast.error(requestFailureMessage(error, 'The layout could not be saved'))
     }
@@ -312,7 +320,8 @@ async function settleLayout(): Promise<boolean> {
 // Leaving the dashboard in Customize saves the open page's layout, as Done
 // would; a failure says so and the way goes on, as after Done.
 onBeforeRouteLeave(async () => {
-  await settleLayout()
+  const id = dashboardId.value
+  if (id && customizing.value && layoutChanged()) await saveLayout(id, true)
 })
 
 // Edit JSON saved the open page whole: its cards as they are now, Customize's too.
