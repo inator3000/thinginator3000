@@ -198,6 +198,15 @@ async def test_warranties_ending_follows_the_workspace_s_windows_after_it_is_mad
     )
     assert _names(own["result"]["rows"]) == ["Old TV", "Kettle"]
     assert own["result"]["window"] is None
+    # However the term is written: the field's full name, any case.
+    for term in ("purchase.warranty_until", "Purchase.Warranty_until", "purchase.warranty"):
+        spelled = await alice.ok(
+            "POST",
+            "/api/dashboard-cards/preview",
+            {"query": f"{term}:-8d..-8d", "aggregate": "warranty", "top_n": 8},
+        )
+        assert _names(spelled["result"]["rows"]) == ["Old TV"], term
+        assert spelled["result"]["window"] is None, term
 
 
 async def test_a_format_shows_what_its_search_finds(api_database) -> None:

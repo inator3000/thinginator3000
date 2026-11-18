@@ -30,6 +30,7 @@ from sqlalchemy.orm import selectinload
 
 from app.application.classes import state as class_state
 from app.application.thing_query import Condition, Query, walk
+from app.application.thing_query.compiler import term_key
 from app.application.things import presenters, tree
 from app.application.things.queries import (
     MAINTENANCE_AHEAD_DAYS,
@@ -122,15 +123,14 @@ async def format_result(
 
 
 def _names_warranty(read: Query | None) -> bool:
-    """Whether the search has a term on the warranty's end (``warranty:``,
-    ``purchase.warranty:``) of its own."""
+    """Whether the search has a term of its own on the warranty's end, however
+    it is written (``warranty:``, ``purchase.warranty_until:``), as the query
+    language resolves it."""
 
-    if read is None:
+    if read is None or read.node is None:
         return False
     return any(
-        isinstance(item, Condition)
-        and item.key[-1].casefold() == "warranty"
-        and (len(item.key) == 1 or item.key[0].casefold() == "purchase")
+        isinstance(item, Condition) and term_key(item, read.catalog) == "warranty"
         for item in walk(read.node)
     )
 
