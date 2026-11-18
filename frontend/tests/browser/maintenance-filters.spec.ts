@@ -174,6 +174,21 @@ it('the search narrows the list with the panel closed, and Reset keeps it while 
   expect(router.currentRoute.value.query).toEqual({ q: 'boiler' })
 })
 
+it('in History the dates are filters too: counted while the panel is closed, cleared by Reset', async () => {
+  await openAt('/maintenance?view=history&from=2026-10-01')
+  expect(funnelName()).toBe('Filters, 1 active')
+  expect(api.workspaceMaintenance.mock.calls.at(-1)?.[0]).toMatchObject({
+    view: 'history',
+    from: '2026-10-01',
+  })
+  await funnel().click()
+  await settle()
+  await page.getByRole('button', { name: 'Reset filters' }).click()
+  await settle()
+  expect(funnelName()).toBe('Filters')
+  expect(router.currentRoute.value.query).toEqual({ view: 'history' })
+})
+
 it('on a phone the search and the funnel share the first line, as on Things, and nothing runs off it', async () => {
   await page.viewport(390, 844)
   await openAt('/maintenance')

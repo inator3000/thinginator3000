@@ -315,7 +315,6 @@ const empty = computed(() =>
                 :options="views"
                 size="small"
                 fit="content"
-                class="t-maint-view"
                 aria-label="Maintenance view"
               />
             </template>
@@ -367,10 +366,6 @@ const empty = computed(() =>
 </template>
 
 <style scoped>
-.t-maint-view {
-  flex: none;
-  width: auto;
-}
 .t-maint-row__meta {
   flex-wrap: wrap;
 }
