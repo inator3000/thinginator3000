@@ -292,5 +292,51 @@ describe('the page strip with many long-named pages', () => {
       expect(atStart).not.toBeNull()
       expect(within(atStart!, shown(), 1), JSON.stringify({ atStart, shown: shown() })).toBe(true)
     })
+
+    // Misaka, 2026-11-18: on a phone the cut last tab and the faint fade did not
+    // say there were more pages; a chevron on the side that hides some does.
+    it(`shows a chevron on the side with more pages and moves along with it at ${width}`, async () => {
+      await page.viewport(width, height)
+      await open(LONG_PAGES)
+      await still()
+      const chevron = (label: string) =>
+        document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
+      const seen = () => ({
+        previous: !!chevron('Previous pages')?.checkVisibility(),
+        more: !!chevron('More pages')?.checkVisibility(),
+      })
+      expect(strip().scrollLeft).toBe(0)
+      expect(seen()).toEqual({ previous: false, more: true })
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+      const toEnd = async () => {
+        for (let step = 0; step < 20 && seen().more; step += 1) {
+          chevron('More pages')!.click()
+          await still()
+          expect(strip().scrollLeft).toBeGreaterThan(0)
+          expect(seen().previous).toBe(true)
+        }
+        expect(strip().scrollLeft).toBeGreaterThanOrEqual(
+          strip().scrollWidth - strip().clientWidth - 1,
+        )
+      }
+      // At the end only the way back is left.
+      await toEnd()
+      expect(seen()).toEqual({ previous: true, more: false })
+      // In Customize the chevrons stay on the strip, clear of + and ⋮ after it.
+      document.querySelector<HTMLButtonElement>('button[aria-label="Customize dashboard"]')?.click()
+      await flushPromises()
+      await settle()
+      await still()
+      const add = tool('Add page')!.getBoundingClientRect()
+      expect(seen().more).toBe(true)
+      expect(chevron('More pages')!.getBoundingClientRect().right).toBeLessThanOrEqual(add.left)
+      await toEnd()
+      expect(seen()).toEqual({ previous: true, more: false })
+      expect(chevron('Previous pages')!.getBoundingClientRect().left).toBeGreaterThanOrEqual(0)
+      chevron('Previous pages')!.click()
+      await still()
+      expect(seen().more).toBe(true)
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+    })
   }
 })

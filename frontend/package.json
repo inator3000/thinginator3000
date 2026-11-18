@@ -20,7 +20,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@inator/ui-kit": "1.76.1",
+    "@inator/ui-kit": "1.77.1",
     "pinia": "^4.1.0",
     "vue": "^3.5.45",
     "vue-router": "^5.4.0"
