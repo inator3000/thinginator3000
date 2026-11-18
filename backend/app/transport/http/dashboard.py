@@ -13,7 +13,7 @@ from inator_backend_kit.context import OperationContext
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
-from app.application.dashboard import cards, definitions, pages
+from app.application.dashboard import all_pages, cards, definitions, pages
 from app.application.things import queries
 from app.contracts.dashboard import (
     ChartCardIn,
@@ -32,6 +32,9 @@ from app.contracts.dashboard import (
     DashboardOrderIn,
     DashboardPageOut,
     DashboardPatch,
+    DashboardsDefinition,
+    DashboardsDefinitionSaveIn,
+    DashboardsImportIn,
     DashboardsOut,
     DuplicateCardIn,
     GroupCardIn,
@@ -189,6 +192,68 @@ async def delete_dashboard(
         workspace=workspace,
         db=db,
         uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.get("/dashboards/definition", response_model=DashboardsDefinition)
+async def export_dashboards(
+    editable: Annotated[bool, Query()] = False,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """All the member's pages as one JSON (``version: 2``): the shared ones in
+    their order, then their own, each with its ``id``, ``scope``, name and
+    cards, as ``PUT`` here and ``POST /dashboards/import-pages`` take them.
+    ``editable``: only the pages the member may change (a viewer's own),
+    as Edit all pages shows them."""
+
+    return await all_pages.export_pages(workspace=workspace, db=db, editable=editable)
+
+
+@router.put(
+    "/dashboards/definition",
+    response_model=DashboardsOut,
+    responses=error_responses(errors.DASHBOARD_DEFINITION_STALE),
+)
+async def save_dashboards_definition(
+    payload: DashboardsDefinitionSaveIn,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """The pages the member may change become ``definition``'s, all at once:
+    names, scopes, order and cards; a page without ``id`` is added and a page
+    of ``read`` left out is deleted, when ``delete`` names exactly those.
+    ``read`` is what ``GET`` here (``editable=true``) gave the editor; pages
+    that are no longer that are a 409 ``dashboard.definition_stale``. What
+    does not hold is a 422 naming where it is (``loc``: ``body, definition,
+    pages, 1, cards, 2, query``; ``body, delete``), and nothing is saved. A
+    viewer's file holds their own pages only: a shared one is a problem of
+    its page, read-only."""
+
+    return await all_pages.save_pages(
+        payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
+    )
+
+
+@router.post(
+    "/dashboards/import-pages",
+    response_model=DashboardsOut,
+    status_code=201,
+    responses=error_responses(errors.WORKSPACE_EDITOR_REQUIRED, errors.DASHBOARD_LIMIT),
+)
+async def import_dashboards(
+    payload: DashboardsImportIn,
+    workspace: OperationContext = Depends(get_dashboard_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """A new page for each of a file of all pages (as ``GET
+    /dashboards/definition`` gives it), last of its scope: each in the
+    file's scope (``file``; shared ones for owners and editors) or all the
+    member's own (``personal``). An ``id`` is not read; no page that is
+    there changes. Problems are a 422 as ``PUT /dashboards/definition``'s."""
+
+    return await all_pages.import_pages(
+        payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
     )
 
 

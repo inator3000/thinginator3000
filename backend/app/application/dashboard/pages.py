@@ -22,6 +22,7 @@ from app.application.dashboard.cards import (
     visible_dashboard,
 )
 from app.contracts.dashboard import (
+    DASHBOARDS_MAX,
     DashboardIn,
     DashboardOrderIn,
     DashboardPageOut,
@@ -32,7 +33,7 @@ from app.ports.persistence import UnitOfWorkFactory
 from db.models import Dashboard, DashboardLastOpened
 
 # The shared dashboards at most, and a member's own.
-MAX_DASHBOARDS = 20
+MAX_DASHBOARDS = DASHBOARDS_MAX
 
 
 def _scope(workspace_id: UUID, owner_id: UUID | None):

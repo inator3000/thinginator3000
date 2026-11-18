@@ -36,6 +36,8 @@ NOTE_COUNT = "{n}"
 PRICE = "price"
 # The cards a dashboard holds at most.
 DASHBOARD_CARDS_MAX = 24
+# Pages a workspace shares, and pages each member has of their own.
+DASHBOARDS_MAX = 20
 # The cards a layout names at most (a dashboard holds 24; room for a race).
 MAX_LAYOUT_KEYS = 64
 # The version of a dashboard's definition as JSON (export, Edit JSON, import):
@@ -521,6 +523,58 @@ class DashboardImportIn(StrictRequestModel):
 
     scope: Literal["shared", "personal"] = "personal"
     definition: DashboardDefinition
+
+
+class DashboardsPageDefinition(StrictRequestModel):
+    """One page of all of them as JSON: a page's definition without its
+    ``version`` (the file has one), with its ``scope`` and, in Edit all
+    pages, the ``id`` of the page it is (none: a new page)."""
+
+    id: UUID | None = None
+    name: DashboardName
+    scope: Literal["shared", "personal"]
+    cards: Annotated[list[CardDef], bounded_collection(max_length=DASHBOARD_CARDS_MAX)]
+
+
+class DashboardsDefinition(StrictRequestModel):
+    """All of a member's pages as JSON (Export all pages, Edit all pages,
+    Import): the shared ones in their order, then their own, each as a
+    page's definition is."""
+
+    version: Literal[2]
+    pages: Annotated[
+        list[DashboardsPageDefinition], bounded_collection(max_length=2 * DASHBOARDS_MAX)
+    ]
+
+    @model_validator(mode="after")
+    def _ids_once(self) -> DashboardsDefinition:
+        ids = [page.id for page in self.pages if page.id is not None]
+        if len(set(ids)) != len(ids):
+            raise ValueError("Each page is in the file once: two pages have the same id")
+        return self
+
+
+class DashboardsDefinitionSaveIn(StrictRequestModel):
+    """Edit all pages' Save: the ``definition`` to save, the one the editor
+    was given (``read``, as ``GET /dashboards/definition?editable=true``
+    gave it), and the ids of the pages it deletes (those of ``read`` left
+    out of ``definition``), each once, as the member confirmed them."""
+
+    read: DashboardsDefinition
+    definition: DashboardsDefinition
+    delete: Annotated[list[UUID], bounded_collection(max_length=2 * DASHBOARDS_MAX)] = Field(
+        default_factory=list
+    )
+
+
+class DashboardsImportIn(StrictRequestModel):
+    """New pages, each last of its scope, from all pages as JSON: each in
+    the scope the file gives it (``file``; a shared one for owners and
+    editors), or all of them the member's own (``personal``). An ``id`` in
+    the file is not read: no page that is there changes."""
+
+    scope: Literal["file", "personal"] = "file"
+    definition: DashboardsDefinition
 
 
 class DashboardCardOut(StrictResponseModel):

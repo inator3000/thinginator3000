@@ -1,0 +1,264 @@
+"""All of a member's pages as JSON, in one file: what Export all pages writes
+and Edit all pages shows (``export_pages``), Edit all pages' Save
+(``save_pages``: every page's name, order and cards, new pages and deleted
+ones, at once or not at all) and Import of such a file (``import_pages``:
+new pages, never one that is there). Each page is as a page's definition is
+(``definitions``), with its scope and, in Edit all pages, its id.
+
+Edit all pages holds the pages the member may change: an owner's or an
+editor's are the shared ones and their own, a viewer's only their own. A
+viewer's shared pages are not in it and Save leaves them as they are; a
+shared page given by a viewer, or by its id, is a problem of that page.
+"""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from inator_backend_kit.context import OperationContext
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.application import errors
+from app.application.dashboard import pages
+from app.application.dashboard.cards import WRITE_ROLES, card_rows, list_dashboards, lock_workspace
+from app.application.dashboard.definitions import Location, _card_rows, _definition, _problems
+from app.contracts.dashboard import (
+    DEFINITION_VERSION,
+    DashboardDefinition,
+    DashboardsDefinition,
+    DashboardsDefinitionSaveIn,
+    DashboardsImportIn,
+    DashboardsOut,
+    DashboardsPageDefinition,
+)
+from app.ports.persistence import UnitOfWorkFactory
+from db.models import Dashboard, DashboardCard, DashboardTile
+
+SHARED_READ_ONLY = "Shared pages are read-only for viewers: leave this page out"
+NOT_YOURS = "No page of yours has this id: leave the id out to add a new page"
+SHARED_FOR_EDITORS = "Only owners and editors add shared pages"
+STAYS_SHARED = "A shared page stays shared"
+LAST_SHARED = "The workspace keeps one shared page"
+
+
+async def _pages(
+    db: AsyncSession, workspace: OperationContext, *, editable: bool
+) -> list[Dashboard]:
+    """The member's pages in the strip's order (the shared ones, then their
+    own); ``editable``: only those they may change."""
+
+    own = Dashboard.owner_id == workspace.actor_id
+    shared = Dashboard.owner_id.is_(None)
+    if editable and workspace.role not in WRITE_ROLES:
+        seen = own
+    else:
+        seen = shared | own
+    return list(
+        (
+            await db.execute(
+                select(Dashboard)
+                .where(Dashboard.workspace_id == workspace.workspace_id, seen)
+                .order_by(Dashboard.owner_id.is_not(None), Dashboard.position, Dashboard.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def _as_definition(db: AsyncSession, held: list[Dashboard]) -> DashboardsDefinition:
+    out: list[DashboardsPageDefinition] = []
+    for dashboard in held:
+        one = await _definition(db, dashboard, await card_rows(db, dashboard.id))
+        out.append(
+            DashboardsPageDefinition(
+                id=dashboard.id,
+                name=one.name,
+                scope="shared" if dashboard.owner_id is None else "personal",
+                cards=one.cards,
+            )
+        )
+    return DashboardsDefinition(version=DEFINITION_VERSION, pages=out)
+
+
+def _one(page: DashboardsPageDefinition) -> DashboardDefinition:
+    """The page as a page's own definition (its cards already hold)."""
+
+    return DashboardDefinition.model_construct(
+        version=DEFINITION_VERSION, name=page.name, cards=page.cards
+    )
+
+
+async def export_pages(
+    workspace: OperationContext, db: AsyncSession, *, editable: bool = False
+) -> DashboardsDefinition:
+    """Every page the member sees (Export), or only those they may change
+    (``editable``: Edit all pages)."""
+
+    return await _as_definition(db, await _pages(db, workspace, editable=editable))
+
+
+async def _card_problems(
+    db: AsyncSession, workspace_id: UUID, definition: DashboardsDefinition
+) -> list[tuple[Location, str]]:
+    found: list[tuple[Location, str]] = []
+    for index, page in enumerate(definition.pages):
+        for where, message in await _problems(db, workspace_id, _one(page)):
+            found.append((("definition", "pages", index, *where), message))
+    return found
+
+
+def _counted(scopes: list[str]) -> list[tuple[Location, str]]:
+    """Too many pages of a scope, where the file says so."""
+
+    found: list[tuple[Location, str]] = []
+    for scope, label in (("shared", "shared pages"), ("personal", "pages of your own")):
+        if scopes.count(scope) > pages.MAX_DASHBOARDS:
+            found.append((("definition", "pages"), f"At most {pages.MAX_DASHBOARDS} {label}"))
+    return found
+
+
+async def save_pages(
+    payload: DashboardsDefinitionSaveIn,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> DashboardsOut:
+    """The member's pages they may change become ``definition``'s, all at
+    once: each page's name, scope, order and cards; a page without an id is
+    added; a page left out is deleted, when ``delete`` names exactly those.
+    Nothing is written unless all of it holds. Pages that are no longer
+    ``read`` (another member's change meanwhile) are refused: 409."""
+
+    workspace_id = workspace.workspace_id
+    writer = workspace.role in WRITE_ROLES
+    definition = payload.definition
+    async with uow_factory() as uow:
+        await lock_workspace(db, workspace_id)
+        held = await _pages(db, workspace, editable=True)
+        now = await _as_definition(db, held)
+        if now.model_dump(mode="json") != payload.read.model_dump(mode="json"):
+            raise errors.dashboard_definition_stale()
+        by_id = {dashboard.id: dashboard for dashboard in held}
+        seen = {dashboard.id for dashboard in await _pages(db, workspace, editable=False)}
+
+        problems: list[tuple[Location, str]] = []
+        for index, page in enumerate(definition.pages):
+            at: Location = ("definition", "pages", index)
+            if page.id is not None and page.id not in by_id:
+                problems.append(((*at, "id"), SHARED_READ_ONLY if page.id in seen else NOT_YOURS))
+            if page.scope == "shared" and not writer:
+                problems.append(((*at, "scope"), SHARED_FOR_EDITORS))
+            elif page.scope == "personal" and page.id in by_id and by_id[page.id].owner_id is None:
+                problems.append(((*at, "scope"), STAYS_SHARED))
+        scopes = [page.scope for page in definition.pages]
+        problems += _counted(scopes)
+        if writer and "shared" not in scopes:
+            problems.append((("definition", "pages"), LAST_SHARED))
+        problems += await _card_problems(db, workspace_id, definition)
+        kept = {page.id for page in definition.pages if page.id is not None}
+        removed = [dashboard for dashboard in held if dashboard.id not in kept]
+        if len(set(payload.delete)) != len(payload.delete) or set(payload.delete) != {
+            dashboard.id for dashboard in removed
+        }:
+            names = ", ".join(f"“{dashboard.name}”" for dashboard in removed)
+            problems.append(
+                (
+                    ("delete",),
+                    f"Saving deletes {names}: name exactly those pages in delete"
+                    if removed
+                    else "Saving deletes no page: delete names none",
+                )
+            )
+        if problems:
+            raise errors.DashboardDefinitionInvalid(problems)
+
+        for dashboard in removed:
+            await db.delete(dashboard)
+        read = {page.id: page for page in now.pages}
+        position = {"shared": 0, "personal": 0}
+        for page in definition.pages:
+            # Each scope's pages in the file's order.
+            slot = position[page.scope]
+            position[page.scope] += 1
+            owner_id = None if page.scope == "shared" else workspace.actor_id
+            dashboard = by_id.get(page.id) if page.id is not None else None
+            list_ids: dict[str, UUID] = {}
+            if dashboard is None:
+                dashboard = Dashboard(
+                    workspace_id=workspace_id, owner_id=owner_id, name=page.name, position=slot
+                )
+                db.add(dashboard)
+                await db.flush()
+            else:
+                dashboard.name = page.name
+                dashboard.owner_id = owner_id
+                dashboard.position = slot
+                # A page whose cards are as they were keeps them.
+                before = read[dashboard.id].model_dump(mode="json")["cards"]
+                if page.model_dump(mode="json")["cards"] == before:
+                    continue
+                rows = await card_rows(db, dashboard.id)
+                list_ids = {
+                    row.query: row.list_id
+                    for row in reversed(rows)
+                    if row.kind == "query" and row.query and row.list_id
+                }
+                held_cards = select(DashboardCard.id).where(
+                    DashboardCard.dashboard_id == dashboard.id
+                )
+                await db.execute(delete(DashboardTile).where(DashboardTile.card_id.in_(held_cards)))
+                await db.execute(
+                    delete(DashboardCard).where(DashboardCard.dashboard_id == dashboard.id)
+                )
+            cards, tiles = _card_rows(workspace_id, dashboard.id, _one(page), list_ids)
+            db.add_all(cards)
+            db.add_all(tiles)
+        await db.flush()
+        await uow.commit()
+    return await list_dashboards(workspace=workspace, db=db, uow_factory=uow_factory)
+
+
+async def import_pages(
+    payload: DashboardsImportIn,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> DashboardsOut:
+    """A new page for each of the file's, last of its scope, in the file's
+    order; no page that is there changes. ``personal``: all of them the
+    member's own."""
+
+    workspace_id = workspace.workspace_id
+    definition = payload.definition
+    scopes = [
+        "personal" if payload.scope == "personal" else page.scope for page in definition.pages
+    ]
+    if "shared" in scopes and workspace.role not in WRITE_ROLES:
+        raise errors.workspace_editor_required()
+    async with uow_factory() as uow:
+        await lock_workspace(db, workspace_id)
+        for scope, owner_id in (("shared", None), ("personal", workspace.actor_id)):
+            held = await pages.held_dashboards(db, workspace_id, owner_id)
+            if held + scopes.count(scope) > pages.MAX_DASHBOARDS:
+                raise errors.dashboard_limit(pages.MAX_DASHBOARDS)
+        problems = await _card_problems(db, workspace_id, definition)
+        if problems:
+            raise errors.DashboardDefinitionInvalid(problems)
+        for page, scope in zip(definition.pages, scopes, strict=True):
+            owner_id = None if scope == "shared" else workspace.actor_id
+            dashboard = Dashboard(
+                workspace_id=workspace_id,
+                owner_id=owner_id,
+                name=page.name,
+                position=await pages.end_position(db, workspace_id, owner_id),
+            )
+            db.add(dashboard)
+            await db.flush()
+            cards, tiles = _card_rows(workspace_id, dashboard.id, _one(page))
+            db.add_all(cards)
+            db.add_all(tiles)
+            await db.flush()
+        await uow.commit()
+    return await list_dashboards(workspace=workspace, db=db, uow_factory=uow_factory)
