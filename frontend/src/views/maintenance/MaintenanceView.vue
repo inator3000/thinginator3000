@@ -9,14 +9,15 @@ import {
   ComboBox,
   DateInput,
   EmptyState,
-  FormGrid,
+  FilterField,
+  FilterToolbar,
   InlineNotice,
   Loading,
   PageHeader,
   PageShell,
   Row,
   SegmentedPicker,
-  TextInput,
+  Select,
   ToneChip,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
@@ -37,6 +38,8 @@ import '../../styles/things.css'
 // The workspace's maintenance across its Things. Upcoming: what is open, the
 // overdue first. History: what was done or skipped, with what it cost. The
 // filters live in the address, so `/maintenance?due=overdue` opens on those.
+// As on Things: one toolbar, the search first, the filters behind its funnel
+// (which counts the ones set), the view after them.
 const route = useRoute()
 const router = useRouter()
 const canEdit = useSettingsStore().canEdit()
@@ -224,6 +227,27 @@ async function marked() {
   void refreshMaintenanceSummary()
 }
 
+// Closed on arrival, whatever the address filters, as on Things: the funnel's
+// count says what is applied, and the panel opens from it to clear it.
+const filtersOpen = ref(false)
+const activeFilters = computed(() => {
+  const f = filters.value
+  const set = f.view === 'upcoming' ? [f.due !== 'all'] : [!!f.from, !!f.to]
+  return [...set, !!f.place_id, !!f.tag, f.repeating !== 'any'].filter(Boolean).length
+})
+// Reset clears the filters; the view and what is typed stay.
+function resetFilters() {
+  filters.value = {
+    ...filters.value,
+    due: 'all',
+    place_id: null,
+    tag: null,
+    repeating: 'any',
+    from: null,
+    to: null,
+  }
+}
+
 const empty = computed(() =>
   filters.value.view === 'history' ? 'Nothing done yet' : 'Nothing is due',
 )
@@ -232,84 +256,105 @@ const empty = computed(() =>
 <template>
   <PageShell>
     <PageHeader title="Maintenance" :description="filters.view === 'history' ? spent : ''" />
-    <Card>
-      <CardContent class="t-maint-filters">
-        <SegmentedPicker
-          v-model="filters.view"
-          :options="views"
-          fit="content"
-          aria-label="Maintenance view"
-        />
-        <FormGrid>
-          <TextInput
-            v-model="search"
-            placeholder="Search a thing or an entry"
-            aria-label="Search"
-          />
-          <ComboBox
-            v-if="filters.view === 'upcoming'"
-            :model-value="filters.due"
-            :options="dueOptions"
-            aria-label="Due"
-            @update:model-value="(value: string | string[] | null) => pick('due', value)"
-          />
-          <ComboBox
-            :model-value="filters.place_id ?? ''"
-            :options="placeOptions"
-            filterable
-            aria-label="Place"
-            @update:model-value="(value: string | string[] | null) => pick('place_id', value)"
-          />
-          <ComboBox
-            :model-value="filters.tag ?? ''"
-            :options="tagOptions"
-            filterable
-            aria-label="Tag"
-            @update:model-value="(value: string | string[] | null) => pick('tag', value)"
-          />
-          <ComboBox
-            :model-value="filters.repeating"
-            :options="repeatingOptions"
-            aria-label="Repeating"
-            @update:model-value="(value: string | string[] | null) => pick('repeating', value)"
-          />
-          <template v-if="filters.view === 'history'">
-            <DateInput v-model="filters.from" clearable placeholder="From" aria-label="From" />
-            <DateInput v-model="filters.to" clearable placeholder="To" aria-label="To" />
-          </template>
-        </FormGrid>
-      </CardContent>
-      <CardContent v-if="loading && !items.length"><Loading compact /></CardContent>
-      <CardContent v-else-if="failure">
-        <InlineNotice tone="error">{{ failure }}</InlineNotice>
-      </CardContent>
-      <EmptyState v-else-if="!items.length" :title="empty" />
-      <CardRows v-else>
-        <Row v-for="entry in items" :key="entry.id" :to="`/things/${entry.thing.id}`">
-          <template #leading>
-            <ThingThumb
-              :name="entry.thing.name"
-              :place="entry.thing.is_place"
-              :cover="entry.thing.cover"
-            />
-          </template>
-          <span class="t-strong t-clamp-2">{{ entry.title }}</span>
-          <span class="t-meta t-maint-row__meta">
-            <ToneChip v-if="dueState(entry)" :tone="dueState(entry)?.tone" compact>{{
-              dueState(entry)?.text
-            }}</ToneChip>
-            <ToneChip v-if="entry.series_id" tone="info" compact>↻</ToneChip>
-            <span>{{ entry.thing.name }} · {{ entryMeta(entry) }}</span>
-          </span>
-          <template v-if="canEdit && entry.state === 'planned'" #actions>
-            <Button size="small" @click.stop="markDone(entry)">Done</Button>
-          </template>
-        </Row>
-      </CardRows>
-      <CardContent v-if="cursor">
-        <Button :loading="more" @click="load(cursor)">Show more</Button>
-      </CardContent>
-    </Card>
+    <div class="t-stack">
+      <Card>
+        <CardContent padding="compact">
+          <FilterToolbar
+            v-model:search="search"
+            v-model:show-filters="filtersOpen"
+            :active-count="activeFilters"
+            search-placeholder="Search a thing or an entry"
+            @reset="resetFilters"
+          >
+            <FilterField v-if="filters.view === 'upcoming'" label="Due">
+              <Select
+                :model-value="filters.due"
+                :options="dueOptions"
+                aria-label="Due"
+                @update:model-value="pick('due', $event)"
+              />
+            </FilterField>
+            <template v-else>
+              <FilterField label="From">
+                <DateInput v-model="filters.from" clearable aria-label="From" />
+              </FilterField>
+              <FilterField label="To">
+                <DateInput v-model="filters.to" clearable aria-label="To" />
+              </FilterField>
+            </template>
+            <FilterField label="Place">
+              <ComboBox
+                :model-value="filters.place_id ?? ''"
+                :options="placeOptions"
+                filterable
+                aria-label="Place"
+                @update:model-value="(value: string | string[] | null) => pick('place_id', value)"
+              />
+            </FilterField>
+            <FilterField label="Tag">
+              <ComboBox
+                :model-value="filters.tag ?? ''"
+                :options="tagOptions"
+                filterable
+                aria-label="Tag"
+                @update:model-value="(value: string | string[] | null) => pick('tag', value)"
+              />
+            </FilterField>
+            <FilterField label="Repeating">
+              <Select
+                :model-value="filters.repeating"
+                :options="repeatingOptions"
+                aria-label="Repeating"
+                @update:model-value="pick('repeating', $event)"
+              />
+            </FilterField>
+            <!-- Upcoming or History where Things has Rows, Cards or Table. -->
+            <template #trailing>
+              <SegmentedPicker
+                v-model="filters.view"
+                :options="views"
+                size="small"
+                fit="content"
+                class="t-maint-view"
+                aria-label="Maintenance view"
+              />
+            </template>
+          </FilterToolbar>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent v-if="loading && !items.length"><Loading compact /></CardContent>
+        <CardContent v-else-if="failure">
+          <InlineNotice tone="error">{{ failure }}</InlineNotice>
+        </CardContent>
+        <EmptyState v-else-if="!items.length" :title="empty" />
+        <CardRows v-else>
+          <Row v-for="entry in items" :key="entry.id" :to="`/things/${entry.thing.id}`">
+            <template #leading>
+              <ThingThumb
+                :name="entry.thing.name"
+                :place="entry.thing.is_place"
+                :cover="entry.thing.cover"
+              />
+            </template>
+            <span class="t-strong t-clamp-2">{{ entry.title }}</span>
+            <span class="t-meta t-maint-row__meta">
+              <ToneChip v-if="dueState(entry)" :tone="dueState(entry)?.tone" compact>{{
+                dueState(entry)?.text
+              }}</ToneChip>
+              <ToneChip v-if="entry.series_id" tone="info" compact>↻</ToneChip>
+              <span>{{ entry.thing.name }} · {{ entryMeta(entry) }}</span>
+            </span>
+            <template v-if="canEdit && entry.state === 'planned'" #actions>
+              <Button size="small" @click.stop="markDone(entry)">Done</Button>
+            </template>
+          </Row>
+        </CardRows>
+        <CardContent v-if="cursor">
+          <Button :loading="more" @click="load(cursor)">Show more</Button>
+        </CardContent>
+      </Card>
+    </div>
     <MaintenanceModal
       v-model:show="doneOpen"
       :thing-id="marking?.thing.id ?? ''"
@@ -322,9 +367,9 @@ const empty = computed(() =>
 </template>
 
 <style scoped>
-.t-maint-filters {
-  display: grid;
-  gap: 12px;
+.t-maint-view {
+  flex: none;
+  width: auto;
 }
 .t-maint-row__meta {
   flex-wrap: wrap;
