@@ -247,7 +247,7 @@ describe('the page strip with many long-named pages', () => {
       expect(actions).toBeDefined()
       // A + alone, quiet at rest (no frame, no fill), "Add page" in its tooltip.
       expect(add!.textContent?.trim()).toBe('')
-      expect(add!.closest('[title]')?.getAttribute('title')).toBe('Add page')
+      expect(add!.getAttribute('title')).toBe('Add page')
       const look = getComputedStyle(add!)
       expect(look.backgroundColor).toBe('rgba(0, 0, 0, 0)')
       expect(look.borderTopColor).toBe('rgba(0, 0, 0, 0)')
@@ -260,6 +260,17 @@ describe('the page strip with many long-named pages', () => {
       expect(plus.left - shown().right).toBeLessThanOrEqual(8)
       expect(more.left).toBeGreaterThan(plus.right)
       expect(more.right).toBeLessThanOrEqual(window.innerWidth)
+
+      // Its menu open: the tooltip is the button's, none of the rows'.
+      add!.click()
+      await flushPromises()
+      await settle()
+      const rows = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      expect(rows.map((row) => row.textContent?.trim())).toContain('Just for me')
+      for (const row of rows) expect(row.closest('[title]'), row.textContent ?? '').toBeNull()
+      add!.click()
+      await flushPromises()
+      await settle()
 
       // A tab held at the last place and at the first: its slot is drawn whole.
       let letGo = hold(tabs().at(-1)!, -6)
