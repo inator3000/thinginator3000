@@ -796,39 +796,58 @@ function defaultTermsKept(base: string, typed: string, vocabulary?: QueryVocabul
 }
 
 export interface DefaultFilter {
-  /** The default search's term as written (`status:owned`, `-is:place`). */
-  term: string
-  /** The keys it is about: `key:any` for each drops it. */
+  /** The default search's terms as written (`status:owned`, `-is:place`):
+   * those about one key (or keys a term joins) go together, as `key:any`
+   * drops every term about its key. */
+  terms: string[]
+  /** The keys they are about: `key:any` for each drops them. */
   keys: string[]
 }
 
 /** The filters of the default search still applied under what is typed: the
- * terms a typed `key:any` could drop. A `sort:` term filters nothing, and a
- * plain word has no key to drop it by: neither is one. */
+ * terms a typed `key:any` could drop, grouped by the keys they share. A
+ * `sort:` term filters nothing, and a plain word has no key to drop it by:
+ * neither is one. */
 export function defaultFilters(
   base: string,
   typed: string,
   vocabulary?: QueryVocabulary,
 ): DefaultFilter[] {
-  return defaultTermsKept(base, typed, vocabulary)
-    .map((term) => ({ term, keys: [...keysAbout(term, vocabulary)] }))
-    .filter(({ keys }) => keys.length && !keys.includes('sort'))
+  const out: DefaultFilter[] = []
+  for (const term of defaultTermsKept(base, typed, vocabulary)) {
+    const keys = [...keysAbout(term, vocabulary)]
+    if (!keys.length || keys.includes('sort')) continue
+    const sharing = out.filter((one) => one.keys.some((key) => keys.includes(key)))
+    const merged = {
+      terms: [...sharing.flatMap((one) => one.terms), term],
+      keys: [...new Set([...sharing.flatMap((one) => one.keys), ...keys])],
+    }
+    out.splice(0, out.length, ...out.filter((one) => !sharing.includes(one)), merged)
+  }
+  return out
 }
 
-/** What `count` Things a default filter hides are, read from its term:
- * `status:owned` hides the Wanted and Gone ones, `-is:place` the places;
- * any other term says it is what hides them. */
-export function hiddenByLabel(term: string, count: number): string {
-  const status = /^(-?)status:([a-z|]+)$/i.exec(term)
-  if (status) {
-    const named = new Set((status[2] as string).toLowerCase().split('|'))
-    const hidden = STATUSES.filter((value) => named.has(value) === !!status[1])
+/** What `count` Things the default's `terms` hide are: `status:owned` (or
+ * `status:owned|gone -status:gone`) hides the Wanted and Gone ones,
+ * `-is:place` the places; other terms say they are what hides them. */
+export function hiddenByLabel(terms: string[], count: number): string {
+  const statuses = terms.map((term) => /^(-?)status:([a-z|]+)$/i.exec(term))
+  if (statuses.every(Boolean)) {
+    let shown: string[] = [...STATUSES]
+    for (const [, not, values] of statuses as RegExpExecArray[]) {
+      const named = (values as string).toLowerCase().split('|')
+      shown = shown.filter((value) => named.includes(value) !== !!not)
+    }
+    const hidden = STATUSES.filter((value) => !shown.includes(value))
     if (hidden.length && hidden.length < STATUSES.length)
       return `${count} ${hidden.map((value) => value[0]?.toUpperCase() + value.slice(1)).join(' or ')}`
   }
-  if (/^-is:place$/i.test(term)) return `${count} ${count === 1 ? 'place' : 'places'}`
-  if (/^is:place$/i.test(term)) return `${count} not ${count === 1 ? 'a place' : 'places'}`
-  return `${count} outside ${term}`
+  const [term] = terms
+  if (terms.length === 1 && /^-is:place$/i.test(term as string))
+    return `${count} ${count === 1 ? 'place' : 'places'}`
+  if (terms.length === 1 && /^is:place$/i.test(term as string))
+    return `${count} not ${count === 1 ? 'a place' : 'places'}`
+  return `${count} outside ${terms.join(' ')}`
 }
 
 /** The query with its top-level `key:`/`key=` terms taken out and `key:any`

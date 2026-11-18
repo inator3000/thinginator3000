@@ -232,6 +232,29 @@ describe('a search the default filters to nothing', () => {
     expect(lines()).toEqual(['1 place · Show it', 'Search without defaults (1)'])
   })
 
+  it('takes the default terms on one key as one filter, as key:any drops them all', async () => {
+    api.settings.mockImplementation(settingsWith('status:owned|gone -status:gone -is:place'))
+    await openThings()
+    await typeInto('lance')
+
+    expect(lines()).toEqual([
+      '2 Wanted or Gone · Show them',
+      '1 place · Show it',
+      'Search without defaults (4)',
+    ])
+    link('Show them').click()
+    await settle()
+    expect(field()?.value).toBe('lance status:any')
+  })
+
+  it('offers no "without defaults" beside the one filter there is', async () => {
+    api.settings.mockImplementation(settingsWith('status:owned|gone -status:gone'))
+    await openThings()
+    await typeInto('lance -is:place')
+
+    expect(lines()).toEqual(['2 Wanted or Gone · Show them'])
+  })
+
   it('without a default search, the empty result is as it was', async () => {
     api.settings.mockImplementation(settingsWith(''))
     await openThings()

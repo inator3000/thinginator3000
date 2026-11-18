@@ -427,7 +427,7 @@ async function hiddenByDefault(
   const allKeys = [...new Set(filters.flatMap((one) => one.keys))]
   const [all, ...each] = await Promise.all([
     filters.length > 1 ? link(() => 'Search without defaults', allKeys) : null,
-    ...filters.map((one) => link((count) => hiddenByLabel(one.term, count), one.keys)),
+    ...filters.map((one) => link((count) => hiddenByLabel(one.terms, count), one.keys)),
   ])
   const shown = each.filter((one): one is HiddenLink => !!one?.count)
   const wider = all?.count ? all : null
@@ -1070,8 +1070,6 @@ onMounted(() => {
   gap: 4px;
   margin: 0;
   padding: 0;
-  color: var(--color-text-muted);
-  font-size: 13px;
   list-style: none;
 }
 .t-hidden__show {
