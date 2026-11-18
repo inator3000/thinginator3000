@@ -1,0 +1,213 @@
+{
+  "version": 2,
+  "pages": [
+    {
+      "name": "Home",
+      "scope": "shared",
+      "cards": [
+        {
+          "kind": "group",
+          "title": null,
+          "tiles": [
+            {
+              "label": "Things",
+              "query": "-is:place",
+              "aggregate": "count",
+              "field": null,
+              "tone": null,
+              "note": "+{n} this week",
+              "note_query": "-is:place added>-7d"
+            },
+            {
+              "label": "Places",
+              "query": "is:place",
+              "aggregate": "count",
+              "field": null,
+              "tone": null,
+              "note": "{n} top level",
+              "note_query": "is:place !place"
+            },
+            {
+              "label": "Wanted",
+              "query": "status:wanted -is:place",
+              "aggregate": "count",
+              "field": null,
+              "tone": "brand",
+              "note": "to get later",
+              "note_query": null
+            },
+            {
+              "label": "Gone",
+              "query": "status:gone -is:place",
+              "aggregate": "count",
+              "field": null,
+              "tone": null,
+              "note": "sold, given, thrown",
+              "note_query": null
+            }
+          ],
+          "column": "wide",
+          "span": "row",
+          "click_through": true,
+          "hidden": false
+        },
+        {
+          "kind": "query",
+          "query": "-is:place sort:added:desc",
+          "aggregate": "tiles",
+          "field": null,
+          "top_n": 8,
+          "title": "Recently added",
+          "column": "wide",
+          "span": "column",
+          "click_through": true,
+          "hidden": false
+        },
+        {
+          "kind": "query",
+          "query": "is:place !place sort:name",
+          "aggregate": "places",
+          "field": null,
+          "top_n": 20,
+          "title": "Places",
+          "column": "wide",
+          "span": "column",
+          "click_through": true,
+          "hidden": false
+        },
+        {
+          "kind": "query",
+          "query": "status:owned price:*",
+          "aggregate": "sum",
+          "field": "price",
+          "top_n": null,
+          "title": "What it cost",
+          "column": "narrow",
+          "span": "column",
+          "click_through": true,
+          "hidden": false
+        },
+        {
+          "kind": "query",
+          "query": "status:wanted sort:price:asc",
+          "aggregate": "sum",
+          "field": "price",
+          "top_n": null,
+          "title": "Wanted Price",
+          "column": "narrow",
+          "span": "column",
+          "click_through": true,
+          "hidden": false
+        },
+        {
+          "kind": "query",
+          "query": "status:owned sort:warranty",
+          "aggregate": "warranty",
+          "field": null,
+          "top_n": 8,
+          "title": "Warranties ending",
+          "column": "narrow",
+          "span": "column",
+          "click_through": true,
+          "hidden": false
+        },
+        {
+          "kind": "query",
+          "query": "status:owned",
+          "aggregate": "due",
+          "field": null,
+          "top_n": 8,
+          "title": "Maintenance due",
+          "column": "narrow",
+          "span": "column",
+          "click_through": true,
+          "hidden": false
+        },
+        {
+          "kind": "query",
+          "query": "status:owned",
+          "aggregate": "missing",
+          "field": null,
+          "top_n": 5,
+          "title": "Needs attention",
+          "column": "narrow",
+          "span": "column",
+          "click_through": true,
+          "hidden": false
+        },
+        {
+          "kind": "query",
+          "query": "",
+          "aggregate": "classes",
+          "field": null,
+          "top_n": 6,
+          "title": "Classes",
+          "column": "narrow",
+          "span": "column",
+          "click_through": true,
+          "hidden": false
+        },
+        {
+          "query": "status:owned",
+          "aggregate": "sum",
+          "field": "price",
+          "by": "bought",
+          "step": "week",
+          "steps": 52,
+          "title": null,
+          "click_through": true,
+          "kind": "chart",
+          "column": "wide",
+          "span": "column",
+          "hidden": false
+        }
+      ]
+    },
+    {
+      "name": "Buy it",
+      "scope": "shared",
+      "cards": [
+        {
+          "kind": "group",
+          "title": null,
+          "tiles": [
+            {
+              "label": "Total cores",
+              "query": "class:cpu status:owned",
+              "aggregate": "sum",
+              "field": "cpu.cores",
+              "tone": null,
+              "note": null,
+              "note_query": null
+            },
+            {
+              "label": "Total RAM",
+              "query": "class:ram status:owned",
+              "aggregate": "sum",
+              "field": "ram.capacity",
+              "tone": null,
+              "note": null,
+              "note_query": null
+            }
+          ],
+          "column": "wide",
+          "span": "row",
+          "click_through": true,
+          "hidden": false
+        },
+        {
+          "kind": "query",
+          "query": "sort:changed:desc",
+          "aggregate": "top",
+          "field": "price",
+          "top_n": 5,
+          "title": "Most valued items",
+          "column": "narrow",
+          "span": "row",
+          "click_through": true,
+          "hidden": false
+        }
+      ]
+    }
+  ]
+}

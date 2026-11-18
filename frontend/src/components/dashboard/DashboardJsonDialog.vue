@@ -22,10 +22,12 @@ import type {
   DashboardsDefinition,
 } from '../../api/contracts'
 import {
+  type Plan,
   type Problem,
+  asAllPages,
   isAllPages,
-  leftOut,
   parseJson,
+  plan,
   pretty,
   refused,
 } from '../../lib/dashboardJson'
@@ -34,11 +36,13 @@ import DashboardJsonField from './DashboardJsonField.vue'
 // A page as JSON, or all of them. Edit JSON (`page` given): the open page's
 // name and cards. Edit all pages (`all`): every page the member may change
 // (an owner's or editor's shared pages and their own; a viewer's own), their
-// names, order and cards, a page added where it has no id, one left out
-// deleted once the member confirms it. Either is saved all at once, or
-// nothing when the server finds a problem, each named under the editor with
-// its page and card. Import (neither): a page's file, or a file of all
-// pages, becomes new pages; no page there is changed.
+// names, order and cards; a page without an id is the page of its name
+// (and scope) when only one is, else added; one left out is deleted. Before
+// a Save that deletes a page or takes one by its name, the member is shown
+// what it does. Either is saved all at once, or nothing when the server
+// finds a problem, each named under the editor with its page and card.
+// Import (neither): a page's file, or a file of all pages, becomes new
+// pages, or replaces the pages of the same name (none is deleted).
 const props = defineProps<{
   page?: DashboardPage | null
   all?: boolean
@@ -65,6 +69,10 @@ const ALL_SCOPES = [
   { value: 'file', label: 'As in the file' },
   { value: 'personal', label: 'All just for me' },
 ]
+const SAME_NAME = [
+  { value: 'add', label: 'Add as new pages' },
+  { value: 'replace', label: 'Replace them' },
+]
 
 const text = ref('')
 const loaded = ref('')
@@ -78,6 +86,7 @@ const failure = ref('')
 const problems = ref<Problem[]>([])
 const scope = ref<'shared' | 'personal'>('personal')
 const allScope = ref<'file' | 'personal'>('file')
+const sameName = ref<'add' | 'replace'>('add')
 const picker = ref<HTMLInputElement | null>(null)
 
 const mode = computed(() => (props.all ? 'all' : props.page ? 'page' : 'import'))
@@ -108,11 +117,11 @@ const subtitle = computed(() =>
       : 'Your own pages, saved all at once; shared pages are read-only for viewers'
     : mode.value === 'page'
       ? 'Its name and cards, saved all at once'
-      : 'A page or all pages, from a .dashboard.json file or pasted; they become new pages',
+      : 'A page or all pages, from a .dashboard.json file or pasted',
 )
 const hint = computed(() =>
   mode.value === 'all'
-    ? 'version 2 · pages and cards in their order · no "id": a new page'
+    ? 'version 2 · pages and cards in their order · no "id": the page of that name, or a new one'
     : mode.value === 'page'
       ? 'version 2 · cards in their order'
       : 'version 2 · a page, or all pages',
@@ -128,6 +137,7 @@ async function open() {
   readAll.value = null
   scope.value = props.canAddShared ? 'shared' : 'personal'
   allScope.value = props.canAddShared ? 'file' : 'personal'
+  sameName.value = 'add'
   text.value = ''
   loaded.value = ''
   if (!editing.value) return
@@ -151,37 +161,90 @@ async function open() {
   }
 }
 
-/** Edit all pages' Save deletes the pages left out: only once the member says so. */
-async function confirmedDeletes(value: unknown): Promise<string[] | null> {
-  if (!readAll.value) return null
-  const gone = leftOut(readAll.value, value)
-  if (!gone.length) return []
-  const names = gone.map((page) => `“${page.name}”`)
-  const shared = gone.some((page) => page.scope === 'shared')
-  const yes = await confirmAction({
-    title: gone.length === 1 ? `Delete ${names[0]}?` : `Delete ${gone.length} pages?`,
-    content: `Saving deletes ${names.join(', ')} and their cards. The Things stay as they are.`,
+const SCOPE_LABEL: Record<string, string> = { shared: 'shared', personal: 'just for me' }
+
+/**
+ * What a Save of all pages, or an import replacing pages by name, does,
+ * shown first when it deletes a page or takes one by its name: true once
+ * the member says so. Where a name is not clear the server refuses it, so
+ * there is nothing to ask.
+ */
+async function confirmed(planned: Plan, importing: boolean): Promise<boolean> {
+  const gone = planned.pages.filter((page) => page.what === 'deleted')
+  const by = planned.pages.filter((page) => page.what === 'matched')
+  if (planned.unclear || (!gone.length && !by.length)) return true
+  const names = (pages: Plan['pages']) => pages.map((page) => `“${page.name}”`)
+  const what = {
+    matched: importing ? 'replaced (same name)' : 'updated (matched by name)',
+    new: 'new',
+    deleted: 'deleted',
+  }
+  const said = [
+    ...(gone.length
+      ? [
+          `Saving deletes ${gone.length === 1 ? 'this page and its' : 'these pages and their'} cards. The Things stay as they are.`,
+        ]
+      : []),
+    ...(by.length
+      ? [
+          importing
+            ? 'A page of the same name takes the file’s cards in place of its own, where it is.'
+            : 'A page without "id" is the page of the same name: its cards become these.',
+        ]
+      : []),
+  ]
+  return confirmAction({
+    title: gone.length
+      ? gone.length === 1
+        ? `Delete ${names(gone)[0]}?`
+        : `Delete ${gone.length} pages?`
+      : importing
+        ? by.length === 1
+          ? `Replace ${names(by)[0]}?`
+          : `Replace ${by.length} pages?`
+        : by.length === 1
+          ? `Update ${names(by)[0]} by its name?`
+          : `Update ${by.length} pages by their names?`,
+    content: [...said, ...planned.pages.map((page) => `${page.name} · ${what[page.what]}`)].join(
+      ' ',
+    ),
     body: () => [
-      h(
-        'p',
-        `Saving deletes ${gone.length === 1 ? 'this page and its' : 'these pages and their'} cards. The Things stay as they are.`,
-      ),
+      ...said.map((line) => h('p', line)),
       h(
         'ul',
-        { 'aria-label': 'Pages to delete' },
-        gone.map((page) =>
+        { 'aria-label': 'Pages' },
+        planned.pages.map((page) =>
           h('li', [
             h('strong', page.name),
-            page.scope === 'shared' ? ' · shared' : ' · just for me',
+            ` · ${SCOPE_LABEL[page.scope] ?? page.scope} · ${what[page.what]}`,
           ]),
         ),
       ),
-      ...(shared ? [h('p', 'A shared page goes for everyone in this workspace.')] : []),
+      ...(gone.some((page) => page.scope === 'shared')
+        ? [h('p', 'A shared page goes for everyone in this workspace.')]
+        : []),
     ],
-    confirmLabel: gone.length === 1 ? 'Delete and save' : `Delete ${gone.length} and save`,
-    tone: 'danger',
+    confirmLabel: gone.length
+      ? gone.length === 1
+        ? 'Delete and save'
+        : `Delete ${gone.length} and save`
+      : importing
+        ? 'Replace and import'
+        : 'Save',
+    ...(gone.length ? { tone: 'danger' as const } : {}),
   })
-  return yes ? gone.map((page) => page.id).filter((id): id is string => Boolean(id)) : null
+}
+
+/** An import replacing pages by name: the file as all pages, and whether the member says so. */
+async function replacing(value: unknown): Promise<unknown | null> {
+  const file = importsAll.value ? value : asAllPages(value, scope.value)
+  const held = (await api.dashboardsDefinition(true)).pages
+  const planned = plan(held, file, {
+    ids: false,
+    deletes: false,
+    scope: importsAll.value && allScope.value === 'personal' ? 'personal' : undefined,
+  })
+  return (await confirmed(planned, true)) ? file : null
 }
 
 async function save() {
@@ -190,11 +253,24 @@ async function save() {
   const value = result.value
   failure.value = ''
   problems.value = []
+  // What the server is given, its problems found in it: a page's file
+  // replacing by name goes as a file of that one page.
+  let sent = value
   let remove: string[] = []
   if (mode.value === 'all') {
-    const confirmed = await confirmedDeletes(value)
-    if (!confirmed) return
-    remove = confirmed
+    if (!readAll.value) return
+    const planned = plan(readAll.value.pages, value)
+    if (!(await confirmed(planned, false))) return
+    remove = planned.remove
+  } else if (mode.value === 'import' && sameName.value === 'replace') {
+    try {
+      const file = await replacing(value)
+      if (file === null) return
+      sent = file
+    } catch (error) {
+      failure.value = requestFailureMessage(error, 'Nothing could be imported')
+      return
+    }
   }
   saving.value = true
   try {
@@ -204,14 +280,26 @@ async function save() {
     } else if (props.page) {
       if (!read.value) return
       emit('saved', await api.saveDashboardDefinition(props.page.id, read.value, value))
+    } else if (sameName.value === 'replace') {
+      emit(
+        'importedAll',
+        await api.importDashboards({
+          scope: importsAll.value ? allScope.value : 'file',
+          mode: 'replace',
+          definition: sent,
+        }),
+      )
     } else if (isAllPages(value)) {
-      emit('importedAll', await api.importDashboards({ scope: allScope.value, definition: value }))
+      emit(
+        'importedAll',
+        await api.importDashboards({ scope: allScope.value, mode: 'add', definition: value }),
+      )
     } else {
       emit('imported', await api.importDashboard({ scope: scope.value, definition: value }))
     }
     show.value = false
   } catch (error) {
-    const found = refused(error, value)
+    const found = refused(error, sent)
     if (found) problems.value = found
     else if (isApiError(error) && error.status === 409) stale.value = true
     else
@@ -249,6 +337,14 @@ async function readFile(event: Event) {
   >
     <Loading v-if="loading" label="Loading…" />
     <FormStack v-else>
+      <Field v-if="!editing" label="Pages of the same name">
+        <SegmentedPicker
+          v-model="sameName"
+          :options="SAME_NAME"
+          aria-label="Pages of the same name"
+          fit="equal"
+        />
+      </Field>
       <template v-if="!editing && canAddShared">
         <Field v-if="importsAll" label="New pages">
           <SegmentedPicker

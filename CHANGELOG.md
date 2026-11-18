@@ -235,11 +235,16 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   has Edit all pages as JSON and Export all pages
   (`<workspace>.dashboard.json`, `{version, pages: [{name, scope, cards}]}`,
   each page as its own file has it). Edit all pages saves every page's
-  name, order and cards, adds a page written without an `id` and deletes a
-  page left out only after a question that names it, all at once or
-  nothing; viewers edit their own pages there, shared ones stay read-only.
-  Import takes a page's file or a file of all pages (new pages, as in the
-  file or all just for me). The JSON editor colours the syntax, folds each
+  name, order and cards, takes a page written without an `id` to be the
+  page of the same name and scope where only one is (an exported file
+  pasted back updates its pages instead of deleting and adding them) or
+  else adds it, and deletes a page left out; a Save that deletes a page or
+  takes one by its name first shows what it does to each page, all at once
+  or nothing; viewers edit their own pages there, shared ones stay
+  read-only. Import takes a page's file or a file of all pages: new pages,
+  as in the file or all just for me, or, with **Pages of the same name:
+  Replace them** (`mode: "replace"` on `POST /dashboards/import-pages`),
+  the file's cards put in the pages of those names, none deleted. The JSON editor colours the syntax, folds each
   object and array from the gutter and lays pasted JSON out with Format.
 - **List descriptions.** A list has a description of its own: plain text
   of up to 2000 characters that keeps its lines (a delivery address, a

@@ -3,12 +3,14 @@
 // card, nothing saved then) and Export (a .dashboard.json file); Add page has
 // Import from JSON… (a new page, shared or just for me). A viewer exports a
 // shared page and imports only for themselves.
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError } from '@inator/ui-kit/api'
-import { ConfirmHost, clearToasts, Toaster } from '@inator/ui-kit/v2'
+import { ConfirmHost, clearToasts, SegmentedPicker, Toaster } from '@inator/ui-kit/v2'
 import type { DashboardCard, DashboardPage } from '../../src/api/contracts'
 import { builtin, cardsBody, countsGroup } from './dashboard-support'
 import { codeField, codeText, writeCode } from './code-field'
@@ -442,8 +444,8 @@ describe('All pages as JSON', () => {
     await flushPromises()
 
     expect(text(confirmBox())).toContain('Delete 2 pages?')
-    const gone = [...document.querySelectorAll('[aria-label="Pages to delete"] li')].map(text)
-    expect(gone).toEqual(['Garage · shared', 'Mine · just for me'])
+    const gone = [...document.querySelectorAll('[aria-label="Pages"] li')].map(text)
+    expect(gone).toEqual(['Garage · shared · deleted', 'Mine · just for me · deleted'])
     button('Cancel', confirmBox() ?? document).click()
     await flushPromises()
     expect(api.saveDashboardsDefinition).not.toHaveBeenCalled()
@@ -562,10 +564,181 @@ describe('All pages as JSON', () => {
     api.importDashboards.mockResolvedValue(listed(made))
     primary('Import').click()
     await flushPromises()
-    expect(api.importDashboards).toHaveBeenCalledWith({ scope: 'file', definition: file })
+    expect(api.importDashboards).toHaveBeenCalledWith({
+      scope: 'file',
+      mode: 'add',
+      definition: file,
+    })
     expect(api.importDashboard).not.toHaveBeenCalled()
     expect(tabs()).toEqual(['Home', 'Home', 'Garage', 'Mine'])
     expect(api.dashboardCards).toHaveBeenLastCalledWith('h2', TODAY)
+  })
+
+  // Export all pages of a workspace with Home and Buy it: a file without ids.
+  const EXPORTED = JSON.parse(
+    readFileSync(
+      resolve(__dirname, '../../../backend/tests/fixtures/all-pages.dashboard.json'),
+      'utf8',
+    ),
+  )
+  const listedPages = () => [...document.querySelectorAll('[aria-label="Pages"] li')].map(text)
+  // A segment picked (the picker sits in a Field's label, whose click
+  // happy-dom passes on to the first segment).
+  async function choose(group: string, value: string) {
+    const picker = wrapper
+      ?.findAllComponents(SegmentedPicker)
+      .find((one) => one.props('ariaLabel') === group)
+    if (!picker) throw new Error(`No picker ${group}`)
+    picker.vm.$emit('update:modelValue', value)
+    await flushPromises()
+  }
+
+  it('takes a page of an exported file by its name: Home updated, not deleted and added', async () => {
+    await open([HOME, GARAGE])
+    const read = { version: 2, pages: ALL.pages.slice(0, 2) }
+    api.dashboardsDefinition.mockResolvedValue(read)
+    await pick('Home: page actions', 'Edit all pages as JSON')
+    await write(JSON.stringify(EXPORTED))
+    primary('Save').click()
+    await flushPromises()
+
+    // Home is the Home there; Buy it is new; Garage, in no page of the file, goes.
+    expect(text(confirmBox())).toContain('Delete “Garage”?')
+    expect(listedPages()).toEqual([
+      'Home · shared · updated (matched by name)',
+      'Buy it · shared · new',
+      'Garage · shared · deleted',
+    ])
+    const after = [HOME, page('buy', 'Buy it', 'shared')]
+    api.saveDashboardsDefinition.mockResolvedValue(listed(after))
+    api.dashboards.mockResolvedValue(listed(after))
+    button('Delete and save', confirmBox() ?? document).click()
+    await flushPromises()
+    expect(api.saveDashboardsDefinition).toHaveBeenCalledWith(read, EXPORTED, ['garage'])
+    expect(tabs()).toEqual(['Home', 'Buy it'])
+  })
+
+  it('says which page it takes by its name before saving, even when none is deleted', async () => {
+    await open([HOME])
+    const read = { version: 2, pages: [ALL.pages[0]] }
+    api.dashboardsDefinition.mockResolvedValue(read)
+    await pick('Home: page actions', 'Edit all pages as JSON')
+    await write(JSON.stringify(EXPORTED))
+    primary('Save').click()
+    await flushPromises()
+    expect(text(confirmBox())).toContain('Update “Home” by its name?')
+    expect(listedPages()).toEqual([
+      'Home · shared · updated (matched by name)',
+      'Buy it · shared · new',
+    ])
+    button('Cancel', confirmBox() ?? document).click()
+    await flushPromises()
+    expect(api.saveDashboardsDefinition).not.toHaveBeenCalled()
+
+    api.saveDashboardsDefinition.mockResolvedValue(listed([HOME, page('buy', 'Buy it', 'shared')]))
+    primary('Save').click()
+    await flushPromises()
+    button('Save', confirmBox() ?? document).click()
+    await flushPromises()
+    expect(api.saveDashboardsDefinition).toHaveBeenCalledWith(read, EXPORTED, [])
+  })
+
+  it('leaves a name two pages have to the server, which asks for the id', async () => {
+    await open([HOME, GARAGE])
+    const twins = {
+      version: 2,
+      pages: [ALL.pages[0], ALL.pages[1], { ...ALL.pages[1], id: 'garage2', name: 'garage' }],
+    }
+    api.dashboardsDefinition.mockResolvedValue(twins)
+    await pick('Home: page actions', 'Edit all pages as JSON')
+    api.saveDashboardsDefinition.mockRejectedValue(
+      new ApiError(new Response(null, { status: 422 }), 'Unprocessable', {
+        detail: [
+          {
+            loc: ['body', 'definition', 'pages', 1, 'name'],
+            msg: '2 pages are named “GARAGE”: add the "id" of the page this is',
+          },
+        ],
+      }),
+    )
+    const edited = {
+      version: 2,
+      pages: [ALL.pages[0], { name: 'GARAGE', scope: 'shared', cards: [] }],
+    }
+    await write(JSON.stringify(edited))
+    primary('Save').click()
+    await flushPromises()
+    // Nothing to ask: the server refuses it, and nothing is saved.
+    expect(confirmBox()).toBeNull()
+    expect(api.saveDashboardsDefinition).toHaveBeenCalledWith(twins, edited, ['garage', 'garage2'])
+    expect([...(dialog()?.querySelectorAll('[aria-label="Problems"] li') ?? [])].map(text)).toEqual(
+      ['Page 2 “GARAGE” · name: 2 pages are named “GARAGE”: add the "id" of the page this is'],
+    )
+  })
+
+  it('imports a file replacing the pages of the same name, after saying which', async () => {
+    await open([HOME, GARAGE])
+    await pick('Add page', 'Import from JSON…')
+    await write(JSON.stringify(EXPORTED))
+    await choose('Pages of the same name', 'replace')
+    api.dashboardsDefinition.mockResolvedValue({ version: 2, pages: ALL.pages })
+    primary('Import').click()
+    await flushPromises()
+
+    // Pages not in the file stay: none is deleted.
+    expect(api.dashboardsDefinition).toHaveBeenCalledWith(true)
+    expect(text(confirmBox())).toContain('Replace “Home”?')
+    expect(listedPages()).toEqual(['Home · shared · replaced (same name)', 'Buy it · shared · new'])
+    const made = [HOME, GARAGE, page('buy', 'Buy it', 'shared')]
+    api.importDashboards.mockResolvedValue(listed(made))
+    api.dashboards.mockResolvedValue(listed(made))
+    button('Replace and import', confirmBox() ?? document).click()
+    await flushPromises()
+    expect(api.importDashboards).toHaveBeenCalledWith({
+      scope: 'file',
+      mode: 'replace',
+      definition: EXPORTED,
+    })
+    expect(tabs()).toEqual(['Home', 'Garage', 'Buy it'])
+  })
+
+  it('replaces one’s own pages of the names when a file comes in all just for me', async () => {
+    await open([HOME, MINE])
+    await pick('Add page', 'Import from JSON…')
+    const file = { version: 2, pages: [{ name: 'Mine', scope: 'shared', cards: [] }] }
+    await write(JSON.stringify(file))
+    await choose('Pages of the same name', 'replace')
+    await choose('New pages', 'personal')
+    api.dashboardsDefinition.mockResolvedValue({ version: 2, pages: ALL.pages })
+    primary('Import').click()
+    await flushPromises()
+    // The file's shared Mine is alice's own Mine, as the server takes it.
+    expect(listedPages()).toEqual(['Mine · just for me · replaced (same name)'])
+  })
+
+  it('imports one page’s file over the page of its name, in the scope picked', async () => {
+    await open([HOME, MINE])
+    await pick('Add page', 'Import from JSON…')
+    await write(JSON.stringify({ version: 2, name: 'mine', cards: [] }))
+    await choose('Pages of the same name', 'replace')
+    await choose('New page', 'personal')
+    api.dashboardsDefinition.mockResolvedValue({ version: 2, pages: ALL.pages })
+    api.importDashboards.mockResolvedValue(listed([HOME, MINE]))
+    primary('Import').click()
+    await flushPromises()
+    expect(listedPages()).toEqual(['mine · just for me · replaced (same name)'])
+    const read = api.dashboardCards.mock.calls.length
+    button('Replace and import', confirmBox() ?? document).click()
+    await flushPromises()
+    // No page new: the open one stays, its cards read again (the file may have replaced them).
+    expect(api.dashboardCards.mock.calls.length).toBeGreaterThan(read)
+    expect(api.dashboardCards).toHaveBeenLastCalledWith('home', TODAY)
+    expect(api.importDashboards).toHaveBeenCalledWith({
+      scope: 'file',
+      mode: 'replace',
+      definition: { version: 2, pages: [{ name: 'mine', cards: [], scope: 'personal' }] },
+    })
+    expect(api.importDashboard).not.toHaveBeenCalled()
   })
 
   it('lets a viewer edit only their own pages', async () => {

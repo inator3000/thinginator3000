@@ -2,8 +2,9 @@ import { isApiError } from '@inator/ui-kit/api'
 import type { DashboardsDefinition } from '../api/contracts'
 
 // A page as JSON, or all of them (`{ version, pages: [{ id?, name, scope,
-// cards }] }`): read from the editor, the problems the server names, the
-// pages a Save of all of them deletes, the name of an exported file.
+// cards }] }`): read from the editor, the problems the server names, what
+// a Save of all of them (or an import by name) does with the pages there,
+// the name of an exported file.
 
 export type Problem = { at: string; message: string }
 
@@ -79,12 +80,87 @@ export function refused(error: unknown, value: unknown): Problem[] | null {
   }))
 }
 
-/** The pages of `read` that `value` leaves out: a Save of it deletes them. */
-export function leftOut(read: DashboardsDefinition, value: unknown): DashboardsDefinition['pages'] {
-  const pages = record(value)?.pages
-  if (!Array.isArray(pages)) return []
-  const kept = new Set(pages.map((page) => record(page)?.id).filter(Boolean))
-  return read.pages.filter((page) => !kept.has(page.id))
+type Held = DashboardsDefinition['pages'][number]
+type Planned = {
+  name: string
+  scope: string
+  // `matched`: a page there, by its name; `new`: added; `deleted`: left out.
+  what: 'matched' | 'new' | 'deleted'
+}
+export type Plan = {
+  pages: Planned[]
+  // The ids of the pages deleted, as Save names them.
+  remove: string[]
+  // More than one page there for a page by its name: the server says which.
+  unclear: boolean
+}
+
+/** What names a page: its scope and name, case and the spaces around it aside, as the server has it. */
+const key = (scope: unknown, name: unknown) =>
+  typeof name === 'string' ? `${String(scope)}\n${name.trim().toLowerCase()}` : null
+
+/**
+ * What saving `value` does with the pages of `held`, as the server does it.
+ * A page without an id (or any, `ids: false`: an import) is the page there
+ * of its name and scope when only one is and no id names it; else it is new.
+ * A page there that none is is deleted (`deletes`: Edit all pages). `scope`:
+ * the scope every page of the file takes (an import all just for me).
+ */
+export function plan(
+  held: Held[],
+  value: unknown,
+  { ids = true, deletes = true, scope }: { ids?: boolean; deletes?: boolean; scope?: string } = {},
+): Plan {
+  const list = record(value)?.pages
+  const pages = (Array.isArray(list) ? list : []).map(record)
+  const given = (page: Json | null) => (ids && typeof page?.id === 'string' ? page.id : null)
+  const named = new Set(pages.map(given).filter(Boolean))
+  const candidates = new Map<string, Held[]>()
+  for (const page of held) {
+    const at = key(page.scope, page.name)
+    if (at && !named.has(page.id ?? '')) candidates.set(at, [...(candidates.get(at) ?? []), page])
+  }
+  const wanting = new Map<string, number[]>()
+  pages.forEach((page, index) => {
+    const at = given(page) ? null : key(scope ?? page?.scope, page?.name)
+    if (at && candidates.has(at)) wanting.set(at, [...(wanting.get(at) ?? []), index])
+  })
+  const matched = new Map<number, Held>()
+  let unclear = false
+  for (const [at, indexes] of wanting) {
+    const found = candidates.get(at) ?? []
+    if (found.length === 1 && indexes.length === 1) matched.set(indexes[0], found[0])
+    else unclear = true
+  }
+  const kept = new Set([...named, ...[...matched.values()].map((page) => page.id)])
+  const planned: Planned[] = pages.flatMap((page, index) =>
+    given(page)
+      ? []
+      : [
+          {
+            name: String(page?.name ?? ''),
+            scope: String(scope ?? page?.scope ?? ''),
+            what: matched.has(index) ? ('matched' as const) : ('new' as const),
+          },
+        ],
+  )
+  const gone = deletes ? held.filter((page) => !kept.has(page.id)) : []
+  return {
+    pages: [
+      ...planned,
+      ...gone.map((page) => ({ name: page.name, scope: page.scope, what: 'deleted' as const })),
+    ],
+    remove: gone.map((page) => page.id).filter((id): id is string => Boolean(id)),
+    unclear,
+  }
+}
+
+/** A page's file as a file of all pages of that one page, in `scope`; null when it is no page. */
+export function asAllPages(value: unknown, scope: string): unknown {
+  const page = record(value)
+  if (!page) return null
+  const { version, ...rest } = page
+  return { version, pages: [{ ...rest, scope }] }
 }
 
 /** All pages for a file: without ids, which say nothing in another workspace. */

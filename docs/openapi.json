@@ -2699,10 +2699,19 @@
       },
       "DashboardsImportIn": {
         "additionalProperties": false,
-        "description": "New pages, each last of its scope, from all pages as JSON: each in\nthe scope the file gives it (``file``; a shared one for owners and\neditors), or all of them the member's own (``personal``). An ``id`` in\nthe file is not read: no page that is there changes.",
+        "description": "New pages, each last of its scope, from all pages as JSON: each in\nthe scope the file gives it (``file``; a shared one for owners and\neditors), or all of them the member's own (``personal``). An ``id`` in\nthe file is not read. ``add``: no page that is there changes;\n``replace``: a page the member may change of the same name and scope\n(case and the spaces around it aside; only one) takes its page's name\nand cards, where it is, and the others are added; none is deleted.",
         "properties": {
           "definition": {
             "$ref": "#/components/schemas/DashboardsDefinition"
+          },
+          "mode": {
+            "default": "add",
+            "enum": [
+              "add",
+              "replace"
+            ],
+            "title": "Mode",
+            "type": "string"
           },
           "scope": {
             "default": "file",
@@ -2757,7 +2766,7 @@
       },
       "DashboardsPageDefinition": {
         "additionalProperties": false,
-        "description": "One page of all of them as JSON: a page's definition without its\n``version`` (the file has one), with its ``scope`` and, in Edit all\npages, the ``id`` of the page it is (none: a new page).",
+        "description": "One page of all of them as JSON: a page's definition without its\n``version`` (the file has one), with its ``scope`` and, in Edit all\npages, the ``id`` of the page it is (none: the page of the same name\nand scope, when only one is, or else a new page).",
         "properties": {
           "cards": {
             "items": {
@@ -24208,7 +24217,7 @@
         ]
       },
       "put": {
-        "description": "The pages the member may change become ``definition``'s, all at once:\nnames, scopes, order and cards; a page without ``id`` is added and a page\nof ``read`` left out is deleted, when ``delete`` names exactly those.\n``read`` is what ``GET`` here (``editable=true``) gave the editor; pages\nthat are no longer that are a 409 ``dashboard.definition_stale``. What\ndoes not hold is a 422 naming where it is (``loc``: ``body, definition,\npages, 1, cards, 2, query``; ``body, delete``), and nothing is saved. A\nviewer's file holds their own pages only: a shared one is a problem of\nits page, read-only.",
+        "description": "The pages the member may change become ``definition``'s, all at once:\nnames, scopes, order and cards; a page without ``id`` is the page of\n``read`` of the same name and scope (case and the spaces around it\naside) when only one is and no ``id`` names it, else it is added (more\nthan one: a 422 at its ``name``); a page of ``read`` left out is\ndeleted, when ``delete`` names exactly those.\n``read`` is what ``GET`` here (``editable=true``) gave the editor; pages\nthat are no longer that are a 409 ``dashboard.definition_stale``. What\ndoes not hold is a 422 naming where it is (``loc``: ``body, definition,\npages, 1, cards, 2, query``; ``body, delete``), and nothing is saved. A\nviewer's file holds their own pages only: a shared one is a problem of\nits page, read-only.",
         "operationId": "save_dashboards_definition_api_dashboards_definition_put",
         "parameters": [
           {
@@ -25217,7 +25226,7 @@
     },
     "/api/dashboards/import-pages": {
       "post": {
-        "description": "A new page for each of a file of all pages (as ``GET\n/dashboards/definition`` gives it), last of its scope: each in the\nfile's scope (``file``; shared ones for owners and editors) or all the\nmember's own (``personal``). An ``id`` is not read; no page that is\nthere changes. Problems are a 422 as ``PUT /dashboards/definition``'s.",
+        "description": "A new page for each of a file of all pages (as ``GET\n/dashboards/definition`` gives it), last of its scope: each in the\nfile's scope (``file``; shared ones for owners and editors) or all the\nmember's own (``personal``). An ``id`` is not read. ``mode: add``: no\npage that is there changes; ``replace``: the page of the same name and\nscope the member may change takes the file's page's name and cards\ninstead (more than one: a 422 at its ``name``); none is deleted.\nProblems are a 422 as ``PUT /dashboards/definition``'s.",
         "operationId": "import_dashboards_api_dashboards_import_pages_post",
         "parameters": [
           {

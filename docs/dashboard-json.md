@@ -25,7 +25,9 @@ past 2^53 or written another way (`1.50`), an escape written another way.
   (`PUT /dashboards/{id}/definition` takes `{read, definition}`, where `read`
   is what `GET` gave the editor; a page that is no longer `read` is a `409`
   `dashboard.definition_stale`).
-- **Import** always makes a **new** page and never changes an existing one. It
+- **Import** makes a **new** page and never changes an existing one
+  (**Pages of the same name: Add as new pages**, the default), or, with
+  **Replace them**, puts its cards in the page of the same name (below). It
   can be shared with the workspace (owners and editors) or **just for me**
   (any member).
 
@@ -109,12 +111,23 @@ its `scope` (`shared` or `personal`) and as a page's file has it, without
   - each page's `name` and `cards`, as Edit JSON saves one page;
   - the order: pages are in the order listed, the shared ones and the own
     ones each in theirs;
-  - a page written **without an `id`** is a new page;
+  - a page written **without an `id`** is the page **of the same name** and
+    scope, when only one page there has them (case and the spaces around
+    the name aside) and no other page of the file names it by its `id`: it
+    is updated where it is, its cards replaced by the file's. Otherwise it
+    is a new page. So an exported file (which has no ids) pasted over the
+    pages it came from updates them rather than deleting each and adding it
+    anew. Where two pages there have the name, Save refuses at that page and
+    asks for the `id` of the one it is;
   - a page made shared: `"scope": "shared"` on one's own page (owners and
     editors). A shared page stays shared;
-  - a page **left out is deleted**, with its cards. Before saving, the editor
-    asks, naming each page it would delete; nothing is sent until the member
-    confirms. The workspace keeps one shared page.
+  - a page **left out is deleted**, with its cards: one neither named by its
+    `id` nor taken by its name. The workspace keeps one shared page.
+
+  Before a Save that deletes a page or takes one by its name, the editor
+  shows what it does, page by page ("Home · shared · updated (matched by
+  name)", "Buy it · shared · new", "Garage · shared · deleted"); nothing is
+  sent until the member confirms. A Save that does neither is sent at once.
 
   A page of the file that the member may not change is refused at that page:
   a viewer's shared page, by its `id` or as a new `"scope": "shared"` page
@@ -124,17 +137,30 @@ its `scope` (`shared` or `personal`) and as a page's file has it, without
   refuses and offers to reload them, as Edit JSON does. A member's own pages
   are theirs only: another member's are never in the file, and a Save leaves
   them as they are.
-- **Import from JSON…** reads a file of all pages too (it has `pages`). Each
-  page becomes a **new** page; no page that is there changes, and an `id` in
-  the file is not read. Owners and editors choose **As in the file** (each
-  page in its `scope`) or **All just for me**; a viewer's pages all come in as
-  their own.
+- **Import from JSON…** reads a file of all pages too (it has `pages`); an
+  `id` in the file is not read. **Pages of the same name**:
+  - **Add as new pages** (the default): each page becomes a **new** page; no
+    page that is there changes;
+  - **Replace them**: a page of the file whose name and
+    scope one page the member may change has (as Edit all pages matches
+    them) takes that page's place: the page keeps where it is and gets the
+    file's name and cards. The other pages of the file are added. No page is
+    deleted, the pages not in the file stay as they are. Before importing,
+    the dialog shows which page is replaced and which is new. Two pages there
+    of the name are refused at that page: rename one. A page's own file can
+    replace the page of its name in the same way.
+
+  Owners and editors choose **As in the file** (each page in its `scope`) or
+  **All just for me**; a viewer's pages all come in as their own, and a
+  viewer replaces only their own pages, never a shared one.
 
 The API: `GET /dashboards/definition` (`?editable=true` for Edit all
 pages), `PUT /dashboards/definition` with `{read, definition, delete}`
 (`read` is what `GET …?editable=true` gave the editor, `delete` the ids of
 the pages of `read` left out of `definition`, each once; anything else there
 is a `422` at `loc: ["body", "delete"]`) and `POST /dashboards/import-pages`
-with `{scope: "file" | "personal", definition}`. A problem's `loc` names its
-page: `["body", "definition", "pages", 1, "cards", 2, "query"]`. At most 20
+with `{scope: "file" | "personal", mode: "add" | "replace", definition}`. A
+problem's `loc` names its page: `["body", "definition", "pages", 1, "cards",
+2, "query"]`; a name that more than one page has, its `name`
+(`["body", "definition", "pages", 1, "name"]`). At most 20
 shared pages and 20 of one's own.

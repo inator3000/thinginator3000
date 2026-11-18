@@ -9,6 +9,9 @@ its own PostgreSQL database.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from app.application.dashboard import all_pages
@@ -22,6 +25,11 @@ ALL = "/api/dashboards/definition"
 EDITABLE = f"{ALL}?editable=true"
 
 COUNT = {"kind": "query", "query": "status:owned", "aggregate": "count", "title": "Owned"}
+# Export all pages of a workspace with Home and Buy it, ten cards on Home
+# (a group and a chart among them): a file as Export writes it, without ids.
+EXPORTED = json.loads(
+    (Path(__file__).parent / "fixtures" / "all-pages.dashboard.json").read_text("utf-8")
+)
 
 
 def _page(name: str, scope: str, cards: list[dict], id_: str | None = None) -> dict:
@@ -356,3 +364,178 @@ async def test_a_save_or_import_whose_answer_fails_saves_nothing(api_database, m
     assert await alice.ok("GET", EDITABLE) == read
     status, saved, _ = await _save(alice, read, renamed)
     assert status == 200, saved
+
+
+async def _parts(alice) -> None:
+    """The classes Buy it's cards add up: CPU's cores and RAM's capacity."""
+
+    for name, field in (("CPU", "Cores"), ("RAM", "Capacity")):
+        await alice.ok(
+            "POST", "/api/classes", {"name": name, "fields": [{"name": field, "type": "number"}]}
+        )
+
+
+async def test_an_exported_file_pasted_over_its_pages_updates_them_by_name(api_database) -> None:
+    alice = await member(api_database, "all-paste")
+    await _parts(alice)
+    home = await _home(alice)
+    await alice.ok("POST", f"/api/dashboards/{home}/cards", COUNT)
+    read = await alice.ok("GET", EDITABLE)
+
+    # No "id" in the file: Home is the Home there, by its name and scope,
+    # so nothing is deleted; Buy it is no page there, so it is added.
+    status, saved, _ = await _save(alice, read, EXPORTED["pages"])
+    assert status == 200, saved
+    assert [(one["name"], one["scope"]) for one in saved["dashboards"]] == [
+        ("Home", "shared"),
+        ("Buy it", "shared"),
+    ]
+    now = await alice.ok("GET", EDITABLE)
+    assert now["pages"][0]["id"] == home
+    # Every card as the file has it, the chart too.
+    assert [{**page, "id": None} for page in now["pages"]] == [
+        {**page, "id": None} for page in EXPORTED["pages"]
+    ]
+
+    # Case and the spaces around a name aside; the file's name is the page's.
+    status, saved, _ = await _save(
+        alice, now, [{**now["pages"][1]}, _page("  HOME ", "shared", [COUNT])]
+    )
+    assert status == 200, saved
+    assert [(one["id"], one["name"]) for one in saved["dashboards"]][1] == (home, "HOME")
+
+
+async def test_a_name_more_than_one_page_has_asks_for_the_id(api_database) -> None:
+    alice = await member(api_database, "all-twins")
+    home = await _home(alice)
+    first = (await alice.ok("POST", "/api/dashboards", {"name": "Garage", "scope": "shared"}))["id"]
+    second = (await alice.ok("POST", "/api/dashboards", {"name": "garage", "scope": "shared"}))[
+        "id"
+    ]
+    read = await alice.ok("GET", EDITABLE)
+    by_id = {page["id"]: page for page in read["pages"]}
+
+    status, reply, _ = await _save(
+        alice, read, [by_id[home], _page("GARAGE", "shared", [COUNT])], [first, second]
+    )
+    assert status == 422, reply
+    assert [(item["loc"], item["msg"]) for item in reply["detail"]] == [
+        (
+            ["body", "definition", "pages", 1, "name"],
+            '2 pages are named “GARAGE”: add the "id" of the page this is',
+        )
+    ]
+    # Two pages of the file for the one page of that name: the same.
+    status, reply, _ = await _save(
+        alice,
+        read,
+        [_page("Home", "shared", []), _page("home", "shared", []), by_id[first], by_id[second]],
+        [home],
+    )
+    assert status == 422, reply
+    assert [(item["loc"][-2:], item["msg"]) for item in reply["detail"]] == [
+        (
+            [index, "name"],
+            f'2 pages here are named “{name}”, as one page is: add the "id" of the page this is',
+        )
+        for index, name in ((0, "Home"), (1, "home"))
+    ]
+    assert await alice.ok("GET", EDITABLE) == read
+
+    # One of them named by its id: the other is the one of that name.
+    status, saved, _ = await _save(
+        alice, read, [by_id[home], by_id[first], _page("Garage", "shared", [COUNT])]
+    )
+    assert status == 200, saved
+    assert [(one["id"], one["name"]) for one in saved["dashboards"]] == [
+        (home, "Home"),
+        (first, "Garage"),
+        (second, "Garage"),
+    ]
+
+
+async def test_an_import_can_replace_the_pages_of_the_same_name(api_database) -> None:
+    alice = await member(api_database, "all-replace")
+    home, mine = await _pages(alice)
+    await _parts(alice)
+    office = (await alice.ok("POST", "/api/dashboards", {"name": "Office", "scope": "shared"}))[
+        "id"
+    ]
+    wanted = {**COUNT, "query": "status:wanted", "title": "Wanted"}
+    office_before = await alice.ok("GET", f"/api/dashboards/{office}/definition")
+    file = {
+        "version": 2,
+        "pages": [
+            *EXPORTED["pages"],
+            _page("mine", "personal", [wanted]),
+            # A shared page is not one's own page of that name.
+            _page("Mine", "shared", []),
+        ],
+    }
+
+    made = await alice.call(
+        "POST", "/api/dashboards/import-pages", {"mode": "replace", "definition": file}
+    )
+    assert made[0] == 201, made
+    assert [(one["name"], one["scope"]) for one in made[1]["dashboards"]] == [
+        ("Home", "shared"),
+        ("Office", "shared"),
+        ("Buy it", "shared"),
+        ("Mine", "shared"),
+        ("mine", "personal"),
+    ]
+    now = {page["id"]: page for page in (await alice.ok("GET", EDITABLE))["pages"]}
+    # Home and alice's own Mine are the file's, where they were; Office,
+    # in no file, as it was; Buy it and a shared Mine new.
+    assert now[home]["cards"] == EXPORTED["pages"][0]["cards"]
+    assert _shape({"pages": [now[mine]]}) == [("mine", "personal", ["Wanted"])]
+    assert await alice.ok("GET", f"/api/dashboards/{office}/definition") == office_before
+    assert len(now) == 5
+
+    # A viewer replaces only their own pages: the shared Home is not theirs.
+    viewer = await _joined(api_database, alice, "all-replacev", "viewer")
+    status, made = await viewer(
+        "POST",
+        "/api/dashboards/import-pages",
+        {"scope": "personal", "mode": "replace", "definition": EXPORTED},
+    )
+    assert status == 201, made
+    status, listed = await viewer("GET", EDITABLE)
+    assert [page["name"] for page in listed["pages"]] == ["Home", "Buy it"]
+    assert (await alice.ok("GET", EDITABLE))["pages"][0]["cards"] == now[home]["cards"]
+
+    # Two pages of the name: which one is not clear, and nothing is imported.
+    await alice.ok("POST", "/api/dashboards", {"name": "office", "scope": "shared"})
+    before = await alice.ok("GET", EDITABLE)
+    status, reply, _ = await alice.call(
+        "POST",
+        "/api/dashboards/import-pages",
+        {"mode": "replace", "definition": {"version": 2, "pages": [_page("Office", "shared", [])]}},
+    )
+    assert status == 422, reply
+    assert [(item["loc"], item["msg"]) for item in reply["detail"]] == [
+        (
+            ["body", "definition", "pages", 0, "name"],
+            "2 pages are named “Office”: rename one, so it is clear which one this replaces",
+        )
+    ]
+    assert await alice.ok("GET", EDITABLE) == before
+
+
+async def test_a_page_replaced_by_name_is_no_page_more(api_database) -> None:
+    alice = await member(api_database, "all-full")
+    await _home(alice)
+    for n in range(19):
+        await alice.ok("POST", "/api/dashboards", {"name": f"S{n}", "scope": "shared"})
+    file = {"version": 2, "pages": [_page("S3", "shared", [COUNT])]}
+
+    # Twenty shared pages: one more is too many, the same one replaced is not.
+    status, reply, _ = await alice.call(
+        "POST", "/api/dashboards/import-pages", {"definition": file}
+    )
+    assert status == 422 and reply["detail"]["code"] == "dashboard.limit"
+    status, made, _ = await alice.call(
+        "POST", "/api/dashboards/import-pages", {"mode": "replace", "definition": file}
+    )
+    assert status == 201, made
+    assert len(made["dashboards"]) == 20

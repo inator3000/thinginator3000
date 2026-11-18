@@ -528,7 +528,8 @@ class DashboardImportIn(StrictRequestModel):
 class DashboardsPageDefinition(StrictRequestModel):
     """One page of all of them as JSON: a page's definition without its
     ``version`` (the file has one), with its ``scope`` and, in Edit all
-    pages, the ``id`` of the page it is (none: a new page)."""
+    pages, the ``id`` of the page it is (none: the page of the same name
+    and scope, when only one is, or else a new page)."""
 
     id: UUID | None = None
     name: DashboardName
@@ -571,9 +572,13 @@ class DashboardsImportIn(StrictRequestModel):
     """New pages, each last of its scope, from all pages as JSON: each in
     the scope the file gives it (``file``; a shared one for owners and
     editors), or all of them the member's own (``personal``). An ``id`` in
-    the file is not read: no page that is there changes."""
+    the file is not read. ``add``: no page that is there changes;
+    ``replace``: a page the member may change of the same name and scope
+    (case and the spaces around it aside; only one) takes its page's name
+    and cards, where it is, and the others are added; none is deleted."""
 
     scope: Literal["file", "personal"] = "file"
+    mode: Literal["add", "replace"] = "add"
     definition: DashboardsDefinition
 
 

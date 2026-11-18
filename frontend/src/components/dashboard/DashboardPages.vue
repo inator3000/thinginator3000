@@ -160,11 +160,14 @@ async function exportAll() {
   }
 }
 
-// Pages added (an import of all pages): the first of them opens.
+// Pages imported (a file of all pages, or one replacing by name): the first new one opens.
 function importedAll(body: Dashboards) {
   const known = new Set(props.pages.map((one) => one.id))
   emit('pages', body.dashboards)
-  open.value = body.dashboards.find((one) => !known.has(one.id))?.id ?? open.value
+  const made = body.dashboards.find((one) => !known.has(one.id))
+  // None new: the file replaced pages there, the open one's cards perhaps.
+  if (made) open.value = made.id
+  else emit('stale')
 }
 
 // Edit all pages saved: the pages, and the open one's cards, as they are now

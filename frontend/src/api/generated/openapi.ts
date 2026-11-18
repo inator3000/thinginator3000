@@ -576,8 +576,11 @@ export interface paths {
         /**
          * Save Dashboards Definition
          * @description The pages the member may change become ``definition``'s, all at once:
-         *     names, scopes, order and cards; a page without ``id`` is added and a page
-         *     of ``read`` left out is deleted, when ``delete`` names exactly those.
+         *     names, scopes, order and cards; a page without ``id`` is the page of
+         *     ``read`` of the same name and scope (case and the spaces around it
+         *     aside) when only one is and no ``id`` names it, else it is added (more
+         *     than one: a 422 at its ``name``); a page of ``read`` left out is
+         *     deleted, when ``delete`` names exactly those.
          *     ``read`` is what ``GET`` here (``editable=true``) gave the editor; pages
          *     that are no longer that are a 409 ``dashboard.definition_stale``. What
          *     does not hold is a 422 naming where it is (``loc``: ``body, definition,
@@ -631,8 +634,11 @@ export interface paths {
          * @description A new page for each of a file of all pages (as ``GET
          *     /dashboards/definition`` gives it), last of its scope: each in the
          *     file's scope (``file``; shared ones for owners and editors) or all the
-         *     member's own (``personal``). An ``id`` is not read; no page that is
-         *     there changes. Problems are a 422 as ``PUT /dashboards/definition``'s.
+         *     member's own (``personal``). An ``id`` is not read. ``mode: add``: no
+         *     page that is there changes; ``replace``: the page of the same name and
+         *     scope the member may change takes the file's page's name and cards
+         *     instead (more than one: a 422 at its ``name``); none is deleted.
+         *     Problems are a 422 as ``PUT /dashboards/definition``'s.
          */
         post: operations["import_dashboards_api_dashboards_import_pages_post"];
         delete?: never;
@@ -3438,10 +3444,19 @@ export interface components {
          * @description New pages, each last of its scope, from all pages as JSON: each in
          *     the scope the file gives it (``file``; a shared one for owners and
          *     editors), or all of them the member's own (``personal``). An ``id`` in
-         *     the file is not read: no page that is there changes.
+         *     the file is not read. ``add``: no page that is there changes;
+         *     ``replace``: a page the member may change of the same name and scope
+         *     (case and the spaces around it aside; only one) takes its page's name
+         *     and cards, where it is, and the others are added; none is deleted.
          */
         DashboardsImportIn: {
             definition: components["schemas"]["DashboardsDefinition"];
+            /**
+             * Mode
+             * @default add
+             * @enum {string}
+             */
+            mode?: "add" | "replace";
             /**
              * Scope
              * @default file
@@ -3466,7 +3481,8 @@ export interface components {
          * DashboardsPageDefinition
          * @description One page of all of them as JSON: a page's definition without its
          *     ``version`` (the file has one), with its ``scope`` and, in Edit all
-         *     pages, the ``id`` of the page it is (none: a new page).
+         *     pages, the ``id`` of the page it is (none: the page of the same name
+         *     and scope, when only one is, or else a new page).
          */
         DashboardsPageDefinition: {
             /** Cards */
