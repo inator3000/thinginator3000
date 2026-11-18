@@ -101,7 +101,11 @@ first `status:owned -is:place`: what one owns, without the places. A typed
 term about a key replaces the default's terms about it (`status:wanted`
 replaces `status:owned`, `is:place` replaces `-is:place`, `status:any`
 drops it); the default's other terms stay. An empty default searches
-everything. Saved searches, dynamic lists and links with a query of their
+everything. A typed search the default filters to nothing says what each of
+the default's filters hides of it ("3 Wanted or Gone · Show them", "1 place
+· Show it", and "Search without defaults" when there are several), counted
+without that filter; a link puts its `key:any` terms into the box (`-is:place`
+is dropped by `is:any`). A `sort:` term filters nothing and gets no link. Saved searches, dynamic lists and links with a query of their
 own (`?q=`) search by that query alone.
 
 ## Sorting: `sort:`

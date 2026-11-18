@@ -62,6 +62,8 @@ import {
   refName,
   DEFAULT_SEARCH,
   QUERY_MAX_LENGTH,
+  defaultFilters,
+  hiddenByLabel,
   withDefaultSearch,
   withQueryAny,
   withQueryClass,
@@ -388,6 +390,50 @@ function resetFilters() {
 const filtered = computed(() => !!(query.value.trim() || place.value))
 const workspaceEmpty = ref(false)
 
+// A search over the default that finds nothing: what the default's filters
+// hide of it. For each filter, how many the same search finds without it
+// (`key:any` typed for its keys), and without all of them when there are
+// several; a count each (one Thing asked for, its total read). A link puts
+// the `key:any` terms into the box, where they show and can be taken out.
+interface HiddenLink {
+  label: string
+  count: number
+  /** The box's text that shows them. */
+  text: string
+  added: string
+}
+const hidden = ref<{ each: HiddenLink[]; all: HiddenLink | null } | null>(null)
+async function hiddenByDefault(
+  typed: string,
+  signal: AbortSignal,
+): Promise<{ each: HiddenLink[]; all: HiddenLink | null } | null> {
+  const filters = defaultFilters(baseSearch.value, typed, vocabulary.value)
+  if (!filters.length) return null
+  const link = async (label: (count: number) => string, keys: string[]) => {
+    const text = keys.reduce((next, key) => withQueryAny(next, key), typed)
+    const page = await api.listThings(
+      {
+        q: withDefaultSearch(baseSearch.value, text, vocabulary.value),
+        within: place.value || undefined,
+        sort: 'name',
+        direction: 'asc',
+        limit: 1,
+      },
+      { signal },
+    )
+    const added = keys.map((key) => `${key}:any`).join(' ')
+    return { label: label(page.total), count: page.total, text, added }
+  }
+  const allKeys = [...new Set(filters.flatMap((one) => one.keys))]
+  const [all, ...each] = await Promise.all([
+    filters.length > 1 ? link(() => 'Search without defaults', allKeys) : null,
+    ...filters.map((one) => link((count) => hiddenByLabel(one.term, count), one.keys)),
+  ])
+  const shown = each.filter((one): one is HiddenLink => !!one?.count)
+  const wider = all?.count ? all : null
+  return shown.length || wider ? { each: shown, all: wider } : null
+}
+
 // After a bulk action the list comes again as long as it was (at most a
 // request's worth), so what failed is still there, picked.
 const PAGE = 50
@@ -433,6 +479,14 @@ const pager = useCursorPager<ThingListItem>({
         !cursor && !page.items.length && overDefault.value && !typed && !place.value
           ? !(await api.listThings({ limit: 1 }, { signal })).items.length
           : false
+      if (!cursor) {
+        hidden.value = null
+        if (!page.items.length && overDefault.value && (typed || place.value)) {
+          // Only a hint: a count that fails leaves the plain "Nothing matches".
+          const found = await hiddenByDefault(typed, signal).catch(() => null)
+          if (!signal.aborted) hidden.value = found
+        }
+      }
       return page
     } catch (error) {
       const found = problemOf(error, q)
@@ -823,9 +877,39 @@ onMounted(() => {
           <EmptyState
             v-if="filtered && !workspaceEmpty"
             title="Nothing matches"
-            description="Try another word, or clear a filter."
+            :description="
+              hidden ? 'Try another word, or clear a default filter:' : 'Try another word, or clear a filter.'
+            "
             compact
-          />
+          >
+            <template v-if="hidden" #default>
+              <ul class="t-hidden" aria-label="Hidden by the default search">
+                <li v-for="one in hidden.each" :key="one.added">
+                  {{ one.label }}
+                  ·
+                  <button
+                    type="button"
+                    class="t-hidden__show"
+                    :title="`Adds ${one.added} to the search`"
+                    @click="query = one.text"
+                  >
+                    {{ one.count === 1 ? 'Show it' : 'Show them' }}
+                  </button>
+                </li>
+                <li v-if="hidden.all">
+                  <button
+                    type="button"
+                    class="t-hidden__show"
+                    :title="`Adds ${hidden.all.added} to the search`"
+                    @click="query = hidden.all.text"
+                  >
+                    {{ hidden.all.label }}
+                  </button>
+                  ({{ hidden.all.count }})
+                </li>
+              </ul>
+            </template>
+          </EmptyState>
           <EmptyState
             v-else
             title="No things yet"
@@ -976,6 +1060,32 @@ onMounted(() => {
 .t-default-search:hover {
   color: var(--color-text-strong);
   text-decoration-style: solid;
+}
+
+/* What the default search hides of an empty result: a line each, the link at its end. */
+.t-hidden {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  list-style: none;
+}
+.t-hidden__show {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-strong);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.t-hidden__show:hover {
+  color: var(--color-brand);
 }
 
 .t-count-pending {

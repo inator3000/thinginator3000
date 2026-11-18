@@ -784,11 +784,51 @@ export function withDefaultSearch(
   typed: string,
   vocabulary?: QueryVocabulary,
 ): string {
+  return [...defaultTermsKept(base, typed, vocabulary), typed.trim()].filter(Boolean).join(' ')
+}
+
+/** The default search's terms that what is typed leaves in place, each as written. */
+function defaultTermsKept(base: string, typed: string, vocabulary?: QueryVocabulary): string[] {
   const said = keysAbout(typed, vocabulary)
-  const kept = sideBySide(base).filter(
+  return sideBySide(base).filter(
     (term) => ![...keysAbout(term, vocabulary)].some((key) => said.has(key)),
   )
-  return [...kept, typed.trim()].filter(Boolean).join(' ')
+}
+
+export interface DefaultFilter {
+  /** The default search's term as written (`status:owned`, `-is:place`). */
+  term: string
+  /** The keys it is about: `key:any` for each drops it. */
+  keys: string[]
+}
+
+/** The filters of the default search still applied under what is typed: the
+ * terms a typed `key:any` could drop. A `sort:` term filters nothing, and a
+ * plain word has no key to drop it by: neither is one. */
+export function defaultFilters(
+  base: string,
+  typed: string,
+  vocabulary?: QueryVocabulary,
+): DefaultFilter[] {
+  return defaultTermsKept(base, typed, vocabulary)
+    .map((term) => ({ term, keys: [...keysAbout(term, vocabulary)] }))
+    .filter(({ keys }) => keys.length && !keys.includes('sort'))
+}
+
+/** What `count` Things a default filter hides are, read from its term:
+ * `status:owned` hides the Wanted and Gone ones, `-is:place` the places;
+ * any other term says it is what hides them. */
+export function hiddenByLabel(term: string, count: number): string {
+  const status = /^(-?)status:([a-z|]+)$/i.exec(term)
+  if (status) {
+    const named = new Set((status[2] as string).toLowerCase().split('|'))
+    const hidden = STATUSES.filter((value) => named.has(value) === !!status[1])
+    if (hidden.length && hidden.length < STATUSES.length)
+      return `${count} ${hidden.map((value) => value[0]?.toUpperCase() + value.slice(1)).join(' or ')}`
+  }
+  if (/^-is:place$/i.test(term)) return `${count} ${count === 1 ? 'place' : 'places'}`
+  if (/^is:place$/i.test(term)) return `${count} not ${count === 1 ? 'a place' : 'places'}`
+  return `${count} outside ${term}`
 }
 
 /** The query with its top-level `key:`/`key=` terms taken out and `key:any`

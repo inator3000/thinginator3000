@@ -70,7 +70,10 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   `PUT /api/workspaces/{id}/default-search`, read in `GET /api/settings`;
   `status:owned -is:place` until set, '' for everything): a typed term about
   a key replaces the default's (`status:wanted`, `is:place`, `status:any`),
-  the count says "· default search" with the query in its tooltip, and an
+  the count says "· default search" with the query in its tooltip, a typed
+  search the default filters to nothing names what it hides ("3 Wanted or
+  Gone · Show them", "1 place · Show it", "Search without defaults"), each
+  link putting the `key:any` terms into the box, and an
   address with a query of its own, a list or All things (`?q=`) searches by
   that alone. **`sort:` in the query** orders what it finds:
   `sort:server.ram:desc` by a class field (a number as a number, text in any
