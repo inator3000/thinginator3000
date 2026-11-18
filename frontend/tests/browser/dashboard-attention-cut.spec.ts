@@ -1,10 +1,11 @@
 // A Needs attention row says "<thing> · <what it misses>". A long name is cut
 // with an ellipsis and what is missing stays whole: the whole line was once
 // cut at its end, so "Motherboard Aorus B550M Elite · BIO…" lost what the row
-// is there to say (Misaka). What is missing is cut only when it alone would
-// take more than about 60% of the row, and then the name still keeps a few
-// characters. The whole line stays in the row's title. In the narrow and the
-// wide column at 1280 and on a phone (390).
+// is there to say (Misaka). Nothing is cut while the line fits; when it does
+// not, the name gives way first. What is missing is cut only when it would
+// leave the name less than a few characters, so up to 60% of the row it
+// always shows whole. The whole line stays in the row's title. In the narrow
+// and the wide column at 1280 and on a phone (390).
 // Measured in Chromium with the kit's stylesheet and the page's own.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
@@ -40,13 +41,17 @@ import DashboardView from '../../src/views/dashboard/DashboardView.vue'
 const LONG_NAME =
   'Motherboard Asus ROG STRIX X870E-E Gaming WiFi, the one from the second build, with the spare M.2 heatsink and the Wi-Fi antenna in its box'
 const LONG_MISSING = [
-  'BIOS update to the latest firmware from the vendor support page before the new CPU goes in',
+  // Longer than the wide column at 1280 too.
+  'BIOS update to the latest firmware from the vendor support page before the new CPU goes in, then a CMOS reset and the XMP profile set again for the RAM',
   'RAM',
 ]
 const things = [
   { id: 'a', name: LONG_NAME, missing_required: ['RAM'] },
   { id: 'b', name: 'EVA-07', missing_required: ['CPU', 'RAM', 'GPU'] },
   { id: 'c', name: LONG_NAME, missing_required: LONG_MISSING },
+  // A short name and a longer missing part: whole wherever the row has room for both.
+  { id: 'd', name: 'EVA-07', missing_required: ['Power supply unit', 'RAM'] },
+  { id: 'e', name: 'NAS', missing_required: ['Disks'] },
 ]
 const board = {
   things: 9,
@@ -102,8 +107,27 @@ function part(el: Element, row: DOMRect) {
   return {
     text: el.textContent ?? '',
     width: box.width,
+    // The text's own width, whatever its box (a box wider than its text has the box's scrollWidth).
+    natural: text(el),
     cut: el.scrollWidth > el.clientWidth || box.right > row.right + 0.5,
   }
+}
+
+/** How wide an element's text is laid out, cut or not. */
+function text(el: Element) {
+  const range = document.createRange()
+  range.selectNodeContents(el)
+  return range.getBoundingClientRect().width
+}
+
+/** How wide `n`ch is in an element's font. */
+function ch(el: Element, n: number) {
+  const probe = document.createElement('span')
+  probe.style.cssText = `display: inline-block; width: ${n}ch`
+  el.append(probe)
+  const width = probe.getBoundingClientRect().width
+  probe.remove()
+  return width
 }
 
 /** Each Needs attention row: its name, what is missing (with the " · "), the row's title and width. */
@@ -117,6 +141,7 @@ function rows() {
     return {
       title: content.querySelector('[title]')?.getAttribute('title'),
       width: box.width,
+      sixCh: ch(missing!, 6),
       name: part(name!, box),
       missing: part(missing!, box),
     }
@@ -159,11 +184,25 @@ describe('a Needs attention row with a long name', () => {
       expect(row.title).toBe(`${LONG_NAME} · ${LONG_MISSING[0]} +1 missing`)
       expect(row.missing.cut).toBe(true)
       expect(row.name.cut).toBe(true)
-      // What is missing takes at most about 60% of the row.
-      expect(row.missing.width).toBeLessThanOrEqual(row.width * 0.6 + 1)
-      // The name keeps more than a few characters' room.
-      const ch = Number.parseFloat(getComputedStyle(document.body).fontSize) * 0.5
-      expect(row.name.width).toBeGreaterThanOrEqual(5 * ch)
+      // The name keeps a few characters' room.
+      expect(row.name.width).toBeGreaterThanOrEqual(Math.min(row.sixCh, row.width * 0.4) - 1)
+    })
+
+    it(`cuts nothing and leaves no gap while the row has room, and what is missing not below 60% of it, in ${view.label}`, async () => {
+      await page.viewport(view.width, 900)
+      await open([view.card])
+      const all = rows()
+      const fitting = all.filter((r) => r.name.natural + r.missing.natural <= r.width - 1)
+      for (const r of fitting)
+        expect([r.title, r.name.cut, r.missing.cut]).toEqual([r.title, false, false])
+      // A short name ("NAS") is followed by its " · " with no gap.
+      for (const r of fitting)
+        expect([r.title, r.name.width <= r.name.natural + 1]).toEqual([r.title, true])
+      for (const r of all.filter((r) => r.missing.natural <= r.width * 0.6))
+        expect([r.title, r.missing.cut]).toEqual([r.title, false])
+      // "EVA-07 · Power supply unit +1 missing" fits on a phone and in the wide column.
+      if (view.label !== 'the narrow column at 1280')
+        expect(fitting.map((r) => r.title)).toContain('EVA-07 · Power supply unit +1 missing')
     })
   }
 })

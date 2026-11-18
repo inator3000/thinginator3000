@@ -379,9 +379,11 @@ const pricedText = computed(() => {
   color: var(--color-text-muted);
   font-weight: 400;
 }
-/* Needs attention: "Motherboard Asus ROG STRIX X870E-E · RAM missing". A long
-   name is cut, never what is missing: that keeps its width up to 60% of the
-   row, and only beyond it is cut too, leaving the name at least ~6ch.
+/* Needs attention: "Motherboard Asus ROG STRIX X870E-E · RAM missing". When
+   the row runs out of room the name is cut, not what is missing: that never
+   shrinks, and is cut only where it would leave the name less than ~6ch (or
+   40% of a very narrow row), so up to 60% of the row it always shows whole.
+   No floor on the name itself: a short one ("NAS") would leave a gap.
    The whole line is in the row's title. */
 .t-dash__attention {
   display: flex;
@@ -399,7 +401,7 @@ const pricedText = computed(() => {
 }
 .t-dash__attention-missing {
   flex: 0 0 auto;
-  max-width: min(60%, calc(100% - 6ch));
+  max-width: calc(100% - min(6ch, 40%));
   white-space: pre;
 }
 /* Tiles of about 170px, as many as fit and five a row at most (three were too
