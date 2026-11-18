@@ -420,7 +420,7 @@ const reorder = useReorderLists({
 
 // How far the page closes up where a card is dragged out of its list while
 // another list takes it: its row, as tall as it is; in a column the card and
-// the gap after it (none when it is the column's only card).
+// the gap after it (a column left with no card leaves the page's flow).
 const held = ref(0)
 watch(
   () => reorder.dragging.value,
@@ -435,7 +435,7 @@ watch(
       return
     }
     const items = list.querySelectorAll<HTMLElement>('[data-reorder-index]')
-    const gap = items.length > 1 ? parseFloat(getComputedStyle(list).rowGap) || 0 : 0
+    const gap = parseFloat(getComputedStyle(list).rowGap) || 0
     held.value = (items[place.index]?.getBoundingClientRect().height ?? 0) + gap
   },
 )
@@ -822,6 +822,12 @@ async function removeCard(card: DashboardCard) {
 .t-dash-column:not(.ik-reorder-active):has(> .ik-reorder-source) {
   align-self: start;
   margin-bottom: calc(-1 * var(--t-dash-held, 0px));
+}
+/* A column whose only card is dragged out leaves the columns' grid, which
+   would keep a gap for its empty track (stacked, two gaps one after the
+   other); it comes back when the card is held over it again. */
+.t-dash-column:not(.ik-reorder-active):has(> .ik-reorder-source:only-child) {
+  position: absolute;
 }
 /* A grid row is never less than nothing: the gap after the row goes on what follows. */
 .t-dash-row:not(.ik-reorder-active):has(> .ik-reorder-source) + * {

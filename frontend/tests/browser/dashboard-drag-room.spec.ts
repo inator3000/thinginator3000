@@ -129,6 +129,18 @@ function el(selector: string) {
 const card = (key: string) => el(`[data-card="${key}"]`)
 const column = (which: 'wide' | 'narrow') => el(`.t-dash-column[data-column="${which}"]`)
 const middle = (box: DOMRect) => ({ x: box.left + box.width / 2, y: box.top + box.height / 2 })
+const order = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-card]')].map((one) => one.dataset.card)
+
+/** From the bottom of the narrow column's last card in view to the top of what follows the columns. */
+function under() {
+  const bottom = Math.max(
+    ...[...column('narrow').querySelectorAll('[data-card]')]
+      .filter((one) => !one.closest('.ik-reorder-source'))
+      .map((one) => one.getBoundingClientRect().bottom),
+  )
+  return (el('.t-cols').nextElementSibling as HTMLElement).getBoundingClientRect().top - bottom
+}
 
 /**
  * The card `key` picked up by its handle and moved, in steps, until its middle
@@ -198,9 +210,14 @@ function shown() {
 /**
  * The page dragged as `to()` says: how far down it reaches at rest and while
  * held, the slot's height, and the widest stretch of nothing between the top
- * of the first card (as at rest) and the last thing shown while held.
+ * of the first card (as at rest) and the last thing shown while held; `look()`
+ * is what else is seen while held.
  */
-async function measure(key: string, to: () => { x: number; y: number }) {
+async function measure(
+  key: string,
+  to: () => { x: number; y: number },
+  look: () => number = () => 0,
+) {
   const before = shown()
   const top = before[0]?.top ?? 0
   const rest = Math.max(...before.map((box) => box.bottom))
@@ -210,6 +227,8 @@ async function measure(key: string, to: () => { x: number; y: number }) {
   // As it stands once the cards have slid aside.
   await new Promise((resolve) => setTimeout(resolve, 400))
   const during = shown()
+  const seen = look()
+  const wide = document.documentElement.scrollWidth
   const hidden = el('.t-dash-hidden').getBoundingClientRect().top
   const target = document.querySelector<HTMLElement>('.ik-reorder-active')?.dataset.column
   // A place to drag to that has become the slot says nothing more.
@@ -227,7 +246,9 @@ async function measure(key: string, to: () => { x: number; y: number }) {
   // ends where the last thing shown does, as at rest: no blank left under it.
   expect(reach).toBeLessThanOrEqual(hidden + 1)
   expect(hidden - reach).toBeLessThanOrEqual(end + 1)
-  return { rest, held: reach, height, blank, target, words }
+  // Nor does it scroll sideways.
+  expect(wide).toBeLessThanOrEqual(document.documentElement.clientWidth)
+  return { rest, held: reach, height, blank, target, words, seen }
 }
 
 const step = 16 // --ik-card-step, between two cards
@@ -266,6 +287,10 @@ describe('the page while a card is dragged: one slot, no place left open (1280)'
     )
     expect(blank).toBeLessThanOrEqual(step + 1)
     expect(held).toBeLessThanOrEqual(rest + 1)
+    // Let go there, the counts stay where they were.
+    expect(order()).toEqual([COUNTS, 'paid'])
+    await done()
+    expect(saved()).toEqual([`${COUNTS}:row`, 'paid:row'])
   })
 
   it('the counts held above the two columns', async () => {
@@ -298,12 +323,29 @@ describe('a column card dragged out of its column (1280)', () => {
   it('the narrow column closes up where it was, the slot above the two columns', async () => {
     await page.viewport(1280, 900)
     await open([builtin('paid'), builtin('maintenance_due'), countsGroup(counts)])
-    const { rest, held, height, blank } = await measure('paid', () =>
-      middle(el('[data-row-drop="top"]').getBoundingClientRect()),
+    const { rest, held, height, blank, seen } = await measure(
+      'paid',
+      () => middle(el('[data-row-drop="top"]').getBoundingClientRect()),
+      under,
     )
     expect(blank).toBeLessThanOrEqual(step + 1)
-    // The slot replaces the place above the columns; the column is a card shorter.
-    expect(held).toBeLessThanOrEqual(rest + height - 44)
+    expect(held).toBeLessThanOrEqual(rest + height)
+    // The column is a card and a gap shorter: what follows it is one gap below its last card.
+    expect(Math.abs(seen - step)).toBeLessThanOrEqual(1)
+  })
+
+  it('its second card, of another height: the column closes up by that card', async () => {
+    await page.viewport(1280, 900)
+    await open([builtin('paid'), builtin('maintenance_due'), countsGroup(counts)])
+    const { rest, held, height, blank, seen } = await measure(
+      'maintenance_due',
+      () => middle(el('[data-row-drop="top"]').getBoundingClientRect()),
+      under,
+    )
+    expect(Math.abs(height - card('paid').getBoundingClientRect().height)).toBeGreaterThan(4)
+    expect(blank).toBeLessThanOrEqual(step + 1)
+    expect(held).toBeLessThanOrEqual(rest + height)
+    expect(Math.abs(seen - step)).toBeLessThanOrEqual(1)
   })
 })
 
@@ -317,5 +359,15 @@ describe('the page while a card is dragged: one slot, no place left open (390)',
     })
     expect(blank).toBeLessThanOrEqual(step + 1)
     expect(held).toBeLessThanOrEqual(rest + 1)
+  })
+
+  it("a column's only card dragged above the columns: no gap left where the column was", async () => {
+    await page.viewport(390, 844)
+    await open([builtin('recently_added'), builtin('paid'), countsGroup(counts)])
+    const { rest, held, height, blank } = await measure('paid', () =>
+      middle(el('[data-row-drop="top"]').getBoundingClientRect()),
+    )
+    expect(blank).toBeLessThanOrEqual(step + 1)
+    expect(held).toBeLessThanOrEqual(rest + height)
   })
 })
