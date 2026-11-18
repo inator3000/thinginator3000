@@ -157,3 +157,22 @@ it('asks again when Settings changes the windows over it: 0 days drops the ended
   expect(api.dashboardCards).toHaveBeenCalledTimes(2)
   expect(chips().map(([name]) => name)).not.toContain('ended3')
 })
+
+it('opens its search in the workspace’s window the server says it lists', async () => {
+  api.dashboardCards.mockResolvedValue(
+    cardsBody([
+      builtin('warranties_ending', false, {
+        things: 1,
+        rows: [{ thing: thing('in30', '2026-12-13') }],
+        soon_days: 30,
+        window: 'warranty:-7d..+30d',
+      }),
+    ]),
+  )
+  await open()
+
+  const link = card().querySelector<HTMLAnchorElement>('a[aria-label="Open Warranties ending"]')
+  const href = new URL(link?.getAttribute('href') ?? '', 'https://app.example.test')
+  expect(href.pathname).toBe('/things')
+  expect(href.searchParams.get('q')).toBe('status:owned sort:warranty warranty:-7d..+30d')
+})

@@ -433,6 +433,9 @@ class CardResultOut(StrictResponseModel):
     # ``warranty``: from how many days ahead a warranty's end shows amber,
     # as the workspace says.
     soon_days: int | None = None
+    # ``warranty`` of a search without a ``warranty:`` term: the workspace's
+    # window it lists, as a search term (``warranty:-7d..+30d``).
+    window: str | None = None
 
 
 class ChartSeriesOut(StrictResponseModel):

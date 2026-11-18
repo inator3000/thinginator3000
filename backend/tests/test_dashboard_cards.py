@@ -31,7 +31,7 @@ HOME_CARDS = [
     ("Recently added", "-is:place sort:added:desc", "tiles", 10),
     ("Places", "is:place !place sort:name", "places", 20),
     ("What it cost", "status:owned", "sum", None),
-    ("Warranties ending", "status:owned warranty:-7d..+30d sort:warranty", "warranty", 8),
+    ("Warranties ending", "status:owned sort:warranty", "warranty", 8),
     ("Maintenance due", "status:owned", "due", 8),
     ("Needs attention", "status:owned", "missing", 5),
     ("Classes", "", "classes", 6),

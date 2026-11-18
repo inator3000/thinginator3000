@@ -1065,6 +1065,17 @@
               }
             ],
             "title": "Valued"
+          },
+          "window": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window"
           }
         },
         "title": "CardResultOut",

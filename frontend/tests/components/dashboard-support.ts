@@ -114,7 +114,7 @@ const HOME_CARDS: Record<BuiltinKey, Partial<DashboardCard> & { result: Dashboar
   },
   warranties_ending: {
     title: 'Warranties ending',
-    query: 'status:owned warranty:-7d..+30d sort:warranty',
+    query: 'status:owned sort:warranty',
     aggregate: 'warranty',
     top_n: 8,
     result: { things: 0, rows: [], soon_days: 30 },

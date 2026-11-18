@@ -157,9 +157,20 @@ async def test_a_page_of_built_in_rows_shows_the_same(api_database) -> None:
     await _same_as_the_built_in_cards(alice, cards)
 
 
-async def test_a_workspace_s_warranty_windows_make_its_built_in_search(api_database) -> None:
+async def test_warranties_ending_follows_the_workspace_s_windows_after_it_is_made(
+    api_database,
+) -> None:
     alice = await member(api_database, "formats-window")
     await _furnished(api_database, alice)
+    # Home, a built-in row and a copy of it, made at the default windows (30 ahead, 7 back).
+    home = await _home(alice)
+    await legacy_builtins(api_database, alice, ["warranties_ending"])
+    cards = (await _cards(alice))["cards"]
+    made, legacy = cards[4], cards[-1]
+    assert made["query"] == legacy["query"] == "status:owned sort:warranty"
+    assert _names(made["result"]["rows"]) == ["Kettle", "Phone", "Fridge"]
+    assert made["result"]["window"] == "warranty:-7d..+30d"
+    copy = await alice.ok("POST", f"/api/dashboard-cards/{legacy['id']}/duplicate", {})
     settings = await alice.ok("GET", "/api/settings")
     await alice.ok(
         "PUT",
@@ -170,14 +181,23 @@ async def test_a_workspace_s_warranty_windows_make_its_built_in_search(api_datab
             "warranty_ended_days": 0,
         },
     )
-    # A new Home, and a built-in row, read the workspace's windows.
-    cards = (await _cards(alice))["cards"]
-    assert cards[4]["query"] == "status:owned warranty:-0d..+3d sort:warranty"
-    await legacy_builtins(api_database, alice, ["warranties_ending"])
-    legacy = (await _cards(alice))["cards"][-1]
+    # The setting reaches the cards made before it, as it does the board.
     board = await alice.ok("GET", "/api/dashboard")
-    assert _names(legacy["result"]["rows"]) == _names(board["warranties_ending"]) == ["Phone"]
-    assert legacy["result"]["soon_days"] == 3
+    assert _names(board["warranties_ending"]) == ["Phone"]
+    by_id = {card["id"]: card for card in (await _cards(alice))["cards"]}
+    for card in (by_id[made["id"]], by_id[legacy["id"]], by_id[copy["id"]]):
+        assert _names(card["result"]["rows"]) == ["Phone"], card["title"]
+        assert card["result"]["things"] == 1
+        assert card["result"]["soon_days"] == 3
+        assert card["result"]["window"] == "warranty:-0d..+3d"
+    # A search with a window of its own keeps it.
+    own = await alice.ok(
+        "POST",
+        f"/api/dashboards/{home}/cards",
+        {"query": "warranty:-8d..+0d sort:warranty", "aggregate": "warranty", "top_n": 8},
+    )
+    assert _names(own["result"]["rows"]) == ["Old TV", "Kettle"]
+    assert own["result"]["window"] is None
 
 
 async def test_a_format_shows_what_its_search_finds(api_database) -> None:
@@ -213,7 +233,12 @@ async def test_a_format_shows_what_its_search_finds(api_database) -> None:
     assert [(row["preview"], row["descendants"]) for row in places["rows"]] == [(["Hulk"], 1)]
     tiles = await card("place:garage sort:name", "tiles", top_n=2)
     assert _names(tiles["rows"]) == ["Cable", "Desk lamp"]
-    assert _names((await card("status:gone", "warranty"))["rows"]) == ["Sold"]
+    # Of the workspace's window where the search names none: a gone Thing has no warranty.
+    assert (await card("status:gone", "warranty"))["rows"] == []
+    assert _names((await card("purchase.warranty:-8d..-7d", "warranty"))["rows"]) == [
+        "Kettle",
+        "Old TV",
+    ]
 
 
 async def test_editing_a_format_card_s_search_changes_what_it_shows(api_database) -> None:

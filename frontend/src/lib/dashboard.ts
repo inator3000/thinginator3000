@@ -40,8 +40,7 @@ export interface CardPreset {
 /**
  * The dashboard's built-in cards, each a search in its format, as a new Home
  * has them (the server's `builtins`) and Add card offers them. Warranties
- * ending reads the workspace's default windows here, 7 days back and 30
- * ahead; Home's follows the workspace's own.
+ * ending names no window: the server lists the workspace's own (Settings).
  */
 export const BUILT_IN_CARDS: readonly CardPreset[] = [
   {
@@ -62,7 +61,7 @@ export const BUILT_IN_CARDS: readonly CardPreset[] = [
   {
     key: 'preset:warranties',
     title: 'Warranties ending',
-    query: 'status:owned warranty:-7d..+30d sort:warranty',
+    query: 'status:owned sort:warranty',
     aggregate: 'warranty',
     topN: 8,
   },

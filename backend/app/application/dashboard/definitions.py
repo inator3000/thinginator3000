@@ -71,8 +71,8 @@ async def export_dashboard(
     return await _definition(db, dashboard, await card_rows(db, dashboard.id))
 
 
-def _from_builtin(card: BuiltinCardDef, windows: builtins.Windows) -> QueryCardDef:
-    made = builtins.builtin_card(card.builtin_key, windows)
+def _from_builtin(card: BuiltinCardDef) -> QueryCardDef:
+    made = builtins.builtin_card(card.builtin_key)
     return QueryCardDef(
         kind="query",
         query=made.query,
@@ -86,7 +86,7 @@ def _from_builtin(card: BuiltinCardDef, windows: builtins.Windows) -> QueryCardD
     )
 
 
-def editable(definition: DashboardDefinition, windows: builtins.Windows) -> DashboardDefinition:
+def editable(definition: DashboardDefinition) -> DashboardDefinition:
     """The definition with each built-in card the query card it is now."""
 
     if not any(isinstance(card, BuiltinCardDef) for card in definition.cards):
@@ -94,7 +94,7 @@ def editable(definition: DashboardDefinition, windows: builtins.Windows) -> Dash
     return definition.model_copy(
         update={
             "cards": [
-                _from_builtin(card, windows) if isinstance(card, BuiltinCardDef) else card
+                _from_builtin(card) if isinstance(card, BuiltinCardDef) else card
                 for card in definition.cards
             ]
         }
@@ -105,17 +105,12 @@ async def _definition(
     db: AsyncSession, dashboard: Dashboard, rows: list[DashboardCard]
 ) -> DashboardDefinition:
     tiles = await card_tiles(db, rows)
-    windows = (
-        await builtins.windows(db, dashboard.workspace_id)
-        if any(row.kind == "builtin" for row in rows)
-        else (0, 0)
-    )
     cards: list[QueryCardDef | GroupCardDef | ChartCardDef] = []
     for row in rows:
         common = {"column": row.column, "span": row.span, "hidden": row.hidden}
         if row.kind == "builtin":
             builtin = BuiltinCardDef(kind="builtin", builtin_key=row.builtin_key, **common)
-            cards.append(_from_builtin(builtin, windows))
+            cards.append(_from_builtin(builtin))
             continue
         shown = {"title": row.title, "click_through": row.click_through, **common}
         if row.kind == "query":
@@ -293,11 +288,10 @@ async def save_definition(
         dashboard = await editable_dashboard(db, workspace, dashboard_id)
         rows = await card_rows(db, dashboard.id)
         now = await _definition(db, dashboard, rows)
-        windows = await builtins.windows(db, workspace_id)
-        read = editable(payload.read, windows)
+        read = editable(payload.read)
         if now.model_dump(mode="json") != read.model_dump(mode="json"):
             raise errors.dashboard_definition_stale()
-        definition = editable(payload.definition, windows)
+        definition = editable(payload.definition)
         await _checked(db, workspace_id, definition, "definition")
         list_ids = {
             row.query: row.list_id
@@ -338,7 +332,7 @@ async def import_dashboard(
         await lock_workspace(db, workspace_id)
         if await pages.held_dashboards(db, workspace_id, owner_id) >= pages.MAX_DASHBOARDS:
             raise errors.dashboard_limit(pages.MAX_DASHBOARDS)
-        definition = editable(payload.definition, await builtins.windows(db, workspace_id))
+        definition = editable(payload.definition)
         await _checked(db, workspace_id, definition, "definition")
         dashboard = Dashboard(
             workspace_id=workspace_id,

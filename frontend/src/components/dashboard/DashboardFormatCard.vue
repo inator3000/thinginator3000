@@ -149,7 +149,12 @@ const action = computed(() => {
     }
   }
   if (props.format === 'classes') return { label: 'All classes', to: '/classes' }
-  return { label: `Open ${props.title}`, to: thingsLink(props.query) }
+  // Warranties ending opens its search in the workspace's window it lists.
+  const window = props.result.window
+  return {
+    label: `Open ${props.title}`,
+    to: thingsLink(window ? `${props.query} ${window}`.trim() : props.query),
+  }
 })
 const fixable = computed(() => props.editable && live.value && props.result.error === 'query')
 

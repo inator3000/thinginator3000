@@ -2776,6 +2776,8 @@ export interface components {
             unit?: string | null;
             /** Valued */
             valued?: number | null;
+            /** Window */
+            window?: string | null;
         };
         /** CardRowOut */
         CardRowOut: {

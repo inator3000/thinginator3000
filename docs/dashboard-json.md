@@ -56,7 +56,8 @@ In Customize, the open page's ⋮ has **Edit JSON** and **Export**, and
   `{ "kind": "builtin", "builtin_key": "maintenance_due", "column": "narrow" }`
   (each at most once). They are still read, each as the query card a new Home
   has for it (Maintenance due: `status:owned` as `due`, 8 of them;
-  Warranties ending's search uses the workspace's own windows); a `column`
+  Warranties ending: `status:owned sort:warranty` as `warranty`, which lists
+  the workspace's own windows while its search has no `warranty:` term); a `column`
   left out is the one it has on Home. An export writes every card as a
   query, group or chart card, never a built-in one.
 - A key the format does not have is refused, and so is any `version` other

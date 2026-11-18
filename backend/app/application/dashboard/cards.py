@@ -116,8 +116,7 @@ async def _default_cards(db: AsyncSession, dashboard: Dashboard) -> None:
                 note_query=note_query,
             )
         )
-    windows = await builtins.windows(db, dashboard.workspace_id)
-    for position, made in enumerate(builtins.home_cards(windows), start=1):
+    for position, made in enumerate(builtins.home_cards(), start=1):
         db.add(
             DashboardCard(
                 workspace_id=dashboard.workspace_id,
@@ -134,10 +133,10 @@ async def _default_cards(db: AsyncSession, dashboard: Dashboard) -> None:
         )
 
 
-def make_query(card: DashboardCard, windows: builtins.Windows) -> None:
+def make_query(card: DashboardCard) -> None:
     """A built-in row made the query card it is shown as, in its place."""
 
-    made = builtins.builtin_card(card.builtin_key, windows)
+    made = builtins.builtin_card(card.builtin_key)
     card.kind, card.builtin_key = "query", None
     card.query, card.aggregate, card.field = made.query, made.aggregate.value, made.field
     card.top_n, card.title = made.top_n, made.title
@@ -299,12 +298,6 @@ class _Reading:
         self.currency = currency
         self.guarded = guarded
         self.today = reader_today(today)
-        self._windows: builtins.Windows | None = None
-
-    async def windows(self) -> builtins.Windows:
-        if self._windows is None:
-            self._windows = await builtins.windows(self.searches.db, self.searches.workspace_id)
-        return self._windows
 
     async def result(
         self, query: str, aggregate: CardAggregate, path: str | None, top_n: int | None
@@ -411,7 +404,7 @@ async def _card_out(
     reading: _Reading, card: DashboardCard, tiles: dict[UUID, list[DashboardTile]]
 ) -> DashboardCardOut:
     if card.kind == "builtin":
-        made = builtins.builtin_card(card.builtin_key, await reading.windows())
+        made = builtins.builtin_card(card.builtin_key)
         query, aggregate, field, top_n, title = (
             made.query,
             made.aggregate,
@@ -801,7 +794,7 @@ async def update_card(
         card = await _owned_card(db, workspace, card_id)
         sent = payload.model_fields_set
         if card.kind == "builtin":
-            make_query(card, await builtins.windows(db, workspace_id))
+            make_query(card)
         if "click_through" in sent and payload.click_through is not None:
             card.click_through = payload.click_through
         if "title" in sent:
@@ -925,7 +918,7 @@ async def duplicate_card(
         )
         if copy.kind == "builtin":
             # A copy of a built-in row is the query card it is shown as.
-            make_query(copy, await builtins.windows(db, workspace_id))
+            make_query(copy)
         db.add(copy)
         await db.flush()
         for tile in (await card_tiles(db, [card])).get(card.id, []):

@@ -198,7 +198,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   averaged by the price or a number field (`server.ram`), the top 1–20 of
   them by it, or the first 1–20 of them in one of the formats the built-in
   cards had: photo tiles (`tiles`), places with what is in them (`places`),
-  each with its warranty's end (`warranty`), their maintenance due within 30
+  each with its warranty's end (`warranty`; without a `warranty:` term of
+  its own, those in the workspace's Settings windows, read each time), their maintenance due within 30
   days or overdue with a quick Done (`due`), what their classes miss
   (`missing`), or the classes they are in (`classes`); a group of 1–8 tiles, each a figure of its own search,
   with a note that may count another search (`{n}`); or a chart, the search's

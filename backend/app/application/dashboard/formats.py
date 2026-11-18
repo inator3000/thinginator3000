@@ -8,6 +8,9 @@ built-in card is made with (``builtins``) it shows what that card showed
   directly inside (by name) and how many are inside at all.
 - ``warranty``: the first ``top_n`` of them, each with its warranty's end;
   none where the workspace hides "Warranty until", as the Thing page does.
+  A search without a ``warranty:`` term lists the workspace's own window
+  (ending within ``warranty_soon_days``, or ended within
+  ``warranty_ended_days``), read each time, so Settings reaches the card.
 - ``due``: their maintenance planned on or before 30 days from today (overdue
   ones too), soonest first, the first ``top_n`` of it, and how much is due
   and overdue.
@@ -26,6 +29,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from app.application.classes import state as class_state
+from app.application.thing_query import Condition, Query, walk
 from app.application.things import presenters, tree
 from app.application.things.queries import (
     MAINTENANCE_AHEAD_DAYS,
@@ -88,14 +92,24 @@ async def format_result(
         await _inside(db, workspace_id, result["rows"])
         return result
     if aggregate == CardAggregate.WARRANTY:
-        soon = (
+        soon, ended = (
             await db.execute(
-                select(Workspace.warranty_soon_days).where(Workspace.id == workspace_id)
+                select(Workspace.warranty_soon_days, Workspace.warranty_ended_days).where(
+                    Workspace.id == workspace_id
+                )
             )
-        ).scalar_one()
+        ).one()
         if "warranty_until" in await class_state.hidden_columns(db, workspace_id):
             return {"things": things, "rows": [], "soon_days": soon}
-        return {**await rows(searches, query, in_list, top_n, things), "soon_days": soon}
+        if _names_warranty(await searches.read(query)):
+            return {**await rows(searches, query, in_list, top_n, things), "soon_days": soon}
+        in_window = in_list & Thing.warranty_until.between(
+            today - timedelta(days=ended), today + timedelta(days=soon)
+        )
+        count = (await db.execute(select(func.count()).where(in_window))).scalar_one()
+        result = await rows(searches, query, in_window, top_n, count)
+        # The window as a search term: the card opens its search with it.
+        return {**result, "soon_days": soon, "window": f"warranty:-{ended}d..+{soon}d"}
     if aggregate == CardAggregate.DUE:
         return await _due(db, workspace_id, in_list, top_n, things, today)
     if aggregate == CardAggregate.MISSING:
@@ -105,6 +119,20 @@ async def format_result(
         result["has_classes"] = await _class_count(db, workspace_id) > 0
         return result
     return await _classes(db, workspace_id, in_list, top_n, things)
+
+
+def _names_warranty(read: Query | None) -> bool:
+    """Whether the search has a term on the warranty's end (``warranty:``,
+    ``purchase.warranty:``) of its own."""
+
+    if read is None:
+        return False
+    return any(
+        isinstance(item, Condition)
+        and item.key[-1].casefold() == "warranty"
+        and (len(item.key) == 1 or item.key[0].casefold() == "purchase")
+        for item in walk(read.node)
+    )
 
 
 async def _inside(db, workspace_id: UUID, rows: list[dict]) -> None:
