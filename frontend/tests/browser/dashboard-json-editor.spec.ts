@@ -172,7 +172,8 @@ describe.each([
     expect(shown()).not.toContain('place:garage')
     expect(shown()).toContain('"Home"')
     // Not focused first, as a member opening the dialog: the press on the
-    // "…" focuses the field (the kit opens it on that press's release).
+    // "…" focuses the field, and the text may move under it; the kit opens
+    // the block pressed when the press is let go where it went down.
     expect(document.activeElement).not.toBe(document.querySelector('.cm-content'))
     await userEvent.click(document.querySelector('.cm-foldPlaceholder') as HTMLElement)
     await vi.waitFor(() => expect(shown()).toContain('place:garage'))
