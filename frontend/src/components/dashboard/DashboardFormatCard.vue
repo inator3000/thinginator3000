@@ -303,10 +303,15 @@ function dueMeta(item: DueItem) {
 
     <CardRows v-else-if="format === 'missing' && rows.length">
       <Row v-for="row in rows" :key="row.thing.id" @activate="go(`/things/${row.thing.id}`)">
-        <span class="t-line">
-          <span class="t-strong">{{ row.thing.name }}</span>
-          <span class="t-dim"> · </span>
-          <span class="t-brand">{{ attentionText(row.thing.missing_required) }}</span>
+        <span
+          class="t-dash__attention"
+          :title="`${row.thing.name} · ${attentionText(row.thing.missing_required)}`"
+        >
+          <span class="t-strong t-dash__attention-name">{{ row.thing.name }}</span>
+          <span class="t-dash__attention-missing"
+            ><span class="t-dim"> · </span
+            ><span class="t-brand">{{ attentionText(row.thing.missing_required) }}</span></span
+          >
         </span>
         <template #trailing>
           <Icon name="forward" :size="16" class="t-dim" />
@@ -328,6 +333,31 @@ function dueMeta(item: DueItem) {
 </template>
 
 <style scoped>
+/* Needs attention: "Motherboard Asus ROG STRIX X870E-E · RAM missing". When
+   the row runs out of room the name is cut, not what is missing: that never
+   shrinks, and is cut only where it would leave the name less than ~6ch (or
+   40% of a very narrow row), so up to 60% of the row it always shows whole.
+   No floor on the name itself: a short one ("NAS") would leave a gap.
+   The whole line is in the row's title. */
+.t-dash__attention {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+.t-dash__attention-name,
+.t-dash__attention-missing {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.t-dash__attention-name {
+  flex: 0 1 auto;
+}
+.t-dash__attention-missing {
+  flex: 0 0 auto;
+  max-width: calc(100% - min(6ch, 40%));
+  white-space: pre;
+}
 /* Tiles of about 170px, as many as fit and five a row at most (three were too
    big); of the ten the server sends, only whole rows show: three rows of two
    on a phone, two rows of three, four or five above. n tiles fit from

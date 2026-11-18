@@ -23,7 +23,6 @@ import { asRole } from '../components/workspace-role'
 
 const api = vi.hoisted(() => ({
   dashboard: vi.fn(),
-  places: vi.fn(),
   dashboards: vi.fn(),
   dashboardCards: vi.fn(),
   saveDashboardLayout: vi.fn(),
@@ -71,6 +70,14 @@ const board = {
   paid_by_currency: [],
 }
 
+/** Needs attention, of the board's Things. */
+const attention = () =>
+  builtin('needs_attention', false, {
+    things: things.length,
+    rows: things.map((thing) => ({ thing })),
+    has_classes: true,
+  })
+
 let wrapper: ReturnType<typeof mount> | undefined
 
 afterEach(() => {
@@ -85,7 +92,6 @@ const settle = () =>
 async function open(cards: DashboardCard[]) {
   asRole('owner')
   api.dashboard.mockResolvedValue(board)
-  api.places.mockResolvedValue({ items: [] })
   api.dashboards.mockResolvedValue(dashboardsBody())
   api.dashboardCards.mockResolvedValue(cardsBody(cards))
   const router = createRouter({
@@ -149,13 +155,13 @@ function rows() {
 }
 
 const views = [
-  { label: 'the narrow column at 1280', width: 1280, card: builtin('needs_attention') },
+  { label: 'the narrow column at 1280', width: 1280, card: attention() },
   {
     label: 'the wide column at 1280',
     width: 1280,
-    card: { ...builtin('needs_attention'), column: 'wide' } as DashboardCard,
+    card: { ...attention(), column: 'wide' } as DashboardCard,
   },
-  { label: 'a phone at 390', width: 390, card: builtin('needs_attention') },
+  { label: 'a phone at 390', width: 390, card: attention() },
 ]
 
 describe('a Needs attention row with a long name', () => {
