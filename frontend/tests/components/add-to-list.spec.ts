@@ -133,10 +133,16 @@ describe('the Thing page header', () => {
       attachTo: document.body,
     })
     await flushPromises()
-    const links = [...document.querySelectorAll<HTMLAnchorElement>('[aria-label="In lists"] a')]
-    expect(links.map((one) => [one.textContent?.trim(), one.getAttribute('href')])).toEqual([
-      ['Gifts', '/lists/l-gifts'],
-      ['Wishlist', '/lists/l-wish'],
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('a[aria-label^="In list "]')]
+    expect(
+      links.map((one) => [
+        one.getAttribute('aria-label'),
+        one.textContent?.trim(),
+        one.getAttribute('href'),
+      ]),
+    ).toEqual([
+      ['In list Gifts', 'Gifts', '/lists/l-gifts'],
+      ['In list Wishlist', 'Wishlist', '/lists/l-wish'],
     ])
   })
 })

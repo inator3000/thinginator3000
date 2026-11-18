@@ -11,8 +11,8 @@ import { useSettingsStore } from '../stores/settings'
 import AssetIdChip from './AssetIdChip.vue'
 import ContentsValueChip from './ContentsValueChip.vue'
 
-// The Thing page's header: name, where it lives, its chips, the static
-// lists it is in (`lists`), and the actions. Maker and model stay in Details.
+// The Thing page's header: name, where it lives, its chips (among them the
+// static lists it is in, `lists`), and the actions. Maker and model stay in Details.
 const props = withDefaults(defineProps<{ thing: Thing; lists?: readonly ThingListRef[] }>(), {
   lists: () => [],
 })
@@ -68,6 +68,20 @@ const fixText = computed(() => {
           <ToneChip v-for="cls in thing.classes" :key="cls.id" tone="brand" compact>{{
             cls.name
           }}</ToneChip>
+          <!-- The static lists it is in, each a chip to its list's page. -->
+          <RouterLink
+            v-for="list in lists"
+            :key="list.id"
+            :to="`/lists/${list.id}`"
+            class="t-head__list"
+            :aria-label="`In list ${list.name}`"
+            :title="`In list ${list.name}`"
+          >
+            <ToneChip compact>
+              <template #leading><Icon name="lists" :size="12" /></template>
+              {{ list.name }}
+            </ToneChip>
+          </RouterLink>
           <!-- In a slot of the Thing it is inside: which one, among its chips. -->
           <ToneChip v-if="thing.slot" compact class="t-head__slot"
             >Fills {{ thing.slot.field_name }} of its {{ thing.slot.class_name }}</ToneChip
@@ -94,14 +108,6 @@ const fixText = computed(() => {
             :name="thing.name"
           />
         </div>
-        <nav v-if="lists.length" class="t-head__lists" aria-label="In lists">
-          <Icon name="lists" :size="14" class="t-head__pin" />
-          <span class="t-muted">In</span>
-          <span v-for="(list, index) in lists" :key="list.id" class="t-head__step">
-            <RouterLink :to="`/lists/${list.id}`" class="t-head__crumb">{{ list.name }}</RouterLink
-            ><span v-if="index < lists.length - 1" class="t-dim">,</span>
-          </span>
-        </nav>
       </div>
     </template>
     <!-- On the title's line; under the name when they need more than its 45%. -->
@@ -142,8 +148,7 @@ const fixText = computed(() => {
   min-width: 0;
 }
 /* One quiet line under the title: normal-case muted text, wraps between crumbs. */
-.t-head__path,
-.t-head__lists {
+.t-head__path {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -183,6 +188,30 @@ const fixText = computed(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+}
+/* A list chip is a link: a long name is cut inside the chip (the title has it
+   whole), hover tints it the brand's colour, and its tap area reaches 32 px
+   tall without spacing the row out. */
+.t-head__list {
+  position: relative;
+  display: inline-flex;
+  max-width: min(220px, 100%);
+  min-width: 0;
+  border-radius: 999px;
+  text-decoration: none;
+}
+.t-head__list::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+.t-head__list:hover :deep(.ik-chip) {
+  --ik-chip-color: var(--color-brand);
+}
+.t-head__list:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
 }
 .t-head__actions {
   display: flex;
