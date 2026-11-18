@@ -276,7 +276,8 @@ async function reorder(group: string | undefined, ids: string[]) {
 
 <style scoped>
 /* The tools fill the row past the strip: the + stays right after the last
-   tab, the ⋮ at the row's right end, over the cards' edge. */
+   tab, the ⋮ at the row's right end, over the cards' edge.
+   ui-kit#281: drop the :deep rule once PageTabs has a hook for the row's end. */
 .t-pages :deep(.ik-page-tabs__tools) {
   flex: 1 0 auto;
 }

@@ -156,7 +156,7 @@ const within = (
   inner.top >= outer.top + by - 0.5 &&
   inner.bottom <= outer.bottom - by + 0.5
 /** The strip's row (its line under the tabs), on the screen. */
-const row = () => strip().closest<HTMLElement>('.ik-page-tabs')!.getBoundingClientRect()
+const row = () => strip().closest<HTMLElement>('.t-pages')!.getBoundingClientRect()
 const tool = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="menu"]')].find(
     (el) => el.getAttribute('aria-label') === label,
