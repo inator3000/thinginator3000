@@ -38,7 +38,6 @@ from app.application.dashboard.cards import (
     visible_dashboard,
 )
 from app.contracts.dashboard import (
-    DEFINITION_VERSION,
     ChartCardDef,
     DashboardCardsOut,
     DashboardDefinition,
@@ -117,7 +116,7 @@ async def _definition(
                     **shown,
                 )
             )
-    return DashboardDefinition(version=DEFINITION_VERSION, name=dashboard.name, cards=cards)
+    return DashboardDefinition(name=dashboard.name, cards=cards)
 
 
 async def _problems(

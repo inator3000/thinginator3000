@@ -58,8 +58,7 @@ const emit = defineEmits<{
 }>()
 const confirmAction = useConfirmAction()
 
-const PLACEHOLDER =
-  '{ "version": 2, "name": "Garage", "cards": [ … ] }\nor all pages: { "version": 2, "pages": [ … ] }'
+const PLACEHOLDER = '{ "name": "Garage", "cards": [ … ] }\nor all pages: { "pages": [ … ] }'
 
 const SCOPES = [
   { value: 'shared', label: 'Shared' },
@@ -121,10 +120,10 @@ const subtitle = computed(() =>
 )
 const hint = computed(() =>
   mode.value === 'all'
-    ? 'version 2 · pages and cards in their order · no "id": the page of that name, or a new one'
+    ? 'Pages and cards in their order · no "id": the page of that name, or a new one'
     : mode.value === 'page'
-      ? 'version 2 · cards in their order'
-      : 'version 2 · a page, or all pages',
+      ? 'Cards in their order'
+      : 'A page, or all pages',
 )
 
 watch(show, (shown) => void (shown && open()), { immediate: true })
@@ -251,6 +250,8 @@ async function save() {
   const result = parsed.value
   if (!('value' in result) || saving.value) return
   const value = result.value
+  // The text as sent: where a problem's line is.
+  const written = text.value
   failure.value = ''
   problems.value = []
   // What the server is given, its problems found in it: a page's file
@@ -299,7 +300,7 @@ async function save() {
     }
     show.value = false
   } catch (error) {
-    const found = refused(error, sent)
+    const found = refused(error, sent, written)
     if (found) problems.value = found
     else if (isApiError(error) && error.status === 409) stale.value = true
     else

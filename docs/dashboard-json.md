@@ -3,8 +3,9 @@
 In Customize, the open page's ⋮ has **Edit JSON** and **Export** for that
 page, then **Edit all pages as JSON** and **Export all pages** for all of
 them; **Add page** has **Import from JSON…**, which takes either file. A
-page has one format, version 2, and all pages are a list of pages in it
-(below, [All pages in one file](#all-pages-in-one-file)).
+page is its name and its cards, and all pages are a list of pages (below,
+[All pages in one file](#all-pages-in-one-file)). The file has no
+`version`.
 
 The editor colours keys, strings, numbers and `true`/`false`/`null`, keeps
 its line numbers, and folds each object and array from the gutter (the
@@ -33,7 +34,6 @@ past 2^53 or written another way (`1.50`), an escape written another way.
 
 ```json
 {
-  "version": 2,
   "name": "Garage",
   "cards": [
     { "kind": "query", "query": "status:owned", "aggregate": "due", "top_n": 8, "field": null,
@@ -67,14 +67,14 @@ past 2^53 or written another way (`1.50`), an escape written another way.
   and `classes` (the classes, most of its Things first, as Classes).
   A `warranty` card whose search has no `warranty:` term lists the
   workspace's own windows (Settings → Warranty ends soon).
-- A key the format does not have is refused, and so is any `version` other
-  than 2. Version 1 also had built-in cards
-  (`{ "kind": "builtin", "builtin_key": … }`); version 2 has none, and a
-  version 1 file is refused whole. To bring one in, write `"version": 2` and
-  replace each built-in card with the query card a new Home has for it
-  (Export of a new page shows them all), e.g. Maintenance due:
-  `{ "kind": "query", "query": "status:owned", "aggregate": "due", "top_n": 8,
-  "title": "Maintenance due" }`.
+- A key the format does not have is refused, at its place
+  (`loc: ["body", "definition", "version"]`); the editor names it at its
+  line ("Line 2: Unknown field "version""). `version` is such a key: a file
+  exported before it was dropped loses that one line and is read as it is.
+  There is no built-in card (`"kind": "builtin"`): each is the query card a
+  new Home has for it (Export of a new page shows them all), e.g.
+  Maintenance due: `{ "kind": "query", "query": "status:owned", "aggregate":
+  "due", "top_n": 8, "title": "Maintenance due" }`.
 - Lists, classes and fields are written by **name** in the searches
   (`list:"Tools"`, `server.ram`), never by id. Nothing else about the
   workspace goes into the file, so it can be imported into another workspace
@@ -90,12 +90,10 @@ past 2^53 or written another way (`1.50`), an escape written another way.
 
 **Export all pages** downloads `<workspace>.dashboard.json`: every page the
 member sees, the shared ones in their order and then their own, each with
-its `scope` (`shared` or `personal`) and as a page's file has it, without
-`version`, which the file has once:
+its `scope` (`shared` or `personal`) and as a page's file has it:
 
 ```json
 {
-  "version": 2,
   "pages": [
     { "name": "Home", "scope": "shared", "cards": [ … ] },
     { "name": "Garage", "scope": "shared", "cards": [ … ] },

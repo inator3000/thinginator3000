@@ -2340,15 +2340,9 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
-          },
-          "version": {
-            "const": 2,
-            "title": "Version",
-            "type": "integer"
           }
         },
         "required": [
-          "version",
           "name",
           "cards"
         ],
@@ -2647,7 +2641,7 @@
       },
       "DashboardsDefinition": {
         "additionalProperties": false,
-        "description": "All of a member's pages as JSON (Export all pages, Edit all pages,\nImport): the shared ones in their order, then their own, each as a\npage's definition is.",
+        "description": "All of a member's pages as JSON (Export all pages, Edit all pages,\nImport): the shared ones in their order, then their own, each as a\npage's definition is. Unknown keys are refused.",
         "properties": {
           "pages": {
             "items": {
@@ -2656,15 +2650,9 @@
             "maxItems": 40,
             "title": "Pages",
             "type": "array"
-          },
-          "version": {
-            "const": 2,
-            "title": "Version",
-            "type": "integer"
           }
         },
         "required": [
-          "version",
           "pages"
         ],
         "title": "DashboardsDefinition",
@@ -2766,7 +2754,7 @@
       },
       "DashboardsPageDefinition": {
         "additionalProperties": false,
-        "description": "One page of all of them as JSON: a page's definition without its\n``version`` (the file has one), with its ``scope`` and, in Edit all\npages, the ``id`` of the page it is (none: the page of the same name\nand scope, when only one is, or else a new page).",
+        "description": "One page of all of them as JSON: a page's definition with its\n``scope`` and, in Edit all\npages, the ``id`` of the page it is (none: the page of the same name\nand scope, when only one is, or else a new page).",
         "properties": {
           "cards": {
             "items": {
@@ -23856,7 +23844,7 @@
     },
     "/api/dashboards/definition": {
       "get": {
-        "description": "All the member's pages as one JSON (``version: 2``): the shared ones in\ntheir order, then their own, each with its ``id``, ``scope``, name and\ncards, as ``PUT`` here and ``POST /dashboards/import-pages`` take them.\n``editable``: only the pages the member may change (a viewer's own),\nas Edit all pages shows them.",
+        "description": "All the member's pages as one JSON: the shared ones in\ntheir order, then their own, each with its ``id``, ``scope``, name and\ncards, as ``PUT`` here and ``POST /dashboards/import-pages`` take them.\n``editable``: only the pages the member may change (a viewer's own),\nas Edit all pages shows them.",
         "operationId": "export_dashboards_api_dashboards_definition_get",
         "parameters": [
           {
@@ -28909,7 +28897,7 @@
     },
     "/api/dashboards/{dashboard_id}/definition": {
       "get": {
-        "description": "The dashboard as JSON (``version: 1``): its name and its cards in\norder, as ``PUT`` here and ``POST /dashboards/import`` take them. Any\nmember who sees the dashboard may read it.",
+        "description": "The dashboard as JSON: its name and its cards in\norder, as ``PUT`` here and ``POST /dashboards/import`` take them. Any\nmember who sees the dashboard may read it.",
         "operationId": "export_dashboard_api_dashboards__dashboard_id__definition_get",
         "parameters": [
           {

@@ -34,7 +34,6 @@ from app.application.dashboard.cards import (
 )
 from app.application.dashboard.definitions import Location, _card_rows, _definition, _problems
 from app.contracts.dashboard import (
-    DEFINITION_VERSION,
     DashboardDefinition,
     DashboardsDefinition,
     DashboardsDefinitionSaveIn,
@@ -146,15 +145,13 @@ async def _as_definition(db: AsyncSession, held: list[Dashboard]) -> DashboardsD
                 cards=one.cards,
             )
         )
-    return DashboardsDefinition(version=DEFINITION_VERSION, pages=out)
+    return DashboardsDefinition(pages=out)
 
 
 def _one(page: DashboardsPageDefinition) -> DashboardDefinition:
     """The page as a page's own definition (its cards already hold)."""
 
-    return DashboardDefinition.model_construct(
-        version=DEFINITION_VERSION, name=page.name, cards=page.cards
-    )
+    return DashboardDefinition.model_construct(name=page.name, cards=page.cards)
 
 
 async def export_pages(

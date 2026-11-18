@@ -40,9 +40,6 @@ DASHBOARD_CARDS_MAX = 24
 DASHBOARDS_MAX = 20
 # The cards a layout names at most (a dashboard holds 24; room for a race).
 MAX_LAYOUT_KEYS = 64
-# The version of a dashboard's definition as JSON (export, Edit JSON, import):
-# 2 has no built-in card (0031 made each a query card in its format).
-DEFINITION_VERSION = 2
 DASHBOARD_NAME_MAX_LENGTH = 40
 
 
@@ -503,7 +500,6 @@ class DashboardDefinition(StrictRequestModel):
     named in a card's search, never by id; nothing else of the workspace is in
     it. Unknown keys are refused."""
 
-    version: Literal[2]
     name: DashboardName
     cards: Annotated[list[CardDef], bounded_collection(max_length=DASHBOARD_CARDS_MAX)]
 
@@ -526,8 +522,8 @@ class DashboardImportIn(StrictRequestModel):
 
 
 class DashboardsPageDefinition(StrictRequestModel):
-    """One page of all of them as JSON: a page's definition without its
-    ``version`` (the file has one), with its ``scope`` and, in Edit all
+    """One page of all of them as JSON: a page's definition with its
+    ``scope`` and, in Edit all
     pages, the ``id`` of the page it is (none: the page of the same name
     and scope, when only one is, or else a new page)."""
 
@@ -540,9 +536,8 @@ class DashboardsPageDefinition(StrictRequestModel):
 class DashboardsDefinition(StrictRequestModel):
     """All of a member's pages as JSON (Export all pages, Edit all pages,
     Import): the shared ones in their order, then their own, each as a
-    page's definition is."""
+    page's definition is. Unknown keys are refused."""
 
-    version: Literal[2]
     pages: Annotated[
         list[DashboardsPageDefinition], bounded_collection(max_length=2 * DASHBOARDS_MAX)
     ]

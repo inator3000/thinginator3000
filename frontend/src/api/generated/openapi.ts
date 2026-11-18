@@ -566,7 +566,7 @@ export interface paths {
         };
         /**
          * Export Dashboards
-         * @description All the member's pages as one JSON (``version: 2``): the shared ones in
+         * @description All the member's pages as one JSON: the shared ones in
          *     their order, then their own, each with its ``id``, ``scope``, name and
          *     cards, as ``PUT`` here and ``POST /dashboards/import-pages`` take them.
          *     ``editable``: only the pages the member may change (a viewer's own),
@@ -772,7 +772,7 @@ export interface paths {
         };
         /**
          * Export Dashboard
-         * @description The dashboard as JSON (``version: 1``): its name and its cards in
+         * @description The dashboard as JSON: its name and its cards in
          *     order, as ``PUT`` here and ``POST /dashboards/import`` take them. Any
          *     member who sees the dashboard may read it.
          */
@@ -3281,11 +3281,6 @@ export interface components {
             cards: (components["schemas"]["QueryCardDef"] | components["schemas"]["GroupCardDef"] | components["schemas"]["ChartCardDef"])[];
             /** Name */
             name: string;
-            /**
-             * Version
-             * @constant
-             */
-            version: 2;
         };
         /**
          * DashboardDefinitionSaveIn
@@ -3415,16 +3410,11 @@ export interface components {
          * DashboardsDefinition
          * @description All of a member's pages as JSON (Export all pages, Edit all pages,
          *     Import): the shared ones in their order, then their own, each as a
-         *     page's definition is.
+         *     page's definition is. Unknown keys are refused.
          */
         DashboardsDefinition: {
             /** Pages */
             pages: components["schemas"]["DashboardsPageDefinition"][];
-            /**
-             * Version
-             * @constant
-             */
-            version: 2;
         };
         /**
          * DashboardsDefinitionSaveIn
@@ -3479,8 +3469,8 @@ export interface components {
         };
         /**
          * DashboardsPageDefinition
-         * @description One page of all of them as JSON: a page's definition without its
-         *     ``version`` (the file has one), with its ``scope`` and, in Edit all
+         * @description One page of all of them as JSON: a page's definition with its
+         *     ``scope`` and, in Edit all
          *     pages, the ``id`` of the page it is (none: the page of the same name
          *     and scope, when only one is, or else a new page).
          */

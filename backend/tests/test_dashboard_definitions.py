@@ -91,7 +91,8 @@ async def test_an_exported_page_imports_as_the_same_page(api_database) -> None:
     alice = await member(api_database, "def-trip")
     home = await _furnished(alice)
     exported = await _definition(alice, home)
-    assert exported["version"] == 2 and exported["name"] == "Home"
+    # No "version": the file is its name and cards.
+    assert list(exported) == ["name", "cards"] and exported["name"] == "Home"
     # The built-in cards are query cards of their format, as any other.
     assert [card["kind"] for card in exported["cards"]] == [
         "group",
@@ -146,7 +147,6 @@ async def test_edit_json_saves_the_name_and_every_card_at_once(api_database) -> 
         {
             "read": await _definition(alice, home),
             "definition": {
-                "version": 2,
                 "name": "  Overview ",
                 "cards": [
                     {
@@ -252,7 +252,7 @@ async def test_a_definition_that_does_not_hold_is_refused_where_it_is_and_saves_
         assert status == 422, reply
         return [(tuple(one["loc"]), one["msg"]) for one in reply["detail"]]
 
-    page = {"version": 2, "name": "Home"}
+    page = {"name": "Home"}
     # Every search and field that does not hold, in the definition's order.
     problems = await refused(
         {
@@ -281,12 +281,12 @@ async def test_a_definition_that_does_not_hold_is_refused_where_it_is_and_saves_
     assert "price or a number field" in problems[0][1]
     assert "Gone" in problems[4][1]
 
-    # Its shape: an unknown key, a version this server does not read (1 had
-    # built-in cards), a built-in card, a card without a kind, too many cards.
+    # Its shape: an unknown key ("version" is one: the file has none), a
+    # built-in card, a card without a kind, too many cards.
     loc, msg = (await refused({**page, "cards": [], "colour": "red"}))[0]
     assert loc == ("body", "definition", "colour") and "xtra" in msg
-    loc, _msg = (await refused({**page, "version": 1, "cards": []}))[0]
-    assert loc == ("body", "definition", "version")
+    loc, msg = (await refused({**page, "version": 2, "cards": []}))[0]
+    assert loc == ("body", "definition", "version") and "xtra" in msg
     builtin = {"kind": "builtin", "builtin_key": "places"}
     loc, _msg = (await refused({**page, "cards": [builtin]}))[0]
     assert loc == ("body", "definition", "cards", 0)
@@ -307,7 +307,6 @@ async def test_an_import_names_its_problems_under_definition(api_database) -> No
         "/api/dashboards/import",
         {
             "definition": {
-                "version": 2,
                 "name": "Lab",
                 "cards": [{"kind": "query", "query": 'list:"Servers"', "aggregate": "count"}],
             }

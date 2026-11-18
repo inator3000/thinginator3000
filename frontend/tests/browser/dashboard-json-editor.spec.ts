@@ -64,7 +64,6 @@ const card = (title: string, query: string) => ({
   hidden: false,
 })
 const ALL = {
-  version: 2,
   pages: [
     { id: 'home', name: 'Home', scope: 'shared', cards: [card('Tools', LONG)] },
     { id: 'garage', name: 'Garage', scope: 'shared', cards: [card('Garage', 'place:garage')] },

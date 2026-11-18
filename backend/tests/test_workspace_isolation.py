@@ -721,8 +721,8 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "PATCH /api/dashboards/{dashboard_id}": {"name": "probe page"},
                     # A definition names nothing by id; ``read`` is the fresh page as made.
                     "PUT /api/dashboards/{dashboard_id}/definition": {
-                        "read": {"version": 2, "name": "probe", "cards": []},
-                        "definition": {"version": 2, "name": "probe page", "cards": []},
+                        "read": {"name": "probe", "cards": []},
+                        "definition": {"name": "probe page", "cards": []},
                     },
                     "PUT /api/dashboard-cards/{card_id}/chart": {"title": "probe chart"},
                     "PATCH /api/dashboard-cards/{card_id}": {"title": "probe card"},

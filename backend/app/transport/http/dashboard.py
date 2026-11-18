@@ -201,7 +201,7 @@ async def export_dashboards(
     workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
 ):
-    """All the member's pages as one JSON (``version: 2``): the shared ones in
+    """All the member's pages as one JSON: the shared ones in
     their order, then their own, each with its ``id``, ``scope``, name and
     cards, as ``PUT`` here and ``POST /dashboards/import-pages`` take them.
     ``editable``: only the pages the member may change (a viewer's own),
@@ -273,7 +273,7 @@ async def export_dashboard(
     workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
 ):
-    """The dashboard as JSON (``version: 1``): its name and its cards in
+    """The dashboard as JSON: its name and its cards in
     order, as ``PUT`` here and ``POST /dashboards/import`` take them. Any
     member who sees the dashboard may read it."""
 

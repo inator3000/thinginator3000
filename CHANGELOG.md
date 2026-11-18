@@ -225,15 +225,17 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   of four tiles.
 - **A dashboard page as JSON.** In Customize the page's ⋮ has Edit JSON and
   Export (`<page>.dashboard.json`), and Add page has Import from JSON…
-  ([`docs/dashboard-json.md`](docs/dashboard-json.md)). The format (version
-  1) holds the page's name and its cards in order, with lists, classes and
+  ([`docs/dashboard-json.md`](docs/dashboard-json.md)). The file holds the
+  page's name and its cards in order (and no `version`: a key it does not
+  have, such as `version`, is refused and named at its line, "Line 2:
+  Unknown field "version""), with lists, classes and
   fields by name and no ids, so a page moves to another workspace that has
   lists and classes of the same names. Edit JSON saves the name and every
   card at once, or nothing: each problem is named with its card, and a page
   someone changed after it was opened is not overwritten. Import always makes
   a new page, shared or just for me. **All pages in one file:** the ⋮ also
   has Edit all pages as JSON and Export all pages
-  (`<workspace>.dashboard.json`, `{version, pages: [{name, scope, cards}]}`,
+  (`<workspace>.dashboard.json`, `{pages: [{name, scope, cards}]}`,
   each page as its own file has it). Edit all pages saves every page's
   name, order and cards, takes a page written without an `id` to be the
   page of the same name and scope where only one is (an exported file
@@ -670,9 +672,8 @@ token alone with its account (`username`), `via`, `token_name`,
   and `hidden`; 409 `dashboard.layout_stale` when the cards changed
   meanwhile). `GET /dashboards/{id}/cards` and `POST /dashboard-cards/preview`
   take `?today=` as `/dashboard` does (a `due` card's overdue count). A card's
-  `kind` is `query`, `group` or `chart`. A page as JSON (version 2:
-  version 1's built-in cards are gone, and a version 1 file is refused;
-  [`docs/dashboard-json.md`](docs/dashboard-json.md)): `GET /dashboards/{id}/definition`,
+  `kind` is `query`, `group` or `chart`. A page as JSON (no built-in
+  cards, no `version`; [`docs/dashboard-json.md`](docs/dashboard-json.md)): `GET /dashboards/{id}/definition`,
   `PUT /dashboards/{id}/definition` (`{read, definition}`; 409
   `dashboard.definition_stale` when the page is no longer `read`, 422 with
   every problem's `loc` and nothing saved) and `POST /dashboards/import`

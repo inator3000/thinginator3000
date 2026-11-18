@@ -26,7 +26,8 @@ EDITABLE = f"{ALL}?editable=true"
 
 COUNT = {"kind": "query", "query": "status:owned", "aggregate": "count", "title": "Owned"}
 # Export all pages of a workspace with Home and Buy it, ten cards on Home
-# (a group and a chart among them): a file as Export writes it, without ids.
+# (a group and a chart among them): a file as Export writes it, without ids,
+# and without the "version" line an earlier export had.
 EXPORTED = json.loads(
     (Path(__file__).parent / "fixtures" / "all-pages.dashboard.json").read_text("utf-8")
 )
@@ -49,7 +50,7 @@ async def _save(who, read: dict, pages: list[dict], delete: list[str] | None = N
     return await who.call(
         "PUT",
         ALL,
-        {"read": read, "definition": {"version": 2, "pages": pages}, "delete": delete or []},
+        {"read": read, "definition": {"pages": pages}, "delete": delete or []},
     )
 
 
@@ -72,7 +73,7 @@ async def test_all_pages_export_and_import_as_new_pages_of_the_same_content(api_
         {"query": 'list:"Servers"', "aggregate": "sum", "field": "server.ram", "title": "RAM"},
     )
     exported = await alice.ok("GET", ALL)
-    assert exported["version"] == 2
+    assert list(exported) == ["pages"]
     assert [(page["id"], page["name"], page["scope"]) for page in exported["pages"]] == [
         (home, "Home", "shared"),
         (mine, "Mine", "personal"),
@@ -80,7 +81,7 @@ async def test_all_pages_export_and_import_as_new_pages_of_the_same_content(api_
     # Each page is that page's own definition, with its scope and id.
     for page in exported["pages"]:
         one = await alice.ok("GET", f"/api/dashboards/{page['id']}/definition")
-        assert {"version": 2, "name": page["name"], "cards": page["cards"]} == one
+        assert {"name": page["name"], "cards": page["cards"]} == one
 
     made = await alice.call("POST", "/api/dashboards/import-pages", {"definition": exported})
     assert made[0] == 201, made
@@ -258,7 +259,7 @@ async def test_a_viewer_edits_only_their_own_pages(api_database) -> None:
     status, reply = await viewer(
         "PUT",
         ALL,
-        {**payload, "definition": {"version": 2, "pages": [*read["pages"], seen["pages"][0]]}},
+        {**payload, "definition": {"pages": [*read["pages"], seen["pages"][0]]}},
     )
     assert status == 422, reply
     assert (
@@ -271,7 +272,6 @@ async def test_a_viewer_edits_only_their_own_pages(api_database) -> None:
         {
             **payload,
             "definition": {
-                "version": 2,
                 "pages": [*read["pages"], _page("Mine too", "shared", [])],
             },
         },
@@ -289,7 +289,6 @@ async def test_a_viewer_edits_only_their_own_pages(api_database) -> None:
         {
             **payload,
             "definition": {
-                "version": 2,
                 "pages": [_page("Later", "personal", [COUNT]), {**read["pages"][0], "name": "Log"}],
             },
         },
@@ -355,7 +354,7 @@ async def test_a_save_or_import_whose_answer_fails_saves_nothing(api_database, m
     monkeypatch.setattr(all_pages, "dashboards_out", broken)
     renamed = [{**read["pages"][0], "name": "Renamed"}, read["pages"][1]]
     await _fails(_save(alice, read, renamed))
-    imported = {"version": 2, "pages": [_page("Imported", "personal", [COUNT])]}
+    imported = {"pages": [_page("Imported", "personal", [COUNT])]}
     await _fails(alice.call("POST", "/api/dashboards/import-pages", {"definition": imported}))
     monkeypatch.undo()
 
@@ -464,7 +463,6 @@ async def test_an_import_can_replace_the_pages_of_the_same_name(api_database) ->
     wanted = {**COUNT, "query": "status:wanted", "title": "Wanted"}
     office_before = await alice.ok("GET", f"/api/dashboards/{office}/definition")
     file = {
-        "version": 2,
         "pages": [
             *EXPORTED["pages"],
             _page("mine", "personal", [wanted]),
@@ -510,7 +508,7 @@ async def test_an_import_can_replace_the_pages_of_the_same_name(api_database) ->
     status, reply, _ = await alice.call(
         "POST",
         "/api/dashboards/import-pages",
-        {"mode": "replace", "definition": {"version": 2, "pages": [_page("Office", "shared", [])]}},
+        {"mode": "replace", "definition": {"pages": [_page("Office", "shared", [])]}},
     )
     assert status == 422, reply
     assert [(item["loc"], item["msg"]) for item in reply["detail"]] == [
@@ -527,7 +525,7 @@ async def test_a_page_replaced_by_name_is_no_page_more(api_database) -> None:
     await _home(alice)
     for n in range(19):
         await alice.ok("POST", "/api/dashboards", {"name": f"S{n}", "scope": "shared"})
-    file = {"version": 2, "pages": [_page("S3", "shared", [COUNT])]}
+    file = {"pages": [_page("S3", "shared", [COUNT])]}
 
     # Twenty shared pages: one more is too many, the same one replaced is not.
     status, reply, _ = await alice.call(
@@ -539,3 +537,39 @@ async def test_a_page_replaced_by_name_is_no_page_more(api_database) -> None:
     )
     assert status == 201, made
     assert len(made["dashboards"]) == 20
+
+
+async def test_a_file_without_version_imports_and_one_with_it_names_the_key(
+    api_database,
+) -> None:
+    alice = await member(api_database, "all-noversion")
+    await _parts(alice)
+    before = await alice.ok("GET", "/api/dashboards")
+    read = await alice.ok("GET", EDITABLE)
+
+    # An earlier export's "version" is a key like any other the file may not have.
+    older = {"version": 2, **EXPORTED}
+    for method, path, body in (
+        ("POST", "/api/dashboards/import-pages", {"definition": older}),
+        ("PUT", ALL, {"read": read, "definition": older, "delete": []}),
+    ):
+        status, reply, _ = await alice.call(method, path, body)
+        assert status == 422, reply
+        assert [(item["loc"], item["type"]) for item in reply["detail"]] == [
+            (["body", "definition", "version"], "extra_forbidden")
+        ]
+    assert await alice.ok("GET", "/api/dashboards") == before
+
+    # That line deleted, the file pastes into Edit all pages and imports.
+    status, saved, _ = await alice.call(
+        "PUT", ALL, {"read": read, "definition": EXPORTED, "delete": []}
+    )
+    assert status == 200, saved
+    assert [one["name"] for one in saved["dashboards"]] == ["Home", "Buy it"]
+    made = await alice.call("POST", "/api/dashboards/import-pages", {"definition": EXPORTED})
+    assert made[0] == 201, made
+    exported = await alice.ok("GET", ALL)
+    assert list(exported) == ["pages"]
+    assert [{**page, "id": None} for page in exported["pages"][:2]] == [
+        {**page, "id": None} for page in EXPORTED["pages"]
+    ]
