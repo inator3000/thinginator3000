@@ -181,10 +181,16 @@ async function drag(key: string, to: () => { x: number; y: number }) {
 
 /**
  * The card `key` dragged by its handle until its middle is at `away()`, then
- * back to where it was at rest in `steps` moves (one: straight there), and let
- * go there; then Done. What Done saved.
+ * back over where it was at rest in `steps` moves (one: straight there), and let
+ * go there: the pointer on the handle's place at rest (`handle`), or on the
+ * card's middle at rest (`middle`); then Done. What Done saved.
  */
-async function outAndBack(key: string, away: () => { x: number; y: number }, steps: number) {
+async function outAndBack(
+  key: string,
+  away: () => { x: number; y: number },
+  steps: number,
+  over: 'handle' | 'middle',
+) {
   const handle = card(key).querySelector('[data-control="handle"]') as HTMLElement
   const at = middle(handle.getBoundingClientRect())
   const from = middle(card(key).getBoundingClientRect())
@@ -204,11 +210,12 @@ async function outAndBack(key: string, away: () => { x: number; y: number }, ste
     await move(end.x, end.y)
   }
   await new Promise((resolve) => setTimeout(resolve, 400))
+  const back = over === 'handle' ? at : from
   for (let step = 1; step <= steps; step += 1) {
-    await move(end.x + ((at.x - end.x) * step) / steps, end.y + ((at.y - end.y) * step) / steps)
+    await move(end.x + ((back.x - end.x) * step) / steps, end.y + ((back.y - end.y) * step) / steps)
   }
   await new Promise((resolve) => setTimeout(resolve, 400))
-  window.dispatchEvent(new PointerEvent('pointerup', { ...init, clientX: at.x, clientY: at.y }))
+  window.dispatchEvent(new PointerEvent('pointerup', { ...init, clientX: back.x, clientY: back.y }))
   await expect.poll(() => document.querySelector('.ik-reorder-lifted')).toBeNull()
   await flushPromises()
   await settle()
@@ -415,16 +422,19 @@ describe("a column's only card taken out and put back where it was: nothing move
     [390, 844],
   ] as const) {
     for (const steps of [10, 1]) {
-      it(`${width}, back in ${steps === 1 ? 'one move' : `${steps} steps`}`, async () => {
-        await page.viewport(width, height)
-        await open([builtin('recently_added'), builtin('paid'), countsGroup(counts)])
-        const back = await outAndBack(
-          'paid',
-          () => middle(el('[data-row-drop="top"]').getBoundingClientRect()),
-          steps,
-        )
-        expect(back).toEqual(['recently_added:wide', 'paid:narrow', `${COUNTS}:row`])
-      })
+      for (const over of ['handle', 'middle'] as const) {
+        it(`${width}, back in ${steps === 1 ? 'one move' : `${steps} steps`}, let go over its ${over} at rest`, async () => {
+          await page.viewport(width, height)
+          await open([builtin('recently_added'), builtin('paid'), countsGroup(counts)])
+          const back = await outAndBack(
+            'paid',
+            () => middle(el('[data-row-drop="top"]').getBoundingClientRect()),
+            steps,
+            over,
+          )
+          expect(back).toEqual(['recently_added:wide', 'paid:narrow', `${COUNTS}:row`])
+        })
+      }
     }
   }
 })
