@@ -149,6 +149,33 @@ async def test_a_new_home_shows_what_the_built_in_cards_showed(api_database) -> 
     )
 
 
+async def test_needs_attention_lists_owned_things_only(api_database) -> None:
+    """A wanted or gone Thing missing what its class requires is no Thing to
+    see to: Home's Needs attention (and its preset, the same search) lists
+    the owned ones. The format itself goes by the search alone."""
+
+    alice = await member(api_database, "formats-attention")
+    server = await alice.ok(
+        "POST",
+        "/api/classes",
+        {"name": "Server", "fields": [{"name": "Serial", "type": "text", "required": True}]},
+    )
+    for name, status in (("Owned box", "owned"), ("Wanted box", "wanted"), ("Gone box", "gone")):
+        await alice.thing(name, status=status, class_ids=[server["id"]])
+    cards = (await _cards(alice))["cards"]
+    (attention,) = [card for card in cards if card["title"] == "Needs attention"]
+    assert (attention["query"], attention["aggregate"]) == ("status:owned", "missing")
+    assert _names(attention["result"]["rows"]) == ["Owned box"]
+    assert attention["result"]["things"] == 1
+
+    async def preview(query: str) -> dict:
+        body = {"query": query, "aggregate": "missing", "top_n": 5}
+        return (await alice.ok("POST", "/api/dashboard-cards/preview", body))["result"]
+
+    assert sorted(_names((await preview(""))["rows"])) == ["Gone box", "Owned box", "Wanted box"]
+    assert _names((await preview("status:wanted"))["rows"]) == ["Wanted box"]
+
+
 async def test_warranties_ending_follows_the_workspace_s_windows_after_it_is_made(
     api_database,
 ) -> None:
