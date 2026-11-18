@@ -179,6 +179,43 @@ async function drag(key: string, to: () => { x: number; y: number }) {
   }
 }
 
+/**
+ * The card `key` dragged by its handle until its middle is at `away()`, then
+ * back to where it was at rest in `steps` moves (one: straight there), and let
+ * go there; then Done. What Done saved.
+ */
+async function outAndBack(key: string, away: () => { x: number; y: number }, steps: number) {
+  const handle = card(key).querySelector('[data-control="handle"]') as HTMLElement
+  const at = middle(handle.getBoundingClientRect())
+  const from = middle(card(key).getBoundingClientRect())
+  const init = { pointerId: 9, pointerType: 'mouse', isPrimary: true, bubbles: true, button: 0 }
+  const move = async (x: number, y: number) => {
+    window.dispatchEvent(new PointerEvent('pointermove', { ...init, clientX: x, clientY: y }))
+    await settle()
+  }
+  handle.dispatchEvent(new PointerEvent('pointerdown', { ...init, clientX: at.x, clientY: at.y }))
+  await flushPromises()
+  await move(at.x, at.y + 8)
+  let end = at
+  for (let step = 1; step <= 12; step += 1) {
+    const target = away()
+    const part = Math.min(step, 8) / 8
+    end = { x: at.x + (target.x - from.x) * part, y: at.y + (target.y - from.y) * part }
+    await move(end.x, end.y)
+  }
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  for (let step = 1; step <= steps; step += 1) {
+    await move(end.x + ((at.x - end.x) * step) / steps, end.y + ((at.y - end.y) * step) / steps)
+  }
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  window.dispatchEvent(new PointerEvent('pointerup', { ...init, clientX: at.x, clientY: at.y }))
+  await expect.poll(() => document.querySelector('.ik-reorder-lifted')).toBeNull()
+  await flushPromises()
+  await settle()
+  await done()
+  return saved()
+}
+
 /** The slot the dragged card will land in (its list's ::after while one is held), on the screen. */
 function slot(container: Element) {
   if (!container.classList.contains('ik-reorder-active')) return null
@@ -370,4 +407,24 @@ describe('the page while a card is dragged: one slot, no place left open (390)',
     expect(blank).toBeLessThanOrEqual(step + 1)
     expect(held).toBeLessThanOrEqual(rest + height)
   })
+})
+
+describe("a column's only card taken out and put back where it was: nothing moves", () => {
+  for (const [width, height] of [
+    [1280, 900],
+    [390, 844],
+  ] as const) {
+    for (const steps of [10, 1]) {
+      it(`${width}, back in ${steps === 1 ? 'one move' : `${steps} steps`}`, async () => {
+        await page.viewport(width, height)
+        await open([builtin('recently_added'), builtin('paid'), countsGroup(counts)])
+        const back = await outAndBack(
+          'paid',
+          () => middle(el('[data-row-drop="top"]').getBoundingClientRect()),
+          steps,
+        )
+        expect(back).toEqual(['recently_added:wide', 'paid:narrow', `${COUNTS}:row`])
+      })
+    }
+  }
 })
