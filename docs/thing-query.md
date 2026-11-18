@@ -104,7 +104,8 @@ drops it); the default's other terms stay. An empty default searches
 everything. A typed search the default filters to nothing says what each of
 the default's filters hides of it ("3 Wanted or Gone · Show them", "1 place
 · Show it", and "Search without defaults" when there are several), counted
-without that filter; a link puts its `key:any` terms into the box (`-is:place`
+without that filter (terms on one key are one filter, as `key:any` drops
+them all); a link puts its `key:any` terms into the box (`-is:place`
 is dropped by `is:any`). A `sort:` term filters nothing and gets no link. Saved searches, dynamic lists and links with a query of their
 own (`?q=`) search by that query alone.
 
