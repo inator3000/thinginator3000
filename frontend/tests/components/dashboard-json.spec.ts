@@ -11,6 +11,7 @@ import { ApiError } from '@inator/ui-kit/api'
 import { ConfirmHost, clearToasts, Toaster } from '@inator/ui-kit/v2'
 import type { DashboardCard, DashboardPage } from '../../src/api/contracts'
 import { builtin, cardsBody, countsGroup } from './dashboard-support'
+import { codeField, codeText, writeCode } from './code-field'
 import { asRole, type Role } from './workspace-role'
 
 // The cards are read as of the browser's calendar day.
@@ -25,6 +26,9 @@ const api = vi.hoisted(() => ({
   dashboardDefinition: vi.fn(),
   saveDashboardDefinition: vi.fn(),
   importDashboard: vi.fn(),
+  dashboardsDefinition: vi.fn(),
+  saveDashboardsDefinition: vi.fn(),
+  importDashboards: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -135,7 +139,11 @@ const tabs = () => [...document.querySelectorAll<HTMLElement>('[role="tab"]')].m
 const dialog = () =>
   document.querySelector<HTMLElement>('dialog[open], [role="dialog"]:not([hidden])')
 const editor = () =>
-  dialog()?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Page as JSON"]')
+  codeField(
+    text(dialog()).includes('Edit all pages as JSON') ? 'All pages as JSON' : 'Page as JSON',
+    dialog() ?? document,
+  )
+const shown = async () => codeText(await editor())
 
 function button(label: string, within: ParentNode = document) {
   const found = [...within.querySelectorAll<HTMLButtonElement>('button')].find(
@@ -165,10 +173,7 @@ async function pick(menu: string, item: string) {
 }
 
 async function write(value: string) {
-  const box = editor()
-  if (!box) throw new Error('No editor')
-  box.value = value
-  box.dispatchEvent(new Event('input', { bubbles: true }))
+  writeCode(await editor(), value)
   await flushPromises()
 }
 
@@ -179,7 +184,7 @@ describe('Edit JSON', () => {
     await open([HOME])
     await pick('Home: page actions', 'Edit JSON')
     expect(api.dashboardDefinition).toHaveBeenCalledWith('home')
-    expect(JSON.parse(editor()?.value ?? '')).toEqual(DEFINITION)
+    expect(JSON.parse(await shown())).toEqual(DEFINITION)
 
     const renamed = { ...HOME, name: 'Overview' }
     const query = { ...(DEFINITION.cards[1] as object), key: 'c1', id: 'c1', result: { things: 3 } }
@@ -287,7 +292,7 @@ describe('Edit JSON', () => {
     api.dashboardDefinition.mockResolvedValue(now)
     button('Reload', dialog() ?? document).click()
     await flushPromises()
-    expect(JSON.parse(editor()?.value ?? '')).toEqual(now)
+    expect(JSON.parse(await shown())).toEqual(now)
     expect(text(dialog())).not.toContain('The page changed')
     expect(primary('Save').disabled).toBe(false)
   })
@@ -306,7 +311,7 @@ describe('Edit JSON', () => {
 
     button('Reload', dialog() ?? document).click()
     await flushPromises()
-    expect(JSON.parse(editor()?.value ?? '')).toEqual(DEFINITION)
+    expect(JSON.parse(await shown())).toEqual(DEFINITION)
     expect(primary('Save').disabled).toBe(false)
   })
 
@@ -364,5 +369,236 @@ describe('Export and Import', () => {
     primary('Import').click()
     await flushPromises()
     expect(api.importDashboard).toHaveBeenCalledWith({ scope: 'personal', definition: DEFINITION })
+  })
+})
+
+describe('All pages as JSON', () => {
+  const GARAGE = page('garage', 'Garage', 'shared')
+  const MINE = page('mine', 'Mine', 'personal')
+  const TOOLS = { ...(DEFINITION.cards[1] as object), title: 'Tools', query: 'list:"Tools"' }
+  const ALL = {
+    version: 2,
+    pages: [
+      { id: 'home', name: 'Home', scope: 'shared', cards: DEFINITION.cards },
+      { id: 'garage', name: 'Garage', scope: 'shared', cards: [TOOLS] },
+      { id: 'mine', name: 'Mine', scope: 'personal', cards: [] },
+    ],
+  }
+  const listed = (pages: DashboardPage[]) => ({
+    dashboards: pages,
+    last_id: null,
+    can_add_shared: true,
+  })
+  // The newest question: one answered stays in the DOM until its leave transition ends.
+  const confirmBox = () =>
+    [...document.querySelectorAll<HTMLElement>('dialog.ik-confirm[open]')].at(-1) ?? null
+  const editing = () =>
+    [...document.querySelectorAll('dialog[open]')].some((one) =>
+      text(one).includes('Edit all pages as JSON'),
+    )
+
+  it('shows every page in one JSON and saves names, order, cards and a new page at once', async () => {
+    await open([HOME, GARAGE, MINE])
+    api.dashboardsDefinition.mockResolvedValue(ALL)
+    await pick('Home: page actions', 'Edit all pages as JSON')
+    expect(api.dashboardsDefinition).toHaveBeenCalledWith(true)
+    expect(text(dialog())).toContain('Edit all pages as JSON')
+    expect(JSON.parse(await shown())).toEqual(ALL)
+
+    const edited = {
+      version: 2,
+      pages: [
+        { ...ALL.pages[1], name: 'Workshop' },
+        ALL.pages[0],
+        ALL.pages[2],
+        { name: 'Wishes', scope: 'personal', cards: [] },
+      ],
+    }
+    const after = [
+      page('garage', 'Workshop', 'shared'),
+      HOME,
+      MINE,
+      page('wish', 'Wishes', 'personal'),
+    ]
+    api.saveDashboardsDefinition.mockResolvedValue(listed(after))
+    api.dashboards.mockResolvedValue(listed(after))
+    await write(JSON.stringify(edited, null, 2))
+    primary('Save').click()
+    await flushPromises()
+
+    // Nothing left out: no question, nothing deleted.
+    expect(confirmBox()).toBeNull()
+    expect(api.saveDashboardsDefinition).toHaveBeenCalledWith(ALL, edited, [])
+    expect(tabs()).toEqual(['Workshop', 'Home', 'Mine', 'Wishes'])
+  })
+
+  it('asks before deleting the pages left out, naming each; Cancel saves nothing', async () => {
+    await open([HOME, GARAGE, MINE])
+    api.dashboardsDefinition.mockResolvedValue(ALL)
+    await pick('Home: page actions', 'Edit all pages as JSON')
+    const kept = { version: 2, pages: [ALL.pages[0]] }
+    await write(JSON.stringify(kept))
+    primary('Save').click()
+    await flushPromises()
+
+    expect(text(confirmBox())).toContain('Delete 2 pages?')
+    const gone = [...document.querySelectorAll('[aria-label="Pages to delete"] li')].map(text)
+    expect(gone).toEqual(['Garage · shared', 'Mine · just for me'])
+    button('Cancel', confirmBox() ?? document).click()
+    await flushPromises()
+    expect(api.saveDashboardsDefinition).not.toHaveBeenCalled()
+    expect(editing()).toBe(true)
+
+    api.saveDashboardsDefinition.mockResolvedValue(listed([HOME]))
+    api.dashboards.mockResolvedValue(listed([HOME]))
+    primary('Save').click()
+    await flushPromises()
+    button('Delete 2 and save', confirmBox() ?? document).click()
+    await flushPromises()
+    expect(api.saveDashboardsDefinition).toHaveBeenCalledWith(ALL, kept, ['garage', 'mine'])
+  })
+
+  it('asks about one page left out in the singular', async () => {
+    await open([HOME, GARAGE, MINE])
+    api.dashboardsDefinition.mockResolvedValue(ALL)
+    await pick('Home: page actions', 'Edit all pages as JSON')
+    await write(JSON.stringify({ version: 2, pages: [ALL.pages[0], ALL.pages[2]] }))
+    primary('Save').click()
+    await flushPromises()
+
+    const box = text(confirmBox())
+    expect(box).toContain('Delete “Garage”?')
+    expect(box).toContain('Saving deletes this page and its cards.')
+    expect(button('Delete and save', confirmBox() ?? document)).toBeTruthy()
+  })
+
+  it('names each problem with its page and card, and keeps the pages', async () => {
+    await open([HOME, GARAGE, MINE])
+    api.dashboardsDefinition.mockResolvedValue(ALL)
+    await pick('Home: page actions', 'Edit all pages as JSON')
+    api.saveDashboardsDefinition.mockRejectedValue(
+      new ApiError(new Response(null, { status: 422 }), 'Unprocessable', {
+        detail: [
+          {
+            loc: ['body', 'definition', 'pages', 1, 'cards', 0, 'query'],
+            msg: 'There is no list "Tools"',
+          },
+          {
+            loc: ['body', 'definition', 'pages', 2, 'scope'],
+            msg: 'Only owners and editors add shared pages',
+          },
+        ],
+      }),
+    )
+    await write(JSON.stringify(ALL))
+    primary('Save').click()
+    await flushPromises()
+    const listedProblems = [
+      ...(dialog()?.querySelectorAll('[aria-label="Problems"] li') ?? []),
+    ].map(text)
+    expect(listedProblems).toEqual([
+      'Page 2 “Garage” · Card 1 “Tools” · query: There is no list "Tools"',
+      'Page 3 “Mine” · scope: Only owners and editors add shared pages',
+    ])
+    expect(tabs()).toEqual(['Home', 'Garage', 'Mine'])
+  })
+
+  it('refuses to overwrite pages changed meanwhile and reads them again on Reload', async () => {
+    await open([HOME, GARAGE])
+    api.dashboardsDefinition.mockResolvedValue(ALL)
+    await pick('Home: page actions', 'Edit all pages as JSON')
+    api.saveDashboardsDefinition.mockRejectedValue(
+      new ApiError(new Response(null, { status: 409 }), 'Conflict', {}),
+    )
+    await write(JSON.stringify({ ...ALL, pages: ALL.pages.slice(0, 2).concat(ALL.pages[2]) }))
+    primary('Save').click()
+    await flushPromises()
+    expect(text(dialog())).toContain('The pages changed, nothing saved')
+    expect(primary('Save').disabled).toBe(true)
+    const now = { ...ALL, pages: [{ ...ALL.pages[0], name: 'Overview' }, ...ALL.pages.slice(1)] }
+    api.dashboardsDefinition.mockResolvedValue(now)
+    button('Reload', dialog() ?? document).click()
+    await flushPromises()
+    expect(JSON.parse(await shown())).toEqual(now)
+    expect(primary('Save').disabled).toBe(false)
+  })
+
+  it('lays pasted JSON out with Format', async () => {
+    await open([HOME])
+    api.dashboardsDefinition.mockResolvedValue(ALL)
+    await pick('Home: page actions', 'Edit all pages as JSON')
+    await write(JSON.stringify(ALL))
+    button('Format', dialog() ?? document).click()
+    await flushPromises()
+    expect(await shown()).toBe(`${JSON.stringify(ALL, null, 2)}\n`)
+  })
+
+  it('exports every page without ids as <workspace>.dashboard.json', async () => {
+    await open([HOME, GARAGE, MINE])
+    api.dashboardsDefinition.mockResolvedValue(ALL)
+    await pick('Home: page actions', 'Export all pages')
+    expect(api.dashboardsDefinition).toHaveBeenCalledWith()
+    const [blob, name] = runtime.downloadBlob.mock.calls[0] as [Blob, string]
+    expect(name).toBe('Home.dashboard.json')
+    expect(JSON.parse(await blob.text())).toEqual({
+      version: 2,
+      pages: ALL.pages.map(({ id: _id, ...rest }) => rest),
+    })
+  })
+
+  it('imports a file of all pages as new pages, as in the file or all just for me', async () => {
+    await open([HOME])
+    await pick('Add page', 'Import from JSON…')
+    const file = { version: 2, pages: ALL.pages.map(({ id: _id, ...rest }) => rest) }
+    await write(JSON.stringify(file))
+    expect(dialog()?.querySelector('[aria-label="New pages"]')).not.toBeNull()
+    expect(dialog()?.querySelector('[aria-label="New page"]')).toBeNull()
+    const made = [
+      HOME,
+      page('h2', 'Home', 'shared'),
+      page('g2', 'Garage', 'shared'),
+      page('m2', 'Mine', 'personal'),
+    ]
+    api.importDashboards.mockResolvedValue(listed(made))
+    primary('Import').click()
+    await flushPromises()
+    expect(api.importDashboards).toHaveBeenCalledWith({ scope: 'file', definition: file })
+    expect(api.importDashboard).not.toHaveBeenCalled()
+    expect(tabs()).toEqual(['Home', 'Home', 'Garage', 'Mine'])
+    expect(api.dashboardCards).toHaveBeenLastCalledWith('h2', TODAY)
+  })
+
+  it('lets a viewer edit only their own pages', async () => {
+    await open([page('home', 'Home', 'shared', false), MINE], 'viewer')
+    const actions = await items('Home: page actions')
+    const changes = ['Rename', 'Edit JSON', 'Delete page']
+    expect(actions.filter((one) => changes.includes(one))).toEqual([])
+    expect(actions).toEqual(
+      expect.arrayContaining(['Export', 'Edit all pages as JSON', 'Export all pages']),
+    )
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    api.dashboardsDefinition.mockResolvedValue({ version: 2, pages: [ALL.pages[2]] })
+    await pick('Home: page actions', 'Edit all pages as JSON')
+    expect(api.dashboardsDefinition).toHaveBeenCalledWith(true)
+    expect(text(dialog())).toContain('shared pages are read-only for viewers')
+    expect(JSON.parse(await shown()).pages.map((one: { id: string }) => one.id)).toEqual(['mine'])
+  })
+
+  it('lets a viewer import all pages only as their own', async () => {
+    await open([page('home', 'Home', 'shared', false), MINE], 'viewer')
+    await pick('Add page', 'Import from JSON…')
+    await write(
+      JSON.stringify({ version: 2, pages: [{ name: 'Lab', scope: 'shared', cards: [] }] }),
+    )
+    expect(dialog()?.querySelector('[aria-label="New pages"]')).toBeNull()
+    api.importDashboards.mockResolvedValue(
+      listed([page('home', 'Home', 'shared', false), MINE, page('lab', 'Lab', 'personal')]),
+    )
+    primary('Import').click()
+    await flushPromises()
+    expect(api.importDashboards).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: 'personal' }),
+    )
   })
 })

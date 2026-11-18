@@ -231,7 +231,16 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   lists and classes of the same names. Edit JSON saves the name and every
   card at once, or nothing: each problem is named with its card, and a page
   someone changed after it was opened is not overwritten. Import always makes
-  a new page, shared or just for me.
+  a new page, shared or just for me. **All pages in one file:** the ⋮ also
+  has Edit all pages as JSON and Export all pages
+  (`<workspace>.dashboard.json`, `{version, pages: [{name, scope, cards}]}`,
+  each page as its own file has it). Edit all pages saves every page's
+  name, order and cards, adds a page written without an `id` and deletes a
+  page left out only after a question that names it, all at once or
+  nothing; viewers edit their own pages there, shared ones stay read-only.
+  Import takes a page's file or a file of all pages (new pages, as in the
+  file or all just for me). The JSON editor colours the syntax, folds each
+  object and array from the gutter and lays pasted JSON out with Format.
 - **List descriptions.** A list has a description of its own: plain text
   of up to 2000 characters that keeps its lines (a delivery address, a
   date), its `http(s)` addresses shown as links (new tab, `nofollow`),
@@ -659,7 +668,14 @@ token alone with its account (`username`), `via`, `token_name`,
   `PUT /dashboards/{id}/definition` (`{read, definition}`; 409
   `dashboard.definition_stale` when the page is no longer `read`, 422 with
   every problem's `loc` and nothing saved) and `POST /dashboards/import`
-  (`{scope, definition}`, a new page). Owners and editors write shared pages,
+  (`{scope, definition}`, a new page). All pages as one JSON:
+  `GET /dashboards/definition` (every page the member sees, each with its
+  `id` and `scope`; `?editable=true` only those they may change),
+  `PUT /dashboards/definition` (`{read, definition, delete}`: the pages
+  written at once, a page without `id` added, the pages of `read` left out
+  deleted when `delete` names exactly those; 409 as above, 422 `loc`s under
+  `definition, pages, i`) and `POST /dashboards/import-pages`
+  (`{scope: file|personal, definition}`, new pages). Owners and editors write shared pages,
   a member their own; viewers read. The first card API
   (`/dashboard/cards`, `/dashboard/layout`) is gone: `0030_dashboards_v2`
   moves its cards onto Home.

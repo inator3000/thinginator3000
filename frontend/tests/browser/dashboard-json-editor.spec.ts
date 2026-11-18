@@ -1,0 +1,183 @@
+// Edit all pages as JSON on a phone (390) and a desktop (1280), in Chromium
+// with the kit's stylesheet and the page's own: the kit's code field loads
+// in the dialog, colours the JSON, folds a page's block from the gutter, and
+// scrolls inside itself, so a long search never widens the page.
+import '@inator/ui-kit/style/core.css'
+import '@inator/ui-kit/v2.css'
+import '../../src/styles/tailwind.css'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
+import { h } from 'vue'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+import { cardsBody, countsGroup, dashboardsBody } from '../components/dashboard-support'
+import { asRole } from '../components/workspace-role'
+
+const api = vi.hoisted(() => ({
+  dashboard: vi.fn(),
+  places: vi.fn(),
+  dashboards: vi.fn(),
+  dashboardCards: vi.fn(),
+  saveDashboardLayout: vi.fn(),
+  rememberDashboard: vi.fn(),
+  dashboardsDefinition: vi.fn(),
+  lists: vi.fn(),
+  classes: vi.fn(),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import DashboardView from '../../src/views/dashboard/DashboardView.vue'
+
+const board = {
+  things: 9,
+  status_counts: { owned: 7, wanted: 2, gone: 0 },
+  places: 1,
+  top_level_places: 1,
+  added_last_7_days: 0,
+  recently_added: [],
+  warranties_ending: [],
+  warranty_soon_days: 30,
+  maintenance_due: [],
+  maintenance_due_count: 0,
+  maintenance_overdue_count: 0,
+  needs_attention_count: 0,
+  needs_attention: [],
+  classes: [],
+  paid_by_currency: [],
+}
+
+const LONG = `list:"Tools" ${'tag:workshop '.repeat(30)}sort:added:desc`
+const card = (title: string, query: string) => ({
+  kind: 'query',
+  query,
+  aggregate: 'rows',
+  field: null,
+  top_n: 8,
+  title,
+  column: 'wide',
+  span: 'column',
+  click_through: true,
+  hidden: false,
+})
+const ALL = {
+  version: 2,
+  pages: [
+    { id: 'home', name: 'Home', scope: 'shared', cards: [card('Tools', LONG)] },
+    { id: 'garage', name: 'Garage', scope: 'shared', cards: [card('Garage', 'place:garage')] },
+  ],
+}
+
+let wrapper: ReturnType<typeof mount> | undefined
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+})
+
+const settle = () =>
+  new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+
+function button(label: string) {
+  const found = [...document.querySelectorAll<HTMLButtonElement>('button')].find(
+    (one) => (one.getAttribute('aria-label') ?? one.textContent ?? '').trim() === label,
+  )
+  if (!found) throw new Error(`no button ${label}`)
+  return found
+}
+
+async function editAll() {
+  asRole('owner')
+  api.dashboard.mockResolvedValue(board)
+  api.places.mockResolvedValue({ items: [] })
+  api.dashboards.mockResolvedValue(dashboardsBody())
+  api.dashboardCards.mockResolvedValue(
+    cardsBody([countsGroup({ things: 9, places: 1, wanted: 2, gone: 0 })]),
+  )
+  api.rememberDashboard.mockResolvedValue(undefined)
+  api.dashboardsDefinition.mockResolvedValue(ALL)
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:rest(.*)*', component: DashboardView }],
+  })
+  await router.push('/')
+  wrapper = mount(
+    { render: () => h(RouterView) },
+    { attachTo: document.body, global: { plugins: [router, createPinia()] } },
+  )
+  await flushPromises()
+  button('Customize dashboard').click()
+  await flushPromises()
+  await settle()
+  const menu = document.querySelector<HTMLButtonElement>('button[aria-label$=": page actions"]')
+  menu?.click()
+  await flushPromises()
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (one) => one.textContent?.trim() === 'Edit all pages as JSON',
+  )
+  item?.click()
+  await vi.waitFor(() => {
+    if (!document.querySelector('[aria-label="All pages as JSON"].cm-content'))
+      throw new Error('no editor yet')
+  })
+  await settle()
+}
+
+const shown = () => document.querySelector('.cm-content')?.textContent ?? ''
+
+/** The colour the text `token` is drawn in, the first place it shows. */
+function colour(token: string) {
+  const content = document.querySelector('.cm-content') as HTMLElement
+  const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.textContent?.includes(token))
+      return getComputedStyle(node.parentElement as Element).color
+  }
+  return null
+}
+
+describe.each([
+  [390, 844],
+  [1280, 900],
+])('Edit all pages as JSON at %i', (width, height) => {
+  it('colours the JSON and scrolls a long line inside the field, not the page', async () => {
+    await page.viewport(width, height)
+    await editAll()
+    const colours = ['"name"', '"Home"', '8', 'true'].map(colour)
+    expect(new Set(colours).size).toBe(4)
+    const scroller = document.querySelector('.cm-scroller') as HTMLElement
+    expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth)
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+    const field = (document.querySelector('.cm-editor') as HTMLElement).getBoundingClientRect()
+    expect(field.right).toBeLessThanOrEqual(window.innerWidth)
+  })
+
+  it('folds a page from the gutter and opens it again', async () => {
+    await page.viewport(width, height)
+    await editAll()
+    expect(shown()).toContain('place:garage')
+    // In the field already, as when reading it: a click that first focuses
+    // CodeMirror redraws the line under it, and the placeholder's own click
+    // can then miss (about one run in ten).
+    ;(document.querySelector('.cm-content') as HTMLElement).focus()
+    await settle()
+    // The marker on the line that opens the second page: `{` before "id": "garage".
+    const lines = [...document.querySelectorAll<HTMLElement>('.cm-line')]
+    const opening = lines[lines.findIndex((line) => line.textContent?.includes('"garage"')) - 1]
+    const top = opening.getBoundingClientRect().top
+    const marker = [
+      ...document.querySelectorAll<HTMLElement>('.cm-foldGutter .cm-gutterElement'),
+    ].find((one) => Math.abs(one.getBoundingClientRect().top - top) < 2)
+    if (!marker) throw new Error('no fold marker')
+    await userEvent.click(marker)
+    await vi.waitFor(() => expect(document.querySelector('.cm-foldPlaceholder')).not.toBeNull())
+    expect(shown()).not.toContain('place:garage')
+    expect(shown()).toContain('"Home"')
+    await userEvent.click(document.querySelector('.cm-foldPlaceholder') as HTMLElement)
+    await vi.waitFor(() => expect(shown()).toContain('place:garage'))
+  })
+})

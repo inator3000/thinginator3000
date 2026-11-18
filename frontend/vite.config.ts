@@ -56,6 +56,14 @@ export default defineConfig({
               /node_modules[\\/]@inator[\\/]ui-kit[\\/](?!.*\.css$)/,
               60,
             ),
+            // The kit's code field (CodeMirror and what it needs) is its own
+            // chunk, loaded when a dialog shows JSON; in `vendor` it would be
+            // in the first load of every page.
+            {
+              name: 'codemirror',
+              test: /node_modules[\\/](@codemirror|@lezer|@marijn|style-mod|crelt|w3c-keyname)[\\/]/,
+              priority: 20,
+            },
             // The UI kit stays out of `vendor`: grouped there, every kit
             // component a lazy view imports would join the initial load.
             {

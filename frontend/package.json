@@ -20,13 +20,14 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@inator/ui-kit": "1.77.3",
+    "@inator/ui-kit": "1.78.0",
     "pinia": "^4.1.0",
     "vue": "^3.5.45",
     "vue-router": "^5.4.0"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.14",
+    "@codemirror/view": "^6.43.15",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.6",
     "@vitejs/plugin-vue": "6.0.10",

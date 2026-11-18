@@ -11,8 +11,9 @@ import {
 } from '@inator/ui-kit/v2'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
-import { api } from '../../api/client'
-import type { DashboardCards, DashboardPage } from '../../api/contracts'
+import { api, workspaceStore } from '../../api/client'
+import type { DashboardCards, DashboardPage, Dashboards } from '../../api/contracts'
+import { exported, fileName, pretty } from '../../lib/dashboardJson'
 import ListNameModal from '../ListNameModal.vue'
 import DashboardJsonDialog from './DashboardJsonDialog.vue'
 
@@ -23,7 +24,9 @@ import DashboardJsonDialog from './DashboardJsonDialog.vue'
 // me, for anyone, or imported from JSON), the open page's Rename, Make
 // shared, Edit JSON, Export and Delete (its ⋮, at the row's right end however
 // few the tabs; Export for anyone who sees it, the rest for who may change
-// it), and tabs dragged into another order within their group.
+// it), then Edit all pages as JSON and Export all pages (anyone: a viewer
+// edits their own pages there), and tabs dragged into another order within
+// their group.
 const props = defineProps<{
   pages: DashboardPage[]
   customizing: boolean
@@ -65,7 +68,13 @@ const addOptions = computed<ActionMenuOption[]>(() => [
   { type: 'divider' as const, key: 'before-import' },
   { label: 'Import from JSON…', key: 'import' },
 ])
-const pageOptions = computed<ActionMenuOption[]>(() => {
+const ALL_OPTIONS: ActionMenuOption[] = [
+  { type: 'divider', key: 'before-all' },
+  { label: 'Edit all pages as JSON', key: 'json-all' },
+  { label: 'Export all pages', key: 'export-all' },
+]
+const pageOptions = computed<ActionMenuOption[]>(() => [...ownOptions.value, ...ALL_OPTIONS])
+const ownOptions = computed<ActionMenuOption[]>(() => {
   const page = current.value
   if (!page) return []
   const exported = { label: 'Export', key: 'export' }
@@ -98,13 +107,15 @@ function sorted(pages: DashboardPage[]): DashboardPage[] {
   ]
 }
 
-// Edit JSON (the open page) or Import (a new one).
+// Edit JSON (the open page), Edit all pages (`jsonAll`) or Import (new ones).
 const json = ref(false)
 const jsonPage = ref<DashboardPage | null>(null)
+const jsonAll = ref(false)
 
 function add(scope: string | number) {
   if (scope === 'import') {
     jsonPage.value = null
+    jsonAll.value = false
     json.value = true
     return
   }
@@ -112,18 +123,13 @@ function add(scope: string | number) {
   naming.value = true
 }
 
-/** "Garage & tools" → "Garage & tools.dashboard.json"; what a file name may not hold, a dash. */
-function fileName(name: string) {
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it removes
-  const safe = name.replace(/[\u0000-\u001f/\\:*?"<>|]+/g, '-').trim()
-  return `${safe || 'dashboard'}.dashboard.json`
+function download(body: string, name: string) {
+  downloadBlob(new Blob([body], { type: 'application/json' }), fileName(name))
 }
 
 async function exportPage(page: DashboardPage) {
   try {
-    const definition = await api.dashboardDefinition(page.id)
-    const body = `${JSON.stringify(definition, null, 2)}\n`
-    downloadBlob(new Blob([body], { type: 'application/json' }), fileName(page.name))
+    download(pretty(await api.dashboardDefinition(page.id)), page.name)
   } catch (error) {
     toast.error(requestFailureMessage(error, 'The page could not be exported'))
   }
@@ -140,6 +146,34 @@ function saved(body: DashboardCards) {
 function imported(made: DashboardPage) {
   emit('pages', sorted([...props.pages, made]))
   open.value = made.id
+}
+
+/** Every page the member sees, in `<workspace>.dashboard.json`, without ids. */
+async function exportAll() {
+  const workspace = workspaceStore.workspaces.find(
+    (one) => String(one.id) === String(workspaceStore.activeWorkspaceId),
+  )
+  try {
+    download(pretty(exported(await api.dashboardsDefinition())), workspace?.name ?? 'dashboard')
+  } catch (error) {
+    toast.error(requestFailureMessage(error, 'The pages could not be exported'))
+  }
+}
+
+// Pages added (an import of all pages): the first of them opens.
+function importedAll(body: Dashboards) {
+  const known = new Set(props.pages.map((one) => one.id))
+  emit('pages', body.dashboards)
+  open.value = body.dashboards.find((one) => !known.has(one.id))?.id ?? open.value
+}
+
+// Edit all pages saved: the pages, and the open one's cards, as they are now
+// (the open page may have gone; then the first opens).
+function savedAll(body: Dashboards) {
+  emit('pages', body.dashboards)
+  if (!body.dashboards.some((one) => one.id === open.value))
+    open.value = body.dashboards[0]?.id ?? null
+  emit('stale')
 }
 
 async function saveName(name: string) {
@@ -159,6 +193,17 @@ async function saveName(name: string) {
 }
 
 async function pageAction(key: string | number) {
+  if (key === 'json-all') {
+    if (props.settle && !(await props.settle())) return
+    jsonPage.value = null
+    jsonAll.value = true
+    json.value = true
+    return
+  }
+  if (key === 'export-all') {
+    await exportAll()
+    return
+  }
   const page = current.value
   if (!page) return
   if (key === 'rename') {
@@ -167,6 +212,7 @@ async function pageAction(key: string | number) {
   } else if (key === 'json') {
     if (props.settle && !(await props.settle())) return
     jsonPage.value = page
+    jsonAll.value = false
     json.value = true
   } else if (key === 'export') {
     await exportPage(page)
@@ -268,9 +314,12 @@ async function reorder(group: string | undefined, ids: string[]) {
   <DashboardJsonDialog
     v-model:show="json"
     :page="jsonPage"
+    :all="jsonAll"
     :can-add-shared="canAddShared"
     @saved="saved"
     @imported="imported"
+    @saved-all="savedAll"
+    @imported-all="importedAll"
   />
 </template>
 

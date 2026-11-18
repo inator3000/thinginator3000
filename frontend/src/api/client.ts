@@ -23,6 +23,8 @@ import type {
   DashboardDefinition,
   DashboardGroupPreview,
   DashboardImportInput,
+  DashboardsDefinition,
+  DashboardsImportInput,
   DashboardLayout,
   DashboardPage,
   DashboardPageInput,
@@ -215,6 +217,27 @@ export const api = {
   /** A new dashboard of a definition as written; never one that is there. */
   importDashboard: (data: Omit<DashboardImportInput, 'definition'> & { definition: unknown }) =>
     request<DashboardPage>('/dashboards/import', { method: 'POST', json: data }),
+  /**
+   * All the member's pages as one JSON, each with its id and scope: every page
+   * they see (Export all pages), or `editable` only those they may change
+   * (Edit all pages: a viewer's own).
+   */
+  dashboardsDefinition: (editable = false) =>
+    request<DashboardsDefinition>(`/dashboards/definition${editable ? '?editable=true' : ''}`),
+  /**
+   * Edit all pages' Save: the pages the member may change, at once, as
+   * written; `remove` the ids of the pages of `read` left out, as confirmed.
+   * A 422 names each problem's place (page, card) and nothing is saved; pages
+   * changed since `read` are a 409 (`dashboard.definition_stale`).
+   */
+  saveDashboardsDefinition: (read: DashboardsDefinition, definition: unknown, remove: string[]) =>
+    request<Dashboards>('/dashboards/definition', {
+      method: 'PUT',
+      json: { read, definition, delete: remove },
+    }),
+  /** New pages of a file of all pages as written; never one that is there. */
+  importDashboards: (data: Omit<DashboardsImportInput, 'definition'> & { definition: unknown }) =>
+    request<Dashboards>('/dashboards/import-pages', { method: 'POST', json: data }),
   /** A dashboard's cards in order, hidden ones too, each with what it shows. */
   dashboardCards: (dashboardId: string, init: ApiRequestOptions = {}) =>
     request<DashboardCards>(`/dashboards/${dashboardId}/cards`, init),

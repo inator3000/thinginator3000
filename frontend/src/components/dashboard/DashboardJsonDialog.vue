@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, h, ref, watch } from 'vue'
 import {
   Button,
   Field,
@@ -10,63 +10,113 @@ import {
   ModalFooter,
   SegmentedPicker,
   requestFailureMessage,
+  useConfirmAction,
 } from '@inator/ui-kit/v2'
 import { isApiError } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
-import type { DashboardCards, DashboardDefinition, DashboardPage } from '../../api/contracts'
+import type {
+  DashboardCards,
+  DashboardDefinition,
+  DashboardPage,
+  Dashboards,
+  DashboardsDefinition,
+} from '../../api/contracts'
+import {
+  type Problem,
+  isAllPages,
+  leftOut,
+  parseJson,
+  pretty,
+  refused,
+} from '../../lib/dashboardJson'
+import DashboardJsonField from './DashboardJsonField.vue'
 
-// A page as JSON. Edit JSON (`page` given): the open page's name and cards,
-// saved all at once, or nothing when the server finds a problem; each problem
-// is named under the editor with the card it is in. Import (no `page`): a
-// definition pasted or read from a file becomes a new page, shared or just
-// for me; no page there is changed.
-const props = defineProps<{ page?: DashboardPage | null; canAddShared: boolean }>()
+// A page as JSON, or all of them. Edit JSON (`page` given): the open page's
+// name and cards. Edit all pages (`all`): every page the member may change
+// (an owner's or editor's shared pages and their own; a viewer's own), their
+// names, order and cards, a page added where it has no id, one left out
+// deleted once the member confirms it. Either is saved all at once, or
+// nothing when the server finds a problem, each named under the editor with
+// its page and card. Import (neither): a page's file, or a file of all
+// pages, becomes new pages; no page there is changed.
+const props = defineProps<{
+  page?: DashboardPage | null
+  all?: boolean
+  canAddShared: boolean
+}>()
 const show = defineModel<boolean>('show', { required: true })
-const emit = defineEmits<{ saved: [cards: DashboardCards]; imported: [page: DashboardPage] }>()
+const emit = defineEmits<{
+  saved: [cards: DashboardCards]
+  imported: [page: DashboardPage]
+  // Edit all pages saved, or a file of all pages imported: the pages as they are now.
+  savedAll: [dashboards: Dashboards]
+  importedAll: [dashboards: Dashboards]
+}>()
+const confirmAction = useConfirmAction()
 
-type Problem = { at: string; message: string }
-
-const PLACEHOLDER = '{ "version": 2, "name": "Garage", "cards": [ … ] }'
+const PLACEHOLDER =
+  '{ "version": 2, "name": "Garage", "cards": [ … ] }\nor all pages: { "version": 2, "pages": [ … ] }'
 
 const SCOPES = [
   { value: 'shared', label: 'Shared' },
   { value: 'personal', label: 'Just for me' },
 ]
+const ALL_SCOPES = [
+  { value: 'file', label: 'As in the file' },
+  { value: 'personal', label: 'All just for me' },
+]
 
 const text = ref('')
 const loaded = ref('')
-// The definition Edit JSON was given: Save overwrites only that page.
+// What the editor was given: Save overwrites only that.
 const read = ref<DashboardDefinition | null>(null)
+const readAll = ref<DashboardsDefinition | null>(null)
 const stale = ref(false)
 const loading = ref(false)
 const saving = ref(false)
 const failure = ref('')
 const problems = ref<Problem[]>([])
 const scope = ref<'shared' | 'personal'>('personal')
-const editor = ref<HTMLTextAreaElement | null>(null)
-const gutter = ref<HTMLElement | null>(null)
+const allScope = ref<'file' | 'personal'>('file')
 const picker = ref<HTMLInputElement | null>(null)
 
-const editing = computed(() => Boolean(props.page))
-// Edit JSON saves only over the page it read: until then there is nothing to save.
-const unread = computed(() => editing.value && !read.value)
-const lines = computed(() => Math.max(1, text.value.split('\n').length))
+const mode = computed(() => (props.all ? 'all' : props.page ? 'page' : 'import'))
+const editing = computed(() => mode.value !== 'import')
+// Edit JSON saves only over what it read: until then there is nothing to save.
+const unread = computed(
+  () => (mode.value === 'page' && !read.value) || (mode.value === 'all' && !readAll.value),
+)
 
-/** The text as JSON, or where it stops being JSON ("Line 4: …"). */
-const parsed = computed<{ value: unknown } | { problem: string }>(() => {
-  if (!text.value.trim()) return { problem: '' }
-  try {
-    return { value: JSON.parse(text.value) }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    const at = /position (\d+)/.exec(message)
-    const line = at ? text.value.slice(0, Number(at[1])).split('\n').length : null
-    // "… in JSON at position 37 (line 3 column 5)": the line says where.
-    const plain = message.replace(/ in JSON at position \d+.*$|\s*\(line \d+ column \d+\)$/, '')
-    return { problem: line ? `Line ${line}: ${plain}` : plain }
-  }
-})
+const parsed = computed(() => parseJson(text.value))
 const syntax = computed(() => ('problem' in parsed.value ? parsed.value.problem : ''))
+// An import of a file of all pages: new pages each in the file's scope, or all one's own.
+const importsAll = computed(
+  () => mode.value === 'import' && 'value' in parsed.value && isAllPages(parsed.value.value),
+)
+
+const title = computed(() =>
+  mode.value === 'all'
+    ? 'Edit all pages as JSON'
+    : mode.value === 'page'
+      ? `Edit “${props.page?.name}” as JSON`
+      : 'Import from JSON',
+)
+const subtitle = computed(() =>
+  mode.value === 'all'
+    ? props.canAddShared
+      ? 'Every page’s name, order and cards, saved all at once'
+      : 'Your own pages, saved all at once; shared pages are read-only for viewers'
+    : mode.value === 'page'
+      ? 'Its name and cards, saved all at once'
+      : 'A page or all pages, from a .dashboard.json file or pasted; they become new pages',
+)
+const hint = computed(() =>
+  mode.value === 'all'
+    ? 'version 2 · pages and cards in their order · no "id": a new page'
+    : mode.value === 'page'
+      ? 'version 2 · cards in their order'
+      : 'version 2 · a page, or all pages',
+)
 
 watch(show, (shown) => void (shown && open()), { immediate: true })
 
@@ -75,73 +125,100 @@ async function open() {
   problems.value = []
   stale.value = false
   read.value = null
+  readAll.value = null
   scope.value = props.canAddShared ? 'shared' : 'personal'
+  allScope.value = props.canAddShared ? 'file' : 'personal'
   text.value = ''
   loaded.value = ''
-  const page = props.page
-  if (!page) return
+  if (!editing.value) return
   loading.value = true
   try {
-    read.value = await api.dashboardDefinition(page.id)
-    text.value = `${JSON.stringify(read.value, null, 2)}\n`
+    if (mode.value === 'all') {
+      readAll.value = await api.dashboardsDefinition(true)
+      text.value = pretty(readAll.value)
+    } else if (props.page) {
+      read.value = await api.dashboardDefinition(props.page.id)
+      text.value = pretty(read.value)
+    }
     loaded.value = text.value
   } catch (error) {
-    failure.value = requestFailureMessage(error, 'The page could not be read')
+    failure.value = requestFailureMessage(
+      error,
+      mode.value === 'all' ? 'The pages could not be read' : 'The page could not be read',
+    )
   } finally {
     loading.value = false
   }
 }
 
-/** "Card 3 “RAM” · tile 2 · query": where a problem is, said as the page has it. */
-function where(loc: unknown[], value: unknown): string {
-  const path = loc.filter((part) => part !== 'body' && part !== 'definition')
-  if (path[0] !== 'cards' || typeof path[1] !== 'number') return path.join(' · ') || 'The page'
-  const cards = (value as { cards?: unknown[] } | null)?.cards
-  const card = (Array.isArray(cards) ? cards[path[1]] : null) as Record<string, unknown> | null
-  const name = card?.title
-  const head = `Card ${path[1] + 1}${typeof name === 'string' ? ` “${name}”` : ''}`
-  // A card's shape is checked by its kind, which comes first ("query ·
-  // aggregate"); the card's own search, "query", stays.
-  const inside = path.length > 3 && path[2] === card?.kind ? path.slice(3) : path.slice(2)
-  // ["tiles", 1, "field"] → "tile 2 · field"
-  const rest: string[] = []
-  for (const part of inside) {
-    if (typeof part === 'number' && rest.at(-1) === 'tiles')
-      rest[rest.length - 1] = `tile ${part + 1}`
-    else rest.push(String(part))
-  }
-  return [head, ...rest].join(' · ')
-}
-
-function refused(error: unknown, value: unknown): Problem[] | null {
-  if (!isApiError(error) || error.status !== 422) return null
-  const detail = (error.body as { detail?: unknown } | null)?.detail
-  if (!Array.isArray(detail)) return null
-  return detail.map((item: { loc?: unknown[]; msg?: string }) => ({
-    at: where(item.loc ?? [], value),
-    message: item.msg ?? '',
-  }))
+/** Edit all pages' Save deletes the pages left out: only once the member says so. */
+async function confirmedDeletes(value: unknown): Promise<string[] | null> {
+  if (!readAll.value) return null
+  const gone = leftOut(readAll.value, value)
+  if (!gone.length) return []
+  const names = gone.map((page) => `“${page.name}”`)
+  const shared = gone.some((page) => page.scope === 'shared')
+  const yes = await confirmAction({
+    title: gone.length === 1 ? `Delete ${names[0]}?` : `Delete ${gone.length} pages?`,
+    content: `Saving deletes ${names.join(', ')} and their cards. The Things stay as they are.`,
+    body: () => [
+      h(
+        'p',
+        `Saving deletes ${gone.length === 1 ? 'this page and its' : 'these pages and their'} cards. The Things stay as they are.`,
+      ),
+      h(
+        'ul',
+        { 'aria-label': 'Pages to delete' },
+        gone.map((page) =>
+          h('li', [
+            h('strong', page.name),
+            page.scope === 'shared' ? ' · shared' : ' · just for me',
+          ]),
+        ),
+      ),
+      ...(shared ? [h('p', 'A shared page goes for everyone in this workspace.')] : []),
+    ],
+    confirmLabel: gone.length === 1 ? 'Delete and save' : `Delete ${gone.length} and save`,
+    tone: 'danger',
+  })
+  return yes ? gone.map((page) => page.id).filter((id): id is string => Boolean(id)) : null
 }
 
 async function save() {
   const result = parsed.value
   if (!('value' in result) || saving.value) return
-  saving.value = true
+  const value = result.value
   failure.value = ''
   problems.value = []
+  let remove: string[] = []
+  if (mode.value === 'all') {
+    const confirmed = await confirmedDeletes(value)
+    if (!confirmed) return
+    remove = confirmed
+  }
+  saving.value = true
   try {
-    if (props.page) {
+    if (mode.value === 'all') {
+      if (!readAll.value) return
+      emit('savedAll', await api.saveDashboardsDefinition(readAll.value, value, remove))
+    } else if (props.page) {
       if (!read.value) return
-      emit('saved', await api.saveDashboardDefinition(props.page.id, read.value, result.value))
+      emit('saved', await api.saveDashboardDefinition(props.page.id, read.value, value))
+    } else if (isAllPages(value)) {
+      emit('importedAll', await api.importDashboards({ scope: allScope.value, definition: value }))
     } else {
-      emit('imported', await api.importDashboard({ scope: scope.value, definition: result.value }))
+      emit('imported', await api.importDashboard({ scope: scope.value, definition: value }))
     }
     show.value = false
   } catch (error) {
-    const found = refused(error, result.value)
+    const found = refused(error, value)
     if (found) problems.value = found
     else if (isApiError(error) && error.status === 409) stale.value = true
-    else failure.value = requestFailureMessage(error, 'The page could not be saved')
+    else
+      failure.value = requestFailureMessage(
+        error,
+        mode.value === 'import' ? 'Nothing could be imported' : 'Nothing could be saved',
+      )
   } finally {
     saving.value = false
   }
@@ -152,66 +229,57 @@ async function readFile(event: Event) {
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
-  text.value = await file.text()
+  // A file opens laid out, as Edit JSON shows a page; one that is not JSON
+  // as it is, its problem said under it.
+  const raw = await file.text()
+  const found = parseJson(raw)
+  text.value = 'value' in found ? pretty(found.value) : raw
   problems.value = []
-}
-
-function follow() {
-  if (gutter.value && editor.value) gutter.value.scrollTop = editor.value.scrollTop
 }
 </script>
 
 <template>
   <Modal
     v-model:show="show"
-    :title="editing ? `Edit “${page?.name}” as JSON` : 'Import a page'"
-    :subtitle="
-      editing
-        ? 'Its name and cards, saved all at once'
-        : 'From a .dashboard.json file or pasted; it becomes a new page'
-    "
+    :title="title"
+    :subtitle="subtitle"
     size="wide"
     :busy="saving"
     :dirty="text !== loaded"
   >
     <Loading v-if="loading" label="Loading…" />
     <FormStack v-else>
-      <Field v-if="!editing && canAddShared" label="New page">
-        <SegmentedPicker v-model="scope" :options="SCOPES" aria-label="New page" fit="equal" />
-      </Field>
-      <div class="t-json">
-        <div class="t-json__tools">
-          <span class="t-json__hint">version 2 · cards in their order</span>
-          <template v-if="!editing">
-            <input
-              ref="picker"
-              type="file"
-              accept=".json,application/json"
-              class="t-json__file"
-              aria-label="Dashboard file"
-              @change="readFile"
-            >
-            <Button size="small" variant="soft" @click="picker?.click()">Choose file…</Button>
-          </template>
-        </div>
-        <div class="t-json__frame">
-          <pre ref="gutter" class="t-json__gutter" aria-hidden="true">{{
-            Array.from({ length: lines }, (_, index) => index + 1).join('\n')
-          }}</pre>
-          <textarea
-            ref="editor"
-            v-model="text"
-            class="t-json__text"
-            aria-label="Page as JSON"
-            spellcheck="false"
-            autocapitalize="off"
-            autocomplete="off"
-            wrap="off"
-            :placeholder="editing ? '' : PLACEHOLDER"
-            @scroll="follow"
+      <template v-if="!editing && canAddShared">
+        <Field v-if="importsAll" label="New pages">
+          <SegmentedPicker
+            v-model="allScope"
+            :options="ALL_SCOPES"
+            aria-label="New pages"
+            fit="equal"
           />
-        </div>
-      </div>
+        </Field>
+        <Field v-else label="New page">
+          <SegmentedPicker v-model="scope" :options="SCOPES" aria-label="New page" fit="equal" />
+        </Field>
+      </template>
+      <DashboardJsonField
+        v-model="text"
+        :label="mode === 'all' ? 'All pages as JSON' : 'Page as JSON'"
+        :hint="hint"
+        :placeholder="editing ? '' : PLACEHOLDER"
+      >
+        <template v-if="!editing" #tools>
+          <input
+            ref="picker"
+            type="file"
+            accept=".json,application/json"
+            class="t-json-file"
+            aria-label="Dashboard file"
+            @change="readFile"
+          >
+          <Button size="small" variant="soft" @click="picker?.click()">Choose file…</Button>
+        </template>
+      </DashboardJsonField>
       <InlineNotice v-if="syntax" tone="error" role="alert" title="Not JSON" :message="syntax" />
       <InlineNotice
         v-if="problems.length"
@@ -229,8 +297,12 @@ function follow() {
         v-if="stale"
         tone="error"
         role="alert"
-        title="The page changed, nothing saved"
-        message="Someone changed it after it was opened here. Reload it to edit the page as it is now; the edits here are dropped."
+        :title="mode === 'all' ? 'The pages changed, nothing saved' : 'The page changed, nothing saved'"
+        :message="
+          mode === 'all'
+            ? 'Someone changed a page after they were opened here. Reload them to edit the pages as they are now; the edits here are dropped.'
+            : 'Someone changed it after it was opened here. Reload it to edit the page as it is now; the edits here are dropped.'
+        "
       >
         <template #actions>
           <Button size="small" variant="soft" @click="open">Reload</Button>
@@ -259,68 +331,8 @@ function follow() {
 </template>
 
 <style scoped>
-.t-json {
-  display: grid;
-  gap: 6px;
-}
-.t-json__tools {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 32px;
-}
-.t-json__hint {
-  color: var(--color-text-muted);
-  font-family: var(--ik-font-mono);
-  font-size: 12px;
-}
-.t-json__file {
+.t-json-file {
   display: none;
-}
-.t-json__frame {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  height: min(56vh, 520px);
-  border: 1px solid var(--color-border);
-  border-radius: var(--ik-control-radius, 8px);
-  background: var(--color-surface-inset);
-  overflow: hidden;
-}
-/* The textarea draws no outline of its own: the frame takes the kit's focus
-   boundary, as a TextArea's control does. */
-.t-json__frame:focus-within {
-  border-color: var(--color-brand, var(--color-border));
-  box-shadow: 0 0 0 2px
-    color-mix(in srgb, var(--color-brand, var(--color-text-muted)) 16%, transparent);
-}
-.t-json__gutter,
-.t-json__text {
-  margin: 0;
-  padding: 10px 8px;
-  font-family: var(--ik-font-mono);
-  font-size: 13px;
-  line-height: 20px;
-}
-.t-json__gutter {
-  overflow: hidden;
-  min-width: 3ch;
-  color: var(--color-text-dim);
-  text-align: right;
-  user-select: none;
-  border-right: 1px solid var(--color-border);
-}
-.t-json__text {
-  width: 100%;
-  height: 100%;
-  border: 0;
-  resize: none;
-  outline: none;
-  color: var(--color-text);
-  background: transparent;
-  white-space: pre;
-  overflow: auto;
-  tab-size: 2;
 }
 .t-json__problems {
   margin: 4px 0 0;
