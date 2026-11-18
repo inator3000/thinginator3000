@@ -740,10 +740,76 @@ describe('Customize', () => {
       })
       // The card's own 3 is not Recently changed's N.
       await pick('Recently changed')
-      expect(last()).toMatchObject({ aggregate: 'rows', field: null, top_n: 5 })
+      expect(last()).toMatchObject({ aggregate: 'rows', field: null, top_n: 10 })
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  /** Add card, then each step on the dialog, the preview's request after it. */
+  async function addCard(steps: ((dialog: Element) => void)[]) {
+    await open()
+    api.lists.mockResolvedValue({ items: [] })
+    api.classes.mockResolvedValue({ items: [] })
+    api.tags.mockResolvedValue([])
+    api.placeTree.mockResolvedValue({ items: [] })
+    api.builtinClasses.mockResolvedValue({ items: [] })
+    api.previewDashboardCard.mockResolvedValue({
+      title: 'Things',
+      field_label: null,
+      unit: null,
+      result: { things: 4, rows: [] },
+    })
+    const sent: unknown[] = []
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await customize()
+      button('Add card').click()
+      await flushPromises()
+      for (const step of steps) {
+        api.previewDashboardCard.mockClear()
+        step(dialog()!)
+        await flushPromises()
+        await vi.advanceTimersByTimeAsync(300)
+        await flushPromises()
+        sent.push(api.previewDashboardCard.mock.lastCall?.[0] ?? null)
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+    return sent
+  }
+  const showAs = (label: string) => (at: Element) => {
+    const select = at.querySelector<HTMLSelectElement>('select[aria-label="Show"]')!
+    select.value = [...select.options].find((one) => one.text === label)!.value
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  }
+  const howMany = (n: number) => (at: Element) => {
+    const input = at.querySelector<HTMLInputElement>('input[aria-label="How many"]')!
+    input.value = String(n)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.dispatchEvent(new Event('blur'))
+  }
+
+  it('starts How many at what the format shows on a new Home, and keeps a number the user set', async () => {
+    const sent = await addCard([
+      showAs('Photo tiles'),
+      showAs('Places'),
+      showAs('Rows'),
+      howMany(15),
+      showAs('Photo tiles'),
+    ])
+    expect(sent.map((body) => (body as { top_n: number }).top_n)).toEqual([10, 20, 10, 15, 15])
+  })
+
+  it('says a card shows 20 at most, and neither previews nor adds more, nor cuts it to 20', async () => {
+    const sent = await addCard([showAs('Photo tiles'), howMany(25)])
+    expect(sent).toEqual([expect.objectContaining({ aggregate: 'tiles', top_n: 10 }), null])
+    expect(text(dialog())).toContain('A card shows 20 at most')
+    expect(dialog()?.querySelector<HTMLInputElement>('input[aria-label="How many"]')?.value).toBe(
+      '25',
+    )
+    expect(button('Add').disabled).toBe(true)
   })
 
   // Every built-in card, picked on any page: its search and its format

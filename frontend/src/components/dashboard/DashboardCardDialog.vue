@@ -18,7 +18,13 @@ import {
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { DashboardCard, DashboardCardInput, DashboardCardPreview } from '../../api/contracts'
-import { aggregateColumn, BUILT_IN_CARDS, type CardPreset } from '../../lib/dashboard'
+import {
+  aggregateColumn,
+  BUILT_IN_CARDS,
+  type CardPreset,
+  defaultTopN,
+  TOP_MAX,
+} from '../../lib/dashboard'
 import { saveFailureMessage } from '../../lib/saveFailure'
 import type { QueryProblem } from '../../lib/thingQuery'
 import ThingQueryInput from '../ThingQueryInput.vue'
@@ -56,8 +62,8 @@ const AGGREGATES: { value: Aggregate; label: string; group: string }[] = [
 ]
 // Recently changed, then the built-in cards, each the card a new Home has
 // (a sum of prices adds price times quantity, one line per currency). A
-// preset sets the whole card: its field is the price and its N 5 unless it
-// says, and it opens its search, as the built-in does.
+// preset sets the whole card: its field is the price and its N its format's
+// unless it says, and it opens its search, as the built-in does.
 const PRESETS: readonly CardPreset[] = [
   {
     key: 'preset:changed',
@@ -76,7 +82,7 @@ const saving = ref(false)
 const query = ref('')
 const aggregate = ref<Aggregate>('count')
 const field = ref<string | null>(PRICE)
-const topN = ref<number | null>(5)
+const topN = ref<number | null>(defaultTopN('count'))
 const title = ref('')
 const clickThrough = ref(true)
 const startFrom = ref<string | null>(null)
@@ -92,6 +98,20 @@ const startOptions = computed(() => [
 ])
 const needsField = computed(() => ['sum', 'avg', 'top'].includes(aggregate.value))
 const needsN = computed(() => !['count', 'sum', 'avg'].includes(aggregate.value))
+// Show picked on a new card: N follows the format's own while it is the last
+// one's, as the user left it once they changed it. A card edited keeps its N.
+const showAs = computed({
+  get: () => aggregate.value,
+  set: (next: Aggregate) => {
+    if (!editing.value && topN.value === defaultTopN(aggregate.value))
+      topN.value = defaultTopN(next)
+    aggregate.value = next
+  },
+})
+// More than a card shows is said, not cut to the most.
+const tooMany = computed(() =>
+  needsN.value && (topN.value ?? 0) > TOP_MAX ? `A card shows ${TOP_MAX} at most` : '',
+)
 // The preview's word on a search that does not read, under the part it is about.
 const problem = computed<QueryProblem | null>(() => {
   const result = preview.value?.result
@@ -100,13 +120,13 @@ const problem = computed<QueryProblem | null>(() => {
 })
 
 function body(): DashboardCardInput | null {
-  if (needsField.value && !field.value) return null
+  if ((needsField.value && !field.value) || tooMany.value) return null
   return {
     kind: 'query',
     query: query.value.trim(),
     aggregate: aggregate.value,
     field: needsField.value ? field.value : null,
-    top_n: needsN.value ? Math.min(20, Math.max(1, topN.value ?? 5)) : null,
+    top_n: needsN.value ? Math.max(1, topN.value ?? defaultTopN(aggregate.value)) : null,
     title: title.value.trim() || null,
     click_through: clickThrough.value,
     // Rows, a top, tiles and places read as a list: the wide column; a
@@ -124,7 +144,7 @@ watch(startFrom, (key) => {
     aggregate.value = preset.aggregate
     title.value = preset.title
     field.value = preset.field ?? PRICE
-    topN.value = preset.topN ?? 5
+    topN.value = preset.topN ?? defaultTopN(preset.aggregate)
     clickThrough.value = true
   } else if (picked) {
     query.value = listQuery(picked)
@@ -141,7 +161,7 @@ async function open() {
   query.value = card?.query ?? ''
   aggregate.value = card?.aggregate ?? 'count'
   field.value = card?.field ?? PRICE
-  topN.value = card?.top_n ?? 5
+  topN.value = card?.top_n ?? defaultTopN(card?.aggregate ?? 'count')
   title.value = card?.title && card.title !== 'Things' ? card.title : ''
   clickThrough.value = card?.click_through ?? true
   try {
@@ -277,17 +297,16 @@ async function save() {
         </div>
       </Field>
       <Field label="Show">
-        <Select v-model="aggregate" :options="AGGREGATES" aria-label="Show" />
+        <Select v-model="showAs" :options="AGGREGATES" aria-label="Show" />
       </Field>
       <div v-if="needsField || needsN" class="t-card-dialog__line">
         <Field v-if="needsField" :label="aggregate === 'top' ? 'Ranked by' : 'Of'">
           <Select v-model="field" :options="fieldOptions" aria-label="Field" />
         </Field>
-        <Field v-if="needsN" label="How many" class="t-card-dialog__n">
+        <Field v-if="needsN" label="How many" class="t-card-dialog__n" :error="tooMany">
           <NumberInput
             v-model="topN"
             :min="1"
-            :max="20"
             :step="1"
             :precision="0"
             aria-label="How many"

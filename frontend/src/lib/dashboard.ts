@@ -82,6 +82,17 @@ export const BUILT_IN_CARDS: readonly CardPreset[] = [
   { key: 'preset:classes', title: 'Classes', query: '', aggregate: 'classes', topN: 6 },
 ]
 
+/** How many a top, rows or a format shows at most (the server's `TOP_MAX`). */
+export const TOP_MAX = 20
+
+/**
+ * How many a top, rows or a format shows unless told: as many as the
+ * built-in card of that format shows, ten otherwise.
+ */
+export function defaultTopN(aggregate: Aggregate): number {
+  return BUILT_IN_CARDS.find((card) => card.aggregate === aggregate)?.topN ?? 10
+}
+
 /** The cards a dashboard holds at most (the server's cap). */
 export const MAX_CARDS = 24
 

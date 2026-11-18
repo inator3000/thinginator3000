@@ -308,3 +308,62 @@ async def test_maintenance_due_counts_from_the_reader_s_day(api_database) -> Non
     assert await overdue(_day(1)) == 1
     board = await alice.ok("GET", f"/api/dashboard?today={_day(1)}")
     assert board["maintenance_overdue_count"] == 1
+
+
+async def test_every_format_shows_as_many_as_its_card_says(api_database) -> None:
+    """A card shows its N, however many more its search finds: once a card of
+    Photo tiles set to 15 showed 8 (Misaka)."""
+
+    alice = await member(api_database, "formats-how-many")
+    server = await alice.ok(
+        "POST",
+        "/api/classes",
+        {"name": "Server", "fields": [{"name": "Serial", "type": "text", "required": True}]},
+    )
+    for n in range(1, 18):
+        thing = await alice.thing(
+            f"Thing {n:02}",
+            class_ids=[server["id"]],
+            price=str(n),
+            currency="EUR",
+            warranty_until=_day(n),
+        )
+        await alice.ok(
+            "POST",
+            f"/api/things/{thing['id']}/maintenance",
+            {"title": f"Check {n:02}", "scheduled_on": _day(n)},
+        )
+        await alice.thing(f"Place {n:02}", is_place=True)
+        await alice.ok("POST", "/api/classes", {"name": f"Class {n:02}", "fields": []})
+
+    shown = {
+        "rows": lambda result: result["rows"],
+        "top": lambda result: result["rows"],
+        "tiles": lambda result: result["rows"],
+        "places": lambda result: result["rows"],
+        "warranty": lambda result: result["rows"],
+        "due": lambda result: result["entries"],
+        "missing": lambda result: result["rows"],
+        "classes": lambda result: result["classes"],
+    }
+    searches = {"places": "is:place", "warranty": "sort:warranty", "classes": ""}
+    for aggregate, items in shown.items():
+        for top_n in (3, 15):
+            body = {
+                "query": searches.get(aggregate, "-is:place"),
+                "aggregate": aggregate,
+                "top_n": top_n,
+                "field": "price" if aggregate == "top" else None,
+            }
+            preview = await alice.ok("POST", "/api/dashboard-cards/preview", body)
+            assert len(items(preview["result"])) == top_n, (aggregate, top_n)
+
+    # A saved card as the dashboard reads it.
+    home = await _home(alice)
+    made = await alice.ok(
+        "POST",
+        f"/api/dashboards/{home}/cards",
+        {"query": "-is:place sort:added:desc", "aggregate": "tiles", "top_n": 15},
+    )
+    card = next(card for card in (await _cards(alice))["cards"] if card["id"] == made["id"])
+    assert len(card["result"]["rows"]) == 15
