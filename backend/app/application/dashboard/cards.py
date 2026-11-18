@@ -202,6 +202,14 @@ async def list_dashboards(
     async with uow_factory() as uow:
         await _ensure_home(db, workspace.workspace_id)
         await uow.commit()
+    return await dashboards_out(workspace, db)
+
+
+async def dashboards_out(workspace: OperationContext, db: AsyncSession) -> DashboardsOut:
+    """The pages the member sees, as the session has them: a command that
+    changed them builds this before its commit (a failure here then saves
+    nothing), so it never opens a unit of work of its own."""
+
     found = list(
         (
             await db.execute(

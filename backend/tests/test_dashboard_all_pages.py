@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import pytest
 
+from app.application.dashboard import all_pages
 from tests.test_dashboard_cards import _home, _servers
 from tests.test_lists_api import _joined
 from tests.things_support import member
@@ -322,3 +323,36 @@ async def test_an_owners_save_leaves_other_members_own_pages(api_database) -> No
     assert status == 200, saved
     status, listed = await editor("GET", "/api/dashboards")
     assert [one["name"] for one in listed["dashboards"]] == ["Home", "Theirs"]
+
+
+async def _fails(request) -> None:
+    """The request ends in a server error (raised through the test app or
+    answered as 500)."""
+
+    try:
+        status, body, _ = await request
+    except RuntimeError:
+        return
+    assert status == 500, body
+
+
+async def test_a_save_or_import_whose_answer_fails_saves_nothing(api_database, monkeypatch) -> None:
+    alice = await member(api_database, "all-answer")
+    await _pages(alice)
+    read = await alice.ok("GET", EDITABLE)
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("the pages could not be listed")
+
+    monkeypatch.setattr(all_pages, "dashboards_out", broken)
+    renamed = [{**read["pages"][0], "name": "Renamed"}, read["pages"][1]]
+    await _fails(_save(alice, read, renamed))
+    imported = {"version": 2, "pages": [_page("Imported", "personal", [COUNT])]}
+    await _fails(alice.call("POST", "/api/dashboards/import-pages", {"definition": imported}))
+    monkeypatch.undo()
+
+    # Neither the rename nor the new page was kept, so Save again is not
+    # stale and an import retried does not make the page twice.
+    assert await alice.ok("GET", EDITABLE) == read
+    status, saved, _ = await _save(alice, read, renamed)
+    assert status == 200, saved

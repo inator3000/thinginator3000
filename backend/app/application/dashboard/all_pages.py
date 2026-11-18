@@ -21,7 +21,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
 from app.application.dashboard import pages
-from app.application.dashboard.cards import WRITE_ROLES, card_rows, list_dashboards, lock_workspace
+from app.application.dashboard.cards import (
+    WRITE_ROLES,
+    card_rows,
+    dashboards_out,
+    lock_workspace,
+)
 from app.application.dashboard.definitions import Location, _card_rows, _definition, _problems
 from app.contracts.dashboard import (
     DEFINITION_VERSION,
@@ -216,8 +221,10 @@ async def save_pages(
             db.add_all(cards)
             db.add_all(tiles)
         await db.flush()
+        # The answer before the commit: when it fails, nothing is saved.
+        out = await dashboards_out(workspace, db)
         await uow.commit()
-    return await list_dashboards(workspace=workspace, db=db, uow_factory=uow_factory)
+    return out
 
 
 async def import_pages(
@@ -260,5 +267,6 @@ async def import_pages(
             db.add_all(cards)
             db.add_all(tiles)
             await db.flush()
+        out = await dashboards_out(workspace, db)
         await uow.commit()
-    return await list_dashboards(workspace=workspace, db=db, uow_factory=uow_factory)
+    return out
