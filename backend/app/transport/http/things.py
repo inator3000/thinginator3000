@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Path, Query
@@ -12,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.application import errors
 from app.application.things import asset_ids, bulk, commands, duplicate, queries, shops
 from app.contracts.bulk import BulkOut, ThingBulkIn
+from app.contracts.query_text import QueryText
 from app.contracts.things import (
     ChildrenPolicy,
     NextAssetIdOut,
@@ -50,20 +52,22 @@ router = APIRouter(tags=["things"])
     ),
 )
 async def list_things(
-    q: str | None = Query(
-        default=None,
-        max_length=2000,
-        description=(
-            "A search query (docs/thing-query.md). Plain words each match the name, "
-            "manufacturer, model, serial number, asset id (000-001, 000001 or 1) or a "
-            "class field's value; keys narrow it: class:server, status:owned|wanted, "
-            'tag:x, place:garage, is:place, name:"rack 2", server.motherboard:asus, '
-            "gpu.vram>=12, !server.motherboard (empty), server.gpu:* (filled). "
-            "Space is AND, OR binds tighter, parentheses group, a leading - negates. "
-            "At most 500 characters; an unreadable query answers 422 "
-            "thing.query_invalid with the span (start, end) it is about"
+    q: Annotated[
+        QueryText | None,
+        Query(
+            max_length=2000,
+            description=(
+                "A search query (docs/thing-query.md). Plain words each match the name, "
+                "manufacturer, model, serial number, asset id (000-001, 000001 or 1) or a "
+                "class field's value; keys narrow it: class:server, status:owned|wanted, "
+                'tag:x, place:garage, is:place, name:"rack 2", server.motherboard:asus, '
+                "gpu.vram>=12, !server.motherboard (empty), server.gpu:* (filled). "
+                "Space is AND, OR binds tighter, parentheses group, a leading - negates. "
+                "At most 500 characters; an unreadable query answers 422 "
+                "thing.query_invalid with the span (start, end) it is about"
+            ),
         ),
-    ),
+    ] = None,
     parent_id: UUID | None = Query(
         default=None, description="Only the Things directly inside this one"
     ),
@@ -75,7 +79,7 @@ async def list_things(
     status: list[ThingStatus] | None = Query(
         default=None, description="Only the Things of these statuses (repeat for several)"
     ),
-    tag: str | None = Query(default=None, max_length=64),
+    tag: Annotated[QueryText | None, Query(max_length=64)] = None,
     class_id: UUID | None = Query(default=None, description="Only the Things of this class"),
     slotted: bool | None = Query(
         default=None,

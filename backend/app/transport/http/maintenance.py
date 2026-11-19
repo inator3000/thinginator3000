@@ -30,6 +30,7 @@ from app.contracts.maintenance import (
     MaintenanceSummaryOut,
     WorkspaceMaintenancePageOut,
 )
+from app.contracts.query_text import QueryText
 from app.transport.dependencies import get_db, get_thing_context, mutation_uow_factory
 from app.transport.http_errors import error_responses
 
@@ -202,9 +203,9 @@ _TODAY = Query(
 async def list_workspace_maintenance(
     view: workspace_maintenance.View = "upcoming",
     due: workspace_maintenance.Due = "all",
-    q: str | None = Query(default=None, max_length=200),
+    q: Annotated[QueryText | None, Query(max_length=200)] = None,
     place_id: UUID | None = None,
-    tag: str | None = Query(default=None, max_length=100),
+    tag: Annotated[QueryText | None, Query(max_length=100)] = None,
     repeating: bool | None = None,
     from_: Annotated[date | None, Query(alias="from")] = None,
     to: date | None = None,

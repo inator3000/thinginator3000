@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -10,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
 from app.application.things import slot_queries, slots
+from app.contracts.query_text import QueryText
 from app.contracts.things import SlotCandidatesOut, SlotOverrideIn, ThingOut, ThingSlotIn
 from app.transport.dependencies import get_db, get_thing_context, mutation_uow_factory
 from app.transport.http_errors import error_responses
@@ -98,7 +100,7 @@ async def clear_slot_override(
 async def slot_candidates(
     thing_id: UUID,
     field_id: UUID,
-    q: str | None = Query(default=None, max_length=200),
+    q: Annotated[QueryText | None, Query(max_length=200)] = None,
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
 ):

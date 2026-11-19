@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 from inator_backend_kit import StrictRequestModel, StrictResponseModel, bounded_string
 from pydantic import BeforeValidator, Field
 
+from app.contracts.query_text import QueryText
 from app.contracts.things import CurrencyCode
 
 WORKSPACE_NAME_MAX_LENGTH = 80
@@ -174,7 +175,7 @@ class WorkspaceInvitePreviewOut(StrictResponseModel):
 class DefaultSearchIn(StrictRequestModel):
     # In the Things search language; '' for everything. Read as a search is:
     # one longer than a search may be is refused with the search's message.
-    default_search: str = Field(max_length=2000)
+    default_search: Annotated[QueryText, Field(max_length=2000)]
 
 
 class DefaultSearchOut(StrictResponseModel):

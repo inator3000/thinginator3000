@@ -542,6 +542,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
 - **Text rules:** names and other one-line fields refuse line breaks, tabs and
   control characters (422 naming the field); notes and a class's description
   keep their lines; a NUL in any text field of a request body answers 422.
+  So does one in a search or tag of a query string (`q`, `tag`), which is
+  also one line, as a workspace's default search is.
 - **Image retention** (ci-kit 2a51bbb1): the deploy removes this app's expired
   images from the deploy host. It never removed one before: Docker refuses
   to remove by ID an image with several references, and the refusal was

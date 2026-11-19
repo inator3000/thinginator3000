@@ -204,8 +204,9 @@ A query the server cannot read answers 422:
 ```
 
 `start` and `end` are the span of the query the message is about, counted in
-Unicode code points, end exclusive. A query is at most 500 characters,
-40 terms and 8 levels of parentheses. Class and field names resolve only
+Unicode code points, end exclusive. A query is one line of at most 500
+characters (a NUL or a line break answers 422, as in a request body), 40
+terms and 8 levels of parentheses. Class and field names resolve only
 within the workspace asked about, and every value reaches the database as a
 bound parameter.
 
