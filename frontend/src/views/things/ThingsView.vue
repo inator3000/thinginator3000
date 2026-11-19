@@ -1020,11 +1020,10 @@ onMounted(() => {
   content: 'Done' / '';
 }
 /* A phone: the second line is the sort at its left, the view and Select at
-   its right; the chip says Sort in its name, so the caption goes. */
+   its right (a screen too narrow for the three, about 330px, keeps the kit's
+   wrap: the view and Select go under the sort); the chip says Sort in its
+   name, so the caption goes. */
 @media (max-width: 767px) {
-  .t-stack :deep(.ik-filter-toolbar__trailing) {
-    flex-wrap: nowrap;
-  }
   .t-stack :deep(.t-sort) {
     margin-right: auto;
   }

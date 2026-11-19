@@ -66,8 +66,17 @@ const thing = (index: number) => ({
 })
 
 let wrapper: ReturnType<typeof mount> | undefined
+// The workspace's default search; a test can sort by the longest label.
+let search = 'status:owned -is:place'
 
 beforeEach(() => {
+  search = 'status:owned -is:place'
+  api.settings.mockImplementation(async () => ({
+    default_currency: 'EUR',
+    warranty_soon_days: 30,
+    warranty_ended_days: 7,
+    default_search: search,
+  }))
   localStorage.clear()
   workspaceStore.sync({
     workspaces: [{ id: 'w1', name: 'Home', kind: 'personal', role: 'owner' }],
@@ -144,45 +153,71 @@ function controls() {
   }
 }
 
-it('at 390 the toolbar is two lines: search and Filters, then the sort at the left, the view and Select at the right', async () => {
-  await openThings(390, 844)
+// "Warranty" is the longest sort a chip shows.
+it.each([
+  ['the default sort', ''],
+  ['Warranty', ' sort:warranty'],
+])(
+  'at 390 with %s the toolbar is two lines: search and Filters, then the sort at the left, the view and Select at the right',
+  async (_, sort) => {
+    search += sort
+    await openThings(390, 844)
+    const c = controls()
+
+    // The first line: the search and Filters, side by side.
+    expect(Math.abs(middle(c.search) - middle(c.filters))).toBeLessThanOrEqual(1)
+    expect(c.filters.left).toBeGreaterThanOrEqual(c.search.right)
+    // The second line: the sort, its direction, the view and Select, under it.
+    for (const one of [c.direction, c.view, c.select]) {
+      expect(Math.abs(middle(one) - middle(c.sort))).toBeLessThanOrEqual(1)
+    }
+    expect(Math.min(c.sort.top, c.view.top, c.select.top)).toBeGreaterThanOrEqual(c.search.bottom)
+    expect(Math.abs(c.sort.left - c.toolbar.left)).toBeLessThanOrEqual(1)
+    expect(Math.abs(c.select.right - c.toolbar.right)).toBeLessThanOrEqual(1)
+    expect(c.view.right).toBeLessThanOrEqual(c.select.left)
+    expect(c.direction.right).toBeLessThanOrEqual(c.view.left)
+    // Two lines of 36px controls and the gap between them: three before.
+    expect(c.toolbar.height).toBeLessThanOrEqual(84)
+    expect(c.toolbar.bottom).toBeLessThanOrEqual(Math.max(c.view.bottom, c.select.bottom) + 1)
+
+    // The "Sort" caption gives way; the chip still says it.
+    const caption = document.querySelector<HTMLElement>('.t-sort__caption')
+    expect(caption?.getBoundingClientRect().width ?? 0).toBe(0)
+    expect(document.querySelector('button[aria-label^="Sort by"]')).toBeTruthy()
+
+    // The view: three icons, each a 36px square named and titled by its view.
+    expect(c.segments.map((one) => [one.getAttribute('aria-label'), one.title])).toEqual([
+      ['Rows', 'Rows'],
+      ['Cards', 'Cards'],
+      ['Table', 'Table'],
+    ])
+    for (const one of c.segments) {
+      const rect = one.getBoundingClientRect()
+      expect(rect.width).toBeGreaterThanOrEqual(36)
+      expect(rect.height).toBeGreaterThanOrEqual(36)
+    }
+    expect(c.view.height).toBeGreaterThanOrEqual(36)
+    expect(c.filters.width).toBeGreaterThanOrEqual(36)
+    expect(c.filters.height).toBeGreaterThanOrEqual(36)
+  },
+)
+
+// Below about 330px the three no longer fit one line: the kit's trailing
+// group wraps (the view and Select under the sort) rather than run past the
+// card's edge.
+it('at 320 with the longest sort nothing runs past the toolbar', async () => {
+  search += ' sort:warranty'
+  await openThings(320, 640)
   const c = controls()
-
-  // The first line: the search and Filters, side by side.
-  expect(Math.abs(middle(c.search) - middle(c.filters))).toBeLessThanOrEqual(1)
-  expect(c.filters.left).toBeGreaterThanOrEqual(c.search.right)
-  // The second line: the sort, its direction, the view and Select, under it.
-  for (const one of [c.direction, c.view, c.select]) {
-    expect(Math.abs(middle(one) - middle(c.sort))).toBeLessThanOrEqual(1)
+  expect(document.querySelector('button[aria-label^="Sort by"]')?.textContent).toContain('Warranty')
+  for (const one of [c.search, c.help, c.filters, c.sort, c.direction, c.view, c.select]) {
+    expect(one.left).toBeGreaterThanOrEqual(c.toolbar.left - 0.5)
+    expect(one.right).toBeLessThanOrEqual(c.toolbar.right + 0.5)
   }
-  expect(Math.min(c.sort.top, c.view.top, c.select.top)).toBeGreaterThanOrEqual(c.search.bottom)
-  expect(Math.abs(c.sort.left - c.toolbar.left)).toBeLessThanOrEqual(1)
-  expect(Math.abs(c.select.right - c.toolbar.right)).toBeLessThanOrEqual(1)
-  expect(c.view.right).toBeLessThanOrEqual(c.select.left)
-  expect(c.direction.right).toBeLessThanOrEqual(c.view.left)
-  // Two lines of 36px controls and the gap between them: three before.
-  expect(c.toolbar.height).toBeLessThanOrEqual(84)
-  expect(c.toolbar.bottom).toBeLessThanOrEqual(Math.max(c.view.bottom, c.select.bottom) + 1)
-
-  // The "Sort" caption gives way; the chip still says it.
-  const caption = document.querySelector<HTMLElement>('.t-sort__caption')
-  expect(caption?.getBoundingClientRect().width ?? 0).toBe(0)
-  expect(document.querySelector('button[aria-label^="Sort by"]')).toBeTruthy()
-
-  // The view: three icons, each a 36px square named and titled by its view.
-  expect(c.segments.map((one) => [one.getAttribute('aria-label'), one.title])).toEqual([
-    ['Rows', 'Rows'],
-    ['Cards', 'Cards'],
-    ['Table', 'Table'],
-  ])
-  for (const one of c.segments) {
-    const rect = one.getBoundingClientRect()
-    expect(rect.width).toBeGreaterThanOrEqual(36)
-    expect(rect.height).toBeGreaterThanOrEqual(36)
-  }
-  expect(c.view.height).toBeGreaterThanOrEqual(36)
-  expect(c.filters.width).toBeGreaterThanOrEqual(36)
-  expect(c.filters.height).toBeGreaterThanOrEqual(36)
+  const trailing = document.querySelector('.ik-filter-toolbar__trailing') as HTMLElement
+  expect(trailing.scrollWidth).toBeLessThanOrEqual(trailing.clientWidth)
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320)
+  for (const one of c.segments) expect(one.getBoundingClientRect().width).toBeGreaterThanOrEqual(36)
 })
 
 it('at 390 the "?" is inside the search at its right end, a 36px square to press, and typed text stops before it', async () => {

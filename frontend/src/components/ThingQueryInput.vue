@@ -559,7 +559,8 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
 /* The icon's own box, where it stood beside the field, centred in the last
    36px: the tip it opens starts no lower (a phone's screen holds the whole
    syntax with about a pixel to spare); a press lands on the 36px square
-   around it. */
+   around it. The kit's InfoTip has no press area larger than its icon yet,
+   so it is set here on the trigger (ui-kit#292). */
 .t-query__help {
   position: absolute;
   top: 11px;
