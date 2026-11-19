@@ -133,9 +133,10 @@ const empty = computed(() => {
     <CardContent v-else-if="aggregate === 'sum' || aggregate === 'avg'">
       <p v-if="price" class="t-dash-list__big t-num">
         <span v-if="aggregate === 'avg'" class="t-dash-list__word">avg </span>
-        <span v-for="(line, index) in lines" :key="index" class="t-dash-list__item">{{
-          line
-        }}</span>
+        <template v-for="(line, index) in lines" :key="index"
+          ><span v-if="index" class="t-dash-list__sep">&nbsp;· </span
+          ><span class="t-dash-list__item">{{ line }}</span></template
+        >
         <span v-if="aggregate === 'sum'" class="t-dash-list__word"> total</span>
       </p>
       <p v-else class="t-dash-list__big t-num">
@@ -187,12 +188,13 @@ const empty = computed(() => {
   font-size: 14px;
   font-weight: 500;
 }
-/* €1,240 · $320: an amount never breaks, the list wraps between them. */
+/* €1,240 · $320: an amount never breaks, the list wraps between them, after
+   the dot (the separator is text of its own: inside a nowrap amount it left
+   the line nowhere to break). */
 .t-dash-list__item {
   white-space: nowrap;
 }
-.t-dash-list__item + .t-dash-list__item::before {
-  content: ' · ';
+.t-dash-list__sep {
   color: var(--color-text-muted);
   font-weight: 400;
 }
