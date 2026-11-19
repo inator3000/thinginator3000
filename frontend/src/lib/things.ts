@@ -36,20 +36,35 @@ const FIELD_LABELS: Record<string, string> = {
   warranty_until: 'warranty',
 }
 
-/** `3 Feb 2026` for an ISO date (`2026-02-03`), read as a local calendar day. */
+/**
+ * The local calendar day an ISO value names. A pure date (`2026-02-03`) is
+ * that day; a timestamp (`2026-02-02T22:30:00Z`) is the reader's day of that
+ * moment, which east of UTC is often the day after its first ten characters.
+ */
+function localDay(value: string): Date | null {
+  if (value.length > 10) {
+    const at = new Date(value)
+    if (!Number.isNaN(at.getTime())) {
+      return new Date(at.getFullYear(), at.getMonth(), at.getDate())
+    }
+  }
+  return parseLocalDate(value.slice(0, 10))
+}
+
+/** `3 Feb 2026` for an ISO date or timestamp, read as a local calendar day. */
 export function formatDate(value: string | null | undefined): string {
   if (!value) return ''
-  const day = parseLocalDate(value.slice(0, 10))
+  const day = localDay(value)
   if (!day) return value
   return day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-/** How long ago an ISO day was, short: "today", "3d ago", "5mo ago", "2y ago";
+/** How long ago an ISO day or moment was, short: "today", "3d ago", "5mo ago", "2y ago";
  * whole days, then whole calendar months, then whole years. Nothing for a day
  * still to come or one that cannot be read. */
 export function agoText(value: string | null | undefined, today: Date = new Date()): string {
   if (!value) return ''
-  const day = parseLocalDate(value.slice(0, 10))
+  const day = localDay(value)
   if (!day) return ''
   const days = -daysUntil(value, today)
   if (days < 0) return ''
@@ -61,9 +76,9 @@ export function agoText(value: string | null | undefined, today: Date = new Date
   return `${Math.floor(months / 12)}y ago`
 }
 
-/** Whole local days from `today` to the ISO date; negative once it has passed. */
+/** Whole local days from `today` to the ISO date or timestamp; negative once it has passed. */
 export function daysUntil(value: string, today: Date = new Date()): number {
-  const day = parseLocalDate(value.slice(0, 10))
+  const day = localDay(value)
   if (!day) return Number.NaN
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate())
   return Math.round((day.getTime() - start.getTime()) / DAY_MS)

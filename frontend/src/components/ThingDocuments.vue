@@ -243,7 +243,7 @@ useSideCard(() => answered.value)
           <span class="t-line"
             >{{ sizeText(document.size_bytes) }}
             ·
-            {{ formatDate(document.created_at.slice(0, 10)) }}</span
+            {{ formatDate(document.created_at) }}</span
           >
         </span>
         <!-- #actions, not #trailing: #trailing is inside the row's download
