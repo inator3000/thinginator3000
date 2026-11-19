@@ -627,6 +627,14 @@ function imported() {
 
 function reload() {
   if (holding.value) return
+  // Under a dialog with an address of its own (Settings over this page, where
+  // the default search is saved) only the list loads again: replacing the
+  // address would close the dialog, and nothing the address says changed.
+  if (router.currentRoute.value.path === '/things') replaceAddress()
+  void pager.reset()
+}
+
+function replaceAddress() {
   const q = query.value.trim()
   void router.replace({
     path: '/things',
@@ -651,7 +659,6 @@ function reload() {
       list: undefined,
     },
   })
-  void pager.reset()
 }
 
 // What a dynamic list keeps of the page, and what picking one does to it.
