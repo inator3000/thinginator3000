@@ -817,24 +817,10 @@ onMounted(() => {
               />
             </FilterField>
             <!-- A desktop's line holds them all; on a phone they are the second
-               line, the view as its icons alone so the three fit it. -->
+               line, the view as its icons alone so the two fit it. -->
             <template #trailing>
               <SortControls :sort="sort" />
               <ViewToggle v-model="view" table icon-only="phone" />
-              <Button
-                v-if="canEdit"
-                size="toolbar"
-                variant="quiet"
-                class="t-select-toggle"
-                :aria-pressed="selecting"
-                :disabled="selecting ? bulkBusy : !found.length"
-                :title="selecting ? 'Done selecting (Esc)' : 'Select things (or shift-click one)'"
-                @click="toggleSelecting"
-              >
-                <span class="t-select-toggle__label"
-                  ><span>{{ selecting ? 'Done' : 'Select' }}</span></span
-                >
-              </Button>
             </template>
           </FilterToolbar>
         </CardContent>
@@ -877,6 +863,23 @@ onMounted(() => {
             >
           </span>
           <ColumnPicker v-if="view === 'table'" v-model="columns" :options="columnOptions" />
+          <!-- Select acts on the list, so it ends the list's head: its icon
+               alone, as quiet as the count beside it; selecting, the same
+               button is Done in the same place. -->
+          <Button
+            v-if="canEdit"
+            size="small"
+            variant="quiet"
+            icon-only
+            class="t-select-toggle"
+            :aria-label="selecting ? 'Done' : 'Select'"
+            :title="selecting ? 'Done' : 'Select'"
+            :aria-pressed="selecting"
+            :disabled="selecting ? bulkBusy : !found.length"
+            @click="toggleSelecting"
+          >
+            <template #icon><Icon :name="selecting ? 'done' : 'tasks'" /></template>
+          </Button>
         </div>
         <Loading v-if="(holding || loading) && !found.length" label="Loading things…" />
         <template v-else-if="refused" />
@@ -1004,32 +1007,8 @@ onMounted(() => {
 </template>
 
 <style scoped>
-/* Select and Done take the same room, the wider word's, so nothing in the
-   toolbar moves as selecting starts and ends (Misaka 20:10). The room is
-   generated content, out of the button's text and name. */
-.t-select-toggle__label {
-  display: inline-grid;
-  justify-items: center;
-}
-.t-select-toggle__label > span,
-.t-select-toggle__label::before,
-.t-select-toggle__label::after {
-  grid-area: 1 / 1;
-}
-.t-select-toggle__label::before,
-.t-select-toggle__label::after {
-  visibility: hidden;
-}
-.t-select-toggle__label::before {
-  content: 'Select' / '';
-}
-.t-select-toggle__label::after {
-  content: 'Done' / '';
-}
-/* A phone: the second line is the sort at its left, the view and Select at
-   its right (a screen too narrow for the three, about 330px, keeps the kit's
-   wrap: the view and Select go under the sort); the chip says Sort in its
-   name, so the caption goes. */
+/* A phone: the second line is the sort at its left, the view at its right;
+   the chip says Sort in its name, so the caption goes. */
 @media (max-width: 767px) {
   .t-stack :deep(.t-sort) {
     margin-right: auto;
@@ -1062,6 +1041,26 @@ onMounted(() => {
 }
 .t-results__head :deep(.ik-column-picker) {
   flex: none;
+}
+/* Select in the head: a 28px square at the line's end; on a phone a 36px
+   target around it, the head's padding holding the overhang. */
+.t-results__head .t-select-toggle {
+  flex: none;
+  margin-right: -4px;
+}
+@media (max-width: 767px) {
+  .t-results__head .t-select-toggle {
+    position: relative;
+  }
+  .t-results__head .t-select-toggle::before {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 36px;
+    height: 36px;
+    translate: -50% -50%;
+    content: '';
+  }
 }
 /* Under the head, Rows start as far below it as they end above the card's
    foot (the half step the kit adds under a card header, which this head is

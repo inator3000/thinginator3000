@@ -1,10 +1,11 @@
 // The Things toolbar on a phone is two lines: the search (its "?" inside the
 // field, at its right end) and Filters, then the sort at the left and the
-// view and Select at the right, the view as its icons alone. With the words
-// the three controls of the second line did not fit it, and the toolbar took
-// three lines of a 390px screen. Every control there is a finger's 36px. A
-// desktop keeps its one line, the view in words. Measured in Chromium with
-// the kit's and the app's styles.
+// view at the right, the view as its icons alone. Select is not in it: it
+// acts on the list, so it ends the list's head, an icon there at every width,
+// and the head stays one line. With Select in the toolbar a 360px screen took
+// three lines of it. Every control on a phone is a finger's 36px. A desktop
+// keeps its one line, the view in words. Measured in Chromium with the kit's
+// and the app's styles.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -135,6 +136,44 @@ function box(selector: string) {
 
 const middle = (rect: DOMRect) => rect.top + rect.height / 2
 
+// The list's head is one line: the switcher, the count and Select share its
+// middle, Select last, nothing past its edges; Select is named and titled.
+function expectHeadOneLine(c: ReturnType<typeof controls>) {
+  expect(document.querySelector('.ik-filter-toolbar .t-select-toggle')).toBeNull()
+  const head = document.querySelector('.t-results__head') as HTMLElement
+  const parts = [...head.children]
+    .map((one) => one.getBoundingClientRect())
+    .filter((r) => r.width > 0)
+  expect(parts.length).toBeGreaterThanOrEqual(3)
+  for (const one of parts) {
+    expect(Math.abs(middle(one) - middle(c.head))).toBeLessThanOrEqual(1)
+    expect(one.left).toBeGreaterThanOrEqual(c.head.left)
+    expect(one.right).toBeLessThanOrEqual(c.head.right)
+  }
+  expect(c.head.height).toBeLessThanOrEqual(49)
+  expect(Math.max(...parts.map((r) => r.right))).toBe(c.select.right)
+  expect(c.head.right - c.select.right).toBeLessThanOrEqual(12)
+  const toggle = head.querySelector('.t-select-toggle') as HTMLElement
+  expect([toggle.getAttribute('aria-label'), toggle.title]).toEqual(['Select', 'Select'])
+  expect(toggle.textContent?.trim()).toBe('')
+}
+
+// A press anywhere in the square of this side around the control's middle lands on it.
+function expectPressable(selector: string, side: number) {
+  const element = document.querySelector(selector) as HTMLElement
+  const rect = element.getBoundingClientRect()
+  const [x, y] = [rect.left + rect.width / 2, middle(rect)]
+  const reach = side / 2 - 1
+  for (const [dx, dy] of [
+    [-reach, -reach],
+    [reach, -reach],
+    [-reach, reach],
+    [reach, reach],
+  ]) {
+    expect(element.contains(document.elementFromPoint(x + dx, y + dy)), `${dx},${dy}`).toBe(true)
+  }
+}
+
 function controls() {
   return {
     toolbar: box('.ik-filter-toolbar'),
@@ -144,7 +183,8 @@ function controls() {
     sort: box('button[aria-label^="Sort by"]'),
     direction: box('button[aria-label^="Sort ascending"], button[aria-label^="Sort descending"]'),
     view: box('[aria-label="Rows, cards or table"]'),
-    select: box('.t-select-toggle'),
+    head: box('.t-results__head'),
+    select: box('.t-results__head .t-select-toggle'),
     segments: [
       ...document.querySelectorAll<HTMLElement>(
         '[aria-label="Rows, cards or table"] [role="radio"]',
@@ -155,30 +195,35 @@ function controls() {
 
 // "Warranty" is the longest sort a chip shows.
 it.each([
-  ['the default sort', ''],
-  ['Warranty', ' sort:warranty'],
+  [390, 'the default sort', ''],
+  [390, 'Warranty', ' sort:warranty'],
+  [360, 'the default sort', ''],
+  [360, 'Warranty', ' sort:warranty'],
 ])(
-  'at 390 with %s the toolbar is two lines: search and Filters, then the sort at the left, the view and Select at the right',
-  async (_, sort) => {
+  'at %i with %s the toolbar is two lines: search and Filters, then the sort at the left, the view at the right; Select ends the head, one line',
+  async (width, _, sort) => {
     search += sort
-    await openThings(390, 844)
+    await openThings(width, 800)
     const c = controls()
 
     // The first line: the search and Filters, side by side.
     expect(Math.abs(middle(c.search) - middle(c.filters))).toBeLessThanOrEqual(1)
     expect(c.filters.left).toBeGreaterThanOrEqual(c.search.right)
-    // The second line: the sort, its direction, the view and Select, under it.
-    for (const one of [c.direction, c.view, c.select]) {
+    // The second line: the sort, its direction and the view, under it.
+    for (const one of [c.direction, c.view]) {
       expect(Math.abs(middle(one) - middle(c.sort))).toBeLessThanOrEqual(1)
     }
-    expect(Math.min(c.sort.top, c.view.top, c.select.top)).toBeGreaterThanOrEqual(c.search.bottom)
+    expect(Math.min(c.sort.top, c.view.top)).toBeGreaterThanOrEqual(c.search.bottom)
     expect(Math.abs(c.sort.left - c.toolbar.left)).toBeLessThanOrEqual(1)
-    expect(Math.abs(c.select.right - c.toolbar.right)).toBeLessThanOrEqual(1)
-    expect(c.view.right).toBeLessThanOrEqual(c.select.left)
+    expect(Math.abs(c.view.right - c.toolbar.right)).toBeLessThanOrEqual(1)
     expect(c.direction.right).toBeLessThanOrEqual(c.view.left)
-    // Two lines of 36px controls and the gap between them: three before.
+    // Two lines of 36px controls and the gap between them.
     expect(c.toolbar.height).toBeLessThanOrEqual(84)
-    expect(c.toolbar.bottom).toBeLessThanOrEqual(Math.max(c.view.bottom, c.select.bottom) + 1)
+    expect(c.toolbar.bottom).toBeLessThanOrEqual(c.view.bottom + 1)
+
+    // Select ends the head, which stays one line; a finger's 36px to press.
+    expectHeadOneLine(c)
+    expectPressable('.t-results__head .t-select-toggle', 36)
 
     // The "Sort" caption gives way; the chip still says it.
     const caption = document.querySelector<HTMLElement>('.t-sort__caption')
@@ -202,15 +247,14 @@ it.each([
   },
 )
 
-// Below about 330px the three no longer fit one line: the kit's trailing
-// group wraps (the view and Select under the sort) rather than run past the
-// card's edge.
+// At 320 with the longest sort nothing runs past the card's edge: the kit's
+// trailing group may wrap rather than overflow, and the head stays one line.
 it('at 320 with the longest sort nothing runs past the toolbar', async () => {
   search += ' sort:warranty'
   await openThings(320, 640)
   const c = controls()
   expect(document.querySelector('button[aria-label^="Sort by"]')?.textContent).toContain('Warranty')
-  for (const one of [c.search, c.help, c.filters, c.sort, c.direction, c.view, c.select]) {
+  for (const one of [c.search, c.help, c.filters, c.sort, c.direction, c.view]) {
     expect(one.left).toBeGreaterThanOrEqual(c.toolbar.left - 0.5)
     expect(one.right).toBeLessThanOrEqual(c.toolbar.right + 0.5)
   }
@@ -218,6 +262,8 @@ it('at 320 with the longest sort nothing runs past the toolbar', async () => {
   expect(trailing.scrollWidth).toBeLessThanOrEqual(trailing.clientWidth)
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320)
   for (const one of c.segments) expect(one.getBoundingClientRect().width).toBeGreaterThanOrEqual(36)
+  expectHeadOneLine(c)
+  expectPressable('.t-results__head .t-select-toggle', 36)
 })
 
 it('at 390 the "?" is inside the search at its right end, a 36px square to press, and typed text stops before it', async () => {
@@ -252,10 +298,10 @@ it('at 390 the "?" is inside the search at its right end, a 36px square to press
   if (clear) expect(clear.getBoundingClientRect().right).toBeLessThanOrEqual(help.left)
 })
 
-it('at 1280 the toolbar stays one line, the view in words', async () => {
+it('at 1280 the toolbar stays one line, the view in words; Select ends the head, an icon', async () => {
   await openThings(1280, 800)
   const c = controls()
-  for (const one of [c.filters, c.sort, c.direction, c.view, c.select]) {
+  for (const one of [c.filters, c.sort, c.direction, c.view]) {
     expect(Math.abs(middle(one) - middle(c.search))).toBeLessThanOrEqual(2)
   }
   expect(c.toolbar.height).toBeLessThanOrEqual(36.5)
@@ -270,4 +316,8 @@ it('at 1280 the toolbar stays one line, the view in words', async () => {
   expect(
     document.querySelector<HTMLElement>('.t-sort__caption')?.getBoundingClientRect().width,
   ).toBeGreaterThan(0)
+  expectHeadOneLine(c)
+  expect(c.select.width).toBeGreaterThanOrEqual(24)
+  expect(c.select.height).toBeGreaterThanOrEqual(24)
+  expectPressable('.t-results__head .t-select-toggle', 24)
 })

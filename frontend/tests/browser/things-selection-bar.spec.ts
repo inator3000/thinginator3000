@@ -119,7 +119,7 @@ async function openThings() {
 
 const button = (text: string, root: ParentNode = document) =>
   [...root.querySelectorAll<HTMLButtonElement>('button')].find(
-    (one) => one.textContent?.trim() === text,
+    (one) => one.textContent?.trim() === text || one.getAttribute('aria-label') === text,
   )
 
 for (const [width, height] of [
@@ -218,28 +218,43 @@ for (const [width, height] of [
   [1280, 800],
   [390, 844],
 ]) {
-  it(`at ${width}px Select and Done take the same room: nothing in the toolbar moves as selecting starts and ends`, async () => {
+  it(`at ${width}px Select is an icon at the end of the list's head; selecting, it is Done in the same place and nothing in the head or the toolbar moves`, async () => {
     await page.viewport(width, height)
     await openThings()
+    const head = document.querySelector<HTMLElement>('.t-results__head')!
     const toolbar = document.querySelector<HTMLElement>('.ik-filter-toolbar')!
-    // What the toolbar shows (a phone's filter sheet, shut, keeps its buttons in it).
+    // What the head and the toolbar show (a phone's filter sheet, shut, keeps its buttons in it).
     const places = () =>
-      [...toolbar.querySelectorAll<HTMLElement>('button, input')]
+      [
+        ...head.querySelectorAll<HTMLElement>('button, a'),
+        ...toolbar.querySelectorAll<HTMLElement>('button, input'),
+      ]
         .map((one) => one.getBoundingClientRect())
         .filter((r) => r.width > 0)
         .map((r) => [Math.round(r.left), Math.round(r.top), Math.round(r.width)])
-    const toggle = toolbar.querySelector<HTMLButtonElement>('.t-select-toggle')!
+    expect(toolbar.querySelector('.t-select-toggle')).toBeNull()
+    const toggle = head.querySelector<HTMLButtonElement>('.t-select-toggle')!
+    expect(toggle).toBeTruthy()
+    expect([...head.querySelectorAll('button')].at(-1)).toBe(toggle)
+    // An icon, not a word, named and titled by what it does.
+    const named = () => [
+      toggle.getAttribute('aria-label'),
+      toggle.title,
+      toggle.textContent?.trim(),
+    ]
+    expect(named()).toEqual(['Select', 'Select', ''])
+    expect(toggle.querySelector('svg')).toBeTruthy()
     const before = places()
-    expect(toggle.textContent?.trim()).toBe('Select')
     toggle.click()
     await settle()
-    // The toggle says one word, in its text and its name.
-    expect(toggle.textContent?.trim()).toBe('Done')
+    expect(named()).toEqual(['Done', 'Done', ''])
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
     expect(document.querySelector('.ik-selection-bar')).not.toBeNull()
     expect(places()).toEqual(before)
     toggle.click()
     await settle()
-    expect(toggle.textContent?.trim()).toBe('Select')
+    expect(named()).toEqual(['Select', 'Select', ''])
+    expect(document.querySelector('.ik-selection-bar')).toBeNull()
     expect(places()).toEqual(before)
   })
 }

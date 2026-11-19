@@ -178,7 +178,7 @@ async function open(path = '/things') {
 
 const button = (text: string, root: ParentNode = document) =>
   [...root.querySelectorAll<HTMLButtonElement>('button')].find(
-    (one) => one.textContent?.trim() === text,
+    (one) => one.textContent?.trim() === text || one.getAttribute('aria-label') === text,
   )
 const row = (name: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('.t-thing-row .ik-row__main')].find(
