@@ -143,7 +143,10 @@ function price(thing: PublicThing): string {
 // server sends no other, and the page checks again rather than show one as text.
 const buyable = computed(() => list.value?.things.map((thing) => !!linkParts(thing.link)) ?? [])
 // A tile opens its Thing in a dialog: the photo, the name in full, the price
-// and the way to the shop. Closing it puts the focus back on the tile.
+// and the way to the shop. Closing it puts the focus back on the tile. On a
+// list that takes reservations a row opens the same dialog, where Reserve is,
+// and leaves its shop link to the dialog's Buy (no link inside the row's
+// button); a row on any other list only shows, with its link.
 const opened = ref<number | null>(null)
 const shown = computed(() => (opened.value === null ? null : list.value?.things[opened.value]))
 const shownLink = computed(() => linkParts(shown.value?.link))
@@ -355,7 +358,12 @@ async function restore(code: string, fromLink: boolean) {
         </div>
         <Card v-else>
           <CardRows>
-            <Row v-for="(thing, index) in list.things" :key="index" :interactive="false">
+            <Row
+              v-for="(thing, index) in list.things"
+              :key="index"
+              :interactive="!!mode"
+              @activate="opened = index"
+            >
               <template #leading>
                 <span class="p-thumb">
                   <img v-if="thing.photo_url" :src="thing.photo_url" alt="" loading="lazy">
@@ -367,7 +375,7 @@ async function restore(code: string, fromLink: boolean) {
                 ><span class="t-line">{{ thing.note }}</span></span
               >
               <LinkValue
-                v-if="buyable[index] && thing.link"
+                v-if="!mode && buyable[index] && thing.link"
                 class="p-buy"
                 :url="thing.link"
                 nofollow
