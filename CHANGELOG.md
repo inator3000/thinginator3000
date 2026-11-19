@@ -330,6 +330,12 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   becomes one of them; "will move" when one is taken out of somewhere else).
   The templates include a Laptop and a NAS; a Server has CPU coolers and
   fans, a Desktop PC a CPU cooler, case fans and PCIe cards.
+  A class editor saves over the class it opened and nothing newer: one
+  changed meanwhile, in another tab or by another member, is not saved over
+  (it would delete a field added there, with every value Things hold in
+  it); the editor says the changes were not saved and shows the class as it
+  is now. A built-in class's page works the same way, and an import that
+  adds fields to a built-in class counts as such a change.
 - **Built-in classes.** Details (manufacturer, model, serial number,
   quantity) and Purchase & warranty (bought on, price, shop, link, warranty)
   work like classes (the link, `link` on a Thing, is where it was bought
@@ -622,7 +628,11 @@ token alone with its account (`username`), `via`, `token_name`,
   (404 `thing.parent_not_found`), fails the whole request.
 - Classes and slots: `/classes`, `/classes/builtin`, `/things/{id}/classes`,
   `/things/{id}/fields`, `/things/{id}/slot`, `/things/{id}/slots/{field_id}`
-  (with `/candidates`), `/things/{id}/builtin/{details|purchase}`.
+  (with `/candidates`), `/things/{id}/builtin/{details|purchase}`. `PUT
+  /classes/{id}` and `PUT /classes/builtin/{block}` replace the whole class
+  and take the `updated_at` the class was read with (`ClassOut`,
+  `BuiltinClassOut`; a built-in class the workspace never changed has
+  `null`): 409 `class.stale` when it changed since, and nothing is saved.
 - Files: `/things/{id}/photos` (order, cover, thumbnail, original) and
   `/things/{id}/documents`.
 - Maintenance: `GET`/`POST /things/{id}/maintenance` (planned first, then

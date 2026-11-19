@@ -387,7 +387,7 @@
       },
       "BuiltinClassIn": {
         "additionalProperties": false,
-        "description": "A built-in class as the workspace has it; ``PUT`` replaces both lists.\n\n``hidden_fields``: its own fields (``serial_number``…) the workspace's\npages leave out; their values stay, and come back with the field.\nQuantity and price (with its currency) cannot be hidden. ``fields``: the\ncustom fields Things showing the block fill, like a class's (``text``,\n``number`` and ``url`` only: a built-in class has no slots).",
+        "description": "A built-in class as the workspace has it; ``PUT`` replaces both lists.\n\n``hidden_fields``: its own fields (``serial_number``…) the workspace's\npages leave out; their values stay, and come back with the field.\nQuantity and price (with its currency) cannot be hidden. ``fields``: the\ncustom fields Things showing the block fill, like a class's (``text``,\n``number`` and ``url`` only: a built-in class has no slots).\n``updated_at``: the block's as the editor read it (``BuiltinClassOut``;\n``null`` while the workspace never changed it). A block saved meanwhile is\nnot overwritten: 409 ``class.stale``.",
         "properties": {
           "fields": {
             "items": {
@@ -406,8 +406,23 @@
             "maxItems": 16,
             "title": "Hidden Fields",
             "type": "array"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
+        "required": [
+          "updated_at"
+        ],
         "title": "BuiltinClassIn",
         "type": "object"
       },
@@ -439,6 +454,18 @@
           "things_count": {
             "title": "Things Count",
             "type": "integer"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "required": [
@@ -446,7 +473,8 @@
           "name",
           "fields",
           "custom_fields",
-          "things_count"
+          "things_count",
+          "updated_at"
         ],
         "title": "BuiltinClassOut",
         "type": "object"
@@ -1753,7 +1781,7 @@
       },
       "ClassIn": {
         "additionalProperties": false,
-        "description": "A whole class; ``PUT`` replaces it (fields in order, see ``ClassFieldIn.id``).",
+        "description": "A whole class (fields in order, see ``ClassFieldIn.id``).",
         "properties": {
           "description": {
             "anyOf": [
@@ -1880,6 +1908,49 @@
           "name"
         ],
         "title": "ClassRefOut",
+        "type": "object"
+      },
+      "ClassUpdateIn": {
+        "additionalProperties": false,
+        "description": "``PUT`` replaces the class with this one. ``updated_at`` is the class's\nas the editor read it (``ClassOut.updated_at``): a class saved meanwhile\nis not overwritten (409 ``class.stale``), since a field that save added\nwould be deleted here with every Thing's value in it.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/ClassFieldIn"
+            },
+            "maxItems": 64,
+            "title": "Fields",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "updated_at"
+        ],
+        "title": "ClassUpdateIn",
         "type": "object"
       },
       "ConflictPolicy": {
@@ -17012,7 +17083,7 @@
     },
     "/api/classes/builtin/{block}": {
       "put": {
-        "description": "Which of the block's own fields the workspace's pages leave out (their\nvalues stay), and its custom fields (deleting one drops its values).",
+        "description": "Which of the block's own fields the workspace's pages leave out (their\nvalues stay), and its custom fields (deleting one drops its values). A\nblock changed since the editor read it (``updated_at``) is a 409\n``class.stale`` and nothing is saved.",
         "operationId": "update_builtin_class_api_classes_builtin__block__put",
         "parameters": [
           {
@@ -17362,7 +17433,8 @@
                       "properties": {
                         "code": {
                           "enum": [
-                            "class.field_type_in_use"
+                            "class.field_type_in_use",
+                            "class.stale"
                           ],
                           "type": "string"
                         },
@@ -17406,7 +17478,7 @@
                 }
               }
             },
-            "description": "Application error: class.field_type_in_use"
+            "description": "Application error: class.field_type_in_use, class.stale"
           },
           "413": {
             "content": {
@@ -18343,6 +18415,7 @@
         ]
       },
       "put": {
+        "description": "The whole class: a field the request leaves out is deleted with its\nvalues. A class saved since the editor read it (``updated_at``) is a 409\n``class.stale`` and nothing is saved.",
         "operationId": "update_class_api_classes__class_id__put",
         "parameters": [
           {
@@ -18376,7 +18449,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ClassIn"
+                "$ref": "#/components/schemas/ClassUpdateIn"
               }
             }
           },
@@ -18698,6 +18771,7 @@
                           "enum": [
                             "class.field_type_in_use",
                             "class.name_taken",
+                            "class.stale",
                             "thing.slot_max_below_count"
                           ],
                           "type": "string"
@@ -18742,7 +18816,7 @@
                 }
               }
             },
-            "description": "Application error: class.field_type_in_use, class.name_taken, thing.slot_max_below_count"
+            "description": "Application error: class.field_type_in_use, class.name_taken, class.stale, thing.slot_max_below_count"
           },
           "413": {
             "content": {

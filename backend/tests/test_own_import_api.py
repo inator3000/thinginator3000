@@ -61,8 +61,7 @@ async def _full_workspace(alice: Member) -> dict:
             ],
         },
     )
-    details = await alice.ok(
-        "PUT",
+    details = await alice.edit_class_ok(
         "/api/classes/builtin/details",
         {"hidden_fields": ["model"], "fields": [{"name": "Прошивка", "type": "text"}]},
     )
@@ -353,16 +352,14 @@ async def test_a_class_with_other_fields_comes_under_a_new_name(api_database, st
 async def test_a_built_in_field_taken_with_another_type_gets_its_own(api_database, storage) -> None:
     alice = await member(api_database, "alice")
     bob = await member(api_database, "bob")
-    fields = await alice.ok(
-        "PUT",
+    fields = await alice.edit_class_ok(
         "/api/classes/builtin/details",
         {"hidden_fields": [], "fields": [{"name": "Вага", "type": "number", "unit": "kg"}]},
     )
     await alice.thing(
         "Гиря", field_values=[{"field_id": fields["custom_fields"][0]["id"], "value": "16"}]
     )
-    await bob.ok(
-        "PUT",
+    await bob.edit_class_ok(
         "/api/classes/builtin/details",
         {"hidden_fields": ["serial_number"], "fields": [{"name": "Вага", "type": "text"}]},
     )
@@ -698,8 +695,7 @@ async def test_a_hostile_export_is_made_to_fit_and_stays_editable(api_database, 
         await bob.ok("PATCH", f"/api/things/{item['id']}", {"field_values": values})
     # So can every class it made.
     for row in (await bob.ok("GET", "/api/classes"))["items"]:
-        status, body, _ = await bob.call(
-            "PUT",
+        status, body, _ = await bob.edit_class(
             f"/api/classes/{row['id']}",
             {
                 "name": row["name"],

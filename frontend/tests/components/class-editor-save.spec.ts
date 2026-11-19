@@ -201,6 +201,76 @@ describe('the Save button', () => {
   })
 })
 
+describe('a class changed meanwhile', () => {
+  const stale = () =>
+    new ApiError(
+      new Response(null, { status: 409 }),
+      'The class changed meanwhile: it is not the one this was edited from',
+      { detail: { code: 'class.stale', message: 'The class changed meanwhile' } },
+      'PUT',
+    )
+
+  it('is saved over only from the class the form read', async () => {
+    api.updateClass.mockResolvedValue({ ...server, updated_at: '2026-10-19T10:01:00Z' })
+    await openEditor()
+    await type(input('Field 1 name'), 'Host')
+    await press('Save changes')
+    expect(api.updateClass).toHaveBeenCalledWith(
+      SERVER,
+      expect.objectContaining({ name: 'Server', updated_at: '2026-10-19T10:00:00Z' }),
+    )
+  })
+
+  it('is shown as it is now, saying the changes were not saved', async () => {
+    await openEditor()
+    // Another tab added a field, and Things fill it.
+    const now = {
+      ...server,
+      updated_at: '2026-10-19T10:05:00Z',
+      fields: [...server.fields, { ...field(4, 'Serial of board'), values_count: 2 }],
+    }
+    api.getClass.mockResolvedValue(now)
+    api.updateClass.mockRejectedValue(stale())
+    await type(input('Field 1 name'), 'Host')
+    await press('Save changes')
+
+    expect(api.getClass).toHaveBeenCalledTimes(2)
+    expect(input('Field 4 name').value).toBe('Serial of board')
+    expect(input('Field 1 name').value).toBe('Hostname')
+    expect(document.body.querySelector('.ik-notice--error')?.textContent).toContain(
+      'Someone changed this class meanwhile: here it is as it is now. Your changes were not saved.',
+    )
+    expect(document.body.textContent).not.toContain('Server saved')
+    // Made again on the class as it is now, the save goes with that class's updated_at.
+    api.updateClass.mockResolvedValue(now)
+    await type(input('Field 1 name'), 'Host')
+    await press('Save changes')
+    expect(api.updateClass).toHaveBeenLastCalledWith(
+      SERVER,
+      expect.objectContaining({ updated_at: '2026-10-19T10:05:00Z' }),
+    )
+  })
+
+  it('keeps the edits for any other conflict', async () => {
+    await openEditor()
+    api.updateClass.mockRejectedValue(
+      new ApiError(
+        new Response(null, { status: 409 }),
+        'Another class already has this name',
+        { detail: { code: 'class.name_taken', message: 'Another class already has this name' } },
+        'PUT',
+      ),
+    )
+    await type(input('Field 1 name'), 'Host')
+    await press('Save changes')
+    expect(api.getClass).toHaveBeenCalledOnce()
+    expect(input('Field 1 name').value).toBe('Host')
+    expect(document.body.querySelector('.ik-notice--error')?.textContent).toContain(
+      'Another class already has this name',
+    )
+  })
+})
+
 describe('a viewer of the workspace', () => {
   it('reads the class: no Save, no ⋮, the form shut, and why', async () => {
     asRole('viewer')

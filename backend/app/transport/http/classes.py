@@ -9,7 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.application import errors
 from app.application.classes import commands, queries
 from app.application.things import builtin
-from app.contracts.classes import BuiltinClassIn, ClassDeletedOut, ClassIn, ClassListOut, ClassOut
+from app.contracts.classes import (
+    BuiltinClassIn,
+    ClassDeletedOut,
+    ClassIn,
+    ClassListOut,
+    ClassOut,
+    ClassUpdateIn,
+)
 from app.contracts.things import BuiltinBlock, BuiltinClassesOut, BuiltinClassOut
 from app.transport.dependencies import get_db, get_thing_context, mutation_uow_factory
 from app.transport.http_errors import error_responses
@@ -37,6 +44,7 @@ async def builtin_classes(
         errors.BUILTIN_FIELD_NAME_TAKEN,
         errors.CLASS_FIELD_UNKNOWN,
         errors.CLASS_FIELD_TYPE_IN_USE,
+        errors.CLASS_STALE,
     ),
 )
 async def update_builtin_class(
@@ -46,7 +54,9 @@ async def update_builtin_class(
     db: AsyncSession = Depends(get_db),
 ):
     """Which of the block's own fields the workspace's pages leave out (their
-    values stay), and its custom fields (deleting one drops its values)."""
+    values stay), and its custom fields (deleting one drops its values). A
+    block changed since the editor read it (``updated_at``) is a 409
+    ``class.stale`` and nothing is saved."""
 
     return await builtin.update_builtin(
         block_key=block,
@@ -110,14 +120,19 @@ async def get_class(
         errors.CLASS_FIELD_UNKNOWN,
         errors.CLASS_FIELD_TYPE_IN_USE,
         errors.SLOT_MAX_BELOW_COUNT,
+        errors.CLASS_STALE,
     ),
 )
 async def update_class(
     class_id: UUID,
-    payload: ClassIn,
+    payload: ClassUpdateIn,
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
 ):
+    """The whole class: a field the request leaves out is deleted with its
+    values. A class saved since the editor read it (``updated_at``) is a 409
+    ``class.stale`` and nothing is saved."""
+
     return await commands.update_class(
         class_id=class_id,
         payload=payload,

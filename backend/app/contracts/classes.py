@@ -104,7 +104,7 @@ def _distinct_fields(fields: list[ClassFieldIn]) -> list[ClassFieldIn]:
 
 
 class ClassIn(StrictRequestModel):
-    """A whole class; ``PUT`` replaces it (fields in order, see ``ClassFieldIn.id``)."""
+    """A whole class (fields in order, see ``ClassFieldIn.id``)."""
 
     name: ClassName
     description: OptionalDescription = None
@@ -114,6 +114,15 @@ class ClassIn(StrictRequestModel):
     @classmethod
     def _distinct(cls, fields: list[ClassFieldIn]) -> list[ClassFieldIn]:
         return _distinct_fields(fields)
+
+
+class ClassUpdateIn(ClassIn):
+    """``PUT`` replaces the class with this one. ``updated_at`` is the class's
+    as the editor read it (``ClassOut.updated_at``): a class saved meanwhile
+    is not overwritten (409 ``class.stale``), since a field that save added
+    would be deleted here with every Thing's value in it."""
+
+    updated_at: datetime
 
 
 BuiltinColumn = Annotated[str, bounded_string(min_length=1, max_length=32, single_line=True)]
@@ -157,8 +166,12 @@ class BuiltinClassIn(StrictRequestModel):
     pages leave out; their values stay, and come back with the field.
     Quantity and price (with its currency) cannot be hidden. ``fields``: the
     custom fields Things showing the block fill, like a class's (``text``,
-    ``number`` and ``url`` only: a built-in class has no slots)."""
+    ``number`` and ``url`` only: a built-in class has no slots).
+    ``updated_at``: the block's as the editor read it (``BuiltinClassOut``;
+    ``null`` while the workspace never changed it). A block saved meanwhile is
+    not overwritten: 409 ``class.stale``."""
 
+    updated_at: datetime | None
     hidden_fields: Annotated[list[BuiltinColumn], bounded_collection(max_length=16)] = Field(
         default_factory=list
     )

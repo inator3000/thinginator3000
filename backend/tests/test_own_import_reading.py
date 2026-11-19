@@ -157,8 +157,7 @@ async def test_a_class_is_cut_to_what_the_api_lets_a_class_hold(api_database, st
 
 
 async def _saved_back(owner, row: dict) -> None:
-    await owner.ok(
-        "PUT",
+    await owner.edit_class_ok(
         f"/api/classes/{row['id']}",
         {
             "name": row["name"],
@@ -407,8 +406,7 @@ async def test_each_slot_has_its_own_room(api_database, storage) -> None:
 
 async def test_a_class_named_like_a_block_is_not_that_block(api_database, storage) -> None:
     bob = await member(api_database, "bob")
-    await bob.ok(
-        "PUT",
+    await bob.edit_class_ok(
         "/api/classes/builtin/details",
         {"hidden_fields": [], "fields": [{"name": "Вага", "type": "number"}]},
     )
@@ -1141,8 +1139,8 @@ async def test_a_block_this_workspace_changed_keeps_its_hidden_fields_even_with_
     api_database, storage
 ) -> None:
     bob = await member(api_database, "bob")
-    await bob.ok(
-        "PUT", "/api/classes/builtin/details", {"hidden_fields": ["serial_number"], "fields": []}
+    await bob.edit_class_ok(
+        "/api/classes/builtin/details", {"hidden_fields": ["serial_number"], "fields": []}
     )
     builtin = {"details": {"hidden_fields": ["model"]}}
 
@@ -1235,8 +1233,7 @@ async def test_another_unit_is_another_class_and_another_built_in_field(
         "/api/classes",
         {"name": "RAM", "fields": [{"name": "Size", "type": "number", "unit": mine}]},
     )
-    await bob.ok(
-        "PUT",
+    await bob.edit_class_ok(
         "/api/classes/builtin/details",
         {"hidden_fields": [], "fields": [{"name": "Weight", "type": "number", "unit": mine}]},
     )
@@ -1286,8 +1283,7 @@ async def test_another_unit_is_another_class_and_another_built_in_field(
 
 async def test_built_in_fields_are_found_or_get_a_name_of_their_own(api_database, storage) -> None:
     bob = await member(api_database, "bob")
-    mine = await bob.ok(
-        "PUT",
+    mine = await bob.edit_class_ok(
         "/api/classes/builtin/details",
         {
             "hidden_fields": [],
@@ -1339,8 +1335,7 @@ async def test_built_in_fields_are_found_or_get_a_name_of_their_own(api_database
 
 async def test_a_block_with_no_room_left_loses_the_value_and_says_so(api_database, storage) -> None:
     bob = await member(api_database, "bob")
-    await bob.ok(
-        "PUT",
+    await bob.edit_class_ok(
         "/api/classes/builtin/details",
         {
             "hidden_fields": [],
@@ -1374,8 +1369,7 @@ async def test_a_block_with_no_room_left_loses_the_value_and_says_so(api_databas
 
 async def test_a_block_with_room_for_one_more_takes_it(api_database, storage) -> None:
     bob = await member(api_database, "bob")
-    await bob.ok(
-        "PUT",
+    await bob.edit_class_ok(
         "/api/classes/builtin/details",
         {
             "hidden_fields": [],

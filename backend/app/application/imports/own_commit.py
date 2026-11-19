@@ -311,6 +311,8 @@ async def _resolve_block(
                 workspace_id, row.id, position, spec, name, spec.required and empty
             )
             db.add(existing[name_key(name)])
+            # The block changed: an editor that read it before cannot save over it.
+            row.updated_at = utc_now()
             await db.flush()
             position += 1
         plan.fields[spec.ref] = _target(existing[name_key(name)], row.id, key)

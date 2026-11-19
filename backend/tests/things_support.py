@@ -37,6 +37,23 @@ class Member:
         assert status < 300, (method, path, status, body)
         return body
 
+    async def edit_class(self, path: str, payload: dict):
+        """``PUT`` of a class (``/api/classes/{id}`` or ``/builtin/{block}``)
+        from an editor opened just now: with the ``updated_at`` it reads."""
+
+        if path.startswith("/api/classes/builtin/"):
+            items = (await self.ok("GET", "/api/classes/builtin"))["items"]
+            block = path.rsplit("/", 1)[1]
+            read = next(item for item in items if item["key"] == block)["updated_at"]
+        else:
+            read = (await self.ok("GET", path))["updated_at"]
+        return await self.call("PUT", path, {**payload, "updated_at": read})
+
+    async def edit_class_ok(self, path: str, payload: dict) -> dict:
+        status, body, _cookies = await self.edit_class(path, payload)
+        assert status < 300, ("PUT", path, status, body)
+        return body
+
     async def thing(self, name: str, **fields) -> dict:
         return await self.ok("POST", "/api/things", {"name": name, **fields})
 

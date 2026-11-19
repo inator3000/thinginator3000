@@ -82,8 +82,7 @@ async def test_a_url_field_has_no_unit(api_database) -> None:
         {"name": "Lens", "fields": [{"name": "Datasheet", "type": "url", "unit": "mm"}]},
     )
     assert status == 422
-    status, _body, _ = await alice.call(
-        "PUT",
+    status, _body, _ = await alice.edit_class(
         "/api/classes/builtin/purchase",
         {"fields": [{"name": "Manual", "type": "url", "unit": "mm"}]},
     )
@@ -118,8 +117,8 @@ async def test_links_come_back_from_an_export(api_database, storage) -> None:
     alice = await member(api_database, "alice")
     bob = await member(api_database, "bob")
     class_id, field_id = await _class_with_link(alice)
-    builtin = await alice.ok(
-        "PUT", "/api/classes/builtin/purchase", {"fields": [{"name": "Manual", "type": "url"}]}
+    builtin = await alice.edit_class_ok(
+        "/api/classes/builtin/purchase", {"fields": [{"name": "Manual", "type": "url"}]}
     )
     (manual,) = builtin["custom_fields"]
     await alice.thing(

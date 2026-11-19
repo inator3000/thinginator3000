@@ -28,8 +28,7 @@ async def _builtin(alice, block: str) -> dict:
 
 
 async def _set(alice, block: str, hidden: list[str] | None = None, fields=None) -> dict:
-    return await alice.ok(
-        "PUT",
+    return await alice.edit_class_ok(
         f"/api/classes/builtin/{block}",
         {"hidden_fields": hidden or [], "fields": fields or []},
     )
@@ -176,8 +175,7 @@ async def test_deleting_a_custom_field_drops_its_values(api_database) -> None:
         "Firmware version": "1"
     }
     # A field in use keeps its type.
-    status, body, _ = await alice.call(
-        "PUT",
+    status, body, _ = await alice.edit_class(
         "/api/classes/builtin/details",
         {"fields": [{"id": firmware, "name": "Firmware version", "type": "number"}]},
     )
@@ -199,13 +197,12 @@ async def test_custom_fields_are_text_or_number_and_keep_the_builtin_names(api_d
         ({"name": "Notes", "type": "text", "unit": "kg"}, 422),
         ({"name": "A", "type": "text", "min": 1}, 422),
     ):
-        status, _body, _ = await alice.call(
-            "PUT", "/api/classes/builtin/details", {"fields": [spec]}
+        status, _body, _ = await alice.edit_class(
+            "/api/classes/builtin/details", {"fields": [spec]}
         )
         assert status == code, spec
     for name in ("serial NUMBER", "Currency"):
-        status, body, _ = await alice.call(
-            "PUT",
+        status, body, _ = await alice.edit_class(
             f"/api/classes/builtin/{'details' if name != 'Currency' else 'purchase'}",
             {"fields": [{"name": name, "type": "text"}]},
         )
@@ -248,15 +245,15 @@ async def test_quantity_price_and_currency_cannot_be_hidden(api_database) -> Non
         ("purchase", "price"),
         ("purchase", "currency"),
     ):
-        status, body, _ = await alice.call(
-            "PUT", f"/api/classes/builtin/{block}", {"hidden_fields": [column]}
+        status, body, _ = await alice.edit_class(
+            f"/api/classes/builtin/{block}", {"hidden_fields": [column]}
         )
         assert status == 422, column
         assert body["detail"]["code"] == "class.builtin_field_locked", column
     # Another block's field, or none at all, is not a field of this one.
     for column in ("vendor", "colour"):
-        status, body, _ = await alice.call(
-            "PUT", "/api/classes/builtin/details", {"hidden_fields": [column]}
+        status, body, _ = await alice.edit_class(
+            "/api/classes/builtin/details", {"hidden_fields": [column]}
         )
         assert status == 422 and body["detail"]["code"] == "class.field_unknown", column
     flags = {f["key"]: f["hideable"] for f in (await _builtin(alice, "purchase"))["fields"]}
@@ -288,12 +285,14 @@ async def test_builtin_classes_never_show_up_as_custom_classes(api_database) -> 
     history = (await alice.ok("GET", f"/api/things/{camera['id']}/events"))["items"]
     (change,) = [e for e in history if e["event_type"] == "fields_changed"]
     row_id = change["payload"]["changes"][0]["class"]["id"]
+    # The row's own updated_at: a save that is not stale still finds no class there.
+    read = (await _builtin(alice, "details"))["updated_at"]
 
     assert (await alice.ok("GET", "/api/classes"))["items"] == []
     assert (await alice.ok("GET", "/api/dashboard"))["classes"] == []
     for method, path, payload in (
         ("GET", f"/api/classes/{row_id}", None),
-        ("PUT", f"/api/classes/{row_id}", {"name": "Mine"}),
+        ("PUT", f"/api/classes/{row_id}", {"name": "Mine", "updated_at": read}),
         ("DELETE", f"/api/classes/{row_id}", None),
         ("POST", f"/api/things/{camera['id']}/classes", {"class_id": row_id}),
         ("PATCH", f"/api/things/{camera['id']}", {"add_class_ids": [row_id]}),

@@ -555,16 +555,14 @@ async def test_classes_nobody_exported_uses_stay_out(api_database) -> None:
 
 async def test_builtin_block_visibility_and_custom_fields_export(api_database) -> None:
     alice = await member(api_database, "alice")
-    builtin = await alice.ok(
-        "PUT",
+    builtin = await alice.edit_class_ok(
         "/api/classes/builtin/details",
         {
             "hidden_fields": ["serial_number"],
             "fields": [{"name": "Прошивка", "type": "text"}, {"name": "Вага", "type": "number"}],
         },
     )
-    await alice.ok(
-        "PUT",
+    await alice.edit_class_ok(
         "/api/classes/builtin/purchase",
         {"hidden_fields": ["vendor"], "fields": [{"name": "Чек", "type": "text"}]},
     )

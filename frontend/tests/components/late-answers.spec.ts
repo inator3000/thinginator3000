@@ -718,6 +718,42 @@ describe('the class editor saving', () => {
     expect(document.body.textContent).not.toContain('were saved meanwhile')
   })
 
+  it('saves over the earlier save it said it replaces, not over the class it loaded', async () => {
+    const saved = deferred<ReturnType<typeof cls>>()
+    const at = (stamp: string) => ({ ...cls(CPU, 'Processor'), updated_at: stamp })
+    api.classes.mockResolvedValue({ items: [] })
+    api.listThings.mockResolvedValue(empty)
+    api.getClass.mockImplementation(async (id: string) =>
+      id === CPU ? at('2026-10-19T10:00:00Z') : cls(PSU, 'Power supply'),
+    )
+    api.updateClass.mockReturnValueOnce(saved.promise)
+    const router = classRouter()
+    await router.push(`/classes/${CPU}`)
+    mountWithRouter(router)
+    await flushPromises()
+    const name = () =>
+      wrapper!.findAll('input').find((input) => input.element.value.startsWith('Processor'))
+    await name()!.setValue('Processor (renamed)')
+    buttonNamed('Save changes')!.click()
+    await flushPromises()
+    await router.push(`/classes/${PSU}`)
+    await flushPromises()
+    await router.push(`/classes/${CPU}`)
+    await flushPromises()
+    await name()!.setValue('Processor X')
+    saved.resolve({ ...cls(CPU, 'Processor (renamed)'), updated_at: '2026-10-19T10:02:00Z' })
+    await flushPromises()
+
+    api.updateClass.mockResolvedValueOnce(cls(CPU, 'Processor X'))
+    buttonNamed('Save changes')!.click()
+    await flushPromises()
+
+    expect(api.updateClass).toHaveBeenLastCalledWith(
+      CPU,
+      expect.objectContaining({ name: 'Processor X', updated_at: '2026-10-19T10:02:00Z' }),
+    )
+  })
+
   it('says nothing when the form came back with the earlier save already in it', async () => {
     const saved = deferred<ReturnType<typeof cls>>()
     let cpu = cls(CPU, 'Processor')

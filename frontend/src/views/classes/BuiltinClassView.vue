@@ -17,7 +17,7 @@ import {
   useDiscardGuard,
   useToast,
 } from '@inator/ui-kit/v2'
-import { requestFailureMessage } from '@inator/ui-kit/api'
+import { apiErrorCode, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import { LEAVE_PROMPT } from '../../lib/classes'
 import { revealInvalid } from '../../lib/formFocus'
@@ -120,22 +120,35 @@ async function save() {
     reset()
     toast.success(`${result.name} saved`)
   } catch (error) {
-    saveFailure.value = saveFailureMessage(error, 'The class could not be saved')
+    if (apiErrorCode(error) === 'class.stale') {
+      // Saved anyway, the form would delete a field added since, with its
+      // values: the class as it is now, and the changes are made again.
+      saveFailure.value = (await load())
+        ? 'Someone changed this class meanwhile: here it is as it is now. Your changes were not saved.'
+        : 'Someone changed this class meanwhile, so your changes were not saved. Reload the page to see it as it is now.'
+    } else saveFailure.value = saveFailureMessage(error, 'The class could not be saved')
   } finally {
     confirmingSave.value = false
     saving.value = false
   }
 }
 
-onMounted(async () => {
+// Whether the classes came; a failure says why on the page when there is none yet.
+async function load(): Promise<boolean> {
   try {
     items.value = (await api.builtinClasses()).items
     reset()
+    return true
   } catch (error) {
-    failure.value = requestFailureMessage(error, 'The class could not be loaded')
-  } finally {
-    loading.value = false
+    if (!items.value.length)
+      failure.value = requestFailureMessage(error, 'The class could not be loaded')
+    return false
   }
+}
+
+onMounted(async () => {
+  await load()
+  loading.value = false
 })
 
 // Leaving the page, a reload or closing the tab ask first while there are changes.

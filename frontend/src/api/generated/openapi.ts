@@ -334,7 +334,9 @@ export interface paths {
         /**
          * Update Builtin Class
          * @description Which of the block's own fields the workspace's pages leave out (their
-         *     values stay), and its custom fields (deleting one drops its values).
+         *     values stay), and its custom fields (deleting one drops its values). A
+         *     block changed since the editor read it (``updated_at``) is a 409
+         *     ``class.stale`` and nothing is saved.
          */
         put: operations["update_builtin_class_api_classes_builtin__block__put"];
         post?: never;
@@ -353,7 +355,12 @@ export interface paths {
         };
         /** Get Class */
         get: operations["get_class_api_classes__class_id__get"];
-        /** Update Class */
+        /**
+         * Update Class
+         * @description The whole class: a field the request leaves out is deleted with its
+         *     values. A class saved since the editor read it (``updated_at``) is a 409
+         *     ``class.stale`` and nothing is saved.
+         */
         put: operations["update_class_api_classes__class_id__put"];
         post?: never;
         /** Delete Class */
@@ -2606,12 +2613,17 @@ export interface components {
          *     Quantity and price (with its currency) cannot be hidden. ``fields``: the
          *     custom fields Things showing the block fill, like a class's (``text``,
          *     ``number`` and ``url`` only: a built-in class has no slots).
+         *     ``updated_at``: the block's as the editor read it (``BuiltinClassOut``;
+         *     ``null`` while the workspace never changed it). A block saved meanwhile is
+         *     not overwritten: 409 ``class.stale``.
          */
         BuiltinClassIn: {
             /** Fields */
             fields?: components["schemas"]["BuiltinFieldIn"][];
             /** Hidden Fields */
             hidden_fields?: string[];
+            /** Updated At */
+            updated_at: string | null;
         };
         /**
          * BuiltinClassOut
@@ -2628,6 +2640,8 @@ export interface components {
             name: string;
             /** Things Count */
             things_count: number;
+            /** Updated At */
+            updated_at: string | null;
         };
         /** BuiltinClassesOut */
         BuiltinClassesOut: {
@@ -3098,7 +3112,7 @@ export interface components {
         };
         /**
          * ClassIn
-         * @description A whole class; ``PUT`` replaces it (fields in order, see ``ClassFieldIn.id``).
+         * @description A whole class (fields in order, see ``ClassFieldIn.id``).
          */
         ClassIn: {
             /** Description */
@@ -3148,6 +3162,26 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /**
+         * ClassUpdateIn
+         * @description ``PUT`` replaces the class with this one. ``updated_at`` is the class's
+         *     as the editor read it (``ClassOut.updated_at``): a class saved meanwhile
+         *     is not overwritten (409 ``class.stale``), since a field that save added
+         *     would be deleted here with every Thing's value in it.
+         */
+        ClassUpdateIn: {
+            /** Description */
+            description?: string | null;
+            /** Fields */
+            fields?: components["schemas"]["ClassFieldIn"][];
+            /** Name */
+            name: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /**
          * ConflictPolicy
@@ -8625,7 +8659,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: class.field_type_in_use */
+            /** @description Application error: class.field_type_in_use, class.stale */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8634,7 +8668,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "class.field_type_in_use";
+                            code: "class.field_type_in_use" | "class.stale";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -8830,7 +8864,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ClassIn"];
+                "application/json": components["schemas"]["ClassUpdateIn"];
             };
         };
         responses: {
@@ -8933,7 +8967,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: class.field_type_in_use, class.name_taken, thing.slot_max_below_count */
+            /** @description Application error: class.field_type_in_use, class.name_taken, class.stale, thing.slot_max_below_count */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8942,7 +8976,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "class.field_type_in_use" | "class.name_taken" | "thing.slot_max_below_count";
+                            code: "class.field_type_in_use" | "class.name_taken" | "class.stale" | "thing.slot_max_below_count";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

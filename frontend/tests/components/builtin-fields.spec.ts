@@ -2,6 +2,7 @@
 // after the built-in ones, on the Thing page and in the Edit form; hidden
 // built-in fields, gone from both (their values stay); and the built-in
 // class page that edits them.
+import { ApiError } from '@inator/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -382,5 +383,40 @@ describe('the built-in class page', () => {
       hidden_fields: [],
       fields: [],
     })
+  })
+  it('sends the block as it read it, and on a change meanwhile shows it as it is now', async () => {
+    const read = { ...details, updated_at: '2026-11-19T10:00:00.123456Z' }
+    // Another tab added BIOS, which Things fill, after this page read the block.
+    const now = {
+      ...details,
+      updated_at: '2026-11-19T10:05:00.654321Z',
+      custom_fields: [stored(firmware, 3), { ...stored(weight, 2), id: 'f-bios', name: 'BIOS' }],
+    }
+    api.builtinClasses.mockResolvedValueOnce({ items: [read] }).mockResolvedValue({ items: [now] })
+    api.updateBuiltinClass.mockRejectedValue(
+      new ApiError(
+        new Response(null, { status: 409 }),
+        'The class changed meanwhile: it is not the one this was edited from',
+        { detail: { code: 'class.stale', message: 'The class changed meanwhile' } },
+        'PUT',
+      ),
+    )
+    await open('/classes/built-in/details')
+    await click(switchOf('Serial number'))
+    await click(button('Save changes'))
+
+    expect(api.updateBuiltinClass).toHaveBeenCalledWith(
+      'details',
+      expect.objectContaining({ updated_at: '2026-11-19T10:00:00.123456Z' }),
+    )
+    expect(api.builtinClasses).toHaveBeenCalledTimes(2)
+    expect(document.body.querySelector('.ik-notice--error')?.textContent).toContain(
+      'Someone changed this class meanwhile: here it is as it is now. Your changes were not saved.',
+    )
+    const names = [...document.body.querySelectorAll('input')].map((input) => input.value)
+    expect(names).toContain('BIOS')
+    // The form is the block as it is now: nothing to save, Serial number shown again.
+    expect(button('Save changes')?.hasAttribute('disabled')).toBe(true)
+    expect(document.body.textContent).not.toContain('Hidden · values kept')
   })
 })

@@ -126,6 +126,8 @@ export function builtinDraft(cls: BuiltinClass): BuiltinDraft {
 /** The built-in fields first, as the class lists them; custom fields have no slots. */
 export function builtinPayload(cls: BuiltinClass, draft: BuiltinDraft): BuiltinClassInput {
   return {
+    // The block as the form read it: one changed meanwhile is not saved over.
+    updated_at: cls.updated_at,
     hidden_fields: cls.fields
       .filter((field) => draft.hidden.includes(field.key))
       .map((field) => field.key),

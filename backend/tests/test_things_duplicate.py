@@ -41,8 +41,7 @@ async def _events(alice: Member, thing: dict) -> list[dict]:
 
 
 async def _builtin_field(alice: Member, block: str, name: str) -> str:
-    out = await alice.ok(
-        "PUT",
+    out = await alice.edit_class_ok(
         f"/api/classes/builtin/{block}",
         {"hidden_fields": [], "fields": [{"name": name, "type": "text"}]},
     )

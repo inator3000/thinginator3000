@@ -197,8 +197,8 @@ async def test_details_and_purchase_are_no_name_for_a_class(api_database, storag
         assert body["detail"]["code"] == "class.name_reserved"
         assert body["detail"]["message"] == f"Reserved for the built-in {section} section"
     rig = await alice.ok("POST", "/api/classes", {"name": "Detail rig", "fields": []})
-    status, body, _ = await alice.call(
-        "PUT", f"/api/classes/{rig['id']}", {"name": "purchase", "fields": []}
+    status, body, _ = await alice.edit_class(
+        f"/api/classes/{rig['id']}", {"name": "purchase", "fields": []}
     )
     assert (status, body["detail"]["code"]) == (422, "class.name_reserved")
     # A name that only starts like one is free, and ``details.*`` is the section.

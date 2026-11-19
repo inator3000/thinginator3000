@@ -70,8 +70,7 @@ async def test_class_crud_keeps_fields_in_order_and_names_unique(api_database) -
 
     # Rename a field, move it, add one, drop one: one PUT.
     kept = [c["f"][name] for name in ("RAM", "Serial", "CPU", "PSU")]
-    edited = await alice.ok(
-        "PUT",
+    edited = await alice.edit_class_ok(
         f"/api/classes/{server['id']}",
         {
             "name": "Server",
@@ -89,14 +88,12 @@ async def test_class_crud_keeps_fields_in_order_and_names_unique(api_database) -
     assert edited["fields"][0]["accepts_classes"] == []
     assert edited["description"] is None
 
-    status, body, _ = await alice.call(
-        "PUT",
+    status, body, _ = await alice.edit_class(
         f"/api/classes/{server['id']}",
         {"name": "Memory module", "fields": []},
     )
     assert status == 409 and body["detail"]["code"] == "class.name_taken"
-    status, body, _ = await alice.call(
-        "PUT",
+    status, body, _ = await alice.edit_class(
         f"/api/classes/{server['id']}",
         {
             "name": "Server",
@@ -382,8 +379,8 @@ async def test_a_field_in_use_keeps_its_type_and_a_deleted_one_lets_go(api_datab
         {"id": f["PSU"]["id"], "name": "PSU", "type": "text"},
         {"id": f["GPU"]["id"], "name": "GPU", "type": "item"},
     ]
-    status, body, _ = await alice.call(
-        "PUT", f"/api/classes/{c['server']['id']}", {"name": "Server", "fields": fields}
+    status, body, _ = await alice.edit_class(
+        f"/api/classes/{c['server']['id']}", {"name": "Server", "fields": fields}
     )
     assert status == 409 and body["detail"]["code"] == "class.field_type_in_use"
     assert body["detail"]["params"] == {"field": "Serial", "values_count": 1, "slotted_count": 0}
@@ -397,8 +394,7 @@ async def test_a_field_in_use_keeps_its_type_and_a_deleted_one_lets_go(api_datab
         "PSU": (0, 0),
         "GPU": (0, 1),
     }
-    edited = await alice.ok(
-        "PUT",
+    edited = await alice.edit_class_ok(
         f"/api/classes/{c['server']['id']}",
         {"name": "Server", "fields": [fields[1], fields[2], fields[3]]},
     )
@@ -669,7 +665,11 @@ async def test_another_workspaces_classes_are_out_of_reach(api_database) -> None
     assert (await bob.ok("GET", "/api/classes"))["items"] == []
     for method, path, payload in (
         ("GET", f"/api/classes/{c['server']['id']}", None),
-        ("PUT", f"/api/classes/{c['server']['id']}", {"name": "Mine"}),
+        (
+            "PUT",
+            f"/api/classes/{c['server']['id']}",
+            {"name": "Mine", "updated_at": c["server"]["updated_at"]},
+        ),
         ("DELETE", f"/api/classes/{c['server']['id']}", None),
         ("POST", f"/api/things/{bobs['id']}/classes", {"class_id": c["server"]["id"]}),
         ("POST", "/api/things", {"name": "x", "class_ids": [c["server"]["id"]]}),
@@ -726,20 +726,26 @@ async def test_a_max_below_what_a_thing_holds_is_refused(api_database) -> None:
         {"id": f["PSU"]["id"], "name": "PSU", "type": "item", "min": 1},
         {"id": f["GPU"]["id"], "name": "GPU", "type": "item"},
     ]
-    await alice.ok("PUT", f"/api/classes/{c['server']['id']}", {"name": "Server", "fields": fields})
+    await alice.edit_class_ok(
+        f"/api/classes/{c['server']['id']}", {"name": "Server", "fields": fields}
+    )
     # Not below what a Thing on the class's limits holds.
     plain = await alice.thing("eva-03", class_ids=[c["server"]["id"]])
     for n in (1, 2):
         await alice.thing(f"stick {n}", parent_id=plain["id"])
     first = await alice.thing("stick 0", parent_id=plain["id"], slot_field_id=ram)
     fields[2]["max"] = 2
-    await alice.ok("PUT", f"/api/classes/{c['server']['id']}", {"name": "Server", "fields": fields})
+    await alice.edit_class_ok(
+        f"/api/classes/{c['server']['id']}", {"name": "Server", "fields": fields}
+    )
     await alice.thing("stick 3", parent_id=plain["id"], slot_field_id=ram)
     fields[2]["max"] = 1
-    status, body, _ = await alice.call(
-        "PUT", f"/api/classes/{c['server']['id']}", {"name": "Server", "fields": fields}
+    status, body, _ = await alice.edit_class(
+        f"/api/classes/{c['server']['id']}", {"name": "Server", "fields": fields}
     )
     assert status == 409 and body["detail"]["params"] == {"field": "RAM", "max": 1, "count": 2}
     # Taking one out makes room for the lower max.
     await alice.ok("PUT", f"/api/things/{first['id']}/slot", {"slot_field_id": None})
-    await alice.ok("PUT", f"/api/classes/{c['server']['id']}", {"name": "Server", "fields": fields})
+    await alice.edit_class_ok(
+        f"/api/classes/{c['server']['id']}", {"name": "Server", "fields": fields}
+    )

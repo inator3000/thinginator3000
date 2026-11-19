@@ -450,6 +450,8 @@ class BuiltinClassOut(StrictResponseModel):
     custom_fields: list[ClassFieldOut]
     # Things that show it.
     things_count: int
+    # The workspace's last change to it (``null``: none yet); a save sends it back.
+    updated_at: datetime | None
 
 
 class BuiltinValuesOut(StrictResponseModel):

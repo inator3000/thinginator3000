@@ -26,7 +26,7 @@ import {
   useDiscardGuard,
   useToast,
 } from '@inator/ui-kit/v2'
-import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
+import { apiErrorCode, isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { ThingClass, ThingSummary } from '../../api/contracts'
 import ClassFieldsCard from '../../components/ClassFieldsCard.vue'
@@ -74,6 +74,9 @@ const failure = ref('')
 // A save that landed after the user came back and edited again: the form's
 // base is older than what the server holds, so saving it replaces that save.
 const staleSave = ref('')
+// Said after a save the server refused because the class changed meanwhile.
+const CHANGED_MEANWHILE =
+  'Someone changed this class meanwhile: here it is as it is now. Your changes were not saved.'
 const saving = ref(false)
 const touched = ref(false)
 const confirmingSave = ref(false)
@@ -238,6 +241,10 @@ async function save() {
   // The address the save was made at: an answer arriving after the editor
   // moved on (another class, or another page) must not land anywhere.
   const target = classId.value
+  // The class the form was made from: the server saves over it and nothing
+  // newer, so a field added meanwhile is never deleted by this form.
+  const base = original.value
+  if (target && !base) return
   const name = draft.value.name.trim()
   const mine = editorGeneration
   const movedOn = () => mine !== editorGeneration
@@ -245,7 +252,10 @@ async function save() {
   failure.value = ''
   try {
     const payload = classPayload(draft.value)
-    const result = target ? await api.updateClass(target, payload) : await api.createClass(payload)
+    const result =
+      target && base
+        ? await api.updateClass(target, { ...payload, updated_at: base.updated_at })
+        : await api.createClass(payload)
     if (movedOn()) {
       // Back on the class it saved. Nothing edited since: show what the
       // server now holds, or the next save would put the old values back.
@@ -254,8 +264,15 @@ async function save() {
       // unless the form was loaded with that save already in it.
       if (!unmounted && target && classId.value === target) {
         if (!dirty.value) void load()
-        else if (JSON.stringify(classPayload(draftFromClass(result))) !== saved.value)
-          staleSave.value = `Your earlier changes to ${name} were saved meanwhile. Saving this form replaces them.`
+        else {
+          // Loaded before that save: the form now replaces it, as said, and
+          // asks first if that deletes values in a field the save added.
+          const loaded = original.value
+          if (loaded && Date.parse(result.updated_at) > Date.parse(loaded.updated_at))
+            original.value = result
+          if (JSON.stringify(classPayload(draftFromClass(result))) !== saved.value)
+            staleSave.value = `Your earlier changes to ${name} were saved meanwhile. Saving this form replaces them.`
+        }
       }
       return
     }
@@ -278,8 +295,15 @@ async function save() {
       )
       return
     }
-    failure.value = saveFailureMessage(error, 'The class could not be saved')
     confirmingSave.value = false
+    if (target && apiErrorCode(error) === 'class.stale') {
+      // Saved anyway, the form would put back the class as it read it and
+      // delete what was added since, with its values: the class as it is now.
+      await load()
+      if (!movedOn()) failure.value = CHANGED_MEANWHILE
+      return
+    }
+    failure.value = saveFailureMessage(error, 'The class could not be saved')
   } finally {
     if (!movedOn()) saving.value = false
   }

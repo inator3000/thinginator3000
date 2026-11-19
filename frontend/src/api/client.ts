@@ -9,6 +9,7 @@ import type {
   ChildrenPolicy,
   ClassDeleted,
   ClassInput,
+  ClassUpdateInput,
   Dashboard,
   DashboardCard,
   DashboardCardInput,
@@ -363,13 +364,15 @@ export const api = {
   classes: (init: ApiRequestOptions = {}) => request<{ items: ThingClass[] }>('/classes', init),
   builtinClasses: (init: ApiRequestOptions = {}) =>
     request<{ items: BuiltinClass[] }>('/classes/builtin', init),
+  /** Like `updateClass`: 409 `class.stale` when the block changed since `updated_at`. */
   updateBuiltinClass: (block: BuiltinBlock, data: BuiltinClassInput) =>
     request<BuiltinClass>(`/classes/builtin/${block}`, { method: 'PUT', json: data }),
   getClass: (id: string, init: ApiRequestOptions = {}) =>
     request<ThingClass>(`/classes/${id}`, init),
   createClass: (data: ClassInput) =>
     request<ThingClass>('/classes', { method: 'POST', json: data }),
-  updateClass: (id: string, data: ClassInput) =>
+  /** The whole class, from the editor that read `updated_at`; 409 `class.stale` when it was saved meanwhile. */
+  updateClass: (id: string, data: ClassUpdateInput) =>
     request<ThingClass>(`/classes/${id}`, { method: 'PUT', json: data }),
   deleteClass: (id: string, detach = false) =>
     request<ClassDeleted>(`/classes/${id}`, {

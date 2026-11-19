@@ -114,6 +114,7 @@ CLASS_NAME_RESERVED = "class.name_reserved"
 CLASS_FIELD_UNKNOWN = "class.field_unknown"
 CLASS_FIELD_TYPE_IN_USE = "class.field_type_in_use"
 CLASS_IN_USE = "class.in_use"
+CLASS_STALE = "class.stale"
 ACCEPTS_CLASS_NOT_FOUND = "class.accepts_class_not_found"
 CLASS_NOT_APPLIED = "thing.class_not_applied"
 BUILTIN_NOT_SHOWN = "thing.builtin_not_shown"
@@ -161,6 +162,13 @@ def class_in_use(things_count: int) -> ConflictError:
         CLASS_IN_USE,
         "Things carry this class: say detach=true to remove it from them",
         params={"things_count": things_count},
+    )
+
+
+def class_stale() -> ConflictError:
+    # A save of a class (or built-in class) that changed after the editor read it.
+    return ConflictError(
+        CLASS_STALE, "The class changed meanwhile: it is not the one this was edited from"
     )
 
 

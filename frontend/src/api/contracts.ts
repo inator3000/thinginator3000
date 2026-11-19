@@ -127,6 +127,7 @@ export type ThingListRef = Component<'ThingListRefOut'>
 
 export type ThingClass = Component<'ClassOut'>
 export type ClassInput = JsonRequest<'/api/classes', 'post'>
+export type ClassUpdateInput = JsonRequest<'/api/classes/{class_id}', 'put'>
 export type ClassFieldInput = Component<'ClassFieldIn'>
 export type FieldType = Component<'FieldType'>
 export type ClassDeleted = SuccessJson<'/api/classes/{class_id}', 'delete'>

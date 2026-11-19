@@ -124,8 +124,7 @@ async def test_a_type_change_and_a_value_racing_never_leave_a_mismatch(
                 box = await alice.thing(f"box {round_number}", class_ids=[cls["id"]])
                 write = alice.call("PUT", f"/api/things/{box['id']}/fields", {"values": [value]})
             answers = await asyncio.gather(
-                alice.call(
-                    "PUT",
+                alice.edit_class(
                     f"/api/classes/{cls['id']}",
                     {
                         "name": cls["name"],

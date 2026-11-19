@@ -372,6 +372,10 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
             # A layout names every card its dashboard has: A's control sends A's
             # cards as they are just before it (B's is refused by its path first).
             layout_now: list[dict[str, Any]] = []
+            # A class save carries the updated_at its editor read: A's spare
+            # class's, read again right before A's own save.
+            spare = await _send(client_a, "GET", f"/api/classes/{own['spare_class_id']}")
+            class_read_at = [spare["updated_at"]]
 
             async def fresh_own_ids(route: str) -> dict[str, str]:
                 # A list's Things change under each control: a fresh static list
@@ -486,6 +490,9 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     await _send(carol, "POST", f"/api/workspace-invites/{invite['code']}/accept")
                     carol_id = (await _send(carol, "GET", "/api/auth/me"))["id"]
                     return {"workspace_id": shared["id"], "user_id": carol_id}
+                if route == "PUT /api/classes/{class_id}":
+                    spare = await _send(client_a, "GET", f"/api/classes/{own['spare_class_id']}")
+                    class_read_at[:] = [spare["updated_at"]]
                 if route == "PUT /api/dashboards/{dashboard_id}/layout":
                     board = own["dashboard_id"]
                     cards = await _send(client_a, "GET", f"/api/dashboards/{board}/cards")
@@ -688,7 +695,10 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     },
                     "PUT /api/things/{thing_id}/slots/{field_id}": {"min": 1, "max": 4},
                     "POST /api/classes": lambda ids: _class_body("probe new class", ids),
-                    "PUT /api/classes/{class_id}": lambda ids: _class_body("probe edited", ids),
+                    "PUT /api/classes/{class_id}": lambda ids: {
+                        **_class_body("probe edited", ids),
+                        "updated_at": class_read_at[0],
+                    },
                     "PUT /api/things/{thing_id}/photos/order": lambda ids: {
                         "photo_ids": [ids["photo_id"]]
                     },

@@ -287,6 +287,7 @@ async def _present(db: AsyncSession, workspace_id: UUID) -> list[dict]:
                 ],
                 "custom_fields": custom.get(block.key.value, []),
                 "things_count": shown[block.key],
+                "updated_at": row.updated_at if row is not None else None,
             }
         )
     return items
@@ -341,7 +342,8 @@ async def update_builtin(
     uow_factory: UnitOfWorkFactory,
 ) -> BuiltinClassOut:
     """Hide the fields ``payload`` names and make its fields the block's custom
-    fields, like a class edit (deleting one drops its values)."""
+    fields, like a class edit (deleting one drops its values), unless the block
+    changed after the editor read it."""
 
     workspace_id = workspace.workspace_id
     block = BLOCKS[block_key]
@@ -354,6 +356,8 @@ async def update_builtin(
     async with uow_factory() as uow:
         # Values are counted, and dropped with a deleted field, under this lock.
         await tree.lock_tree(db, workspace_id)
+        row = (await class_state.builtin_rows(db, workspace_id)).get(block.key.value)
+        class_commands.check_unchanged(row.updated_at if row else None, payload.updated_at)
         row = await _own_row(db, workspace_id, block)
         await class_commands.replace_fields(
             db, workspace_id, row, [spec.as_class_field() for spec in payload.fields]

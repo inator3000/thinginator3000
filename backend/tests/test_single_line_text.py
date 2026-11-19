@@ -108,7 +108,7 @@ async def test_a_class_description_keeps_its_lines(api_database) -> None:
     edited = description + "\n\nPSU: redundant"
     fields = [{"id": f["id"], "name": f["name"], "type": f["type"]} for f in server["fields"]]
     payload = {"name": "Server", "description": edited, "fields": fields}
-    await alice.ok("PUT", f"/api/classes/{server['id']}", payload)
+    await alice.edit_class_ok(f"/api/classes/{server['id']}", payload)
     assert (await alice.ok("GET", f"/api/classes/{server['id']}"))["description"] == edited
 
 
@@ -120,8 +120,8 @@ async def test_a_class_description_refuses_an_unstorable_text(api_database, valu
     )
     _refused(status, body, "body", "description")
     server = await _class(alice)
-    status, body, _ = await alice.call(
-        "PUT", f"/api/classes/{server['id']}", {"name": "Server", "description": value}
+    status, body, _ = await alice.edit_class(
+        f"/api/classes/{server['id']}", {"name": "Server", "description": value}
     )
     _refused(status, body, "body", "description")
 

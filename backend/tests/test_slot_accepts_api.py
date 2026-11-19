@@ -51,8 +51,7 @@ async def test_a_slot_keeps_its_accepted_classes_in_order(api_database) -> None:
     assert _names(c["storage"]["accepts_classes"]) == ["SSD", "HDD"]
 
     drives = c["drives"]
-    edited = await alice.ok(
-        "PUT",
+    edited = await alice.edit_class_ok(
         f"/api/classes/{c['server']['id']}",
         {
             "name": "Server",

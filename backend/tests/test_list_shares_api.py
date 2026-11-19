@@ -446,14 +446,14 @@ async def test_price_and_link_show_whatever_the_lists_columns_while_the_thing_sh
     )
     assert first["link"] == "https://shop.example/makita"
 
-    await alice.ok(
-        "PUT", "/api/classes/builtin/purchase", {"hidden_fields": ["link"], "fields": []}
+    await alice.edit_class_ok(
+        "/api/classes/builtin/purchase", {"hidden_fields": ["link"], "fields": []}
     )
     first = (await _public(token))[1]["things"][0]
     assert first["link"] is None, "a workspace that hides Link hides it on the link too"
     assert first["price"] is not None
 
-    await alice.ok("PUT", "/api/classes/builtin/purchase", {"hidden_fields": [], "fields": []})
+    await alice.edit_class_ok("/api/classes/builtin/purchase", {"hidden_fields": [], "fields": []})
     # Removing the block clears its values; should a hidden block still hold
     # some, the link reads none of them either.
     async with api_database.session_factory() as db:

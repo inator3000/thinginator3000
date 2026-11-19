@@ -3,11 +3,13 @@
 Renaming, reordering and adding fields is free. Deleting a field drops its
 values and takes the Things out of its slots (they stay inside); changing the
 type of a field in use is refused; deleting a class Things carry needs
-``detach``. What a change does to Things is in their history.
+``detach``. What a change does to Things is in their history. A save replaces
+the class the editor read, never one saved meanwhile.
 """
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from uuid import UUID
 
 from inator_backend_kit.context import OperationContext
@@ -21,7 +23,13 @@ from app.application.classes import queries
 from app.application.thing_query.sections import reserved_section
 from app.application.things import class_links, presenters, slot_queries, slots, tree
 from app.application.things.history import event
-from app.contracts.classes import ClassDeletedOut, ClassFieldIn, ClassIn, ClassOut
+from app.contracts.classes import (
+    ClassDeletedOut,
+    ClassFieldIn,
+    ClassIn,
+    ClassOut,
+    ClassUpdateIn,
+)
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import (
     ClassField,
@@ -73,6 +81,22 @@ async def _accepted_classes_exist(
     )
     if found != wanted:
         raise errors.accepts_class_not_found()
+
+
+def _instant(value: datetime | None) -> datetime | None:
+    # SQLite hands back naive datetimes; they were written in UTC.
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value
+
+
+def check_unchanged(updated_at: datetime | None, read: datetime | None) -> None:
+    """Refuse a save of a class whose ``updated_at`` is no longer the one the
+    editor read: it would put back the fields as they were, deleting one
+    added meanwhile with its values. The caller holds the tree lock."""
+
+    if _instant(updated_at) != _instant(read):
+        raise errors.class_stale()
 
 
 def write_field(item: ClassField, spec: ClassFieldIn, position: int) -> None:
@@ -142,16 +166,18 @@ async def create_class(
 
 async def update_class(
     class_id: UUID,
-    payload: ClassIn,
+    payload: ClassUpdateIn,
     workspace: OperationContext,
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
 ) -> ClassOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        # Slots may empty: the same lock as every other slot change.
+        # Slots may empty: the same lock as every other slot change, and as
+        # every other save of the class, so two cannot both pass the check.
         await tree.lock_tree(db, workspace_id)
         cls = await class_links.owned_class(db, workspace_id, class_id)
+        check_unchanged(cls.updated_at, payload.updated_at)
         await _name_free(db, workspace_id, payload.name, cls.id)
         await _accepted_classes_exist(db, workspace_id, payload.fields, cls.id)
         await replace_fields(db, workspace_id, cls, payload.fields)
