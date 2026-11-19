@@ -251,6 +251,22 @@ describe('a class changed meanwhile', () => {
     )
   })
 
+  it('says the class could not be shown as it is now when reading it again fails', async () => {
+    await openEditor()
+    api.getClass.mockRejectedValue(new TypeError('Failed to fetch'))
+    api.updateClass.mockRejectedValue(stale())
+    await type(input('Field 1 name'), 'Host')
+    await press('Save changes')
+
+    expect(api.getClass).toHaveBeenCalledTimes(2)
+    const notice = document.body.querySelector('.ik-notice--error')?.textContent ?? ''
+    expect(notice).toContain(
+      'Someone changed this class meanwhile, so your changes were not saved.',
+    )
+    expect(notice).toContain('Reload the page')
+    expect(notice).not.toContain('here it is as it is now')
+  })
+
   it('keeps the edits for any other conflict', async () => {
     await openEditor()
     api.updateClass.mockRejectedValue(

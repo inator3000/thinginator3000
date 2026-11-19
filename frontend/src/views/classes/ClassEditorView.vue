@@ -74,9 +74,12 @@ const failure = ref('')
 // A save that landed after the user came back and edited again: the form's
 // base is older than what the server holds, so saving it replaces that save.
 const staleSave = ref('')
-// Said after a save the server refused because the class changed meanwhile.
+// Said after a save the server refused because the class changed meanwhile:
+// shown as it is now, or (that read failed too) still as the form had it.
 const CHANGED_MEANWHILE =
   'Someone changed this class meanwhile: here it is as it is now. Your changes were not saved.'
+const CHANGED_UNREAD =
+  'Someone changed this class meanwhile, so your changes were not saved. Reload the page to see it as it is now.'
 const saving = ref(false)
 const touched = ref(false)
 const confirmingSave = ref(false)
@@ -124,7 +127,9 @@ function remember() {
 // loading must not leave A in the editor under B's address.
 let loadGeneration = 0
 
-async function load() {
+// False only when this read failed (`failure` says why); a newer load taking
+// over counts as done.
+async function load(): Promise<boolean> {
   const mine = ++loadGeneration
   staleSave.value = ''
   loading.value = true
@@ -136,7 +141,7 @@ async function load() {
       api.classes(),
       classId.value ? api.getClass(classId.value) : null,
     ])
-    if (mine !== loadGeneration) return
+    if (mine !== loadGeneration) return true
     allClasses.value = list.items
     original.value = cls
     draft.value = cls ? draftFromClass(cls) : { name: '', description: '', fields: [] }
@@ -144,10 +149,12 @@ async function load() {
     remember()
     if (cls) void loadMembers(cls.id)
     else members.value = []
+    return true
   } catch (error) {
-    if (mine !== loadGeneration) return
+    if (mine !== loadGeneration) return true
     missing.value = isNotFoundFailure(error)
     failure.value = requestFailureMessage(error, 'This class could not be loaded')
+    return false
   } finally {
     if (mine === loadGeneration) loading.value = false
   }
@@ -299,8 +306,8 @@ async function save() {
     if (target && apiErrorCode(error) === 'class.stale') {
       // Saved anyway, the form would put back the class as it read it and
       // delete what was added since, with its values: the class as it is now.
-      await load()
-      if (!movedOn()) failure.value = CHANGED_MEANWHILE
+      const read = await load()
+      if (!movedOn()) failure.value = read ? CHANGED_MEANWHILE : CHANGED_UNREAD
       return
     }
     failure.value = saveFailureMessage(error, 'The class could not be saved')
