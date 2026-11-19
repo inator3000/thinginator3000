@@ -434,6 +434,32 @@ async def test_a_photo_that_fails_to_decode_is_skipped_and_the_rest_imported(
     assert list(storage["store"].root.rglob("*.orig")) == []
 
 
+async def test_a_skipped_files_long_title_is_cut_in_the_runs_warnings(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    camera = entity("Camera")
+    # Titles of any length come with an archive; each of these is skipped.
+    junk = [attachment(camera, title=f"{n}-" + "x" * 80_000 + ".jpg") for n in range(20)]
+    data = homebox_zip(
+        [camera], attachments=junk, files={item["id"]: b"not a photo" for item in junk}
+    )
+
+    done = await _import(api_database, alice, data)
+
+    assert done["status"] == "done"
+    assert done["result"]["files_skipped"] == 20
+    messages = [warning["message"] for warning in done["result"]["warnings"]]
+    assert len(messages) == 20
+    for n, message in enumerate(messages):
+        # Each still says which file of which Thing, and why.
+        assert message.startswith(f"Camera: “{n}-xxx"), message[:40]
+        assert message.endswith("not a JPEG, PNG, WebP or AVIF photo, skipped"), message[-60:]
+        assert len(message) <= 600
+    listed = (await alice.ok("GET", "/api/imports"))["items"]
+    assert len(json.dumps(listed)) < 32_000
+
+
 async def test_a_data_file_that_fails_to_decompress_is_an_invalid_archive(
     api_database, storage
 ) -> None:
