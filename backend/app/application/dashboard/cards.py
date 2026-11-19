@@ -748,8 +748,15 @@ async def create_group(
 async def _owned_card(
     db: AsyncSession, workspace: OperationContext, card_id: UUID
 ) -> DashboardCard:
-    """The card, locked, on a dashboard the member may change."""
+    """The card, locked, on a dashboard the member may change.
 
+    The workspace's dashboard lock comes first, as for every other dashboard
+    write: a card write and a page write (layout, Edit JSON, Edit all, a
+    card deleted) then never wait on each other's rows in opposite orders,
+    and an Edit JSON save made from the page before an edit sees the edit
+    and is refused, instead of replacing the card it just changed."""
+
+    await lock_workspace(db, workspace.workspace_id)
     card = (
         await db.execute(
             select(DashboardCard)
@@ -846,7 +853,6 @@ async def delete_card(
     uow_factory: UnitOfWorkFactory,
 ) -> None:
     async with uow_factory() as uow:
-        await lock_workspace(db, workspace.workspace_id)
         card = await _owned_card(db, workspace, card_id)
         await db.delete(card)
         await uow.commit()
@@ -864,7 +870,6 @@ async def duplicate_card(
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        await lock_workspace(db, workspace_id)
         card = await _owned_card(db, workspace, card_id)
         into = card.dashboard_id
         if payload.dashboard_id is not None and payload.dashboard_id != card.dashboard_id:
