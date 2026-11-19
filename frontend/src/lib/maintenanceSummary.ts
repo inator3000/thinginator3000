@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { api } from '../api/client'
+import { api, workspaceStore } from '../api/client'
 import { dayKey } from './maintenance'
 
 /**
@@ -9,19 +9,38 @@ import { dayKey } from './maintenance'
  * keeps the last count.
  */
 const overdue = ref(0)
-let reading: Promise<void> | null = null
+// The workspace the count is for. One read in flight per workspace: a switch
+// while one is out asks the new workspace, and an answer for a workspace left
+// meanwhile is dropped. Another workspace's count is never shown, not even
+// until the new one's answer comes.
+let countedFor: string | null = null
+const pending = new Map<string, Promise<void>>()
 
 export function refreshMaintenanceSummary(): Promise<void> {
-  reading ??= api
-    .maintenanceSummary(dayKey(new Date()))
-    .then((summary) => {
-      overdue.value = summary.overdue
-    })
-    .catch(() => undefined)
-    .finally(() => {
-      reading = null
-    })
-  return reading
+  const key = String(workspaceStore.activeWorkspaceId ?? '')
+  if (key !== countedFor) {
+    overdue.value = 0
+    countedFor = key
+  }
+  let read = pending.get(key)
+  if (!read) {
+    // The header is pinned to the key: the kit's retry after a 401's refresh
+    // would otherwise read the active workspace again, which may be another by then.
+    read = api
+      .maintenanceSummary(
+        dayKey(new Date()),
+        key ? { workspace: false, headers: { 'X-Workspace-ID': key } } : {},
+      )
+      .then((summary) => {
+        if (countedFor === key) overdue.value = summary.overdue
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        pending.delete(key)
+      })
+    pending.set(key, read)
+  }
+  return read
 }
 
 /** The badge's text: the overdue count, nothing at none. */
@@ -31,4 +50,5 @@ export function maintenanceBadge(): string {
 
 export function resetMaintenanceSummary() {
   overdue.value = 0
+  countedFor = null
 }

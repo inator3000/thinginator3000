@@ -217,7 +217,8 @@ it('offers a viewer no Done', async () => {
 
 it('the nav badge is the overdue count, and nothing at none', async () => {
   await refreshMaintenanceSummary()
-  expect(api.maintenanceSummary).toHaveBeenCalledWith('2026-11-02')
+  // Asked for the reader's calendar day.
+  expect(api.maintenanceSummary.mock.calls[0]?.[0]).toBe('2026-11-02')
   expect(maintenanceBadge()).toBe('3')
   api.maintenanceSummary.mockResolvedValue({ overdue: 0, due_soon: 0, today: '2026-11-02' })
   await refreshMaintenanceSummary()
