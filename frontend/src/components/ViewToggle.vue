@@ -3,7 +3,12 @@ import { icons, SegmentedPicker } from '@inator/ui-kit/v2'
 import { computed } from 'vue'
 import type { ThingView } from '../lib/view'
 
-const props = withDefaults(defineProps<{ table?: boolean }>(), { table: false })
+// `iconOnly="phone"`: on a phone the segments are their icons alone, each
+// named and titled by its view (a toolbar with no room for the words).
+const props = withDefaults(defineProps<{ table?: boolean; iconOnly?: boolean | 'phone' }>(), {
+  table: false,
+  iconOnly: false,
+})
 const view = defineModel<ThingView>({ required: true })
 const options = computed(() => [
   { value: 'rows' as const, label: 'Rows', icon: icons.rowsView },
@@ -17,6 +22,7 @@ const options = computed(() => [
     v-model="view"
     :options="options"
     :aria-label="table ? 'Rows, cards or table' : 'Rows or cards'"
+    :icon-only="iconOnly"
     size="small"
     fit="content"
     class="t-view-toggle"

@@ -549,9 +549,43 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
   border-color: var(--color-danger, var(--color-error, var(--ik-tone-danger-fallback)));
 }
 
+/* The help inside the field, at its right end: the control keeps that room
+   (its padding), so the clear × stands before it and typed text never runs
+   under it; the mirror follows the input's own box. */
+.t-query__input.ik-control {
+  padding-right: 36px;
+}
+
+/* The icon's own box, where it stood beside the field, centred in the last
+   36px: the tip it opens starts no lower (a phone's screen holds the whole
+   syntax with about a pixel to spare); a press lands on the 36px square
+   around it. */
 .t-query__help {
-  flex: none;
+  position: absolute;
+  top: 11px;
+  right: 11px;
+  z-index: 1;
   color: var(--color-text-muted);
+}
+
+.t-query__help .ik-info-tip__trigger {
+  position: relative;
+}
+
+.t-query__help .ik-info-tip__trigger::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 36px;
+  height: 36px;
+  transform: translate(-50%, -50%);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .t-query__help .ik-info-tip__trigger:hover {
+    color: var(--color-text-strong);
+  }
 }
 
 .t-query__syntax p {

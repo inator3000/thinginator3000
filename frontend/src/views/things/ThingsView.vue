@@ -809,11 +809,11 @@ onMounted(() => {
                 @update:model-value="pickTag(pickedValue($event))"
               />
             </FilterField>
-            <!-- The kit's trailing group wraps on its own: the toggle goes under
-               the sort where a phone's line has no room for both. -->
+            <!-- A desktop's line holds them all; on a phone they are the second
+               line, the view as its icons alone so the three fit it. -->
             <template #trailing>
               <SortControls :sort="sort" />
-              <ViewToggle v-model="view" table />
+              <ViewToggle v-model="view" table icon-only="phone" />
               <Button
                 v-if="canEdit"
                 size="toolbar"
@@ -1019,6 +1019,20 @@ onMounted(() => {
 .t-select-toggle__label::after {
   content: 'Done' / '';
 }
+/* A phone: the second line is the sort at its left, the view and Select at
+   its right; the chip says Sort in its name, so the caption goes. */
+@media (max-width: 767px) {
+  .t-stack :deep(.ik-filter-toolbar__trailing) {
+    flex-wrap: nowrap;
+  }
+  .t-stack :deep(.t-sort) {
+    margin-right: auto;
+  }
+  .t-stack :deep(.t-sort__caption) {
+    display: none;
+  }
+}
+
 /* The results' head: one line at any width. The switcher keeps its room up
    to half the line (a longer name ends in an ellipsis), Columns its own; the
    count gives way. */

@@ -1,0 +1,238 @@
+// The Things toolbar on a phone is two lines: the search (its "?" inside the
+// field, at its right end) and Filters, then the sort at the left and the
+// view and Select at the right, the view as its icons alone. With the words
+// the three controls of the second line did not fit it, and the toolbar took
+// three lines of a 390px screen. Every control there is a finger's 36px. A
+// desktop keeps its one line, the view in words. Measured in Chromium with
+// the kit's and the app's styles.
+import '@inator/ui-kit/style/core.css'
+import '@inator/ui-kit/v2.css'
+import '../../src/styles/tailwind.css'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { page } from 'vitest/browser'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+const api = vi.hoisted(() => ({
+  settings: vi.fn(async () => ({
+    default_currency: 'EUR',
+    warranty_soon_days: 30,
+    warranty_ended_days: 7,
+    default_search: 'status:owned -is:place',
+  })),
+  listThings: vi.fn(),
+  placeTree: vi.fn(),
+  tags: vi.fn(),
+  builtinClasses: vi.fn(),
+  classes: vi.fn(),
+  lists: vi.fn(),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import { workspaceStore } from '../../src/api/client'
+import ThingsView from '../../src/views/things/ThingsView.vue'
+
+const thing = (index: number) => ({
+  id: `019f0000-0000-7000-8000-${String(index).padStart(12, '0')}`,
+  parent_id: null,
+  name: `Thing ${index}`,
+  asset_id: null,
+  asset_label: null,
+  is_place: false,
+  status: 'owned',
+  quantity: 1,
+  manufacturer: null,
+  model: null,
+  serial_number: null,
+  purchased_at: null,
+  price: null,
+  currency: null,
+  warranty_until: null,
+  tags: [],
+  path: [],
+  children_count: 0,
+  slot_field_id: null,
+  classes: [],
+  missing_required: [],
+  hidden_fields: [],
+  cover: null,
+  created_at: '2026-10-01T10:00:00Z',
+  updated_at: '2026-10-01T10:00:00Z',
+  fields: {},
+})
+
+let wrapper: ReturnType<typeof mount> | undefined
+
+beforeEach(() => {
+  localStorage.clear()
+  workspaceStore.sync({
+    workspaces: [{ id: 'w1', name: 'Home', kind: 'personal', role: 'owner' }],
+    default_workspace_id: 'w1',
+  })
+  api.listThings.mockResolvedValue({
+    items: [1, 2, 3].map(thing),
+    next_cursor: null,
+    has_more: false,
+    total: 3,
+  })
+  api.placeTree.mockResolvedValue({ items: [] })
+  api.tags.mockResolvedValue([])
+  api.builtinClasses.mockResolvedValue({ items: [] })
+  api.classes.mockResolvedValue({ items: [] })
+  api.lists.mockResolvedValue({ items: [] })
+})
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  workspaceStore.clear()
+  document.body.innerHTML = ''
+})
+
+async function settle() {
+  await flushPromises()
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  await flushPromises()
+  await new Promise((resolve) => requestAnimationFrame(resolve))
+}
+
+async function openThings(width: number, height: number) {
+  await page.viewport(width, height)
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/things', component: ThingsView },
+      { path: '/things/:id', component: { template: '<p />' } },
+    ],
+  })
+  await router.push('/things')
+  await router.isReady()
+  await Promise.all([document.fonts.load('13px Inter'), document.fonts.load('600 13px Inter')])
+  const host = document.createElement('div')
+  document.body.append(host)
+  wrapper = mount(ThingsView, { attachTo: host, global: { plugins: [createPinia(), router] } })
+  await settle()
+}
+
+function box(selector: string) {
+  const element = document.querySelector<HTMLElement>(selector)
+  expect(element, selector).toBeTruthy()
+  return (element as HTMLElement).getBoundingClientRect()
+}
+
+const middle = (rect: DOMRect) => rect.top + rect.height / 2
+
+function controls() {
+  return {
+    toolbar: box('.ik-filter-toolbar'),
+    search: box('.t-query__input'),
+    help: box('button[aria-label="Search syntax"]'),
+    filters: box('.ik-filter-toolbar__button'),
+    sort: box('button[aria-label^="Sort by"]'),
+    direction: box('button[aria-label^="Sort ascending"], button[aria-label^="Sort descending"]'),
+    view: box('[aria-label="Rows, cards or table"]'),
+    select: box('.t-select-toggle'),
+    segments: [
+      ...document.querySelectorAll<HTMLElement>(
+        '[aria-label="Rows, cards or table"] [role="radio"]',
+      ),
+    ],
+  }
+}
+
+it('at 390 the toolbar is two lines: search and Filters, then the sort at the left, the view and Select at the right', async () => {
+  await openThings(390, 844)
+  const c = controls()
+
+  // The first line: the search and Filters, side by side.
+  expect(Math.abs(middle(c.search) - middle(c.filters))).toBeLessThanOrEqual(1)
+  expect(c.filters.left).toBeGreaterThanOrEqual(c.search.right)
+  // The second line: the sort, its direction, the view and Select, under it.
+  for (const one of [c.direction, c.view, c.select]) {
+    expect(Math.abs(middle(one) - middle(c.sort))).toBeLessThanOrEqual(1)
+  }
+  expect(Math.min(c.sort.top, c.view.top, c.select.top)).toBeGreaterThanOrEqual(c.search.bottom)
+  expect(Math.abs(c.sort.left - c.toolbar.left)).toBeLessThanOrEqual(1)
+  expect(Math.abs(c.select.right - c.toolbar.right)).toBeLessThanOrEqual(1)
+  expect(c.view.right).toBeLessThanOrEqual(c.select.left)
+  expect(c.direction.right).toBeLessThanOrEqual(c.view.left)
+  // Two lines of 36px controls and the gap between them: three before.
+  expect(c.toolbar.height).toBeLessThanOrEqual(84)
+  expect(c.toolbar.bottom).toBeLessThanOrEqual(Math.max(c.view.bottom, c.select.bottom) + 1)
+
+  // The "Sort" caption gives way; the chip still says it.
+  const caption = document.querySelector<HTMLElement>('.t-sort__caption')
+  expect(caption?.getBoundingClientRect().width ?? 0).toBe(0)
+  expect(document.querySelector('button[aria-label^="Sort by"]')).toBeTruthy()
+
+  // The view: three icons, each a 36px square named and titled by its view.
+  expect(c.segments.map((one) => [one.getAttribute('aria-label'), one.title])).toEqual([
+    ['Rows', 'Rows'],
+    ['Cards', 'Cards'],
+    ['Table', 'Table'],
+  ])
+  for (const one of c.segments) {
+    const rect = one.getBoundingClientRect()
+    expect(rect.width).toBeGreaterThanOrEqual(36)
+    expect(rect.height).toBeGreaterThanOrEqual(36)
+  }
+  expect(c.view.height).toBeGreaterThanOrEqual(36)
+  expect(c.filters.width).toBeGreaterThanOrEqual(36)
+  expect(c.filters.height).toBeGreaterThanOrEqual(36)
+})
+
+it('at 390 the "?" is inside the search at its right end, a 36px square to press, and typed text stops before it', async () => {
+  await openThings(390, 844)
+  const c = controls()
+  expect(c.help.left).toBeGreaterThanOrEqual(c.search.left)
+  expect(c.help.right).toBeLessThanOrEqual(c.search.right)
+  expect(c.help.top).toBeGreaterThanOrEqual(c.search.top)
+  expect(c.help.bottom).toBeLessThanOrEqual(c.search.bottom)
+  expect(c.search.right - c.help.right).toBeLessThanOrEqual(12)
+
+  // A press anywhere in the 36px square around the icon lands on it.
+  const trigger = document.querySelector('button[aria-label="Search syntax"]') as HTMLElement
+  const [x, y] = [c.help.left + c.help.width / 2, middle(c.help)]
+  for (const [dx, dy] of [
+    [-17, -17],
+    [17, -17],
+    [-17, 17],
+    [17, 17],
+  ]) {
+    expect(trigger.contains(document.elementFromPoint(x + dx, y + dy)), `${dx},${dy}`).toBe(true)
+  }
+
+  // A long query: the text and its clear × stand before the "?".
+  const input = document.querySelector('input[aria-label="Search things"]') as HTMLInputElement
+  input.value = 'class:server tag:rack place:garage status:owned sort:server.ram:desc'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  await settle()
+  const help = box('button[aria-label="Search syntax"]')
+  expect(input.getBoundingClientRect().right).toBeLessThanOrEqual(help.left)
+  const clear = document.querySelector<HTMLElement>('.t-query__input button[aria-label="Clear"]')
+  if (clear) expect(clear.getBoundingClientRect().right).toBeLessThanOrEqual(help.left)
+})
+
+it('at 1280 the toolbar stays one line, the view in words', async () => {
+  await openThings(1280, 800)
+  const c = controls()
+  for (const one of [c.filters, c.sort, c.direction, c.view, c.select]) {
+    expect(Math.abs(middle(one) - middle(c.search))).toBeLessThanOrEqual(2)
+  }
+  expect(c.toolbar.height).toBeLessThanOrEqual(36.5)
+  expect(c.segments.map((one) => one.textContent?.trim())).toEqual(['Rows', 'Cards', 'Table'])
+  for (const one of c.segments) {
+    expect(
+      one.querySelector<HTMLElement>('.ik-segments__label')?.getBoundingClientRect().width,
+    ).toBeGreaterThan(20)
+    expect(one.title).toBe('')
+  }
+  expect(c.help.right).toBeLessThanOrEqual(c.search.right)
+  expect(
+    document.querySelector<HTMLElement>('.t-sort__caption')?.getBoundingClientRect().width,
+  ).toBeGreaterThan(0)
+})
