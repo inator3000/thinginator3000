@@ -23,6 +23,7 @@ import skips it instead of stopping at that Thing on every attempt.
 from __future__ import annotations
 
 import asyncio
+import logging
 import struct
 import weakref
 from collections.abc import Callable
@@ -48,6 +49,7 @@ PREVIEW_EDGE = 1280
 PREVIEW_DECODER = photos.PhotoDecoder(
     refuse=unsupported_file, thumbnail_edge=THUMBNAIL_EDGE, preview_edge=PREVIEW_EDGE
 )
+LOGGER = logging.getLogger(__name__)
 _DECODE_SLOTS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, anyio.CapacityLimiter] = (
     weakref.WeakKeyDictionary()
 )
@@ -55,7 +57,9 @@ _DECODE_SLOTS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, anyio.Capaci
 # three itself; the others escape it from turning a photo upright whose EXIF
 # holds a tag of an unexpected type (``struct.error``, ``TypeError``,
 # ``AttributeError``) and from an AVIF frame that fails to decode
-# (``RuntimeError``).
+# (``RuntimeError``). Those four are also what a fault of the app or the kit
+# raises, so a refusal here is logged with its cause: a decoder broken for
+# every photo shows in the log, not only as uploads refused.
 _UNDECODABLE = (
     OSError,
     ValueError,
@@ -89,6 +93,9 @@ def _decode[T](decode: Callable[[bytes], T], data: bytes) -> T:
     except ApplicationError:
         raise
     except _UNDECODABLE as error:
+        LOGGER.warning(
+            "A photo failed to decode and is refused error=%s", type(error).__name__, exc_info=error
+        )
         raise unsupported_file() from error
 
 

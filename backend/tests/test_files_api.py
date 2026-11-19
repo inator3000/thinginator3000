@@ -6,6 +6,7 @@ its own PostgreSQL database; each has its own file store directory.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 from io import BytesIO
 from pathlib import Path
@@ -280,15 +281,18 @@ async def test_a_file_of_the_wrong_type_is_refused(
     ],
 )
 async def test_a_photo_that_fails_to_decode_is_refused_as_a_photo_and_kept_as_a_document(
-    api_database, file_store, name
+    api_database, file_store, name, caplog
 ) -> None:
     alice = await member(api_database, "alice")
     thing = await alice.thing("Lamp")
     data = undecodable_photo(name)
 
-    status, body = await alice.upload(f"/api/things/{thing['id']}/photos", data, name)
+    with caplog.at_level(logging.WARNING):
+        status, body = await alice.upload(f"/api/things/{thing['id']}/photos", data, name)
     assert status == 422, body
     assert body["detail"]["code"] == "file.unsupported_type"
+    # Refused for an error a fault could raise too: the cause is in the log.
+    assert any(record.exc_info for record in caplog.records), caplog.records
     assert (await alice.ok("GET", f"/api/things/{thing['id']}/photos"))["items"] == []
     assert _all_files(file_store) == []
     # The same bytes as a document are stored as they are, as before.
