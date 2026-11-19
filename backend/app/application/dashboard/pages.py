@@ -18,7 +18,7 @@ from app.application.dashboard.cards import (
     dashboard_out,
     dashboards_out,
     editable_dashboard,
-    lock_workspace,
+    lock_dashboards,
     visible_dashboard,
 )
 from app.contracts.dashboard import (
@@ -69,7 +69,7 @@ async def create_dashboard(
         raise errors.workspace_editor_required()
     owner_id = None if shared else workspace.actor_id
     async with uow_factory() as uow:
-        await lock_workspace(db, workspace_id)
+        await lock_dashboards(db, workspace_id)
         if await held_dashboards(db, workspace_id, owner_id) >= MAX_DASHBOARDS:
             raise errors.dashboard_limit(MAX_DASHBOARDS)
         dashboard = Dashboard(
@@ -94,7 +94,7 @@ async def update_dashboard(
 ) -> DashboardPageOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        await lock_workspace(db, workspace_id)
+        await lock_dashboards(db, workspace_id)
         dashboard = await editable_dashboard(db, workspace, dashboard_id)
         if payload.name is not None:
             dashboard.name = payload.name
@@ -122,7 +122,7 @@ async def delete_dashboard(
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        await lock_workspace(db, workspace_id)
+        await lock_dashboards(db, workspace_id)
         dashboard = await editable_dashboard(db, workspace, dashboard_id)
         if dashboard.owner_id is None and await held_dashboards(db, workspace_id, None) <= 1:
             raise errors.dashboard_last_shared()
@@ -141,7 +141,7 @@ async def order_dashboards(
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        await lock_workspace(db, workspace_id)
+        await lock_dashboards(db, workspace_id)
         first = await visible_dashboard(db, workspace, payload.ids[0])
         if first.owner_id is None and workspace.role not in WRITE_ROLES:
             raise errors.workspace_editor_required()
@@ -171,9 +171,9 @@ async def remember_dashboard(
     """The dashboard the member opened last, opened first next time."""
 
     async with uow_factory() as uow:
-        # Under the workspace's lock, as the other page writes: two first
+        # Under the dashboard lock, as the other dashboard writes: two first
         # visits never both insert, and a page being deleted is not remembered.
-        await lock_workspace(db, workspace.workspace_id)
+        await lock_dashboards(db, workspace.workspace_id)
         dashboard = await visible_dashboard(db, workspace, dashboard_id)
         row = (
             await db.execute(

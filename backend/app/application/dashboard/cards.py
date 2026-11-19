@@ -58,7 +58,6 @@ from db.models import (
     DashboardCard,
     DashboardLastOpened,
     DashboardTile,
-    Workspace,
 )
 
 # The cards a dashboard holds at most.
@@ -83,8 +82,21 @@ def _key(card: DashboardCard) -> str:
     return str(card.id)
 
 
-async def lock_workspace(db: AsyncSession, workspace_id: UUID) -> None:
-    await db.execute(select(Workspace.id).where(Workspace.id == workspace_id).with_for_update())
+async def lock_dashboards(db: AsyncSession, workspace_id: UUID) -> None:
+    """Serialise one workspace's dashboard writes, until the transaction ends.
+
+    Every dashboard write takes it before reading what it changes (the page
+    limits, the last shared page, a page's cards). On PostgreSQL it is an
+    advisory lock only these writers ask for, not a lock on the workspace's
+    row: a page opened or an import being saved leaves Things, lists and
+    everything else that refers to the workspace (and the tree lock, which
+    does lock that row) alone, and none of them holds up a dashboard write.
+    SQLite (tests) takes none; it runs no concurrent writers in production.
+    """
+
+    if db.get_bind().dialect.name == "postgresql":
+        key = func.hashtextextended(f"thinginator.dashboards:{workspace_id}", 0)
+        await db.execute(select(func.pg_advisory_xact_lock(key)))
 
 
 async def _default_cards(db: AsyncSession, dashboard: Dashboard) -> None:
@@ -186,7 +198,7 @@ async def _ensure_home(db: AsyncSession, workspace_id: UUID) -> None:
 
     if (await db.execute(has_shared().limit(1))).first() is not None:
         return
-    await lock_workspace(db, workspace_id)
+    await lock_dashboards(db, workspace_id)
     if (await db.execute(has_shared().limit(1))).first() is not None:
         return
     home = Dashboard(workspace_id=workspace_id, owner_id=None, name=HOME, position=0)
@@ -544,7 +556,7 @@ async def create_chart(
 ) -> DashboardCardOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        await lock_workspace(db, workspace_id)
+        await lock_dashboards(db, workspace_id)
         dashboard = await editable_dashboard(db, workspace, dashboard_id)
         await _check_query(db, workspace_id, payload.query)
         _checked_field(await field_catalog(db, workspace_id, payload.field), payload.field)
@@ -683,7 +695,7 @@ async def create_card(
 ) -> DashboardCardOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        await lock_workspace(db, workspace_id)
+        await lock_dashboards(db, workspace_id)
         dashboard = await editable_dashboard(db, workspace, dashboard_id)
         await _check_query(db, workspace_id, payload.query)
         _checked_field(await field_catalog(db, workspace_id, payload.field), payload.field)
@@ -720,7 +732,7 @@ async def create_group(
 ) -> DashboardCardOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        await lock_workspace(db, workspace_id)
+        await lock_dashboards(db, workspace_id)
         dashboard = await editable_dashboard(db, workspace, dashboard_id)
         await _check_tiles(db, workspace_id, payload.tiles)
         if await _held(db, dashboard.id) >= MAX_CARDS:
@@ -756,7 +768,7 @@ async def _owned_card(
     and an Edit JSON save made from the page before an edit sees the edit
     and is refused, instead of replacing the card it just changed."""
 
-    await lock_workspace(db, workspace.workspace_id)
+    await lock_dashboards(db, workspace.workspace_id)
     card = (
         await db.execute(
             select(DashboardCard)
@@ -936,7 +948,7 @@ async def save_layout(
     uow_factory: UnitOfWorkFactory,
 ) -> DashboardCardsOut:
     async with uow_factory() as uow:
-        await lock_workspace(db, workspace.workspace_id)
+        await lock_dashboards(db, workspace.workspace_id)
         dashboard = await editable_dashboard(db, workspace, dashboard_id)
         by_key = {_key(row): row for row in await card_rows(db, dashboard.id)}
         if {card.key for card in payload.cards} != set(by_key):

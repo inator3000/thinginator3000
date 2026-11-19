@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
-from sqlalchemy import make_url
+from sqlalchemy import make_url, text
 
 from tests.databases import database_bundle
 from tests.things_support import member
@@ -121,3 +121,58 @@ async def test_a_card_edit_is_never_lost_to_an_edit_json_save_on_postgresql(
                 assert title not in titles
             outcomes.add((saved, edited))
         assert outcomes <= {(409, 200), (200, 404)}
+
+
+async def test_a_thing_is_created_while_a_dashboard_save_is_under_way_on_postgresql(
+    postgres_database: str,
+) -> None:
+    # Dashboard writes wait only for each other. A page opened, a layout or
+    # an import being saved must not hold up a Thing created in the same
+    # workspace meanwhile, nor wait for one.
+    async with _bundle(postgres_database) as database:
+        alice = await member(database, "alice")
+        home = await _home(alice)
+        cards = await _cards(alice, home)
+        order = [
+            {"key": card["key"], "column": card["column"], "span": card["span"], "hidden": False}
+            for card in reversed(cards)
+        ]
+        async with database.engine.connect() as connection:
+            # Holds a card row the layout save writes: the save takes its
+            # locks first, then waits here, mid-way, until this lets go.
+            transaction = await connection.begin()
+            await connection.execute(
+                text("SELECT id FROM dashboard_cards WHERE id = :id FOR UPDATE"),
+                {"id": cards[0]["id"]},
+            )
+            layout = asyncio.create_task(
+                alice.call("PUT", f"/api/dashboards/{home}/layout", {"cards": order})
+            )
+            await _until_a_backend_waits_for_a_lock(database)
+            created = asyncio.create_task(alice.call("POST", "/api/things", {"name": "Meanwhile"}))
+            done, _ = await asyncio.wait({created}, timeout=10)
+            await transaction.rollback()
+        status, _body, _ = await created
+        assert created in done, "creating a Thing waited for the dashboard save"
+        assert status == 201
+        assert (await layout)[0] == 200
+        assert [card["key"] for card in await _cards(alice, home)] == [c["key"] for c in order]
+
+
+async def _until_a_backend_waits_for_a_lock(database) -> None:
+    # Autocommit: each poll reads pg_stat_activity afresh.
+    async with database.engine.connect() as connection:
+        watcher = await connection.execution_options(isolation_level="AUTOCOMMIT")
+        for _ in range(200):
+            waiting = (
+                await watcher.execute(
+                    text(
+                        "SELECT count(*) FROM pg_stat_activity"
+                        " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                    )
+                )
+            ).scalar_one()
+            if waiting:
+                return
+            await asyncio.sleep(0.05)
+    raise AssertionError("the layout save never reached the held card")

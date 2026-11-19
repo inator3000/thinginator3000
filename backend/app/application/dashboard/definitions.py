@@ -33,7 +33,7 @@ from app.application.dashboard.cards import (
     dashboard_out,
     editable_dashboard,
     field_catalog,
-    lock_workspace,
+    lock_dashboards,
     tile_rows,
     visible_dashboard,
 )
@@ -242,7 +242,7 @@ async def save_definition(
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        await lock_workspace(db, workspace_id)
+        await lock_dashboards(db, workspace_id)
         dashboard = await editable_dashboard(db, workspace, dashboard_id)
         rows = await card_rows(db, dashboard.id)
         now = await _definition(db, dashboard, rows)
@@ -285,7 +285,7 @@ async def import_dashboard(
         raise errors.workspace_editor_required()
     owner_id = None if shared else workspace.actor_id
     async with uow_factory() as uow:
-        await lock_workspace(db, workspace_id)
+        await lock_dashboards(db, workspace_id)
         if await pages.held_dashboards(db, workspace_id, owner_id) >= pages.MAX_DASHBOARDS:
             raise errors.dashboard_limit(pages.MAX_DASHBOARDS)
         await _checked(db, workspace_id, payload.definition, "definition")

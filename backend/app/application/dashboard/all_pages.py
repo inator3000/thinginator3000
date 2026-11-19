@@ -30,7 +30,7 @@ from app.application.dashboard.cards import (
     WRITE_ROLES,
     card_rows,
     dashboards_out,
-    lock_workspace,
+    lock_dashboards,
 )
 from app.application.dashboard.definitions import Location, _card_rows, _definition, _problems
 from app.contracts.dashboard import (
@@ -201,7 +201,7 @@ async def save_pages(
     writer = workspace.role in WRITE_ROLES
     definition = payload.definition
     async with uow_factory() as uow:
-        await lock_workspace(db, workspace_id)
+        await lock_dashboards(db, workspace_id)
         held = await _pages(db, workspace, editable=True)
         now = await _as_definition(db, held)
         if now.model_dump(mode="json") != payload.read.model_dump(mode="json"):
@@ -307,7 +307,7 @@ async def import_pages(
     if "shared" in scopes and workspace.role not in WRITE_ROLES:
         raise errors.workspace_editor_required()
     async with uow_factory() as uow:
-        await lock_workspace(db, workspace_id)
+        await lock_dashboards(db, workspace_id)
         matched, unclear = _by_name(
             [(scope, page.name) for page, scope in zip(definition.pages, scopes, strict=True)],
             await _pages(db, workspace, editable=True) if payload.mode == "replace" else [],
