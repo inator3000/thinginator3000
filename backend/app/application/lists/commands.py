@@ -422,9 +422,17 @@ async def add_item(
             position=0 if last is None else last + 1,
             note=payload.note,
         )
-        db.add(item)
-        _touch(the_list)
-        await db.flush()
+        try:
+            # Added inside the savepoint: opening one flushes what is pending.
+            async with db.begin_nested():
+                db.add(item)
+                _touch(the_list)
+                await db.flush()
+        except IntegrityError:
+            # Deleted by another request since it was read above: its key is
+            # gone with it, and the Thing is not found as if it were already.
+            await get_owned_thing(db, workspace_id, payload.thing_id)
+            raise
         await db.refresh(item)
         result = await _one_out(db, workspace_id, item)
         await uow.commit()
