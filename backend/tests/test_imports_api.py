@@ -28,7 +28,7 @@ from app.ports.imports import ImportLimits
 from app.transport.dependencies import get_import_limits
 from db.models import ThingFile, ThingImport, WorkspaceMembership, utc_now
 from tests.app_http import app_request, app_request_raw
-from tests.files_support import PDF, image_bytes
+from tests.files_support import PDF, image_bytes, undecodable_photo
 from tests.homebox_support import (
     TYPES,
     attachment,
@@ -409,6 +409,29 @@ async def test_a_file_that_fails_to_decompress_is_skipped_and_the_rest_imported(
         "Second",
         "Third",
     ]
+
+
+@pytest.mark.parametrize(
+    "name", ["exif-tag-of-another-type.jpg", "frame-that-fails-to-decode.avif"]
+)
+async def test_a_photo_that_fails_to_decode_is_skipped_and_the_rest_imported(
+    api_database, storage, name
+) -> None:
+    alice = await member(api_database, "alice")
+    first, second, third = entity("First"), entity("Second"), entity("Third")
+    photo = attachment(second, title="holiday.jpg")
+    data = homebox_zip(
+        [first, second, third], attachments=[photo], files={photo["id"]: undecodable_photo(name)}
+    )
+
+    done = await _import(api_database, alice, data)
+
+    assert (done["status"], done["done"], done["total"]) == ("done", 3, 3), done
+    assert (done["result"]["photos"], done["result"]["files_skipped"]) == (0, 1)
+    messages = [warning["message"] for warning in done["result"]["warnings"]]
+    assert any("Second" in message and "holiday.jpg" in message for message in messages)
+    assert len(await _all_things(alice)) == 3
+    assert list(storage["store"].root.rglob("*.orig")) == []
 
 
 async def test_a_data_file_that_fails_to_decompress_is_an_invalid_archive(

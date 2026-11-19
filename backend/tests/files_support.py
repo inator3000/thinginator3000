@@ -3,11 +3,22 @@
 from __future__ import annotations
 
 from io import BytesIO
+from pathlib import Path
 from uuid import uuid4
 
 from PIL import Image
 
 from tests.app_http import app_request_raw
+
+# Photos Pillow opens and then raises on while decoding them, with something
+# other than an image error: a turned JPEG or WebP whose EXIF holds a tag of
+# another type than the TIFF spec gives it, an AVIF whose frame fails to
+# decode. Found by mutating valid photos; each still opens as an image.
+UNDECODABLE_PHOTOS = Path(__file__).parent / "fixtures" / "undecodable-photos"
+
+
+def undecodable_photo(name: str) -> bytes:
+    return (UNDECODABLE_PHOTOS / name).read_bytes()
 
 
 def image_bytes(

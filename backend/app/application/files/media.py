@@ -14,16 +14,23 @@ would hold one of the worker threads every ``anyio.to_thread`` call shares
 (downloads, file writes, the import). ``decode_photo`` waits for the decode
 slot of the process on the event loop instead and only then takes a thread,
 so the kit's lock is never contended.
+
+A photo the decoder raises on with something other than its refusal is
+refused all the same (``_decode``): one damaged upload answers 422, and an
+import skips it instead of stopping at that Thing on every attempt.
 """
 
 from __future__ import annotations
 
 import asyncio
+import struct
 import weakref
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import anyio
 from inator_backend_kit import photos
+from inator_backend_kit.errors import ApplicationError
 from inator_backend_kit.photos import PDF_TYPE, TEXT_TYPE, sha256
 
 from app.application.errors import unsupported_file
@@ -44,6 +51,20 @@ PREVIEW_DECODER = photos.PhotoDecoder(
 _DECODE_SLOTS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, anyio.CapacityLimiter] = (
     weakref.WeakKeyDictionary()
 )
+# What Pillow raises on a damaged photo: the kit's decoder refuses the first
+# three itself; the others escape it from turning a photo upright whose EXIF
+# holds a tag of an unexpected type (``struct.error``, ``TypeError``,
+# ``AttributeError``) and from an AVIF frame that fails to decode
+# (``RuntimeError``).
+_UNDECODABLE = (
+    OSError,
+    ValueError,
+    SyntaxError,
+    struct.error,
+    TypeError,
+    AttributeError,
+    RuntimeError,
+)
 
 
 @dataclass(frozen=True)
@@ -58,8 +79,17 @@ def photo(data: bytes) -> Photo:
     """Decode a photo at thumbnail scale, apply its EXIF orientation and make
     the list thumbnail (no metadata; the original is kept byte for byte)."""
 
-    made = DECODER.decode(data)
+    made = _decode(DECODER.decode, data)
     return Photo(made.content_type, made.width, made.height, made.thumbnail)
+
+
+def _decode[T](decode: Callable[[bytes], T], data: bytes) -> T:
+    try:
+        return decode(data)
+    except ApplicationError:
+        raise
+    except _UNDECODABLE as error:
+        raise unsupported_file() from error
 
 
 def _decode_slot() -> anyio.CapacityLimiter:
@@ -81,7 +111,9 @@ async def decode_preview(data: bytes) -> bytes:
     """The preview of a stored photo (``PREVIEW_EDGE``, no metadata), made on
     a worker thread one decode at a time, as ``decode_photo``."""
 
-    made = await anyio.to_thread.run_sync(PREVIEW_DECODER.decode, data, limiter=_decode_slot())
+    made = await anyio.to_thread.run_sync(
+        _decode, PREVIEW_DECODER.decode, data, limiter=_decode_slot()
+    )
     if made.preview is None:  # the decoder always makes one with a preview edge
         raise unsupported_file()
     return made.preview

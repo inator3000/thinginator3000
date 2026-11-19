@@ -19,7 +19,14 @@ from app.application.files import media
 from app.infrastructure.file_store import DiskFileStore, get_file_store
 from app.ports.files import FileLimits
 from app.transport.dependencies import get_file_limits
-from tests.files_support import PDF, image_bytes, lossless_jpeg, mpo_bytes, multiscan_jpeg
+from tests.files_support import (
+    PDF,
+    image_bytes,
+    lossless_jpeg,
+    mpo_bytes,
+    multiscan_jpeg,
+    undecodable_photo,
+)
 from tests.things_support import member
 
 pytestmark = pytest.mark.asyncio
@@ -261,6 +268,32 @@ async def test_a_file_of_the_wrong_type_is_refused(
     assert body["detail"]["code"] == "file.unsupported_type"
     assert _all_files(file_store) == []
     assert (await alice.ok("GET", f"/api/things/{thing['id']}/{route}"))["items"] == []
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "exif-tag-of-another-type.jpg",
+        "exif-string-tag-of-another-type.jpg",
+        "exif-rational-as-text.webp",
+        "frame-that-fails-to-decode.avif",
+    ],
+)
+async def test_a_photo_that_fails_to_decode_is_refused_as_a_photo_and_kept_as_a_document(
+    api_database, file_store, name
+) -> None:
+    alice = await member(api_database, "alice")
+    thing = await alice.thing("Lamp")
+    data = undecodable_photo(name)
+
+    status, body = await alice.upload(f"/api/things/{thing['id']}/photos", data, name)
+    assert status == 422, body
+    assert body["detail"]["code"] == "file.unsupported_type"
+    assert (await alice.ok("GET", f"/api/things/{thing['id']}/photos"))["items"] == []
+    assert _all_files(file_store) == []
+    # The same bytes as a document are stored as they are, as before.
+    status, body = await alice.upload(f"/api/things/{thing['id']}/documents", data, name)
+    assert status == 201, body
 
 
 async def test_upload_without_a_file_is_refused(api_database, file_store) -> None:
