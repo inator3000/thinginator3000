@@ -99,6 +99,92 @@ describe('the settings store', () => {
     expect(settings.warrantyEndedDays).toBe(3)
   })
 
+  it("does not keep the workspace left's settings when the new one's read fails", async () => {
+    answerPerWorkspace([office.id])
+    const auth = useAuthStore()
+    const settings = useSettingsStore()
+    auth.setActiveWorkspace(home.id)
+    await settings.load()
+    expect(settings.defaultSearch).toBe('tag:lab')
+
+    auth.setActiveWorkspace(office.id)
+    await settings.load()
+    await flushPromises()
+
+    expect(settings.defaultSearch).toBe('status:owned -is:place')
+    expect(settings.defaultCurrency).toBe('EUR')
+    expect(settings.warrantySoonDays).toBe(30)
+    expect(settings.warrantyEndedDays).toBe(7)
+  })
+
+  // Settings → General in Office, before any page read Office's settings.
+  const saves = {
+    currency: (settings: ReturnType<typeof useSettingsStore>) => {
+      settings.adoptDefaultCurrency('UAH')
+      return () => expect(settings.defaultCurrency).toBe('UAH')
+    },
+    'warranty windows': (settings: ReturnType<typeof useSettingsStore>) => {
+      settings.adoptWarrantyWindows(45, 5)
+      return () => expect([settings.warrantySoonDays, settings.warrantyEndedDays]).toEqual([45, 5])
+    },
+    'default search': (settings: ReturnType<typeof useSettingsStore>) => {
+      settings.adoptDefaultSearch(office.id, 'tag:office')
+      return () => expect(settings.defaultSearch).toBe('tag:office')
+    },
+  }
+  for (const [what, save] of Object.entries(saves))
+    it(`keeps the ${what} Settings saved for the new workspace when its read fails`, async () => {
+      answerPerWorkspace([office.id])
+      const auth = useAuthStore()
+      const settings = useSettingsStore()
+      auth.setActiveWorkspace(home.id)
+      await settings.load()
+      auth.setActiveWorkspace(office.id)
+      const kept = save(settings)
+      await settings.load()
+      await flushPromises()
+
+      kept()
+      // Nothing of Home's: what was not saved is what every workspace starts with.
+      expect(settings.defaultCurrency).not.toBe('USD')
+      expect(settings.defaultSearch).not.toBe('tag:lab')
+      expect(settings.warrantySoonDays).not.toBe(10)
+    })
+
+  it('reads the first workspace again on the way back after the other one failed', async () => {
+    const asked = answerPerWorkspace([office.id])
+    const auth = useAuthStore()
+    const settings = useSettingsStore()
+    auth.setActiveWorkspace(home.id)
+    await settings.load()
+    auth.setActiveWorkspace(office.id)
+    await settings.load()
+    auth.setActiveWorkspace(home.id)
+    await settings.load()
+    await flushPromises()
+
+    expect(asked).toEqual([home.id, office.id, home.id])
+    expect(settings.defaultSearch).toBe('tag:lab')
+    expect(settings.defaultCurrency).toBe('USD')
+    expect(settings.warrantySoonDays).toBe(10)
+  })
+
+  it("does not bring the other workspace's saved currency back to the first one", async () => {
+    answerPerWorkspace()
+    const auth = useAuthStore()
+    const settings = useSettingsStore()
+    auth.setActiveWorkspace(home.id)
+    await settings.load()
+    auth.setActiveWorkspace(office.id)
+    settings.adoptDefaultCurrency('UAH')
+    auth.setActiveWorkspace(home.id)
+    await settings.load()
+    await flushPromises()
+
+    expect(settings.defaultCurrency).toBe('USD')
+    expect(settings.defaultSearch).toBe('tag:lab')
+  })
+
   it('keeps a currency Settings saved when the read after it fails', async () => {
     answerPerWorkspace([home.id])
     const auth = useAuthStore()
