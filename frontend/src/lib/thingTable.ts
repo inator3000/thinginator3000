@@ -251,7 +251,14 @@ export function useThingColumns() {
   const query = computed(() =>
     columns.value.join(',') === DEFAULT_COLUMNS.join(',') ? undefined : columns.value.join(','),
   )
+  // Columns taken from a new address (a bare one: the menu's Things, Back)
+  // are shown, not chosen: only a choice made here is remembered and put in
+  // the address, so following a link never overwrites what was chosen.
+  let adopted: string | null = null
   watch(columns, (next) => {
+    const taken = next.join(',') === adopted
+    adopted = null
+    if (taken) return
     try {
       globalThis.localStorage?.setItem(STORE, next.join(','))
     } catch {
@@ -264,8 +271,10 @@ export function useThingColumns() {
   watch(
     () => route.query.cols,
     (asked) => {
-      const parsed = parseColumns(firstValue(asked)) ?? [...DEFAULT_COLUMNS]
-      if (parsed.join(',') !== columns.value.join(',')) columns.value = parsed
+      const parsed = parseColumns(firstValue(asked)) ?? storedColumns() ?? [...DEFAULT_COLUMNS]
+      if (parsed.join(',') === columns.value.join(',')) return
+      adopted = parsed.join(',')
+      columns.value = parsed
     },
   )
   return { columns, query }
