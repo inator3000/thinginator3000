@@ -9,10 +9,21 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, date, datetime, time, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_FLOOR, Decimal, InvalidOperation
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, and_, func, literal, not_, or_, select, true
+from sqlalchemy import (
+    ColumnElement,
+    Numeric,
+    Select,
+    and_,
+    func,
+    literal,
+    not_,
+    or_,
+    select,
+    true,
+)
 from sqlalchemy.orm import aliased
 
 from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef, ListRef, ref_key
@@ -43,6 +54,9 @@ from db.models import (
 )
 
 MAX_NUMBER = Decimal("1e18")
+# Every number a Thing holds is a multiple of this: a number field keeps six
+# decimals, a price two, a quantity none.
+_STEP = Decimal(1).scaleb(-max(Thing.price.type.scale, ThingFieldValue.number_value.type.scale))
 # Keys of one part, and what each is about.
 KEYS = {
     "class": "class",
@@ -122,7 +136,19 @@ def number(text: str, unit: str | None = None) -> Decimal | None:
         return None
     if not value.is_finite() or abs(value) >= MAX_NUMBER:
         return None
-    return value
+    below = value.quantize(_STEP, rounding=ROUND_FLOOR)
+    if below != value:
+        # Finer than any value a Thing holds, so strictly between two of them:
+        # it compares with every one as their midpoint does, which a database
+        # can bind (PostgreSQL's driver cannot 1e-99999, SQLite reads it as 0).
+        return below + _STEP / 2
+    return below
+
+
+def _number(value: Decimal) -> ColumnElement[Decimal]:
+    # A plain NUMERIC, not the column's type: as NUMERIC(14,2) PostgreSQL rounds
+    # it first (price>9.999 missed 10.00) and refuses one longer than the column.
+    return literal(value, Numeric())
 
 
 def _fail(message: str, span: Span) -> QueryError:
@@ -273,7 +299,7 @@ class _Compiler:
                 Thing.id.in_(
                     select(ThingFieldValue.thing_id).where(
                         ThingFieldValue.workspace_id == self.workspace_id,
-                        ThingFieldValue.number_value == as_number,
+                        ThingFieldValue.number_value == _number(as_number),
                     )
                 )
             )
@@ -559,7 +585,7 @@ class _Compiler:
         if about.type == "number":
             currencies: list[tuple[str, Span]] = []
 
-            def amount(text: str, span: Span) -> Decimal:
+            def amount(text: str, span: Span) -> ColumnElement[Decimal]:
                 if about is PRICE:
                     text, span, currency, at = _with_currency(text, span)
                     if currency is not None and at is not None:
@@ -569,7 +595,7 @@ class _Compiler:
                 given = number(text)
                 if given is None:
                     raise _fail(f"{what} is a number: compare it with a number", span)
-                return given
+                return _number(given)
 
             if ends is None:
                 condition = _compare(column, op, amount(text, span))
@@ -670,11 +696,11 @@ class _Compiler:
             op, text, span = compared(node)
             column = ThingFieldValue.number_value
 
-            def given(text: str, span: Span) -> Decimal:
+            def given(text: str, span: Span) -> ColumnElement[Decimal]:
                 found = number(text, item.unit)
                 if found is None:
                     raise _fail(f"{what} is a number field: compare it with a number", span)
-                return found
+                return _number(found)
 
             ends = ranged(node)
             if ends is not None:
