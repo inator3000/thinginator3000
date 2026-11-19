@@ -2,6 +2,10 @@
 // started in one workspace and answered after the switch must not become the
 // next workspace's default search, currency and warranty days. The real API
 // client runs; only the network under it is replaced, answering per workspace.
+// A currency saved in Settings before anything read the store leaves the
+// rest of the workspace's settings still to be read, and a workspace whose
+// read fails starts from what every workspace starts with, not from the one
+// left.
 import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -64,7 +68,49 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
+function answerPerWorkspace(failing: string[] = []): string[] {
+  const asked: string[] = []
+  mocks.fetcher.mockImplementation(async (input: unknown, init?: RequestInit) => {
+    const request = input instanceof Request ? input : new Request(String(input), init)
+    const id = request.headers.get('X-Workspace-ID') ?? ''
+    asked.push(id)
+    if (failing.includes(id)) return Response.json({ detail: 'unavailable' }, { status: 503 })
+    return Response.json(settingsOf[id])
+  })
+  return asked
+}
+
 describe('the settings store', () => {
+  it('still reads the default search and warranty windows after Settings saved a currency', async () => {
+    const asked = answerPerWorkspace()
+    const auth = useAuthStore()
+    const settings = useSettingsStore()
+    auth.setActiveWorkspace(home.id)
+    // A fresh tab opens Settings → General first and picks a currency there.
+    settings.adoptDefaultCurrency('UAH')
+    expect(settings.defaultCurrency).toBe('UAH')
+    // Then the Things page asks for the settings it searches by.
+    await settings.load()
+    await flushPromises()
+
+    expect(asked).toEqual([home.id])
+    expect(settings.defaultSearch).toBe('tag:lab')
+    expect(settings.warrantySoonDays).toBe(10)
+    expect(settings.warrantyEndedDays).toBe(3)
+  })
+
+  it('keeps a currency Settings saved when the read after it fails', async () => {
+    answerPerWorkspace([home.id])
+    const auth = useAuthStore()
+    const settings = useSettingsStore()
+    auth.setActiveWorkspace(home.id)
+    settings.adoptDefaultCurrency('UAH')
+    await settings.load()
+    await flushPromises()
+
+    expect(settings.defaultCurrency).toBe('UAH')
+  })
+
   it("does not take the workspace left's late answer as the new one's settings", async () => {
     const held: Array<() => void> = []
     const asked: string[] = []

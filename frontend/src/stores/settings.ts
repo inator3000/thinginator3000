@@ -71,10 +71,10 @@ export const useSettingsStore = defineStore('settings', () => {
     )
   }
 
-  /** The active workspace's default as Settings → Workspaces just saved it. */
+  /** The active workspace's default as Settings → Workspaces just saved it.
+   * Only the currency: its other settings are still read when not read yet. */
   function adoptDefaultCurrency(code: string): void {
     defaultCurrency.value = code
-    loadedFor.value = workspaceKey()
   }
 
   // Counts the windows Settings saved, so a page under the dialog (the
