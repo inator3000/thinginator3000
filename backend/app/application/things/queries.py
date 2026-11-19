@@ -9,13 +9,14 @@ from uuid import UUID
 
 from inator_backend_kit import workspace_owned_row_or_error
 from inator_backend_kit.context import OperationContext
-from inator_backend_kit.pagination import CursorCodec, CursorShapeMismatch, apply_keyset
+from inator_backend_kit.pagination import CursorShapeMismatch, apply_keyset
 from sqlalchemy import ColumnElement, Numeric, Select, case, func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application import thing_query
 from app.application.classes import state as class_state
+from app.application.cursors import INTEGER_RANGE, BindableCursorCodec
 from app.application.errors import (
     fields_invalid,
     filter_conflict,
@@ -61,13 +62,13 @@ class _SortKeys:
 @dataclass(frozen=True)
 class _Order:
     keys: _SortKeys
-    codec: CursorCodec
+    codec: BindableCursorCodec
     # One direction per sort column.
     directions: tuple[str, ...]
 
 
 def _order(keys: _SortKeys, sort: str, *directions: str) -> _Order:
-    codec = CursorCodec(namespace=CURSOR_NAMESPACE, sort=sort, key_types=keys.types)
+    codec = BindableCursorCodec(namespace=CURSOR_NAMESPACE, sort=sort, key_types=keys.types)
     return _Order(keys, codec, directions)
 
 
@@ -131,7 +132,7 @@ DEFAULT_DIRECTIONS = {
     ThingSort.CREATED_DESC: DESC,
     ThingSort.UPDATED_DESC: DESC,
 }
-EVENT_CURSOR = CursorCodec(
+EVENT_CURSOR = BindableCursorCodec(
     namespace="thinginator.thing-events", sort="created_desc", key_types=(datetime, UUID)
 )
 MAINTENANCE_AHEAD_DAYS = 30
@@ -217,6 +218,9 @@ def _cursor_values(order: _Order, cursor: str, query: dict) -> tuple:
         for at, kind in enumerate(order.keys.kinds):
             if kind == "rank" and out[at] not in (0, 1):
                 raise CursorShapeMismatch("Column cursor rank is out of range")
+            # A whole number as it is: the quantity or the asset id, Integer columns.
+            if kind == "plain" and isinstance(out[at], int) and out[at] not in INTEGER_RANGE:
+                raise CursorShapeMismatch("Column cursor value is out of range")
             if kind == "number":
                 number = columns.number_from_cursor(out[at])
                 if number is None:
