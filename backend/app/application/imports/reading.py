@@ -25,11 +25,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import lzma
 import math
 import re
 import struct
 import weakref
 import zipfile
+import zlib
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -58,6 +60,28 @@ _SLOTS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, anyio.CapacityLimit
 CENTRAL_DIRECTORY_BYTES_PER_ENTRY = 1024
 _CENTRAL_RECORD = struct.Struct("<4s24xHHH12x")  # 46 bytes: the lengths that follow it
 _CENTRAL_SIGNATURE = b"PK\x01\x02"
+
+try:
+    from compression.zstd import ZstdError
+except ImportError:  # without the module ``zipfile`` refuses such entries (RuntimeError)
+    ZstdError = zlib.error
+
+# What reading one entry of a damaged archive raises: ``zipfile``'s own
+# errors, a compressed stream that does not decompress (zlib, bzip2's
+# ``OSError``, lzma, zstd), a name in the entry's header that does not
+# decode, a compression method or version it does not implement.
+_UNREADABLE_ENTRY = (
+    zipfile.BadZipFile,
+    RuntimeError,
+    NotImplementedError,
+    OSError,
+    EOFError,
+    ValueError,
+    struct.error,
+    zlib.error,
+    lzma.LZMAError,
+    ZstdError,
+)
 _SURROGATE = re.compile(r"[\ud800-\udfff]")
 
 
@@ -131,7 +155,14 @@ class ExportArchive:
             with path.open("rb") as handle:
                 _count_entries(handle, limits)
             self._zip = zipfile.ZipFile(path)
-        except (zipfile.BadZipFile, OSError, ValueError, struct.error) as error:
+        except (
+            zipfile.BadZipFile,
+            OSError,
+            ValueError,
+            struct.error,
+            # An entry made by a newer zip version than ``zipfile`` reads.
+            NotImplementedError,
+        ) as error:
             raise import_invalid_archive("not_a_zip", self.EXPECTED) from error
         try:
             self._index(limits)
@@ -200,7 +231,7 @@ class ExportArchive:
         try:
             with self._zip.open(info) as handle:
                 data = handle.read(limit + 1)
-        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, EOFError) as error:
+        except _UNREADABLE_ENTRY as error:
             raise AttachmentUnreadable("unreadable") from error
         if len(data) > limit:
             raise AttachmentUnreadable("too_large")

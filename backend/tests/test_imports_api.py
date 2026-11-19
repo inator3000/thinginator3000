@@ -371,6 +371,74 @@ async def test_a_file_that_is_not_what_it_claims_is_skipped_with_a_warning(
     assert len(stored) == 1
 
 
+def _damaged(data: bytes, name: str) -> bytes:
+    """``data`` with the start of one entry's deflate stream overwritten: the
+    archive still opens, that entry fails to decompress."""
+
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        info = archive.getinfo(name)
+        assert info.compress_type == zipfile.ZIP_DEFLATED and info.compress_size > 40
+        start = info.header_offset + 30 + len(info.filename.encode()) + len(info.extra)
+    out = bytearray(data)
+    for at in range(start, start + 12):
+        out[at] ^= 0xFF
+    return bytes(out)
+
+
+async def test_a_file_that_fails_to_decompress_is_skipped_and_the_rest_imported(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    first, second, third = entity("First"), entity("Second"), entity("Third")
+    manual = attachment(second, "manual", title="manual.txt")
+    text = ("An ordinary manual, page after page.\n" * 400).encode()
+    data = _damaged(
+        homebox_zip([first, second, third], attachments=[manual], files={manual["id"]: text}),
+        f"attachments/{manual['id']}",
+    )
+
+    done = await _import(api_database, alice, data)
+
+    assert (done["status"], done["done"], done["total"]) == ("done", 3, 3), done
+    assert done["result"]["things"] == 3
+    assert done["result"]["files_skipped"] == 1
+    messages = [warning["message"] for warning in done["result"]["warnings"]]
+    assert any("Second" in message and "manual.txt" in message for message in messages)
+    assert sorted(thing["name"] for thing in await _all_things(alice)) == [
+        "First",
+        "Second",
+        "Third",
+    ]
+
+
+async def test_a_data_file_that_fails_to_decompress_is_an_invalid_archive(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    data = _damaged(homebox_zip([entity(f"Thing {n}") for n in range(50)]), "entities.json")
+
+    status, body = await _upload(alice, data)
+
+    assert status == 422, body
+    assert body["detail"]["code"] == "import.invalid_archive"
+    assert _archive_files(storage) == []
+
+
+async def test_an_archive_of_a_zip_version_not_read_is_an_invalid_archive(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    data = bytearray(homebox_zip([entity("Lamp")]))
+    # "Version needed to extract" of the first central directory record: 18.8.
+    data[data.index(b"PK\x01\x02") + 6] = 188
+
+    status, body = await _upload(alice, bytes(data))
+
+    assert status == 422, body
+    assert body["detail"]["code"] == "import.invalid_archive"
+    assert _archive_files(storage) == []
+
+
 async def test_entries_outside_the_layout_are_ignored_and_never_written(
     api_database, storage, tmp_path
 ) -> None:
