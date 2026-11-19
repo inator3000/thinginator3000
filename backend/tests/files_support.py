@@ -11,14 +11,21 @@ from PIL import Image
 from tests.app_http import app_request_raw
 
 # Photos Pillow opens and then raises on while decoding them, with something
-# other than an image error: a turned JPEG or WebP whose EXIF holds a tag of
-# another type than the TIFF spec gives it, an AVIF whose frame fails to
-# decode. Found by mutating valid photos; each still opens as an image.
-UNDECODABLE_PHOTOS = Path(__file__).parent / "fixtures" / "undecodable-photos"
+# other than an image error: a JPEG or WebP turned by EXIF orientation 6 whose
+# EXIF holds a tag of another type than the TIFF spec gives it, an AVIF whose
+# frame fails to decode. Found by mutating valid 64x48 photos; each still
+# opens as an image.
+DAMAGED_PHOTOS = Path(__file__).parent / "fixtures" / "damaged-photos"
+DAMAGED_EXIF = [
+    "exif-tag-of-another-type.jpg",
+    "exif-string-tag-of-another-type.jpg",
+    "exif-rational-as-text.webp",
+]
+UNDECODABLE_FRAME = "frame-that-fails-to-decode.avif"
 
 
-def undecodable_photo(name: str) -> bytes:
-    return (UNDECODABLE_PHOTOS / name).read_bytes()
+def damaged_photo(name: str) -> bytes:
+    return (DAMAGED_PHOTOS / name).read_bytes()
 
 
 def image_bytes(

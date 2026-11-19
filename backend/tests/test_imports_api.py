@@ -28,7 +28,13 @@ from app.ports.imports import ImportLimits
 from app.transport.dependencies import get_import_limits
 from db.models import ThingFile, ThingImport, WorkspaceMembership, utc_now
 from tests.app_http import app_request, app_request_raw
-from tests.files_support import PDF, image_bytes, undecodable_photo
+from tests.files_support import (
+    DAMAGED_EXIF,
+    PDF,
+    UNDECODABLE_FRAME,
+    damaged_photo,
+    image_bytes,
+)
 from tests.homebox_support import (
     TYPES,
     attachment,
@@ -411,17 +417,30 @@ async def test_a_file_that_fails_to_decompress_is_skipped_and_the_rest_imported(
     ]
 
 
-@pytest.mark.parametrize(
-    "name", ["exif-tag-of-another-type.jpg", "frame-that-fails-to-decode.avif"]
-)
+async def test_a_photo_whose_exif_is_damaged_is_imported(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    lamp = entity("Lamp")
+    photo = attachment(lamp, title="lamp.jpg")
+    data = homebox_zip(
+        [lamp], attachments=[photo], files={photo["id"]: damaged_photo(DAMAGED_EXIF[0])}
+    )
+
+    done = await _import(api_database, alice, data)
+
+    assert (done["status"], done["done"], done["total"]) == ("done", 1, 1), done
+    assert (done["result"]["photos"], done["result"]["files_skipped"]) == (1, 0)
+
+
 async def test_a_photo_that_fails_to_decode_is_skipped_and_the_rest_imported(
-    api_database, storage, name
+    api_database, storage
 ) -> None:
     alice = await member(api_database, "alice")
     first, second, third = entity("First"), entity("Second"), entity("Third")
     photo = attachment(second, title="holiday.jpg")
     data = homebox_zip(
-        [first, second, third], attachments=[photo], files={photo["id"]: undecodable_photo(name)}
+        [first, second, third],
+        attachments=[photo],
+        files={photo["id"]: damaged_photo(UNDECODABLE_FRAME)},
     )
 
     done = await _import(api_database, alice, data)
