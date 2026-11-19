@@ -333,6 +333,10 @@ describe('a static list', () => {
     await open()
     expect(byLabel('Lens: list item actions')).toBeNull()
     expect(button('Add things')).toBeUndefined()
+    // The list's own order has no way to turn: the sort shows no arrow until a field is picked.
+    const arrows = () =>
+      document.querySelectorAll('[aria-label="Sort ascending"], [aria-label="Sort descending"]')
+    expect(arrows()).toHaveLength(0)
     document.querySelector<HTMLElement>('[aria-label^="Sort by"]')?.click()
     await flushPromises()
     ;[...document.querySelectorAll<HTMLElement>('[role="option"]')]
@@ -344,6 +348,7 @@ describe('a static list', () => {
       sort: 'name',
       direction: 'asc',
     })
+    expect(arrows()).toHaveLength(1)
     expect(api.updateList).not.toHaveBeenCalled()
   })
 

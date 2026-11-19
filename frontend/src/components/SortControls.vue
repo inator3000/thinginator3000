@@ -24,7 +24,7 @@ const fields = computed(() =>
     : offered.value,
 )
 // What Custom stands for, as the search says it: in the chip's name ("Sort by
-// (sort:price:desc): Custom") and its title, not in a tip beside it, which
+// (sort:price:desc): Custom") and the pill's title, not in a tip beside it, which
 // widened the row when it came (Misaka 20:10).
 const term = computed(() =>
   custom.value
