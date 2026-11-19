@@ -1,10 +1,10 @@
 """Text a client writes into a query string: a search, a tag to filter by.
 
-It is held to the character policy of request bodies (the kit's
-``storable_text``, one line): a NUL, which PostgreSQL refuses even as a bound
-parameter, a lone surrogate half, a line break or another control character
-answers 422 ``text_unstorable`` / ``text_not_single_line``, as in a saved
-list's search.
+A NUL, which PostgreSQL refuses even as a bound parameter, or a lone
+surrogate half answers 422 ``text_unstorable``, as in a request body (the
+kit's ``storable_text``). Nothing else is refused: a tab pasted into the
+search box reads as a space, and a default search stored with one keeps
+opening the Things page.
 
 FastAPI applies a parameter type's own metadata only when ``Query()`` stands
 in the same ``Annotated``; as the default (``q: QueryText = Query()``) it is
@@ -17,6 +17,6 @@ from typing import Annotated
 
 from inator_backend_kit import storable_text
 
-QueryText = Annotated[str, storable_text(single_line=True)]
+QueryText = Annotated[str, storable_text()]
 
 __all__ = ["QueryText"]

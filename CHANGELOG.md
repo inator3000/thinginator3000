@@ -44,7 +44,9 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   `class.name_reserved`), and an import brings one in as `Details (2)`.
   Ranges `price:100..500`, `bought:2025-01..2025-06` (and a class number
   field's, `gpu.vram:8..16`); a currency after a price, `price>1000eur`,
-  keeps that currency alone. A field added to Details or Purchase is a table
+  keeps that currency alone. A number is compared as written, whatever the
+  price or field keeps (`price>9.999` finds 10.00, `price>=1e-99999` leaves
+  out the free Things). A field added to Details or Purchase is a table
   column (Columns) and says its value on cards and rows sorted by it.
   The place picker looks for what is typed as one quoted phrase, so a
   `19" rack` is found by its name. The field
@@ -542,8 +544,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
 - **Text rules:** names and other one-line fields refuse line breaks, tabs and
   control characters (422 naming the field); notes and a class's description
   keep their lines; a NUL in any text field of a request body answers 422.
-  So does one in a search or tag of a query string (`q`, `tag`), which is
-  also one line, as a workspace's default search is.
+  So does one in a search or tag of a query string (`q`, `tag`) or in a
+  workspace's default search.
 - **Image retention** (ci-kit 2a51bbb1): the deploy removes this app's expired
   images from the deploy host. It never removed one before: Docker refuses
   to remove by ID an image with several references, and the refusal was
@@ -583,7 +585,8 @@ token alone with its account (`username`), `via`, `token_name`,
   in any currency, `warranty` the warranty's end (ascending: ending soonest
   first), and Things without a price or a warranty come last either way),
   `GET`/`PATCH`/`DELETE /things/{id}`
-  (`children=move_to_parent|delete_subtree` on delete), `POST
+  (`children=move_to_parent|delete_subtree` on delete; an edited `cursor`
+  is 400, a Thing deleted while it is added to a static list 404), `POST
   /things/{id}/move`, `POST /things/{id}/duplicate`, `GET /things/{id}/events`, `GET /things/tags`, label
   numbers (`GET /things/by-asset/{asset}`, `GET /things/asset-ids/next`).
   A Thing and a place carry `contents_value`, what the Things inside cost.

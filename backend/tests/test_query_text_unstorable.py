@@ -2,8 +2,8 @@
 no database column can hold (NUL), is refused with 422 as in request bodies.
 
 PostgreSQL refuses a NUL in a bound parameter, so before the check these were
-500s there while SQLite answered them; every test runs on both. A search and
-a tag are also one line, as a saved list's are.
+500s there while SQLite answered them; every test runs on both. A tab is
+not refused: pasted into a search it reads as a space.
 """
 
 from __future__ import annotations
@@ -83,16 +83,20 @@ async def test_a_default_search_with_a_nul_is_refused_and_the_old_one_kept(
     assert after["default_search"] == before["default_search"]
 
 
-@pytest.mark.parametrize(
-    "raw", ["/api/things?q=a%0Ab", "/api/things?tag=a%09b", "/api/maintenance?q=a%0Db"]
-)
-async def test_a_search_or_tag_is_one_line_as_a_saved_search_is(api_database, raw: str) -> None:
+async def test_a_tab_in_a_search_or_default_search_reads_as_a_space(api_database) -> None:
     alice = await member(api_database, "alice")
+    space = await personal_id(alice)
+    await alice.thing("box card")
 
-    status, body = await _get(alice, raw)
-
-    assert status == 422, (raw, status, body)
-    assert [item["type"] for item in body["detail"]] == ["text_not_single_line"], body
+    status, body = await _get(alice, "/api/things?q=box%09card")
+    assert status == 200, body
+    assert [t["name"] for t in body["items"]] == ["box card"]
+    status, body = await _get(alice, "/api/maintenance?q=box%09card")
+    assert status == 200, body
+    saved = await alice.ok(
+        "PUT", f"/api/workspaces/{space}/default-search", {"default_search": "box\tcard"}
+    )
+    assert saved["default_search"] == "box\tcard"
 
 
 async def test_searches_without_such_characters_still_answer(api_database) -> None:
