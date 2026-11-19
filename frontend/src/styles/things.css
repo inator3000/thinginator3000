@@ -260,15 +260,6 @@ button.t-spec {
   gap: 6px;
 }
 
-.t-sort {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-}
-.t-sort__caption {
-  font-size: 12.5px;
-}
 /* A Thing page's one view and sort control, in the header of the card that
    lists its first Things (a class's slots, or Inside): the sort beside the
    toggle on a desktop; too narrow for the heading's row, it gets one of its

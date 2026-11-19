@@ -159,12 +159,13 @@ const arrow = (view: NonNullable<typeof wrapper>) => view.findComponent(SortDire
 // if it names one; nothing more stands in the row for it (no tip beside the chip).
 const tipTerm = (view: NonNullable<typeof wrapper>) => {
   const row = view.element.querySelector('.t-sort')
-  expect(row?.children).toHaveLength(3)
+  // The pill's glyph, chip, hairline and arrow: no tip among them.
+  expect(row?.children).toHaveLength(4)
+  expect(row?.querySelector('.ik-info-tip')).toBeNull()
   const name = row?.querySelector('.ik-select-chip__button')?.getAttribute('aria-label') ?? ''
   const term = /^Sort by \((.+)\): Custom$/.exec(name)?.[1]
-  expect(row?.querySelector('.ik-select-chip')?.getAttribute('title') ?? undefined).toBe(
-    term ? `Custom sort: ${term}` : undefined,
-  )
+  // The title is the pill's: a pointer over the sort reads what Custom stands for.
+  expect(row?.getAttribute('title') ?? undefined).toBe(term ? `Custom sort: ${term}` : undefined)
   return term
 }
 

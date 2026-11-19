@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { SelectChip, SortDirectionButton } from '@inator/ui-kit/v2'
+import { SortChip } from '@inator/ui-kit/v2'
 import { computed } from 'vue'
 import type { SortModel } from '../lib/view'
 
@@ -37,15 +37,13 @@ function pick(value: string) {
 </script>
 
 <template>
-  <div class="t-sort">
-    <span class="t-muted t-sort__caption">Sort</span>
-    <SelectChip
-      :model-value="chosen"
-      :options="fields"
-      :aria-label="term ? `Sort by (${term})` : 'Sort by'"
-      :title="term ? `Custom sort: ${term}` : undefined"
-      @update:model-value="pick"
-    />
-    <SortDirectionButton v-model="sort.direction.value" />
-  </div>
+  <SortChip
+    v-model:direction="sort.direction.value"
+    class="t-sort"
+    :field="chosen"
+    :options="fields"
+    :field-label="term ? `Sort by (${term})` : 'Sort by'"
+    :title="term ? `Custom sort: ${term}` : undefined"
+    @update:field="pick"
+  />
 </template>

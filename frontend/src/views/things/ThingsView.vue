@@ -1007,14 +1007,10 @@ onMounted(() => {
 </template>
 
 <style scoped>
-/* A phone: the second line is the sort at its left, the view at its right;
-   the chip says Sort in its name, so the caption goes. */
+/* A phone: the second line is the sort at its left, the view at its right. */
 @media (max-width: 767px) {
   .t-stack :deep(.t-sort) {
     margin-right: auto;
-  }
-  .t-stack :deep(.t-sort__caption) {
-    display: none;
   }
 }
 

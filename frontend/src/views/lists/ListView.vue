@@ -24,8 +24,7 @@ import {
   PageAction,
   PageHeader,
   PageShell,
-  SelectChip,
-  SortDirectionButton,
+  SortChip,
   TextInput,
   requestFailureMessage,
   useConfirmAction,
@@ -526,20 +525,14 @@ const subtitle = computed(() => {
         <Card>
           <CardContent padding="compact">
             <div class="l-toolbar">
-              <div class="t-sort">
-                <span class="t-muted t-sort__caption">Sort</span>
-                <SelectChip
-                  :model-value="sortKey"
-                  :options="sortOptions"
-                  aria-label="Sort by"
-                  @update:model-value="pickSort(String($event))"
-                />
-                <SortDirectionButton
-                  v-if="!manual"
-                  :model-value="direction"
-                  @update:model-value="sortTo(sortKey, $event)"
-                />
-              </div>
+              <SortChip
+                class="t-sort"
+                :field="sortKey"
+                :options="sortOptions"
+                :direction="manual ? undefined : direction"
+                @update:field="pickSort"
+                @update:direction="sortTo(sortKey, $event)"
+              />
               <ViewToggle :model-value="view" table @update:model-value="showAs" />
             </div>
           </CardContent>

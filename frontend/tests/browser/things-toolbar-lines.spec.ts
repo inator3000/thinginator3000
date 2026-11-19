@@ -214,7 +214,9 @@ it.each([
       expect(Math.abs(middle(one) - middle(c.sort))).toBeLessThanOrEqual(1)
     }
     expect(Math.min(c.sort.top, c.view.top)).toBeGreaterThanOrEqual(c.search.bottom)
-    expect(Math.abs(c.sort.left - c.toolbar.left)).toBeLessThanOrEqual(1)
+    expect(
+      Math.abs(box('[role="group"][aria-label="Sort"]').left - c.toolbar.left),
+    ).toBeLessThanOrEqual(1)
     expect(Math.abs(c.view.right - c.toolbar.right)).toBeLessThanOrEqual(1)
     expect(c.direction.right).toBeLessThanOrEqual(c.view.left)
     // Two lines of 36px controls and the gap between them.
@@ -225,10 +227,7 @@ it.each([
     expectHeadOneLine(c)
     expectPressable('.t-results__head .t-select-toggle', 36)
 
-    // The "Sort" caption gives way; the chip still says it.
-    const caption = document.querySelector<HTMLElement>('.t-sort__caption')
-    expect(caption?.getBoundingClientRect().width ?? 0).toBe(0)
-    expect(document.querySelector('button[aria-label^="Sort by"]')).toBeTruthy()
+    expectOneSortPill(c)
 
     // The view: three icons, each a 36px square named and titled by its view.
     expect(c.segments.map((one) => [one.getAttribute('aria-label'), one.title])).toEqual([
@@ -313,11 +312,29 @@ it('at 1280 the toolbar stays one line, the view in words; Select ends the head,
     expect(one.title).toBe('')
   }
   expect(c.help.right).toBeLessThanOrEqual(c.search.right)
-  expect(
-    document.querySelector<HTMLElement>('.t-sort__caption')?.getBoundingClientRect().width,
-  ).toBeGreaterThan(0)
+  expectOneSortPill(c)
   expectHeadOneLine(c)
   expect(c.select.width).toBeGreaterThanOrEqual(24)
   expect(c.select.height).toBeGreaterThanOrEqual(24)
   expectPressable('.t-results__head .t-select-toggle', 24)
 })
+
+// The field and its direction are one control: a group named Sort whose one frame
+// holds the chip and the arrow, the arrow last; no separate "Sort" caption.
+function expectOneSortPill(c: ReturnType<typeof controls>) {
+  const group = document.querySelector<HTMLElement>('[role="group"][aria-label="Sort"]')
+  expect(group).toBeTruthy()
+  const pill = (group as HTMLElement).getBoundingClientRect()
+  expect(getComputedStyle(group as HTMLElement).borderTopWidth).toBe('1px')
+  for (const one of [c.sort, c.direction]) {
+    expect(one.left).toBeGreaterThanOrEqual(pill.left)
+    expect(one.right).toBeLessThanOrEqual(pill.right + 0.5)
+    expect(one.top).toBeGreaterThanOrEqual(pill.top)
+    expect(one.bottom).toBeLessThanOrEqual(pill.bottom + 0.5)
+  }
+  expect(c.direction.left).toBeGreaterThanOrEqual(c.sort.right)
+  expect(Math.abs(pill.right - c.direction.right)).toBeLessThanOrEqual(1.5)
+  expect(
+    [...(group as HTMLElement).childNodes].map((node) => node.textContent?.trim()).join(' '),
+  ).not.toMatch(/^Sort\b/)
+}
