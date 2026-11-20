@@ -81,6 +81,9 @@ const canEdit = useSettingsStore().canEdit()
 const listId = computed(() => String(route.params.id))
 const list = ref<ThingList | null>(null)
 const items = ref<ListItem[]>([])
+// Whether this list's Things have answered once: until then it is loading
+// them, not empty.
+const itemsRead = ref(false)
 const loading = ref(true)
 const missing = ref(false)
 const failure = ref('')
@@ -129,7 +132,10 @@ async function loadItems() {
     : { ...apiSort(sortKey.value), direction: direction.value }
   try {
     const body = await api.listItems(listId.value, { fields: askedFields.value, ...sort })
-    if (ask === itemsAsk) items.value = body.items
+    if (ask === itemsAsk) {
+      items.value = body.items
+      itemsRead.value = true
+    }
   } catch (error) {
     if (ask === itemsAsk)
       failure.value = requestFailureMessage(error, 'The list could not be loaded')
@@ -138,6 +144,7 @@ async function loadItems() {
 
 async function load() {
   loading.value = true
+  itemsRead.value = false
   missing.value = false
   failure.value = ''
   try {
@@ -540,7 +547,11 @@ const subtitle = computed(() => {
 
         <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
 
-        <Card v-if="!items.length && !failure">
+        <Card v-if="!itemsRead && !failure">
+          <CardContent><Loading label="Loading its Things…" /></CardContent>
+        </Card>
+
+        <Card v-else-if="!items.length && !failure">
           <EmptyState
             title="Nothing in this list yet"
             description="Put Things in from here, or from a Thing's page: ⋮, then Add to list."

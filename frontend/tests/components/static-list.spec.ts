@@ -4,7 +4,8 @@
 // refused and the list reloads), writes a note, takes a Thing out, and what
 // they pick to show it in is saved as the list's. A viewer may sort it
 // another way for themself, and nothing is saved. A saved search's address
-// opens the Things page with it.
+// opens the Things page with it. Until its Things answer it says it is
+// loading them, not that it is empty.
 import { ConfirmHost } from '@inator/ui-kit/v2'
 import { ApiError } from '@inator/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -110,6 +111,29 @@ describe('a static list', () => {
     expect(names()).toEqual(['Lens', 'Amp', 'Tripod'])
     expect(notes()).toEqual(['the 50mm one', 'carbon'])
     expect(api.listItems).toHaveBeenCalledWith('l-wish', { fields: [], sort: 'manual' })
+  })
+
+  it('says it is loading its Things, not that it is empty, until they answer', async () => {
+    let answer: (body: { items: unknown[]; total: number }) => void = () => {}
+    api.listItems.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    await open()
+    const page = () => document.body.textContent ?? ''
+    expect(document.querySelector('h1')?.textContent).toContain('Wishlist')
+    expect(page()).toContain('Loading')
+    expect(page()).not.toContain('Nothing in this list yet')
+
+    answer({ items: ITEMS, total: 3 })
+    await flushPromises()
+    expect(names()).toEqual(['Lens', 'Amp', 'Tripod'])
+    expect(page()).not.toContain('Loading')
+  })
+
+  it('says it is empty once its Things answer with none', async () => {
+    api.getList.mockResolvedValue({ ...WISHLIST, item_count: 0 })
+    api.listItems.mockResolvedValue({ items: [], total: 0 })
+    await open()
+    expect(document.body.textContent).toContain('Nothing in this list yet')
+    expect(document.body.textContent).not.toContain('Loading')
   })
 
   // Misaka: on a card the note ran into "Top level" above it, both the same
