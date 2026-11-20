@@ -131,6 +131,29 @@ async def test_built_in_columns_sort_with_missing_values_last(api_database) -> N
     assert await order("place") == ["Saw", "Drill", "Attic", "Garage", "Tape"]
 
 
+async def test_a_built_in_column_by_its_path_sorts_as_that_column(api_database) -> None:
+    alice = await member(api_database, "builtin-path")
+    await alice.thing("aaa", manufacturer="Zebra", quantity=1, purchased_at="2024-05-01")
+    await alice.thing("zzz", manufacturer="Acme", quantity=7, purchased_at="2021-01-01")
+    await alice.thing("mmm")
+
+    async def order(**query) -> list[str]:
+        return _names(await _walk(alice, 2, **query))
+
+    for path, sort in (
+        ("details.manufacturer", "maker"),
+        ("Details.Maker", "maker"),
+        ("details.quantity", "quantity"),
+        ("purchase.bought_on", "bought"),
+    ):
+        for direction in ("asc", "desc"):
+            by_path = await order(sort="field", sort_field=path, direction=direction)
+            assert by_path == await order(sort=sort, direction=direction), (path, direction)
+    assert await order(sort="field", sort_field="details.manufacturer") == ["zzz", "aaa", "mmm"]
+    # A built-in column there is no sort by still sorts as a field no Thing has: by name.
+    assert await order(sort="field", sort_field="purchase.link") == ["aaa", "mmm", "zzz"]
+
+
 async def test_each_item_carries_the_fields_asked_for(api_database) -> None:
     alice = await member(api_database, "fields")
     await _servers(alice)

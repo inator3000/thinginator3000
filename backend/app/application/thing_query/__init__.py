@@ -156,6 +156,22 @@ def find_path(catalog: Catalog, path: str) -> tuple[ClassRef, FieldRef] | None:
     return resolved.found
 
 
+def builtin_sort(catalog: Catalog, path: str) -> str | None:
+    """The ``sort:`` key of the built-in column ``path`` names
+    (``details.manufacturer``: ``maker``), as ``sort:details.manufacturer``
+    sorts; ``None`` where it names no built-in column or one there is no sort
+    by (``purchase.link``)."""
+
+    class_name, dot, field_name = path.partition(".")
+    if not dot:
+        return None
+    try:
+        resolved = sections.resolve(catalog, class_name, field_name, Span(0, 0), Span(0, 0))
+    except QueryError:
+        return None
+    return resolved.column.sort if resolved.column is not None else None
+
+
 def referenced_fields(node: Node | None, catalog: Catalog) -> list[tuple[ClassRef, FieldRef]]:
     out: list[tuple[ClassRef, FieldRef]] = []
     if node is None:
@@ -190,6 +206,7 @@ __all__ = [
     "SortTerm",
     "Span",
     "Text",
+    "builtin_sort",
     "compile_query",
     "condition",
     "find_path",

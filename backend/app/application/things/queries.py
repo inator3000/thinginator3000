@@ -323,11 +323,17 @@ async def thing_order(
         sort_field is not None and not columns.is_field_path(sort_field)
     ):
         raise sort_field_invalid()
+    found = None
+    if sort_field is not None:
+        catalog = await thing_query.load_catalog(db, workspace_id)
+        found = thing_query.find_path(catalog, sort_field)
+        # A built-in column by its path (``details.manufacturer``) sorts as
+        # ``sort:details.manufacturer`` does; one with no sort of its own
+        # (``purchase.link``) as a field no Thing has, as before.
+        builtin = thing_query.builtin_sort(catalog, sort_field)
+        if builtin:
+            sort, sort_field = ThingSort(builtin), None
     if sort in columns.COLUMN_SORTS:
-        found = None
-        if sort_field is not None:
-            catalog = await thing_query.load_catalog(db, workspace_id)
-            found = thing_query.find_path(catalog, sort_field)
         return _column_order(sort, direction or ASC, workspace_id, found)
     if direction is not None and (sort, direction) not in THING_ORDERS:
         raise sort_conflict()

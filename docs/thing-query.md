@@ -273,6 +273,9 @@ The Things table names its class-field columns the same way
 returns each Thing's value of that field, and `sort=field&sort_field=server.ram`
 (or `sort:server.ram` in the query, `thing_query.sort_terms(node, catalog)`)
 sorts by it (a number field as a number, text in any case, Things without a
-value last in both directions). A dynamic list keeps its query as text, its
+value last in both directions). A built-in column's path
+(`sort_field=details.manufacturer`) sorts as that column does
+(`thing_query.builtin_sort`), as `sort:details.manufacturer` does; one with
+no sort of its own (`purchase.link`) sorts by name. A dynamic list keeps its query as text, its
 columns and its sort by the same paths; a field renamed or deleted since
 shows as an empty column and sorts by name.
