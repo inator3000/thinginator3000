@@ -541,7 +541,12 @@ const subtitle = computed(() => {
                 @update:field="pickSort"
                 @update:direction="sortTo(sortKey, $event)"
               />
-              <ViewToggle :model-value="view" table @update:model-value="showAs" />
+              <ViewToggle
+                :model-value="view"
+                table
+                icon-only="phone"
+                @update:model-value="showAs"
+              />
             </div>
           </CardContent>
         </Card>
