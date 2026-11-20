@@ -18,15 +18,15 @@ from sqlalchemy import select
 from db.models import DashboardCard
 from tests.test_dashboard_cards import _card, _home, _servers
 from tests.test_lists_api import _joined
-from tests.things_support import member
+from tests.things_support import Read, member
 
 pytestmark = pytest.mark.asyncio
 
 UUID_TEXT = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
-async def _definition(who, dashboard_id: str) -> dict:
-    return await who.ok("GET", f"/api/dashboards/{dashboard_id}/definition")
+async def _definition(who, dashboard_id: str) -> Read:
+    return await who.read(f"/api/dashboards/{dashboard_id}/definition")
 
 
 async def _furnished(alice) -> str:
@@ -145,7 +145,7 @@ async def test_edit_json_saves_the_name_and_every_card_at_once(api_database) -> 
         "PUT",
         f"/api/dashboards/{home}/definition",
         {
-            "read": await _definition(alice, home),
+            "read_digest": (await _definition(alice, home)).digest,
             "definition": {
                 "name": "  Overview ",
                 "cards": [
@@ -196,7 +196,7 @@ async def test_a_page_changed_after_it_was_read_is_not_overwritten(api_database)
     status, reply, _ = await alice.call(
         "PUT",
         f"/api/dashboards/{home}/definition",
-        {"read": read, "definition": {**read, "name": "Mine"}},
+        {"read_digest": read.digest, "definition": {**read, "name": "Mine"}},
     )
     assert status == 409 and reply["detail"]["code"] == "dashboard.definition_stale"
     now = await _definition(alice, home)
@@ -206,7 +206,7 @@ async def test_a_page_changed_after_it_was_read_is_not_overwritten(api_database)
     saved = await alice.ok(
         "PUT",
         f"/api/dashboards/{home}/definition",
-        {"read": now, "definition": {**now, "name": "Mine"}},
+        {"read_digest": now.digest, "definition": {**now, "name": "Mine"}},
     )
     assert saved["dashboard"]["name"] == "Mine"
     assert "Editor's" in [card["title"] for card in saved["cards"]]
@@ -226,7 +226,11 @@ async def test_a_save_keeps_the_list_a_card_was_made_from(api_database) -> None:
         await db.commit()
 
     read = await _definition(alice, home)
-    await alice.ok("PUT", f"/api/dashboards/{home}/definition", {"read": read, "definition": read})
+    await alice.ok(
+        "PUT",
+        f"/api/dashboards/{home}/definition",
+        {"read_digest": read.digest, "definition": read},
+    )
     async with api_database.session_factory() as db:
         kept = (
             await db.execute(
@@ -247,7 +251,9 @@ async def test_a_definition_that_does_not_hold_is_refused_where_it_is_and_saves_
 
     async def refused(body: dict) -> list[tuple[tuple, str]]:
         status, reply, _ = await alice.call(
-            "PUT", f"/api/dashboards/{home}/definition", {"read": before, "definition": body}
+            "PUT",
+            f"/api/dashboards/{home}/definition",
+            {"read_digest": before.digest, "definition": body},
         )
         assert status == 422, reply
         return [(tuple(one["loc"]), one["msg"]) for one in reply["detail"]]
@@ -329,9 +335,9 @@ async def test_who_may_export_save_and_import(api_database) -> None:
     viewer = await _joined(api_database, alice, "def-rolesv", "viewer")
 
     # A viewer reads a shared page's definition, but saves none and imports none shared.
-    status, body = await viewer("GET", f"/api/dashboards/{home}/definition")
-    assert status == 200 and body == exported
-    unchanged = {"read": exported, "definition": exported}
+    body = await viewer.read(f"/api/dashboards/{home}/definition")
+    assert body == exported and body.digest == exported.digest
+    unchanged = {"read_digest": exported.digest, "definition": exported}
     status, reply = await viewer("PUT", f"/api/dashboards/{home}/definition", unchanged)
     assert status == 403 and reply["detail"]["code"] == "workspace.editor_required"
     status, reply = await viewer(
@@ -343,12 +349,11 @@ async def test_who_may_export_save_and_import(api_database) -> None:
         "POST", "/api/dashboards/import", {"scope": "personal", "definition": exported}
     )
     assert status == 201 and own["scope"] == "personal"
-    status, mine = await viewer("GET", f"/api/dashboards/{own['id']}/definition")
-    assert status == 200
+    mine = await viewer.read(f"/api/dashboards/{own['id']}/definition")
     status, _saved = await viewer(
         "PUT",
         f"/api/dashboards/{own['id']}/definition",
-        {"read": mine, "definition": {**mine, "name": "Mine"}},
+        {"read_digest": mine.digest, "definition": {**mine, "name": "Mine"}},
     )
     assert status == 200
     for method, payload in (("GET", None), ("PUT", unchanged)):

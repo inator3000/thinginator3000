@@ -15,17 +15,26 @@ import { cardsBody, countsGroup, dashboardsBody } from '../components/dashboard-
 import { asRole } from '../components/workspace-role'
 import { transitionsEnded } from './transitions'
 
-const api = vi.hoisted(() => ({
-  dashboard: vi.fn(),
-  places: vi.fn(),
-  dashboards: vi.fn(),
-  dashboardCards: vi.fn(),
-  saveDashboardLayout: vi.fn(),
-  rememberDashboard: vi.fn(),
-  dashboardsDefinition: vi.fn(),
-  lists: vi.fn(),
-  classes: vi.fn(),
-}))
+const api = vi.hoisted(() => {
+  const api = {
+    dashboard: vi.fn(),
+    places: vi.fn(),
+    dashboards: vi.fn(),
+    dashboardCards: vi.fn(),
+    saveDashboardLayout: vi.fn(),
+    rememberDashboard: vi.fn(),
+    dashboardsDefinition: vi.fn(),
+    // Edit all pages reads what Export reads, with its digest and cap.
+    editDashboardsDefinition: vi.fn(async () => ({
+      definition: await api.dashboardsDefinition(true),
+      digest: 'read-digest',
+      maxBytes: 4e6,
+    })),
+    lists: vi.fn(),
+    classes: vi.fn(),
+  }
+  return api
+})
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
   return { ...real, api: { ...real.api, ...api } }

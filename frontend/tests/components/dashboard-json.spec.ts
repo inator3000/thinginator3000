@@ -10,6 +10,7 @@ import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError } from '@inator/ui-kit/api'
+import { DefinitionTooLarge } from '../../src/api/client'
 import { ConfirmHost, clearToasts, SegmentedPicker, Toaster } from '@inator/ui-kit/v2'
 import type { DashboardCard, DashboardPage } from '../../src/api/contracts'
 import { builtin, cardsBody, countsGroup } from './dashboard-support'
@@ -18,20 +19,28 @@ import { asRole, type Role } from './workspace-role'
 
 // The cards are read as of the browser's calendar day.
 const TODAY = { query: { today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) } }
-const api = vi.hoisted(() => ({
-  dashboard: vi.fn(),
-  places: vi.fn(),
-  dashboards: vi.fn(),
-  dashboardCards: vi.fn(),
-  saveDashboardLayout: vi.fn(),
-  rememberDashboard: vi.fn(),
-  dashboardDefinition: vi.fn(),
-  saveDashboardDefinition: vi.fn(),
-  importDashboard: vi.fn(),
-  dashboardsDefinition: vi.fn(),
-  saveDashboardsDefinition: vi.fn(),
-  importDashboards: vi.fn(),
-}))
+// Edit JSON and Edit all pages read what Export reads, with what their Save
+// names it by and the longest body it takes.
+const { api, readOf } = vi.hoisted(() => {
+  const readOf = (definition: unknown) => ({ definition, digest: 'read-digest', maxBytes: 4e6 })
+  const api = {
+    dashboard: vi.fn(),
+    places: vi.fn(),
+    dashboards: vi.fn(),
+    dashboardCards: vi.fn(),
+    saveDashboardLayout: vi.fn(),
+    rememberDashboard: vi.fn(),
+    dashboardDefinition: vi.fn(),
+    saveDashboardDefinition: vi.fn(),
+    importDashboard: vi.fn(),
+    dashboardsDefinition: vi.fn(),
+    saveDashboardsDefinition: vi.fn(),
+    importDashboards: vi.fn(),
+    editDashboardDefinition: vi.fn(async (id: string) => readOf(await api.dashboardDefinition(id))),
+    editDashboardsDefinition: vi.fn(async () => readOf(await api.dashboardsDefinition(true))),
+  }
+  return { api, readOf }
+})
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
   return { ...real, api: { ...real.api, ...api } }
@@ -202,7 +211,7 @@ describe('Edit JSON', () => {
     primary('Save').click()
     await flushPromises()
 
-    expect(api.saveDashboardDefinition).toHaveBeenCalledWith('home', DEFINITION, edited)
+    expect(api.saveDashboardDefinition).toHaveBeenCalledWith('home', readOf(DEFINITION), edited)
     expect(tabs()).toEqual(['Overview'])
     // The page is the saved one: the query card, and the built-ins gone.
     expect(document.querySelector('[data-card="c1"]')).not.toBeNull()
@@ -432,7 +441,7 @@ describe('All pages as JSON', () => {
 
     // Nothing left out: no question, nothing deleted.
     expect(confirmBox()).toBeNull()
-    expect(api.saveDashboardsDefinition).toHaveBeenCalledWith(ALL, edited, [])
+    expect(api.saveDashboardsDefinition).toHaveBeenCalledWith(readOf(ALL), edited, [])
     expect(tabs()).toEqual(['Workshop', 'Home', 'Mine', 'Wishes'])
   })
 
@@ -459,7 +468,7 @@ describe('All pages as JSON', () => {
     await flushPromises()
     button('Delete 2 and save', confirmBox() ?? document).click()
     await flushPromises()
-    expect(api.saveDashboardsDefinition).toHaveBeenCalledWith(ALL, kept, ['garage', 'mine'])
+    expect(api.saveDashboardsDefinition).toHaveBeenCalledWith(readOf(ALL), kept, ['garage', 'mine'])
   })
 
   it('asks about one page left out in the singular', async () => {
@@ -526,6 +535,29 @@ describe('All pages as JSON', () => {
     expect(JSON.parse(await shown())).toEqual(now)
     expect(primary('Save').disabled).toBe(false)
   })
+
+  it.each([
+    ['measured before it is sent', new DefinitionTooLarge(5e6, 4e6)],
+    [
+      'refused by the server',
+      new ApiError(new Response(null, { status: 413 }), 'Request body is too large', {}),
+    ],
+  ])(
+    'says to edit a page at a time when the pages are too large to save, %s',
+    async (_, refusal) => {
+      await open([HOME, GARAGE])
+      api.dashboardsDefinition.mockResolvedValue(ALL)
+      await pick('Home: page actions', 'Edit all pages as JSON')
+      api.saveDashboardsDefinition.mockRejectedValue(refusal)
+      await write(JSON.stringify(ALL))
+      primary('Save').click()
+      await flushPromises()
+      expect(text(dialog())).toContain(
+        'These pages are too large to save in one go: edit a page at a time, with Edit JSON on its page',
+      )
+      expect(tabs()).toEqual(['Home', 'Garage'])
+    },
+  )
 
   it('lays pasted JSON out with Format', async () => {
     await open([HOME])
@@ -615,7 +647,7 @@ describe('All pages as JSON', () => {
     api.dashboards.mockResolvedValue(listed(after))
     button('Delete and save', confirmBox() ?? document).click()
     await flushPromises()
-    expect(api.saveDashboardsDefinition).toHaveBeenCalledWith(read, EXPORTED, ['garage'])
+    expect(api.saveDashboardsDefinition).toHaveBeenCalledWith(readOf(read), EXPORTED, ['garage'])
     expect(tabs()).toEqual(['Home', 'Buy it'])
   })
 
@@ -641,7 +673,7 @@ describe('All pages as JSON', () => {
     await flushPromises()
     button('Save', confirmBox() ?? document).click()
     await flushPromises()
-    expect(api.saveDashboardsDefinition).toHaveBeenCalledWith(read, EXPORTED, [])
+    expect(api.saveDashboardsDefinition).toHaveBeenCalledWith(readOf(read), EXPORTED, [])
   })
 
   it('leaves a name two pages have to the server, which asks for the id', async () => {
@@ -669,7 +701,10 @@ describe('All pages as JSON', () => {
     await flushPromises()
     // Nothing to ask: the server refuses it, and nothing is saved.
     expect(confirmBox()).toBeNull()
-    expect(api.saveDashboardsDefinition).toHaveBeenCalledWith(twins, edited, ['garage', 'garage2'])
+    expect(api.saveDashboardsDefinition).toHaveBeenCalledWith(readOf(twins), edited, [
+      'garage',
+      'garage2',
+    ])
     expect([...(dialog()?.querySelectorAll('[aria-label="Problems"] li') ?? [])].map(text)).toEqual(
       ['Page 2 “GARAGE” · name: 2 pages are named “GARAGE”: add the "id" of the page this is'],
     )

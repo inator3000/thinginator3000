@@ -10,11 +10,15 @@ that is not the price or a number field, comes back as a
 ``DashboardDefinitionInvalid`` naming where it is in what was given
 (``("definition", "cards", 2, "query")``), all of them at once. Save
 overwrites only the page the editor was given: one changed meanwhile is
-``dashboard.definition_stale``.
+``dashboard.definition_stale``. The editor sends back the digest of what it
+was given (``definition_digest``), not a copy, so a save is no larger than
+what it saves.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 from uuid import UUID
 
 from inator_backend_kit import uuid7
@@ -44,6 +48,7 @@ from app.contracts.dashboard import (
     DashboardDefinitionSaveIn,
     DashboardImportIn,
     DashboardPageOut,
+    DashboardsDefinition,
     GroupCardDef,
     QueryCardDef,
     TileIn,
@@ -54,6 +59,14 @@ from db.models import Dashboard, DashboardCard, DashboardTile
 FIELD_INVALID = "A card adds up, averages or ranks by price or a number field (class.field)"
 
 Location = tuple[str | int, ...]
+
+
+def definition_digest(definition: DashboardDefinition | DashboardsDefinition) -> str:
+    """The digest a save names what the editor read by: the sha256 of the
+    definition's JSON, its keys in order."""
+
+    text = json.dumps(definition.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 async def export_dashboard(
@@ -246,7 +259,7 @@ async def save_definition(
         dashboard = await editable_dashboard(db, workspace, dashboard_id)
         rows = await card_rows(db, dashboard.id)
         now = await _definition(db, dashboard, rows)
-        if now.model_dump(mode="json") != payload.read.model_dump(mode="json"):
+        if definition_digest(now) != payload.read_digest:
             raise errors.dashboard_definition_stale()
         await _checked(db, workspace_id, payload.definition, "definition")
         list_ids = {

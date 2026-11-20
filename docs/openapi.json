@@ -2422,17 +2422,20 @@
       },
       "DashboardDefinitionSaveIn": {
         "additionalProperties": false,
-        "description": "Edit JSON's Save: the ``definition`` to save and the one the editor\nwas given (``read``, as ``GET /dashboards/{id}/definition`` gave it). A\npage that is no longer ``read`` is not overwritten: 409.",
+        "description": "Edit JSON's Save: the ``definition`` to save and the digest of the one\nthe editor was given (``read_digest``, the ``Definition-Digest`` header\nof ``GET /dashboards/{id}/definition``). A page that is no longer what\nwas read is not overwritten: 409.",
         "properties": {
           "definition": {
             "$ref": "#/components/schemas/DashboardDefinition"
           },
-          "read": {
-            "$ref": "#/components/schemas/DashboardDefinition"
+          "read_digest": {
+            "maxLength": 64,
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Read Digest",
+            "type": "string"
           }
         },
         "required": [
-          "read",
+          "read_digest",
           "definition"
         ],
         "title": "DashboardDefinitionSaveIn",
@@ -2731,7 +2734,7 @@
       },
       "DashboardsDefinitionSaveIn": {
         "additionalProperties": false,
-        "description": "Edit all pages' Save: the ``definition`` to save, the one the editor\nwas given (``read``, as ``GET /dashboards/definition?editable=true``\ngave it), and the ids of the pages it deletes (those of ``read`` left\nout of ``definition``), each once, as the member confirmed them.",
+        "description": "Edit all pages' Save: the ``definition`` to save, the digest of the\npages the editor was given (``read_digest``, the ``Definition-Digest``\nheader of ``GET /dashboards/definition?editable=true``), and the ids of\nthe pages it deletes (those read and left out of ``definition``), each\nonce, as the member confirmed them.",
         "properties": {
           "definition": {
             "$ref": "#/components/schemas/DashboardsDefinition"
@@ -2745,12 +2748,15 @@
             "title": "Delete",
             "type": "array"
           },
-          "read": {
-            "$ref": "#/components/schemas/DashboardsDefinition"
+          "read_digest": {
+            "maxLength": 64,
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Read Digest",
+            "type": "string"
           }
         },
         "required": [
-          "read",
+          "read_digest",
           "definition"
         ],
         "title": "DashboardsDefinitionSaveIn",
@@ -23982,7 +23988,7 @@
     },
     "/api/dashboards/definition": {
       "get": {
-        "description": "All the member's pages as one JSON: the shared ones in\ntheir order, then their own, each with its ``id``, ``scope``, name and\ncards, as ``PUT`` here and ``POST /dashboards/import-pages`` take them.\n``editable``: only the pages the member may change (a viewer's own),\nas Edit all pages shows them.",
+        "description": "All the member's pages as one JSON: the shared ones in\ntheir order, then their own, each with its ``id``, ``scope``, name and\ncards, as ``PUT`` here and ``POST /dashboards/import-pages`` take them.\n``editable``: only the pages the member may change (a viewer's own),\nas Edit all pages shows them, with the ``Definition-Digest`` ``PUT``\nhere names them by and the longest body it takes\n(``Definition-Max-Bytes``).",
         "operationId": "export_dashboards_api_dashboards_definition_get",
         "parameters": [
           {
@@ -24021,7 +24027,21 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "Definition-Digest": {
+                "description": "With editable, the pages''s digest: the save's ``read_digest``",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Definition-Max-Bytes": {
+                "description": "The longest body (bytes) the save takes",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -24343,7 +24363,7 @@
         ]
       },
       "put": {
-        "description": "The pages the member may change become ``definition``'s, all at once:\nnames, scopes, order and cards; a page without ``id`` is the page of\n``read`` of the same name and scope (case and the spaces around it\naside) when only one is and no ``id`` names it, else it is added (more\nthan one: a 422 at its ``name``); a page of ``read`` left out is\ndeleted, when ``delete`` names exactly those.\n``read`` is what ``GET`` here (``editable=true``) gave the editor; pages\nthat are no longer that are a 409 ``dashboard.definition_stale``. What\ndoes not hold is a 422 naming where it is (``loc``: ``body, definition,\npages, 1, cards, 2, query``; ``body, delete``), and nothing is saved. A\nviewer's file holds their own pages only: a shared one is a problem of\nits page, read-only.",
+        "description": "The pages the member may change become ``definition``'s, all at once:\nnames, scopes, order and cards; a page without ``id`` is the page read\nof the same name and scope (case and the spaces around it\naside) when only one is and no ``id`` names it, else it is added (more\nthan one: a 422 at its ``name``); a page read and left out is\ndeleted, when ``delete`` names exactly those.\n``read_digest`` is the ``Definition-Digest`` of what ``GET`` here\n(``editable=true``) gave the editor; pages that are no longer that are\na 409 ``dashboard.definition_stale``. What\ndoes not hold is a 422 naming where it is (``loc``: ``body, definition,\npages, 1, cards, 2, query``; ``body, delete``), and nothing is saved. A\nviewer's file holds their own pages only: a shared one is a problem of\nits page, read-only.",
         "operationId": "save_dashboards_definition_api_dashboards_definition_put",
         "parameters": [
           {
@@ -24785,7 +24805,7 @@
                 }
               }
             },
-            "description": "The request body is larger than 1048576 bytes"
+            "description": "The request body is larger than 12453078 bytes"
           },
           "422": {
             "content": {
@@ -29054,7 +29074,7 @@
     },
     "/api/dashboards/{dashboard_id}/definition": {
       "get": {
-        "description": "The dashboard as JSON: its name and its cards in\norder, as ``PUT`` here and ``POST /dashboards/import`` take them. Any\nmember who sees the dashboard may read it.",
+        "description": "The dashboard as JSON: its name and its cards in\norder, as ``PUT`` here and ``POST /dashboards/import`` take them. Any\nmember who sees the dashboard may read it. ``Definition-Digest`` is\nwhat ``PUT`` here names it by, ``Definition-Max-Bytes`` the longest body\nit takes.",
         "operationId": "export_dashboard_api_dashboards__dashboard_id__definition_get",
         "parameters": [
           {
@@ -29093,7 +29113,21 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "Definition-Digest": {
+                "description": "The page's digest: the save's ``read_digest``",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Definition-Max-Bytes": {
+                "description": "The longest body (bytes) the save takes",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -29416,7 +29450,7 @@
         ]
       },
       "put": {
-        "description": "The dashboard's name and cards become ``definition``'s, all at once: a\ncard not in it goes. ``read`` is the definition the\neditor was given (``GET`` here); when the dashboard is no longer that, it\nis a 409 ``dashboard.definition_stale`` and nothing is saved. A search that\ndoes not read or a field that is not the price or a number field is a 422\nnaming where it is (``loc``: ``body, definition, cards, 2, query``), and\nnothing is saved.",
+        "description": "The dashboard's name and cards become ``definition``'s, all at once: a\ncard not in it goes. ``read_digest`` is the ``Definition-Digest`` of the\ndefinition the editor was given (``GET`` here); when the dashboard is no\nlonger that, it is a 409 ``dashboard.definition_stale`` and nothing is saved. A search that\ndoes not read or a field that is not the price or a number field is a 422\nnaming where it is (``loc``: ``body, definition, cards, 2, query``), and\nnothing is saved.",
         "operationId": "save_dashboard_definition_api_dashboards__dashboard_id__definition_put",
         "parameters": [
           {

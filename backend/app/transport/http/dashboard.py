@@ -8,7 +8,8 @@ from datetime import date
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
+from inator_backend_kit import DEFAULT_REQUEST_BODY_MAX_BYTES, request_body_limit
 from inator_backend_kit.context import OperationContext
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -42,6 +43,7 @@ from app.contracts.dashboard import (
     GroupPreviewOut,
     QueryCardIn,
 )
+from app.contracts.json_bounds import max_json_length
 from app.contracts.things import DashboardOut
 from app.transport.dependencies import (
     get_dashboard_context,
@@ -52,6 +54,41 @@ from app.transport.dependencies import (
 from app.transport.http_errors import error_responses
 
 router = APIRouter(tags=["things"])
+
+# A save takes the longest body its model allows (every page and card at the
+# limits), never less than the kit's default: what the editor was given is
+# saved back. The editor reads the cap with what it edits
+# (``Definition-Max-Bytes``) and says so before it sends more.
+PAGE_SAVE_MAX_BYTES = max(
+    DEFAULT_REQUEST_BODY_MAX_BYTES, max_json_length(DashboardDefinitionSaveIn)
+)
+PAGES_SAVE_MAX_BYTES = max(
+    DEFAULT_REQUEST_BODY_MAX_BYTES, max_json_length(DashboardsDefinitionSaveIn)
+)
+
+
+def _edit_headers(what: str) -> dict:
+    """The OpenAPI of the headers a definition is read for editing with."""
+
+    return {
+        200: {
+            "headers": {
+                "Definition-Digest": {
+                    "description": f"{what}'s digest: the save's ``read_digest``",
+                    "schema": {"type": "string"},
+                },
+                "Definition-Max-Bytes": {
+                    "description": "The longest body (bytes) the save takes",
+                    "schema": {"type": "integer"},
+                },
+            }
+        }
+    }
+
+
+def _for_editing(response: Response, definition, max_bytes: int) -> None:
+    response.headers["Definition-Digest"] = definitions.definition_digest(definition)
+    response.headers["Definition-Max-Bytes"] = str(max_bytes)
 
 
 ReaderDay = Annotated[
@@ -195,8 +232,13 @@ async def delete_dashboard(
     )
 
 
-@router.get("/dashboards/definition", response_model=DashboardsDefinition)
+@router.get(
+    "/dashboards/definition",
+    response_model=DashboardsDefinition,
+    responses=_edit_headers("With editable, the pages'"),
+)
 async def export_dashboards(
+    response: Response,
     editable: Annotated[bool, Query()] = False,
     workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
@@ -205,9 +247,14 @@ async def export_dashboards(
     their order, then their own, each with its ``id``, ``scope``, name and
     cards, as ``PUT`` here and ``POST /dashboards/import-pages`` take them.
     ``editable``: only the pages the member may change (a viewer's own),
-    as Edit all pages shows them."""
+    as Edit all pages shows them, with the ``Definition-Digest`` ``PUT``
+    here names them by and the longest body it takes
+    (``Definition-Max-Bytes``)."""
 
-    return await all_pages.export_pages(workspace=workspace, db=db, editable=editable)
+    out = await all_pages.export_pages(workspace=workspace, db=db, editable=editable)
+    if editable:
+        _for_editing(response, out, PAGES_SAVE_MAX_BYTES)
+    return out
 
 
 @router.put(
@@ -215,19 +262,21 @@ async def export_dashboards(
     response_model=DashboardsOut,
     responses=error_responses(errors.DASHBOARD_DEFINITION_STALE),
 )
+@request_body_limit(PAGES_SAVE_MAX_BYTES)
 async def save_dashboards_definition(
     payload: DashboardsDefinitionSaveIn,
     workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
 ):
     """The pages the member may change become ``definition``'s, all at once:
-    names, scopes, order and cards; a page without ``id`` is the page of
-    ``read`` of the same name and scope (case and the spaces around it
+    names, scopes, order and cards; a page without ``id`` is the page read
+    of the same name and scope (case and the spaces around it
     aside) when only one is and no ``id`` names it, else it is added (more
-    than one: a 422 at its ``name``); a page of ``read`` left out is
+    than one: a 422 at its ``name``); a page read and left out is
     deleted, when ``delete`` names exactly those.
-    ``read`` is what ``GET`` here (``editable=true``) gave the editor; pages
-    that are no longer that are a 409 ``dashboard.definition_stale``. What
+    ``read_digest`` is the ``Definition-Digest`` of what ``GET`` here
+    (``editable=true``) gave the editor; pages that are no longer that are
+    a 409 ``dashboard.definition_stale``. What
     does not hold is a 422 naming where it is (``loc``: ``body, definition,
     pages, 1, cards, 2, query``; ``body, delete``), and nothing is saved. A
     viewer's file holds their own pages only: a shared one is a problem of
@@ -266,18 +315,23 @@ async def import_dashboards(
 @router.get(
     "/dashboards/{dashboard_id}/definition",
     response_model=DashboardDefinition,
-    responses=error_responses(errors.DASHBOARD_NOT_FOUND),
+    responses={**error_responses(errors.DASHBOARD_NOT_FOUND), **_edit_headers("The page")},
 )
 async def export_dashboard(
     dashboard_id: UUID,
+    response: Response,
     workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
 ):
     """The dashboard as JSON: its name and its cards in
     order, as ``PUT`` here and ``POST /dashboards/import`` take them. Any
-    member who sees the dashboard may read it."""
+    member who sees the dashboard may read it. ``Definition-Digest`` is
+    what ``PUT`` here names it by, ``Definition-Max-Bytes`` the longest body
+    it takes."""
 
-    return await definitions.export_dashboard(dashboard_id=dashboard_id, workspace=workspace, db=db)
+    out = await definitions.export_dashboard(dashboard_id=dashboard_id, workspace=workspace, db=db)
+    _for_editing(response, out, PAGE_SAVE_MAX_BYTES)
+    return out
 
 
 @router.put(
@@ -289,6 +343,7 @@ async def export_dashboard(
         errors.DASHBOARD_DEFINITION_STALE,
     ),
 )
+@request_body_limit(PAGE_SAVE_MAX_BYTES)
 async def save_dashboard_definition(
     dashboard_id: UUID,
     payload: DashboardDefinitionSaveIn,
@@ -296,9 +351,9 @@ async def save_dashboard_definition(
     db: AsyncSession = Depends(get_db),
 ):
     """The dashboard's name and cards become ``definition``'s, all at once: a
-    card not in it goes. ``read`` is the definition the
-    editor was given (``GET`` here); when the dashboard is no longer that, it
-    is a 409 ``dashboard.definition_stale`` and nothing is saved. A search that
+    card not in it goes. ``read_digest`` is the ``Definition-Digest`` of the
+    definition the editor was given (``GET`` here); when the dashboard is no
+    longer that, it is a 409 ``dashboard.definition_stale`` and nothing is saved. A search that
     does not read or a field that is not the price or a number field is a 422
     naming where it is (``loc``: ``body, definition, cards, 2, query``), and
     nothing is saved."""

@@ -29,6 +29,8 @@ from inator_backend_kit.workspace_testing import (
     run_cross_workspace_probes,
 )
 
+from app.application.dashboard.definitions import definition_digest
+from app.contracts.dashboard import DashboardDefinition
 from db.base import Base
 from db.models import ListItem, ListReservation, Thing, User, Workspace, WorkspaceMembership
 from tests.databases import fresh_database
@@ -809,9 +811,11 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     },
                     "POST /api/dashboards/{dashboard_id}/charts": {"title": "probe chart"},
                     "PATCH /api/dashboards/{dashboard_id}": {"name": "probe page"},
-                    # A definition names nothing by id; ``read`` is the fresh page as made.
+                    # A definition names nothing by id; what was read is the fresh page as made.
                     "PUT /api/dashboards/{dashboard_id}/definition": {
-                        "read": {"name": "probe", "cards": []},
+                        "read_digest": definition_digest(
+                            DashboardDefinition(name="probe", cards=[])
+                        ),
                         "definition": {"name": "probe page", "cards": []},
                     },
                     "PUT /api/dashboard-cards/{card_id}/chart": {"title": "probe chart"},

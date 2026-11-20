@@ -39,6 +39,11 @@ const api = vi.hoisted(() => ({
     chart: { buckets: [], lines: [] },
   })),
   dashboardDefinition: vi.fn(async () => ({ name: 'Home', cards: [] })),
+  editDashboardDefinition: vi.fn(async () => ({
+    definition: { name: 'Home', cards: [] },
+    digest: 'read-digest',
+    maxBytes: 1e6,
+  })),
   dashboard: vi.fn(),
   dashboards: vi.fn(),
   dashboardCards: vi.fn(),

@@ -13,7 +13,7 @@ import {
   useConfirmAction,
 } from '@inator/ui-kit/v2'
 import { isApiError } from '@inator/ui-kit/api'
-import { api } from '../../api/client'
+import { api, DefinitionTooLarge, type DefinitionRead } from '../../api/client'
 import type {
   DashboardCards,
   DashboardDefinition,
@@ -76,8 +76,8 @@ const SAME_NAME = [
 const text = ref('')
 const loaded = ref('')
 // What the editor was given: Save overwrites only that.
-const read = ref<DashboardDefinition | null>(null)
-const readAll = ref<DashboardsDefinition | null>(null)
+const read = ref<DefinitionRead<DashboardDefinition> | null>(null)
+const readAll = ref<DefinitionRead<DashboardsDefinition> | null>(null)
 const stale = ref(false)
 const loading = ref(false)
 const saving = ref(false)
@@ -143,11 +143,11 @@ async function open() {
   loading.value = true
   try {
     if (mode.value === 'all') {
-      readAll.value = await api.dashboardsDefinition(true)
-      text.value = pretty(readAll.value)
+      readAll.value = await api.editDashboardsDefinition()
+      text.value = pretty(readAll.value.definition)
     } else if (props.page) {
-      read.value = await api.dashboardDefinition(props.page.id)
-      text.value = pretty(read.value)
+      read.value = await api.editDashboardDefinition(props.page.id)
+      text.value = pretty(read.value.definition)
     }
     loaded.value = text.value
   } catch (error) {
@@ -159,6 +159,12 @@ async function open() {
     loading.value = false
   }
 }
+
+// Above what one Save takes (pages and cards near every limit): what is
+// saved instead.
+const ALL_TOO_LARGE =
+  'These pages are too large to save in one go: edit a page at a time, with Edit JSON on its page'
+const PAGE_TOO_LARGE = 'This page is too large to save: move some of its cards to another page'
 
 const SCOPE_LABEL: Record<string, string> = { shared: 'shared', personal: 'just for me' }
 
@@ -260,7 +266,7 @@ async function save() {
   let remove: string[] = []
   if (mode.value === 'all') {
     if (!readAll.value) return
-    const planned = plan(readAll.value.pages, value)
+    const planned = plan(readAll.value.definition.pages, value)
     if (!(await confirmed(planned, false))) return
     remove = planned.remove
   } else if (mode.value === 'import' && sameName.value === 'replace') {
@@ -303,6 +309,8 @@ async function save() {
     const found = refused(error, sent, written)
     if (found) problems.value = found
     else if (isApiError(error) && error.status === 409) stale.value = true
+    else if (error instanceof DefinitionTooLarge || (isApiError(error) && error.status === 413))
+      failure.value = mode.value === 'all' ? ALL_TOO_LARGE : PAGE_TOO_LARGE
     else
       failure.value = requestFailureMessage(
         error,

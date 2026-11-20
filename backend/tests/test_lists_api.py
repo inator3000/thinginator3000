@@ -11,7 +11,7 @@ import pytest
 
 from db.models import WorkspaceMembership
 from tests.app_http import app_request
-from tests.things_support import member
+from tests.things_support import member, read_definition
 
 pytestmark = pytest.mark.asyncio
 
@@ -45,6 +45,11 @@ async def _joined(api_database, owner, label: str, role: str):
         )
         return status, body
 
+    async def read(path: str):
+        return await read_definition(path, headers=headers, client_host=other.host)
+
+    # A dashboard definition as their editor reads it (``Read``).
+    call.read = read  # type: ignore[attr-defined]
     return call
 
 

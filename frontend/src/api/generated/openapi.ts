@@ -577,19 +577,22 @@ export interface paths {
          *     their order, then their own, each with its ``id``, ``scope``, name and
          *     cards, as ``PUT`` here and ``POST /dashboards/import-pages`` take them.
          *     ``editable``: only the pages the member may change (a viewer's own),
-         *     as Edit all pages shows them.
+         *     as Edit all pages shows them, with the ``Definition-Digest`` ``PUT``
+         *     here names them by and the longest body it takes
+         *     (``Definition-Max-Bytes``).
          */
         get: operations["export_dashboards_api_dashboards_definition_get"];
         /**
          * Save Dashboards Definition
          * @description The pages the member may change become ``definition``'s, all at once:
-         *     names, scopes, order and cards; a page without ``id`` is the page of
-         *     ``read`` of the same name and scope (case and the spaces around it
+         *     names, scopes, order and cards; a page without ``id`` is the page read
+         *     of the same name and scope (case and the spaces around it
          *     aside) when only one is and no ``id`` names it, else it is added (more
-         *     than one: a 422 at its ``name``); a page of ``read`` left out is
+         *     than one: a 422 at its ``name``); a page read and left out is
          *     deleted, when ``delete`` names exactly those.
-         *     ``read`` is what ``GET`` here (``editable=true``) gave the editor; pages
-         *     that are no longer that are a 409 ``dashboard.definition_stale``. What
+         *     ``read_digest`` is the ``Definition-Digest`` of what ``GET`` here
+         *     (``editable=true``) gave the editor; pages that are no longer that are
+         *     a 409 ``dashboard.definition_stale``. What
          *     does not hold is a 422 naming where it is (``loc``: ``body, definition,
          *     pages, 1, cards, 2, query``; ``body, delete``), and nothing is saved. A
          *     viewer's file holds their own pages only: a shared one is a problem of
@@ -781,15 +784,17 @@ export interface paths {
          * Export Dashboard
          * @description The dashboard as JSON: its name and its cards in
          *     order, as ``PUT`` here and ``POST /dashboards/import`` take them. Any
-         *     member who sees the dashboard may read it.
+         *     member who sees the dashboard may read it. ``Definition-Digest`` is
+         *     what ``PUT`` here names it by, ``Definition-Max-Bytes`` the longest body
+         *     it takes.
          */
         get: operations["export_dashboard_api_dashboards__dashboard_id__definition_get"];
         /**
          * Save Dashboard Definition
          * @description The dashboard's name and cards become ``definition``'s, all at once: a
-         *     card not in it goes. ``read`` is the definition the
-         *     editor was given (``GET`` here); when the dashboard is no longer that, it
-         *     is a 409 ``dashboard.definition_stale`` and nothing is saved. A search that
+         *     card not in it goes. ``read_digest`` is the ``Definition-Digest`` of the
+         *     definition the editor was given (``GET`` here); when the dashboard is no
+         *     longer that, it is a 409 ``dashboard.definition_stale`` and nothing is saved. A search that
          *     does not read or a field that is not the price or a number field is a 422
          *     naming where it is (``loc``: ``body, definition, cards, 2, query``), and
          *     nothing is saved.
@@ -3318,13 +3323,15 @@ export interface components {
         };
         /**
          * DashboardDefinitionSaveIn
-         * @description Edit JSON's Save: the ``definition`` to save and the one the editor
-         *     was given (``read``, as ``GET /dashboards/{id}/definition`` gave it). A
-         *     page that is no longer ``read`` is not overwritten: 409.
+         * @description Edit JSON's Save: the ``definition`` to save and the digest of the one
+         *     the editor was given (``read_digest``, the ``Definition-Digest`` header
+         *     of ``GET /dashboards/{id}/definition``). A page that is no longer what
+         *     was read is not overwritten: 409.
          */
         DashboardDefinitionSaveIn: {
             definition: components["schemas"]["DashboardDefinition"];
-            read: components["schemas"]["DashboardDefinition"];
+            /** Read Digest */
+            read_digest: string;
         };
         /**
          * DashboardImportIn
@@ -3452,16 +3459,18 @@ export interface components {
         };
         /**
          * DashboardsDefinitionSaveIn
-         * @description Edit all pages' Save: the ``definition`` to save, the one the editor
-         *     was given (``read``, as ``GET /dashboards/definition?editable=true``
-         *     gave it), and the ids of the pages it deletes (those of ``read`` left
-         *     out of ``definition``), each once, as the member confirmed them.
+         * @description Edit all pages' Save: the ``definition`` to save, the digest of the
+         *     pages the editor was given (``read_digest``, the ``Definition-Digest``
+         *     header of ``GET /dashboards/definition?editable=true``), and the ids of
+         *     the pages it deletes (those read and left out of ``definition``), each
+         *     once, as the member confirmed them.
          */
         DashboardsDefinitionSaveIn: {
             definition: components["schemas"]["DashboardsDefinition"];
             /** Delete */
             delete?: string[];
-            read: components["schemas"]["DashboardsDefinition"];
+            /** Read Digest */
+            read_digest: string;
         };
         /**
          * DashboardsImportIn
@@ -10890,6 +10899,10 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description With editable, the pages''s digest: the save's ``read_digest`` */
+                    "Definition-Digest"?: string;
+                    /** @description The longest body (bytes) the save takes */
+                    "Definition-Max-Bytes"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11131,7 +11144,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The request body is larger than 1048576 bytes */
+            /** @description The request body is larger than 12453078 bytes */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -12613,6 +12626,10 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description The page's digest: the save's ``read_digest`` */
+                    "Definition-Digest"?: string;
+                    /** @description The longest body (bytes) the save takes */
+                    "Definition-Max-Bytes"?: number;
                     [name: string]: unknown;
                 };
                 content: {

@@ -148,6 +148,45 @@ async function request<T>(route: string, init: ApiRequestOptions = {}): Promise<
   return transport.request<T>(route, init)
 }
 
+/** A dashboard definition as Edit JSON and Edit all pages read it. */
+export interface DefinitionRead<T> {
+  definition: T
+  /** What their Save names it by (`read_digest`): a page changed since is a 409. */
+  digest: string
+  /** The longest body their Save takes, in bytes. */
+  maxBytes: number
+}
+
+/** A Save longer than the server takes, refused before it is sent. */
+export class DefinitionTooLarge extends Error {
+  readonly bytes: number
+  readonly maxBytes: number
+
+  constructor(bytes: number, maxBytes: number) {
+    super(`The save is ${bytes} bytes, more than the ${maxBytes} the server takes`)
+    this.name = 'DefinitionTooLarge'
+    this.bytes = bytes
+    this.maxBytes = maxBytes
+  }
+}
+
+async function readDefinition<T>(route: string): Promise<DefinitionRead<T>> {
+  const response = await request<Response>(route, { responseType: 'response' })
+  return {
+    definition: (await response.json()) as T,
+    digest: response.headers.get('Definition-Digest') ?? '',
+    maxBytes: Number(response.headers.get('Definition-Max-Bytes')) || Number.POSITIVE_INFINITY,
+  }
+}
+
+/** A definition's Save, unless its body is longer than `read` says the server takes. */
+function saveDefinition<T>(route: string, read: DefinitionRead<unknown>, json: object) {
+  const body = { read_digest: read.digest, ...json }
+  const bytes = new TextEncoder().encode(JSON.stringify(body)).length
+  if (bytes > read.maxBytes) return Promise.reject(new DefinitionTooLarge(bytes, read.maxBytes))
+  return request<T>(route, { method: 'PUT', json: body })
+}
+
 // backend-kit's own routes come typed from ui-kit: `/auth/me` and `/invites` without
 // workspace context, `/tokens` bound to the active workspace. The type arguments hold the
 // kit's copy of both models to this backend's contract.
@@ -228,19 +267,26 @@ export const api = {
   /** The dashboard opened last, opened first next time. */
   rememberDashboard: (id: string) =>
     request<void>('/dashboards/last', { method: 'PUT', json: { id } }),
-  /** A dashboard as JSON: its name and cards, as Export writes and Edit JSON shows them. */
+  /** A dashboard as JSON: its name and cards, as Export writes them. */
   dashboardDefinition: (dashboardId: string) =>
     request<DashboardDefinition>(path`/dashboards/${dashboardId}/definition`),
+  /** The same, as Edit JSON reads it for its Save. */
+  editDashboardDefinition: (dashboardId: string) =>
+    readDefinition<DashboardDefinition>(path`/dashboards/${dashboardId}/definition`),
   /**
    * Edit JSON's Save: the name and every card at once, as written (the server
    * checks it); a 422 names each problem's place and nothing is saved. `read`
-   * is the definition the editor was given: a page changed since is a 409
-   * (`dashboard.definition_stale`) and is not overwritten.
+   * is what the editor was given: a page changed since is a 409
+   * (`dashboard.definition_stale`) and is not overwritten. A body longer than
+   * the server takes is a `DefinitionTooLarge`, unsent.
    */
-  saveDashboardDefinition: (dashboardId: string, read: DashboardDefinition, definition: unknown) =>
-    request<DashboardCards>(path`/dashboards/${dashboardId}/definition`, {
-      method: 'PUT',
-      json: { read, definition },
+  saveDashboardDefinition: (
+    dashboardId: string,
+    read: DefinitionRead<DashboardDefinition>,
+    definition: unknown,
+  ) =>
+    saveDefinition<DashboardCards>(path`/dashboards/${dashboardId}/definition`, read, {
+      definition,
     }),
   /** A new dashboard of a definition as written; never one that is there. */
   importDashboard: (data: Omit<DashboardImportInput, 'definition'> & { definition: unknown }) =>
@@ -252,17 +298,21 @@ export const api = {
    */
   dashboardsDefinition: (editable = false) =>
     request<DashboardsDefinition>(`/dashboards/definition${editable ? '?editable=true' : ''}`),
+  /** The pages the member may change, as Edit all pages reads them for its Save. */
+  editDashboardsDefinition: () =>
+    readDefinition<DashboardsDefinition>('/dashboards/definition?editable=true'),
   /**
    * Edit all pages' Save: the pages the member may change, at once, as
    * written; `remove` the ids of the pages of `read` left out, as confirmed.
    * A 422 names each problem's place (page, card) and nothing is saved; pages
-   * changed since `read` are a 409 (`dashboard.definition_stale`).
+   * changed since `read` are a 409 (`dashboard.definition_stale`). A body
+   * longer than the server takes is a `DefinitionTooLarge`, unsent.
    */
-  saveDashboardsDefinition: (read: DashboardsDefinition, definition: unknown, remove: string[]) =>
-    request<Dashboards>('/dashboards/definition', {
-      method: 'PUT',
-      json: { read, definition, delete: remove },
-    }),
+  saveDashboardsDefinition: (
+    read: DefinitionRead<DashboardsDefinition>,
+    definition: unknown,
+    remove: string[],
+  ) => saveDefinition<Dashboards>('/dashboards/definition', read, { definition, delete: remove }),
   /** New pages of a file of all pages as written; never one that is there. */
   importDashboards: (data: Omit<DashboardsImportInput, 'definition'> & { definition: unknown }) =>
     request<Dashboards>('/dashboards/import-pages', { method: 'POST', json: data }),

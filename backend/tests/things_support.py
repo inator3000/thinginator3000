@@ -2,17 +2,40 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from urllib.parse import urlencode
 from uuid import uuid4
 
 from inator_backend_kit import AsyncSessionBundle
 
-from tests.app_http import app_request
+from tests.app_http import app_request, app_request_raw
 from tests.files_support import download, upload
 from tests.invites_support import admins_invite
 
 PASSWORD = "things-test-password-1"
+
+
+class Read(dict):
+    """A definition as an editor reads it: ``digest`` names it in a save,
+    ``max_bytes`` is the longest body the save takes."""
+
+    digest: str
+    max_bytes: int
+
+
+async def read_definition(path: str, *, headers: dict[str, str], client_host: str) -> Read:
+    """``GET`` of a dashboard definition, as an editor reads it."""
+
+    status, response_headers, body = await app_request_raw(
+        "GET", path, headers=headers, client_host=client_host
+    )
+    assert status == 200, (path, status, body)
+    named = {name.lower(): value for name, value in response_headers}
+    read = Read(json.loads(body))
+    read.digest = named["definition-digest"]
+    read.max_bytes = int(named["definition-max-bytes"])
+    return read
 
 
 @dataclass
@@ -30,6 +53,13 @@ class Member:
             payload=payload,
             headers={"authorization": f"Bearer {self.token}"},
             client_host=self.host,
+        )
+
+    async def read(self, path: str) -> Read:
+        """``GET`` of a dashboard definition, as an editor reads it."""
+
+        return await read_definition(
+            path, headers={"authorization": f"Bearer {self.token}"}, client_host=self.host
         )
 
     async def ok(self, method: str, path: str, payload: dict | None = None, **query) -> dict:

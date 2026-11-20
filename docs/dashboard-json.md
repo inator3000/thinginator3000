@@ -23,9 +23,12 @@ past 2^53 or written another way (`1.50`), an escape written another way.
   is saved. Owners and editors may edit shared pages; any member may edit
   their own pages. If someone else changed the page after the editor opened
   it, Save refuses to overwrite their change and offers to reload the page
-  (`PUT /dashboards/{id}/definition` takes `{read, definition}`, where `read`
-  is what `GET` gave the editor; a page that is no longer `read` is a `409`
-  `dashboard.definition_stale`).
+  (`PUT /dashboards/{id}/definition` takes `{read_digest, definition}`, where
+  `read_digest` is the `Definition-Digest` header of the `GET` that gave the
+  editor the page; a page that is no longer what was read is a `409`
+  `dashboard.definition_stale`). A Save takes a body as long as a page can be
+  at every limit (`Definition-Max-Bytes` of that `GET`, at least 1 MiB);
+  above it the editor says the page is too large to save and sends nothing.
 - **Import** makes a **new** page and never changes an existing one
   (**Pages of the same name: Add as new pages**, the default), or, with
   **Replace them**, puts its cards in the page of the same name (below). It
@@ -135,7 +138,10 @@ its `scope` (`shared` or `personal`) and as a page's file has it:
   that stopped reading since (its list deleted) refuses only a Save that
   changes its own page. If
   someone else changed any of the pages after the editor opened them, Save
-  refuses and offers to reload them, as Edit JSON does. A member's own pages
+  refuses and offers to reload them, as Edit JSON does. A Save takes every
+  page and card at the limits, written in ASCII (about 12 MB; the
+  `Definition-Max-Bytes` header of `GET /dashboards/definition?editable=true`);
+  above it the editor says to edit a page at a time and sends nothing. A member's own pages
   are theirs only: another member's are never in the file, and a Save leaves
   them as they are.
 - **Import from JSON…** reads a file of all pages too (it has `pages`); an

@@ -100,11 +100,13 @@ async def test_a_card_edit_is_never_lost_to_an_edit_json_save_on_postgresql(
         outcomes = set()
         for round_number in range(ROUNDS):
             card = next(card for card in await _cards(alice, page) if card["kind"] == kind)
-            read = await alice.ok("GET", f"/api/dashboards/{page}/definition")
+            read = await alice.read(f"/api/dashboards/{page}/definition")
             title = f"Edit {round_number}"
             (saved, saved_body, _), (edited, edited_body, _) = await asyncio.gather(
                 alice.call(
-                    "PUT", f"/api/dashboards/{page}/definition", {"read": read, "definition": read}
+                    "PUT",
+                    f"/api/dashboards/{page}/definition",
+                    {"read_digest": read.digest, "definition": read},
                 ),
                 alice.call(*_card_edit(kind, card["id"], title)),
             )

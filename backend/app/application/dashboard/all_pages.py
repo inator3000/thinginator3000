@@ -32,7 +32,13 @@ from app.application.dashboard.cards import (
     dashboards_out,
     lock_dashboards,
 )
-from app.application.dashboard.definitions import Location, _card_rows, _definition, _problems
+from app.application.dashboard.definitions import (
+    Location,
+    _card_rows,
+    _definition,
+    _problems,
+    definition_digest,
+)
 from app.contracts.dashboard import (
     DashboardDefinition,
     DashboardsDefinition,
@@ -209,7 +215,8 @@ async def save_pages(
     name it by its id) or else added; a page left out is deleted, when
     ``delete`` names exactly those.
     Nothing is written unless all of it holds. Pages that are no longer
-    ``read`` (another member's change meanwhile) are refused: 409."""
+    what was read (``read_digest``: another member's change meanwhile) are
+    refused: 409."""
 
     workspace_id = workspace.workspace_id
     writer = workspace.role in WRITE_ROLES
@@ -218,7 +225,7 @@ async def save_pages(
         await lock_dashboards(db, workspace_id)
         held = await _pages(db, workspace, editable=True)
         now = await _as_definition(db, held)
-        if now.model_dump(mode="json") != payload.read.model_dump(mode="json"):
+        if definition_digest(now) != payload.read_digest:
             raise errors.dashboard_definition_stale()
         by_id = {dashboard.id: dashboard for dashboard in held}
         seen = {dashboard.id for dashboard in await _pages(db, workspace, editable=False)}

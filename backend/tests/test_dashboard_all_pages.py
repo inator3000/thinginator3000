@@ -16,6 +16,9 @@ from uuid import uuid4
 import pytest
 
 from app.application.dashboard import all_pages
+from app.contracts.dashboard import DashboardDefinitionSaveIn, DashboardsDefinitionSaveIn
+from app.contracts.json_bounds import max_json_length
+from tests.app_http import app_request_raw
 from tests.test_dashboard_cards import _home, _servers
 from tests.test_lists_api import _joined
 from tests.things_support import member
@@ -51,7 +54,7 @@ async def _save(who, read: dict, pages: list[dict], delete: list[str] | None = N
     return await who.call(
         "PUT",
         ALL,
-        {"read": read, "definition": {"pages": pages}, "delete": delete or []},
+        {"read_digest": read.digest, "definition": {"pages": pages}, "delete": delete or []},
     )
 
 
@@ -125,7 +128,7 @@ async def test_edit_all_saves_names_order_cards_and_new_pages_at_once(api_databa
     office = (await alice.ok("POST", "/api/dashboards", {"name": "Office", "scope": "shared"}))[
         "id"
     ]
-    read = await alice.ok("GET", EDITABLE)
+    read = await alice.read(EDITABLE)
     pages = {page["id"]: page for page in read["pages"]}
     kept_cards = (await alice.ok("GET", f"/api/dashboards/{mine}/cards"))["cards"]
 
@@ -149,7 +152,7 @@ async def test_edit_all_saves_names_order_cards_and_new_pages_at_once(api_databa
         ("Mine", "shared"),
         ("Wishes", "personal"),
     ]
-    now = await alice.ok("GET", EDITABLE)
+    now = await alice.read(EDITABLE)
     assert _shape(now)[0] == ("Desk", "shared", ["Owned"])
     assert now["pages"][1] == pages[home]
     assert _shape(now)[3] == ("Wishes", "personal", ["Wanted"])
@@ -165,7 +168,7 @@ async def test_a_card_that_stopped_reading_blocks_no_other_page(api_database) ->
         "POST", f"/api/dashboards/{home}/cards", {**COUNT, "query": 'list:"Tools"', "title": "T"}
     )
     await alice.ok("DELETE", f"/api/lists/{tools['id']}")
-    read = await alice.ok("GET", EDITABLE)
+    read = await alice.read(EDITABLE)
     pages = {page["id"]: page for page in read["pages"]}
 
     # Another page renamed, Home left as it is: saved.
@@ -174,7 +177,7 @@ async def test_a_card_that_stopped_reading_blocks_no_other_page(api_database) ->
     assert [one["name"] for one in saved["dashboards"]] == ["Home", "Renamed"]
 
     # Home's cards changed while that card still names the deleted list: refused there.
-    read = await alice.ok("GET", EDITABLE)
+    read = await alice.read(EDITABLE)
     pages = {page["id"]: page for page in read["pages"]}
     changed = {**pages[home], "cards": [*pages[home]["cards"], COUNT]}
     status, body, _ = await _save(alice, read, [changed, pages[mine]])
@@ -185,7 +188,7 @@ async def test_a_card_that_stopped_reading_blocks_no_other_page(api_database) ->
 async def test_a_page_left_out_is_deleted_only_when_delete_names_it(api_database) -> None:
     alice = await member(api_database, "all-del")
     home, mine = await _pages(alice)
-    read = await alice.ok("GET", EDITABLE)
+    read = await alice.read(EDITABLE)
     keep = [page for page in read["pages"] if page["id"] == home]
 
     status, reply, _ = await _save(alice, read, keep)
@@ -193,7 +196,7 @@ async def test_a_page_left_out_is_deleted_only_when_delete_names_it(api_database
     assert [(item["loc"], item["msg"]) for item in reply["detail"]] == [
         (["body", "delete"], "Saving deletes “Mine”: name exactly those pages in delete")
     ]
-    assert await alice.ok("GET", EDITABLE) == read
+    assert await alice.read(EDITABLE) == read
     # Naming a page that stays is no confirmation either.
     status, reply, _ = await _save(alice, read, keep, [mine, home])
     assert status == 422 and reply["detail"][0]["loc"] == ["body", "delete"]
@@ -208,7 +211,7 @@ async def test_a_page_left_out_is_deleted_only_when_delete_names_it(api_database
 async def test_problems_are_named_by_page_and_nothing_is_saved(api_database) -> None:
     alice = await member(api_database, "all-bad")
     _home, _mine = await _pages(alice)
-    read = await alice.ok("GET", EDITABLE)
+    read = await alice.read(EDITABLE)
     home_page, mine_page = read["pages"]
     status, reply, _ = await _save(
         alice,
@@ -228,13 +231,13 @@ async def test_problems_are_named_by_page_and_nothing_is_saved(api_database) -> 
     locs = [item["loc"] for item in reply["detail"]]
     assert ["body", "definition", "pages", 1, "cards", 0, "query"] in locs
     assert ["body", "definition", "pages", 1, "cards", 1, "field"] in locs
-    assert await alice.ok("GET", EDITABLE) == read
+    assert await alice.read(EDITABLE) == read
 
 
 async def test_the_workspace_keeps_one_shared_page(api_database) -> None:
     alice = await member(api_database, "all-last")
     home, _mine = await _pages(alice)
-    read = await alice.ok("GET", EDITABLE)
+    read = await alice.read(EDITABLE)
     status, reply, _ = await _save(alice, read, [read["pages"][1]], [home])
     assert status == 422, reply
     assert (["body", "definition", "pages"], "The workspace keeps one shared page") in [
@@ -253,7 +256,7 @@ async def test_the_workspace_keeps_one_shared_page(api_database) -> None:
 async def test_pages_changed_after_they_were_read_are_not_overwritten(api_database) -> None:
     alice = await member(api_database, "all-stale")
     home, _mine = await _pages(alice)
-    read = await alice.ok("GET", EDITABLE)
+    read = await alice.read(EDITABLE)
     editor = await _joined(api_database, alice, "all-stalee", "editor")
     status, added = await editor("POST", f"/api/dashboards/{home}/cards", COUNT)
     assert status == 201, added
@@ -277,10 +280,10 @@ async def test_a_viewer_edits_only_their_own_pages(api_database) -> None:
     # Export holds what they see; Edit all pages only what they may change.
     status, seen = await viewer("GET", ALL)
     assert status == 200 and [page["name"] for page in seen["pages"]] == ["Home", "Notes"]
-    status, read = await viewer("GET", EDITABLE)
-    assert status == 200 and [page["id"] for page in read["pages"]] == [own["id"]]
+    read = await viewer.read(EDITABLE)
+    assert [page["id"] for page in read["pages"]] == [own["id"]]
 
-    payload = {"read": read, "delete": []}
+    payload = {"read_digest": read.digest, "delete": []}
     # A shared page given back, by its id or as a new shared one, is refused at that page.
     status, reply = await viewer(
         "PUT",
@@ -350,7 +353,7 @@ async def test_an_owners_save_leaves_other_members_own_pages(api_database) -> No
         "POST", "/api/dashboards", {"name": "Theirs", "scope": "personal"}
     )
     assert status == 201, theirs
-    read = await alice.ok("GET", EDITABLE)
+    read = await alice.read(EDITABLE)
     assert theirs["id"] not in [page["id"] for page in read["pages"]]
     status, saved, _ = await _save(alice, read, [read["pages"][0]], [read["pages"][1]["id"]])
     assert status == 200, saved
@@ -373,13 +376,13 @@ async def test_a_save_naming_another_workspaces_page_answers_as_an_unknown_one(
     # existed, and neither workspace's pages change.
     bob = await member(api_database, "all-cross-bob")
     bob_home, _bob_mine = await _pages(bob)
-    bob_before = await bob.ok("GET", EDITABLE)
+    bob_before = await bob.read(EDITABLE)
 
     answers = {}
     for label, foreign in (("bob's", bob_home), ("none", str(uuid4()))):
         alice = await member(api_database, f"all-cross-{len(answers)}")
         await _pages(alice)
-        read = await alice.ok("GET", EDITABLE)
+        read = await alice.read(EDITABLE)
         first, second = read["pages"]
         as_page = await _save(alice, read, [{**first, "id": foreign}, second], [first["id"]])
         as_deleted = await _save(alice, read, [first], [second["id"], foreign])
@@ -389,10 +392,10 @@ async def test_a_save_naming_another_workspaces_page_answers_as_an_unknown_one(
         answers[label] = tuple(
             (status, _with_names(body, names)) for status, body, _ in (as_page, as_deleted)
         )
-        assert await alice.ok("GET", EDITABLE) == read, label
+        assert await alice.read(EDITABLE) == read, label
     assert answers["bob's"] == answers["none"], answers
     assert all(400 <= status < 500 for status, _ in answers["none"]), answers
-    assert await bob.ok("GET", EDITABLE) == bob_before
+    assert await bob.read(EDITABLE) == bob_before
 
 
 async def _fails(request) -> None:
@@ -409,7 +412,7 @@ async def _fails(request) -> None:
 async def test_a_save_or_import_whose_answer_fails_saves_nothing(api_database, monkeypatch) -> None:
     alice = await member(api_database, "all-answer")
     await _pages(alice)
-    read = await alice.ok("GET", EDITABLE)
+    read = await alice.read(EDITABLE)
 
     def broken(*_args, **_kwargs):
         raise RuntimeError("the pages could not be listed")
@@ -423,7 +426,7 @@ async def test_a_save_or_import_whose_answer_fails_saves_nothing(api_database, m
 
     # Neither the rename nor the new page was kept, so Save again is not
     # stale and an import retried does not make the page twice.
-    assert await alice.ok("GET", EDITABLE) == read
+    assert await alice.read(EDITABLE) == read
     status, saved, _ = await _save(alice, read, renamed)
     assert status == 200, saved
 
@@ -442,7 +445,7 @@ async def test_an_exported_file_pasted_over_its_pages_updates_them_by_name(api_d
     await _parts(alice)
     home = await _home(alice)
     await alice.ok("POST", f"/api/dashboards/{home}/cards", COUNT)
-    read = await alice.ok("GET", EDITABLE)
+    read = await alice.read(EDITABLE)
 
     # No "id" in the file: Home is the Home there, by its name and scope,
     # so nothing is deleted; Buy it is no page there, so it is added.
@@ -452,7 +455,7 @@ async def test_an_exported_file_pasted_over_its_pages_updates_them_by_name(api_d
         ("Home", "shared"),
         ("Buy it", "shared"),
     ]
-    now = await alice.ok("GET", EDITABLE)
+    now = await alice.read(EDITABLE)
     assert now["pages"][0]["id"] == home
     # Every card as the file has it, the chart too.
     assert [{**page, "id": None} for page in now["pages"]] == [
@@ -474,7 +477,7 @@ async def test_a_name_more_than_one_page_has_asks_for_the_id(api_database) -> No
     second = (await alice.ok("POST", "/api/dashboards", {"name": "garage", "scope": "shared"}))[
         "id"
     ]
-    read = await alice.ok("GET", EDITABLE)
+    read = await alice.read(EDITABLE)
     by_id = {page["id"]: page for page in read["pages"]}
 
     status, reply, _ = await _save(
@@ -502,7 +505,7 @@ async def test_a_name_more_than_one_page_has_asks_for_the_id(api_database) -> No
         )
         for index, name in ((0, "Home"), (1, "home"))
     ]
-    assert await alice.ok("GET", EDITABLE) == read
+    assert await alice.read(EDITABLE) == read
 
     # One of them named by its id: the other is the one of that name.
     status, saved, _ = await _save(
@@ -545,7 +548,7 @@ async def test_an_import_can_replace_the_pages_of_the_same_name(api_database) ->
         ("Mine", "shared"),
         ("mine", "personal"),
     ]
-    now = {page["id"]: page for page in (await alice.ok("GET", EDITABLE))["pages"]}
+    now = {page["id"]: page for page in (await alice.read(EDITABLE))["pages"]}
     # Home and alice's own Mine are the file's, where they were; Office,
     # in no file, as it was; Buy it and a shared Mine new.
     assert now[home]["cards"] == EXPORTED["pages"][0]["cards"]
@@ -563,11 +566,11 @@ async def test_an_import_can_replace_the_pages_of_the_same_name(api_database) ->
     assert status == 201, made
     status, listed = await viewer("GET", EDITABLE)
     assert [page["name"] for page in listed["pages"]] == ["Home", "Buy it"]
-    assert (await alice.ok("GET", EDITABLE))["pages"][0]["cards"] == now[home]["cards"]
+    assert (await alice.read(EDITABLE))["pages"][0]["cards"] == now[home]["cards"]
 
     # Two pages of the name: which one is not clear, and nothing is imported.
     await alice.ok("POST", "/api/dashboards", {"name": "office", "scope": "shared"})
-    before = await alice.ok("GET", EDITABLE)
+    before = await alice.read(EDITABLE)
     status, reply, _ = await alice.call(
         "POST",
         "/api/dashboards/import-pages",
@@ -580,7 +583,7 @@ async def test_an_import_can_replace_the_pages_of_the_same_name(api_database) ->
             "2 pages are named “Office”: rename one, so it is clear which one this replaces",
         )
     ]
-    assert await alice.ok("GET", EDITABLE) == before
+    assert await alice.read(EDITABLE) == before
 
 
 async def test_a_page_replaced_by_name_is_no_page_more(api_database) -> None:
@@ -608,13 +611,13 @@ async def test_a_file_without_version_imports_and_one_with_it_names_the_key(
     alice = await member(api_database, "all-noversion")
     await _parts(alice)
     before = await alice.ok("GET", "/api/dashboards")
-    read = await alice.ok("GET", EDITABLE)
+    read = await alice.read(EDITABLE)
 
     # An earlier export's "version" is a key like any other the file may not have.
     older = {"version": 2, **EXPORTED}
     for method, path, body in (
         ("POST", "/api/dashboards/import-pages", {"definition": older}),
-        ("PUT", ALL, {"read": read, "definition": older, "delete": []}),
+        ("PUT", ALL, {"read_digest": read.digest, "definition": older, "delete": []}),
     ):
         status, reply, _ = await alice.call(method, path, body)
         assert status == 422, reply
@@ -625,7 +628,7 @@ async def test_a_file_without_version_imports_and_one_with_it_names_the_key(
 
     # That line deleted, the file pastes into Edit all pages and imports.
     status, saved, _ = await alice.call(
-        "PUT", ALL, {"read": read, "definition": EXPORTED, "delete": []}
+        "PUT", ALL, {"read_digest": read.digest, "definition": EXPORTED, "delete": []}
     )
     assert status == 200, saved
     assert [one["name"] for one in saved["dashboards"]] == ["Home", "Buy it"]
@@ -636,3 +639,56 @@ async def test_a_file_without_version_imports_and_one_with_it_names_the_key(
     assert [{**page, "id": None} for page in exported["pages"][:2]] == [
         {**page, "id": None} for page in EXPORTED["pages"]
     ]
+
+
+async def test_pages_two_imports_took_save_back_whole(api_database) -> None:
+    # A save names what it read by its digest, and takes as large a body as
+    # the pages may be: more than one import's worth of pages saves back.
+    alice = await member(api_database, "all-heavy")
+    await _home(alice)
+    tile = {"label": "L" * 40, "query": 'name:"' + "x" * 490 + '"', "aggregate": "count"}
+    group = {"kind": "group", "title": "T" * 80, "tiles": [tile] * 8}
+    for part in "ab":
+        pages = [_page(f"Heavy {part}{n}", "personal", [group] * 24) for n in range(6)]
+        imported = {"scope": "file", "mode": "add", "definition": {"pages": pages}}
+        assert 512 * 1024 < len(json.dumps(imported)) < 1024 * 1024
+        await alice.ok("POST", "/api/dashboards/import-pages", imported)
+    read = await alice.read(EDITABLE)
+    assert len(json.dumps(read)) > 1024 * 1024
+    renamed = [{**page, "name": f"{page['name']}!"} for page in read["pages"]]
+
+    status, saved, _ = await _save(alice, read, renamed)
+
+    assert status == 200, saved
+    assert [page["name"] for page in saved["dashboards"]][-1] == "Heavy b5!"
+    one = read["pages"][-1]
+    alone = await alice.read(f"/api/dashboards/{one['id']}/definition")
+    status, _body, _ = await alice.call(
+        "PUT",
+        f"/api/dashboards/{one['id']}/definition",
+        {"read_digest": alone.digest, "definition": alone},
+    )
+    assert status == 200
+
+
+async def test_a_save_longer_than_the_pages_can_be_is_refused_unread(api_database) -> None:
+    alice = await member(api_database, "all-cap")
+    home = await _home(alice)
+    pages = await alice.read(EDITABLE)
+    page = await alice.read(f"/api/dashboards/{home}/definition")
+    # What the editor is told it may send holds the pages and cards at every limit.
+    assert pages.max_bytes >= max_json_length(DashboardsDefinitionSaveIn)
+    assert page.max_bytes >= max_json_length(DashboardDefinitionSaveIn)
+
+    for path, read in ((ALL, pages), (f"/api/dashboards/{home}/definition", page)):
+        status, _headers, body = await app_request_raw(
+            "PUT",
+            path,
+            body=b" " * (read.max_bytes + 1),
+            content_type="application/json",
+            headers={"authorization": f"Bearer {alice.token}"},
+            client_host=alice.host,
+        )
+        assert status == 413, (path, body[:200])
+        assert json.loads(body)["detail"]["code"] == "request_body_too_large"
+    assert await alice.read(EDITABLE) == pages

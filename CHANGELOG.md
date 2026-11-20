@@ -700,15 +700,18 @@ token alone with its account (`username`), `via`, `token_name`,
   of a card, and the layout. A card's
   `kind` is `query`, `group` or `chart`. A page as JSON (no built-in
   cards, no `version`; [`docs/dashboard-json.md`](docs/dashboard-json.md)): `GET /dashboards/{id}/definition`,
-  `PUT /dashboards/{id}/definition` (`{read, definition}`; 409
-  `dashboard.definition_stale` when the page is no longer `read`, 422 with
-  every problem's `loc` and nothing saved) and `POST /dashboards/import`
+  `PUT /dashboards/{id}/definition` (`{read_digest, definition}`, where
+  `read_digest` is the `Definition-Digest` header of the `GET`; 409
+  `dashboard.definition_stale` when the page is no longer what was read, 422
+  with every problem's `loc` and nothing saved) and `POST /dashboards/import`
   (`{scope, definition}`, a new page). All pages as one JSON:
   `GET /dashboards/definition` (every page the member sees, each with its
   `id` and `scope`; `?editable=true` only those they may change),
-  `PUT /dashboards/definition` (`{read, definition, delete}`: the pages
-  written at once, a page without `id` added, the pages of `read` left out
-  deleted when `delete` names exactly those; 409 as above, 422 `loc`s under
+  `PUT /dashboards/definition` (`{read_digest, definition, delete}`, the
+  digest from `GET ?editable=true`'s `Definition-Digest`: the pages
+  written at once, a page without `id` added, the pages read and left out
+  deleted when `delete` names exactly those; a body as long as the pages
+  can be at every limit, `Definition-Max-Bytes`; 409 as above, 422 `loc`s under
   `definition, pages, i`) and `POST /dashboards/import-pages`
   (`{scope: file|personal, definition}`, new pages). Owners and editors write shared pages,
   a member their own; viewers read. The first card API

@@ -504,12 +504,18 @@ class DashboardDefinition(StrictRequestModel):
     cards: Annotated[list[CardDef], bounded_collection(max_length=DASHBOARD_CARDS_MAX)]
 
 
-class DashboardDefinitionSaveIn(StrictRequestModel):
-    """Edit JSON's Save: the ``definition`` to save and the one the editor
-    was given (``read``, as ``GET /dashboards/{id}/definition`` gave it). A
-    page that is no longer ``read`` is not overwritten: 409."""
+# What ``GET .../definition`` answers in its ``Definition-Digest`` header: the
+# definition's sha256, in hex.
+DefinitionDigest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$", max_length=64)]
 
-    read: DashboardDefinition
+
+class DashboardDefinitionSaveIn(StrictRequestModel):
+    """Edit JSON's Save: the ``definition`` to save and the digest of the one
+    the editor was given (``read_digest``, the ``Definition-Digest`` header
+    of ``GET /dashboards/{id}/definition``). A page that is no longer what
+    was read is not overwritten: 409."""
+
+    read_digest: DefinitionDigest
     definition: DashboardDefinition
 
 
@@ -551,12 +557,13 @@ class DashboardsDefinition(StrictRequestModel):
 
 
 class DashboardsDefinitionSaveIn(StrictRequestModel):
-    """Edit all pages' Save: the ``definition`` to save, the one the editor
-    was given (``read``, as ``GET /dashboards/definition?editable=true``
-    gave it), and the ids of the pages it deletes (those of ``read`` left
-    out of ``definition``), each once, as the member confirmed them."""
+    """Edit all pages' Save: the ``definition`` to save, the digest of the
+    pages the editor was given (``read_digest``, the ``Definition-Digest``
+    header of ``GET /dashboards/definition?editable=true``), and the ids of
+    the pages it deletes (those read and left out of ``definition``), each
+    once, as the member confirmed them."""
 
-    read: DashboardsDefinition
+    read_digest: DefinitionDigest
     definition: DashboardsDefinition
     delete: Annotated[list[UUID], bounded_collection(max_length=2 * DASHBOARDS_MAX)] = Field(
         default_factory=list
