@@ -14,6 +14,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import MaintenanceModal from '../../src/components/MaintenanceModal.vue'
+import { transitionsEnded } from './transitions'
 
 let wrapper: ReturnType<typeof mount> | undefined
 
@@ -26,8 +27,7 @@ afterEach(() => {
 /** Two frames, then every transition running (the dialog growing in) to its end. */
 async function settle() {
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-  for (let running = document.getAnimations(); running.length; running = document.getAnimations())
-    await Promise.allSettled(running.map((animation) => animation.finished))
+  await transitionsEnded()
 }
 
 function box(el: Element | null | undefined) {
