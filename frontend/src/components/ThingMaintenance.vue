@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import {
   ActionMenu,
   type ActionMenuOption,
@@ -14,7 +14,7 @@ import {
   Loading,
   Row,
   RowTile,
-  SegmentedPicker,
+  TextTabs,
   ToneChip,
   useConfirmAction,
   useScopedLoader,
@@ -79,13 +79,16 @@ const split = computed(() => splitEntries(entries.value))
 const seriesById = computed(() => new Map(series.value.map((item) => [item.id, item])))
 // A series whose open entry was deleted waits on the Scheduled tab for its next one.
 const waiting = computed(() => series.value.filter((item) => !item.open_id))
+// Light text tabs, "Scheduled  History 2": a tab with nothing in it shows no 0.
 const tabs = computed(() => [
   {
-    label: `Scheduled (${split.value.scheduled.length + waiting.value.length})`,
-    value: 'scheduled',
+    label: 'Scheduled',
+    value: 'scheduled' as const,
+    count: split.value.scheduled.length + waiting.value.length,
   },
-  { label: `History (${split.value.history.length})`, value: 'history' },
+  { label: 'History', value: 'history' as const, count: split.value.history.length },
 ])
+const panelId = useId()
 const shown = computed(() =>
   tab.value === 'history' ? split.value.history : split.value.scheduled,
 )
@@ -246,9 +249,19 @@ function onWaitingMenu(of: MaintenanceSeries, key: string | number) {
     >
     <template v-else>
       <CardContent class="t-maint__tabs">
-        <SegmentedPicker v-model="tab" :options="tabs" fit="equal" aria-label="Maintenance" />
+        <TextTabs
+          v-model="tab"
+          :tabs="tabs"
+          :panel-id="panelId"
+          hide-zero
+          aria-label="Maintenance"
+        />
       </CardContent>
-      <CardRows>
+      <CardRows
+        :id="panelId"
+        role="tabpanel"
+        :aria-label="tab === 'history' ? 'History' : 'Scheduled'"
+      >
         <Row
           v-for="entry in shown"
           :key="entry.id"

@@ -145,12 +145,14 @@ function button(label: string) {
   )
 }
 
-/** The tab button with these words on it. */
+/** The card's tabs. */
+function tabList() {
+  return [...document.body.querySelectorAll<HTMLElement>('[role="tablist"] [role="tab"]')]
+}
+
+/** The tab with these words on it. */
 async function showTab(label: string) {
-  const option = [
-    ...document.body.querySelectorAll<HTMLElement>('.t-maint__tabs [role="radio"]'),
-  ].find((node) => node.textContent?.trim().startsWith(label))
-  await press(option)
+  await press(tabList().find((node) => node.textContent?.trim().startsWith(label)))
 }
 
 it('shows how overdue a planned entry is and what was spent', async () => {
@@ -163,19 +165,33 @@ it('shows how overdue a planned entry is and what was spent', async () => {
 
 it('lists what is scheduled and what was done on two tabs', async () => {
   await openCard()
-  const tabs = [...document.body.querySelectorAll('.t-maint__tabs [role="radio"]')].map((node) =>
-    node.textContent?.trim(),
-  )
-  expect(tabs).toEqual(['Scheduled (1)', 'History (1)'])
+  expect(tabList().map((node) => node.getAttribute('aria-label'))).toEqual([
+    'Scheduled, 1',
+    'History, 1',
+  ])
   expect(titles()).toEqual(['Descale'])
   await showTab('History')
   expect(titles()).toEqual(['Чистка пальника'])
+  // The tab names the rows it shows.
+  const open = tabList().find((node) => node.getAttribute('aria-selected') === 'true')
+  const panel = document.getElementById(open?.getAttribute('aria-controls') ?? '')
+  expect(panel?.getAttribute('role')).toBe('tabpanel')
+  expect(panel?.textContent).toContain('Чистка пальника')
 })
 
-it('opens on History when nothing is scheduled', async () => {
-  api.maintenance.mockResolvedValue({ items: [burner], series: [], spent: [], limit: 500 })
+it('opens on History when nothing is scheduled, its empty tab showing no 0', async () => {
+  api.maintenance.mockResolvedValue({
+    items: [burner],
+    series: [],
+    spent: [{ currency: 'UAH', total: '1500.00', entries: 1 }],
+    limit: 500,
+  })
   await openCard()
   expect(titles()).toEqual(['Чистка пальника'])
+  expect(tabList().map((node) => node.textContent?.trim())).toEqual(['Scheduled', 'History1'])
+  expect(tabList()[0]?.getAttribute('aria-label')).toBe('Scheduled, 0')
+  // The spend stays beside the title.
+  expect(document.body.querySelector('.ik-card__header')?.textContent).toContain('₴1,500 spent')
 })
 
 it('marks a planned entry done today', async () => {
@@ -413,7 +429,7 @@ it('counts the entries when none has a cost spent, and adds none past the limit'
   const header = document.body.querySelector('.ik-card__header')
   expect(header?.textContent).toContain('Maintenance')
   expect(header?.textContent).toContain('2')
-  expect(header?.textContent).not.toContain('spent')
+  expect(header?.textContent).not.toContain('₴1,500 spent')
   const add = document.body.querySelector('button[aria-label="Add maintenance"]')
   expect(add?.hasAttribute('disabled')).toBe(true)
 })
