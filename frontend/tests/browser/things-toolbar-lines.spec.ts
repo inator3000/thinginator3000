@@ -440,3 +440,41 @@ it('at 320 with the default sort the pill and the view share one line', async ()
   }
   expect(c.direction.width).toBeGreaterThanOrEqual(36)
 })
+
+// The sort pill's two ends are alike: the glyph's before the field and the
+// arrow's past the hairline the same width, each icon at its end's centre.
+// On kit 1.82.3 the glyph's end was 24px against the arrow's 32 (38 on a
+// phone), and the pill read lopsided.
+it.each([1280, 390, 320])(
+  "at %ipx the sort pill's glyph and arrow sit in ends of one width",
+  async (width) => {
+    await openThings(width, 800, width < 768 ? 16 : 0)
+    const pill = document.querySelector<HTMLElement>('[role="group"][aria-label="Sort"]')!
+    const rect = (el: Element) => el.getBoundingClientRect()
+    const centre = (el: Element) => rect(el).left + rect(el).width / 2
+    const p = rect(pill)
+    const field = rect(pill.querySelector('button[aria-label^="Sort by"]')!)
+    const glyphEnd = field.left - p.left
+    const arrowEnd = p.right - field.right
+    expect(
+      Math.abs(glyphEnd - arrowEnd),
+      `the glyph's end ${glyphEnd}px, the arrow's ${arrowEnd}px`,
+    ).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(centre(pill.firstElementChild!) - p.left - glyphEnd / 2)).toBeLessThanOrEqual(
+      0.75,
+    )
+    expect(
+      Math.abs(
+        p.right -
+          centre(
+            pill
+              .querySelector(
+                'button[aria-label^="Sort ascending"], button[aria-label^="Sort descending"]',
+              )!
+              .querySelector('svg')!,
+          ) -
+          arrowEnd / 2,
+      ),
+    ).toBeLessThanOrEqual(0.75)
+  },
+)
