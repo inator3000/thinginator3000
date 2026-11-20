@@ -50527,6 +50527,7 @@
                       "properties": {
                         "code": {
                           "enum": [
+                            "class.not_found",
                             "thing.not_found",
                             "workspace_not_found"
                           ],
@@ -50572,7 +50573,7 @@
                 }
               }
             },
-            "description": "Application error: thing.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found)"
+            "description": "Application error: class.not_found, thing.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found)"
           },
           "408": {
             "content": {

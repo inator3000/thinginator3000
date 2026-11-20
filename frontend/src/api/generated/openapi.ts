@@ -19991,7 +19991,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: thing.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found) */
+            /** @description Application error: class.not_found, thing.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -20000,7 +20000,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "thing.not_found" | "workspace_not_found";
+                            code: "class.not_found" | "thing.not_found" | "workspace_not_found";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

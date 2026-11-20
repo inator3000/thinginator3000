@@ -263,7 +263,14 @@ async def get_thing(
 @router.patch(
     "/things/{thing_id}",
     response_model=ThingOut,
-    responses=error_responses(errors.THING_NOT_FOUND, errors.ASSET_ID_TAKEN),
+    responses=error_responses(
+        errors.THING_NOT_FOUND,
+        errors.ASSET_ID_TAKEN,
+        errors.CLASS_NOT_FOUND,
+        errors.FIELD_NOT_APPLICABLE,
+        errors.INVALID_NUMBER,
+        errors.INVALID_URL,
+    ),
 )
 async def update_thing(
     thing_id: UUID,
