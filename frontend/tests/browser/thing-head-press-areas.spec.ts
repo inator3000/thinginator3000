@@ -48,12 +48,19 @@ function centredPress(element: Element): number {
   return least
 }
 
+const ONE = ['Wishlist']
+// Enough to wrap the chips row at 390: its first line is then as tall as its
+// own chips, not as the row.
+const MANY = ['Wishlist', 'Garage tools to sort', 'Lend out', 'Sell in spring maybe']
+
 describe.each([
-  [1280, 'an Asset ID', '000-007'],
-  [390, 'an Asset ID', '000-007'],
-  [1280, 'no Asset ID', null],
-  [390, 'no Asset ID', null],
-])('at %ipx with %s', (width, _, assetLabel) => {
+  [1280, 'an Asset ID', '000-007', ONE],
+  [390, 'an Asset ID', '000-007', ONE],
+  [1280, 'no Asset ID', null, ONE],
+  [390, 'no Asset ID', null, ONE],
+  [390, 'no Asset ID and four lists', null, MANY],
+  [390, 'an Asset ID and four lists', '000-007', MANY],
+])('at %ipx with %s', (width, _, assetLabel, listNames) => {
   it('the crumbs and the chips under them each answer 24px tall', async () => {
     await page.viewport(width, 800)
     const router = createRouter({
@@ -72,7 +79,7 @@ describe.each([
             { id: 'p-shelf', name: 'Top shelf', is_place: true },
           ],
         } as never,
-        lists: [{ id: 'l-wish', name: 'Wishlist' }] as never,
+        lists: listNames.map((name, index) => ({ id: `l-${index}`, name })) as never,
       },
       global: { plugins: [router, createPinia()] },
       attachTo: document.body,
@@ -81,7 +88,11 @@ describe.each([
     const crumbs = [...document.querySelectorAll('.t-head__crumb')]
     expect(crumbs.map((one) => one.textContent?.trim())).toEqual(['Garage', 'Rack', 'Top shelf'])
     const chips = [...document.querySelectorAll('.t-asset, .t-head__list')]
-    expect(chips).toHaveLength(assetLabel ? 2 : 1)
+    expect(chips).toHaveLength(listNames.length + (assetLabel ? 1 : 0))
+    if (listNames === MANY) {
+      const row = document.querySelector('.t-head__chips') as HTMLElement
+      expect(row.getBoundingClientRect().height, 'the chips row wraps').toBeGreaterThan(30)
+    }
     for (const one of [...crumbs, ...chips])
       expect(centredPress(one), one.textContent?.trim()).toBeGreaterThanOrEqual(TARGET)
   })
