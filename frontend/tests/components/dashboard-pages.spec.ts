@@ -110,6 +110,17 @@ const tabs = () => [...document.querySelectorAll<HTMLElement>('[role="tab"]')].m
 const tab = (name: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((el) => text(el) === name)
 
+/** A server answer the test gives when it chooses. */
+function held() {
+  let resolve!: (body: unknown) => void
+  let reject!: (error: unknown) => void
+  const promise = new Promise((yes, no) => {
+    resolve = yes
+    reject = no
+  })
+  return { promise, resolve, reject }
+}
+
 function button(label: string) {
   const found = [...document.querySelectorAll<HTMLButtonElement>('button')].find(
     (el) =>
@@ -251,46 +262,63 @@ describe('Customize', () => {
     expect(api.dashboardCards).toHaveBeenLastCalledWith('mine', TODAY)
   })
 
-  it('saves the open page’s changed layout before it opens another', async () => {
+  it('opens another page once the open page’s layout save on its way is done', async () => {
     await open([HOME, GARAGE])
-    api.saveDashboardLayout.mockImplementation(async () => cardsBody(HOME_CARDS))
+    const answer = held()
+    api.saveDashboardLayout.mockImplementation(() => answer.promise)
     await customize()
     await pick('More for Places', 'Hide')
     tab('Garage')?.click()
     await flushPromises()
+    // Read now, Home could come back without Places hidden when the member returns.
+    expect(api.dashboardCards).not.toHaveBeenCalledWith('garage', TODAY)
+    answer.resolve(cardsBody(HOME_CARDS))
+    await flushPromises()
     expect(api.saveDashboardLayout).toHaveBeenCalledTimes(1)
-    expect(api.saveDashboardLayout.mock.calls[0]?.[0]).toBe('home')
     expect(api.dashboardCards).toHaveBeenLastCalledWith('garage', TODAY)
     // Still in Customize, on the other page.
     expect(document.querySelector('[data-card="recently_added"] .t-dash-slot__bar')).not.toBeNull()
   })
 
-  it('saves the changed layout when the member leaves the dashboard in Customize', async () => {
+  it('leaves the dashboard mid-save only once every change is saved, the last one too', async () => {
     await open([HOME, GARAGE])
-    api.saveDashboardLayout.mockImplementation(async () => cardsBody(HOME_CARDS))
+    const answers: ReturnType<typeof held>[] = []
+    api.saveDashboardLayout.mockImplementation(() => {
+      answers.push(held())
+      return answers.at(-1)?.promise
+    })
     await customize()
-    await pick('More for Places', 'Hide')
-    await router.push('/things')
+    button('Move Places up').click()
     await flushPromises()
-    expect(api.saveDashboardLayout).toHaveBeenCalledTimes(1)
-    const [id, body] = api.saveDashboardLayout.mock.calls[0] ?? []
-    expect(id).toBe('home')
-    const places = (body as { cards: { key: string; hidden: boolean }[] }).cards.find(
-      (card) => card.key === 'places',
-    )
-    expect(places?.hidden).toBe(true)
+    // On its way; the next change waits for it.
+    await pick('More for Places', 'Hide')
+    void router.push('/things')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/')
+    answers[0]?.resolve(cardsBody(HOME_CARDS))
+    await flushPromises()
+    answers[1]?.resolve(cardsBody(HOME_CARDS))
+    await flushPromises()
     expect(router.currentRoute.value.path).toBe('/things')
+    expect(api.saveDashboardLayout).toHaveBeenCalledTimes(2)
+    const [id, body] = api.saveDashboardLayout.mock.lastCall ?? []
+    expect(id).toBe('home')
+    expect((body as { cards: { key: string; hidden: boolean }[] }).cards).toEqual([
+      expect.objectContaining({ key: 'places', hidden: true }),
+      expect.objectContaining({ key: HOME_CARDS[0]?.key, hidden: false }),
+    ])
   })
 
-  it('leaves anyway when the layout cannot be saved, saying it was not', async () => {
+  it('leaves anyway when the layout save on its way fails, saying it was not saved', async () => {
     await open([HOME, GARAGE])
-    api.saveDashboardLayout.mockRejectedValue(
-      new ApiError(new Response(null, { status: 409 }), 'Changed', {}, 'PUT'),
-    )
+    const answer = held()
+    api.saveDashboardLayout.mockImplementation(() => answer.promise)
     await customize()
     await pick('More for Places', 'Hide')
     const reads = api.dashboards.mock.calls.length
-    await router.push('/things')
+    void router.push('/things')
+    await flushPromises()
+    answer.reject(new ApiError(new Response(null, { status: 409 }), 'Changed', {}, 'PUT'))
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/things')
     expect(text(document.querySelector('.ik-toast__text'))).toBe(

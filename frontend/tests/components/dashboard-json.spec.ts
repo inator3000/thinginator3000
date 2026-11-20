@@ -319,15 +319,18 @@ describe('Edit JSON', () => {
     expect(primary('Save').disabled).toBe(false)
   })
 
-  it('saves what Customize moved before reading the page', async () => {
+  it('reads the page once the layout save on its way is done', async () => {
     await open([HOME])
-    api.saveDashboardLayout.mockImplementation(async () => cardsBody(HOME_CARDS))
+    let answer!: (body: unknown) => void
+    api.saveDashboardLayout.mockImplementation(() => new Promise((yes) => (answer = yes)))
     await pick('More for Places', 'Hide')
     await pick('Home: page actions', 'Edit JSON')
+    // Read now, it could still show Places.
+    expect(api.dashboardDefinition).not.toHaveBeenCalled()
+    answer(cardsBody(HOME_CARDS))
+    await flushPromises()
     expect(api.saveDashboardLayout).toHaveBeenCalledTimes(1)
-    expect(api.saveDashboardLayout.mock.invocationCallOrder[0]).toBeLessThan(
-      api.dashboardDefinition.mock.invocationCallOrder[0] ?? 0,
-    )
+    expect(api.dashboardDefinition).toHaveBeenCalledTimes(1)
   })
 })
 

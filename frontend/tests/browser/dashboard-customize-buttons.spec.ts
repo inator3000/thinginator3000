@@ -1,6 +1,6 @@
 // Entering Customize moves no button from under the pointer (Misaka): Done
 // stands where the Customize button stood, Add card where Add thing stood.
-// There is no Cancel: everything else in Customize saves at once, so Done is
+// There is no Cancel: everything in Customize saves at once, so Done is
 // the only way out. A press on Customize and then where it was is Done, not
 // Add card. On a phone the page's action floats at the same place in both
 // modes, and Done goes to a row of its own under the greeting, at its right

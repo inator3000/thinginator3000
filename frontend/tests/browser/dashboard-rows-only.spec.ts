@@ -59,11 +59,13 @@ const misakas = (): DashboardCard[] => [
 ]
 
 let wrapper: ReturnType<typeof mount> | undefined
+let stored: DashboardCard[] = []
 
 afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
   document.body.innerHTML = ''
+  vi.clearAllMocks()
 })
 
 const settle = () =>
@@ -77,10 +79,12 @@ async function open(cards: DashboardCard[], customize = true) {
   api.dashboardCards.mockResolvedValue(cardsBody(cards))
   api.rememberDashboard.mockResolvedValue(undefined)
   // The server keeps the layout it is sent.
+  stored = cards
   api.saveDashboardLayout.mockImplementation(
-    async (_id: string, body: { cards: Partial<DashboardCard>[] }) => ({
-      cards: body.cards.map((one) => ({ ...cards.find((card) => card.key === one.key), ...one })),
-    }),
+    async (_id: string, body: { cards: Partial<DashboardCard>[] }) => {
+      stored = body.cards.map((one) => ({ ...stored.find((card) => card.key === one.key), ...one }))
+      return { cards: stored }
+    },
   )
   const router = createRouter({
     history: createMemoryHistory(),
@@ -107,12 +111,9 @@ async function done() {
   await settle()
 }
 
-/** What Done saved: each card's key, column and span, in order. */
+/** The layout the server has: each card's key, column and span, in order. */
 function saved() {
-  const body = api.saveDashboardLayout.mock.calls.at(-1)?.[1] as
-    | { cards: { key: string; column: string; span: string }[] }
-    | undefined
-  return body?.cards.map(({ key, column, span }) => `${key}:${span === 'row' ? 'row' : column}`)
+  return stored.map(({ key, column, span }) => `${key}:${span === 'row' ? 'row' : column}`)
 }
 
 function el(selector: string) {
@@ -221,10 +222,11 @@ describe('a page with every card across the row, in Customize (1280)', () => {
     expect(paid.left).toBeCloseTo(counts.left, 0)
   })
 
-  it('saves the layout as it was when Done leaves the two columns empty', async () => {
+  it('saves nothing for the two empty columns: Done leaves the layout as it was', async () => {
     await page.viewport(1280, 900)
     await open(misakas())
     await done()
+    expect(api.saveDashboardLayout).not.toHaveBeenCalled()
     expect(saved()).toEqual(['paid:row', `${COUNTS}:row`])
     expect(document.querySelector('.t-dash-column')).toBeNull()
   })

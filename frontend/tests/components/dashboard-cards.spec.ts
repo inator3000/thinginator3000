@@ -2,7 +2,7 @@
 // across the row on its own and the others in a wide and a narrow column.
 // Owners and editors put cards in order, between the columns and across the
 // row, hide, duplicate and remove them and add cards from a search in
-// Customize, and Done saves it for everyone; a viewer sees it.
+// Customize, each change saved for everyone at once; a viewer sees it.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -204,8 +204,8 @@ async function customize() {
   await flushPromises()
 }
 
-/** Done, the server answering with the layout it was sent. */
-async function done(cards: DashboardCard[]) {
+/** The server saving each layout it is sent, and answering with it. */
+function serve(cards: DashboardCard[]) {
   api.saveDashboardLayout.mockImplementation(async (_id, body) => {
     const byKey = new Map(cards.map((one) => [one.key, one]))
     return cardsBody(
@@ -215,12 +215,16 @@ async function done(cards: DashboardCard[]) {
       }),
     )
   })
+}
+
+async function done() {
   button('Done').click()
   await flushPromises()
 }
 
+/** The layout the server was sent last. */
 const saved = () =>
-  api.saveDashboardLayout.mock.calls[0]?.[1].cards as {
+  api.saveDashboardLayout.mock.lastCall?.[1].cards as {
     key: string
     column: string
     span: string
@@ -454,7 +458,7 @@ describe('Customize', () => {
       'Things · Places · Wanted · Gone',
     )
 
-    await done(cards)
+    await done()
     for (const [key, title] of Object.entries(titles)) {
       if (!card(key)) continue
       expect(card(key)?.querySelector('.t-dash-slot__bar')).toBeNull()
@@ -462,21 +466,25 @@ describe('Customize', () => {
     }
   })
 
-  it('moves a card down its column, hides one, and Done saves every card’s place', async () => {
+  it('saves every card’s place at once as a card moves down its column and one is hidden', async () => {
     const cards = home()
     await open(cards)
+    serve(cards)
     await customize()
     button('Move Recently added down').click()
     await flushPromises()
     // Among its column's cards: past Places, not into the narrow column.
     expect(layout()[1]).toMatchObject({ wide: ['places', 'recently_added'] })
+    expect(api.saveDashboardLayout).toHaveBeenCalledTimes(1)
     await pick('More for Classes', 'Hide')
     expect((layout()[1] as { narrow: string[] }).narrow).not.toContain('classes')
     button('Show Classes')
-    await done(cards)
+    expect(api.saveDashboardLayout).toHaveBeenCalledTimes(2)
+    // Done only leaves Customize: everything is saved already.
+    await done()
+    expect(api.saveDashboardLayout).toHaveBeenCalledTimes(2)
 
-    expect(api.saveDashboardLayout).toHaveBeenCalledTimes(1)
-    expect(api.saveDashboardLayout.mock.calls[0]?.[0]).toBe('home')
+    expect(api.saveDashboardLayout.mock.lastCall?.[0]).toBe('home')
     expect(saved().map((one) => one.key)).toEqual([
       COUNTS,
       'places',
@@ -524,6 +532,7 @@ describe('Customize', () => {
   it('moves a card to the other column with its button and with the arrow keys on its handle', async () => {
     const cards = home()
     await open(cards)
+    serve(cards)
     await customize()
     button('Move Places to the narrow column').click()
     await flushPromises()
@@ -545,7 +554,6 @@ describe('Customize', () => {
     )
     await flushPromises()
     expect(layout()[1]).toMatchObject({ wide: ['recently_added', 'paid'] })
-    await done(cards)
     const place = (key: string) => saved().find((one) => one.key === key)
     expect(place('places')).toMatchObject({ column: 'narrow', span: 'column' })
     expect(place('paid')).toMatchObject({ column: 'wide', span: 'column' })
@@ -554,6 +562,7 @@ describe('Customize', () => {
   it('lays a card across the row, which closes the columns above it and opens new ones below', async () => {
     const cards = home()
     await open(cards)
+    serve(cards)
     await customize()
     const across = button('What it cost across the row')
     expect(across.getAttribute('aria-pressed')).toBe('false')
@@ -571,7 +580,6 @@ describe('Customize', () => {
     expect(button('What it cost across the row').getAttribute('aria-pressed')).toBe('true')
     // Across the row it is in neither column.
     expect(() => button('Move What it cost to the wide column')).toThrow()
-    await done(cards)
     expect(saved().find((one) => one.key === 'paid')).toMatchObject({ span: 'row' })
   })
 
@@ -580,12 +588,12 @@ describe('Customize', () => {
     const order: Key[] = ['paid', ...BUILTIN_KEYS.filter((key) => key !== 'paid')]
     const cards = [counts(), ...order.map((key) => builtin(key))]
     await open(cards)
+    serve(cards)
     await customize()
     // The last card of its column goes no further down: not into the other one.
     expect(button('Move Places down').disabled).toBe(true)
     button('Move Recently added down').click()
     await flushPromises()
-    await done(cards)
     expect(saved().map((one) => one.key)).toEqual([
       COUNTS,
       'paid',
@@ -609,9 +617,8 @@ describe('Customize', () => {
       ),
     )
     await customize()
-    button('Move Places up').click()
     api.dashboardCards.mockResolvedValue(cardsBody([...home(), sumCard]))
-    button('Done').click()
+    button('Move Places up').click()
     await flushPromises()
 
     expect(api.dashboardCards).toHaveBeenCalledTimes(2)
@@ -631,9 +638,10 @@ describe('Customize', () => {
     await pick('More for Servers', 'Duplicate')
     expect(api.duplicateDashboardCard).toHaveBeenCalledWith('c1')
     expect(narrow()).toEqual(['c1', 'c9', 'paid'])
-    // It is on the dashboard already: Done leaves it there, in that place.
-    await done([...all, copy])
+    // It is on the dashboard already: Done leaves it there, in that place, saving nothing.
+    await done()
     expect(narrow()).toEqual(['c1', 'c9', 'paid'])
+    expect(api.saveDashboardLayout).not.toHaveBeenCalled()
 
     await customize()
     // Asked first (no ConfirmHost here: the browser's confirm()), and answered yes.

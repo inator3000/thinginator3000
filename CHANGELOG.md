@@ -198,9 +198,12 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   dragged into another order. The page a member opened last opens next time,
   and a link names its page (`?page=`). A page holds up to 24 cards, in a
   wide and a narrow column or across the row, dragged by their handle,
-  hidden or shown; on a phone they stack in one column. Their places are
-  saved by Done, on opening another page or on leaving the dashboard;
-  everything else in Customize saves at once, so it has no Cancel. A card is made from a
+  hidden or shown; on a phone they stack in one column. Everything in
+  Customize saves at once, a card's place too (moved, hidden or shown, across
+  the row or in a column), one save after another so the last change wins;
+  one the server refuses puts the page back as it has it. Done only leaves
+  Customize, so it has no Cancel; leaving the dashboard waits for a save on
+  its way. A card is made from a
   search in the query language: its Things counted, listed, added up or
   averaged by the price or a number field (`server.ram`), the top 1–20 of
   them by it, or the first 1–20 of them in one of the formats the built-in

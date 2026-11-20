@@ -61,6 +61,7 @@ const misakas = (): DashboardCard[] => [
 ]
 
 let wrapper: ReturnType<typeof mount> | undefined
+let stored: DashboardCard[] = []
 
 afterEach(() => {
   wrapper?.unmount()
@@ -79,10 +80,12 @@ async function open(cards: DashboardCard[]) {
   api.dashboardCards.mockResolvedValue(cardsBody(cards))
   api.rememberDashboard.mockResolvedValue(undefined)
   // The server keeps the layout it is sent.
+  stored = cards
   api.saveDashboardLayout.mockImplementation(
-    async (_id: string, body: { cards: Partial<DashboardCard>[] }) => ({
-      cards: body.cards.map((one) => ({ ...cards.find((card) => card.key === one.key), ...one })),
-    }),
+    async (_id: string, body: { cards: Partial<DashboardCard>[] }) => {
+      stored = body.cards.map((one) => ({ ...stored.find((card) => card.key === one.key), ...one }))
+      return { cards: stored }
+    },
   )
   const router = createRouter({
     history: createMemoryHistory(),
@@ -108,12 +111,9 @@ async function done() {
   await settle()
 }
 
-/** What Done saved: each card's key, column and span, in order. */
+/** The layout the server has: each card's key, column and span, in order. */
 function saved() {
-  const body = api.saveDashboardLayout.mock.calls.at(-1)?.[1] as
-    | { cards: { key: string; column: string; span: string }[] }
-    | undefined
-  return body?.cards.map(({ key, column, span }) => `${key}:${span === 'row' ? 'row' : column}`)
+  return stored.map(({ key, column, span }) => `${key}:${span === 'row' ? 'row' : column}`)
 }
 
 function el(selector: string) {

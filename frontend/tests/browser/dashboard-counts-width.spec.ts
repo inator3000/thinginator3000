@@ -67,6 +67,7 @@ afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
   document.body.innerHTML = ''
+  vi.clearAllMocks()
 })
 
 const settle = () =>
@@ -156,7 +157,7 @@ async function drag(handle: Element, target: Element) {
 }
 
 describe('a card dragged by its handle', () => {
-  it('goes into the other column where it is let go, and Done saves it there', async () => {
+  it('goes into the other column where it is let go, saved there as it is let go', async () => {
     await page.viewport(1280, 900)
     await open()
     api.saveDashboardLayout.mockImplementation(async (_id, body) =>
@@ -182,10 +183,9 @@ describe('a card dragged by its handle', () => {
     expect(column('wide')).toEqual(['recently_added'])
     expect(column('narrow')[0]).toBe('places')
 
-    document
-      .querySelectorAll<HTMLButtonElement>('button')
-      .forEach((el) => el.textContent?.trim() === 'Done' && el.click())
+    // Saved on the drop, still in Customize: no Done.
     await flushPromises()
+    expect(api.saveDashboardLayout).toHaveBeenCalledTimes(1)
     const sent = api.saveDashboardLayout.mock.calls[0]?.[1].cards
     expect(sent.find((one: { key: string }) => one.key === 'places')).toMatchObject({
       column: 'narrow',

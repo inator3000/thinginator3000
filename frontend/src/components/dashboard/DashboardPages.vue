@@ -32,8 +32,8 @@ const props = defineProps<{
   customizing: boolean
   canAddShared: boolean
   panelId?: string
-  // Saves what Customize changed on the open page before Edit JSON reads it;
-  // false when it could not.
+  // Waits for the open page's layout saves before Edit JSON reads it;
+  // false when one failed.
   settle?: () => Promise<boolean>
 }>()
 const open = defineModel<string | null>({ required: true })

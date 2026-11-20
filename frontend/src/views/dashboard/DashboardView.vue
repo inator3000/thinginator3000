@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import {
   Button,
@@ -34,6 +34,7 @@ import DashboardPages from '../../components/dashboard/DashboardPages.vue'
 import DashboardSlot from '../../components/dashboard/DashboardSlot.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
 import { refreshMaintenanceSummary } from '../../lib/maintenanceSummary'
+import { createSerialSaves } from '../../lib/serialSaves'
 import {
   type Band,
   bands,
@@ -65,6 +66,8 @@ const canAddShared = ref(false)
 // The page shown (`?page=`, else the one opened last, else the first) and its cards in order, hidden ones too.
 const dashboardId = ref<string | null>(null)
 const cards = ref<DashboardCard[]>(defaultCards())
+// Where the server has the open page's cards: the page goes back to it when a layout save fails.
+let confirmed: Placed[] = []
 const layoutEditable = ref(false)
 const loading = ref(true)
 const failure = ref('')
@@ -89,6 +92,7 @@ async function readCards(id: string): Promise<boolean> {
     const body = await api.dashboardCards(id, { query: { today: localDateKey() } })
     if (!request.isCurrent()) return false
     cards.value = body.cards
+    confirmed = body.cards.map(placed)
     layoutEditable.value = body.can_edit
     return true
   } catch (error) {
@@ -180,25 +184,18 @@ watch(
   () => void load(),
 )
 
-// --- Customize: the pages' tools, and on a page the member may change a
-// draft of every card's place (order, column, span, hidden), saved on Done.
+// --- Customize: the pages' tools, and on a page the member may change
+// every card's place (order, column, span, hidden), each change saved at once.
 const customize = ref(false)
 const customizing = computed(() => customize.value && layoutEditable.value)
-const draft = ref<Placed[]>([])
-const saving = ref(false)
 const editingCard = ref<DashboardCard | null>(null)
 const cardDialog = ref(false)
 const groupDialog = ref(false)
 const chartDialog = ref(false)
 
 const byKey = computed(() => new Map(cards.value.map((card) => [card.key, card])))
-/** The card as Customize has it now: its draft column and span. */
-function current(key: string): DashboardCard | undefined {
-  const card = byKey.value.get(key)
-  if (!card || !customizing.value) return card
-  const place = draft.value.find((item) => item.key === key)
-  return place ? { ...card, ...place } : card
-}
+// Every card's place on the open page, as the page shows it.
+const places = computed(() => cards.value.map(placed))
 
 /** Whether a card has anything to show on the page: Maintenance due, nothing due, has none. */
 function hasContent(card: DashboardCard): boolean {
@@ -215,13 +212,11 @@ function onPage(card: DashboardCard): boolean {
 // Customize lays out every shown card, empty ones too, as the page will once there is something.
 const items = computed<Placed[]>(() =>
   customizing.value
-    ? draft.value.filter((item) => !item.hidden)
+    ? places.value.filter((item) => !item.hidden)
     : cards.value.filter((card) => !card.hidden && onPage(card)).map(placed),
 )
 const laid = computed<Band[]>(() => bands(items.value))
-const hiddenCards = computed(() =>
-  draft.value.filter((item) => item.hidden).flatMap((item) => byKey.value.get(item.key) ?? []),
-)
+const hiddenCards = computed(() => cards.value.filter((card) => card.hidden))
 const cardCount = computed(() => cards.value.length)
 
 // Two columns from 1024px: the wide one for tiles and rows of Things, the
@@ -281,48 +276,49 @@ function setContainer(lane: number, el: unknown) {
 }
 
 function startCustomizing() {
-  draft.value = cards.value.map(placed)
   customize.value = true
 }
 
-async function done() {
-  if (!customizing.value) {
-    customize.value = false
-    return
-  }
-  if (saving.value || !dashboardId.value) return
+// Every change in Customize is saved as it is made: Done only leaves it.
+function done() {
   customize.value = false
-  await saveLayout(dashboardId.value)
 }
 
-/** Whether Customize moved, hid or showed a card on the open page. */
-function layoutChanged(): boolean {
-  return (
-    JSON.stringify(layoutBody(draft.value)) !== JSON.stringify(layoutBody(cards.value.map(placed)))
-  )
-}
-
-/**
- * The draft saved for the page `id`: at once on the page, put back if the
- * server refuses it. `leaving`: the member is leaving the dashboard, so a
- * refusal only says the layout was not saved; nothing is read again.
- */
-async function saveLayout(id: string, leaving = false): Promise<boolean> {
-  const before = cards.value
-  const body = layoutBody(draft.value)
-  // At once on the page; put back if the server refuses it.
-  cards.value = draft.value.flatMap((item) => {
+/** The open page's cards in the places `layout` gives them. */
+function arranged(layout: readonly Placed[]): DashboardCard[] {
+  return layout.flatMap((item) => {
     const card = byKey.value.get(item.key)
     return card ? [{ ...card, ...item }] : []
   })
-  saving.value = true
+}
+
+// The member is leaving the dashboard: a refusal then only says the layout
+// was not saved; nothing is read again.
+let leaving = false
+
+/** The layout `body` saved for the page `id`; false, and the page put back, when it could not be. */
+async function sendLayout(id: string, body: ReturnType<typeof layoutBody>): Promise<boolean> {
   try {
-    cards.value = (await api.saveDashboardLayout(id, body)).cards
+    const saved = await api.saveDashboardLayout(id, body)
+    if (id !== dashboardId.value) return true
+    confirmed = saved.cards.map(placed)
+    // The cards as the server has them, unless another change is on its way
+    // or a card came or went meanwhile.
+    const same = (list: DashboardCard[]) =>
+      list
+        .map((card) => card.key)
+        .sort()
+        .join()
+    if (!layoutSaves.waiting(id) && same(saved.cards) === same(cards.value))
+      cards.value = saved.cards
     return true
   } catch (error) {
-    cards.value = before
+    // The changes after this one build on it: they go too.
+    layoutSaves.drop(id)
+    const here = id === dashboardId.value
+    if (here) cards.value = arranged(confirmed)
     if (isApiError(error) && error.status === 409) {
-      if (leaving) {
+      if (leaving || !here) {
         toast.error('Someone changed the dashboard meanwhile: the layout was not saved.')
       } else {
         toast.error('Someone changed the dashboard meanwhile: here it is as it is now.')
@@ -332,63 +328,74 @@ async function saveLayout(id: string, leaving = false): Promise<boolean> {
       toast.error(requestFailureMessage(error, 'The layout could not be saved'))
     }
     return false
-  } finally {
-    saving.value = false
   }
 }
+// One save at a time, in order: two quick drags end in the second's order.
+const layoutSaves = createSerialSaves(sendLayout)
+const saving = layoutSaves.busy
 
-// Before Edit JSON reads the open page: what Customize moved there is saved.
-async function settleLayout(): Promise<boolean> {
+/** The open page laid out as `next`: on the screen at once, and saved; a card let go where it was saves nothing. */
+function relayout(next: Placed[]) {
   const id = dashboardId.value
-  if (!id || !customizing.value || !layoutChanged()) return true
-  return saveLayout(id)
+  const body = layoutBody(next)
+  if (!id || JSON.stringify(body) === JSON.stringify(layoutBody(places.value))) return
+  cards.value = arranged(next)
+  layoutSaves.save(id, body)
 }
 
-// Leaving the dashboard in Customize saves the open page's layout, as Done
-// would; a failure says so and the way goes on, as after Done.
-onBeforeRouteLeave(async () => {
-  const id = dashboardId.value
-  if (id && customizing.value && layoutChanged()) await saveLayout(id, true)
-})
+// Edit JSON reads the open page once its layout saves are done; false when one failed.
+const layoutSaved = () => layoutSaves.idle()
 
-// Edit JSON saved the open page whole: its cards as they are now, Customize's too.
+// Leaving the dashboard waits for a layout save on its way, so none is lost;
+// a failure says so and the way goes on.
+onBeforeRouteLeave(async () => {
+  if (!saving.value) return
+  leaving = true
+  await layoutSaves.idle()
+})
+// Closing the tab with a save on its way: the browser asks first.
+function holdUnload(event: BeforeUnloadEvent) {
+  if (saving.value) event.preventDefault()
+}
+onMounted(() => window.addEventListener('beforeunload', holdUnload))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', holdUnload))
+
+// Edit JSON saved the open page whole: its cards as they are now.
 function applyCards(body: DashboardCards) {
   if (body.dashboard.id !== dashboardId.value) return
   cards.value = body.cards
+  confirmed = body.cards.map(placed)
   layoutEditable.value = body.can_edit
-  if (customize.value) draft.value = cards.value.map(placed)
 }
 
-// Another page: in Customize the open page's layout is saved first, as Done
-// would; Customize goes on there. The link says which page (`?page=`), and
-// it opens first next time.
+// Another page, once the open page's layout saves are done (it reads as
+// saved when the member comes back); in Customize, Customize goes on there.
+// The link says which page (`?page=`), and it opens first next time.
 async function openPage(id: string | null) {
-  const from = dashboardId.value
-  if (!id || id === from) return
-  const stays = pages.value.some((page) => page.id === from)
-  if (from && stays && customizing.value && layoutChanged() && !(await saveLayout(from))) return
+  if (!id || id === dashboardId.value) return
+  await layoutSaves.idle()
   dashboardId.value = id
   void router.replace({ query: { ...route.query, page: id } })
   try {
     if (!(await readCards(id))) return
   } catch (error) {
     cards.value = []
+    confirmed = []
     layoutEditable.value = false
     toast.error(requestFailureMessage(error, 'The page could not be loaded'))
     return
   }
-  if (customize.value) draft.value = cards.value.map(placed)
   // Only the page that stayed open is remembered.
   api.rememberDashboard(id).catch(() => undefined)
 }
 
-function patchDraft(key: string, change: Partial<Placed>) {
-  draft.value = draft.value.map((item) => (item.key === key ? { ...item, ...change } : item))
+function patchCard(key: string, change: Partial<Placed>) {
+  relayout(places.value.map((item) => (item.key === key ? { ...item, ...change } : item)))
 }
 
 function toggleHidden(card: DashboardCard) {
-  const item = draft.value.find((one) => one.key === card.key)
-  if (item) patchDraft(card.key, { hidden: !item.hidden })
+  const item = places.value.find((one) => one.key === card.key)
+  if (item) patchCard(card.key, { hidden: !item.hidden })
 }
 
 // Drag by the handle (between the columns too, on a phone as well), or the
@@ -403,7 +410,7 @@ const reorder = useReorderLists({
   // row) it goes across the row there.
   label: (place) => {
     const key = lanes.value[place.list]?.keys[place.index]
-    const card = key ? current(key) : undefined
+    const card = key ? byKey.value.get(key) : undefined
     return card ? cardTitle(card) : 'Card'
   },
   listLabel: (list) => {
@@ -425,7 +432,7 @@ const reorder = useReorderLists({
             ? shown.at(-1)?.key
             : target.keys[0]
       const after = target.edge ? target.edge === 'bottom' : to.index > 0
-      if (beside) draft.value = moveAcross(draft.value, key, beside, after)
+      if (beside) relayout(moveAcross(places.value, key, beside, after))
       return
     }
     const band = shownBands.value[target.band]
@@ -433,17 +440,11 @@ const reorder = useReorderLists({
     if (spare.value && target.band === laid.value.length) {
       // The empty pair below the last card: after that card, in this column.
       const last = items.value.at(-1)?.key
-      const below = last ? moveAcross(draft.value, key, last, true) : draft.value
-      draft.value = moveInto(below, key, [], target.column, 0)
+      const below = last ? moveAcross(places.value, key, last, true) : places.value
+      relayout(moveInto(below, key, [], target.column, 0))
       return
     }
-    draft.value = moveInto(
-      draft.value,
-      key,
-      [...band.wide, ...band.narrow],
-      target.column,
-      to.index,
-    )
+    relayout(moveInto(places.value, key, [...band.wide, ...band.narrow], target.column, to.index))
   },
 })
 
@@ -489,23 +490,23 @@ function refocus(key: string, control: HTMLElement | undefined) {
   })
 }
 function moveStep(card: DashboardCard, by: -1 | 1, event?: Event) {
-  const next = step(draft.value, card.key, by)
-  if (next) draft.value = next
+  const next = step(places.value, card.key, by)
+  if (next) relayout(next)
   refocus(card.key, event?.currentTarget as HTMLElement | undefined)
 }
 function canStep(card: DashboardCard, by: -1 | 1) {
-  return customizing.value && step(draft.value, card.key, by) !== null
+  return customizing.value && step(places.value, card.key, by) !== null
 }
 function switchColumn(card: DashboardCard, event?: Event) {
-  const item = draft.value.find((one) => one.key === card.key)
+  const item = places.value.find((one) => one.key === card.key)
   if (!item || item.span === 'row') return
-  patchDraft(card.key, { column: item.column === 'wide' ? 'narrow' : 'wide' })
+  patchCard(card.key, { column: item.column === 'wide' ? 'narrow' : 'wide' })
   refocus(card.key, event?.currentTarget as HTMLElement | undefined)
 }
 function toggleSpan(card: DashboardCard, event?: Event) {
-  const item = draft.value.find((one) => one.key === card.key)
+  const item = places.value.find((one) => one.key === card.key)
   if (!item) return
-  patchDraft(card.key, { span: item.span === 'row' ? 'column' : 'row' })
+  patchCard(card.key, { span: item.span === 'row' ? 'column' : 'row' })
   refocus(card.key, event?.currentTarget as HTMLElement | undefined)
 }
 function onHandleKey(event: KeyboardEvent, card: DashboardCard) {
@@ -516,7 +517,7 @@ function onHandleKey(event: KeyboardEvent, card: DashboardCard) {
     moveStep(card, by, event)
     return
   }
-  const item = draft.value.find((one) => one.key === card.key)
+  const item = places.value.find((one) => one.key === card.key)
   const toWide = event.key === 'ArrowLeft' && item?.column === 'narrow'
   const toNarrow = event.key === 'ArrowRight' && item?.column === 'wide'
   if (toWide || toNarrow) {
@@ -550,27 +551,23 @@ function cardSaved(saved: DashboardCard) {
     return
   }
   cards.value = [...cards.value, saved]
-  if (customizing.value) draft.value = [...draft.value, placed(saved)]
+  confirmed = [...confirmed, placed(saved)]
 }
+// A card comes or goes once the layout saves on their way are done: the
+// server takes a layout only with the cards it has.
 async function duplicateCard(card: DashboardCard) {
   if (!card.id) return
+  await layoutSaves.idle()
   try {
     const copy = await api.duplicateDashboardCard(card.id)
     // Right after the original, as the server put it.
-    const after = (list: { key: string }[]) => list.findIndex((one) => one.key === card.key) + 1
-    const nextCards = [...cards.value]
-    nextCards.splice(after(nextCards), 0, copy)
-    cards.value = nextCards
-    if (customizing.value) {
-      const nextDraft = [...draft.value]
-      const original = nextDraft.find((one) => one.key === card.key)
-      nextDraft.splice(after(nextDraft), 0, {
-        ...placed(copy),
-        column: original?.column ?? copy.column,
-        span: original?.span ?? copy.span,
-      })
-      draft.value = nextDraft
+    const after = <T extends { key: string }>(list: T[], item: T) => {
+      const next = [...list]
+      next.splice(next.findIndex((one) => one.key === card.key) + 1, 0, item)
+      return next
     }
+    cards.value = after(cards.value, copy)
+    confirmed = after(confirmed, placed(copy))
     toast.success(`A copy of ${cardTitle(card)} is on the dashboard`)
   } catch (error) {
     toast.error(requestFailureMessage(error, 'The card could not be copied'))
@@ -590,10 +587,11 @@ async function removeCard(card: DashboardCard) {
     tone: 'danger',
   })
   if (!yes) return
+  await layoutSaves.idle()
   try {
     await api.deleteDashboardCard(card.id)
     cards.value = cards.value.filter((item) => item.key !== card.key)
-    draft.value = draft.value.filter((item) => item.key !== card.key)
+    confirmed = confirmed.filter((item) => item.key !== card.key)
     toast.success(`${cardTitle(card)} is off the dashboard`)
   } catch (error) {
     toast.error(requestFailureMessage(error, 'The card could not be removed'))
@@ -606,9 +604,9 @@ async function removeCard(card: DashboardCard) {
     <DashboardHeader :username="auth.user?.username ?? ''">
       <template v-if="canEdit || canCustomize" #actions>
         <!-- Entering Customize moves no button from under the pointer: Done
-             where Customize was, Add card where Add thing was. Everything else
-             in Customize saves at once, so Done (the layout) is the only way
-             out. A viewer has no Add thing, so Customize stood last: Done
+             where Customize was, Add card where Add thing was. Everything in
+             Customize saves at once, the cards' places too: Done only leaves
+             it. A viewer has no Add thing, so Customize stood last: Done
              goes last for them. -->
         <template v-if="customize">
           <Button v-if="canEdit" variant="primary" @click="done">Done</Button>
@@ -650,7 +648,7 @@ async function removeCard(card: DashboardCard) {
       :customizing="customize"
       :can-add-shared="canAddShared"
       @update:model-value="openPage"
-      :settle="settleLayout"
+      :settle="layoutSaved"
       @pages="(next) => (pages = next)"
       @stale="loadCards"
       @cards="applyCards"
@@ -683,7 +681,7 @@ async function removeCard(card: DashboardCard) {
             class="t-dash-row"
           >
             <DashboardSlot
-              v-for="card in [current(band.key)].filter((one) => !!one) as DashboardCard[]"
+              v-for="card in [byKey.get(band.key)].filter((one) => !!one) as DashboardCard[]"
               :key="card.key"
               v-bind="customizing ? reorder.item(0) : {}"
               :card="card"
@@ -715,7 +713,7 @@ async function removeCard(card: DashboardCard) {
               :data-column="column"
             >
               <DashboardSlot
-                v-for="(card, index) in band[column].flatMap((key) => current(key) ?? [])"
+                v-for="(card, index) in band[column].flatMap((key) => byKey.get(key) ?? [])"
                 :key="card.key"
                 v-bind="customizing ? reorder.item(index) : {}"
                 :card="card"
