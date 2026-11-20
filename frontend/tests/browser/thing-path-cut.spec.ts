@@ -296,4 +296,26 @@ describe('a deep path on a narrow line', () => {
     probe.remove()
     expect(blank, `"${read(line)}"`).toBeLessThan(1)
   })
+
+  // A web font that swaps in after the line was measured (Inter's Cyrillic
+  // part loads with the first page that shows it) changes the letters' widths
+  // but not the line's: the line measures again when the page's fonts load.
+  it('measures again when a font loads', async () => {
+    for (const width of [130, 150, 170, 190, 210]) {
+      const line = await at(width)
+      ;(line.parentElement as HTMLElement).style.fontFamily = 'monospace'
+      document.fonts.dispatchEvent(new Event('loadingdone'))
+      await frames()
+      const box = cutBoxes(line).find((cut) => cut.textContent === 'Garage and workshop')
+      if (!box) continue
+      const shown = shownBefore(box)
+      const probe = document.createElement('span')
+      probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre'
+      probe.textContent = `${shown}…`
+      box.parentElement!.append(probe)
+      const blank = box.getBoundingClientRect().width - probe.getBoundingClientRect().width
+      probe.remove()
+      expect(blank, `"${read(line)}"`).toBeLessThan(1)
+    }
+  })
 })

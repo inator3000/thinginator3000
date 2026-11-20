@@ -77,7 +77,14 @@ function tighten() {
 // the box grows back where a fold left the line itself as narrow as the fold.
 let observer: ResizeObserver | undefined
 const widths = new WeakMap<Element, number>()
+// A web font that swaps in (Inter's Cyrillic part loads with the first page
+// that shows it) changes the names' widths but not the line's, so the fold
+// and the first place's width are measured again when the page's fonts load.
+const fonts = typeof document === 'undefined' ? undefined : document.fonts
+const refit = () => void fold(true)
 onMounted(() => {
+  fonts?.addEventListener('loadingdone', refit)
+  void fonts?.ready.then(refit)
   if (typeof ResizeObserver === 'undefined' || !line.value) return
   observer = new ResizeObserver((entries) => {
     let grew = false
@@ -90,7 +97,10 @@ onMounted(() => {
   observer.observe(line.value)
   if (line.value.parentElement) observer.observe(line.value.parentElement)
 })
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  fonts?.removeEventListener('loadingdone', refit)
+})
 watch(
   () => props.path,
   () => {
