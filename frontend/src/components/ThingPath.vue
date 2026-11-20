@@ -42,20 +42,24 @@ async function fold(afresh: boolean) {
     await nextTick()
   }
 }
-// What the line is given: the box it stands in, there from the start (its
-// places are only with a path of two or more, so a path that grows from one
-// place later still folds) and as wide as before when a fold made the line
-// itself narrower.
+// Watched from the start, as the line and the box it stands in (its places
+// are only there with a path of two or more, so a path that grows from one
+// place later still folds): the line narrows as a chip beside it appears,
+// the box grows back where a fold left the line itself as narrow as the fold.
 let observer: ResizeObserver | undefined
-let width = 0
+const widths = new WeakMap<Element, number>()
 onMounted(() => {
   if (typeof ResizeObserver === 'undefined' || !line.value) return
-  observer = new ResizeObserver(([entry]) => {
-    const now = entry?.contentRect.width ?? 0
-    void fold(now > width)
-    width = now
+  observer = new ResizeObserver((entries) => {
+    let grew = false
+    for (const { target, contentRect } of entries) {
+      grew ||= contentRect.width > (widths.get(target) ?? 0)
+      widths.set(target, contentRect.width)
+    }
+    void fold(grew)
   })
-  observer.observe(line.value.parentElement ?? line.value)
+  observer.observe(line.value)
+  if (line.value.parentElement) observer.observe(line.value.parentElement)
 })
 onBeforeUnmount(() => observer?.disconnect())
 watch(
@@ -68,7 +72,12 @@ watch(
 </script>
 
 <template>
-  <span ref="line" class="t-path" :title="`${lead}${full}`.replace('\u00a0', ' ')">
+  <span
+    ref="line"
+    class="t-path"
+    :class="{ 't-path--folded': folded }"
+    :title="`${lead}${full}`.replace('\u00a0', ' ')"
+  >
     <span v-if="lead" class="t-path__lead">{{ lead }}</span>
     <span class="t-path__places">
       <template v-if="outer.length">
@@ -99,6 +108,12 @@ watch(
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
+}
+/* Folded, the line takes any room its row has left, so a chip beside it
+   going away gives it room it is seen to get, and it unfolds. It only folds
+   where its row has none to spare. */
+.t-path--folded {
+  flex-grow: 1;
 }
 /* Words before the path ("in") stay whole. */
 .t-path__lead {

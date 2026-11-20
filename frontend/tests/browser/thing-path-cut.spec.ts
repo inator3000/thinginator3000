@@ -136,6 +136,25 @@ describe('a Thing path on a narrow line', () => {
     expect(read(line)).toBe('Garage › … › eva-02')
   })
 
+  // A row's meta line keeps its width as a chip appears beside the path
+  // ("will move"): the path's own room is what shrinks.
+  it('folds when a chip beside it takes its room, and unfolds when it goes', async () => {
+    const mounted = await lineAt(400)
+    const path = mounted.matches('.t-path') ? mounted : mounted.querySelector('.t-path')!
+    const row = path.parentElement!
+    row.style.cssText = 'display:flex;width:260px'
+    await frames()
+    expect(read(path)).toBe('Garage › Rack › Top shelf › eva-02')
+    const chip = document.createElement('span')
+    chip.style.cssText = 'flex:none;width:120px'
+    row.append(chip)
+    await frames()
+    expect(read(path)).toBe('Garage › … › eva-02')
+    chip.remove()
+    await frames()
+    expect(read(path)).toBe('Garage › Rack › Top shelf › eva-02')
+  })
+
   it('cuts the place nearest the Thing first', async () => {
     const line = await lineAt(200)
     expect(line.textContent!.replace(/\u00a0/g, ' ')).toBe('Garage › Rack › Top shelf › eva-02')
