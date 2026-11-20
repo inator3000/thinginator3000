@@ -11,6 +11,7 @@ import {
 import type { ThingListItem } from '../api/contracts'
 import { cellText, type FieldInfo, tableColumns, withSortColumns } from '../lib/thingTable'
 import { STATUS_TONES } from '../lib/things'
+import ThingPath from './ThingPath.vue'
 import ThingThumb from './ThingThumb.vue'
 
 // The Things page's table: a row per Thing, the columns chosen above it
@@ -154,6 +155,13 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
           />
           <span class="t-table__name-text">{{ text }}</span>
         </RouterLink>
+        <!-- Capped, as a card's line is: a long path gives way at its outer
+             places and leaves Status and Qty in sight. -->
+        <ThingPath
+          v-else-if="column.key === 'place' && row.path.length"
+          :path="row.path"
+          class="t-table__place"
+        />
         <ToneChip v-else-if="column.key === 'status'" :tone="STATUS_TONES[row.status]" compact>{{
           text
         }}</ToneChip>
@@ -197,6 +205,9 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
 /* The 16px box centred in the picture's 28px square (ui-kit#266). */
 .t-table__pick :deep(.ik-check__box) {
   margin: 0 6px;
+}
+.t-table__place {
+  max-width: 16rem;
 }
 .t-table__bar {
   display: flex;
