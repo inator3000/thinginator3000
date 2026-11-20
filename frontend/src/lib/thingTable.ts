@@ -143,7 +143,9 @@ const AUTO_FIELDS = 4
  * finds (`class:server`) brings its first value fields (`auto`, in the
  * class's order), and a built-in column it fixes to one value (`fixed`:
  * Class under `class:server`, Status under `status:owned`) has nothing to
- * tell apart, so it is left out, with what that one value is.
+ * tell apart, so it is left out, with what that one value is. Class is
+ * fixed only while every Thing shown has that class alone (`alone`): one of
+ * several classes shows its others there.
  */
 export interface QueryColumns {
   /** The class it finds alone, by its search name; null for none or several. */
@@ -156,13 +158,14 @@ export function queryColumns(
   classValue: string | null,
   status: ThingListItem['status'] | '',
   classes: readonly ThingClass[],
+  alone = true,
 ): QueryColumns {
   const fixed = new Map<string, string>()
   if (status) fixed.set('status', `all ${STATUS_LABELS[status]}`)
   const ref = classValue ? refName(classValue) : ''
   const cls = ref ? classes.find((one) => refName(one.name) === ref) : undefined
   if (!cls) return { classRef: null, auto: [], fixed }
-  fixed.set('class', `all ${cls.name}`)
+  if (alone) fixed.set('class', `all ${cls.name}`)
   const auto = cls.fields
     .filter((field) => field.type !== 'item')
     .map((field) => `${ref}.${refName(field.name)}`)

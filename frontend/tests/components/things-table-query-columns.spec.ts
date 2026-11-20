@@ -221,6 +221,31 @@ describe('a search for one class', () => {
     expect(badges()).toContain('server.ram')
   })
 
+  it('opened at its address (a link, a reload) asks once, the fields in it, though the classes come late', async () => {
+    api.classes.mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve({ items: [SERVER, LAPTOP] }), 50)),
+    )
+    await open('/things?q=class:server')
+    expect(headers()).toEqual(['Name', 'Place', 'Status', 'Qty', 'CPU', 'RAM', 'PSU', 'Disk'])
+    expect(api.listThings).toHaveBeenCalledTimes(1)
+    expect(lastQuery()).toMatchObject({
+      fields: ['server.cpu', 'server.ram', 'server.psu', 'server.disk'],
+    })
+  })
+
+  it("asks for the class's own choice in the search's one request", async () => {
+    localStorage.setItem(
+      'thinginator.columns:w1:class:server',
+      JSON.stringify({ off: ['server.ram'], order: [] }),
+    )
+    await open('/things?q=class:laptop')
+    const before = api.listThings.mock.calls.length
+    await search('class:server')
+    expect(headers()).toEqual(['Name', 'Place', 'Status', 'Qty', 'CPU', 'PSU', 'Disk'])
+    expect(api.listThings.mock.calls.length - before).toBe(1)
+    expect(lastQuery()).toMatchObject({ fields: ['server.cpu', 'server.psu', 'server.disk'] })
+  })
+
   it('moves a chosen column in its search without making the auto ones chosen', async () => {
     await open('/things?q=class:server')
     await openColumns()
@@ -266,6 +291,33 @@ describe('a column the search fixes to one value', () => {
     expect(headers()).toEqual(['Name', 'Class', 'Place', 'Qty'])
     await openColumns()
     expect(add('Add Status, Hidden: all Wanted')).not.toBeNull()
+  })
+
+  it('keeps Class while a Thing shown has another class too, which it names there', async () => {
+    api.listThings.mockResolvedValue({
+      items: [{ ...hulk, classes: [...hulk.classes, { id: 'c2', name: 'Laptop' }] }],
+      next_cursor: null,
+      has_more: false,
+      total: 1,
+    })
+    await open('/things?q=class:server')
+    expect(headers()).toEqual([
+      'Name',
+      'Class',
+      'Place',
+      'Status',
+      'Qty',
+      'CPU',
+      'RAM',
+      'PSU',
+      'Disk',
+    ])
+    const cells = [...document.querySelectorAll('.ik-data-table tbody td')].map((td) =>
+      td.textContent?.trim(),
+    )
+    expect(cells[1]).toBe('Server, Laptop')
+    await openColumns()
+    expect(document.querySelector('[aria-label^="Add Class"]')).toBeNull()
   })
 
   it('leaves Class out for one class, noted with its name; a class no workspace has fixes nothing', async () => {

@@ -81,6 +81,7 @@ import {
   MAX_COLUMNS,
   pickedColumns,
   pickerOptions,
+  type QueryColumns,
   queryColumns,
   shownColumns,
   sortColumns,
@@ -132,18 +133,25 @@ function queryStatus(q: string): '' | ThingStatus {
   return STATUSES.includes(value) ? (value as ThingStatus) : ''
 }
 const columnQuery = ref('')
-const columnContext = computed(() =>
-  queryColumns(queryClass(columnQuery.value), queryStatus(columnQuery.value), classList.value),
+const columnContext = computed<QueryColumns>(() =>
+  queryColumns(
+    queryClass(columnQuery.value),
+    queryStatus(columnQuery.value),
+    classList.value,
+    // A Thing of several classes shows its others under Class: fixed only while none is shown.
+    found.value.every((thing) => thing.classes.length <= 1),
+  ),
 )
-const classChoice = ref<ClassColumns | null>(null)
-watch(
-  () => columnContext.value.classRef,
-  (ref) => {
-    classChoice.value = ref ? storedClassColumns(ref) : null
-  },
-)
+// The class's own choice, read where the context is (so the first request
+// already asks for its fields), and again once one is made here.
+const columnClass = computed(() => columnContext.value.classRef)
+const choiceMade = ref(0)
+const classChoice = computed<ClassColumns | null>(() => {
+  void choiceMade.value
+  return columnClass.value ? storedClassColumns(columnClass.value) : null
+})
 const shownFixed = ref(storedShownFixed())
-const shown = computed(() =>
+const shown = computed<string[]>(() =>
   shownColumns(columns.value, columnContext.value, classChoice.value, shownFixed.value),
 )
 const shownOptions = computed(() =>
@@ -154,7 +162,7 @@ function pickColumns(next: string[]) {
   const ref = columnContext.value.classRef
   if (ref && picked.choice) {
     storeClassColumns(ref, picked.choice)
-    classChoice.value = picked.choice
+    choiceMade.value += 1
   }
   if (picked.shownFixed.join(',') !== shownFixed.value.join(',')) {
     storeShownFixed(picked.shownFixed)
@@ -209,13 +217,15 @@ const sortedColumns = computed(() =>
   ),
 )
 // The class fields the list asks values of: the table's, only while it shows.
-const tableFields = computed(() => (view.value === 'table' ? fieldColumns(shown.value) : []))
+const tableFields = computed<string[]>(() =>
+  view.value === 'table' ? fieldColumns(shown.value) : [],
+)
 // Those the last first page was asked with: a change of the table's own
 // (its query's class) needs no second load.
 let askedTable = ''
 // And first those the query `q` sorts by, for the cards' and rows' line and the table's column
 // (a change of them is a change of the query, which loads the list anew).
-const askedFields = (q: string) =>
+const askedFields = (q: string): string[] =>
   [
     ...new Set([
       ...fieldColumns(querySorts(q, vocabulary.value).map((one) => one.key)),
@@ -494,6 +504,9 @@ const pager = useCursorPager<ThingListItem>({
     if (overDefault.value) await settings.load()
     const typed = query.value.trim()
     let q = sentQuery.value
+    // A class's own columns need the classes: a first page under `class:`
+    // waits for them, so that it asks for those columns itself.
+    if (!cursor && !classesKnown && queryClass(q)) await classesLoad
     const tableFor = (asked: string) => {
       if (cursor) return
       columnQuery.value = asked
@@ -788,6 +801,8 @@ const countPending = computed(
 )
 
 // The classes the search suggests, on their own: the other filters do not wait for them.
+let classesKnown = false
+let classesLoad: Promise<void> = Promise.resolve()
 async function loadClasses() {
   try {
     const classes = await api.classes()
@@ -798,6 +813,8 @@ async function loadClasses() {
     classList.value = classes.items
   } catch {
     // The search suggests no class names; it still searches.
+  } finally {
+    classesKnown = true
   }
 }
 
@@ -812,9 +829,10 @@ async function listSettled() {
 }
 
 onMounted(() => {
+  // First: a first page under `class:` waits for them.
+  classesLoad = loadClasses()
   if (!holding.value) void pager.reset()
   void loadChoices()
-  void loadClasses()
 })
 </script>
 
