@@ -44,15 +44,17 @@ async function copy() {
   line-height: 20px;
   cursor: pointer;
 }
-/* A 22px chip in a row of chips: its press area reaches 32px tall, as the
-   list chip's beside it does, without spacing the row out. */
+/* A 22px chip under the header's path: its press area reaches 28px tall,
+   2px up and 4px down. The crumbs' own press areas reach 7px below them
+   across the 6px between the two lines; reaching further up would take the
+   lower half of theirs. */
 .t-asset {
   position: relative;
 }
 .t-asset::after {
   content: '';
   position: absolute;
-  inset: -5px 0;
+  inset: -2px 0 -4px;
 }
 .t-asset:hover {
   background: var(--color-surface-2);
