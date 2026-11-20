@@ -21,12 +21,15 @@ const scaled = (scale: number) => ({
 
 // A phone: a touch screen with no pointer that hovers (`(hover: none)`), for
 // the specs that say what a finger leaves behind. They run on the plain
-// Chromium too, where they check the mouse's side.
+// Chromium too, where they check the mouse's side. One spec file at a time:
+// the files' frames stand on one another in the runner's page, and a touch
+// sent to the screen (CDP's, by its coordinates) lands in the top one.
 const touch = {
   browser: 'chromium' as const,
   name: 'chromium-touch',
   include: ['tests/browser/touch-*.spec.ts', 'tests/browser/things-table-lead.spec.ts'],
   provider: playwright({ contextOptions: { hasTouch: true, isMobile: true } }),
+  fileParallelism: false,
 }
 
 // What happy-dom cannot answer: how a component is painted. These specs run
