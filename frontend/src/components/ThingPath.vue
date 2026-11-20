@@ -12,7 +12,7 @@ const props = defineProps<{
   /** Words before the path ("in"). */
   prefix?: string
 }>()
-const lead = computed(() => (props.prefix ? `${props.prefix} ` : ''))
+const lead = computed(() => (props.prefix ? `${props.prefix}\u00a0` : ''))
 const nearest = computed(() => props.path.at(-1)?.name ?? '')
 const full = computed(() => pathText(props.path))
 
@@ -27,31 +27,48 @@ const share = (index: number, count: number) => 1000 ** Math.min(count - 1 - ind
 const folded = ref(0)
 const outer = computed(() => props.path.slice(0, -1))
 const shown = computed(() => outer.value.slice(0, outer.value.length - folded.value))
+const line = ref<HTMLElement>()
 const places = ref<HTMLElement>()
 const overflows = () => !!places.value && places.value.scrollWidth > places.value.clientWidth + 0.5
-async function fold() {
-  folded.value = 0
-  await nextTick()
+/** Folds as far as the line needs; `afresh` unfolds first, for a new path
+    or a wider line. A line that fits and has nothing folded is only read. */
+async function fold(afresh: boolean) {
+  if (afresh && folded.value) {
+    folded.value = 0
+    await nextTick()
+  }
   while (overflows() && folded.value < outer.value.length - 1) {
     folded.value += 1
     await nextTick()
   }
 }
+// What the line is given: the box it stands in, there from the start (its
+// places are only with a path of two or more, so a path that grows from one
+// place later still folds) and as wide as before when a fold made the line
+// itself narrower.
 let observer: ResizeObserver | undefined
+let width = 0
 onMounted(() => {
-  if (typeof ResizeObserver === 'undefined' || !places.value) return
-  observer = new ResizeObserver(() => void fold())
-  observer.observe(places.value.parentElement ?? places.value)
+  if (typeof ResizeObserver === 'undefined' || !line.value) return
+  observer = new ResizeObserver(([entry]) => {
+    const now = entry?.contentRect.width ?? 0
+    void fold(now > width)
+    width = now
+  })
+  observer.observe(line.value.parentElement ?? line.value)
 })
 onBeforeUnmount(() => observer?.disconnect())
 watch(
   () => props.path,
-  () => void fold(),
+  () => {
+    folded.value = 0
+    void nextTick(() => fold(false))
+  },
 )
 </script>
 
 <template>
-  <span class="t-path" :title="`${lead}${full}`.replace(' ', ' ')">
+  <span ref="line" class="t-path" :title="`${lead}${full}`.replace('\u00a0', ' ')">
     <span v-if="lead" class="t-path__lead">{{ lead }}</span>
     <span class="t-path__places">
       <template v-if="outer.length">
@@ -63,12 +80,12 @@ watch(
             :class="{ 't-path__place--after': index }"
             :style="{ flexGrow: share(index, shown.length) }"
           >
-            <span v-if="index" class="t-path__sep">{{ ' › ' }}</span>
+            <span v-if="index" class="t-path__sep">{{ '\u00a0›\u00a0' }}</span>
             <span class="t-path__name">{{ step.name }}</span>
           </span>
-          <span v-if="folded" class="t-path__sep">{{ ' › …' }}</span>
+          <span v-if="folded" class="t-path__sep">{{ '\u00a0›\u00a0…' }}</span>
         </span>
-        <span class="t-path__nearest t-path__nearest--after">{{ ` › ${nearest}` }}</span>
+        <span class="t-path__nearest t-path__nearest--after">{{ `\u00a0›\u00a0${nearest}` }}</span>
       </template>
       <span v-else class="t-path__nearest">{{ nearest }}</span>
     </span>

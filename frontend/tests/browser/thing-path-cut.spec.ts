@@ -62,16 +62,38 @@ function cutBoxes(line: Element): HTMLElement[] {
   )
 }
 
-/** The line at `width`px. */
-async function lineAt(width: number) {
-  const host = document.createElement('div')
-  host.style.width = `${width}px`
-  document.body.append(host)
-  wrapper = mount(ThingPath, { attachTo: host, props: { path: PATH } })
+const frames = async () => {
   // A frame to lay it out, one more for what that measured.
   await new Promise((resolve) => requestAnimationFrame(resolve))
   await new Promise((resolve) => requestAnimationFrame(resolve))
+}
+
+/** The line at `width`px, in a box `resize` makes wider or narrower. */
+async function lineAt(width: number, path: readonly unknown[] = PATH) {
+  const host = document.createElement('div')
+  host.style.width = `${width}px`
+  document.body.append(host)
+  wrapper = mount(ThingPath, { attachTo: host, props: { path } as never })
+  await frames()
   return host.firstElementChild!
+}
+
+async function resize(line: Element, width: number) {
+  ;(line.parentElement as HTMLElement).style.width = `${width}px`
+  await frames()
+}
+
+/** What the line reads: the boxes it shows, each as far as it is shown. */
+function read(line: Element): string {
+  const box = line.getBoundingClientRect()
+  return [...line.querySelectorAll<HTMLElement>('span')]
+    .filter((span) => span.children.length === 0)
+    .filter((span) => span.getBoundingClientRect().right <= box.right + 0.5)
+    .map((span) =>
+      span.scrollWidth > span.clientWidth ? `${shownBefore(span)}\u2026` : span.textContent,
+    )
+    .join('')
+    .replace(/\u00a0/g, ' ')
 }
 
 describe('a Thing path on a narrow line', () => {
@@ -95,21 +117,28 @@ describe('a Thing path on a narrow line', () => {
   // never reads as if eva-02 stood right in Garage.
   it('folds the places it has no room for into "…"', async () => {
     const line = await lineAt(140)
-    const box = line.getBoundingClientRect()
-    const read = [...line.querySelectorAll<HTMLElement>('span')]
-      .filter((span) => span.children.length === 0)
-      .filter((span) => span.getBoundingClientRect().right <= box.right + 0.5)
-      .map((span) =>
-        span.scrollWidth > span.clientWidth ? `${shownBefore(span)}…` : span.textContent,
-      )
-      .join('')
-      .replace(/ /g, ' ')
-    expect(read).toBe('Garage › … › eva-02')
+    expect(read(line)).toBe('Garage › … › eva-02')
+  })
+
+  it('unfolds them when the line grows wide again', async () => {
+    const line = await lineAt(140)
+    await resize(line, 400)
+    expect(read(line)).toBe('Garage › Rack › Top shelf › eva-02')
+  })
+
+  // A place picker keeps its path line as the pick changes: picked first at
+  // the top level, then inside Top shelf.
+  it('folds a path that grew from one place', async () => {
+    const line = await lineAt(400, [PATH[0]])
+    await wrapper!.setProps({ path: PATH })
+    await frames()
+    await resize(line, 140)
+    expect(read(line)).toBe('Garage › … › eva-02')
   })
 
   it('cuts the place nearest the Thing first', async () => {
     const line = await lineAt(200)
-    expect(line.textContent!.replace(/ /g, ' ')).toBe('Garage › Rack › Top shelf › eva-02')
+    expect(line.textContent!.replace(/\u00a0/g, ' ')).toBe('Garage › Rack › Top shelf › eva-02')
     const cut = cutBoxes(line)
     expect(cut.map((box) => box.textContent)).toEqual(['Top shelf'])
     expect(shownBefore(cut[0]!)).not.toBe('')
