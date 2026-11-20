@@ -118,10 +118,12 @@ class Inside:
 
     def holds(self, ref: dict) -> bool:
         # History an import brought in names a Thing without its id (``scrubbed``
-        # dropped it): only a name the export carries anyway may stay.
+        # dropped it): only a name the export carries anyway may stay. An
+        # archive may have put any JSON there; no Thing is named by a non-text.
         if "id" in ref:
             return str(ref["id"]) in self.ids
-        return ref["name"] in self.names
+        name = ref["name"]
+        return isinstance(name, str) and name in self.names
 
 
 def _thing_ref(value: dict) -> bool:

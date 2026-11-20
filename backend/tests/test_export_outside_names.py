@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from tests.export_support import events_of, fetch_export, import_own, things_by_name
+from tests.export_support import events_of, fetch_export, import_own, own_zip, things_by_name
 from tests.things_support import Member, member
 
 pytestmark = pytest.mark.asyncio
@@ -132,6 +132,30 @@ async def test_history_brought_by_an_import_hides_outside_names_too(api_database
     assert RACK not in alone.document_text() and STICK not in alone.document_text()
     assert "another place" in _history_text(alone, SERVER)
     assert "another thing" in _history_text(alone, SERVER)
+
+
+async def test_imported_history_naming_a_thing_by_no_text_still_exports(
+    api_database, storage
+) -> None:
+    """A hand-made archive may name a Thing in history by any JSON value: no
+    Thing of the export is called that, so it is named by what it was."""
+
+    bob = await member(api_database, "bob")
+    moved = {"from": {"name": ["x"], "is_place": True}, "to": {"name": {"a": 1}, "is_place": False}}
+    archive = own_zip(
+        [{"id": "t1", "name": "Box", "events": [{"type": "moved", "payload": moved}]}]
+    )
+    done = await import_own(api_database, bob, archive)
+    assert done["status"] == "done", done
+
+    for path in (
+        "/api/export?hide_outside_names=true",
+        f"/api/things/{(await things_by_name(bob))['Box']['id']}/export?hide_outside_names=true",
+    ):
+        export = await fetch_export(bob, path)
+        (entry,) = [e for e in export.thing("Box")["events"] if e["type"] == "moved"]
+        assert entry["payload"]["from"] == {"name": "another place", "is_place": True}
+        assert entry["payload"]["to"] == {"name": "another thing", "is_place": False}
 
 
 async def test_a_copy_of_a_thing_outside_carries_neither_its_name_nor_its_number(
