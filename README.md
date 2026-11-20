@@ -284,7 +284,7 @@ lists; one the workspace does not have fails it, 404). For the
 workspace's owners and editors, at most `THING_EXPORT_RATE_PER_MINUTE` (6) per
 client (429 with `Retry-After`). The answer is a ZIP:
 
-- `manifest.json`: `format` (`thinginator-export`), `version` (2), `export_id`,
+- `manifest.json`: `format` (`thinginator-export`), `version` (3), `export_id`,
   `exported_at`, `app_version`, `default_currency`.
 - `things.json`: `classes` (those the exported Things carry, in the whole
   workspace's export those its lists name too, and those their slots accept: name, description, fields with type, unit, required, slot
@@ -292,9 +292,13 @@ client (429 with `Retry-After`). The answer is a ZIP:
   and `things`, parents before what they hold: status, quantity, maker, model,
   serial number, purchase, warranty, notes, tags, asset id, classes and values,
   slot and slot limits, which built-in blocks show, photos (the cover first),
-  documents, maintenance entries (`maintenance`: title, notes, cost and
-  currency, `scheduled_on`, `done_on`; still format version 1: an export
-  made before maintenance existed has none and imports as before) and history.
+  documents, repeating maintenance (`maintenance_series`, since version 3:
+  each an `id` of the export's own (`s1`), title, notes, cost and currency,
+  `every` with its `unit`, `anchor` and `starts_on`), maintenance entries
+  (`maintenance`: title, notes, cost and currency, `scheduled_on`, `done_on`,
+  since version 3 `skipped_on` and the `series` it belongs to; an export made
+  before maintenance existed has none, one before version 3 only one-off
+  entries, and both import as before) and history.
 - `lists.json` (the whole workspace's export only, since version 2): `lists`,
   by name, each with `name`, `kind`, `view`, `columns`, `sort` and, when set,
   `sort_field`, `direction` and `description` (plain text, at most 2000
@@ -341,7 +345,7 @@ background run of one transaction per Thing that survives a restart and can be
 closed. It may come from anyone, so everything in it is checked again: ids must
 be this format's, texts lose NUL and lone surrogates and are cut to a Thing's
 bounds, and each photo is decoded again through the upload pipeline. A file that
-fails is skipped with a warning; a format `version` above 2 is refused with 422
+fails is skipped with a warning; a format `version` above 3 is refused with 422
 `import.unsupported_version`. A version 1 export has no lists and imports as
 before (a `lists.json` in one is not read).
 
