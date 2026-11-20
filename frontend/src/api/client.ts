@@ -109,6 +109,9 @@ const apiContext = createInatorApiContext({
     timeoutMs: 15_000,
     paths: ['/auth/me', '/auth/logout', '/auth/revoke-all'],
   },
+  // A list's public link is read and reserved on without an account: a visitor
+  // is the list's key in a header, never the member's session in the same tab.
+  requestScope: { publicPaths: ['/public/*'] },
 })
 export const {
   transport,
@@ -316,10 +319,7 @@ export const api = {
   unshareList: (id: string) => request<void>(path`/lists/${id}/share`, { method: 'DELETE' }),
   /** What a public link opens, read without an account; a link that opens nothing is a 404. */
   publicList: (token: string, init: ApiRequestOptions = {}) =>
-    request<PublicList>(path`/public/lists/${token}`, {
-      ...init,
-      workspace: false,
-    }),
+    request<PublicList>(path`/public/lists/${token}`, init),
   // A visitor's reservations on a public link, by the list's key in a header
   // (never a cookie): reserve, take back, and restore a recovery code's page.
   reserve: (token: string, ref: string, key: string, data: ReserveInput) =>
@@ -327,19 +327,16 @@ export const api = {
       method: 'PUT',
       json: data,
       headers: visitor(key),
-      workspace: false,
     }),
   unreserve: (token: string, ref: string, key: string) =>
     request<void>(path`/public/lists/${token}/reservations/${ref}`, {
       method: 'DELETE',
       headers: visitor(key),
-      workspace: false,
     }),
   restoreReservations: (token: string, key: string) =>
     request<PublicList>(path`/public/lists/${token}/restore`, {
       method: 'POST',
       headers: visitor(key),
-      workspace: false,
     }),
   /** What visitors reserved on a list: every one in `shown` mode, only how many otherwise. */
   listReservations: (id: string, init: ApiRequestOptions = {}) =>
