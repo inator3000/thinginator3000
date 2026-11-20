@@ -171,11 +171,102 @@ describe('a Thing path on a narrow line', () => {
     expect(read((await metaRow(true)).path)).toBe(folded)
   })
 
-  it('cuts the place nearest the Thing first', async () => {
+  it('folds the place nearest the Thing first', async () => {
     const line = await lineAt(200)
-    expect(line.textContent!.replace(/\u00a0/g, ' ')).toBe('Garage › Rack › Top shelf › eva-02')
+    expect(read(line)).toBe('Garage › Rack › … › eva-02')
+    expect(cutBoxes(line)).toEqual([])
+  })
+})
+
+// A deep path in a phone's list row once read "G… › S… › T… › Cable box":
+// every place kept, none of them readable. The places between the first and
+// the box fold into one "…" before the first is cut, and the box is cut last.
+describe('a deep path on a narrow line', () => {
+  const DEEP = [
+    place('p-garage', 'Garage and workshop'),
+    place('p-rack', 'Steel rack by the door'),
+    place('p-shelf', 'Top shelf'),
+    place('p-box', 'Cable box'),
+  ]
+  const WHOLE = 'Garage and workshop › Steel rack by the door › Top shelf › Cable box'
+  const ONE_FOLDED = 'Garage and workshop › Steel rack by the door › … › Cable box'
+  const FOLDED = 'Garage and workshop › … › Cable box'
+  const MIDDLE = ['Steel rack by the door', 'Top shelf']
+  const NBSP = String.fromCharCode(0xa0)
+  const plain = (text: string | null) => (text ?? '').replaceAll(NBSP, ' ')
+
+  /** How wide `text` is on one line, in the line's font. */
+  async function natural(text: string): Promise<number> {
+    const line = await lineAt(1000, DEEP)
+    const probe = document.createElement('span')
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre'
+    probe.textContent = text.replaceAll(' ', NBSP)
+    line.append(probe)
+    const width = probe.getBoundingClientRect().width
+    wrapper!.unmount()
+    wrapper = undefined
+    document.body.innerHTML = ''
+    return width
+  }
+  const fits = async (text: string) => Math.ceil(await natural(text)) + 1
+  const short = async (text: string) => Math.floor(await natural(text)) - 1
+  const at = async (width: number) => {
+    wrapper?.unmount()
+    document.body.innerHTML = ''
+    return lineAt(width, DEEP)
+  }
+
+  it('shows the whole path while it fits', async () => {
+    expect(read(await at(await fits(WHOLE)))).toBe(WHOLE)
+  })
+
+  it('folds the middle places, nearest the box first, keeping the rest whole', async () => {
+    expect(read(await at(await short(WHOLE)))).toBe(ONE_FOLDED)
+    expect(read(await at(await fits(ONE_FOLDED)))).toBe(ONE_FOLDED)
+    expect(read(await at(await short(ONE_FOLDED)))).toBe(FOLDED)
+    expect(read(await at(await fits(FOLDED)))).toBe(FOLDED)
+  })
+
+  it('cuts the first place only once every middle place is folded', async () => {
+    const line = await at(await short(FOLDED))
+    expect(cutBoxes(line).map((box) => box.textContent)).toEqual(['Garage and workshop'])
+    expect(read(line)).toMatch(/^Garage and work.*… › … › Cable box$/)
+  })
+
+  it('cuts the box last, the first place down to a letter', async () => {
+    const line = await at((await natural('G… › … › Cable box')) - 12)
     const cut = cutBoxes(line)
-    expect(cut.map((box) => box.textContent)).toEqual(['Top shelf'])
-    expect(shownBefore(cut[0]!)).not.toBe('')
+    expect(cut.map((box) => plain(box.textContent))).toEqual([
+      'Garage and workshop',
+      ' › Cable box',
+    ])
+    expect(shownBefore(cut[0]!)).toBe('G')
+  })
+
+  it('shows the whole path on the folded places', async () => {
+    const line = await at(await fits(FOLDED))
+    const fold = [...line.querySelectorAll<HTMLElement>('span')].find(
+      (box) => box.children.length === 0 && plain(box.textContent) === ' › …',
+    )
+    expect(fold?.getAttribute('title')).toBe(WHOLE)
+  })
+
+  // Every width from a phone's narrowest row to the whole path.
+  const widths = Array.from({ length: 36 }, (_, i) => 70 + i * 10)
+  it.each(widths)('at %ipx gives up the middle, then the first, then the box', async (width) => {
+    const line = await at(width)
+    const cut = cutBoxes(line)
+    const texts = cut.map((box) => plain(box.textContent))
+    const shown = read(line)
+    for (const name of MIDDLE) {
+      expect(
+        texts.some((text) => text.includes(name)),
+        `${name} cut: "${shown}"`,
+      ).toBe(false)
+      if (cut.length) expect(shown, `${name} beside a cut place`).not.toContain(name)
+    }
+    if (texts.includes(' › Cable box')) {
+      expect(shownBefore(cut[0]!), `first place: "${shown}"`).toBe('G')
+    }
   })
 })

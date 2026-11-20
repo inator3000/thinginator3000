@@ -3,33 +3,30 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ThingRef } from '../api/contracts'
 import { pathText } from '../lib/things'
 
-// Where a Thing lives, on one line. When the line is too narrow the outer
-// places give way first, the one nearest the box first: "Квартира › Ка… ›
-// Коробка 3", the box being the answer to "where is it"; only a nearest name
-// longer than the line itself ends in an ellipsis. The whole path is in the title.
+// Where a Thing lives, on one line. The first place says which part of the
+// home, the nearest one is the answer to "where is it"; the places between
+// them give way first, folding into one "…", the one nearest the box first:
+// "Квартира › Кабінет › … › Коробка 3". Only then is the first place cut,
+// down to a letter, and the nearest one last. The whole path is in the title.
 const props = defineProps<{
   path: readonly ThingRef[]
   /** Words before the path ("in"). */
   prefix?: string
 }>()
 const lead = computed(() => (props.prefix ? `${props.prefix}\u00a0` : ''))
+const first = computed(() => (props.path.length > 1 ? props.path[0] : undefined))
 const nearest = computed(() => props.path.at(-1)?.name ?? '')
 const full = computed(() => pathText(props.path))
 
-// Each outer place is cut on its own, so an ellipsis always ends a name, with
-// its separator right after it. Room goes to the places root first: each
-// takes a thousand times as much of it as the one after it, so the one
-// nearest the box is the one cut until it is down to a letter.
-const share = (index: number, count: number) => 1000 ** Math.min(count - 1 - index, 12)
-
-// When even a letter of each does not fit, the places nearest the box fold
-// into one "…", one at a time, the root staying.
+// A place between them is shown whole or folded, never cut: "G… › S… › T…"
+// keeps every place and shows none of them.
 const folded = ref(0)
-const outer = computed(() => props.path.slice(0, -1))
-const shown = computed(() => outer.value.slice(0, outer.value.length - folded.value))
+const middle = computed(() => props.path.slice(1, -1))
+const shown = computed(() => middle.value.slice(0, middle.value.length - folded.value))
 const line = ref<HTMLElement>()
 const places = ref<HTMLElement>()
-const overflows = () => !!places.value && places.value.scrollWidth > places.value.clientWidth + 0.5
+const firstName = ref<HTMLElement>()
+const cut = (box: HTMLElement | undefined) => !!box && box.scrollWidth > box.clientWidth + 0.5
 /** Folds as far as the line needs; `afresh` unfolds first, for a new path
     or a wider line. A line that fits and has nothing folded is only read. */
 async function fold(afresh: boolean) {
@@ -37,7 +34,7 @@ async function fold(afresh: boolean) {
     folded.value = 0
     await nextTick()
   }
-  while (overflows() && folded.value < outer.value.length - 1) {
+  while ((cut(places.value) || cut(firstName.value)) && folded.value < middle.value.length) {
     folded.value += 1
     await nextTick()
   }
@@ -74,24 +71,18 @@ watch(
 <template>
   <span ref="line" class="t-path" :title="`${lead}${full}`.replace('\u00a0', ' ')">
     <span v-if="lead" class="t-path__lead">{{ lead }}</span>
-    <span class="t-path__places">
-      <template v-if="outer.length">
-        <span ref="places" class="t-path__outer">
-          <span
-            v-for="(step, index) in shown"
-            :key="step.id"
-            class="t-path__place"
-            :class="{ 't-path__place--after': index }"
-            :style="{ flexGrow: share(index, shown.length) }"
-          >
-            <span v-if="index" class="t-path__sep">{{ '\u00a0›\u00a0' }}</span>
-            <span class="t-path__name">{{ step.name }}</span>
-          </span>
-          <span v-if="folded" class="t-path__sep">{{ '\u00a0›\u00a0…' }}</span>
+    <span ref="places" class="t-path__places">
+      <template v-if="first">
+        <span ref="firstName" class="t-path__name">{{ first.name }}</span>
+        <span v-for="step in shown" :key="step.id" class="t-path__middle">{{
+          `\u00a0›\u00a0${step.name}`
+        }}</span>
+        <span class="t-path__tail">
+          <span v-if="folded" class="t-path__fold" :title="full">{{ '\u00a0›\u00a0…' }}</span>
+          <span class="t-path__name">{{ `\u00a0›\u00a0${nearest}` }}</span>
         </span>
-        <span class="t-path__nearest t-path__nearest--after">{{ `\u00a0›\u00a0${nearest}` }}</span>
       </template>
-      <span v-else class="t-path__nearest">{{ nearest }}</span>
+      <span v-else class="t-path__name">{{ nearest }}</span>
     </span>
   </span>
 </template>
@@ -104,45 +95,27 @@ watch(
   overflow: hidden;
   white-space: nowrap;
 }
-/* Words before the path ("in") stay whole. */
-.t-path__lead {
+/* Words before the path ("in"), the places between and the "…" for those
+   folded stay whole. */
+.t-path__lead,
+.t-path__middle,
+.t-path__fold {
   flex: none;
 }
-/* The outer places, together, shrink first, down to 1.6em ("К…"). The
-   nearest one does not shrink beside them (a flex share of a fraction of a
-   pixel would already end it in "…"); it is only capped at what the outer
-   places leave, where a name longer than that ends in its own ellipsis. */
-.t-path__outer {
+/* The first place is the one that shrinks; the nearest one, with the "…"
+   before it, takes its whole width but leaves the first place 1.6em ("К…"),
+   and a name longer than that ends in its own ellipsis. (Shrinking beside the
+   first, by any share, a fraction of a pixel would already end it in "…".) */
+.t-path__tail {
   display: flex;
-  flex: 0 1 auto;
-  min-width: 1.6em;
-  overflow: hidden;
-}
-/* Each place starts from its first letter and an ellipsis (1.6em; the
-   separator before it, 1em at most, travels with it) and grows to its whole
-   name as room allows; a shorter name stays whole. */
-.t-path__place {
-  display: flex;
-  flex-shrink: 0;
-  flex-basis: 1.6em;
-  max-width: max-content;
+  flex: none;
   min-width: 0;
+  max-width: calc(100% - 1.6em);
 }
-.t-path__place--after {
-  flex-basis: 2.6em;
-}
-.t-path__sep {
-  flex: none;
-}
-.t-path__name,
-.t-path__nearest {
+.t-path__name {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.t-path__nearest--after {
-  flex: none;
-  max-width: calc(100% - 1.6em);
 }
 </style>
