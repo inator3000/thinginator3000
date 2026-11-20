@@ -106,7 +106,7 @@ const headers = () =>
 
 it('keeps the columns chosen here when the menu\'s "Things" link is followed', async () => {
   // The page as it is right after Columns → Maker, Model were picked: in the address and remembered.
-  localStorage.setItem('thinginator.columns', 'name,maker,model')
+  localStorage.setItem('thinginator.columns:w1', 'name,maker,model')
   localStorage.setItem('thinginator.view', 'table')
   await open('/things?view=table&cols=name,maker,model')
   expect(headers()).toEqual(['Name', 'Maker', 'Model'])
@@ -117,12 +117,12 @@ it('keeps the columns chosen here when the menu\'s "Things" link is followed', a
 
   expect({
     headers: headers(),
-    remembered: localStorage.getItem('thinginator.columns'),
+    remembered: localStorage.getItem('thinginator.columns:w1'),
   }).toEqual({ headers: ['Name', 'Maker', 'Model'], remembered: 'name,maker,model' })
 })
 
 it("shows a followed address's columns without remembering them, and the chosen ones after it", async () => {
-  localStorage.setItem('thinginator.columns', 'name,maker,model')
+  localStorage.setItem('thinginator.columns:w1', 'name,maker,model')
   localStorage.setItem('thinginator.view', 'table')
   await open('/things')
   expect(headers()).toEqual(['Name', 'Maker', 'Model'])
@@ -130,13 +130,13 @@ it("shows a followed address's columns without remembering them, and the chosen 
   await router.push('/things?cols=name,status')
   await settle()
   expect(headers()).toEqual(['Name', 'Status'])
-  expect(localStorage.getItem('thinginator.columns')).toBe('name,maker,model')
+  expect(localStorage.getItem('thinginator.columns:w1')).toBe('name,maker,model')
 
   router.back()
   await settle()
   expect(router.currentRoute.value.fullPath).toBe('/things')
   expect(headers()).toEqual(['Name', 'Maker', 'Model'])
-  expect(localStorage.getItem('thinginator.columns')).toBe('name,maker,model')
+  expect(localStorage.getItem('thinginator.columns:w1')).toBe('name,maker,model')
 })
 
 describe('in another workspace', () => {

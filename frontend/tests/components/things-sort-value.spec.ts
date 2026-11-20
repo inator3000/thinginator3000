@@ -255,7 +255,7 @@ describe('the table sorted by a class field', () => {
     expect(header('Cores')?.getAttribute('aria-sort')).toBe('descending')
     expect(firstRowCells().slice(0, 2)).toEqual(['ryzen', '16'])
     // Not one of the chosen columns: not remembered, not in the address.
-    expect(localStorage.getItem('thinginator.columns') ?? '').not.toContain('cpu.cores')
+    expect(localStorage.getItem('thinginator.columns:w1') ?? '').not.toContain('cpu.cores')
     expect(router.currentRoute.value.query.cols).toBeUndefined()
     await typeSearch('')
     expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty'])
