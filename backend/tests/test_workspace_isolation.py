@@ -48,6 +48,10 @@ GLOBAL_TABLES = {
         "the maintenance digest job's own bookkeeping, across workspaces outside any request; "
         "no route reads or writes it"
     ),
+    "users": (
+        "kit auth: default_workspace_id is the user's own pointer, which the kit only "
+        "honours among the workspaces the user is a member of"
+    ),
 }
 
 PUBLIC = urlsplit(os.environ["BROWSER_SESSION_PUBLIC_ORIGIN"])
