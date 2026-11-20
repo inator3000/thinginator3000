@@ -170,5 +170,12 @@ describe("the Maintenance card's tabs", () => {
     expect(titles()).toEqual(['Чистка пальника', 'Descale'])
     // Only the open tab is a Tab stop.
     expect(tabs().map((node) => node.tabIndex)).toEqual([-1, 0])
+    // A press 3px under a tab's line is the tab's; 6px under it, the first row's.
+    const at = (node: HTMLElement, below: number) => {
+      const r = node.getBoundingClientRect()
+      return document.elementFromPoint(r.left + r.width / 2, r.bottom + below)
+    }
+    for (const node of tabs()) expect(at(node, 3)?.closest('[role="tab"]')).toBe(node)
+    expect(at(tab('Scheduled'), 6)?.closest('.ik-row')).not.toBeNull()
   })
 })

@@ -429,7 +429,7 @@ it('counts the entries when none has a cost spent, and adds none past the limit'
   const header = document.body.querySelector('.ik-card__header')
   expect(header?.textContent).toContain('Maintenance')
   expect(header?.textContent).toContain('2')
-  expect(header?.textContent).not.toContain('₴1,500 spent')
+  expect(header?.textContent).not.toContain('spent')
   const add = document.body.querySelector('button[aria-label="Add maintenance"]')
   expect(add?.hasAttribute('disabled')).toBe(true)
 })

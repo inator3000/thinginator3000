@@ -377,7 +377,12 @@ function onWaitingMenu(of: MaintenanceSeries, key: string | number) {
 .t-maint__icon--skipped {
   color: var(--color-text-muted);
 }
+/* The rows start right under the tabs (the look Misaka chose); the tabs
+   stand above them, so the 4px a tab takes a press under its line (the
+   kit's 40px target) fall on the tab and not on the first row's inset. */
 .t-maint__tabs {
+  position: relative;
+  z-index: 1;
   padding-bottom: 0;
 }
 </style>
