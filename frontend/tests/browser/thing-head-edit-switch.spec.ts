@@ -1,13 +1,16 @@
 // The Thing page's Edit mode switch says what it switches: on a wide screen
 // "Edit mode" beside it, on a phone, where the title's row has no room for the
-// words, a pencil. It once stood there alone on a phone, a bare switch among
-// the buttons. Its name for a screen reader is "Edit mode" either way.
+// words, a glyph of its own. It once stood there alone on a phone, a bare
+// switch among the buttons, and then beside a pencil that was also the Edit
+// button's. Its name for a screen reader is "Edit mode" either way.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
+import { icons } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it } from 'vitest'
+import { createApp, h } from 'vue'
 import { page } from 'vitest/browser'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { workspaceStore } from '../../src/api/client'
@@ -59,22 +62,36 @@ function labelOf(toggle: HTMLElement): Element | null {
   return shown[0] ?? null
 }
 
+/** The shapes a kit glyph draws, as the browser serialises them. */
+function drawing(glyph: object): string {
+  const host = document.createElement('div')
+  const app = createApp({ render: () => h(glyph as never) })
+  app.mount(host)
+  const shapes = host.querySelector('svg')?.innerHTML ?? ''
+  app.unmount()
+  return shapes
+}
+
 describe('the Edit mode switch', () => {
   it('reads "Edit mode" beside it at 1280', async () => {
     const toggle = await header(1280)
     expect(labelOf(toggle)?.textContent?.trim()).toBe('Edit mode')
   })
 
-  it('has a pencil beside it on a phone', async () => {
-    const toggle = await header(390)
-    const label = labelOf(toggle)
-    expect(label, 'something shown before the switch').not.toBeNull()
-    const pencil = label!.closest('.t-head__mode-label')?.querySelector('svg')
-    expect(pencil, 'a pencil icon').toBeTruthy()
-    expect(pencil!.getBoundingClientRect().width).toBeGreaterThan(10)
-  })
+  it.each([390, 360])(
+    'at %ipx has a glyph beside it that is not the Edit pencil',
+    async (width) => {
+      const toggle = await header(width)
+      const label = labelOf(toggle)
+      expect(label, 'something shown before the switch').not.toBeNull()
+      const glyph = label!.closest('.t-head__mode-label')?.querySelector('svg')
+      expect(glyph, 'a glyph').toBeTruthy()
+      expect(glyph!.getBoundingClientRect().width).toBeGreaterThan(10)
+      expect(glyph!.innerHTML).not.toBe(drawing(icons.edit))
+    },
+  )
 
-  it.each([1280, 390])('at %ipx switches on and off from its label as well', async (width) => {
+  it.each([1280, 390, 360])('at %ipx switches on and off from its label as well', async (width) => {
     const toggle = await header(width)
     expect(toggle.checked).toBe(false)
     ;(labelOf(toggle) as HTMLElement).click()

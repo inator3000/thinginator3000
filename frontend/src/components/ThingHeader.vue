@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import { ActionMenu, Button, Icon, icons, PageHeader, Toggle, ToneChip } from '@inator/ui-kit/v2'
+import {
+  ActionMenu,
+  Button,
+  Icon,
+  icons,
+  PageHeader,
+  Toggle,
+  ToneChip,
+  useMediaQuery,
+} from '@inator/ui-kit/v2'
 import type { Thing, ThingListRef } from '../api/contracts'
 import { hasContentsValue } from '../lib/contentsValue'
 import { STATUS_LABELS, STATUS_TONES } from '../lib/things'
@@ -30,7 +39,17 @@ const edit = defineModel<boolean>('edit', { default: false })
 // Edit, and a ⋮ only with what is left for them.
 const settings = useSettingsStore()
 const canEdit = settings.canEdit()
-const menu = computed(() => thingMenu(props.thing, canEdit, edit.value))
+// On a phone Move and Edit leave the title's row for the ⋮ (Move is in it
+// already), so the switch beside it is the only other control there.
+const phone = useMediaQuery('(max-width: 767px)')
+const menu = computed(() => {
+  const items = thingMenu(props.thing, canEdit, edit.value)
+  return phone.value && canEdit ? [{ key: 'edit', label: 'Edit' }, ...items] : items
+})
+function select(key: string | number) {
+  if (key === 'edit') emit('edit')
+  else emit('menu', key)
+}
 const offClassText = computed(() =>
   props.thing.slot
     ? `not a ${orList(props.thing.slot.accepts_classes.map((cls) => cls.name))}`
@@ -114,23 +133,29 @@ const fixText = computed(() => {
     <template #actions>
       <div class="t-head__actions">
         <template v-if="canEdit">
-          <!-- The switch's label: "Edit mode", on a phone a pencil (the switch's
-               own name stays "Edit mode"). -->
+          <!-- The switch's label: "Edit mode", on a phone a glyph that is not
+               the Edit pencil (the switch's own name stays "Edit mode"). -->
           <span class="t-head__mode">
             <span class="t-head__mode-label" @click="edit = !edit"
-              ><Icon name="edit" :size="14" class="t-head__mode-pencil" />
+              ><Icon name="editMode" :size="16" class="t-head__mode-glyph" />
               <span class="t-head__mode-text">Edit mode</span></span
             >
             <Toggle v-model="edit" aria-label="Edit mode" />
           </span>
           <!-- Icon buttons of the ⋮'s size and look beside it; the browser's own tooltip names them. -->
-          <Button icon-only aria-label="Move to" title="Move to" @click="emit('move')">
+          <Button
+            v-if="!phone"
+            icon-only
+            aria-label="Move to"
+            title="Move to"
+            @click="emit('move')"
+          >
             <template #icon><icons.move /></template>
           </Button>
           <!-- The pencil's strokes run corner to corner of its box, where the
                folder and the dots leave a margin: drawn a size down, it looks
                the size of its neighbours. -->
-          <Button icon-only aria-label="Edit" title="Edit" @click="emit('edit')">
+          <Button v-if="!phone" icon-only aria-label="Edit" title="Edit" @click="emit('edit')">
             <template #icon><Icon name="edit" :size="14" /></template>
           </Button>
         </template>
@@ -138,7 +163,7 @@ const fixText = computed(() => {
           v-if="menu.length"
           :options="menu"
           aria-label="Thing actions"
-          @select="emit('menu', $event)"
+          @select="select"
         />
       </div>
     </template>
@@ -249,16 +274,16 @@ const fixText = computed(() => {
   display: flex;
   align-items: center;
 }
-/* On a phone the actions share the title's row: a pencil says what the
+/* On a phone the actions share the title's row: a glyph says what the
    switch is, where the words would take the title's room. */
-.t-head__mode-pencil {
+.t-head__mode-glyph {
   display: none;
 }
 @media (max-width: 767px) {
   .t-head__mode-text {
     display: none;
   }
-  .t-head__mode-pencil {
+  .t-head__mode-glyph {
     display: inline-flex;
   }
 }
