@@ -362,6 +362,28 @@ describe('the Classes page', () => {
     expect(document.body.querySelectorAll('input:not([role="switch"]), textarea')).toHaveLength(0)
     expect(byLabel('Class actions')).toBeNull()
   })
+
+  it("names a link field's type as the class editor does", async () => {
+    const purchase = builtins[1] as (typeof builtins)[number]
+    api.builtinClasses.mockResolvedValue({
+      items: [
+        builtins[0],
+        {
+          ...purchase,
+          fields: [
+            ...purchase.fields,
+            { key: 'link', name: 'Link', type: 'url', hideable: true, hidden: false },
+          ],
+        },
+      ],
+    })
+    await open('/classes/built-in/purchase')
+    const notes = [...document.body.querySelectorAll('.ik-toggle-field__description')].map((node) =>
+      node.textContent?.trim().replace(/\s+/g, ' '),
+    )
+    expect(notes.at(-1)).toBe('Link')
+    expect(document.body.textContent).not.toMatch(/\burl\b/)
+  })
 })
 
 describe('the Thing form', () => {

@@ -19,7 +19,7 @@ import {
 } from '@inator/ui-kit/v2'
 import { apiErrorCode, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
-import { LEAVE_PROMPT } from '../../lib/classes'
+import { FIELD_TYPE_LABELS, LEAVE_PROMPT } from '../../lib/classes'
 import { revealInvalid } from '../../lib/formFocus'
 import { READ_ONLY_TEXT, saveFailureMessage } from '../../lib/saveFailure'
 import { useSettingsStore } from '../../stores/settings'
@@ -61,9 +61,9 @@ const shownCount = computed(
   () => (cls.value?.fields ?? []).filter((field) => !draft.value.hidden.includes(field.key)).length,
 )
 
+// A field's type in the words the class editor uses ("Link", not `url`).
 const TYPE_LABELS: Record<string, string> = {
-  text: 'Text',
-  number: 'Number',
+  ...FIELD_TYPE_LABELS,
   date: 'Date',
   money: 'Price and currency',
 }
@@ -270,6 +270,16 @@ useDiscardGuard({
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--color-text-dim);
+  color: var(--color-text-muted);
+}
+/* A locked field says why it cannot hide. The kit dims a disabled
+   ToggleField whole, which left that reason at 2.75:1; here only the name and
+   the switch are dimmed, and the reason reads as the other notes do. */
+.c-form :deep(.ik-toggle-field--disabled) {
+  opacity: 1;
+}
+.c-form :deep(.ik-toggle-field--disabled .ik-toggle-field__label),
+.c-form :deep(.ik-toggle-field--disabled .ik-toggle) {
+  opacity: 0.6;
 }
 </style>
