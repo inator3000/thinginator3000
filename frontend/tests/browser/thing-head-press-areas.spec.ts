@@ -1,8 +1,8 @@
 // The Thing page's header: the path's crumbs, and under them the Asset ID
-// chip, 6px apart. Each answers a press across a 24px band centred on it
-// (WCAG 2.5.8's circle), so neither takes the other's: the chip's press area
-// once reached up over the crumbs' and left "Garage" 20px. Measured in
-// Chromium by where a press lands.
+// chip and the list chips, 6px apart. Each answers a press across a 24px band
+// centred on it (WCAG 2.5.8's circle), so none takes another's: the chips'
+// press areas once reached up over the crumbs' and left "Garage" 20px, and
+// 15.5px beside a list chip. Measured in Chromium by where a press lands.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -24,10 +24,9 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-/** How tall a band centred on the control still lands on it, in its middle column. */
-function centredPress(element: Element): number {
+/** How tall a band centred on the control still lands on it, at one column `x`. */
+function centredPressAt(element: Element, x: number): number {
   const box = element.getBoundingClientRect()
-  const x = box.left + Math.min(box.width / 2, 12)
   const middle = box.top + box.height / 2
   const lands = (y: number) => {
     const hit = document.elementFromPoint(x, y)
@@ -40,8 +39,22 @@ function centredPress(element: Element): number {
   return 2 * Math.min(up, down)
 }
 
-describe.each([[1280], [390]])('at %ipx', (width) => {
-  it('the crumbs and the Asset ID chip under them each answer 24px tall', async () => {
+/** The shortest such band across the control's width, every 2px. */
+function centredPress(element: Element): number {
+  const box = element.getBoundingClientRect()
+  let least = Number.POSITIVE_INFINITY
+  for (let x = box.left + 1; x < box.right - 0.5; x += 2)
+    least = Math.min(least, centredPressAt(element, x))
+  return least
+}
+
+describe.each([
+  [1280, 'an Asset ID', '000-007'],
+  [390, 'an Asset ID', '000-007'],
+  [1280, 'no Asset ID', null],
+  [390, 'no Asset ID', null],
+])('at %ipx with %s', (width, _, assetLabel) => {
+  it('the crumbs and the chips under them each answer 24px tall', async () => {
     await page.viewport(width, 800)
     const router = createRouter({
       history: createMemoryHistory(),
@@ -52,22 +65,24 @@ describe.each([[1280], [390]])('at %ipx', (width) => {
         thing: {
           ...thing('eva-02'),
           status: 'owned',
-          asset_label: '000-007',
+          asset_label: assetLabel,
           path: [
             { id: 'p-garage', name: 'Garage', is_place: true },
             { id: 'p-rack', name: 'Rack', is_place: true },
+            { id: 'p-shelf', name: 'Top shelf', is_place: true },
           ],
         } as never,
+        lists: [{ id: 'l-wish', name: 'Wishlist' }] as never,
       },
       global: { plugins: [router, createPinia()] },
       attachTo: document.body,
     })
     await flushPromises()
     const crumbs = [...document.querySelectorAll('.t-head__crumb')]
-    expect(crumbs.map((one) => one.textContent?.trim())).toEqual(['Garage', 'Rack'])
-    for (const crumb of crumbs) expect(centredPress(crumb)).toBeGreaterThanOrEqual(TARGET)
-    expect(centredPress(document.querySelector('.t-asset') as Element)).toBeGreaterThanOrEqual(
-      TARGET,
-    )
+    expect(crumbs.map((one) => one.textContent?.trim())).toEqual(['Garage', 'Rack', 'Top shelf'])
+    const chips = [...document.querySelectorAll('.t-asset, .t-head__list')]
+    expect(chips).toHaveLength(assetLabel ? 2 : 1)
+    for (const one of [...crumbs, ...chips])
+      expect(centredPress(one), one.textContent?.trim()).toBeGreaterThanOrEqual(TARGET)
   })
 })
