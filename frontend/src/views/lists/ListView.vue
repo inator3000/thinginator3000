@@ -6,10 +6,7 @@ import {
   type ActionMenuOption,
   Button,
   Card,
-  CardAction,
   CardContent,
-  CardEmpty,
-  CardHeader,
   CardRows,
   EmptyState,
   Field,
@@ -45,7 +42,7 @@ import type {
   ThingSummary,
 } from '../../api/contracts'
 import AddThingsModal from '../../components/AddThingsModal.vue'
-import LinkedText from '../../components/LinkedText.vue'
+import ListDescription from '../../components/ListDescription.vue'
 import ListDescriptionModal from '../../components/ListDescriptionModal.vue'
 import ListNameModal from '../../components/ListNameModal.vue'
 import ShareListModal from '../../components/ShareListModal.vue'
@@ -438,13 +435,13 @@ async function saveNote() {
   }
 }
 
-const pageMenu: ActionMenuOption[] = [
+const pageMenu = computed<ActionMenuOption[]>(() => [
   { label: 'Rename', key: 'rename' },
-  { label: 'Edit description', key: 'describe' },
+  { label: list.value?.description ? 'Edit description' : 'Add description', key: 'describe' },
   { label: 'Share link…', key: 'share' },
   { type: 'divider', key: 'before-delete' },
   { label: 'Delete list', key: 'delete', tone: 'danger' },
-]
+])
 const renaming = ref(false)
 async function rename(name: string) {
   if (!list.value) return
@@ -514,21 +511,12 @@ const subtitle = computed(() => {
       </PageHeader>
 
       <div class="t-stack">
-        <Card v-if="list.description">
-          <CardHeader title="Description">
-            <template v-if="canEdit" #actions>
-              <CardAction label="Edit description" @click="describing = true">
-                <icons.edit />
-              </CardAction>
-            </template>
-          </CardHeader>
-          <CardContent><LinkedText :text="list.description" /></CardContent>
-        </Card>
-        <Card v-else-if="canEdit">
-          <CardEmpty @click="describing = true"
-            >Add a description — e.g. delivery address, date</CardEmpty
-          >
-        </Card>
+        <ListDescription
+          :text="list.description"
+          :storage-key="list.id"
+          :editable="canEdit"
+          @edit="describing = true"
+        />
         <Card>
           <CardContent padding="compact">
             <div class="l-toolbar">

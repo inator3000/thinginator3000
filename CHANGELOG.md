@@ -259,7 +259,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   of up to 2000 characters that keeps its lines (a delivery address, a
   date), its `http(s)` addresses shown as links (new tab, `nofollow`),
   never HTML. Owners and editors add and change it on the list's page
-  (`description` on `POST`/`PATCH /lists`, `null` or blank takes it away);
+  (its ⋮ → Add/Edit description, or the pencil on it;
+  `description` on `POST`/`PATCH /lists`, `null` or blank takes it away);
+  it shows as one row with its first line that opens in place to the whole
+  text and stays open or closed per list on that device;
   every member reads it, its public link shows it, and the workspace's
   export carries it (`lists.json`). Migration `0026_list_description`: a
   new nullable column, no list has one until someone writes it.

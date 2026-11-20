@@ -4,7 +4,6 @@ import { useRoute } from 'vue-router'
 import {
   Button,
   Card,
-  CardContent,
   CardRows,
   EmptyState,
   Icon,
@@ -34,7 +33,7 @@ import {
   reservedText,
 } from '../../lib/reservations'
 import { formatMoney } from '../../lib/currency'
-import LinkedText from '../../components/LinkedText.vue'
+import ListDescription from '../../components/ListDescription.vue'
 import LinkValue from '../../components/LinkValue.vue'
 import ThingAvatar from '../../components/ThingAvatar.vue'
 import ThingTileFace from '../../components/ThingTileFace.vue'
@@ -316,9 +315,7 @@ async function restore(code: string, fromLink: boolean) {
       </Card>
       <template v-else>
         <PageHeader eyebrow="Shared list" :title="list.name" :description="description" />
-        <Card v-if="list.description">
-          <CardContent><LinkedText :text="list.description" /></CardContent>
-        </Card>
+        <ListDescription :text="list.description" :storage-key="`public.${token}`" />
         <InlineNotice v-if="notice" :tone="notice.tone">{{ notice.text }}</InlineNotice>
         <p v-if="mode && list.things.length" class="p-reserve-bar">
           <template v-if="key && mineCount">
