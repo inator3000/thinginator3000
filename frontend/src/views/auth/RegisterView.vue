@@ -18,7 +18,7 @@ const auth = useAuthStore()
           password: details.password,
           // An invite, the first account's setup code, or none (open registration).
           invite_code: details.invite || undefined,
-          email: details.email || undefined,
+          email: details.email,
         })
     "
     :session-error="auth.sessionError"
