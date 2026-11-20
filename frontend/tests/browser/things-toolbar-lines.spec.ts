@@ -110,7 +110,9 @@ async function settle() {
   await new Promise((resolve) => requestAnimationFrame(resolve))
 }
 
-async function openThings(width: number, height: number) {
+// `inset`: the page's own margin around the toolbar in the app (16px a side
+// on a phone), for a test that is about the room the toolbar has across.
+async function openThings(width: number, height: number, inset = 0) {
   await page.viewport(width, height)
   const router = createRouter({
     history: createMemoryHistory(),
@@ -121,8 +123,13 @@ async function openThings(width: number, height: number) {
   })
   await router.push('/things')
   await router.isReady()
-  await Promise.all([document.fonts.load('13px Inter'), document.fonts.load('600 13px Inter')])
+  await Promise.all([
+    document.fonts.load('13px Inter'),
+    document.fonts.load('600 13px Inter'),
+    document.fonts.load('700 12.5px "JetBrains Mono"'),
+  ])
   const host = document.createElement('div')
+  host.style.paddingInline = `${inset}px`
   document.body.append(host)
   wrapper = mount(ThingsView, { attachTo: host, global: { plugins: [createPinia(), router] } })
   await settle()
@@ -416,4 +423,20 @@ it.each([
   const seen = [drawn(groups[0]), drawn(groups[1])].join(' · ')
   expect(seen).toBe(shown)
   expectHeadOneLine(controls())
+})
+
+// At 320 the sort, its arrow and the view's three icons still share a line
+// under the search and Filters: the phone's 36px pill takes no more room
+// across than the 28px one did, so the view does not drop to a fourth line.
+it('at 320 with the default sort the pill and the view share one line', async () => {
+  await openThings(320, 640, 16)
+  const c = controls()
+  const pill = box('[role="group"][aria-label="Sort"]')
+  expect(Math.abs(middle(pill) - middle(c.view)), 'one line').toBeLessThanOrEqual(1)
+  expect(c.view.left).toBeGreaterThanOrEqual(pill.right)
+  expect(c.view.right).toBeLessThanOrEqual(c.toolbar.right + 0.5)
+  for (const one of [c.sort, c.direction]) {
+    expect(one.height).toBeGreaterThanOrEqual(36)
+  }
+  expect(c.direction.width).toBeGreaterThanOrEqual(36)
 })
