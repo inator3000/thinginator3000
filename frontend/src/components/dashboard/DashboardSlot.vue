@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Button, Icon } from '@inator/ui-kit/v2'
+import { ActionMenu, type ActionMenuOption, Button, Icon } from '@inator/ui-kit/v2'
 import type { DashboardCard } from '../../api/contracts'
 import { cardTitle } from '../../lib/dashboard'
 import DashboardChartCard from './DashboardChartCard.vue'
@@ -7,8 +7,11 @@ import DashboardGroupCard from './DashboardGroupCard.vue'
 import DashboardQueryCard from './DashboardQueryCard.vue'
 
 // One card on the dashboard, and in Customize its bar: the drag handle,
-// up and down, to the other column, across the row or back, edit,
-// duplicate, remove and hide. The card itself is inert there.
+// up and down, to the other column, across the row or back, edit, and a ⋮
+// with hide, duplicate and (apart, below a line) remove. The card itself is
+// inert there. The rarer tools went into the ⋮ so the title has room
+// beside the rest: with all eight on the bar the narrow column and a phone
+// left it some 40px ("Wh…").
 defineProps<{
   card: DashboardCard
   // The member may change the workspace's Things (Maintenance due's Done).
@@ -33,6 +36,18 @@ const emit = defineEmits<{
   hide: []
   changed: []
 }>()
+
+const MORE: ActionMenuOption[] = [
+  { key: 'hide', label: 'Hide' },
+  { key: 'duplicate', label: 'Duplicate' },
+  { type: 'divider', key: 'before-remove' },
+  { key: 'remove', label: 'Remove', tone: 'danger' },
+]
+function more(key: string | number) {
+  if (key === 'hide') emit('hide')
+  else if (key === 'duplicate') emit('duplicate')
+  else if (key === 'remove') emit('remove')
+}
 </script>
 
 <template>
@@ -50,7 +65,7 @@ const emit = defineEmits<{
       >
         <Icon name="drag" :size="18" />
       </button>
-      <span class="t-dash-slot__title t-line" :title="cardTitle(card)">{{ cardTitle(card) }}</span>
+      <span class="t-dash-slot__title" :title="cardTitle(card)">{{ cardTitle(card) }}</span>
       <span class="t-dash-slot__tools">
         <Button
           size="small"
@@ -107,33 +122,14 @@ const emit = defineEmits<{
           @click="emit('edit')"
           ><template #icon><Icon name="edit" :size="16" /></template></Button
         >
-        <Button
-          size="small"
+        <ActionMenu
+          :options="MORE"
+          :aria-label="`More for ${cardTitle(card)}`"
           variant="quiet"
-          icon-only
-          :aria-label="`Duplicate ${cardTitle(card)}`"
-          data-control="duplicate"
-          @click="emit('duplicate')"
-          ><template #icon><Icon name="duplicate" :size="16" /></template></Button
-        >
-        <Button
           size="small"
-          variant="quiet"
-          icon-only
-          :aria-label="`Remove ${cardTitle(card)}`"
-          data-control="remove"
-          @click="emit('remove')"
-          ><template #icon><Icon name="delete" :size="16" /></template></Button
-        >
-        <Button
-          size="small"
-          variant="quiet"
-          icon-only
-          :aria-label="`Hide ${cardTitle(card)}`"
-          data-control="hide"
-          @click="emit('hide')"
-          ><template #icon><Icon name="hide" :size="16" /></template></Button
-        >
+          data-control="more"
+          @select="more"
+        />
       </span>
     </div>
     <div class="t-dash-slot__body" :inert="customizing || undefined">
@@ -199,8 +195,8 @@ const emit = defineEmits<{
   pointer-events: none;
   opacity: 0.85;
 }
-/* The tools keep the title's row at every width; the title gives way, cut
-   with an ellipsis (its whole name on hover). */
+/* The tools keep the title's row at every width; the title gives way: two
+   lines beside them, then cut with an ellipsis (its whole name on hover). */
 .t-dash-slot__bar {
   display: flex;
   align-items: center;
@@ -208,9 +204,15 @@ const emit = defineEmits<{
   min-width: 0;
 }
 .t-dash-slot__title {
+  display: -webkit-box;
   flex: 1 1 0;
   min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 .t-dash-slot__tools {
   display: inline-flex;

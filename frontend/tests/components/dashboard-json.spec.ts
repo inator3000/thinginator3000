@@ -163,9 +163,12 @@ async function items(menu: string) {
 }
 
 async function pick(menu: string, item: string) {
-  button(menu).click()
+  const trigger = button(menu)
+  trigger.click()
   await flushPromises()
-  const found = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+  // The rows of the menu it opened: each card on the page has a menu of its own.
+  const list = document.getElementById(trigger.getAttribute('aria-controls') ?? '') ?? document
+  const found = [...list.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
     (el) => text(el) === item,
   )
   if (!found) throw new Error(`No ${item} in ${menu}`)
@@ -319,8 +322,7 @@ describe('Edit JSON', () => {
   it('saves what Customize moved before reading the page', async () => {
     await open([HOME])
     api.saveDashboardLayout.mockImplementation(async () => cardsBody(HOME_CARDS))
-    button('Hide Places').click()
-    await flushPromises()
+    await pick('More for Places', 'Hide')
     await pick('Home: page actions', 'Edit JSON')
     expect(api.saveDashboardLayout).toHaveBeenCalledTimes(1)
     expect(api.saveDashboardLayout.mock.invocationCallOrder[0]).toBeLessThan(

@@ -180,6 +180,21 @@ const onPage = () =>
 
 const card = (key: string) => document.querySelector<HTMLElement>(`[data-card="${key}"]`)
 const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+
+/** Chooses `item` in the menu the button `menu` opens (a card's ⋮). */
+async function pick(menu: string, item: string) {
+  const trigger = button(menu)
+  trigger.click()
+  await flushPromises()
+  // The rows of the menu it opened: each card on the page has a menu of its own.
+  const list = document.getElementById(trigger.getAttribute('aria-controls') ?? '') ?? document
+  const found = [...list.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (el) => text(el) === item,
+  )
+  if (!found) throw new Error(`No ${item} in ${menu}`)
+  found.click()
+  await flushPromises()
+}
 const link = (el: Element | null, label: string) =>
   el?.querySelector<HTMLAnchorElement>(`a[aria-label="${label}"]`) ?? null
 const dialog = () => document.querySelector('dialog[open], [role="dialog"]')
@@ -405,7 +420,7 @@ describe('Customize', () => {
       'Move Places down',
       'Move Places to the narrow column',
       'Places across the row',
-      'Hide Places',
+      'More for Places',
     ]) {
       button(label)
     }
@@ -455,8 +470,7 @@ describe('Customize', () => {
     await flushPromises()
     // Among its column's cards: past Places, not into the narrow column.
     expect(layout()[1]).toMatchObject({ wide: ['places', 'recently_added'] })
-    button('Hide Classes').click()
-    await flushPromises()
+    await pick('More for Classes', 'Hide')
     expect((layout()[1] as { narrow: string[] }).narrow).not.toContain('classes')
     button('Show Classes')
     await done(cards)
@@ -614,8 +628,7 @@ describe('Customize', () => {
     api.deleteDashboardCard.mockResolvedValue(undefined)
     const narrow = () => (layout()[1] as { narrow: string[] }).narrow.slice(0, 3)
     await customize()
-    button('Duplicate Servers').click()
-    await flushPromises()
+    await pick('More for Servers', 'Duplicate')
     expect(api.duplicateDashboardCard).toHaveBeenCalledWith('c1')
     expect(narrow()).toEqual(['c1', 'c9', 'paid'])
     // It is on the dashboard already: Done leaves it there, in that place.
@@ -623,8 +636,7 @@ describe('Customize', () => {
     expect(narrow()).toEqual(['c1', 'c9', 'paid'])
 
     await customize()
-    button('Remove Servers').click()
-    await flushPromises()
+    await pick('More for Servers', 'Remove')
     expect(api.deleteDashboardCard).toHaveBeenCalledWith('c1')
     expect(card('c1')).toBe(null)
     expect(card('c9')).not.toBe(null)

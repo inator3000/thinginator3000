@@ -121,9 +121,12 @@ function button(label: string) {
 }
 
 async function pick(menu: string, item: string) {
-  button(menu).click()
+  const trigger = button(menu)
+  trigger.click()
   await flushPromises()
-  const found = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+  // The rows of the menu it opened: each card on the page has a menu of its own.
+  const list = document.getElementById(trigger.getAttribute('aria-controls') ?? '') ?? document
+  const found = [...list.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
     (el) => text(el) === item,
   )
   if (!found) throw new Error(`No ${item} in ${menu}`)
@@ -252,8 +255,7 @@ describe('Customize', () => {
     await open([HOME, GARAGE])
     api.saveDashboardLayout.mockImplementation(async () => cardsBody(HOME_CARDS))
     await customize()
-    button('Hide Places').click()
-    await flushPromises()
+    await pick('More for Places', 'Hide')
     tab('Garage')?.click()
     await flushPromises()
     expect(api.saveDashboardLayout).toHaveBeenCalledTimes(1)
@@ -267,8 +269,7 @@ describe('Customize', () => {
     await open([HOME, GARAGE])
     api.saveDashboardLayout.mockImplementation(async () => cardsBody(HOME_CARDS))
     await customize()
-    button('Hide Places').click()
-    await flushPromises()
+    await pick('More for Places', 'Hide')
     await router.push('/things')
     await flushPromises()
     expect(api.saveDashboardLayout).toHaveBeenCalledTimes(1)
@@ -287,8 +288,7 @@ describe('Customize', () => {
       new ApiError(new Response(null, { status: 409 }), 'Changed', {}, 'PUT'),
     )
     await customize()
-    button('Hide Places').click()
-    await flushPromises()
+    await pick('More for Places', 'Hide')
     const reads = api.dashboards.mock.calls.length
     await router.push('/things')
     await flushPromises()

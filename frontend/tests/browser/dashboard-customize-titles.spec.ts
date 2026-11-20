@@ -1,5 +1,6 @@
 // In Customize a card's tools stay on its title's row at every width, and the
-// title gives way: it is cut with an ellipsis (its whole name on hover). The
+// title gives way: two lines beside them, then it is cut with an ellipsis
+// (its whole name on hover). The
 // tools once moved to a second line where they did not fit, which looked
 // crooked (Misaka). No tool leaves its card, and no card's content leaves the
 // dashed frame around it: the Classes bars once pushed the frame's contents
@@ -186,12 +187,12 @@ describe('a card in Customize', () => {
         expect(at.right, `${name} title`).toBeLessThanOrEqual(tools.left + 0.5)
         expect(title.title, `${name} title`).toBe(title.textContent)
       }
-      // The long title gives way to the tools, cut with an ellipsis.
+      // The long title gives way to the tools, cut after two lines with an ellipsis.
       const long = [...document.querySelectorAll<HTMLElement>('.t-dash-slot__title')].find(
         (el) => el.textContent === LONG,
       )
-      expect(long && long.scrollWidth > long.clientWidth).toBe(true)
-      expect(long && getComputedStyle(long).textOverflow).toBe('ellipsis')
+      expect(long && long.scrollHeight > long.clientHeight).toBe(true)
+      expect(long && getComputedStyle(long).webkitLineClamp).toBe('2')
     })
 
     it(`keeps every tool and its content inside its frame at ${width}`, async () => {
