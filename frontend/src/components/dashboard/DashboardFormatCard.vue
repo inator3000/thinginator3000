@@ -190,10 +190,10 @@ async function markDone(item: DueItem) {
     if (reading.value === item.id) reading.value = null
   }
 }
-/** Under a due entry's title: the day, what it will cost, then its Thing (cut first). */
-function dueMeta(item: DueItem) {
+/** Under a due entry's Thing: the day, and what it will cost. */
+function dueWhen(item: DueItem) {
   const cost = formatMoney(item.cost ?? null, item.currency ?? null)
-  return [formatDate(item.scheduled_on), cost, item.thing.name].filter(Boolean).join(' · ')
+  return [formatDate(item.scheduled_on), cost].filter(Boolean).join(' · ')
 }
 </script>
 
@@ -269,20 +269,23 @@ function dueMeta(item: DueItem) {
     </CardRows>
 
     <template v-else-if="format === 'due' && entries.length">
-      <CardRows>
+      <CardRows class="t-dash__due">
         <Row v-for="item in entries" :key="item.id" @activate="go(`/things/${item.thing.id}`)">
           <template #leading
             ><ThingThumb :name="item.thing.name" :cover="item.thing.cover" /></template
           >
           <span class="t-strong t-clamp-2">{{ item.title }}</span>
-          <span class="t-meta">
-            <span class="t-line">{{ dueMeta(item) }}</span>
+          <span class="t-dash__due-about" :title="`${item.thing.name} · ${dueWhen(item)}`">
+            <span class="t-meta"
+              ><span class="t-line t-dash__due-thing">{{ item.thing.name }}</span></span
+            >
+            <span class="t-meta t-dash__due-when">
+              <ToneChip :tone="dueChip(item.scheduled_on).tone" compact>
+                {{ dueChip(item.scheduled_on).text }}
+              </ToneChip>
+              <span>{{ dueWhen(item) }}</span>
+            </span>
           </span>
-          <template #trailing>
-            <ToneChip :tone="dueChip(item.scheduled_on).tone" compact>
-              {{ dueChip(item.scheduled_on).text }}
-            </ToneChip>
-          </template>
           <template v-if="canEdit && live" #actions>
             <Button size="small" :loading="reading === item.id" @click.stop="markDone(item)"
               >Done</Button
@@ -362,6 +365,39 @@ function dueMeta(item: DueItem) {
   flex: 0 0 auto;
   max-width: calc(100% - min(6ch, 40%));
   white-space: pre;
+}
+/* Maintenance due: the title, the Thing on a line of its own, then how soon
+   with the day and the cost, which wrap rather than cut: the narrow column
+   and a phone once cut every row's day and Thing. */
+.t-dash__due-about {
+  display: block;
+  min-width: 0;
+}
+.t-dash__due-when {
+  flex-wrap: wrap;
+}
+.t-dash__due-when > span {
+  white-space: nowrap;
+}
+/* With a mouse, Done shows only under the pointer or the keyboard: at rest it
+   holds no room (the title had a blank column beside it), and shown it lies
+   over the row's end, the Thing's line, which is short. Without a pointer
+   that hovers it is always there and keeps its place. The kit's Row keeps
+   the room itself: this reaches into its layout until it offers that
+   (ui-kit#296); drop it on that repin. */
+@media (hover: hover) and (pointer: fine) {
+  .t-dash__due :deep(.ik-row--has-actions) {
+    grid-template-columns: minmax(0, 1fr) 0;
+    column-gap: 0;
+  }
+  .t-dash__due :deep(.ik-row__actions) {
+    position: relative;
+    z-index: 1;
+    width: 0;
+  }
+  .t-dash__due :deep(.ik-row__actions > *) {
+    flex: none;
+  }
 }
 /* Tiles of about 170px, as many as fit and five a row at most (three were too
    big); two a row on a phone. Every tile the server sends shows: it sends the
