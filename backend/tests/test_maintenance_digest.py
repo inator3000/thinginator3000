@@ -132,6 +132,46 @@ async def test_the_time_is_the_accounts_own_zones(api_database) -> None:
     assert sender.sent[0]["body"] == "1 due today"
 
 
+async def test_a_time_in_the_days_last_minutes_is_sent_after_midnight(api_database) -> None:
+    alice = await member(api_database, "alice")
+    car = await alice.thing("Car")
+    await _due(alice, car, "Oil", "2026-11-17")
+    await _on(alice, send_at="23:58")
+    sender = FakeSender()
+
+    async def look(day: int, hour: int, minute: int) -> int:
+        # Kyiv is UTC+2 in November.
+        at = datetime(2026, 11, day, hour, minute, tzinfo=UTC)
+        return await run_digest(api_database.session_factory, sender, now=lambda: at)
+
+    # Looks five minutes apart: 23:56 is early, the next one is past midnight.
+    sent = (
+        await look(17, 21, 56),
+        await look(17, 22, 1),
+        await look(17, 22, 6),
+        await look(18, 21, 54),
+        await look(18, 21, 59),
+    )
+
+    # The 17th's digest comes with the first look after its time, once; the
+    # 18th's comes at its own time.
+    assert sent == (0, 1, 0, 0, 1)
+    assert [s["body"] for s in sender.sent] == ["1 overdue", "1 overdue"]
+
+
+async def test_a_day_whose_time_is_long_past_is_not_sent_the_next_day(api_database) -> None:
+    alice = await member(api_database, "alice")
+    car = await alice.thing("Car")
+    await _due(alice, car, "Oil", "2026-11-17")
+    await _on(alice, send_at="23:30")
+    sender = FakeSender()
+
+    # Nothing looked on the 17th after 23:30 in Kyiv (the server was down):
+    # five minutes past midnight does not send that day's digest.
+    after_midnight = datetime(2026, 11, 17, 22, 5, tzinfo=UTC)
+    assert await run_digest(api_database.session_factory, sender, now=lambda: after_midnight) == 0
+
+
 async def test_nothing_due_off_done_skipped_or_gone_sends_nothing(api_database) -> None:
     alice = await member(api_database, "alice")
     bob = await member(api_database, "bob")

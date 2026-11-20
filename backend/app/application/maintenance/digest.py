@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
 from urllib.parse import urlencode
 from uuid import UUID
@@ -40,6 +40,9 @@ from db.models import (
 LOGGER = logging.getLogger(__name__)
 # How often the job looks for digests whose time has come.
 DIGEST_INTERVAL_SECONDS = 300.0
+# A time in the day's last minutes can have no look between it and midnight:
+# the looks this soon after it, on the next day, still send that day's digest.
+LATE_LOOK = timedelta(seconds=2 * DIGEST_INTERVAL_SECONDS)
 
 
 def tag(workspace_id: UUID) -> str:
@@ -196,9 +199,13 @@ async def run_digest(
         )
         plans = []
         for (setting,) in due_accounts:
-            local = instant.astimezone(zone_of(setting.time_zone))
+            zone = zone_of(setting.time_zone)
+            local = instant.astimezone(zone)
+            day = local.date()
             if local.time().replace(tzinfo=None) < setting.send_at:
-                continue
+                day -= timedelta(days=1)
+                if instant - datetime.combine(day, setting.send_at, tzinfo=zone) > LATE_LOOK:
+                    continue
             memberships = await db.execute(
                 select(Workspace.id, Workspace.name)
                 .join(WorkspaceMembership, WorkspaceMembership.workspace_id == Workspace.id)
@@ -206,11 +213,10 @@ async def run_digest(
                 .order_by(Workspace.name)
             )
             for workspace_id, name in memberships:
+                # Counted as of the look: a digest sent past midnight says what is due now.
                 overdue, due_today = await due_counts(db, workspace_id, local.date())
                 if overdue or due_today:
-                    plans.append(
-                        (setting.user_id, workspace_id, name, local.date(), overdue, due_today)
-                    )
+                    plans.append((setting.user_id, workspace_id, name, day, overdue, due_today))
     sent = 0
     for user_id, workspace_id, name, day, overdue, due_today in plans:
         if not await claim(session_factory, user_id, workspace_id, day):
