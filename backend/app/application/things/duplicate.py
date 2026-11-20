@@ -14,6 +14,7 @@ from uuid import UUID
 
 from inator_backend_kit.context import OperationContext
 from sqlalchemy import insert, literal, select
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.things import asset_ids, presenters, tree
@@ -96,11 +97,16 @@ def copy_name(name: str) -> str:
 
 async def _copy_rows(db: AsyncSession, workspace_id: UUID, source_id: UUID, copy_id: UUID) -> None:
     for model in _COPIED_ROWS:
-        columns = [column for column in model.__table__.columns if column.name != "thing_id"]
+        # The mapped attributes, not the table's columns: the workspace scope
+        # filters what they read, and the audit guard accepts the copy's
+        # workspace column only from one of them.
+        copied = [
+            prop for prop in sa_inspect(model).column_attrs if prop.columns[0].name != "thing_id"
+        ]
         await db.execute(
             insert(model).from_select(
-                ["thing_id", *(column.name for column in columns)],
-                select(literal(copy_id), *columns).where(
+                ["thing_id", *(prop.columns[0].name for prop in copied)],
+                select(literal(copy_id), *(getattr(model, prop.key) for prop in copied)).where(
                     model.workspace_id == workspace_id, model.thing_id == source_id
                 ),
             )
