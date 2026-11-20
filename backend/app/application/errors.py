@@ -225,6 +225,17 @@ def invalid_number(field: str, field_id: UUID) -> InvalidInputError:
     )
 
 
+def number_too_fine(field: str, field_id: UUID, decimals: int) -> InvalidInputError:
+    """A number with more decimals than a number field keeps: refused, not
+    rounded away (``0.0000001`` would be stored as ``0``)."""
+
+    return InvalidInputError(
+        INVALID_NUMBER,
+        f"A number field keeps at most {decimals} decimals",
+        params={"field": field, "field_id": str(field_id), "decimals": decimals},
+    )
+
+
 def invalid_url(field: str, field_id: UUID) -> InvalidInputError:
     return InvalidInputError(
         INVALID_URL,

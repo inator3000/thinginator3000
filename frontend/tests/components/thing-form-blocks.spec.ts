@@ -11,6 +11,7 @@ import {
   formClasses,
   formErrors,
   openingValues,
+  refusedField,
   savedValues,
 } from '../../src/lib/thingFormBlocks'
 
@@ -119,5 +120,22 @@ describe('what Save sends', () => {
     expect(opening).toEqual({ colour: 'Black', host: 'eva-02' })
     expect(savedValues({ ...opening, mount: '  ' })).toEqual(savedValues(opening))
     expect(openingValues(null)).toEqual({})
+  })
+})
+
+describe('a value the server refused', () => {
+  const fields = [field('vram', 'number')]
+
+  it('says a number has more decimals than the field keeps, not that it is no number', () => {
+    const detail = {
+      code: 'thing.invalid_number',
+      params: { field: 'VRAM', field_id: 'vram', decimals: 6 },
+    }
+    expect(refusedField(fields, detail)?.message).toBe('VRAM keeps at most 6 decimals')
+  })
+
+  it('says a value that does not read as a number must be one', () => {
+    const detail = { code: 'thing.invalid_number', params: { field: 'VRAM', field_id: 'vram' } }
+    expect(refusedField(fields, detail)?.message).toBe('VRAM must be a number')
   })
 })

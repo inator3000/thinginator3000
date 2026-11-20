@@ -23,15 +23,23 @@ from app.ports.persistence import UnitOfWorkFactory
 from db.models import ClassField, ThingFieldValue, utc_now
 
 MAX_NUMBER = Decimal("1e18")
+# What a number field keeps (``number_value``, ``Numeric(24, 6)``).
+DECIMALS = 6
+_STEP = Decimal(1).scaleb(-DECIMALS)
 
 
 def _parse_number(item: ClassField, text: str) -> Decimal:
     try:
-        # Rounded before the range check: rounding can carry into the 19th
-        # whole digit. Past the context's 28 digits quantize itself refuses.
-        number = Decimal(text.strip().replace(",", ".")).quantize(Decimal("0.000001"))
+        written = Decimal(text.strip().replace(",", "."))
+        if not written.is_finite():
+            raise InvalidOperation
+        # Past the context's 28 digits quantize itself refuses.
+        number = written.quantize(_STEP)
     except InvalidOperation:
         raise errors.invalid_number(item.name, item.id) from None
+    if number != written:
+        # 2.50000000 is 2.5; 0.0000001 would be stored as 0.
+        raise errors.number_too_fine(item.name, item.id, DECIMALS)
     if not number.is_finite() or abs(number) >= MAX_NUMBER:
         raise errors.invalid_number(item.name, item.id)
     return number

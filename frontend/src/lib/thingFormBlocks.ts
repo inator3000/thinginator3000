@@ -189,9 +189,17 @@ export function refusedField(
   fields: readonly BlockField[],
   detail: unknown,
 ): { id: string; message: string } | null {
-  const { code, params } = (detail ?? {}) as { code?: unknown; params?: { field_id?: unknown } }
+  const { code, params } = (detail ?? {}) as {
+    code?: unknown
+    params?: { field_id?: unknown; decimals?: unknown }
+  }
   const field = fields.find((item) => item.id === params?.field_id)
   if (!field) return null
+  if (code === 'thing.invalid_number' && typeof params?.decimals === 'number')
+    return {
+      id: field.id,
+      message: `${fieldLabel(field)} keeps at most ${params.decimals} decimals`,
+    }
   if (code === 'thing.invalid_number')
     return { id: field.id, message: `${fieldLabel(field)} must be a number` }
   if (code === 'thing.invalid_url') {

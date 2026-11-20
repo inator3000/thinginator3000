@@ -573,6 +573,28 @@ async def test_candidates_list_the_accepted_class_first_and_flag_moves(api_datab
     assert [x["thing"]["name"] for x in searched["accepted"]] == ["Запасна планка"]
 
 
+async def test_a_number_finer_than_a_field_keeps_is_refused_not_rounded(api_database) -> None:
+    alice = await member(api_database, "alice")
+    c = await _classes(alice)
+    capacity = c["memory"]["fields"][0]["id"]
+    stick = await alice.thing("Kingston", class_ids=[c["memory"]["id"]])
+    path = f"/api/things/{stick['id']}/fields"
+    await alice.ok("PUT", path, {"values": [{"field_id": capacity, "value": "8"}]})
+
+    for fine in ("0.0000001", "1.23456789", "16,0000004"):
+        status, body, _ = await alice.call(
+            "PUT", path, {"values": [{"field_id": capacity, "value": fine}]}
+        )
+        assert status == 422 and body["detail"]["code"] == "thing.invalid_number", fine
+        assert body["detail"]["params"]["decimals"] == 6
+        assert "6 decimals" in body["detail"]["message"]
+    page = await alice.ok("GET", f"/api/things/{stick['id']}")
+    assert _field(page, "Memory module", "Capacity")["value"] == "8"
+    # Zeros past the sixth decimal change nothing: kept.
+    page = await alice.ok("PUT", path, {"values": [{"field_id": capacity, "value": "2.500000000"}]})
+    assert _field(page, "Memory module", "Capacity")["value"] == "2.5"
+
+
 async def test_number_fields_take_numbers_only(api_database) -> None:
     alice = await member(api_database, "alice")
     c = await _classes(alice)
