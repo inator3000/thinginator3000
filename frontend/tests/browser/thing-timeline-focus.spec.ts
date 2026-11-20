@@ -35,8 +35,15 @@ const rows = () => [...document.querySelectorAll<HTMLElement>('.t-timeline__item
 const bin = (row: number) => rows()[row].querySelector<HTMLElement>('.t-timeline__action')!
 const time = (row: number) => rows()[row].querySelector<HTMLElement>('.t-timeline__when')!
 const shown = (element: HTMLElement) => Number(getComputedStyle(element).opacity) > 0.9
-/** Waits out the bin's fade. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 200))
+/**
+ * Waits out the bin's fade: every transition the last focus or hover began,
+ * to its end. A fade starts when the style is next worked out, which on a
+ * busy machine came after a fixed 200ms (`getAnimations` works it out now).
+ */
+async function settle() {
+  for (let running = document.getAnimations(); running.length; running = document.getAnimations())
+    await Promise.allSettled(running.map((animation) => animation.finished))
+}
 
 async function mountTimeline() {
   // Something focusable before the list, where Tab starts from.
