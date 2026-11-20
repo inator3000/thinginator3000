@@ -10,13 +10,14 @@ import LinkedText from './LinkedText.vue'
 // ⋯ menu adds one.
 const props = withDefaults(
   defineProps<{
-    text: string | null
+    /** Absent or blank: nothing is shown. */
+    text?: string | null
     /** What the open or closed state is remembered under: the list's id, or its link's code. */
     storageKey: string
     /** Shows the pencil; the ⋯ menu edits it as well. */
     editable?: boolean
   }>(),
-  { editable: false },
+  { text: null, editable: false },
 )
 const emit = defineEmits<{ edit: [] }>()
 
