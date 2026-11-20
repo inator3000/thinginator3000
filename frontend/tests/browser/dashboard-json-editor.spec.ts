@@ -127,6 +127,21 @@ async function editAll() {
   // A member presses what they see once the dialog stands still; the field
   // may have been drawn while it grew, and must place presses as it is now.
   await transitionsEnded()
+  // CodeMirror parses the text a moment after it shows it, when the page is
+  // idle; the colours and the fold arrows come with the parse. On a busy
+  // machine the field could still be plain, no arrow beside any line.
+  await vi.waitFor(
+    () => {
+      const blocks = [...document.querySelectorAll('.cm-line')].filter((line) =>
+        /[[{]\s*$/.test(line.textContent ?? ''),
+      ).length
+      const arrows = [...document.querySelectorAll('.cm-foldGutter .cm-gutterElement')].filter(
+        (one) => one.textContent === '⌄',
+      ).length
+      if (!blocks || arrows < blocks) throw new Error(`${arrows} fold arrows for ${blocks} blocks`)
+    },
+    { timeout: 5000 },
+  )
   await settle()
 }
 
