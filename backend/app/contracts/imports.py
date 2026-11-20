@@ -147,7 +147,11 @@ class ImportListOut(StrictResponseModel):
 
 
 class ImportStartIn(StrictRequestModel):
-    conflict_policy: ConflictPolicy = ConflictPolicy.RENUMBER
+    # What a Thing whose asset id is taken here gets: a new number
+    # (``renumber``) or left out (``skip``). Omitted: ``renumber``, or for an
+    # import that stopped, the policy it ran with. Unlike the currency and
+    # tags it may change when a run carries on.
+    conflict_policy: ConflictPolicy | None = None
     # What the export's purchase prices, sale prices and maintenance costs are
     # in (Homebox records no currency). Omitted: the workspace's default, or
     # for an import that stopped, the currency it started with.

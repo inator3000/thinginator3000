@@ -3906,8 +3906,7 @@ export interface components {
         };
         /** ImportStartIn */
         ImportStartIn: {
-            /** @default renumber */
-            conflict_policy?: components["schemas"]["ConflictPolicy"];
+            conflict_policy?: components["schemas"]["ConflictPolicy"] | null;
             /** Currency */
             currency?: string | null;
             /** Destination Id */

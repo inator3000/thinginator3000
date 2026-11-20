@@ -244,7 +244,8 @@ async def start_import(
         if status not in {"ready", "failed"}:
             raise import_not_startable(status)
         job.status = "queued"
-        job.conflict_policy = payload.conflict_policy.value
+        if payload.conflict_policy is not None:
+            job.conflict_policy = payload.conflict_policy.value
         if job.done > 0:
             # What it imported already carries them; one that stopped before
             # 0007_currency imported in euro.

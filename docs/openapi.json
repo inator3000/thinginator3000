@@ -3867,8 +3867,14 @@
         "additionalProperties": false,
         "properties": {
           "conflict_policy": {
-            "$ref": "#/components/schemas/ConflictPolicy",
-            "default": "renumber"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConflictPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "currency": {
             "anyOf": [

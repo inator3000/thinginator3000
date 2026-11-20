@@ -1233,6 +1233,32 @@ async def test_carrying_on_keeps_the_currency_and_tags_it_started_with(
         assert [t["name"] if isinstance(t, dict) else t for t in thing["tags"]] == ["first"], n
 
 
+async def test_carrying_on_without_a_policy_keeps_the_one_it_ran_with(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    import_id = await _stop_after_two(api_database, alice, storage, {"conflict_policy": "skip"})
+
+    started = await alice.ok("POST", f"/api/imports/{import_id}/start", {})
+
+    assert started["conflict_policy"] == "skip"
+    assert await run_queued_import(api_database)
+    assert (await alice.ok("GET", f"/api/imports/{import_id}"))["conflict_policy"] == "skip"
+
+
+async def test_a_policy_sent_when_carrying_on_is_the_one_it_carries_on_with(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    import_id = await _stop_after_two(api_database, alice, storage, {"conflict_policy": "skip"})
+
+    started = await alice.ok(
+        "POST", f"/api/imports/{import_id}/start", {"conflict_policy": "renumber"}
+    )
+
+    assert started["conflict_policy"] == "renumber"
+
+
 async def test_an_import_stopped_before_currencies_existed_carries_on_in_euro(
     api_database, storage
 ) -> None:
