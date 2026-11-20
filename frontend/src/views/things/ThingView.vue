@@ -17,6 +17,7 @@ import { api } from '../../api/client'
 import type {
   AppliedClass,
   SlotState,
+  Thing,
   ThingField,
   ThingListRef,
   ThingStatus,
@@ -375,6 +376,14 @@ function dropState(target: DropTarget) {
   return drop.hovered.value === target ? 'hover' : 'page'
 }
 
+// The Delete dialog was refused for a count that had changed and read this
+// Thing again: the page shows what it holds now, and the next Delete asks
+// about that, also after Cancel.
+function subtreeChanged(next: Thing) {
+  applied(next)
+  void inside.reset()
+}
+
 function afterDelete() {
   const parent = thing.value?.path.at(-1)
   void router.replace(parent ? `/things/${parent.id}` : '/things')
@@ -507,7 +516,12 @@ function afterDelete() {
       />
       <MoveModal v-model:show="moving" :thing="thing" @moved="refresh" />
       <AddToListModal v-model:show="addingToList" v-model:lists="inLists" :thing="thing" />
-      <DeleteThingModal v-model:show="deleting" :thing="thing" @deleted="afterDelete" />
+      <DeleteThingModal
+        v-model:show="deleting"
+        :thing="thing"
+        @deleted="afterDelete"
+        @changed="subtreeChanged"
+      />
       <ExportModal v-model:show="exporting" :thing="thing" />
       <AddClassModal v-model:show="addingClass" :thing="thing" @applied="applied" />
       <FixClassModal

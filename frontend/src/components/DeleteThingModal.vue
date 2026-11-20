@@ -15,7 +15,9 @@ import type { ChildrenPolicy, Thing } from '../api/contracts'
 
 const props = defineProps<{ thing: Thing }>()
 const show = defineModel<boolean>('show', { required: true })
-const emit = defineEmits<{ deleted: [] }>()
+// `changed`: the Thing as read again after a refusal, for the page to show
+// (and to open this dialog with next time) instead of its older read.
+const emit = defineEmits<{ deleted: []; changed: [thing: Thing] }>()
 
 const policy = ref<ChildrenPolicy>('move_to_parent')
 const busy = ref(false)
@@ -59,6 +61,7 @@ async function remove() {
           children_count: now.children_count,
           descendants_count: now.descendants_count,
         }
+        emit('changed', now)
       } catch {
         // The refusal's words stay; the next Delete is refused again until a read works.
       }
