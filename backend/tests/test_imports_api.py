@@ -736,6 +736,46 @@ async def test_a_run_that_stops_carries_on_where_it_stopped(api_database, storag
     assert len(list(storage["store"].root.rglob("*.orig"))) == 4
 
 
+@pytest.mark.parametrize(
+    "blip",
+    [
+        ConnectionResetError(104, "reset by peer"),
+        ConnectionRefusedError(111, "refused"),
+        TimeoutError(),
+    ],
+)
+async def test_a_dropped_connection_stops_a_run_for_a_retry_not_for_good(
+    api_database, storage, monkeypatch, blip: OSError
+) -> None:
+    from app.application.imports import thing_commit
+
+    alice = await member(api_database, "alice")
+    status, preview = await _upload(alice, homebox_zip([entity("Lamp"), entity("Desk")]))
+    assert status == 201
+    await alice.ok("POST", f"/api/imports/{preview['id']}/start", {})
+    add_thing = thing_commit.add_thing
+    calls = []
+
+    async def drops_on_the_second(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            raise blip
+        return await add_thing(*args, **kwargs)
+
+    monkeypatch.setattr(thing_commit, "add_thing", drops_on_the_second)
+    assert await run_queued_import(api_database)
+    monkeypatch.undo()
+
+    stopped = await alice.ok("GET", f"/api/imports/{preview['id']}")
+    assert (stopped["status"], stopped["done"]) == ("queued", 1)
+    async with api_database.session_factory() as db:
+        await db.execute(update(ThingImport).values(available_at=utc_now()))
+        await db.commit()
+    assert await run_queued_import(api_database)
+    done = await alice.ok("GET", f"/api/imports/{preview['id']}")
+    assert (done["status"], done["done"]) == ("done", 2)
+
+
 async def test_an_import_lands_only_in_the_callers_workspace(api_database, storage) -> None:
     alice = await member(api_database, "alice")
     bob = await member(api_database, "bob")

@@ -113,9 +113,11 @@ async def _failed(
     session_factory: SessionFactory, lease: Lease, job: ImportJob, error: Exception
 ) -> None:
     # An archive that cannot be read will not read on the next attempt
-    # either; anything else (the database, a full disk) may pass.
+    # either; anything else (the database, a full disk) may pass. A dropped
+    # or refused connection or a timeout is an ``OSError`` too, raised as it
+    # is by the database driver: a blip, not the archive.
     permanent = isinstance(error, (ApplicationError, OSError)) and not isinstance(
-        error, InsufficientStorageError
+        error, (InsufficientStorageError, ConnectionError, TimeoutError)
     )
     if isinstance(error, ApplicationError):
         message = error.message
