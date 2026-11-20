@@ -686,6 +686,7 @@ describe('Customize', () => {
       field: null,
       top_n: null,
       title: null,
+      icon: null,
       click_through: true,
       column: 'narrow',
     }
@@ -885,6 +886,7 @@ describe('Customize', () => {
         field,
         top_n: topN,
         title: label,
+        icon: null,
         click_through: true,
         column,
       },

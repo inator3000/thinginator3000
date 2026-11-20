@@ -136,6 +136,7 @@ function more(key: string | number) {
       <DashboardGroupCard
         v-if="card.kind === 'group'"
         :title="card.title"
+        :icon="card.icon"
         :tiles="card.tiles ?? []"
         :click-through="card.click_through"
         :wide="wide"
@@ -144,6 +145,7 @@ function more(key: string | number) {
       <DashboardQueryCard
         v-else-if="card.kind === 'query' && card.aggregate && card.result"
         :title="cardTitle(card)"
+        :icon="card.icon"
         :query="card.query ?? ''"
         :aggregate="card.aggregate"
         :field="card.field"
@@ -160,6 +162,7 @@ function more(key: string | number) {
       <DashboardChartCard
         v-else-if="card.kind === 'chart' && card.chart && card.chart_by && card.chart_step"
         :title="cardTitle(card)"
+        :icon="card.icon"
         :query="card.query ?? ''"
         :by="card.chart_by"
         :step="card.chart_step"

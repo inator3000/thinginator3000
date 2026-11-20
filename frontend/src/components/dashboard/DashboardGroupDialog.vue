@@ -6,6 +6,7 @@ import {
   Field,
   FormStack,
   Icon,
+  IconPicker,
   InlineNotice,
   Loading,
   Modal,
@@ -16,6 +17,7 @@ import {
 } from '@inator/ui-kit/v2'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
+import { SUGGESTED_CARD_ICONS } from '../../lib/cardIcon'
 import type {
   DashboardCard,
   DashboardGroupInput,
@@ -76,6 +78,8 @@ function draftOf(tile?: DashboardTile): TileDraft {
 }
 
 const title = ref('')
+// Its own icon, beside its heading; null, none.
+const icon = ref<string | null>(null)
 const clickThrough = ref(true)
 const tiles = ref<TileDraft[]>([])
 const { vocabulary, fieldOptions, load } = useCardSources()
@@ -132,6 +136,7 @@ function body(): DashboardGroupInput {
   return {
     kind: 'group',
     title: title.value.trim() || null,
+    icon: icon.value,
     tiles: tiles.value.map(tileBody),
     click_through: clickThrough.value,
   }
@@ -183,6 +188,7 @@ async function open() {
   loading.value = true
   const card = props.card
   title.value = card?.title ?? ''
+  icon.value = card?.icon ?? null
   clickThrough.value = card?.click_through ?? true
   tiles.value = card?.tiles?.length ? card.tiles.map(draftOf) : [draftOf()]
   opened.value = draft.value
@@ -268,6 +274,7 @@ async function save() {
     if (props.card?.id) {
       saved = await api.saveDashboardGroup(props.card.id, {
         title: request.title,
+        icon: request.icon,
         tiles: request.tiles,
         click_through: request.click_through,
       })
@@ -312,15 +319,20 @@ async function save() {
           (value: string) => (value === 'search' || value === 'chart') && emit('switch', value)
         "
       />
-      <Field label="Title" hint="Empty: the group has no heading, as Counts.">
-        <TextInput
-          v-model="title"
-          :maxlength="80"
-          aria-label="Title"
-          placeholder="No title"
-          autocomplete="off"
-        />
-      </Field>
+      <div class="t-group-dialog__title">
+        <Field label="Icon">
+          <IconPicker v-model="icon" :suggested="SUGGESTED_CARD_ICONS" />
+        </Field>
+        <Field label="Title" hint="Empty: the group has no heading, as Counts.">
+          <TextInput
+            v-model="title"
+            :maxlength="80"
+            aria-label="Title"
+            placeholder="No title"
+            autocomplete="off"
+          />
+        </Field>
+      </div>
       <ol class="t-group-dialog__tiles" aria-label="Tiles">
         <li
           v-for="(tile, index) in tiles"
@@ -422,6 +434,7 @@ async function save() {
         <DashboardGroupCard
           v-if="preview"
           :title="preview.title"
+          :icon="icon"
           :tiles="previewTiles"
           :click-through="false"
           :wide="false"
@@ -450,6 +463,12 @@ async function save() {
 </template>
 
 <style scoped>
+.t-group-dialog__title {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
 .t-group-dialog__tiles {
   display: grid;
   gap: 12px;

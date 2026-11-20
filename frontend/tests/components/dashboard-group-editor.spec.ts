@@ -208,6 +208,7 @@ describe('the group editor', () => {
     expect(api.createDashboardGroup).toHaveBeenCalledWith('home', {
       kind: 'group',
       title: null,
+      icon: null,
       click_through: true,
       tiles: [
         {

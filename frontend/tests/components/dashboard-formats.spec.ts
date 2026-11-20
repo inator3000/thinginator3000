@@ -223,6 +223,7 @@ describe('Edit card on a built-in card', () => {
         field: null,
         top_n: 8,
         title: 'Maintenance due',
+        icon: null,
         click_through: true,
         column: 'narrow',
       },
@@ -244,6 +245,7 @@ describe('Edit card on a built-in card', () => {
       field: null,
       top_n: 8,
       title: 'Maintenance due',
+      icon: null,
       click_through: true,
     })
     button('Done').click()

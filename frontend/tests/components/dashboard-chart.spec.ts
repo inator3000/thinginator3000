@@ -246,6 +246,7 @@ describe('the chart dialog', () => {
       step: 'month',
       steps: 12,
       title: 'Spend per month',
+      icon: null,
       click_through: true,
     }
     expect(api.previewDashboardChart).toHaveBeenLastCalledWith(body, expect.anything())
@@ -282,6 +283,7 @@ describe('the chart dialog', () => {
       step: 'year',
       steps: 3,
       title: 'Spend',
+      icon: null,
       click_through: true,
     })
   })

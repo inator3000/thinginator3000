@@ -8,6 +8,7 @@ import {
   CardContent,
   CardEmpty,
   CardHeader,
+  IconGlyph,
   icons,
   SelectChip,
 } from '@inator/ui-kit/v2'
@@ -29,6 +30,8 @@ import {
 const props = defineProps<{
   title: string
   query: string
+  // Its own header icon; none, or a name the kit lacks: the bars.
+  icon?: string | null
   by: 'bought' | 'added'
   step: 'week' | 'month' | 'year'
   chart: DashboardChartResult
@@ -129,7 +132,7 @@ function barLabel(index: number): string {
 <template>
   <Card class="t-chart">
     <CardHeader v-if="!customizing" :title="title">
-      <template #icon><icons.stats /></template>
+      <template #icon><IconGlyph :value="icon" fallback="stats" /></template>
       <template v-if="currencies.length > 1 || (links && !empty)" #actions>
         <SelectChip
           v-if="currencies.length > 1"

@@ -9,6 +9,7 @@ import {
   CardEmpty,
   CardHeader,
   CardRows,
+  IconGlyph,
   icons,
   Row,
 } from '@inator/ui-kit/v2'
@@ -36,6 +37,8 @@ const props = defineProps<{
   title: string
   query: string
   aggregate: Aggregate
+  // Its own header icon (a name of the kit's icons or one emoji); none, or a name the kit lacks: the magnifier.
+  icon?: string | null
   // `price`, or a number field as `class.field`.
   field?: string | null
   fieldLabel?: string | null
@@ -107,6 +110,7 @@ const empty = computed(() => {
     :title="title"
     :query="query"
     :format="aggregate"
+    :icon="icon"
     :result="result"
     :click-through="clickThrough"
     :preview="preview"
@@ -118,7 +122,7 @@ const empty = computed(() => {
   />
   <Card v-else class="t-dash-list">
     <CardHeader v-if="!customizing" :title="title" :hint="hint">
-      <template #icon><icons.search /></template>
+      <template #icon><IconGlyph :value="icon" fallback="search" /></template>
       <template v-if="!preview && clickThrough" #actions>
         <CardAction :label="`Open ${title}`" :to="thingsLink(query)"><icons.next /></CardAction>
       </template>

@@ -5,6 +5,7 @@ import {
   Checkbox,
   Field,
   FormStack,
+  IconPicker,
   InlineNotice,
   Loading,
   Modal,
@@ -16,6 +17,7 @@ import {
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
+import { SUGGESTED_CARD_ICONS } from '../../lib/cardIcon'
 import type {
   DashboardCard,
   DashboardChartContent,
@@ -79,6 +81,8 @@ const by = ref<By>('bought')
 const step = ref<Step>('month')
 const steps = ref<number | null>(12)
 const title = ref('')
+// Its own header icon; null, the bars.
+const icon = ref<string | null>(null)
 const clickThrough = ref(true)
 const startFrom = ref<string | null>(null)
 
@@ -112,6 +116,7 @@ function body(): DashboardChartContent {
     step: step.value,
     steps: Math.min(MAX_STEPS, Math.max(1, Math.round(steps.value ?? 12))),
     title: title.value.trim() || null,
+    icon: icon.value,
     click_through: clickThrough.value,
   }
 }
@@ -145,6 +150,7 @@ async function open() {
   step.value = card?.chart_step ?? 'month'
   steps.value = card?.chart_steps ?? 12
   title.value = card?.title && card.title !== 'Things' ? card.title : ''
+  icon.value = card?.icon ?? null
   clickThrough.value = card?.click_through ?? true
   opened.value = draft.value
   try {
@@ -319,15 +325,20 @@ async function save() {
           class="t-chart-dialog__n"
         />
       </Field>
-      <Field label="Title">
-        <TextInput
-          v-model="title"
-          :maxlength="80"
-          aria-label="Title"
-          placeholder="Things"
-          autocomplete="off"
-        />
-      </Field>
+      <div class="t-chart-dialog__title">
+        <Field label="Icon">
+          <IconPicker v-model="icon" default-icon="stats" :suggested="SUGGESTED_CARD_ICONS" />
+        </Field>
+        <Field label="Title">
+          <TextInput
+            v-model="title"
+            :maxlength="80"
+            aria-label="Title"
+            placeholder="Things"
+            autocomplete="off"
+          />
+        </Field>
+      </div>
       <Checkbox v-model="clickThrough">A bar opens its search for its period</Checkbox>
       <section class="t-chart-dialog__preview" aria-label="Preview" aria-live="polite">
         <p class="t-chart-dialog__label">Preview</p>
@@ -335,6 +346,7 @@ async function save() {
           v-if="preview"
           preview
           :title="preview.title"
+          :icon="icon"
           :query="query"
           :by="by"
           :step="step"
@@ -366,6 +378,12 @@ async function save() {
   grid-template-columns: minmax(0, 1fr) minmax(120px, 180px);
   gap: 8px;
   align-items: start;
+}
+.t-chart-dialog__title {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: end;
 }
 .t-chart-dialog__line {
   display: grid;

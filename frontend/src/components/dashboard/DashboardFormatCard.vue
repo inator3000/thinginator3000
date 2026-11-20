@@ -10,7 +10,9 @@ import {
   CardHeader,
   CardRows,
   Icon,
+  IconGlyph,
   icons,
+  resolveIcon,
   RankedBarRow,
   Row,
   ToneChip,
@@ -20,6 +22,7 @@ import {
 import { api } from '../../api/client'
 import type { DashboardCardResult, MaintenanceEntry, MaintenanceSeries } from '../../api/contracts'
 import { formatMoney } from '../../lib/currency'
+import { defaultCardIcon } from '../../lib/cardIcon'
 import { type Format, thingsLink } from '../../lib/dashboard'
 import { dueChip } from '../../lib/maintenance'
 import { daysUntil, formatDate, WARRANTY_SOON_DAYS, warrantyState } from '../../lib/things'
@@ -39,6 +42,8 @@ const props = defineProps<{
   title: string
   query: string
   format: Format
+  // Its own header icon; none, or a name the kit lacks: the format's (warranty, maintenance) or none.
+  icon?: string | null
   result: DashboardCardResult
   clickThrough?: boolean
   // In the Add card dialog: nothing to open, no Done.
@@ -212,8 +217,9 @@ function dueWhen(item: DueItem) {
 <template>
   <Card :data-format="format">
     <CardHeader v-if="!customizing" :title="title" :hint="hint">
-      <template v-if="format === 'warranty'" #icon><icons.warranty /></template>
-      <template v-else-if="format === 'due'" #icon><icons.maintenance /></template>
+      <template v-if="resolveIcon(icon) || defaultCardIcon('query', format)" #icon
+        ><IconGlyph :value="icon" :fallback="defaultCardIcon('query', format)" /></template
+      >
       <template v-if="action" #actions>
         <CardAction v-if="action === 'new-class'" label="New class" to="/classes/new"
           ><icons.add /></CardAction

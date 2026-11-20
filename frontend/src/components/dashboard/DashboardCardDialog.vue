@@ -5,6 +5,7 @@ import {
   Checkbox,
   Field,
   FormStack,
+  IconPicker,
   InlineNotice,
   Loading,
   Modal,
@@ -25,6 +26,7 @@ import {
   defaultTopN,
   TOP_MAX,
 } from '../../lib/dashboard'
+import { defaultCardIcon, SUGGESTED_CARD_ICONS } from '../../lib/cardIcon'
 import { saveFailureMessage } from '../../lib/saveFailure'
 import type { QueryProblem } from '../../lib/thingQuery'
 import ThingQueryInput from '../ThingQueryInput.vue'
@@ -84,6 +86,8 @@ const aggregate = ref<Aggregate>('count')
 const field = ref<string | null>(PRICE)
 const topN = ref<number | null>(defaultTopN('count'))
 const title = ref('')
+// Its own header icon: a name of the kit's icons or one emoji; null, the one its kind draws.
+const icon = ref<string | null>(null)
 const clickThrough = ref(true)
 const startFrom = ref<string | null>(null)
 
@@ -108,6 +112,7 @@ const draft = computed(() =>
     needsField.value ? field.value : null,
     needsN.value ? topN.value : null,
     title.value.trim(),
+    icon.value,
     clickThrough.value,
   ]),
 )
@@ -143,6 +148,7 @@ function body(): DashboardCardInput | null {
     field: needsField.value ? field.value : null,
     top_n: needsN.value ? Math.max(1, topN.value ?? defaultTopN(aggregate.value)) : null,
     title: title.value.trim() || null,
+    icon: icon.value,
     click_through: clickThrough.value,
     // Rows, a top, tiles and places read as a list: the wide column; a
     // figure or a short list, the narrow one.
@@ -178,6 +184,7 @@ async function open() {
   field.value = card?.field ?? PRICE
   topN.value = card?.top_n ?? defaultTopN(card?.aggregate ?? 'count')
   title.value = card?.title && card.title !== 'Things' ? card.title : ''
+  icon.value = card?.icon ?? null
   clickThrough.value = card?.click_through ?? true
   opened.value = draft.value
   try {
@@ -254,6 +261,7 @@ async function save() {
         field: request.field,
         top_n: request.top_n,
         title: request.title,
+        icon: request.icon,
         click_through: request.click_through,
       })
     } else if (props.dashboardId) {
@@ -331,15 +339,24 @@ async function save() {
           />
         </Field>
       </div>
-      <Field label="Title">
-        <TextInput
-          v-model="title"
-          :maxlength="80"
-          aria-label="Title"
-          placeholder="Things"
-          autocomplete="off"
-        />
-      </Field>
+      <div class="t-card-dialog__line t-card-dialog__line--title">
+        <Field label="Icon">
+          <IconPicker
+            v-model="icon"
+            :default-icon="defaultCardIcon('query', aggregate)"
+            :suggested="SUGGESTED_CARD_ICONS"
+          />
+        </Field>
+        <Field label="Title">
+          <TextInput
+            v-model="title"
+            :maxlength="80"
+            aria-label="Title"
+            placeholder="Things"
+            autocomplete="off"
+          />
+        </Field>
+      </div>
       <Checkbox v-model="clickThrough">Opens its search on the Things page</Checkbox>
       <section class="t-card-dialog__preview" aria-label="Preview" aria-live="polite">
         <p class="t-card-dialog__label">Preview</p>
@@ -347,6 +364,7 @@ async function save() {
           v-if="preview"
           preview
           :title="preview.title"
+          :icon="icon"
           :query="query"
           :aggregate="aggregate"
           :field="needsField ? field : null"
@@ -393,6 +411,9 @@ async function save() {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
   align-items: end;
+}
+.t-card-dialog__line--title {
+  grid-template-columns: auto minmax(0, 1fr);
 }
 .t-card-dialog__line > :only-child {
   grid-column: 1 / -1;
