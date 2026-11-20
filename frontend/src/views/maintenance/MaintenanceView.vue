@@ -248,9 +248,13 @@ function resetFilters() {
   }
 }
 
-const empty = computed(() =>
-  filters.value.view === 'history' ? 'Nothing done yet' : 'Nothing is due',
-)
+// A search or a filter that finds nothing says so, as on Things: "Nothing is
+// due" there would be untrue while entries are due outside it.
+const narrowed = computed(() => !!filters.value.q.trim() || activeFilters.value > 0)
+const empty = computed(() => {
+  if (narrowed.value) return 'Nothing matches'
+  return filters.value.view === 'history' ? 'Nothing done yet' : 'Nothing is due'
+})
 </script>
 
 <template>
@@ -326,7 +330,11 @@ const empty = computed(() =>
         <CardContent v-else-if="failure">
           <InlineNotice tone="error">{{ failure }}</InlineNotice>
         </CardContent>
-        <EmptyState v-else-if="!items.length" :title="empty" />
+        <EmptyState
+          v-else-if="!items.length"
+          :title="empty"
+          :description="narrowed ? 'Try another word, or clear a filter.' : undefined"
+        />
         <CardRows v-else>
           <Row v-for="entry in items" :key="entry.id" :to="`/things/${entry.thing.id}`">
             <template #leading>

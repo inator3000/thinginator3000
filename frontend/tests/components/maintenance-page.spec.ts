@@ -4,7 +4,7 @@
 // A viewer gets no Done. The nav badge is the overdue count.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import type { WorkspaceMaintenance } from '../../src/api/contracts'
 import { asRole, type Role } from './workspace-role'
@@ -223,4 +223,27 @@ it('the nav badge is the overdue count, and nothing at none', async () => {
   api.maintenanceSummary.mockResolvedValue({ overdue: 0, due_soon: 0, today: '2026-11-02' })
   await refreshMaintenanceSummary()
   expect(maintenanceBadge()).toBe('')
+})
+
+describe('when nothing is found', () => {
+  const none = { items: [], next_cursor: null, has_more: false, spent: null }
+  const emptyText = () => document.body.querySelector('.ik-empty-state')?.textContent ?? ''
+
+  it('says nothing is due when the page shows everything', async () => {
+    api.workspaceMaintenance.mockResolvedValue(none)
+    await open('/maintenance')
+    expect(emptyText()).toContain('Nothing is due')
+  })
+
+  it('says nothing matches, not that nothing is due, for a search or a filter', async () => {
+    api.workspaceMaintenance.mockResolvedValue(none)
+    await open('/maintenance?q=zzzzz')
+    expect(emptyText()).toContain('Nothing matches')
+    expect(emptyText()).not.toContain('Nothing is due')
+
+    wrapper?.unmount()
+    await open('/maintenance?view=history&tag=lab')
+    expect(emptyText()).toContain('Nothing matches')
+    expect(emptyText()).not.toContain('Nothing done yet')
+  })
 })
