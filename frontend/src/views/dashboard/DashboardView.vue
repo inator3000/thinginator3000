@@ -14,6 +14,7 @@ import {
   PageAction,
   PageShell,
   type ReorderPlace,
+  useConfirmAction,
   useReorderLists,
   useToast,
 } from '@inator/ui-kit/v2'
@@ -55,6 +56,7 @@ const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
 const toast = useToast()
+const confirmAction = useConfirmAction()
 
 const board = ref<Dashboard | null>(null)
 // The member's pages (shared, then their own) and whether they may add shared ones.
@@ -574,8 +576,20 @@ async function duplicateCard(card: DashboardCard) {
     toast.error(requestFailureMessage(error, 'The card could not be copied'))
   }
 }
+// Remove deletes the card on the server, a group's tiles and searches with
+// it: asked first, as deleting a page is. Hide is the way that comes back.
 async function removeCard(card: DashboardCard) {
   if (!card.id) return
+  const shared = pages.value.find((page) => page.id === dashboardId.value)?.scope === 'shared'
+  const yes = await confirmAction({
+    title: `Remove “${cardTitle(card)}”?`,
+    content: `The card goes from this page${shared ? ' for everyone in this workspace' : ''}${
+      card.kind === 'group' ? ', its tiles with it' : ''
+    }. Hide keeps it, out of sight. The Things stay as they are.`,
+    confirmLabel: 'Remove',
+    tone: 'danger',
+  })
+  if (!yes) return
   try {
     await api.deleteDashboardCard(card.id)
     cards.value = cards.value.filter((item) => item.key !== card.key)

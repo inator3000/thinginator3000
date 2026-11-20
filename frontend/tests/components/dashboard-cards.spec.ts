@@ -636,7 +636,12 @@ describe('Customize', () => {
     expect(narrow()).toEqual(['c1', 'c9', 'paid'])
 
     await customize()
+    // Asked first (no ConfirmHost here: the browser's confirm()), and answered yes.
+    const asked = vi.fn(() => true)
+    vi.stubGlobal('confirm', asked)
     await pick('More for Servers', 'Remove')
+    vi.unstubAllGlobals()
+    expect(asked).toHaveBeenCalledTimes(1)
     expect(api.deleteDashboardCard).toHaveBeenCalledWith('c1')
     expect(card('c1')).toBe(null)
     expect(card('c9')).not.toBe(null)
