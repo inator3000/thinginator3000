@@ -1,30 +1,74 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ThingRef } from '../api/contracts'
 import { pathText } from '../lib/things'
 
 // Where a Thing lives, on one line. When the line is too narrow the outer
-// places give way first: "Квартира › Ка… › Коробка 3", the box being the
-// answer to "where is it"; only a nearest name longer than the line itself
-// ends in an ellipsis. The whole path is in the title.
+// places give way first, the one nearest the box first: "Квартира › Ка… ›
+// Коробка 3", the box being the answer to "where is it"; only a nearest name
+// longer than the line itself ends in an ellipsis. The whole path is in the title.
 const props = defineProps<{
   path: readonly ThingRef[]
   /** Words before the path ("in"). */
   prefix?: string
 }>()
-const lead = computed(() => (props.prefix ? `${props.prefix}\u00a0` : ''))
-const outer = computed(() => pathText(props.path.slice(0, -1)))
+const lead = computed(() => (props.prefix ? `${props.prefix} ` : ''))
 const nearest = computed(() => props.path.at(-1)?.name ?? '')
 const full = computed(() => pathText(props.path))
+
+// Each outer place is cut on its own, so an ellipsis always ends a name, with
+// its separator right after it. Room goes to the places root first: each
+// takes a thousand times as much of it as the one after it, so the one
+// nearest the box is the one cut until it is down to a letter.
+const share = (index: number, count: number) => 1000 ** Math.min(count - 1 - index, 12)
+
+// When even a letter of each does not fit, the places nearest the box fold
+// into one "…", one at a time, the root staying.
+const folded = ref(0)
+const outer = computed(() => props.path.slice(0, -1))
+const shown = computed(() => outer.value.slice(0, outer.value.length - folded.value))
+const places = ref<HTMLElement>()
+const overflows = () => !!places.value && places.value.scrollWidth > places.value.clientWidth + 0.5
+async function fold() {
+  folded.value = 0
+  await nextTick()
+  while (overflows() && folded.value < outer.value.length - 1) {
+    folded.value += 1
+    await nextTick()
+  }
+}
+let observer: ResizeObserver | undefined
+onMounted(() => {
+  if (typeof ResizeObserver === 'undefined' || !places.value) return
+  observer = new ResizeObserver(() => void fold())
+  observer.observe(places.value.parentElement ?? places.value)
+})
+onBeforeUnmount(() => observer?.disconnect())
+watch(
+  () => props.path,
+  () => void fold(),
+)
 </script>
 
 <template>
-  <span class="t-path" :title="`${lead}${full}`.replace('\u00a0', ' ')">
+  <span class="t-path" :title="`${lead}${full}`.replace(' ', ' ')">
     <span v-if="lead" class="t-path__lead">{{ lead }}</span>
     <span class="t-path__places">
-      <template v-if="outer">
-        <span class="t-path__outer">{{ outer }}</span>
-        <span class="t-path__nearest t-path__nearest--after">{{ `\u00a0›\u00a0${nearest}` }}</span>
+      <template v-if="outer.length">
+        <span ref="places" class="t-path__outer">
+          <span
+            v-for="(step, index) in shown"
+            :key="step.id"
+            class="t-path__place"
+            :class="{ 't-path__place--after': index }"
+            :style="{ flexGrow: share(index, shown.length) }"
+          >
+            <span v-if="index" class="t-path__sep">{{ ' › ' }}</span>
+            <span class="t-path__name">{{ step.name }}</span>
+          </span>
+          <span v-if="folded" class="t-path__sep">{{ ' › …' }}</span>
+        </span>
+        <span class="t-path__nearest t-path__nearest--after">{{ ` › ${nearest}` }}</span>
       </template>
       <span v-else class="t-path__nearest">{{ nearest }}</span>
     </span>
@@ -43,16 +87,33 @@ const full = computed(() => pathText(props.path))
 .t-path__lead {
   flex: none;
 }
-/* The outer places shrink first, down to 1.6em ("К…"). The nearest one does
-   not shrink beside them (a flex share of a fraction of a pixel would already
-   end it in "…"); it is only capped at what the outer places leave, where a
-   name longer than that ends in its own ellipsis. */
+/* The outer places, together, shrink first, down to 1.6em ("К…"). The
+   nearest one does not shrink beside them (a flex share of a fraction of a
+   pixel would already end it in "…"); it is only capped at what the outer
+   places leave, where a name longer than that ends in its own ellipsis. */
 .t-path__outer {
+  display: flex;
   flex: 0 1 auto;
   min-width: 1.6em;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
+/* Each place starts from its first letter and an ellipsis (1.6em; the
+   separator before it, 1em at most, travels with it) and grows to its whole
+   name as room allows; a shorter name stays whole. */
+.t-path__place {
+  display: flex;
+  flex-shrink: 0;
+  flex-basis: 1.6em;
+  max-width: max-content;
+  min-width: 0;
+}
+.t-path__place--after {
+  flex-basis: 2.6em;
+}
+.t-path__sep {
+  flex: none;
+}
+.t-path__name,
 .t-path__nearest {
   flex: 0 1 auto;
   min-width: 0;
