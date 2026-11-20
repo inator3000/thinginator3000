@@ -8,7 +8,7 @@ import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError } from '@inator/ui-kit/api'
-import { clearToasts, Toaster } from '@inator/ui-kit/v2'
+import { ConfirmHost, clearToasts, Toaster } from '@inator/ui-kit/v2'
 import type { DashboardCard } from '../../src/api/contracts'
 import { BUILTIN_KEYS, builtin, cardsBody, countsGroup, dashboardsBody } from './dashboard-support'
 import { asRole } from './workspace-role'
@@ -19,6 +19,8 @@ const api = vi.hoisted(() => ({
   dashboardCards: vi.fn(),
   saveDashboardLayout: vi.fn(),
   rememberDashboard: vi.fn(),
+  duplicateDashboardCard: vi.fn(),
+  deleteDashboardCard: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -71,6 +73,19 @@ function keep(body: Layout) {
   return cardsBody(stored)
 }
 
+/** As the server does: a layout naming other cards than it has is refused. */
+function keepSameCards(body: Layout) {
+  const keys = (cards: { key: string }[]) =>
+    cards
+      .map((one) => one.key)
+      .sort()
+      .join()
+  if (keys(body.cards) !== keys(stored)) {
+    throw new ApiError(new Response(null, { status: 409 }), 'Conflict', {}, 'PUT')
+  }
+  return keep(body)
+}
+
 /** A server answer the test gives when it chooses. */
 function held() {
   let resolve!: () => void
@@ -100,7 +115,11 @@ async function mountPage() {
   })
   await router.push('/')
   wrapper = mount(
-    { components: { Toaster }, template: '<router-view /><Toaster />' },
+    // As the app's frame mounts a page: AppScaffold's ConfirmHost beside it.
+    {
+      components: { ConfirmHost, Toaster },
+      template: '<router-view /><ConfirmHost /><Toaster />',
+    },
     { attachTo: document.body, global: { plugins: [router, createPinia()] } },
   )
   await flushPromises()
@@ -292,5 +311,66 @@ describe('Customize saves the layout as it changes', () => {
     answer.resolve()
     await flushPromises()
     expect(closing()).toBe(false)
+  })
+
+  // The server takes a layout only with the cards it has: a card added or
+  // removed while a move is on its way would have it refused, and the member
+  // told someone else changed the page.
+  it('removes a card once the layout save on its way is done, the move kept', async () => {
+    await open()
+    const answer = held()
+    api.saveDashboardLayout.mockImplementation(async (_id: string, body: Layout) => {
+      await answer.promise
+      return keepSameCards(body)
+    })
+    api.deleteDashboardCard.mockImplementation(async (id: string) => {
+      stored = stored.filter((one) => one.id !== id)
+    })
+    await press('Customize dashboard')
+    await press('Move Recently added down')
+    await pick('More for Classes', 'Remove')
+    const question = document.querySelector('dialog[open]')
+    const yes = [...(question?.querySelectorAll('button') ?? [])].find(
+      (el) => text(el) === 'Remove',
+    )
+    if (!yes) throw new Error('No Remove in the question')
+    yes.click()
+    await flushPromises()
+    expect(api.deleteDashboardCard).not.toHaveBeenCalled()
+    answer.resolve()
+    await flushPromises()
+    expect(api.deleteDashboardCard).toHaveBeenCalledWith('classes')
+    expect(storedWide()).toEqual(['places', 'recently_added'])
+    expect(where('classes')).toBeUndefined()
+    expect(document.querySelector('[data-card="classes"]')).toBeNull()
+    expect(text(document.querySelector('.ik-toast__text'))).toBe('Classes is off the dashboard')
+  })
+
+  it('copies a card once the layout save on its way is done, the move kept', async () => {
+    await open()
+    const answer = held()
+    api.saveDashboardLayout.mockImplementation(async (_id: string, body: Layout) => {
+      await answer.promise
+      return keepSameCards(body)
+    })
+    api.duplicateDashboardCard.mockImplementation(async (id: string) => {
+      const at = stored.findIndex((one) => one.id === id)
+      const copy = { ...stored[at], key: 'classes_copy', id: 'classes_copy' } as DashboardCard
+      stored.splice(at + 1, 0, copy)
+      return copy
+    })
+    await press('Customize dashboard')
+    await press('Move Recently added down')
+    await pick('More for Classes', 'Duplicate')
+    expect(api.duplicateDashboardCard).not.toHaveBeenCalled()
+    answer.resolve()
+    await flushPromises()
+    expect(api.duplicateDashboardCard).toHaveBeenCalledWith('classes')
+    expect(storedWide()).toEqual(['places', 'recently_added'])
+    expect(where('classes_copy')).toBeDefined()
+    expect(document.querySelector('[data-card="classes_copy"]')).not.toBeNull()
+    expect(text(document.querySelector('.ik-toast__text'))).toBe(
+      'A copy of Classes is on the dashboard',
+    )
   })
 })
