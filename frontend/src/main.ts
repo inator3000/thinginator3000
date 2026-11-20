@@ -8,5 +8,7 @@ import './styles/modals.css'
 
 createApp(App).use(createPinia()).use(router).mount('#app')
 // A click on a maintenance digest opens its page in whichever tab is open;
-// the router switches to the workspace its link names.
-void registerPushServiceWorker({ navigate: (path) => router.push(path) })
+// the router switches to the workspace its link names. A browser that refuses
+// the worker (a private window, blocked storage) only gets no notifications;
+// Settings → Notifications registers again and says why when it is asked.
+registerPushServiceWorker({ navigate: (path) => router.push(path) }).catch(() => undefined)
