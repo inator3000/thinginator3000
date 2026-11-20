@@ -114,8 +114,13 @@ const fixText = computed(() => {
     <template #actions>
       <div class="t-head__actions">
         <template v-if="canEdit">
+          <!-- The switch's label: "Edit mode", on a phone a pencil (the switch's
+               own name stays "Edit mode"). -->
           <span class="t-head__mode">
-            <span class="t-head__mode-label" @click="edit = !edit">Edit mode</span>
+            <span class="t-head__mode-label" @click="edit = !edit"
+              ><Icon name="edit" :size="14" class="t-head__mode-pencil" />
+              <span class="t-head__mode-text">Edit mode</span></span
+            >
             <Toggle v-model="edit" aria-label="Edit mode" />
           </span>
           <!-- Icon buttons of the ⋮'s size and look beside it; the browser's own tooltip names them. -->
@@ -240,10 +245,21 @@ const fixText = computed(() => {
   cursor: pointer;
   user-select: none;
 }
-/* On a phone the actions share the title's row: the switch alone. */
+.t-head__mode-label {
+  display: flex;
+  align-items: center;
+}
+/* On a phone the actions share the title's row: a pencil says what the
+   switch is, where the words would take the title's room. */
+.t-head__mode-pencil {
+  display: none;
+}
 @media (max-width: 767px) {
-  .t-head__mode-label {
+  .t-head__mode-text {
     display: none;
+  }
+  .t-head__mode-pencil {
+    display: inline-flex;
   }
 }
 </style>
