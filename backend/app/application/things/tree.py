@@ -5,44 +5,43 @@ from __future__ import annotations
 from collections.abc import Iterable
 from uuid import UUID
 
-from sqlalchemy import func, literal, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from db.models import Thing, Workspace
 
-# Moves refuse cycles, so a walk never revisits a Thing. The bound only keeps
-# a walk finite if a cycle ever got into the table some other way.
-MAX_DEPTH = 1000
+# Moves refuse cycles, so a walk never revisits a Thing. Each walk still
+# discards a row it has produced before (``UNION``, not ``UNION ALL``): a cycle
+# that got into the table some other way ends the walk instead of running it
+# forever. No depth bound: an import or a long run of creates may nest a tree
+# deeper than any bound, and a walk cut short there lets a move close a loop and
+# a subtree delete leave Things behind.
 
 
 def descendants_cte(workspace_id: UUID, root_ids: Iterable[UUID], name: str = "descendants"):
-    """``(root_id, id, depth)`` for every Thing below each of ``root_ids``."""
+    """``(root_id, id)`` for every Thing below each of ``root_ids``."""
 
     start = select(
         Thing.parent_id.label("root_id"),
         Thing.id.label("id"),
-        literal(1).label("depth"),
     ).where(Thing.workspace_id == workspace_id, Thing.parent_id.in_(list(root_ids)))
     walk = start.cte(name, recursive=True)
     child = aliased(Thing)
-    return walk.union_all(
-        select(walk.c.root_id, child.id, walk.c.depth + 1).where(
+    return walk.union(
+        select(walk.c.root_id, child.id).where(
             child.workspace_id == workspace_id,
             child.parent_id == walk.c.id,
-            walk.c.depth < MAX_DEPTH,
         )
     )
 
 
 def ancestors_cte(workspace_id: UUID, start_ids: Iterable[UUID], name: str = "ancestors"):
-    """``(start_id, id, depth)`` for every ancestor of each of ``start_ids``;
-    depth 1 is the parent."""
+    """``(start_id, id)`` for every ancestor of each of ``start_ids``."""
 
     start = select(
         Thing.id.label("start_id"),
         Thing.parent_id.label("id"),
-        literal(1).label("depth"),
     ).where(
         Thing.workspace_id == workspace_id,
         Thing.id.in_(list(start_ids)),
@@ -50,12 +49,11 @@ def ancestors_cte(workspace_id: UUID, start_ids: Iterable[UUID], name: str = "an
     )
     walk = start.cte(name, recursive=True)
     parent = aliased(Thing)
-    return walk.union_all(
-        select(walk.c.start_id, parent.parent_id, walk.c.depth + 1).where(
+    return walk.union(
+        select(walk.c.start_id, parent.parent_id).where(
             parent.workspace_id == workspace_id,
             parent.id == walk.c.id,
             parent.parent_id.is_not(None),
-            walk.c.depth < MAX_DEPTH,
         )
     )
 
@@ -71,13 +69,19 @@ async def paths(
         return result
     walk = ancestors_cte(workspace_id, ids)
     rows = await db.execute(
-        select(walk.c.start_id, walk.c.depth, Thing)
+        select(walk.c.start_id, Thing)
         .join(Thing, Thing.id == walk.c.id)
         .where(Thing.workspace_id == workspace_id)
-        .order_by(walk.c.start_id, walk.c.depth.desc())
     )
-    for start_id, _depth, ancestor in rows:
-        result[start_id].append(ancestor)
+    # A Thing's ancestors are one chain: from the top level, each holds the next.
+    below: dict[UUID, dict[UUID | None, Thing]] = {thing_id: {} for thing_id in ids}
+    for start_id, ancestor in rows:
+        below[start_id][ancestor.parent_id] = ancestor
+    for start_id, chain in below.items():
+        ancestor = chain.get(None)
+        while ancestor is not None and len(result[start_id]) < len(chain):
+            result[start_id].append(ancestor)
+            ancestor = chain.get(ancestor.id)
     return result
 
 

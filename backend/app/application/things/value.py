@@ -18,7 +18,6 @@ from sqlalchemy import case, func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.application.things.tree import MAX_DEPTH
 from app.contracts.things import ThingStatus
 from db.models import Thing
 
@@ -76,11 +75,11 @@ def _walk(workspace_id: UUID, root_ids: list[UUID]):
         Thing.id.label("root_id"),
         Thing.id.label("id"),
         literal_column(str(_SELF)).label("kind"),
-        literal_column("0").label("depth"),
     ).where(Thing.workspace_id == workspace_id, Thing.id.in_(root_ids))
     walk = start.cte("contents", recursive=True)
     child = aliased(Thing)
-    return walk.union_all(
+    # ``UNION``: a cycle in the table ends the walk (``tree``).
+    return walk.union(
         select(
             walk.c.root_id,
             child.id,
@@ -89,11 +88,9 @@ def _walk(workspace_id: UUID, root_ids: list[UUID]):
                 (child.slot_field_id.is_not(None), literal_column(str(_PART))),
                 else_=literal_column(str(_INSIDE)),
             ),
-            walk.c.depth + literal_column("1"),
         ).where(
             child.workspace_id == workspace_id,
             child.parent_id == walk.c.id,
-            walk.c.depth < MAX_DEPTH,
         )
     )
 

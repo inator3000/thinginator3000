@@ -93,7 +93,6 @@ _COLUMNS = {
     "model": Thing.model,
     "serial_number": Thing.serial_number,
 }
-_PLACE_WALK_DEPTH = 1000
 # ``key:>value``: a comparison written after the colon, as the help shows it.
 _AFTER_COLON = re.compile(r"(>=|<=|>|<)(.+)", re.DOTALL)
 # ``1000eur``: an amount in one currency (ISO 4217, any case).
@@ -459,22 +458,22 @@ class _Compiler:
             else Thing.name_key == value
         )
         return self._below(
-            select(Thing.id.label("id"), literal(1).label("depth")).where(
+            select(Thing.id.label("id")).where(
                 Thing.workspace_id == self.workspace_id, Thing.is_place.is_(True), named
             )
         )
 
     def _below(self, start: Select) -> ColumnElement[bool]:
-        """Anywhere below the Things ``start`` selects (``id``, ``depth``)."""
+        """Anywhere below the Things ``start`` selects (``id``), however deep."""
 
         self.walks += 1
         walk = start.cte(f"query_place_{self.walks}", recursive=True)
         child = aliased(Thing)
-        walk = walk.union_all(
-            select(child.id, walk.c.depth + 1).where(
+        # ``UNION``: a cycle in the table ends the walk (``things.tree``).
+        walk = walk.union(
+            select(child.id).where(
                 child.workspace_id == self.workspace_id,
                 child.parent_id == walk.c.id,
-                walk.c.depth < _PLACE_WALK_DEPTH,
             )
         )
         inside = aliased(Thing)
@@ -530,7 +529,7 @@ class _Compiler:
         if the_list.place_id is not None:
             terms.append(
                 self._below(
-                    select(Thing.id.label("id"), literal(1).label("depth")).where(
+                    select(Thing.id.label("id")).where(
                         Thing.workspace_id == self.workspace_id, Thing.id == the_list.place_id
                     )
                 )

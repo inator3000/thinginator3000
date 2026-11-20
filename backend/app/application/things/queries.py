@@ -619,12 +619,13 @@ async def place_tree(workspace: OperationContext, db: AsyncSession) -> dict:
     by_id = {row[0]: row for row in shape}
 
     def place_parent(row) -> UUID | None:
-        parent_id, hops = row[1], 0
-        while parent_id is not None and hops <= tree.MAX_DEPTH:
+        parent_id, seen = row[1], set()
+        while parent_id is not None and parent_id not in seen:
             parent = by_id[parent_id]
             if parent[4]:
                 return parent_id
-            parent_id, hops = parent[1], hops + 1
+            seen.add(parent_id)
+            parent_id = parent[1]
         return None
 
     places = [row for row in shape if row[4]]
