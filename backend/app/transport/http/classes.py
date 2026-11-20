@@ -145,7 +145,9 @@ async def update_class(
 @router.delete(
     "/classes/{class_id}",
     response_model=ClassDeletedOut,
-    responses=error_responses(errors.CLASS_NOT_FOUND, errors.CLASS_IN_USE),
+    responses=error_responses(
+        errors.CLASS_NOT_FOUND, errors.CLASS_IN_USE, errors.CLASS_USE_CHANGED
+    ),
 )
 async def delete_class(
     class_id: UUID,
@@ -157,12 +159,22 @@ async def delete_class(
             "class.in_use."
         ),
     ),
+    expected_things: int | None = Query(
+        default=None,
+        ge=0,
+        description=(
+            "With detach=true: how many Things the confirm said carry it (its "
+            "things_count). Another number now answers 409 class.use_changed and "
+            "deletes nothing."
+        ),
+    ),
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
 ):
     return await commands.delete_class(
         class_id=class_id,
         detach=detach,
+        expected_things=expected_things,
         workspace=workspace,
         db=db,
         uow_factory=mutation_uow_factory(db),

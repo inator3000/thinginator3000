@@ -17655,6 +17655,25 @@
             }
           },
           {
+            "description": "With detach=true: how many Things the confirm said carry it (its things_count). Another number now answers 409 class.use_changed and deletes nothing.",
+            "in": "query",
+            "name": "expected_things",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "With detach=true: how many Things the confirm said carry it (its things_count). Another number now answers 409 class.use_changed and deletes nothing.",
+              "title": "Expected Things"
+            }
+          },
+          {
             "in": "header",
             "name": "X-Workspace-ID",
             "required": false,
@@ -17928,7 +17947,8 @@
                       "properties": {
                         "code": {
                           "enum": [
-                            "class.in_use"
+                            "class.in_use",
+                            "class.use_changed"
                           ],
                           "type": "string"
                         },
@@ -17972,7 +17992,7 @@
                 }
               }
             },
-            "description": "Application error: class.in_use"
+            "description": "Application error: class.in_use, class.use_changed"
           },
           "422": {
             "content": {
@@ -49522,6 +49542,25 @@
             }
           },
           {
+            "description": "With children=delete_subtree: how many Things the confirm said go with it (the Thing's descendants_count). Another number now answers 409 thing.subtree_changed and deletes nothing.",
+            "in": "query",
+            "name": "expected_descendants",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "With children=delete_subtree: how many Things the confirm said go with it (the Thing's descendants_count). Another number now answers 409 thing.subtree_changed and deletes nothing.",
+              "title": "Expected Descendants"
+            }
+          },
+          {
             "in": "header",
             "name": "X-Workspace-ID",
             "required": false,
@@ -49795,7 +49834,8 @@
                       "properties": {
                         "code": {
                           "enum": [
-                            "thing.has_children"
+                            "thing.has_children",
+                            "thing.subtree_changed"
                           ],
                           "type": "string"
                         },
@@ -49839,7 +49879,7 @@
                 }
               }
             },
-            "description": "Application error: thing.has_children"
+            "description": "Application error: thing.has_children, thing.subtree_changed"
           },
           "422": {
             "content": {

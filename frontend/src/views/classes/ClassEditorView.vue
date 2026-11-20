@@ -324,7 +324,7 @@ async function removeClass() {
   deleteBusy.value = true
   deleteFailure.value = ''
   try {
-    await api.deleteClass(id, things_count > 0)
+    await api.deleteClass(id, things_count)
     if (movedOn()) return
     remember()
     deleting.value = false

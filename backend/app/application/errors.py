@@ -16,6 +16,7 @@ THING_NOT_FOUND = "thing.not_found"
 PARENT_NOT_FOUND = "thing.parent_not_found"
 MOVE_CYCLE = "thing.move_cycle"
 HAS_CHILDREN = "thing.has_children"
+SUBTREE_CHANGED = "thing.subtree_changed"
 FILTER_CONFLICT = "thing.filter_conflict"
 SORT_CONFLICT = "thing.sort_conflict"
 EVENT_NOT_FOUND = "thing.event_not_found"
@@ -41,6 +42,15 @@ def event_not_found() -> NotFoundError:
 def move_cycle() -> ConflictError:
     return ConflictError(
         MOVE_CYCLE, "A thing cannot be moved into itself or into a thing inside it"
+    )
+
+
+def subtree_changed(descendants_count: int) -> ConflictError:
+    return ConflictError(
+        SUBTREE_CHANGED,
+        f"The thing holds {descendants_count} things now, not as many as were counted: "
+        "look again before deleting them",
+        params={"descendants_count": descendants_count},
     )
 
 
@@ -114,6 +124,7 @@ CLASS_NAME_RESERVED = "class.name_reserved"
 CLASS_FIELD_UNKNOWN = "class.field_unknown"
 CLASS_FIELD_TYPE_IN_USE = "class.field_type_in_use"
 CLASS_IN_USE = "class.in_use"
+CLASS_USE_CHANGED = "class.use_changed"
 CLASS_STALE = "class.stale"
 ACCEPTS_CLASS_NOT_FOUND = "class.accepts_class_not_found"
 CLASS_NOT_APPLIED = "thing.class_not_applied"
@@ -162,6 +173,15 @@ def class_field_type_in_use(field: str, values_count: int, slotted_count: int) -
         CLASS_FIELD_TYPE_IN_USE,
         "The field's type cannot change while Things have values in it or sit in it",
         params={"field": field, "values_count": values_count, "slotted_count": slotted_count},
+    )
+
+
+def class_use_changed(things_count: int) -> ConflictError:
+    return ConflictError(
+        CLASS_USE_CHANGED,
+        f"{things_count} things carry this class now, not as many as were counted: "
+        "look again before deleting it",
+        params={"things_count": things_count},
     )
 
 

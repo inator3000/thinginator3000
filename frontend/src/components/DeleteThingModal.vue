@@ -31,7 +31,11 @@ async function remove() {
   busy.value = true
   failure.value = ''
   try {
-    await api.deleteThing(props.thing.id, props.thing.children_count ? policy.value : undefined)
+    const { id, children_count, descendants_count } = props.thing
+    if (children_count && policy.value === 'delete_subtree')
+      // As many as the dialog says go with it, or the server refuses (409).
+      await api.deleteThing(id, 'delete_subtree', descendants_count)
+    else await api.deleteThing(id, children_count ? policy.value : undefined)
     show.value = false
     emit('deleted')
   } catch (error) {

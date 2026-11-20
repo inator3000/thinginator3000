@@ -336,7 +336,7 @@ async def move_thing(
 @router.delete(
     "/things/{thing_id}",
     response_model=ThingDeletedOut,
-    responses=error_responses(errors.THING_NOT_FOUND, errors.HAS_CHILDREN),
+    responses=error_responses(errors.THING_NOT_FOUND, errors.HAS_CHILDREN, errors.SUBTREE_CHANGED),
 )
 async def delete_thing(
     thing_id: UUID,
@@ -345,6 +345,15 @@ async def delete_thing(
         description=(
             "Required when the Thing holds others: move them to its parent, or delete "
             "them with it. Without it such a delete answers 409 thing.has_children."
+        ),
+    ),
+    expected_descendants: int | None = Query(
+        default=None,
+        ge=0,
+        description=(
+            "With children=delete_subtree: how many Things the confirm said go with it "
+            "(the Thing's descendants_count). Another number now answers 409 "
+            "thing.subtree_changed and deletes nothing."
         ),
     ),
     workspace: OperationContext = Depends(get_thing_context),
@@ -360,6 +369,7 @@ async def delete_thing(
         db=db,
         uow_factory=mutation_uow_factory(db),
         store=store,
+        expected_descendants=expected_descendants,
     )
 
 

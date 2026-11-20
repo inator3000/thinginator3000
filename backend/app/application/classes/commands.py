@@ -277,6 +277,7 @@ async def delete_class(
     workspace: OperationContext,
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
+    expected_things: int | None = None,
 ) -> ClassDeletedOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
@@ -294,6 +295,9 @@ async def delete_class(
         )
         if thing_ids and not detach:
             raise errors.class_in_use(len(thing_ids))
+        # Detached from as many Things as the person was shown, or none.
+        if detach and expected_things is not None and expected_things != len(thing_ids):
+            raise errors.class_use_changed(len(thing_ids))
         for thing_id in thing_ids:
             await class_links.unlink_class(db, workspace_id, thing_id, cls, "class_deleted")
         # Slots that asked for this class keep their other classes; asking

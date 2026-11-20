@@ -186,8 +186,15 @@ export const api = {
       json: { parent_id: parentId, slot_field_id: slotFieldId },
     }),
   duplicateThing: (id: string) => request<Thing>(path`/things/${id}/duplicate`, { method: 'POST' }),
-  deleteThing: (id: string, children?: ChildrenPolicy) =>
-    request<ThingDeleted>(path`/things/${id}`, { method: 'DELETE', query: { children } }),
+  /** `expectedDescendants`: how many Things the confirm said go with it; another number now is a 409. */
+  deleteThing: (id: string, children?: ChildrenPolicy, expectedDescendants?: number) =>
+    request<ThingDeleted>(path`/things/${id}`, {
+      method: 'DELETE',
+      query: {
+        children,
+        expected_descendants: children === 'delete_subtree' ? expectedDescendants : undefined,
+      },
+    }),
   /** One action over many Things; a result per Thing, in the order named. */
   bulkThings: (data: ThingBulkInput) =>
     request<BulkResult>('/things:bulk', { method: 'POST', json: data }),
@@ -391,10 +398,11 @@ export const api = {
   /** The whole class, from the editor that read `updated_at`; 409 `class.stale` when it was saved meanwhile. */
   updateClass: (id: string, data: ClassUpdateInput) =>
     request<ThingClass>(path`/classes/${id}`, { method: 'PUT', json: data }),
-  deleteClass: (id: string, detach = false) =>
+  /** Detached from `thingsCount` Things, as the confirm said, or none: another number now is a 409. */
+  deleteClass: (id: string, thingsCount = 0) =>
     request<ClassDeleted>(path`/classes/${id}`, {
       method: 'DELETE',
-      query: detach ? { detach: true } : undefined,
+      query: thingsCount > 0 ? { detach: true, expected_things: thingsCount } : undefined,
     }),
   applyClass: (thingId: string, classId: string) =>
     request<Thing>(path`/things/${thingId}/classes`, {

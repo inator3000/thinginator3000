@@ -45,6 +45,19 @@ it('sends nothing for an id that is a dot segment or empty', async () => {
   expect(sent).toEqual([])
 })
 
+it('sends the count a delete was confirmed on with the policy that deletes them', async () => {
+  await api.deleteThing('019f0000-0000-7000-8000-000000000001', 'delete_subtree', 3)
+  await api.deleteThing('019f0000-0000-7000-8000-000000000002', 'move_to_parent', 3)
+  await api.deleteClass('019f0000-0000-7000-8000-0000000000c1', 2)
+  await api.deleteClass('019f0000-0000-7000-8000-0000000000c2', 0)
+  expect(sent).toEqual([
+    'DELETE /api/things/019f0000-0000-7000-8000-000000000001?children=delete_subtree&expected_descendants=3',
+    'DELETE /api/things/019f0000-0000-7000-8000-000000000002?children=move_to_parent',
+    'DELETE /api/classes/019f0000-0000-7000-8000-0000000000c1?detach=true&expected_things=2',
+    'DELETE /api/classes/019f0000-0000-7000-8000-0000000000c2',
+  ])
+})
+
 it('still sends an ordinary id and a query as before', async () => {
   await api.deleteThing('019f0000-0000-7000-8000-000000000001', 'move_to_parent')
   expect(sent).toEqual([

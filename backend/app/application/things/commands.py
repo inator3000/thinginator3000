@@ -8,7 +8,13 @@ from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.classes import state as class_state
-from app.application.errors import event_not_found, has_children, move_cycle, parent_not_found
+from app.application.errors import (
+    event_not_found,
+    has_children,
+    move_cycle,
+    parent_not_found,
+    subtree_changed,
+)
 from app.application.files.cleanup import file_ids_of, remove_stored
 from app.application.settings.commands import default_currency
 from app.application.things import (
@@ -385,7 +391,12 @@ async def delete_thing(
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
     store: FileStore,
+    expected_descendants: int | None = None,
 ) -> ThingDeletedOut:
+    """``expected_descendants``: how many Things the person confirmed deleting
+    with it (``children=delete_subtree``); another number now is a 409 and
+    nothing is deleted."""
+
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
         await tree.lock_tree(db, workspace_id)
@@ -431,6 +442,12 @@ async def delete_thing(
                 await db.execute(select(func.count()).select_from(walk))
             ).scalar_one()
             doomed = doomed.union_all(select(walk.c.id))
+        if (
+            children is ChildrenPolicy.DELETE_SUBTREE
+            and expected_descendants is not None
+            and expected_descendants != deleted_descendants
+        ):
+            raise subtree_changed(deleted_descendants)
         # Under the tree lock, which every file upload takes to commit: no
         # file can join the subtree between this read and the delete.
         doomed_files = await file_ids_of(db, workspace_id, doomed)

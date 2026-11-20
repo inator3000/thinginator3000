@@ -9038,6 +9038,8 @@ export interface operations {
             query?: {
                 /** @description Remove the class from the Things that carry it (their values of its fields go, Things in its slots stay inside). Without it such a delete answers 409 class.in_use. */
                 detach?: boolean;
+                /** @description With detach=true: how many Things the confirm said carry it (its things_count). Another number now answers 409 class.use_changed and deletes nothing. */
+                expected_things?: number | null;
             };
             header?: {
                 "X-Workspace-ID"?: string | null;
@@ -9130,7 +9132,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: class.in_use */
+            /** @description Application error: class.in_use, class.use_changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9139,7 +9141,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "class.in_use";
+                            code: "class.in_use" | "class.use_changed";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -19770,6 +19772,8 @@ export interface operations {
             query?: {
                 /** @description Required when the Thing holds others: move them to its parent, or delete them with it. Without it such a delete answers 409 thing.has_children. */
                 children?: components["schemas"]["ChildrenPolicy"] | null;
+                /** @description With children=delete_subtree: how many Things the confirm said go with it (the Thing's descendants_count). Another number now answers 409 thing.subtree_changed and deletes nothing. */
+                expected_descendants?: number | null;
             };
             header?: {
                 "X-Workspace-ID"?: string | null;
@@ -19862,7 +19866,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: thing.has_children */
+            /** @description Application error: thing.has_children, thing.subtree_changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19871,7 +19875,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "thing.has_children";
+                            code: "thing.has_children" | "thing.subtree_changed";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

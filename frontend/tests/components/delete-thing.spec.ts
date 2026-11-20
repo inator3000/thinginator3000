@@ -114,14 +114,15 @@ describe('the Delete dialog', () => {
     expect(show.value).toBe(false)
   })
 
-  it('sends delete_subtree once "Delete them too" is picked', async () => {
+  it('sends delete_subtree once "Delete them too" is picked, with the count it showed', async () => {
     await open(box)
     const subtree = choice('Delete them too')
     subtree.checked = true
     subtree.dispatchEvent(new Event('change', { bubbles: true }))
     await flushPromises()
     await pressDelete()
-    expect(api.deleteThing).toHaveBeenCalledWith(BOX, 'delete_subtree')
+    // "It holds 3 things": a subtree that holds another number by then is refused.
+    expect(api.deleteThing).toHaveBeenCalledWith(BOX, 'delete_subtree', 3)
   })
 
   it('a Thing without children sends no policy, and offers no choice', async () => {
