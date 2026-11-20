@@ -229,7 +229,9 @@ size in memory, so together they may hold at most
 `THING_IMPORT_MAX_JSON_BYTES` (16 MiB, some 10,000 Homebox items) and
 `THING_IMPORT_MAX_JSON_CONTAINERS` (100,000 objects and arrays), counted
 before parsing, and at most `THING_IMPORT_MAX_THINGS` (20,000) items and
-locations (413 `import.export_too_complex`). One export is read at a time
+locations (413 `import.export_too_complex`). Every such refusal names the
+limit it passed in `params.limit` and says what to do: import the export in
+parts, or raise that limit on the server. One export is read at a time
 (the upload through its preview, the worker while it parses); a parse peaks
 under ~200 MiB and what a run keeps of it is some tens of MiB. An upload that
 waits more than 30 seconds for its turn is refused with 503 `import.busy` and
@@ -315,10 +317,17 @@ The body is written as it is sent (a ZIP without seeking), a chunk of a file at
 a time: a 64 MiB export of 310 Things and 40 photos adds about 3 MiB to the
 server's memory. Only the JSON is read ahead, one export at a time (another one
 waiting more than 30 seconds gets 503 `export.busy`), from one snapshot of the
-database, and no transaction stays open while a client reads. An export is held
-to what one import may read (`THING_IMPORT_MAX_*`, see above), so what is sent
-can be imported; more than that is refused before the first byte with 413
-`export.too_large`, and a part of it can be exported instead. The browser
+database, and no transaction stays open while a client reads. That JSON is held
+in memory until it is compressed, so it may be at most
+`THING_EXPORT_MAX_JSON_BYTES` (64 MiB); more is
+refused before the first byte with 413 `export.too_large`, whose message says to
+export a part (a place with what it holds, or the Things picked) or raise the
+limit. Files count for nothing there, and neither do the import's limits: a
+backup of a workspace larger than one import takes is still written, and a
+Thing whose files pass `THING_IMPORT_MAX_BYTES` still exports. Such an archive
+is refused by an import with the limit it passes named (`params.limit`, e.g.
+`THING_IMPORT_MAX_JSON_CONTAINERS`) and what to do: import it in parts, or raise
+that limit on the server that imports it. The browser
 collects the download before saving it, so a very large one on a phone may run
 out of its memory: export it from a computer, or in parts.
 

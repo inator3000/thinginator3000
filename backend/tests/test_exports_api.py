@@ -31,7 +31,7 @@ from app.ports.imports import ImportLimits
 from app.transport.dependencies import get_import_limits
 from db.models import ThingFile, WorkspaceMembership, utc_now
 from tests.app_http import app_request_raw
-from tests.export_support import fetch_export
+from tests.export_support import fetch_export, upload_own
 from tests.files_support import PDF, image_bytes
 from tests.things_support import Member, member
 
@@ -692,19 +692,101 @@ async def test_exports_are_limited_per_client(api_database) -> None:
         {"max_uncompressed_bytes": 1000},
     ],
 )
-async def test_what_one_import_could_not_read_back_is_refused_before_a_byte(
+async def test_an_export_is_not_held_to_what_one_import_reads(
     api_database, storage, limits, change
+) -> None:
+    """A backup of a workspace larger than one import takes is still written,
+    and so is one Thing whose files are more than one upload may be."""
+
+    alice = await member(api_database, "alice")
+    for name in ("One", "Two"):
+        thing = await alice.thing(name, notes="n" * 300)
+    await alice.upload(f"/api/things/{thing['id']}/photos", image_bytes())
+    await alice.ok("POST", "/api/lists", {"kind": "dynamic", "name": "Notes", "q": "n"})
+    limits(**change)
+
+    whole = await fetch_export(alice)
+    alone = await fetch_export(alice, f"/api/things/{thing['id']}/export")
+
+    assert sorted(whole.names()) == ["files/1.png", "lists.json", "manifest.json", "things.json"]
+    assert [item["name"] for item in whole.things] == ["One", "Two"]
+    assert [item["name"] for item in alone.things] == ["Two"]
+    assert "files/1.png" in alone.names()
+
+
+@pytest.mark.parametrize(
+    ("change", "limit"),
+    [
+        ({"max_things": 1}, "THING_IMPORT_MAX_THINGS"),
+        ({"max_json_containers": 3}, "THING_IMPORT_MAX_JSON_CONTAINERS"),
+        ({"max_json_bytes": 200}, "THING_IMPORT_MAX_JSON_BYTES"),
+        ({"max_entries": 2}, "THING_IMPORT_MAX_ENTRIES"),
+        ({"max_uncompressed_bytes": 1000}, "THING_IMPORT_MAX_UNCOMPRESSED_BYTES"),
+        ({"max_bytes": 1000}, "THING_IMPORT_MAX_BYTES"),
+    ],
+)
+async def test_an_export_one_import_cannot_take_is_refused_naming_the_limit(
+    api_database, storage, limits, change, limit
 ) -> None:
     alice = await member(api_database, "alice")
     for name in ("One", "Two"):
         thing = await alice.thing(name, notes="n" * 300)
     await alice.upload(f"/api/things/{thing['id']}/photos", image_bytes())
+    export = await fetch_export(alice)
     limits(**change)
 
-    status, body, _ = await alice.call("GET", "/api/export")
+    bob = await member(api_database, "bob")
+    status, body = await upload_own(bob, export.raw)
+
+    assert status == 413, body
+    detail = body["detail"]
+    assert detail["params"]["limit"] == limit
+    assert "import it in parts" in detail["message"] and limit in detail["message"]
+
+
+async def _export_within(alice: Member, max_json_bytes: int):
+    from app.main import app
+    from app.transport.dependencies import get_export_max_json_bytes
+
+    app.dependency_overrides[get_export_max_json_bytes] = lambda: max_json_bytes
+    try:
+        return await alice.call("GET", "/api/export")
+    finally:
+        app.dependency_overrides.pop(get_export_max_json_bytes, None)
+
+
+async def test_an_export_larger_than_the_server_prepares_says_what_to_do(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    await alice.thing("One", notes="n" * 300)
+
+    status, body, _ = await _export_within(alice, 200)
 
     assert status == 413
-    assert body["detail"]["code"] == "export.too_large"
+    detail = body["detail"]
+    assert detail["code"] == "export.too_large"
+    assert detail["params"] == {"max_json_bytes": 200, "limit": "THING_EXPORT_MAX_JSON_BYTES"}
+    assert "export a part of it" in detail["message"]
+
+
+async def test_the_lists_count_towards_what_an_export_prepares(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    await alice.thing("One")
+    for number in range(4):
+        await alice.ok(
+            "POST",
+            "/api/lists",
+            {"kind": "static", "name": f"L{number}", "description": "d" * 2000},
+        )
+    export = await fetch_export(alice)
+    things, lists = len(export.file("things.json")), len(export.file("lists.json"))
+
+    # Room for the Things and the manifest, not for the lists as well.
+    status, body, _ = await _export_within(alice, things + 1000)
+
+    assert lists > 4000
+    assert (status, body["detail"]["code"]) == (413, "export.too_large")
 
 
 async def test_a_file_gone_from_the_store_leaves_a_complete_archive(api_database, storage) -> None:
@@ -805,14 +887,7 @@ async def test_no_connection_waits_for_the_slot(api_database, monkeypatch) -> No
             True,
             workspace,
             db,
-            ImportLimits(
-                max_bytes=MiB,
-                max_entries=10,
-                max_uncompressed_bytes=MiB,
-                max_json_bytes=MiB,
-                max_json_containers=1000,
-                max_things=10,
-            ),
+            MiB,
             "test",
         )
 

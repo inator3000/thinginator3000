@@ -30,8 +30,7 @@ from app.application.exports.snapshot import ExportSnapshot
 from app.contracts.bulk import ThingsExportIn
 from app.infrastructure.file_store import get_file_store
 from app.ports.files import FileStore
-from app.ports.imports import ImportLimits
-from app.transport.dependencies import get_db, get_export_context, get_import_limits
+from app.transport.dependencies import get_db, get_export_context, get_export_max_json_bytes
 from app.transport.http_errors import error_responses
 
 router = APIRouter(tags=["exports"])
@@ -101,12 +100,12 @@ async def export_workspace(
     workspace: OperationContext = Depends(get_export_context),
     db: AsyncSession = Depends(get_db),
     store: FileStore = Depends(get_file_store),
-    limits: ImportLimits = Depends(get_import_limits),
+    max_json_bytes: int = Depends(get_export_max_json_bytes),
 ):
     """Every Thing of the workspace, with its classes, files and history."""
 
     snapshot = await commands.prepare_export(
-        None, True, workspace, db, limits, request.app.version, hide_outside_names
+        None, True, workspace, db, max_json_bytes, request.app.version, hide_outside_names
     )
     return _response(snapshot, store)
 
@@ -128,13 +127,13 @@ async def export_thing(
     workspace: OperationContext = Depends(get_export_context),
     db: AsyncSession = Depends(get_db),
     store: FileStore = Depends(get_file_store),
-    limits: ImportLimits = Depends(get_import_limits),
+    max_json_bytes: int = Depends(get_export_max_json_bytes),
 ):
     """One Thing, with what it holds unless ``contents`` is false, its classes,
     files and history."""
 
     snapshot = await commands.prepare_export(
-        [thing_id], contents, workspace, db, limits, request.app.version, hide_outside_names
+        [thing_id], contents, workspace, db, max_json_bytes, request.app.version, hide_outside_names
     )
     return _response(snapshot, store)
 
@@ -154,7 +153,7 @@ async def export_things(
     workspace: OperationContext = Depends(get_export_context),
     db: AsyncSession = Depends(get_db),
     store: FileStore = Depends(get_file_store),
-    limits: ImportLimits = Depends(get_import_limits),
+    max_json_bytes: int = Depends(get_export_max_json_bytes),
 ):
     """Up to 200 Things in one export, as ``GET /things/{id}/export`` gives one:
     each with what it holds unless ``contents`` is false, their classes, files
@@ -166,7 +165,7 @@ async def export_things(
         payload.contents,
         workspace,
         db,
-        limits,
+        max_json_bytes,
         request.app.version,
         payload.hide_outside_names,
     )

@@ -108,7 +108,9 @@ def _count_entries(handle, limits: ImportLimits) -> None:
     if not end:
         raise zipfile.BadZipFile("no end of central directory record")
     size = end[zipfile._ECD_SIZE]
-    too_large = import_archive_too_large(limits.max_entries, limits.max_uncompressed_bytes)
+    too_large = import_archive_too_large(
+        limits.max_entries, limits.max_uncompressed_bytes, entries=True
+    )
     if (
         end[zipfile._ECD_ENTRIES_TOTAL] > limits.max_entries
         or size > limits.max_entries * CENTRAL_DIRECTORY_BYTES_PER_ENTRY
@@ -175,10 +177,11 @@ class ExportArchive:
         self._json_bytes_left = limits.max_json_bytes
         self._json_containers_left = limits.max_json_containers
         infos = self._zip.infolist()
-        if len(infos) > limits.max_entries or (
-            sum(info.file_size for info in infos) > limits.max_uncompressed_bytes
-        ):
-            raise import_archive_too_large(limits.max_entries, limits.max_uncompressed_bytes)
+        entries = len(infos) > limits.max_entries
+        if entries or sum(info.file_size for info in infos) > limits.max_uncompressed_bytes:
+            raise import_archive_too_large(
+                limits.max_entries, limits.max_uncompressed_bytes, entries=entries
+            )
         self.json_entries: dict[str, zipfile.ZipInfo] = {}
         self.attachment_entries: dict[str, zipfile.ZipInfo] = {}
         self.ignored_entries = 0
@@ -201,18 +204,21 @@ class ExportArchive:
         if any(name not in self.json_entries for name in self.REQUIRED):
             raise import_invalid_archive("missing_manifest", self.EXPECTED)
         if sum(info.file_size for info in self.json_entries.values()) > limits.max_json_bytes:
-            self._too_complex()
+            self._too_complex("THING_IMPORT_MAX_JSON_BYTES")
 
-    def _too_complex(self):
+    def _too_complex(self, limit: str):
         raise import_export_too_complex(
-            self._limits.max_json_bytes, self._limits.max_json_containers, self._limits.max_things
+            self._limits.max_json_bytes,
+            self._limits.max_json_containers,
+            self._limits.max_things,
+            limit=limit,
         )
 
     def check_things(self, count: int) -> None:
         """What a run keeps in memory grows with the Things: at most ``max_things``."""
 
         if count > self._limits.max_things:
-            self._too_complex()
+            self._too_complex("THING_IMPORT_MAX_THINGS")
 
     def close(self) -> None:
         self._zip.close()
@@ -245,14 +251,14 @@ class ExportArchive:
             data = self._read(info, self._json_bytes_left)
         except AttachmentUnreadable as error:
             if str(error) == "too_large":
-                self._too_complex()
+                self._too_complex("THING_IMPORT_MAX_JSON_BYTES")
             raise import_invalid_archive(f"unreadable:{name}", self.EXPECTED) from error
         self._json_bytes_left -= len(data)
         # Every object or array the parse would build, and then some (a
         # bracket inside a string counts too): counted before it is built.
         self._json_containers_left -= data.count(b"{") + data.count(b"[")
         if self._json_containers_left < 0:
-            self._too_complex()
+            self._too_complex("THING_IMPORT_MAX_JSON_CONTAINERS")
         try:
             return json.loads(data)
         except (ValueError, UnicodeDecodeError, RecursionError) as error:

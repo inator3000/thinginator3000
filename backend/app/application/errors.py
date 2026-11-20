@@ -371,12 +371,14 @@ EXPORT_TOO_LARGE = "export.too_large"
 EXPORT_BUSY = "export.busy"
 
 
-def export_too_large(max_bytes: int) -> InvalidInputError:
-    # Held to what one import may read, before anything is sent.
+def export_too_large(max_json_bytes: int) -> InvalidInputError:
+    # Its JSON is held in memory until it is compressed, before anything is sent.
     return InvalidInputError(
         EXPORT_TOO_LARGE,
-        "This is more than one import can read back; export a part of it",
-        params={"max_bytes": max_bytes},
+        "This export holds more than the server prepares at once: export a part of it "
+        "(a place with what it holds, or the Things picked), or raise "
+        "THING_EXPORT_MAX_JSON_BYTES on the server",
+        params={"max_json_bytes": max_json_bytes, "limit": "THING_EXPORT_MAX_JSON_BYTES"},
     )
 
 
@@ -423,9 +425,20 @@ def import_run_settings_fixed(
     )
 
 
+def _in_parts(what: str, limit: str) -> str:
+    # What the owner can do about a limit of this server's: a smaller export, or a higher limit.
+    return (
+        f"The export {what} than one import here takes: import it in parts (export a place "
+        f"with what it holds, or the Things picked, one at a time), or raise {limit} on the server"
+    )
+
+
 def import_too_large(max_bytes: int) -> InvalidInputError:
+    limit = "THING_IMPORT_MAX_BYTES"
     return InvalidInputError(
-        IMPORT_TOO_LARGE, "The export is larger than allowed", params={"max_bytes": max_bytes}
+        IMPORT_TOO_LARGE,
+        _in_parts("is larger", limit),
+        params={"max_bytes": max_bytes, "limit": limit},
     )
 
 
@@ -447,24 +460,40 @@ def import_unsupported_version(version: int, supported: int) -> InvalidInputErro
     )
 
 
-def import_archive_too_large(max_entries: int, max_uncompressed_bytes: int) -> InvalidInputError:
+def import_archive_too_large(
+    max_entries: int, max_uncompressed_bytes: int, *, entries: bool
+) -> InvalidInputError:
+    """``entries``: it holds too many files; else it unpacks to too many bytes."""
+
+    limit = "THING_IMPORT_MAX_ENTRIES" if entries else "THING_IMPORT_MAX_UNCOMPRESSED_BYTES"
     return InvalidInputError(
         IMPORT_ARCHIVE_TOO_LARGE,
-        "The export unpacks to more files or bytes than allowed",
-        params={"max_entries": max_entries, "max_uncompressed_bytes": max_uncompressed_bytes},
+        _in_parts("holds more files" if entries else "unpacks to more bytes", limit),
+        params={
+            "max_entries": max_entries,
+            "max_uncompressed_bytes": max_uncompressed_bytes,
+            "limit": limit,
+        },
     )
 
 
 def import_export_too_complex(
-    max_json_bytes: int, max_json_containers: int, max_things: int
+    max_json_bytes: int, max_json_containers: int, max_things: int, *, limit: str
 ) -> InvalidInputError:
+    """``limit``: the setting it passed, ``THING_IMPORT_MAX_JSON_BYTES``,
+    ``THING_IMPORT_MAX_JSON_CONTAINERS`` or ``THING_IMPORT_MAX_THINGS``."""
+
     return InvalidInputError(
         IMPORT_EXPORT_TOO_COMPLEX,
-        "The export holds more things or more data than one import allows",
+        _in_parts(
+            "holds more things" if limit == "THING_IMPORT_MAX_THINGS" else "holds more data",
+            limit,
+        ),
         params={
             "max_json_bytes": max_json_bytes,
             "max_json_containers": max_json_containers,
             "max_things": max_things,
+            "limit": limit,
         },
     )
 

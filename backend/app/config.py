@@ -54,6 +54,12 @@ THING_IMPORT_MAX_JSON_BYTES = int(os.getenv("THING_IMPORT_MAX_JSON_BYTES", str(1
 THING_IMPORT_MAX_JSON_CONTAINERS = int(os.getenv("THING_IMPORT_MAX_JSON_CONTAINERS", "100000"))
 THING_IMPORT_MAX_THINGS = int(os.getenv("THING_IMPORT_MAX_THINGS", "20000"))
 
+# The JSON an export prepares at most (README "Export"): it is held in memory,
+# one export at a time, until it is compressed. Files are streamed, so they
+# do not count; nor do the import's limits, so an export of more than one
+# import reads is still written.
+THING_EXPORT_MAX_JSON_BYTES = int(os.getenv("THING_EXPORT_MAX_JSON_BYTES", str(64 * MiB)))
+
 # Exports each client may start per minute (README "Export").
 THING_EXPORT_RATE_PER_MINUTE = int(os.getenv("THING_EXPORT_RATE_PER_MINUTE", "6"))
 

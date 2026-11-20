@@ -2,9 +2,11 @@
 
 Everything comes from one snapshot of the database (``REPEATABLE READ`` on
 PostgreSQL), in pages, and is written out as JSON as it is read, so a page of
-rows is all the objects it keeps. The result is measured against what one
-import may read (``ImportLimits``), the same counts an import makes, and refused
-here, with a clear answer, when it is more.
+rows is all the objects it keeps. That JSON stays in memory until it is
+compressed, so it is held to ``max_json_bytes``; the files are streamed and
+count for nothing. What one import may read is no limit here: a backup of a
+large workspace is still written, and the import that cannot read it in one go
+says so and what to do.
 """
 
 from __future__ import annotations
@@ -29,7 +31,6 @@ from app.application.files.presenters import PHOTO
 from app.application.thing_query.catalog import named_classes, path_class, ref_key
 from app.application.things import tree
 from app.application.things.presenters import json_value
-from app.ports.imports import ImportLimits
 from db.models import (
     ListItem,
     MaintenanceSeries,
@@ -47,8 +48,6 @@ from db.models import (
 )
 
 _PAGE = 500
-# What a ZIP adds around one entry: its two headers and its data descriptor.
-_ENTRY_OVERHEAD_BYTES = 200
 
 
 @dataclass(frozen=True, slots=True)
@@ -424,13 +423,11 @@ def _limit_out(row: ThingSlotOverride, ids: _ClassIds) -> dict | None:
 
 @dataclass(slots=True)
 class _Writer:
-    """Turns Things into their JSON, counting what an import would have to read."""
+    """Turns Things into their JSON, collecting the files they hold."""
 
-    limits: ImportLimits
     ids: _ClassIds
     local_ids: dict[UUID, str]
     files: list[ExportedFile]
-    stored_bytes: int = 0
     # A save's history entries name it as ``s1``, ``s2``: its id stays here.
     saves: dict[UUID, str] = field(default_factory=dict)
     # The exported Things, when history may name no other Thing.
@@ -449,7 +446,6 @@ class _Writer:
     def _file_out(self, row: ThingFile) -> dict:
         entry = export_format.file_entry(len(self.files) + 1, row.content_type)
         self.files.append(ExportedFile(row.id, entry, row.size_bytes))
-        self.stored_bytes += row.size_bytes
         return _present({"file": entry, "name": row.name, "kind": row.kind})
 
     def thing_out(self, thing: Thing, page: _Page) -> dict:
@@ -592,29 +588,12 @@ async def _lists_out(db: AsyncSession, workspace_id: UUID, local_ids: dict[UUID,
     return _json({"lists": out})
 
 
-def _check_size(
-    limits: ImportLimits, things: bytes, manifest: bytes, files: list, stored: int, lists: bytes
-):
-    entries = len(files) + 2 + (1 if lists else 0)
-    json_bytes = len(things) + len(manifest) + len(lists)
-    data_bytes = stored + json_bytes + entries * _ENTRY_OVERHEAD_BYTES
-    containers = sum(data.count(b"{") + data.count(b"[") for data in (things, manifest, lists))
-    if (
-        json_bytes > limits.max_json_bytes
-        or containers > limits.max_json_containers
-        or entries > limits.max_entries
-        or data_bytes > limits.max_bytes
-        or data_bytes > limits.max_uncompressed_bytes
-    ):
-        raise errors.export_too_large(limits.max_bytes)
-
-
 async def read_snapshot(
     db: AsyncSession,
     workspace_id: UUID,
     root_ids: list[UUID] | None,
     with_contents: bool,
-    limits: ImportLimits,
+    max_json_bytes: int,
     *,
     app_version: str,
     default_currency: str,
@@ -624,15 +603,12 @@ async def read_snapshot(
     ``hide_outside_names``: history names no Thing the export does not hold."""
 
     ordered, inside = await _ordered_ids(db, workspace_id, root_ids, with_contents)
-    if len(ordered) > limits.max_things:
-        raise errors.export_too_large(limits.max_bytes)
     # Lists travel with the whole workspace's export only.
     listed = await _listed_classes(db, workspace_id) if root_ids is None else set()
     classes, builtin = await _classes_used(db, workspace_id, ordered, listed)
     ids = _class_ids(classes, builtin)
     local_ids = {thing_id: f"t{number}" for number, thing_id in enumerate(ordered, 1)}
     writer = _Writer(
-        limits=limits,
         ids=ids,
         local_ids=local_ids,
         files=[],
@@ -650,8 +626,8 @@ async def read_snapshot(
                 first_name = thing.name
             body.write((b"," if written else b"") + _json(writer.thing_out(thing, rows)))
             written += 1
-            if body.tell() > limits.max_json_bytes:
-                raise errors.export_too_large(limits.max_bytes)
+            if body.tell() > max_json_bytes:
+                raise errors.export_too_large(max_json_bytes)
     body.write(b"]}")
     things = body.getvalue()
     lists = await _lists_out(db, workspace_id, local_ids) if root_ids is None else None
@@ -667,7 +643,8 @@ async def read_snapshot(
             "default_currency": default_currency,
         }
     )
-    _check_size(limits, things, manifest, writer.files, writer.stored_bytes, lists or b"")
+    if len(things) + len(manifest) + len(lists or b"") > max_json_bytes:
+        raise errors.export_too_large(max_json_bytes)
     return ExportSnapshot(
         workspace_id=workspace_id,
         exported_at=exported_at,

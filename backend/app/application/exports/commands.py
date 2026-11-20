@@ -14,7 +14,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.application.errors import export_busy
 from app.application.exports.snapshot import ExportSnapshot, read_snapshot
 from app.application.settings.commands import default_currency
-from app.ports.imports import ImportLimits
 
 # How long an export waits for another one to finish being read.
 PREPARE_WAIT_SECONDS = 30
@@ -50,14 +49,14 @@ async def prepare_export(
     with_contents: bool,
     workspace: OperationContext,
     db: AsyncSession,
-    limits: ImportLimits,
+    max_json_bytes: int,
     app_version: str,
     hide_outside_names: bool = False,
 ) -> ExportSnapshot:
     """What the export holds, read and measured before its first byte; no
     transaction stays open while it is sent: the workspace, or the Things of
     ``root_ids``. ``hide_outside_names``: its history names no Thing it does
-    not hold."""
+    not hold. ``max_json_bytes``: the JSON it may hold while it is prepared."""
 
     # No transaction, so no pooled connection, waits for the slot.
     await close_clean_read_transaction(db)
@@ -74,7 +73,7 @@ async def prepare_export(
             workspace.workspace_id,
             root_ids,
             with_contents,
-            limits,
+            max_json_bytes,
             app_version=app_version,
             default_currency=await default_currency(db, workspace.workspace_id),
             hide_outside_names=hide_outside_names,

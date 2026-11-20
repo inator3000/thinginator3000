@@ -138,6 +138,12 @@ def get_file_limits() -> FileLimits:
     )
 
 
+def get_export_max_json_bytes() -> int:
+    """How much JSON one export may prepare (a dependency tests may override)."""
+
+    return config.THING_EXPORT_MAX_JSON_BYTES
+
+
 @lru_cache(maxsize=1)
 def get_import_limits() -> ImportLimits:
     """The deployment's import limits, read once (a dependency tests may override)."""
