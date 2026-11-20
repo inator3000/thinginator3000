@@ -20225,6 +20225,25 @@
             }
           },
           {
+            "description": "The reader's calendar day: what is overdue and how many days are left count from it. A day further than one from the server's UTC day reads as the nearest such day; without it, the UTC day.",
+            "in": "query",
+            "name": "today",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The reader's calendar day: what is overdue and how many days are left count from it. A day further than one from the server's UTC day reads as the nearest such day; without it, the UTC day.",
+              "title": "Today"
+            }
+          },
+          {
             "in": "header",
             "name": "X-Workspace-ID",
             "required": false,
@@ -21198,6 +21217,25 @@
               "format": "uuid",
               "title": "Card Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "The reader's calendar day: what is overdue and how many days are left count from it. A day further than one from the server's UTC day reads as the nearest such day; without it, the UTC day.",
+            "in": "query",
+            "name": "today",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The reader's calendar day: what is overdue and how many days are left count from it. A day further than one from the server's UTC day reads as the nearest such day; without it, the UTC day.",
+              "title": "Today"
             }
           },
           {
@@ -28035,6 +28073,25 @@
             }
           },
           {
+            "description": "The reader's calendar day: what is overdue and how many days are left count from it. A day further than one from the server's UTC day reads as the nearest such day; without it, the UTC day.",
+            "in": "query",
+            "name": "today",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The reader's calendar day: what is overdue and how many days are left count from it. A day further than one from the server's UTC day reads as the nearest such day; without it, the UTC day.",
+              "title": "Today"
+            }
+          },
+          {
             "in": "header",
             "name": "X-Workspace-ID",
             "required": false,
@@ -30402,6 +30459,25 @@
               "format": "uuid",
               "title": "Dashboard Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "The reader's calendar day: what is overdue and how many days are left count from it. A day further than one from the server's UTC day reads as the nearest such day; without it, the UTC day.",
+            "in": "query",
+            "name": "today",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The reader's calendar day: what is overdue and how many days are left count from it. A day further than one from the server's UTC day reads as the nearest such day; without it, the UTC day.",
+              "title": "Today"
             }
           },
           {

@@ -692,6 +692,7 @@ async def create_card(
     workspace: OperationContext,
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
+    today: date | None = None,
 ) -> DashboardCardOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
@@ -718,7 +719,7 @@ async def create_card(
         )
         db.add(card)
         await db.flush()
-        (result,) = await card_outs(db, workspace_id, [card])
+        (result,) = await card_outs(db, workspace_id, [card], today=today)
         await uow.commit()
         return result
 
@@ -794,6 +795,7 @@ async def update_card(
     workspace: OperationContext,
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
+    today: date | None = None,
 ) -> DashboardCardOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
@@ -827,7 +829,7 @@ async def update_card(
                     card.list_id = None
                 card.query = payload.query
         await db.flush()
-        (result,) = await card_outs(db, workspace_id, [card])
+        (result,) = await card_outs(db, workspace_id, [card], today=today)
         await uow.commit()
         return result
 
@@ -876,6 +878,7 @@ async def duplicate_card(
     workspace: OperationContext,
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
+    today: date | None = None,
 ) -> DashboardCardOut:
     """A copy of the card with its tiles: right after it on its own
     dashboard, or at the end of another the member may change."""
@@ -935,7 +938,7 @@ async def duplicate_card(
                 )
             )
         await db.flush()
-        (result,) = await card_outs(db, workspace_id, [copy])
+        (result,) = await card_outs(db, workspace_id, [copy], today=today)
         await uow.commit()
         return result
 
@@ -946,6 +949,7 @@ async def save_layout(
     workspace: OperationContext,
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
+    today: date | None = None,
 ) -> DashboardCardsOut:
     async with uow_factory() as uow:
         await lock_dashboards(db, workspace.workspace_id)
@@ -960,6 +964,6 @@ async def save_layout(
             row.span = sent.span.value
             row.hidden = sent.hidden
         await db.flush()
-        result = await list_cards(dashboard.id, workspace, db)
+        result = await list_cards(dashboard.id, workspace, db, today=today)
         await uow.commit()
         return result

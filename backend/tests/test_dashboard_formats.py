@@ -337,6 +337,48 @@ async def test_maintenance_due_counts_from_the_reader_s_day(api_database) -> Non
     assert board["maintenance_overdue_count"] == 1
 
 
+async def test_a_dashboard_write_answers_as_of_the_reader_s_day(api_database) -> None:
+    """Customize's Done and a card edit put the card they answer on the board:
+    east of UTC after local midnight, it counts from the reader's day as the
+    read before it did, not from the server's."""
+
+    alice = await member(api_database, "formats-today-writes")
+    boiler = await alice.thing("Boiler")
+    await alice.ok(
+        "POST",
+        f"/api/things/{boiler['id']}/maintenance",
+        {"title": "Today", "scheduled_on": _day(0)},
+    )
+    home = await _home(alice)
+    reader = _day(1)
+    read = (await alice.ok("GET", f"/api/dashboards/{home}/cards", today=reader))["cards"]
+    due = next(card for card in read if card["aggregate"] == "due")
+    assert due["result"]["overdue"] == 1
+
+    layout = {
+        "cards": [{key: card[key] for key in ("key", "column", "span", "hidden")} for card in read]
+    }
+    saved = await alice.ok("PUT", f"/api/dashboards/{home}/layout", layout, today=reader)
+    edited = await alice.ok(
+        "PATCH", f"/api/dashboard-cards/{due['id']}", {"title": "Due"}, today=reader
+    )
+    copied = await alice.ok("POST", f"/api/dashboard-cards/{due['id']}/duplicate", {}, today=reader)
+    added = await alice.ok(
+        "POST",
+        f"/api/dashboards/{home}/cards",
+        {"query": "", "aggregate": "due", "top_n": 5},
+        today=reader,
+    )
+
+    after_layout = next(card for card in saved["cards"] if card["aggregate"] == "due")
+    assert [card["result"]["overdue"] for card in (after_layout, edited, copied, added)] == [
+        1,
+        1,
+        1,
+        1,
+    ]
+
+
 async def test_every_format_shows_as_many_as_its_card_says(api_database) -> None:
     """A card shows its N, however many more its search finds: once a card of
     Photo tiles set to 15 showed 8 (Misaka)."""

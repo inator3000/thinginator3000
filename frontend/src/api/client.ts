@@ -1,4 +1,5 @@
 import { createInatorApiContext, createKitRoutes, type ApiRequestOptions } from '@inator/ui-kit/api'
+import { localDateKey } from '@inator/ui-kit/v2'
 import type {
   ApiToken,
   AuthTokens,
@@ -274,10 +275,19 @@ export const api = {
       method: 'POST',
       json: data,
     }),
+  /** The writes that answer with cards count their maintenance from the browser's day, as the read does. */
   createDashboardCard: (dashboardId: string, data: DashboardCardInput) =>
-    request<DashboardCard>(path`/dashboards/${dashboardId}/cards`, { method: 'POST', json: data }),
+    request<DashboardCard>(path`/dashboards/${dashboardId}/cards`, {
+      method: 'POST',
+      json: data,
+      query: { today: localDateKey() },
+    }),
   updateDashboardCard: (id: string, data: DashboardCardPatch) =>
-    request<DashboardCard>(path`/dashboard-cards/${id}`, { method: 'PATCH', json: data }),
+    request<DashboardCard>(path`/dashboard-cards/${id}`, {
+      method: 'PATCH',
+      json: data,
+      query: { today: localDateKey() },
+    }),
   previewDashboardGroup: (data: DashboardGroupInput, init: ApiRequestOptions = {}) =>
     request<DashboardGroupPreview>('/dashboard-groups/preview', {
       ...init,
@@ -307,10 +317,15 @@ export const api = {
     request<DashboardCard>(path`/dashboard-cards/${id}/duplicate`, {
       method: 'POST',
       json: { dashboard_id: dashboardId },
+      query: { today: localDateKey() },
     }),
   /** Every card in a new order, each in its column and span, hidden or not; 409 when the cards changed meanwhile. */
   saveDashboardLayout: (dashboardId: string, data: DashboardLayout) =>
-    request<DashboardCards>(path`/dashboards/${dashboardId}/layout`, { method: 'PUT', json: data }),
+    request<DashboardCards>(path`/dashboards/${dashboardId}/layout`, {
+      method: 'PUT',
+      json: data,
+      query: { today: localDateKey() },
+    }),
   lists: (init: ApiRequestOptions = {}) => request<{ items: ThingList[] }>('/lists', init),
   getList: (id: string, init: ApiRequestOptions = {}) =>
     request<ThingList>(path`/lists/${id}`, init),

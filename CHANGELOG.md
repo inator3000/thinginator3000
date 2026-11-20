@@ -691,7 +691,9 @@ token alone with its account (`username`), `via`, `token_name`,
   `PUT /dashboards/{id}/layout` (every card once with its `column`, `span`
   and `hidden`; 409 `dashboard.layout_stale` when the cards changed
   meanwhile). `GET /dashboards/{id}/cards` and `POST /dashboard-cards/preview`
-  take `?today=` as `/dashboard` does (a `due` card's overdue count). A card's
+  take `?today=` as `/dashboard` does (a `due` card's overdue count), and so
+  do the writes that answer with cards: adding a card, `PATCH` and duplicate
+  of a card, and the layout. A card's
   `kind` is `query`, `group` or `chart`. A page as JSON (no built-in
   cards, no `version`; [`docs/dashboard-json.md`](docs/dashboard-json.md)): `GET /dashboards/{id}/definition`,
   `PUT /dashboards/{id}/definition` (`{read, definition}`; 409

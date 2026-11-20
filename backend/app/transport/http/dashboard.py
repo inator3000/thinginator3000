@@ -392,6 +392,7 @@ async def create_dashboard_card(
     payload: QueryCardIn,
     workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
+    today: ReaderDay = None,
 ):
     """A card at the end of the dashboard: the Things a search finds counted,
     added up or averaged by a field, the top of them by it, or the first of
@@ -403,6 +404,7 @@ async def create_dashboard_card(
         workspace=workspace,
         db=db,
         uow_factory=mutation_uow_factory(db),
+        today=today,
     )
 
 
@@ -565,6 +567,7 @@ async def update_dashboard_card(
     payload: DashboardCardPatch,
     workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
+    today: ReaderDay = None,
 ):
     """A card's title, click-through, search, aggregate, field or top."""
 
@@ -574,6 +577,7 @@ async def update_dashboard_card(
         workspace=workspace,
         db=db,
         uow_factory=mutation_uow_factory(db),
+        today=today,
     )
 
 
@@ -609,6 +613,7 @@ async def duplicate_dashboard_card(
     payload: DuplicateCardIn,
     workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
+    today: ReaderDay = None,
 ):
     """A copy of the card with its tiles, right after it, or at the end of
     another dashboard the member may change."""
@@ -619,6 +624,7 @@ async def duplicate_dashboard_card(
         workspace=workspace,
         db=db,
         uow_factory=mutation_uow_factory(db),
+        today=today,
     )
 
 
@@ -636,6 +642,7 @@ async def save_dashboard_layout(
     payload: DashboardLayoutIn,
     workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
+    today: ReaderDay = None,
 ):
     """Every card of the dashboard in a new order, each in its column, across
     the row or not, hidden or not. Other cards than the dashboard has now
@@ -648,4 +655,5 @@ async def save_dashboard_layout(
         workspace=workspace,
         db=db,
         uow_factory=mutation_uow_factory(db),
+        today=today,
     )

@@ -9598,7 +9598,10 @@ export interface operations {
     };
     update_dashboard_card_api_dashboard_cards__card_id__patch: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The reader's calendar day: what is overdue and how many days are left count from it. A day further than one from the server's UTC day reads as the nearest such day; without it, the UTC day. */
+                today?: string | null;
+            };
             header?: {
                 "X-Workspace-ID"?: string | null;
             };
@@ -9928,7 +9931,10 @@ export interface operations {
     };
     duplicate_dashboard_card_api_dashboard_cards__card_id__duplicate_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The reader's calendar day: what is overdue and how many days are left count from it. A day further than one from the server's UTC day reads as the nearest such day; without it, the UTC day. */
+                today?: string | null;
+            };
             header?: {
                 "X-Workspace-ID"?: string | null;
             };
@@ -12260,7 +12266,10 @@ export interface operations {
     };
     create_dashboard_card_api_dashboards__dashboard_id__cards_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The reader's calendar day: what is overdue and how many days are left count from it. A day further than one from the server's UTC day reads as the nearest such day; without it, the UTC day. */
+                today?: string | null;
+            };
             header?: {
                 "X-Workspace-ID"?: string | null;
             };
@@ -13063,7 +13072,10 @@ export interface operations {
     };
     save_dashboard_layout_api_dashboards__dashboard_id__layout_put: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The reader's calendar day: what is overdue and how many days are left count from it. A day further than one from the server's UTC day reads as the nearest such day; without it, the UTC day. */
+                today?: string | null;
+            };
             header?: {
                 "X-Workspace-ID"?: string | null;
             };
