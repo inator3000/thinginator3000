@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Button,
@@ -167,7 +167,18 @@ const markingSeries = ref<MaintenanceSeries | null>(null)
 const reading = ref<string | null>(null)
 // Done reads the Thing's own entry and series first: Mark done keeps its notes,
 // and a repeating one says where the next one lands. The latest Done wins.
-async function markDone(item: DueItem) {
+// While it reads, Done is a spinner and lets the focus go: it gets it back
+// when the read ends, before Mark done opens (so the dialog returns it there,
+// not to the page) or when it does not.
+async function markDone(item: DueItem, event: Event) {
+  const done = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+  async function giveBack() {
+    reading.value = null
+    await nextTick()
+    const active = document.activeElement
+    if (done?.isConnected && (!active || active === document.body))
+      done.focus({ preventScroll: true })
+  }
   marking.value = item
   reading.value = item.id
   try {
@@ -182,12 +193,13 @@ async function markDone(item: DueItem) {
     }
     markingEntry.value = found
     markingSeries.value = list.series.find((series) => series.id === found.series_id) ?? null
+    await giveBack()
     doneOpen.value = true
   } catch (error) {
     if (marking.value === item)
       toast.error(requestFailureMessage(error, 'The entry could not be read'))
   } finally {
-    if (reading.value === item.id) reading.value = null
+    if (reading.value === item.id) await giveBack()
   }
 }
 /** Under a due entry's Thing: the day, and what it will cost. */
@@ -287,7 +299,7 @@ function dueWhen(item: DueItem) {
             </span>
           </span>
           <template v-if="canEdit && live" #actions>
-            <Button size="small" :loading="reading === item.id" @click.stop="markDone(item)"
+            <Button size="small" :loading="reading === item.id" @click.stop="markDone(item, $event)"
               >Done</Button
             >
           </template>

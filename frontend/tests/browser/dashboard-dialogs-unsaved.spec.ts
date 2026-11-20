@@ -134,6 +134,9 @@ describe('the dashboard card dialogs with something typed', () => {
 
     it(`${name}: left as it opened, Escape closes it at once`, async () => {
       await open(dialog, card)
+      // From the Title: the focus opens in the search, whose Escape closes its
+      // suggestions first.
+      ;(title().element() as HTMLElement).focus()
       await userEvent.keyboard('{Escape}')
       await settle()
       expect(question()).toBeNull()
