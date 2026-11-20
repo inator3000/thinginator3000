@@ -309,6 +309,9 @@ client (429 with `Retry-After`). The answer is a ZIP:
   search name class fields by their names as stored (`server.ram`).
 - `files/`: each photo's and document's bytes as uploaded. Thumbnails are made
   again on import.
+- `missing.json`, last and only when there is one: `files`, the entries
+  `things.json` names that the ZIP does not hold, because the file was deleted
+  while the export was being written. An import skips them with a warning.
 
 Things, classes and fields name each other by ids that mean something in that
 export only (`t1`, `c1`, `f1`). No row id, workspace, user, email or token is

@@ -31,7 +31,7 @@ from app.ports.imports import ImportLimits
 from app.transport.dependencies import get_import_limits
 from db.models import ThingFile, WorkspaceMembership, utc_now
 from tests.app_http import app_request_raw
-from tests.export_support import fetch_export, upload_own
+from tests.export_support import fetch_export, import_own, upload_own
 from tests.files_support import PDF, image_bytes
 from tests.things_support import Member, member
 
@@ -806,6 +806,39 @@ async def test_a_file_gone_from_the_store_leaves_a_complete_archive(api_database
     assert [photo["name"] for photo in listed] == ["kept.png", "gone.png"]
     assert export.file(listed[0]["file"]) == kept
     assert listed[1]["file"] not in export.names()
+
+
+async def test_an_archive_names_the_files_it_could_not_hold(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    camera = await alice.thing("Camera")
+    await alice.upload(f"/api/things/{camera['id']}/photos", image_bytes("red"), "kept.png")
+    _status, gone = await alice.upload(
+        f"/api/things/{camera['id']}/photos", image_bytes("blue"), "gone.png"
+    )
+    me = await alice.ok("GET", "/api/auth/me")
+    storage.remove(UUID(me["workspaces"][0]["id"]), UUID(gone["id"]))
+
+    export = await fetch_export(alice)
+
+    gone_entry = export.thing("Camera")["photos"][1]["file"]
+    assert json.loads(export.file("missing.json")) == {"files": [gone_entry]}
+    # The archive still imports: the photo that is not in it is skipped with a warning.
+    bob = await member(api_database, "bob")
+    done = await import_own(api_database, bob, export.raw)
+    assert done["status"] == "done"
+    assert done["result"]["photos"] == 1
+
+
+async def test_an_archive_holding_every_file_has_no_list_of_missing_ones(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    camera = await alice.thing("Camera")
+    await alice.upload(f"/api/things/{camera['id']}/photos", image_bytes("red"), "kept.png")
+
+    export = await fetch_export(alice)
+
+    assert "missing.json" not in export.names()
 
 
 async def test_an_export_reads_one_moment_and_holds_no_transaction_while_it_is_sent(

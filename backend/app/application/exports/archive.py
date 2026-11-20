@@ -5,12 +5,14 @@ with a data descriptor and the only bytes held at a time are the chunk on its
 way out. Reads and writes happen in worker threads; the consumer's pace sets
 how fast the next chunk is read from disk. A failure while files are being
 read ends the response without a central directory: a broken download, never
-a ZIP that looks complete.
+a ZIP that looks complete. A file gone from the store since the snapshot
+(deleted meanwhile) is left out and named in ``missing.json``, the last entry.
 """
 
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
 import zipfile
 from collections.abc import AsyncGenerator
@@ -76,13 +78,23 @@ async def archive_chunks(snapshot: ExportSnapshot, store: FileStore) -> AsyncGen
         snapshot.things = b""
         snapshot.lists = None
         yield sink.drain()
+        missing: list[str] = []
         for item in snapshot.files:
             # Closed here too when the client goes away while a file is read.
             async with contextlib.aclosing(
-                _file_chunks(archive, sink, snapshot, item, store)
+                _file_chunks(archive, sink, snapshot, item, store, missing)
             ) as chunks:
                 async for chunk in chunks:
                     yield chunk
+        if missing:
+            # Listed in ``things.json`` and not in the ZIP: the archive says so.
+            await anyio.to_thread.run_sync(
+                _write_json,
+                archive,
+                export_format.MISSING_ENTRY,
+                snapshot,
+                json.dumps({"files": missing}, indent=2).encode(),
+            )
         await anyio.to_thread.run_sync(archive.close)
         yield sink.drain()
     finally:
@@ -97,6 +109,7 @@ async def _file_chunks(
     snapshot: ExportSnapshot,
     item: ExportedFile,
     store: FileStore,
+    missing: list[str],
 ) -> AsyncGenerator[bytes]:
     stored = await anyio.to_thread.run_sync(
         store.open, snapshot.workspace_id, item.id, Variant.ORIGINAL
@@ -104,6 +117,7 @@ async def _file_chunks(
     if stored is None:
         # Removed since the snapshot.
         LOGGER.warning("An exported file is gone from the store file_id=%s", item.id)
+        missing.append(item.entry)
         return
     with stored:
         info = _info(item.entry, snapshot, zipfile.ZIP_STORED, stored.size)

@@ -25,6 +25,8 @@ MAINTENANCE_SERIES_VERSION = 3
 MANIFEST_ENTRY = "manifest.json"
 THINGS_ENTRY = "things.json"
 LISTS_ENTRY = "lists.json"
+# The files ``things.json`` names that the archive does not hold, when there are any.
+MISSING_ENTRY = "missing.json"
 FILES_PREFIX = "files/"
 
 _EXTENSIONS = {
