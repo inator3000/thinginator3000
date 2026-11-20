@@ -190,6 +190,9 @@ value". To keep the empty ones too (and Things of other classes), negate:
 - Quotes keep spaces and the language's characters as text:
   `server.motherboard:"ASUS (ROG)"`, `"12:30"`. Inside quotes `\"` is a
   quote and `\\` a backslash.
+  A quote is never text on its own, even right after a word: an inch mark
+  is written `"3.5\""` (or `name:"3.5\""`). `3.5"` opens a quote that is
+  never closed, and the message says how to write it.
   One quoted phrase is plain text, whatever it holds; the place
   picker sends what is typed in its search that way.
 

@@ -389,6 +389,19 @@ async def test_a_query_never_reaches_another_workspace(api_database) -> None:
     assert await _invalid(bob, "gpu.vram>1") == ('There is no class "gpu"', "gpu")
 
 
+async def test_an_inch_mark_says_how_to_search_for_it(api_database) -> None:
+    # A quote after a word is a quote never closed; what the message says to
+    # write finds the Thing.
+    alice = await member(api_database, "alice")
+    await alice.thing('Seagate 3.5" HDD')
+    await alice.thing("Seagate 3.5 tray")
+    for typed in ('3.5"', 'name:3.5"'):
+        message, at = await _invalid(alice, typed)
+        assert at == '"'
+        assert message.startswith('This quote is never closed. To search for a ", write \\" inside')
+        assert await _names(alice, message.rsplit(": ", 1)[1]) == ['Seagate 3.5" HDD']
+
+
 async def test_an_unreadable_query_answers_422_never_500(api_database) -> None:
     alice = await member(api_database, "alice")
     await _homelab(alice, api_database)

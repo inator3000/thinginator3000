@@ -182,6 +182,24 @@ class _Parser:
             i += 1
         raise QueryError("This quote is never closed", start, len(self.text))
 
+    def _quote_hint(self, start: int) -> str | None:
+        """For a never-closed quote right after a word (most likely an inch
+        mark, ``3.5"``): how to write that word to search for the quote."""
+
+        word = start
+        while word > 0 and not self.text[word - 1].isspace() and self.text[word - 1] not in _STOP:
+            word -= 1
+        lead = word
+        while lead < start and self.text[lead] in "-!":
+            lead += 1
+        keyed = _KEYED.match(self.text, lead, start)
+        value = keyed.end() if keyed else lead
+        if value == start:
+            return None
+        escaped = self.text[value:start].replace("\\", "\\\\")
+        written = f'{self.text[word:value]}"{escaped}\\""'
+        return f'To search for a ", write \\" inside quotes: {written}'
+
     # -- grammar -----------------------------------------------------------
 
     def query(self) -> Node | None:
@@ -277,7 +295,13 @@ class _Parser:
     def _term(self) -> Node:
         start = self.pos
         if self.text[start] == '"':
-            value, span = self._quoted()
+            try:
+                value, span = self._quoted()
+            except QueryError as error:
+                hint = self._quote_hint(start)
+                if hint is None:
+                    raise
+                raise QueryError(f"{error.message}. {hint}", error.start, error.end) from None
             return Text(value, True, span)
         if self.text[start] == "!" and not self.text.startswith("!=", start):
             end = self._word_end(start + 1)

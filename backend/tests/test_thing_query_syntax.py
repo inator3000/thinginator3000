@@ -165,6 +165,34 @@ def test_mistakes_name_the_part_of_the_query_they_are_in(query, message, at) -> 
     assert error(query) == (message, at)
 
 
+@pytest.mark.parametrize(
+    ("query", "written", "value"),
+    [
+        ('3.5"', '"3.5\\""', '3.5"'),
+        ('hdd name:3.5"', 'name:"3.5\\""', '3.5"'),
+        ('-tag:12"', '-tag:"12\\""', '12"'),
+        ('a\\b" x', '"a\\\\b\\""', 'a\\b"'),
+    ],
+)
+def test_a_quote_after_a_word_says_how_to_search_for_a_quote(query, written, value) -> None:
+    # An inch mark (3.5") opens a quote that never closes: the message says
+    # how to write it, and what it says to write finds the text with the quote.
+    message, at = error(query)
+    assert message == (
+        f'This quote is never closed. To search for a ", write \\" inside quotes: {written}'
+    )
+    assert at == query[query.index('"') :]
+    node = parse(written)
+    node = getattr(node, "item", node)  # -tag:… leaves out
+    assert node.value == value
+
+
+def test_a_quote_that_opens_a_term_is_only_never_closed() -> None:
+    # A quote at the start of a term opened a phrase on purpose: no hint.
+    assert error('a "rack 2')[0] == "This quote is never closed"
+    assert error('("rack')[0] == "This quote is never closed"
+
+
 def test_limits_on_length_nesting_and_terms() -> None:
     assert parse("a" * MAX_LENGTH) is not None
     message, at = error("a" * (MAX_LENGTH + 5))
