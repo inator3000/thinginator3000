@@ -29,6 +29,7 @@ import type {
   WorkspaceMaintenanceQuery,
 } from '../../api/contracts'
 import MaintenanceModal from '../../components/MaintenanceModal.vue'
+import SubtitleLine from '../../components/SubtitleLine.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
 import { dayKey, dueState, entryMeta, spentText } from '../../lib/maintenance'
 import { refreshMaintenanceSummary } from '../../lib/maintenanceSummary'
@@ -259,7 +260,11 @@ const empty = computed(() => {
 
 <template>
   <PageShell>
-    <PageHeader title="Maintenance" :description="filters.view === 'history' ? spent : ''" />
+    <PageHeader title="Maintenance">
+      <template #description>
+        <SubtitleLine :text="filters.view === 'history' ? spent : ''" />
+      </template>
+    </PageHeader>
     <div class="t-stack">
       <Card>
         <CardContent padding="compact">

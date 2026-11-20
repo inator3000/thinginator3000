@@ -19,6 +19,7 @@ import {
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { PlaceNode, Thing } from '../../api/contracts'
+import SubtitleLine from '../../components/SubtitleLine.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
 import { moneyText } from '../../lib/contentsValue'
@@ -74,10 +75,12 @@ onMounted(load)
 
 <template>
   <PageShell>
-    <PageHeader
-      title="Places"
-      :description="nodes.length ? `${nodes.length} places · ${topLevel} top level` : ''"
-    >
+    <PageHeader title="Places">
+      <template #description>
+        <SubtitleLine
+          :text="nodes.length ? `${nodes.length} places · ${topLevel} top level` : ''"
+        />
+      </template>
       <template v-if="canEdit" #actions>
         <PageAction label="Add place" @click="adding = true">
           <template #icon><Icon name="add" /></template>

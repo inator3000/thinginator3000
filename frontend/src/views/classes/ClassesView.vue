@@ -20,6 +20,7 @@ import {
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { BuiltinClass, ThingClass } from '../../api/contracts'
+import SubtitleLine from '../../components/SubtitleLine.vue'
 import ThingAvatar from '../../components/ThingAvatar.vue'
 import { classSummary } from '../../lib/classes'
 import { useSettingsStore } from '../../stores/settings'
@@ -63,14 +64,16 @@ onMounted(load)
 
 <template>
   <PageShell>
-    <PageHeader
-      title="Classes"
-      :description="
-        classes.length
-          ? `${classes.length} custom ${classes.length === 1 ? 'class' : 'classes'}`
-          : ''
-      "
-    >
+    <PageHeader title="Classes">
+      <template #description>
+        <SubtitleLine
+          :text="
+            classes.length
+              ? `${classes.length} custom ${classes.length === 1 ? 'class' : 'classes'}`
+              : ''
+          "
+        />
+      </template>
       <template #actions>
         <ToggleField v-model="showBuiltin" label="Show built-in" class="c-builtin" />
         <PageAction v-if="canEdit" label="New class" to="/classes/new">
