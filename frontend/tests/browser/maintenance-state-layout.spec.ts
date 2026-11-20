@@ -23,8 +23,12 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-const settle = () =>
-  new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+/** Two frames, then every transition running (the dialog growing in) to its end. */
+async function settle() {
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  for (let running = document.getAnimations(); running.length; running = document.getAnimations())
+    await Promise.allSettled(running.map((animation) => animation.finished))
+}
 
 function box(el: Element | null | undefined) {
   if (!el) throw new Error('not there')
@@ -103,8 +107,11 @@ describe('the maintenance dialog', () => {
         props: { show: true, thingId: ENTRY.thing_id, entry },
         attachTo: document.body,
       })
+      // The kit's font (one variable face, every weight) before the first
+      // measure: on a busy machine it came in between Planned and Done, and
+      // Cancel was 3.75px narrower in it than in the fallback.
+      await document.fonts.load('14px Inter')
       await flushPromises()
-      await new Promise((resolve) => setTimeout(resolve, 400))
       await settle()
       if (repeat) {
         await repeatMonthly()
