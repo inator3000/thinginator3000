@@ -688,7 +688,9 @@ token alone with its account (`username`), `via`, `token_name`,
   `…/charts`; `PATCH`/`DELETE /dashboard-cards/{id}`, `PUT /dashboard-cards/{id}/group` and `…/chart`
   (a group's or a chart's search and figures are saved whole there; `PATCH`
   sending them for one is 422 `dashboard.card_shape`),
-  `POST /dashboard-cards/{id}/duplicate`; `POST /dashboard-cards/preview`,
+  `POST /dashboard-cards/{id}/duplicate` (beside the card, or with
+  `dashboard_id` onto a page the member may change, of any page they see);
+  `POST /dashboard-cards/preview`,
   `/dashboard-groups/preview` and `/dashboard-charts/preview`;
   `PUT /dashboards/{id}/layout` (every card once with its `column`, `span`
   and `hidden`; 409 `dashboard.layout_stale` when the cards changed

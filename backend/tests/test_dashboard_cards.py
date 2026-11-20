@@ -497,6 +497,49 @@ async def test_a_viewer_sees_the_shared_dashboard_and_cannot_change_it(api_datab
     assert _layout(body["cards"]) == layout[::-1]
 
 
+async def test_a_viewer_copies_a_shared_card_onto_a_page_of_their_own(api_database) -> None:
+    alice = await member(api_database, "copy-owner")
+    card = await _card(alice, "status:owned", "count", title="Owned")
+    home = await _home(alice)
+    viewer = await _joined(api_database, alice, "copy-viewer", "viewer")
+    status, mine = await viewer("POST", "/api/dashboards", {"name": "Mine", "scope": "personal"})
+    assert status == 201, mine
+
+    status, copy = await viewer(
+        "POST", f"/api/dashboard-cards/{card['id']}/duplicate", {"dashboard_id": mine["id"]}
+    )
+
+    assert status == 201, copy
+    assert (copy["title"], copy["query"]) == ("Owned", "status:owned")
+    status, theirs = await viewer("GET", f"/api/dashboards/{mine['id']}/cards")
+    assert [one["title"] for one in theirs["cards"]] == ["Owned"]
+    # Still not onto the shared page, beside it or by naming it.
+    shared = len((await _cards(alice))["cards"])
+    for payload in ({}, {"dashboard_id": home}):
+        status, reply = await viewer(
+            "POST", f"/api/dashboard-cards/{card['id']}/duplicate", payload
+        )
+        assert status == 403 and reply["detail"]["code"] == "workspace.editor_required"
+    assert len((await _cards(alice))["cards"]) == shared
+
+
+async def test_a_member_does_not_copy_a_card_of_another_members_own_page(api_database) -> None:
+    alice = await member(api_database, "copy-private")
+    hers = await alice.ok("POST", "/api/dashboards", {"name": "Hers", "scope": "personal"})
+    card = await alice.ok(
+        "POST", f"/api/dashboards/{hers['id']}/cards", {"query": "", "aggregate": "count"}
+    )
+    editor = await _joined(api_database, alice, "copy-editor", "editor")
+    status, mine = await editor("POST", "/api/dashboards", {"name": "Mine", "scope": "personal"})
+    assert status == 201
+
+    status, reply = await editor(
+        "POST", f"/api/dashboard-cards/{card['id']}/duplicate", {"dashboard_id": mine["id"]}
+    )
+
+    assert status == 404 and reply["detail"]["code"] == "dashboard.card_not_found"
+
+
 async def test_a_converted_list_card_whose_search_changes_is_no_longer_its_list(
     api_database,
 ) -> None:

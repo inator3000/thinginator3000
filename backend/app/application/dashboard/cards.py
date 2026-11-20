@@ -789,6 +789,27 @@ async def _owned_card(
     return card
 
 
+async def _seen_card(db: AsyncSession, workspace: OperationContext, card_id: UUID) -> DashboardCard:
+    """The card, on a dashboard the member sees, after the workspace's
+    dashboard lock (as ``_owned_card``); it is read, not changed."""
+
+    await lock_dashboards(db, workspace.workspace_id)
+    card = (
+        await db.execute(
+            select(DashboardCard).where(
+                DashboardCard.workspace_id == workspace.workspace_id, DashboardCard.id == card_id
+            )
+        )
+    ).scalar_one_or_none()
+    if card is None:
+        raise errors.dashboard_card_not_found()
+    try:
+        await visible_dashboard(db, workspace, card.dashboard_id)
+    except errors.NotFoundError:
+        raise errors.dashboard_card_not_found() from None
+    return card
+
+
 async def update_card(
     card_id: UUID,
     payload: DashboardCardPatch,
@@ -896,9 +917,13 @@ async def duplicate_card(
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        card = await _owned_card(db, workspace, card_id)
-        into = card.dashboard_id
-        if payload.dashboard_id is not None and payload.dashboard_id != card.dashboard_id:
+        if payload.dashboard_id is None:
+            card = await _owned_card(db, workspace, card_id)
+            into = card.dashboard_id
+        else:
+            # A copy onto a page the member may change, of a card on any page
+            # they see: a viewer copies a shared card onto a page of their own.
+            card = await _seen_card(db, workspace, card_id)
             into = (await editable_dashboard(db, workspace, payload.dashboard_id)).id
         if await _held(db, into) >= MAX_CARDS:
             raise errors.dashboard_card_limit(MAX_CARDS)
