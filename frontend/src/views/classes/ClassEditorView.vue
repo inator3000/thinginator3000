@@ -335,6 +335,17 @@ async function removeClass() {
       return
     }
     deleteFailure.value = saveFailureMessage(error, 'The class could not be deleted')
+    if (apiErrorCode(error) === 'class.use_changed') {
+      // Another number of things carries it now: say that one, so the next
+      // Delete is asked about it. Only the count: the form keeps its edits.
+      try {
+        const now = await api.getClass(id)
+        if (!movedOn() && original.value?.id === id)
+          original.value = { ...original.value, things_count: now.things_count }
+      } catch {
+        // The refusal's words stay; the next Delete is refused again until a read works.
+      }
+    }
   } finally {
     if (!movedOn()) deleteBusy.value = false
   }

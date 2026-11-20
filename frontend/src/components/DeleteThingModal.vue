@@ -9,7 +9,7 @@ import {
   Radio,
   RadioGroup,
 } from '@inator/ui-kit/v2'
-import { requestFailureMessage } from '@inator/ui-kit/api'
+import { apiErrorCode, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { ChildrenPolicy, Thing } from '../api/contracts'
 
@@ -20,18 +20,29 @@ const emit = defineEmits<{ deleted: [] }>()
 const policy = ref<ChildrenPolicy>('move_to_parent')
 const busy = ref(false)
 const failure = ref('')
+// What it holds, as the dialog says it: the page's read, or the server's
+// after it refused a count that had changed.
+const held = ref({
+  children_count: props.thing.children_count,
+  descendants_count: props.thing.descendants_count,
+})
 
 watch(show, (open) => {
   if (!open) return
   policy.value = 'move_to_parent'
   failure.value = ''
+  held.value = {
+    children_count: props.thing.children_count,
+    descendants_count: props.thing.descendants_count,
+  }
 })
 
 async function remove() {
   busy.value = true
   failure.value = ''
+  const { id } = props.thing
   try {
-    const { id, children_count, descendants_count } = props.thing
+    const { children_count, descendants_count } = held.value
     if (children_count && policy.value === 'delete_subtree')
       // As many as the dialog says go with it, or the server refuses (409).
       await api.deleteThing(id, 'delete_subtree', descendants_count)
@@ -40,6 +51,18 @@ async function remove() {
     emit('deleted')
   } catch (error) {
     failure.value = requestFailureMessage(error, 'The thing could not be deleted')
+    if (apiErrorCode(error) === 'thing.subtree_changed') {
+      // It holds another number now: say that one, so the next Delete is asked about it.
+      try {
+        const now = await api.getThing(id)
+        held.value = {
+          children_count: now.children_count,
+          descendants_count: now.descendants_count,
+        }
+      } catch {
+        // The refusal's words stay; the next Delete is refused again until a read works.
+      }
+    }
   } finally {
     busy.value = false
   }
@@ -52,10 +75,10 @@ async function remove() {
       <p class="t-delete__text">
         It disappears from your things. To keep it in its history instead, mark it as gone.
       </p>
-      <template v-if="thing.children_count">
+      <template v-if="held.children_count">
         <p class="t-delete__text">
-          It holds {{ thing.descendants_count }}
-          {{ thing.descendants_count === 1 ? 'thing' : 'things' }}. What happens to them?
+          It holds {{ held.descendants_count }}
+          {{ held.descendants_count === 1 ? 'thing' : 'things' }}. What happens to them?
         </p>
         <RadioGroup v-model="policy" aria-label="What happens to the things it holds">
           <Radio value="move_to_parent">

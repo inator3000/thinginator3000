@@ -2,12 +2,14 @@
 // default keeps them (moved up to the parent); "Delete them too" deletes the
 // subtree; a Thing without children sends no policy at all. Reopening starts
 // over: the last pick and the last failure do not carry into the next ask.
+import { ApiError } from '@inator/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 
 const api = vi.hoisted(() => ({
   deleteThing: vi.fn(),
+  getThing: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -123,6 +125,31 @@ describe('the Delete dialog', () => {
     await pressDelete()
     // "It holds 3 things": a subtree that holds another number by then is refused.
     expect(api.deleteThing).toHaveBeenCalledWith(BOX, 'delete_subtree', 3)
+  })
+
+  it('after a refusal for a count that changed, says the new one and sends it next', async () => {
+    api.deleteThing.mockRejectedValueOnce(
+      new ApiError(
+        new Response(null, { status: 409 }),
+        'What it holds changed',
+        { detail: { code: 'thing.subtree_changed', message: 'What it holds changed' } },
+        'DELETE',
+      ),
+    )
+    api.getThing.mockResolvedValue({ ...box, children_count: 3, descendants_count: 5 })
+    await open(box)
+    const subtree = choice('Delete them too')
+    subtree.checked = true
+    subtree.dispatchEvent(new Event('change', { bubbles: true }))
+    await flushPromises()
+
+    await pressDelete()
+    expect(deleted).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('It holds 5 things')
+
+    await pressDelete()
+    expect(api.deleteThing).toHaveBeenLastCalledWith(BOX, 'delete_subtree', 5)
+    expect(deleted).toHaveBeenCalledTimes(1)
   })
 
   it('a Thing without children sends no policy, and offers no choice', async () => {
