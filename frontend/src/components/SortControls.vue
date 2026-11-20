@@ -40,6 +40,7 @@ function pick(value: string) {
   <SortChip
     v-model:direction="sort.direction.value"
     class="t-sort"
+    size="small"
     :field="chosen"
     :options="fields"
     :field-label="term ? `Sort by (${term})` : 'Sort by'"

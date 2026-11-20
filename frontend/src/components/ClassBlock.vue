@@ -142,7 +142,7 @@ function freeText(field: SlotField): string {
       <template v-if="edit || controls" #actions>
         <span v-if="controls" class="t-list-controls t-list-sort--inline">
           <SortControls v-if="sortable" :sort="sort" />
-          <ViewToggle v-model="view" />
+          <ViewToggle v-model="view" icon-only="phone" />
         </span>
         <CardAction v-if="edit" :label="`Edit ${block.name}`" @click="emit('edit', blockFocus)">
           <icons.edit />
@@ -153,7 +153,7 @@ function freeText(field: SlotField): string {
          the sort and the toggle get one of their own. -->
     <div v-if="controls" class="t-list-sort--below c-block__controls">
       <SortControls v-if="sortable" :sort="sort" />
-      <ViewToggle v-model="view" />
+      <ViewToggle v-model="view" icon-only="phone" />
     </div>
 
     <CardContent v-if="shownValues.length" class="c-block__values">

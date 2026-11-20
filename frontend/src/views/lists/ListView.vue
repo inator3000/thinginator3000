@@ -534,6 +534,7 @@ const subtitle = computed(() => {
             <div class="l-toolbar">
               <SortChip
                 class="t-sort"
+                size="small"
                 :field="sortKey"
                 :options="sortOptions"
                 :direction="manual ? undefined : direction"

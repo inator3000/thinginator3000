@@ -339,6 +339,37 @@ function expectOneSortPill(c: ReturnType<typeof controls>) {
   ).not.toMatch(/^Sort\b/)
 }
 
+// The sort pill beside the view is as tall as it, its text the view's size:
+// a pill a head shorter than its neighbour read as a lesser control. On a
+// phone both are 36px, the pill's chip and arrow each a finger's target.
+it.each([1280, 390, 360, 320])(
+  'at %i the sort pill is as tall as the view beside it, its text the same size',
+  async (width) => {
+    await openThings(width, 800)
+    const pill = document.querySelector<HTMLElement>('[role="group"][aria-label="Sort"]')
+    const view = document.querySelector<HTMLElement>('[aria-label="Rows, cards or table"]')
+    expect(pill && view).toBeTruthy()
+    const [p, v] = [pill as HTMLElement, view as HTMLElement].map((one) =>
+      one.getBoundingClientRect(),
+    )
+    expect(Math.abs(p.height - v.height), `pill ${p.height}, view ${v.height}`).toBeLessThanOrEqual(
+      0.5,
+    )
+    const size = (root: HTMLElement | null, selector: string) =>
+      getComputedStyle(root?.querySelector(selector) as HTMLElement).fontSize
+    expect(size(pill, '.ik-select-chip__label')).toBe(size(view, '.ik-segments__label'))
+    if (width < 768) {
+      const targets = [...(pill as HTMLElement).querySelectorAll('button')].filter(
+        (one) => one.offsetWidth > 0,
+      )
+      expect(targets.length).toBe(2)
+      for (const one of targets) {
+        expect(one.getBoundingClientRect().height).toBeGreaterThanOrEqual(36)
+      }
+    }
+  },
+)
+
 // The head's count over a default search: whole at any width. From 390 up it
 // reads "248 things · default search"; narrower, where that ran into Select
 // as "248 things · default s…", it reads "248 · default". The words a screen
