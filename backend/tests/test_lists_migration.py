@@ -24,11 +24,13 @@ from tests.test_maintenance_records_migration import BACKEND, _alembic
 pytestmark = pytest.mark.asyncio
 
 
-def _downgrade(database_url: str, revision: str) -> None:
+def _downgrade(database_url: str, revision: str, *, dashboards_lost: bool = False) -> None:
+    # Below 0030 the dashboards a test made are deleted: say that is meant.
+    lost = {"THING_DOWNGRADE_DELETES_DASHBOARDS": "1"} if dashboards_lost else {}
     subprocess.run(
         [sys.executable, "-m", "alembic", "-c", "alembic.ini", "downgrade", revision],
         cwd=BACKEND,
-        env={**os.environ, "DATABASE_URL": database_url},
+        env={**os.environ, "DATABASE_URL": database_url, **lost},
         check=True,
         capture_output=True,
     )
@@ -116,7 +118,7 @@ async def test_saved_views_become_dynamic_lists_and_come_back(postgres_database:
                     await connection.execute(
                         sa.text("UPDATE lists SET sort = 'manual' WHERE id = :id"), {"id": view}
                     )
-        _downgrade(migrated_url, "0020_saved_views")
+        _downgrade(migrated_url, "0020_saved_views", dashboards_lost=True)
         async with engine.connect() as connection:
             back = (await connection.execute(sa.text("SELECT id, name FROM saved_views"))).all()
             things = (await connection.execute(sa.text("SELECT id FROM things"))).scalars().all()

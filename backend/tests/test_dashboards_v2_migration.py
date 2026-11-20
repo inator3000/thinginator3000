@@ -279,7 +279,7 @@ async def test_v1_dashboards_become_home_and_come_back_whole(postgres_database: 
                         {"id": uuid4(), "workspace": laid_out, "dashboard": home, **values},
                     )
 
-        _downgrade(migrated_url, BEFORE)
+        _downgrade(migrated_url, BEFORE, dashboards_lost=True)
 
         async with engine.connect() as connection:
             after = await _v1_rows(connection, laid_out)

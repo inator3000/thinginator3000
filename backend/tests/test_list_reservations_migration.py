@@ -106,7 +106,7 @@ async def test_list_reservations_are_kept_per_item_and_go_with_it(postgres_datab
             count = await connection.execute(sa.text("SELECT count(*) FROM list_reservations"))
             assert count.scalar_one() == 0, "the reservation goes with its item and its Thing"
 
-        _downgrade(migrated_url, "0026_list_description")
+        _downgrade(migrated_url, "0026_list_description", dashboards_lost=True)
         async with engine.begin() as connection:
             found = await connection.execute(sa.text("SELECT to_regclass('list_reservations')"))
             assert found.scalar_one() is None

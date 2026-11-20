@@ -30,11 +30,13 @@ INSERT = (
 )
 
 
-def _downgrade(database_url: str, revision: str) -> None:
+def _downgrade(database_url: str, revision: str, *, dashboards_lost: bool = False) -> None:
+    # Below 0030 the dashboards a test made are deleted: say that is meant.
+    lost = {"THING_DOWNGRADE_DELETES_DASHBOARDS": "1"} if dashboards_lost else {}
     subprocess.run(
         [sys.executable, "-m", "alembic", "-c", "alembic.ini", "downgrade", revision],
         cwd=BACKEND,
-        env={**os.environ, "DATABASE_URL": database_url},
+        env={**os.environ, "DATABASE_URL": database_url, **lost},
         check=True,
         capture_output=True,
         text=True,

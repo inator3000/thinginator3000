@@ -93,6 +93,16 @@ database-scoped advisory lock, applies `alembic upgrade head`, validates the
 head schema, and then starts the API. Concurrent app starts cannot migrate in
 parallel, and a failed migration prevents the new API from starting.
 
+Migrations only go forward. To roll back an update, stop the app, restore the
+database backup taken before it (and the files, see Storage), and start the
+earlier version; do not run `alembic downgrade` on a database with data.
+Below `0030_dashboards_v2` a downgrade deletes every dashboard but each
+workspace's first shared one, and on that one every chart, every group but the
+first and every search not made from a list card. On a database with
+workspaces that downgrade refuses and changes nothing;
+`THING_DOWNGRADE_DELETES_DASHBOARDS=1` lets it run (with a warning in the log)
+where the loss is meant, such as a scratch database.
+
 Browser sign-in keeps access tokens in memory and refresh sessions in
 host-only HttpOnly cookies. `BROWSER_SESSION_PUBLIC_ORIGIN` is required: set it
 to the exact origin browsers use (for example `https://things.example.com`); the

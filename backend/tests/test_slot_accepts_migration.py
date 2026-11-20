@@ -83,7 +83,7 @@ async def test_a_slots_one_class_becomes_a_list_of_it_and_comes_back(
                 ),
                 {"f": storage, "c": ssd, "w": workspace},
             )
-        _downgrade(migrated_url, "0021_lists")
+        _downgrade(migrated_url, "0021_lists", dashboards_lost=True)
         async with engine.connect() as connection:
             back = dict(
                 (

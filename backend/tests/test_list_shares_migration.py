@@ -70,7 +70,7 @@ async def test_list_shares_hold_one_link_per_list_and_go_with_it(postgres_databa
             count = await connection.execute(sa.text("SELECT count(*) FROM list_shares"))
             assert count.scalar_one() == 0, "the link goes with its list"
 
-        _downgrade(migrated_url, "0024_dashboard_cards")
+        _downgrade(migrated_url, "0024_dashboard_cards", dashboards_lost=True)
         async with engine.begin() as connection:
             found = await connection.execute(sa.text("SELECT to_regclass('list_shares')"))
             assert found.scalar_one() is None
