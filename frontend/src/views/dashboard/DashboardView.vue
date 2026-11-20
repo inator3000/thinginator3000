@@ -70,6 +70,11 @@ const adding = ref(false)
 
 // Whether the cards could not be read: the page is then the built-in one.
 const fallback = ref(false)
+// Why: the pages or their cards failed to load. Said above the built-in
+// page, with Try again: without it the member's own pages and Customize
+// were simply gone.
+const cardsFailure = ref('')
+const retrying = ref(false)
 
 // The latest page asked for wins: an answer for a page the member has left
 // (←/→ along the strip opens one per key) is dropped, its failure too.
@@ -90,8 +95,15 @@ async function readCards(id: string): Promise<boolean> {
   }
 }
 
+function useBuiltin() {
+  fallback.value = true
+  cards.value = defaultCards(board.value)
+  layoutEditable.value = false
+}
+
 async function loadCards() {
   fallback.value = false
+  cardsFailure.value = ''
   try {
     const found = await api.dashboards()
     pages.value = found.dashboards
@@ -105,13 +117,26 @@ async function loadCards() {
       found.dashboards[0]?.id ??
       null
     dashboardId.value = id
-    if (!id) throw new Error('No dashboard')
+    if (!id) {
+      useBuiltin()
+      return
+    }
     await readCards(id)
   } catch {
-    // Without its cards the dashboard is the built-in one, and cannot be customized now.
-    fallback.value = true
-    cards.value = defaultCards(board.value)
-    layoutEditable.value = false
+    // Without its cards the dashboard is the built-in one, and cannot be customized until they load.
+    useBuiltin()
+    cardsFailure.value =
+      'Your dashboard pages could not be loaded: this is the built-in page until they are.'
+  }
+}
+
+async function retryCards() {
+  retrying.value = true
+  try {
+    await loadCards()
+    if (fallback.value) cards.value = defaultCards(board.value)
+  } finally {
+    retrying.value = false
   }
 }
 
@@ -618,6 +643,12 @@ async function removeCard(card: DashboardCard) {
     />
     <div class="t-stack" :style="held ? { '--t-dash-held': `${held}px` } : undefined">
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+      <InlineNotice v-else-if="cardsFailure && !loading" tone="error">
+        {{ cardsFailure }}
+        <template #actions>
+          <Button size="small" :loading="retrying" @click="retryCards">Try again</Button>
+        </template>
+      </InlineNotice>
       <Loading v-if="loading" label="Loading…" />
       <template v-else-if="board">
         <div
