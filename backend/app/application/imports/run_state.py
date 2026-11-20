@@ -131,6 +131,17 @@ async def handled_refs(db: AsyncSession, import_id: UUID) -> set[str]:
     return set(rows)
 
 
+async def record_handled(
+    db: AsyncSession, import_id: UUID, entities: list[homebox.Entity]
+) -> set[str]:
+    """Record ``entities`` as handled by an earlier attempt; their refs."""
+
+    refs = {entity.import_ref for entity in entities}
+    db.add_all(ThingImportRef(import_id=import_id, ref=ref) for ref in refs)
+    await db.flush()
+    return refs
+
+
 async def forget_handled(db: AsyncSession, import_id: UUID) -> None:
     """Once the import is done its handled refs are of no more use."""
 

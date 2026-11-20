@@ -52,6 +52,7 @@ from app.application.imports.run_state import (
     SessionFactory,
     forget_handled,
     handled_refs,
+    record_handled,
 )
 from app.application.imports.sources import SOURCES, Source
 from app.application.things import tree
@@ -211,9 +212,13 @@ async def _run(
         # handled it.
         async with session_factory() as db:
             handled = await handled_refs(db, job.id)
-        if not handled:
-            # An attempt from before imports recorded them: by place, as it counted.
-            handled = {entity.import_ref for entity in export.entities[: job.done]}
+            if not handled and job.done:
+                # An attempt from before imports recorded them counted by place:
+                # its first ``done`` Things are recorded now, so every later
+                # attempt carries on after them too.
+                handled = await record_handled(db, job.id, export.entities[: job.done])
+                await progress.keep_lease_in(db)
+                await db.commit()
         for entity in export.entities:
             if entity.import_ref not in handled:
                 await run.import_one(entity)

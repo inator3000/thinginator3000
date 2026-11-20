@@ -912,7 +912,7 @@ async def test_an_import_stopped_before_it_recorded_its_things_carries_on_after_
     from app.main import app
 
     alice = await member(api_database, "alice")
-    things = [entity(f"Thing {n}") for n in range(4)]
+    things = [entity(f"Thing {n}") for n in range(5)]
     attachments = [attachment(thing, title=f"{thing['name']}.png") for thing in things]
     data = homebox_zip(
         things, attachments=attachments, files={a["id"]: image_bytes() for a in attachments}
@@ -920,23 +920,36 @@ async def test_an_import_stopped_before_it_recorded_its_things_carries_on_after_
     status, preview = await _upload(alice, data)
     assert status == 201
     await alice.ok("POST", f"/api/imports/{preview['id']}/start", {})
-    app.dependency_overrides[get_file_store] = lambda: _FailingStore(storage["store"], 3)
-    try:
-        assert await run_queued_import(api_database)
-    finally:
-        app.dependency_overrides[get_file_store] = lambda: storage["store"]
+
+    async def attempt(fail_on: int | None) -> None:
+        async with api_database.session_factory() as db:
+            await db.execute(update(ThingImport).values(available_at=utc_now()))
+            await db.commit()
+        if fail_on is not None:
+            app.dependency_overrides[get_file_store] = lambda: _FailingStore(
+                storage["store"], fail_on
+            )
+        try:
+            assert await run_queued_import(api_database)
+        finally:
+            app.dependency_overrides[get_file_store] = lambda: storage["store"]
+
+    await attempt(fail_on=3)
     # As an attempt before the upgrade left it: two done, none recorded.
     async with api_database.session_factory() as db:
         await db.execute(delete(ThingImportRef))
-        await db.execute(update(ThingImport).values(available_at=utc_now()))
         await db.commit()
-    assert await run_queued_import(api_database)
+    # The first attempt after it stops too, one Thing further on.
+    await attempt(fail_on=2)
+    stopped = await alice.ok("GET", f"/api/imports/{preview['id']}")
+    assert (stopped["status"], stopped["done"]) == ("queued", 3)
+    await attempt(fail_on=None)
 
     done = await alice.ok("GET", f"/api/imports/{preview['id']}")
     assert done["status"] == "done"
-    assert (done["done"], done["total"]) == (4, 4)
-    assert (done["result"]["things"], done["result"]["already_imported"]) == (4, 0)
-    assert len(await _all_things(alice)) == 4
+    assert (done["done"], done["total"]) == (5, 5)
+    assert (done["result"]["things"], done["result"]["already_imported"]) == (5, 0)
+    assert len(await _all_things(alice)) == 5
 
 
 @pytest.mark.parametrize(
