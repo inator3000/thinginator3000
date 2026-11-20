@@ -477,11 +477,13 @@ async function save() {
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+/* Two fields side by side end on one line: Note's hint takes two lines and
+   Counted for has none, so their inputs stand level only from the bottom. */
 .t-group-dialog__line {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
-  align-items: start;
+  align-items: end;
 }
 @media (max-width: 560px) {
   .t-group-dialog__line {
