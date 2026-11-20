@@ -48,6 +48,8 @@ const emit = defineEmits<{
   limits: [classId: string]
   /** "Import from a file" ran an import: the page shows what it brought. */
   imported: []
+  /** That import's dialog closed, its summary read; `imported` if an import ran in it. */
+  importClosed: [imported: boolean]
 }>()
 
 const {
@@ -144,6 +146,18 @@ const importing = ref(false)
 async function importInstead(requestClose: () => Promise<boolean>) {
   if (await requestClose()) importing.value = true
 }
+// A page that leaves on what an import brought (a label's page, once its Thing
+// exists) waits for this, so the import's summary is read before it goes.
+let importRan = false
+function importDone() {
+  importRan = true
+  emit('imported')
+}
+watch(importing, (open) => {
+  if (open) return
+  emit('importClosed', importRan)
+  importRan = false
+})
 
 // A Save the form refused shows why: the first field it marked, scrolled to and focused.
 // So does one the server refused for a field it named (a number that is no number).
@@ -323,11 +337,7 @@ async function submit() {
       </ModalFooter>
     </template>
   </Modal>
-  <ImportModal
-    v-if="canImport || importing"
-    v-model:show="importing"
-    @imported="emit('imported')"
-  />
+  <ImportModal v-if="canImport || importing" v-model:show="importing" @imported="importDone" />
 </template>
 
 <style scoped>

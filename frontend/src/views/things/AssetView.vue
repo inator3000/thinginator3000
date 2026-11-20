@@ -50,6 +50,11 @@ async function resolve() {
 function created(thing: Thing) {
   void router.replace(`/things/${thing.id}`)
 }
+// An import may bring this label's Thing; look again once its summary is closed,
+// not as it finishes, since finding the Thing leaves the page and the summary with it.
+function afterImport(ran: boolean) {
+  if (ran) void resolve()
+}
 
 watch(written, () => void resolve(), { immediate: true })
 </script>
@@ -93,7 +98,7 @@ watch(written, () => void resolve(), { immediate: true })
       v-model:show="creating"
       :initial="{ asset: label }"
       @saved="created"
-      @imported="resolve"
+      @import-closed="afterImport"
     />
   </PageShell>
 </template>

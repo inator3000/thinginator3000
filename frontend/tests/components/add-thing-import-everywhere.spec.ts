@@ -55,9 +55,11 @@ const board = () => ({
 })
 
 let wrapper: ReturnType<typeof mount> | undefined
+let router: ReturnType<typeof createRouter> | undefined
 afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
+  router = undefined
   workspaceStore.clear()
   vi.clearAllMocks()
   document.body.innerHTML = ''
@@ -80,7 +82,7 @@ async function openPage(path: string, component: object, role: 'owner' | 'editor
       ...BUILTIN_KEYS.map((key) => builtin(key)),
     ]),
   )
-  const router = createRouter({
+  router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path, component },
@@ -143,7 +145,7 @@ describe('"Import from a file" in the Add thing dialog', () => {
     expect(api.placeTree.mock.calls.length).toBeGreaterThan(loads)
   })
 
-  it("on a label's page, opens the import too, and a finished import looks the label up again", async () => {
+  it("on a label's page, opens the import too, and once its summary is closed goes to the Thing it brought", async () => {
     api.thingByAsset.mockRejectedValue(
       new ApiError(
         new Response(null, { status: 404 }),
@@ -158,9 +160,39 @@ describe('"Import from a file" in the Add thing dialog', () => {
     await flushPromises()
     await vi.waitFor(() => expect(openDialog()?.textContent).toContain('What do you import?'))
     const lookups = api.thingByAsset.mock.calls.length
-    shownImport()!.vm.$emit('imported')
+    api.thingByAsset.mockResolvedValue({ id: 't9' })
+    const summary = shownImport()!
+    summary.vm.$emit('imported')
+    await flushPromises()
+    // The summary of what came in stays to be read; the page does not leave under it.
+    expect(shownImport()).toBeTruthy()
+    expect(document.body.querySelectorAll('dialog[open]')).toHaveLength(1)
+    expect(api.thingByAsset.mock.calls.length).toBe(lookups)
+    summary.vm.$emit('update:show', false)
     await flushPromises()
     expect(api.thingByAsset.mock.calls.length).toBeGreaterThan(lookups)
+    expect(router?.currentRoute.value.fullPath).toBe('/things/t9')
+  })
+
+  it("on a label's page, an import closed before it ran does not look the label up", async () => {
+    api.thingByAsset.mockRejectedValue(
+      new ApiError(
+        new Response(null, { status: 404 }),
+        'Thing not found',
+        { detail: { code: 'thing.not_found' } },
+        'GET',
+      ),
+    )
+    await openPage('/a/:asset', AssetView, 'owner', '/a/123')
+    await press('Create a thing with this number')
+    inDialog('Import from a file')!.click()
+    await flushPromises()
+    await vi.waitFor(() => expect(openDialog()?.textContent).toContain('What do you import?'))
+    const lookups = api.thingByAsset.mock.calls.length
+    shownImport()!.vm.$emit('update:show', false)
+    await flushPromises()
+    expect(api.thingByAsset.mock.calls.length).toBe(lookups)
+    expect(document.body.textContent).toContain('No thing has 000-123 yet')
   })
 
   it('is not offered to an editor on the dashboard', async () => {
