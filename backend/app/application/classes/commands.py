@@ -29,6 +29,7 @@ from app.contracts.classes import (
     ClassIn,
     ClassOut,
     ClassUpdateIn,
+    ref_key,
 )
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import (
@@ -49,17 +50,19 @@ async def _name_free(
     section = reserved_section(name)
     if section is not None:
         raise errors.class_name_reserved(section)
-    taken = (
-        await db.execute(
-            select(ThingClass.id).where(
-                ThingClass.workspace_id == workspace_id,
-                ThingClass.builtin_key.is_(None),
-                ThingClass.name_key == name_key(name),
-            )
+    rows = await db.execute(
+        select(ThingClass.id, ThingClass.name).where(
+            ThingClass.workspace_id == workspace_id, ThingClass.builtin_key.is_(None)
         )
-    ).scalar_one_or_none()
-    if taken is not None and taken != own_id:
+    )
+    others = [other for class_id, other in rows if class_id != own_id]
+    if any(name_key(other) == name_key(name) for other in others):
         raise errors.class_name_taken()
+    # The search names a class by ``ref_key``: one that reads as another's
+    # would find that one's Things.
+    alike = next((other for other in others if ref_key(other) == ref_key(name)), None)
+    if alike is not None:
+        raise errors.class_name_taken(alike)
 
 
 async def _accepted_classes_exist(

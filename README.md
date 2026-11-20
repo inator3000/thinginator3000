@@ -339,7 +339,8 @@ before (a `lists.json` in one is not read).
 The preview adds the classes: one with the same name and the same fields (name
 and type in any case, unit to the letter, in any order) is used as it is, any other is created, with
 a number after its name (`Server (2)`) when that name is taken by a class with
-other fields. A unit counts because `32 GB` must not read `32 MB`, nor `5 mW` read
+other fields, or by one whose name the search reads the same (`Node js box`
+beside `Node.js box`). A unit counts because `32 GB` must not read `32 MB`, nor `5 mW` read
 `5 MW`, so `gb` is not `GB` and a field with no unit is not one with a unit.
 
 The built-in classes are the workspace's own, so a part of another one changes

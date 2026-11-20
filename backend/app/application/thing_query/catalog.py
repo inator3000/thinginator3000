@@ -3,7 +3,6 @@ once per query, so that a name resolves only within that workspace."""
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from uuid import UUID
 
@@ -11,19 +10,9 @@ from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.thing_query.syntax import Condition, Node, QueryError, parse, walk
+from app.contracts.classes import ref_key
 from app.contracts.currencies import is_currency
 from db.models import ClassField, Thing, ThingClass, ThingClassLink, ThingList, name_key
-
-# What a key name cannot hold: anything but letters, digits, ``_`` and ``-``.
-_NOT_NAME = re.compile(r"[^\w-]+", re.UNICODE)
-
-
-def ref_key(name: str) -> str:
-    """How a query names a class or field: any case, every run of spaces or
-    punctuation written as one ``_`` (``memory_module`` for "Memory module",
-    ``size_in`` for "Size (in)", ``node_js_box`` for "Node.js box")."""
-
-    return "_".join(part for part in _NOT_NAME.split(name_key(name)) if part)
 
 
 def named_classes(text: str | None) -> set[str]:
@@ -118,9 +107,12 @@ class Catalog:
     currencies: frozenset[str] = frozenset()
     # The lists a query names (``list:``), by ``name_key``.
     lists: dict[str, ListRef] = field(default_factory=dict)
+    # Classes by ``name_key``: two saved before names the search reads as one
+    # were refused each stay reachable by their own name (``class:"Node.js box"``).
+    named: dict[str, ClassRef] = field(default_factory=dict)
 
     def find(self, name: str) -> ClassRef | None:
-        return self.classes.get(ref_key(name))
+        return self.named.get(name_key(name)) or self.classes.get(ref_key(name))
 
 
 async def load_catalog(db: AsyncSession, workspace_id: UUID) -> Catalog:
@@ -138,22 +130,28 @@ async def load_catalog(db: AsyncSession, workspace_id: UUID) -> Catalog:
     ).all()
     classes: dict[str, ClassRef] = {}
     sections: dict[str, ClassRef] = {}
+    named: dict[str, ClassRef] = {}
+    by_id: dict[UUID, ClassRef] = {}
     for thing_class, class_field in rows:
         builtin = thing_class.builtin_key
-        named = sections if builtin is not None else classes
-        key = builtin if builtin is not None else ref_key(thing_class.name)
-        ref = named.get(key)
+        ref = by_id.get(thing_class.id)
         if ref is None:
-            ref = ClassRef(thing_class.id, thing_class.name, section=builtin)
-            named[key] = ref
-        if ref.id != thing_class.id or class_field is None:
-            # Two names that read the same: the first, by name, wins.
+            ref = by_id[thing_class.id] = ClassRef(
+                thing_class.id, thing_class.name, section=builtin
+            )
+            if builtin is not None:
+                sections.setdefault(builtin, ref)
+            else:
+                # Two names that read the same: the first, by name, wins.
+                classes.setdefault(ref_key(thing_class.name), ref)
+                named.setdefault(name_key(thing_class.name), ref)
+        if class_field is None:
             continue
         ref.fields.setdefault(
             ref_key(class_field.name),
             FieldRef(class_field.id, class_field.name, class_field.field_type, class_field.unit),
         )
-    return Catalog(classes, sections)
+    return Catalog(classes, sections, named=named)
 
 
 async def stored_currencies(db: AsyncSession, workspace_id: UUID) -> frozenset[str]:

@@ -133,8 +133,16 @@ def class_not_found() -> NotFoundError:
     return NotFoundError(CLASS_NOT_FOUND, "Class not found")
 
 
-def class_name_taken() -> ConflictError:
-    return ConflictError(CLASS_NAME_TAKEN, "Another class already has this name")
+def class_name_taken(alike: str | None = None) -> ConflictError:
+    if alike is None:
+        return ConflictError(CLASS_NAME_TAKEN, "Another class already has this name")
+    # Only case, spaces or punctuation apart: the search would read both as one.
+    return ConflictError(
+        CLASS_NAME_TAKEN,
+        f'The search reads this name as "{alike}", another class: '
+        "make them differ in more than case, spaces and punctuation",
+        params={"name": alike},
+    )
 
 
 def class_name_reserved(section: str) -> InvalidInputError:

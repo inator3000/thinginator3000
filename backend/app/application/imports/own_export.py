@@ -48,6 +48,7 @@ from app.application.things.builtin import BLOCKS
 from app.application.things.field_values import MAX_NUMBER
 from app.contracts import lists as list_contract
 from app.contracts.asset_ids import MAX_ASSET_ID
+from app.contracts.classes import ref_key
 from app.contracts.currencies import is_currency
 from app.contracts.links import web_link
 from app.contracts.lists import MANUAL, MAX_COLUMNS, MAX_ITEMS, ListIn
@@ -360,7 +361,8 @@ def _read_fields(
         item = _read_field(raw, seen, left, allowed)
         if item is None:
             continue
-        key = item.name.casefold()
+        # Two the search reads as one (``Size (in)``, ``size in``): the first.
+        key = ref_key(item.name)
         if key in names or len(fields) >= FIELDS_MAX:
             left.fields += 1
             continue

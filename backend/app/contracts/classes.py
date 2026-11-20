@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
@@ -93,10 +94,26 @@ class ClassFieldIn(StrictRequestModel):
 ClassFields = Annotated[list[ClassFieldIn], bounded_collection(max_length=64)]
 
 
+# What a key name in the search cannot hold: anything but letters, digits, ``_`` and ``-``.
+_NOT_NAME = re.compile(r"[^\w-]+", re.UNICODE)
+
+
+def ref_key(name: str) -> str:
+    """How the search names a class or field: any case, every run of spaces or
+    punctuation written as one ``_`` (``memory_module`` for "Memory module",
+    ``size_in`` for "Size (in)", ``node_js_box`` for "Node.js box")."""
+
+    return "_".join(part for part in _NOT_NAME.split(name.casefold()) if part)
+
+
 def _distinct_fields(fields: list[ClassFieldIn]) -> list[ClassFieldIn]:
-    names = [field.name.casefold() for field in fields]
+    # Two that the search reads as one would leave the second unreachable.
+    names = [ref_key(field.name) for field in fields]
     if len(set(names)) != len(names):
-        raise ValueError("field names must differ (whatever their case)")
+        raise ValueError(
+            "field names must differ in more than case, spaces and punctuation: "
+            "the search reads them as one"
+        )
     ids = [field.id for field in fields if field.id is not None]
     if len(set(ids)) != len(ids):
         raise ValueError("a field id may appear once")

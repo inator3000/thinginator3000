@@ -156,7 +156,11 @@ punctuation in a name written as one `_` (`memory_module.capacity` for the
 class "Memory module", `node_js_box.size_in` for the field "Size (in)" of
 "Node.js box"). Naming a field limits the search to Things of its class. A
 name with no letter in it (a field called "2024") cannot be named; the
-suggestions leave such names out.
+suggestions leave such names out. So that each can be named, two classes, or
+two fields of one class, cannot have names that differ only in case, spaces
+or punctuation ("Node js box" beside "Node.js box"); an import gives such a
+class a number. Where two were saved before that, `class:"Node.js box"` finds
+the class of that very name.
 
 | Query | Finds | Field types |
 | --- | --- | --- |

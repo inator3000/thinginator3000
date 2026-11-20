@@ -78,8 +78,18 @@ def numbered(name: str, attempt: int, limit: int) -> str:
     return name[: limit - len(suffix)].rstrip() + suffix
 
 
-def _decide(cls: OwnClass, taken: dict[str, set]) -> tuple[str, bool]:
-    """The name ``cls`` goes by here and whether a class of that name is it."""
+# The classes here by ``ref_key``: each one's ``name_key`` and signature.
+Taken = dict[str, tuple[str, set]]
+
+
+def _taken(rows) -> Taken:
+    return {ref_key(row.name): (row.name_key, _row_signature(row)) for row in rows}
+
+
+def _decide(cls: OwnClass, taken: Taken) -> tuple[str, bool]:
+    """The name ``cls`` goes by here and whether a class of that name is it.
+    A name the search reads as another class's (``Node.js box`` beside ``Node
+    js box``) is taken too: the search could not tell the two apart."""
 
     wanted = _signature(cls.fields)
     for attempt in count(1):
@@ -87,10 +97,10 @@ def _decide(cls: OwnClass, taken: dict[str, set]) -> tuple[str, bool]:
         if reserved_section(name) is not None:
             # A built-in section's name in the search: it comes under the next one.
             continue
-        found = taken.get(name_key(name))
+        found = taken.get(ref_key(name))
         if found is None:
             return name, False
-        if found == wanted:
+        if found == (name_key(name), wanted):
             return name, True
     raise AssertionError
 
@@ -160,11 +170,11 @@ async def preview_extra(db: AsyncSession, workspace_id: UUID, export: OwnExport)
     and what changes in the workspace's built-in blocks."""
 
     existing = await _custom_classes(db, workspace_id)
-    taken = {row.name_key: _row_signature(row) for row in existing}
+    taken = _taken(existing)
     plan = []
     for cls in export.classes:
         name, matched = _decide(cls, taken)
-        taken[name_key(name)] = _signature(cls.fields)
+        taken[ref_key(name)] = (name_key(name), _signature(cls.fields))
         plan.append({"exported_name": cls.name, "name": name, "matched": matched})
     empty = await _workspace_is_empty(db, workspace_id)
     held = _held_fields(export)
@@ -239,11 +249,16 @@ async def _resolve_custom(
 ) -> None:
     existing = await _custom_classes(db, workspace_id)
     by_key = {row.name_key: row for row in existing}
-    taken = {key: _row_signature(row) for key, row in by_key.items()}
+    taken = _taken(existing)
     created: list[tuple[OwnClass, dict[str, ClassField]]] = []
+    # Where the export itself has two the search read as one, it found the
+    # first: its lists keep meaning that one, whatever name it gets here.
+    seen: set[str] = set()
     for cls in export.classes:
         name, matched = _decide(cls, taken)
-        if name != cls.name:
+        first = ref_key(cls.name) not in seen
+        seen.add(ref_key(cls.name))
+        if name != cls.name and first:
             plan.renamed[ref_key(cls.name)] = ref_key(name)
             if reserved_section(cls.name) is not None:
                 plan.renamed_fields[ref_key(cls.name)] = frozenset(
@@ -268,7 +283,7 @@ async def _resolve_custom(
         for spec in cls.fields:
             plan.fields[spec.ref] = _target(rows[spec.ref], row.id)
         plan.classes[cls.ref] = row.id
-        taken[name_key(name)] = _signature(cls.fields)
+        taken[ref_key(name)] = (name_key(name), _signature(cls.fields))
         by_key[name_key(name)] = row
         await db.refresh(row, ["fields"])
         created.append((cls, rows))
