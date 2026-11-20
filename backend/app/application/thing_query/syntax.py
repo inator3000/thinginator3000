@@ -54,6 +54,11 @@ class QueryError(Exception):
         self.end = max(end, start)
 
 
+class NameNotFound(QueryError):
+    """A query naming a class, field or list the workspace has none of: it
+    may read once one is made (or comes back under that name)."""
+
+
 @dataclass(frozen=True)
 class Span:
     start: int

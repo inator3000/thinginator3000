@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef, ref_key
-from app.application.thing_query.syntax import QueryError, Span
+from app.application.thing_query.syntax import NameNotFound, QueryError, Span
 
 
 @dataclass(frozen=True)
@@ -117,6 +117,10 @@ def _fail(message: str, span: Span) -> QueryError:
     return QueryError(message, span.start, span.end)
 
 
+def _missing(message: str, span: Span) -> NameNotFound:
+    return NameNotFound(message, span.start, span.end)
+
+
 def column_key(catalog: Catalog, class_name: str, field_name: str) -> str | None:
     """The key of the built-in column ``class_name.field_name`` names in
     ``catalog``; ``None`` where it names a class field (or nothing)."""
@@ -146,14 +150,14 @@ def resolve(
         column = SHORT_NAMES[section].get(ref_key(field_name))
         if column is not None:
             return Resolved(column=column)
-        raise _fail(f'{SECTION_NAMES[section]} has no field "{field_name}"', field_span)
+        raise _missing(f'{SECTION_NAMES[section]} has no field "{field_name}"', field_span)
     found = catalog.find(class_name)
     item = found.find_field(field_name) if found else None
     if found is not None and item is not None:
         return Resolved(found=(found, item))
     if found is not None:
-        raise _fail(f'{found.name} has no field "{field_name}"', field_span)
-    raise _fail(f'There is no class "{class_name}"', class_span)
+        raise _missing(f'{found.name} has no field "{field_name}"', field_span)
+    raise _missing(f'There is no class "{class_name}"', class_span)
 
 
 __all__ = [

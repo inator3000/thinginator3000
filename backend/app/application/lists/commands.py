@@ -161,6 +161,25 @@ def _check_no_list_term(q: str) -> None:
             )
 
 
+async def _check_search(db: AsyncSession, workspace_id: UUID, q: str) -> None:
+    """A search sent to be saved reads, as the list's page will read it: its
+    terms and its own sort. Naming a class or field the workspace has none of
+    is no reason to refuse it (one of that name may be made, as a class
+    renamed may come back); the list's page says so meanwhile. One saved
+    before that no longer reads is left alone until it is changed."""
+
+    if not q:
+        return
+    try:
+        query = await thing_query.read(db, workspace_id, q)
+        query.condition()
+        query.sorts()
+    except thing_query.NameNotFound:
+        return
+    except thing_query.QueryError as error:
+        raise errors.query_invalid(error.message, error.start, error.end) from None
+
+
 async def _flush(db: AsyncSession) -> None:
     try:
         async with db.begin_nested():
@@ -226,6 +245,7 @@ async def create_list(
         for name in _STATE:
             setattr(the_list, name, getattr(payload, name))
         _check_kind(the_list)
+        await _check_search(db, workspace_id, the_list.q)
         await _place_exists(db, workspace_id, payload.place_id)
         db.add(the_list)
         await _flush(db)
@@ -255,6 +275,7 @@ async def update_list(
             if the_list.kind != ListKind.STATIC and payload.reservations != ReservationMode.OFF:
                 raise errors.list_reservations_static()
             the_list.reservations = payload.reservations
+        saved_q = the_list.q
         for name in _STATE:
             if name in sent:
                 setattr(the_list, name, getattr(payload, name))
@@ -264,6 +285,8 @@ async def update_list(
         if "sort" in sent and "direction" not in sent:
             the_list.direction = None
         _check_kind(the_list)
+        if the_list.q != saved_q:
+            await _check_search(db, workspace_id, the_list.q)
         if "place_id" in sent:
             await _place_exists(db, workspace_id, payload.place_id)
         await _flush(db)

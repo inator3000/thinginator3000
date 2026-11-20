@@ -135,6 +135,35 @@ async def test_a_list_refuses_a_state_the_things_list_could_not_show(api_databas
     assert (alone["sort"], alone["direction"]) == ("created_desc", None)
 
 
+async def test_a_list_is_not_saved_with_a_search_that_cannot_read(api_database) -> None:
+    from sqlalchemy import update
+
+    from db.models import ThingList
+
+    alice = await member(api_database, "unreadable")
+    for q in ("(((", "nokey:1", "lamp sort:nowhere"):
+        status, body, _ = await alice.call("POST", "/api/lists", {"name": "Broken", "q": q})
+        assert status == 422 and body["detail"]["code"] == "thing.query_invalid", q
+        # Where in the search, for the field to point at.
+        assert 0 <= body["detail"]["params"]["start"] < len(q), q
+    assert (await alice.ok("GET", "/api/lists"))["items"] == []
+
+    # A class or field the workspace has none of yet is no reason to refuse it.
+    later = await alice.ok("POST", "/api/lists", {"name": "Later", "q": "class:server gpu.vram>8"})
+    status, body, _ = await alice.call("PATCH", f"/api/lists/{later['id']}", {"q": "name:("})
+    assert status == 422 and body["detail"]["code"] == "thing.query_invalid"
+    assert (await alice.ok("GET", f"/api/lists/{later['id']}"))["q"] == "class:server gpu.vram>8"
+
+    # One that stopped reading some other way stays editable while its search is kept.
+    async with api_database.session_factory() as db:
+        await db.execute(update(ThingList).where(ThingList.name == "Later").values(q="((("))
+        await db.commit()
+    renamed = await alice.ok(
+        "PATCH", f"/api/lists/{later['id']}", {"name": "Renamed", "q": "(((", "view": "cards"}
+    )
+    assert (renamed["name"], renamed["q"]) == ("Renamed", "(((")
+
+
 async def test_a_viewer_uses_the_lists_and_cannot_change_them(api_database) -> None:
     alice = await member(api_database, "owner")
     view = await alice.ok("POST", "/api/lists", SERVERS)

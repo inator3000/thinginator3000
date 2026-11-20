@@ -33,6 +33,7 @@ from app.application.thing_query.syntax import (
     All,
     Any,
     Condition,
+    NameNotFound,
     Node,
     Not,
     QueryError,
@@ -152,6 +153,10 @@ def _number(value: Decimal) -> ColumnElement[Decimal]:
 
 def _fail(message: str, span: Span) -> QueryError:
     return QueryError(message, span.start, span.end)
+
+
+def _missing(message: str, span: Span) -> NameNotFound:
+    return NameNotFound(message, span.start, span.end)
 
 
 def period(text: str) -> tuple[date, date] | None:
@@ -407,7 +412,7 @@ class _Compiler:
     def _class(self, name: str, span: Span) -> ClassRef:
         found = self.catalog.find(name)
         if found is None:
-            raise _fail(f'There is no class "{name}"', span)
+            raise _missing(f'There is no class "{name}"', span)
         return found
 
     def status(self, node: Condition) -> ColumnElement[bool]:
@@ -494,7 +499,7 @@ class _Compiler:
         for name, span in self._choices(node):
             the_list = self.catalog.lists.get(name_key(name))
             if the_list is None:
-                raise _fail(f'There is no list "{name.strip()}"', span)
+                raise _missing(f'There is no list "{name.strip()}"', span)
             if the_list.problem is not None:
                 raise _fail(f'The search of the list "{the_list.name}": {the_list.problem}', span)
             if the_list.node is not None and any(
