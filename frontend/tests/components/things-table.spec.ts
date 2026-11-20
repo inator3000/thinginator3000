@@ -346,10 +346,11 @@ describe('the Things table', () => {
     expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty', 'Added'])
     expect(cells().map((row) => row.at(-1))).toEqual(['1 Jan 2026', '1 Jan 2026'])
     expect(router.currentRoute.value.query.cols).toBe('name,class,place,status,quantity,added')
-    expect(localStorage.getItem('thinginator.columns')).toBe(
-      'name,class,place,status,quantity,added',
-    )
     expect(lastQuery()?.fields).toBeUndefined()
+    // Remembered: the page opened again at a bare address shows it.
+    wrapper?.unmount()
+    await open('/things?view=table')
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty', 'Added'])
   })
 })
 

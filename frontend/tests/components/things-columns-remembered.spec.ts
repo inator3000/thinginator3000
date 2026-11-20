@@ -6,7 +6,7 @@ import { ConfirmHost } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { h } from 'vue'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type Router, RouterView } from 'vue-router'
 
 const api = vi.hoisted(() => ({
@@ -137,4 +137,45 @@ it("shows a followed address's columns without remembering them, and the chosen 
   expect(router.currentRoute.value.fullPath).toBe('/things')
   expect(headers()).toEqual(['Name', 'Maker', 'Model'])
   expect(localStorage.getItem('thinginator.columns')).toBe('name,maker,model')
+})
+
+describe('in another workspace', () => {
+  beforeEach(() => {
+    workspaceStore.sync({
+      workspaces: [
+        { id: 'w1', name: 'Home', kind: 'personal', role: 'owner' },
+        { id: 'w2', name: 'Lab', kind: 'shared', role: 'owner' },
+      ],
+      default_workspace_id: 'w1',
+    })
+    localStorage.setItem('thinginator.view', 'table')
+  })
+  const button = (label: string) =>
+    [...document.querySelectorAll('button')].find((one) => one.textContent?.trim() === label)
+  async function reopen(workspace: string) {
+    wrapper?.unmount()
+    workspaceStore.setActiveWorkspace(workspace)
+    await open('/things')
+  }
+
+  it('opens with its own columns: one chosen in the first stays there', async () => {
+    await open('/things')
+    button('Columns')?.click()
+    await flushPromises()
+    document.querySelector<HTMLButtonElement>('[aria-label="Add Maker"]')?.click()
+    await settle()
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty', 'Maker'])
+
+    await reopen('w2')
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty'])
+
+    await reopen('w1')
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty', 'Maker'])
+  })
+
+  it('keeps the built-in columns chosen before columns were kept per workspace, and no class field', async () => {
+    localStorage.setItem('thinginator.columns', 'name,maker,server.ram')
+    await open('/things')
+    expect(headers()).toEqual(['Name', 'Maker'])
+  })
 })

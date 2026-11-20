@@ -1,6 +1,7 @@
 import type { ColumnPickerOption, DataTableColumn } from '@inator/ui-kit/v2'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { workspaceStore } from '../api/client'
 import type { BuiltinClass, ThingClass, ThingListItem } from '../api/contracts'
 import { refName } from './thingQuery'
 import { formatDate, STATUS_LABELS, thingTotal } from './things'
@@ -229,9 +230,27 @@ export function sortLine(
 
 const STORE = 'thinginator.columns'
 
+/**
+ * Each workspace remembers its own columns: a class field picked in one
+ * (`server.ram`) is no field of another, nor of another account's. A choice
+ * kept from before, for the whole browser, still gives its built-in columns.
+ */
+function storeKey(): string {
+  return `${STORE}:${workspaceStore.activeWorkspaceId ?? ''}`
+}
+
 function storedColumns(): string[] | null {
   try {
-    return parseColumns(globalThis.localStorage?.getItem(STORE))
+    const store = globalThis.localStorage
+    const own = parseColumns(store?.getItem(storeKey()))
+    if (own) return own
+    return parseColumns(
+      store
+        ?.getItem(STORE)
+        ?.split(',')
+        .filter((key) => key.trim() in BUILTIN_COLUMNS)
+        .join(','),
+    )
   } catch {
     return null
   }
@@ -260,7 +279,7 @@ export function useThingColumns() {
     adopted = null
     if (taken) return
     try {
-      globalThis.localStorage?.setItem(STORE, next.join(','))
+      globalThis.localStorage?.setItem(storeKey(), next.join(','))
     } catch {
       // A browser that stores nothing keeps the columns for this visit.
     }
