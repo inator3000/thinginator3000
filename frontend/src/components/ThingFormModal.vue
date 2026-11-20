@@ -340,6 +340,16 @@ async function submit() {
     color: var(--color-text);
   }
 }
+/* A line of quiet text: its press area reaches 31px tall without moving
+   what is around it. */
+.t-form__more {
+  position: relative;
+}
+.t-form__more::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
 .t-form__more:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--color-brand) 45%, transparent);
   outline-offset: 2px;

@@ -85,6 +85,16 @@ useSideCard(() => edit.value || has.value)
   color: inherit;
   text-decoration: none;
 }
+/* A 20px chip: its press area reaches 26px tall, short of the next wrapped
+   line's (the row's gap is 6px), without spacing the tags out. */
+.t-tag-link {
+  position: relative;
+}
+.t-tag-link::after {
+  content: '';
+  position: absolute;
+  inset: -3px 0;
+}
 .t-tag-link .ik-chip {
   cursor: pointer;
   transition: filter 0.15s ease;

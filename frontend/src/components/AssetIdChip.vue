@@ -44,6 +44,16 @@ async function copy() {
   line-height: 20px;
   cursor: pointer;
 }
+/* A 22px chip in a row of chips: its press area reaches 32px tall, as the
+   list chip's beside it does, without spacing the row out. */
+.t-asset {
+  position: relative;
+}
+.t-asset::after {
+  content: '';
+  position: absolute;
+  inset: -5px 0;
+}
 .t-asset:hover {
   background: var(--color-surface-2);
 }

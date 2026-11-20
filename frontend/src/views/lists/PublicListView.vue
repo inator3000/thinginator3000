@@ -491,7 +491,14 @@ async function restore(code: string, fromLink: boolean) {
   white-space: nowrap;
 }
 .p-buy {
+  position: relative;
   font-size: 13px;
+}
+/* A line of text in its row: the link's press area reaches 27px tall. */
+.p-buy::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
 }
 /* The public page's tiles: the app's face, the price in the text colour. */
 .p-faces .p-tile-price {
