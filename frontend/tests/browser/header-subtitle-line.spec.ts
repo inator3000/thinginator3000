@@ -4,9 +4,10 @@
 // switching between them made the search and its toolbar jump by that line
 // (Misaka). The same line held while it was loading, failed, had no spend
 // or was filtered to nothing; and on Lists, Places and Classes, whose line
-// is a count, before the count arrived and with nothing to count. An empty
-// line is only room: a screen reader reads nothing in it. In Chromium with
-// the kit's and the app's styles, at 1280 and 390.
+// is a count ("1 place", not "1 places"), before the count arrived and
+// with nothing to count. An empty line is only room: a screen reader reads
+// nothing in it. In Chromium with the kit's and the app's styles, at 1280
+// and 390.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -192,13 +193,14 @@ for (const [width, height] of [
       expect(toolbarTop(), 'Upcoming → History').toBe(upcoming)
     })
 
-    for (const [name, path, view, mockLoad, filled] of [
+    for (const [name, path, view, mockLoad, filled, said] of [
       [
         'Lists',
         '/lists',
         ListsView,
         (answer: () => Promise<unknown>) => api.lists.mockImplementation(answer),
         { items: [{ id: id(301), kind: 'static', name: 'Garage', item_count: 2, shared: false }] },
+        '1 list',
       ],
       [
         'Places',
@@ -225,6 +227,7 @@ for (const [width, height] of [
             },
           ],
         },
+        '1 place · 1 top level',
       ],
       [
         'Classes',
@@ -235,13 +238,14 @@ for (const [width, height] of [
           api.classes.mockImplementation(answer)
         },
         { items: [{ id: id(501), name: 'Bike', fields: [], things_count: 1 }] },
+        '1 custom class',
       ],
     ] as const) {
       it(`${name} keeps its header's height loading, empty and counted`, async () => {
         mockLoad(async () => filled)
         await openAt(path, path, view)
         const counted = headerHeight()
-        expect(spokenSubtitle()).not.toBe('')
+        expect(spokenSubtitle()).toBe(said)
 
         for (const [state, answer] of [
           ['loading', never],

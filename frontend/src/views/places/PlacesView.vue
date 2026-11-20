@@ -78,7 +78,7 @@ onMounted(load)
     <PageHeader title="Places">
       <template #description>
         <SubtitleLine
-          :text="nodes.length ? `${nodes.length} places · ${topLevel} top level` : ''"
+          :text="nodes.length ? `${nodes.length} ${nodes.length === 1 ? 'place' : 'places'} · ${topLevel} top level` : ''"
         />
       </template>
       <template v-if="canEdit" #actions>
