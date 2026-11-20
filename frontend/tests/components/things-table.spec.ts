@@ -297,7 +297,7 @@ describe('the Things table', () => {
 
   it('the Columns picker offers the value fields grouped by class, not a slot, and a column added lands in the address', async () => {
     await open('/things?view=table')
-    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty'])
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Qty'])
     button('Columns')?.click()
     await flushPromises()
     const adds = [...document.querySelectorAll('.ik-column-picker__add')].map((one) =>
@@ -308,7 +308,7 @@ describe('the Things table', () => {
     expect(adds).not.toContain('Add Server Bays')
     document.querySelector<HTMLButtonElement>('[aria-label="Add Server RAM"]')?.click()
     await flushPromises()
-    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty', 'RAM'])
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Qty', 'RAM'])
     expect(router.currentRoute.value.query.cols).toBe('name,class,place,status,quantity,server.ram')
     expect(lastQuery()).toMatchObject({ fields: ['server.ram'] })
   })
@@ -332,7 +332,7 @@ describe('the Things table', () => {
       .querySelector<HTMLButtonElement>('[aria-label="Add Purchase & warranty Order no"]')
       ?.click()
     await flushPromises()
-    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty', 'Order no'])
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Qty', 'Order no'])
     expect(lastQuery()).toMatchObject({ fields: ['purchase.order_no'] })
   })
 
@@ -343,14 +343,14 @@ describe('the Things table', () => {
     await flushPromises()
     document.querySelector<HTMLButtonElement>('[aria-label="Add Added"]')?.click()
     await flushPromises()
-    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty', 'Added'])
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Qty', 'Added'])
     expect(cells().map((row) => row.at(-1))).toEqual(['1 Jan 2026', '1 Jan 2026'])
     expect(router.currentRoute.value.query.cols).toBe('name,class,place,status,quantity,added')
     expect(lastQuery()?.fields).toBeUndefined()
     // Remembered: the page opened again at a bare address shows it.
     wrapper?.unmount()
     await open('/things?view=table')
-    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty', 'Added'])
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Qty', 'Added'])
   })
 })
 
@@ -469,12 +469,13 @@ describe('saved views', () => {
     await choose('Big servers')
     expect(shown()).toBe('Big servers')
     expect(switcher()?.textContent?.trim()).toBe('Big servers')
-    expect(headers()).toEqual(['Name', 'RAM', 'Status'])
+    // Its class brings its other field on its own; its status:owned keeps Status out.
+    expect(headers()).toEqual(['Name', 'RAM', 'Motherboard'])
     // A view saved with a status beside its search shows it in the search.
     expect(lastQuery()).toMatchObject({
       q: 'class:server status:owned sort:server.ram:desc',
       sort: 'name',
-      fields: ['server.ram'],
+      fields: ['server.ram', 'server.motherboard'],
     })
     expect(offers('Save as list')).toBe(false)
     // A view applied by its link is lit the same.
@@ -488,23 +489,25 @@ describe('saved views', () => {
     api.lists.mockResolvedValue({ items: [VIEW] })
     await open('/things')
     await choose('Big servers')
-    header('Status')?.querySelector('button')?.click()
+    // Its class's Motherboard, shown on its own, sorts it as a chosen column does.
+    header('Motherboard')?.querySelector('button')?.click()
     await flushPromises()
     expect(shown()).toBeNull()
 
     api.updateList.mockResolvedValue({
       ...VIEW,
-      sort: 'status',
-      sort_field: null,
+      sort: 'field',
+      sort_field: 'server.motherboard',
       direction: 'asc',
     })
     await choose('Update “Big servers”')
     expect(api.updateList).toHaveBeenCalledWith(
       'v1',
       expect.objectContaining({
+        // The chosen columns: Status stays among them, kept out only while the search fixes it.
         columns: ['name', 'server.ram', 'status'],
-        sort: 'status',
-        sort_field: null,
+        sort: 'field',
+        sort_field: 'server.motherboard',
       }),
     )
     expect(shown()).toBe('Big servers')
@@ -548,7 +551,7 @@ describe('saved views', () => {
     await choose('Big servers')
     expect(shown()).toBe('Big servers')
     expect(['Rename', 'Share link', 'Delete'].filter(offers)).toEqual([])
-    header('Status')?.querySelector('button')?.click()
+    header('Motherboard')?.querySelector('button')?.click()
     await flushPromises()
     expect(offers('Save as list')).toBe(false)
     expect(offers('Update')).toBe(false)

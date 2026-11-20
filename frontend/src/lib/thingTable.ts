@@ -135,6 +135,148 @@ export function tableColumns(
   })
 }
 
+/** At most this many of a class's fields come into the table on their own. */
+const AUTO_FIELDS = 4
+
+/**
+ * What the query the list was loaded by does to the table: the one class it
+ * finds (`class:server`) brings its first value fields (`auto`, in the
+ * class's order), and a built-in column it fixes to one value (`fixed`:
+ * Class under `class:server`, Status under `status:owned`) has nothing to
+ * tell apart, so it is left out, with what that one value is.
+ */
+export interface QueryColumns {
+  /** The class it finds alone, by its search name; null for none or several. */
+  classRef: string | null
+  auto: string[]
+  fixed: Map<string, string>
+}
+
+export function queryColumns(
+  classValue: string | null,
+  status: ThingListItem['status'] | '',
+  classes: readonly ThingClass[],
+): QueryColumns {
+  const fixed = new Map<string, string>()
+  if (status) fixed.set('status', `all ${STATUS_LABELS[status]}`)
+  const ref = classValue ? refName(classValue) : ''
+  const cls = ref ? classes.find((one) => refName(one.name) === ref) : undefined
+  if (!cls) return { classRef: null, auto: [], fixed }
+  fixed.set('class', `all ${cls.name}`)
+  const auto = cls.fields
+    .filter((field) => field.type !== 'item')
+    .map((field) => `${ref}.${refName(field.name)}`)
+    .filter((key) => isFieldColumn(key))
+    .slice(0, AUTO_FIELDS)
+  return { classRef: ref, auto, fixed }
+}
+
+/** What was chosen of a class's automatic columns while it was filtered: those turned off, and the order. */
+export interface ClassColumns {
+  off: string[]
+  order: string[]
+}
+
+/** `key` into `out` after the nearest key before it in `order` that `out` has; at the end if `order` lacks it. */
+function insertByOrder(out: string[], key: string, order: readonly string[]) {
+  const at = order.indexOf(key)
+  if (at < 0) {
+    out.push(key)
+    return
+  }
+  for (let index = at - 1; index >= 0; index -= 1) {
+    const anchor = out.indexOf(order[index] as string)
+    if (anchor >= 0) {
+      out.splice(anchor + 1, 0, key)
+      return
+    }
+  }
+  out.unshift(key)
+}
+
+/**
+ * The table's columns as the query shows them: those chosen (`chosen`), less
+ * each the query fixes unless turned on under it (`shownFixed`), with the
+ * class's automatic ones not turned off, after the chosen or where they
+ * were put (`choice`).
+ */
+export function shownColumns(
+  chosen: readonly string[],
+  context: QueryColumns,
+  choice: ClassColumns | null,
+  shownFixed: readonly string[],
+): string[] {
+  const out = chosen.filter((key) => !context.fixed.has(key) || shownFixed.includes(key))
+  const order = choice?.order ?? []
+  const auto = context.auto
+    .filter((key) => !choice?.off.includes(key) && !out.includes(key))
+    .sort((a, b) => rank(order, a) - rank(order, b))
+  for (const key of auto) insertByOrder(out, key, order)
+  return out.slice(0, MAX_COLUMNS)
+}
+
+function rank(order: readonly string[], key: string): number {
+  const at = order.indexOf(key)
+  return at < 0 ? Number.MAX_SAFE_INTEGER : at
+}
+
+/**
+ * A new order from the Columns picker (`next`, as shown) told apart: the
+ * class's automatic columns are the class's choice (`choice`, null without
+ * a class), one the query fixes shown or not is `shownFixed`'s, the rest
+ * are the chosen; a fixed one left out stays among the chosen where it was,
+ * for when the query no longer fixes it.
+ */
+export function pickedColumns(
+  next: readonly string[],
+  chosen: readonly string[],
+  context: QueryColumns,
+  shownFixed: readonly string[],
+): { chosen: string[]; choice: ClassColumns | null; shownFixed: string[] } {
+  const isAuto = (key: string) => context.auto.includes(key) && !chosen.includes(key)
+  // A chosen one the query kept out and Columns just added back goes where it was.
+  const returned = (key: string) =>
+    context.fixed.has(key) && chosen.includes(key) && !shownFixed.includes(key)
+  const base = next.filter((key) => !isAuto(key) && !returned(key))
+  for (const key of chosen) {
+    if (context.fixed.has(key) && !base.includes(key)) insertByOrder(base, key, chosen)
+  }
+  return {
+    chosen: base.slice(0, MAX_COLUMNS),
+    choice: context.classRef
+      ? { off: context.auto.filter((key) => isAuto(key) && !next.includes(key)), order: [...next] }
+      : null,
+    // A fixed column is shown under the query from now on exactly when it is in `next`.
+    shownFixed: [
+      ...shownFixed.filter((key) => !context.fixed.has(key)),
+      ...[...context.fixed.keys()].filter((key) => next.includes(key)),
+    ],
+  }
+}
+
+/**
+ * The picker's options under the query: the class's automatic columns
+ * marked "auto", and each chosen one the query keeps out noted with why
+ * ("Hidden: all Owned").
+ */
+export function contextOptions(
+  options: readonly ColumnPickerOption[],
+  chosen: readonly string[],
+  shown: readonly string[],
+  context: QueryColumns,
+): ColumnPickerOption[] {
+  return options.map((option) => {
+    if (context.auto.includes(option.key) && !chosen.includes(option.key)) {
+      return { ...option, badge: 'auto' }
+    }
+    const value = context.fixed.get(option.key)
+    if (value && chosen.includes(option.key) && !shown.includes(option.key)) {
+      return { ...option, note: `Hidden: ${value}` }
+    }
+    return option
+  })
+}
+
 /** What a cell shows; empty (null, '') for the table's dash. */
 export function cellText(
   thing: ThingListItem,
@@ -297,6 +439,54 @@ export function useThingColumns() {
     },
   )
   return { columns, query }
+}
+
+/** The key a workspace keeps a class's automatic columns under, and those it shows though the query fixes them. */
+function classStoreKey(ref: string): string {
+  return `${storeKey()}:class:${ref}`
+}
+const fixedStoreKey = () => `${storeKey()}:fixed`
+
+function keyList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((key): key is string => typeof key === 'string').slice(0, MAX_COLUMNS)
+    : []
+}
+
+export function storedClassColumns(ref: string): ClassColumns | null {
+  try {
+    const text = globalThis.localStorage?.getItem(classStoreKey(ref))
+    if (!text) return null
+    const value = JSON.parse(text) as { off?: unknown; order?: unknown }
+    return { off: keyList(value.off), order: keyList(value.order) }
+  } catch {
+    return null
+  }
+}
+
+export function storeClassColumns(ref: string, choice: ClassColumns) {
+  try {
+    globalThis.localStorage?.setItem(classStoreKey(ref), JSON.stringify(choice))
+  } catch {
+    // A browser that stores nothing keeps the choice for this visit.
+  }
+}
+
+export function storedShownFixed(): string[] {
+  try {
+    const text = globalThis.localStorage?.getItem(fixedStoreKey()) ?? ''
+    return text.split(',').filter((key) => key !== 'name' && key in BUILTIN_COLUMNS)
+  } catch {
+    return []
+  }
+}
+
+export function storeShownFixed(keys: readonly string[]) {
+  try {
+    globalThis.localStorage?.setItem(fixedStoreKey(), keys.join(','))
+  } catch {
+    // As above.
+  }
 }
 
 function firstValue(value: unknown): string | null {

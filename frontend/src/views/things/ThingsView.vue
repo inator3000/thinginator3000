@@ -74,12 +74,21 @@ import {
 } from '../../lib/thingQuery'
 import { type ThingsState, withFilters } from '../../lib/lists'
 import {
+  type ClassColumns,
   classFieldColumns,
+  contextOptions,
   fieldColumns,
   MAX_COLUMNS,
+  pickedColumns,
   pickerOptions,
+  queryColumns,
+  shownColumns,
   sortColumns,
   sortLine,
+  storeClassColumns,
+  storedClassColumns,
+  storedShownFixed,
+  storeShownFixed,
   useThingColumns,
 } from '../../lib/thingTable'
 import { placePathOptions } from '../../lib/things'
@@ -113,6 +122,46 @@ const builtinList = ref<BuiltinClass[]>([])
 const vocabulary = ref<QueryVocabulary>({ classes: [], tags: [], places: [] })
 const fieldInfo = computed(() => classFieldColumns(classList.value, builtinList.value))
 const columnOptions = computed(() => pickerOptions(fieldInfo.value, hiddenBuiltins.value))
+// The table as the query the list was loaded by shows it (not what is being
+// typed): the one class it finds brings its first fields ("auto"), turned
+// off or moved for that class alone; a column it fixes to one value (Status
+// under status:owned) is left out, noted in Columns, unless turned on there.
+const STATUSES: readonly string[] = ['owned', 'wanted', 'gone']
+function queryStatus(q: string): '' | ThingStatus {
+  const value = queryTerm(q, 'status')?.value.toLowerCase() ?? ''
+  return STATUSES.includes(value) ? (value as ThingStatus) : ''
+}
+const columnQuery = ref('')
+const columnContext = computed(() =>
+  queryColumns(queryClass(columnQuery.value), queryStatus(columnQuery.value), classList.value),
+)
+const classChoice = ref<ClassColumns | null>(null)
+watch(
+  () => columnContext.value.classRef,
+  (ref) => {
+    classChoice.value = ref ? storedClassColumns(ref) : null
+  },
+)
+const shownFixed = ref(storedShownFixed())
+const shown = computed(() =>
+  shownColumns(columns.value, columnContext.value, classChoice.value, shownFixed.value),
+)
+const shownOptions = computed(() =>
+  contextOptions(columnOptions.value, columns.value, shown.value, columnContext.value),
+)
+function pickColumns(next: string[]) {
+  const picked = pickedColumns(next, columns.value, columnContext.value, shownFixed.value)
+  const ref = columnContext.value.classRef
+  if (ref && picked.choice) {
+    storeClassColumns(ref, picked.choice)
+    classChoice.value = picked.choice
+  }
+  if (picked.shownFixed.join(',') !== shownFixed.value.join(',')) {
+    storeShownFixed(picked.shownFixed)
+    shownFixed.value = picked.shownFixed
+  }
+  if (picked.chosen.join(',') !== columns.value.join(',')) columns.value = picked.chosen
+}
 // The query sent is the one truth for the sort too, as for the filters: the Sort
 // menu, its arrow and the table's header show its first `sort:` term (the
 // default search's while what is typed says none; names A to Z without any)
@@ -160,7 +209,10 @@ const sortedColumns = computed(() =>
   ),
 )
 // The class fields the list asks values of: the table's, only while it shows.
-const tableFields = computed(() => (view.value === 'table' ? fieldColumns(columns.value) : []))
+const tableFields = computed(() => (view.value === 'table' ? fieldColumns(shown.value) : []))
+// Those the last first page was asked with: a change of the table's own
+// (its query's class) needs no second load.
+let askedTable = ''
 // And first those the query `q` sorts by, for the cards' and rows' line and the table's column
 // (a change of them is a change of the query, which loads the list anew).
 const askedFields = (q: string) =>
@@ -171,7 +223,6 @@ const askedFields = (q: string) =>
     ]),
   ].slice(0, MAX_COLUMNS)
 
-const STATUSES: readonly string[] = ['owned', 'wanted', 'gone']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // The query sent is the one truth for the class, the status, the tag, the
@@ -303,10 +354,7 @@ const queryClassRef = computed(() => {
 function pickClass(value: string) {
   query.value = value ? withQueryClass(query.value, value) : cleared(query.value, 'class')
 }
-const status = computed<'' | ThingStatus>(() => {
-  const value = queryTerm(sentQuery.value, 'status')?.value.toLowerCase() ?? ''
-  return STATUSES.includes(value) ? (value as ThingStatus) : ''
-})
+const status = computed<'' | ThingStatus>(() => queryStatus(sentQuery.value))
 function pickStatus(value: '' | ThingStatus) {
   query.value = value ? withQueryTerm(query.value, 'status', value) : cleared(query.value, 'status')
 }
@@ -446,6 +494,12 @@ const pager = useCursorPager<ThingListItem>({
     if (overDefault.value) await settings.load()
     const typed = query.value.trim()
     let q = sentQuery.value
+    const tableFor = (asked: string) => {
+      if (cursor) return
+      columnQuery.value = asked
+      askedTable = tableFields.value.join(',')
+    }
+    tableFor(q)
     try {
       const ask = () =>
         api.listThings(
@@ -470,6 +524,7 @@ const pager = useCursorPager<ThingListItem>({
         if (found.start >= q.length - typed.length) throw error
         unreadableDefault.value = { text: settings.defaultSearch, message: found.message }
         q = sentQuery.value
+        tableFor(q)
         page = await ask()
       }
       sentProblem.value = null
@@ -617,7 +672,12 @@ watch(overDefault, () => {
   reload()
 })
 watch(place, reload)
-watch(() => tableFields.value.join(','), reload)
+watch(
+  () => tableFields.value.join(','),
+  (next) => {
+    if (next !== askedTable) reload()
+  },
+)
 
 // What an import brought shows at once, with its places and tags in the filters.
 function imported() {
@@ -881,7 +941,12 @@ onMounted(() => {
               ></template
             >
           </span>
-          <ColumnPicker v-if="view === 'table'" v-model="columns" :options="columnOptions" />
+          <ColumnPicker
+            v-if="view === 'table'"
+            :model-value="shown"
+            :options="shownOptions"
+            @update:model-value="pickColumns"
+          />
           <!-- Select acts on the list, so it ends the list's head: its icon
                alone, as quiet as the count beside it; selecting, the same
                button is Done in the same place. -->
@@ -954,9 +1019,10 @@ onMounted(() => {
         </template>
         <ThingsTable
           v-else-if="view === 'table'"
-          v-model:columns="columns"
+          :columns="shown"
           :items="found"
-          :options="columnOptions"
+          :options="shownOptions"
+          @update:columns="pickColumns"
           :fields="fieldInfo"
           :sort="shownSort"
           :then-by="searchSorts.slice(1)"

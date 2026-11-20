@@ -104,7 +104,16 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   reorders them, among them maker, model, serial, price, bought, warranty,
   added (when the Thing was added, off until chosen, newest first on the
   first press) and any class field (`server.ram`, grouped by class, found by a search);
-  an empty cell shows "—". A header sorts the list by its column on the
+  an empty cell shows "—". In Columns a shown column is dragged to its
+  place by its grip (⋮⋮, a mouse or a finger), ↑ and ↓ staying the
+  keyboard's way. A search for one class (`class:server`) adds that
+  class's first four value fields as columns on its own, after the chosen
+  ones and marked "auto" in Columns; turned off or moved there, they stay
+  so for that class (in the browser, per workspace), and they go when the
+  class leaves the search. A column the search fixes to one value is left
+  out while it does: Class under `class:server`, Status under
+  `status:owned` (the default search's too), noted in Columns ("Hidden:
+  all Owned") and shown again, remembered, when turned on there. A header sorts the list by its column on the
   server (a class field's header writes `sort:server.ram` into the search;
   `GET /things?sort=field&sort_field=server.ram` still sorts by one, and
   `status`, `quantity`, `maker`, `model`, `serial`, `bought`, `class`,

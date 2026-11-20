@@ -115,8 +115,8 @@ async function settle() {
 }
 
 const NINE = 'name,class,place,status,quantity,server.ram,server.motherboard,maker,model'
-// Every column: wider than a desktop's card.
-const ALL = `${NINE},serial,price,bought,warranty`
+// Every column (the default search keeps Status out): wider than a desktop's card.
+const ALL = `${NINE},serial,price,bought,warranty,added`
 
 async function openThings(cols = NINE, list = '') {
   const router = createRouter({

@@ -127,9 +127,9 @@ it("shows a followed address's columns without remembering them, and the chosen 
   await open('/things')
   expect(headers()).toEqual(['Name', 'Maker', 'Model'])
 
-  await router.push('/things?cols=name,status')
+  await router.push('/things?cols=name,maker')
   await settle()
-  expect(headers()).toEqual(['Name', 'Status'])
+  expect(headers()).toEqual(['Name', 'Maker'])
   expect(localStorage.getItem('thinginator.columns:w1')).toBe('name,maker,model')
 
   router.back()
@@ -159,18 +159,19 @@ describe('in another workspace', () => {
   }
 
   it('opens with its own columns: one chosen in the first stays there', async () => {
+    // The default search's status:owned keeps Status out of the table.
     await open('/things')
     button('Columns')?.click()
     await flushPromises()
     document.querySelector<HTMLButtonElement>('[aria-label="Add Maker"]')?.click()
     await settle()
-    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty', 'Maker'])
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Qty', 'Maker'])
 
     await reopen('w2')
-    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty'])
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Qty'])
 
     await reopen('w1')
-    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty', 'Maker'])
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Qty', 'Maker'])
   })
 
   it('keeps the built-in columns chosen before columns were kept per workspace, and no class field', async () => {
