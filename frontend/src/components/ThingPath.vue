@@ -21,6 +21,8 @@ const full = computed(() => pathText(props.path))
 // A place between them is shown whole or folded, never cut: "G… › S… › T…"
 // keeps every place and shows none of them.
 const folded = ref(0)
+/** How wide a cut first place is, once it ends at its "…" (`tighten`). */
+const firstWidth = ref<string>()
 const middle = computed(() => props.path.slice(1, -1))
 const shown = computed(() => middle.value.slice(0, middle.value.length - folded.value))
 const line = ref<HTMLElement>()
@@ -30,14 +32,44 @@ const cut = (box: HTMLElement | undefined) => !!box && box.scrollWidth > box.cli
 /** Folds as far as the line needs; `afresh` unfolds first, for a new path
     or a wider line. A line that fits and has nothing folded is only read. */
 async function fold(afresh: boolean) {
-  if (afresh && folded.value) {
-    folded.value = 0
+  if ((afresh && folded.value) || firstWidth.value) {
+    if (afresh) folded.value = 0
+    firstWidth.value = undefined
     await nextTick()
   }
   while ((cut(places.value) || cut(firstName.value)) && folded.value < middle.value.length) {
     folded.value += 1
     await nextTick()
   }
+  tighten()
+}
+
+// A cut first place ends where its "…" does, not with the part of a letter
+// that did not fit and the space before it ("Garage …   › … › Cable box"):
+// it is narrowed to the longest start of its name that fits with the "…",
+// less the spaces that start ends in.
+function tighten() {
+  const box = firstName.value
+  const text = box?.firstChild
+  if (!box || !(text instanceof Text) || !cut(box)) return
+  const room = box.getBoundingClientRect().width
+  const range = document.createRange()
+  const upTo = (end: number) => {
+    range.setStart(text, 0)
+    range.setEnd(text, end)
+    return range.getBoundingClientRect().width
+  }
+  const probe = document.createElement('span')
+  probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre'
+  probe.textContent = '…'
+  box.after(probe)
+  const ellipsis = probe.getBoundingClientRect().width
+  probe.remove()
+  let end = 0
+  while (end < text.length && upTo(end + 1) + ellipsis <= room + 0.01) end += 1
+  while (end && /\s/.test(text.data[end - 1] ?? '')) end -= 1
+  // Half a pixel over, for the layout's rounding; less than any letter.
+  if (end) firstWidth.value = `${upTo(end) + ellipsis + 0.5}px`
 }
 // Watched from the start, as the line and the box it stands in (its places
 // are only there with a path of two or more, so a path that grows from one
@@ -73,7 +105,9 @@ watch(
     <span v-if="lead" class="t-path__lead">{{ lead }}</span>
     <span ref="places" class="t-path__places">
       <template v-if="first">
-        <span ref="firstName" class="t-path__name">{{ first.name }}</span>
+        <span ref="firstName" class="t-path__name" :style="{ maxWidth: firstWidth }">{{
+          first.name
+        }}</span>
         <span v-for="step in shown" :key="step.id" class="t-path__middle">{{
           `\u00a0›\u00a0${step.name}`
         }}</span>

@@ -269,4 +269,31 @@ describe('a deep path on a narrow line', () => {
       expect(shownBefore(cut[0]!), `first place: "${shown}"`).toBe('G')
     }
   })
+
+  it('gives a cut first place its whole name back when the line widens', async () => {
+    const [narrow, wide] = [await short(FOLDED), await fits(WHOLE)]
+    const line = await at(narrow)
+    expect(cutBoxes(line).map((box) => box.textContent)).toEqual(['Garage and workshop'])
+    await resize(line, wide)
+    expect(read(line)).toBe(WHOLE)
+  })
+
+  // A cut first place once kept the part of a letter that did not fit, and
+  // the space before it: "Garage …   › … › Cable box", a blank before the
+  // separator as wide as a letter. It ends where its "…" does.
+  const cutWidths = Array.from({ length: 30 }, (_, i) => 100 + i * 5)
+  it.each(cutWidths)('at %ipx ends a cut first place at its ellipsis', async (width) => {
+    const line = await at(width)
+    const box = cutBoxes(line).find((cut) => cut.textContent === 'Garage and workshop')
+    if (!box) return
+    const shown = shownBefore(box)
+    expect(shown, `"${read(line)}"`).not.toMatch(/ $/)
+    const probe = document.createElement('span')
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre'
+    probe.textContent = `${shown}…`
+    box.parentElement!.append(probe)
+    const blank = box.getBoundingClientRect().width - probe.getBoundingClientRect().width
+    probe.remove()
+    expect(blank, `"${read(line)}"`).toBeLessThan(1)
+  })
 })
