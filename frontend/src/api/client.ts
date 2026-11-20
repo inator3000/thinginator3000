@@ -124,8 +124,23 @@ export function clearTokens() {
   apiContext.clearTokens()
 }
 
-async function request<T>(path: string, init: ApiRequestOptions = {}): Promise<T> {
-  return transport.request<T>(path, init)
+/**
+ * A request path whose every `${…}` is one path segment, encoded: an id read
+ * from the address (`../settings`) cannot step into another route.
+ */
+function path(strings: TemplateStringsArray, ...segments: (string | number)[]): string {
+  return strings.reduce(
+    (out, text, index) => out + encodeURIComponent(String(segments[index - 1])) + text,
+  )
+}
+
+async function request<T>(route: string, init: ApiRequestOptions = {}): Promise<T> {
+  // `.` and `..` survive encoding and the URL parser resolves them, so a
+  // request with such a segment, or an empty one, is refused unsent.
+  const segments = route.split('?')[0]?.split('/').slice(1) ?? []
+  if (segments.some((segment) => segment === '' || segment === '.' || segment === '..'))
+    throw new Error(`Not a request path: ${route}`)
+  return transport.request<T>(route, init)
 }
 
 // backend-kit's own routes come typed from ui-kit: `/auth/me` and `/invites` without
@@ -150,9 +165,9 @@ export const api = {
     }),
   listThings: (query: ThingListQuery, init: ApiRequestOptions = {}) =>
     request<ThingPage>('/things', { ...init, query }),
-  getThing: (id: string, init: ApiRequestOptions = {}) => request<Thing>(`/things/${id}`, init),
+  getThing: (id: string, init: ApiRequestOptions = {}) => request<Thing>(path`/things/${id}`, init),
   thingByAsset: (asset: string, init: ApiRequestOptions = {}) =>
-    request<Thing>(`/things/by-asset/${encodeURIComponent(asset)}`, init),
+    request<Thing>(path`/things/by-asset/${asset}`, init),
   nextAssetId: (init: ApiRequestOptions = {}) =>
     request<NextAssetId>('/things/asset-ids/next', init),
   /** The Shop the workspace's Things with a Link on `domain` (aliexpress.com) name most often. */
@@ -160,15 +175,15 @@ export const api = {
     request<ShopSuggestion>('/things/shop-suggestion', { ...init, query: { domain } }),
   createThing: (data: ThingInput) => request<Thing>('/things', { method: 'POST', json: data }),
   updateThing: (id: string, data: ThingPatch) =>
-    request<Thing>(`/things/${id}`, { method: 'PATCH', json: data }),
+    request<Thing>(path`/things/${id}`, { method: 'PATCH', json: data }),
   moveThing: (id: string, parentId: string | null, slotFieldId: string | null = null) =>
-    request<Thing>(`/things/${id}/move`, {
+    request<Thing>(path`/things/${id}/move`, {
       method: 'POST',
       json: { parent_id: parentId, slot_field_id: slotFieldId },
     }),
-  duplicateThing: (id: string) => request<Thing>(`/things/${id}/duplicate`, { method: 'POST' }),
+  duplicateThing: (id: string) => request<Thing>(path`/things/${id}/duplicate`, { method: 'POST' }),
   deleteThing: (id: string, children?: ChildrenPolicy) =>
-    request<ThingDeleted>(`/things/${id}`, { method: 'DELETE', query: { children } }),
+    request<ThingDeleted>(path`/things/${id}`, { method: 'DELETE', query: { children } }),
   /** One action over many Things; a result per Thing, in the order named. */
   bulkThings: (data: ThingBulkInput) =>
     request<BulkResult>('/things:bulk', { method: 'POST', json: data }),
@@ -176,9 +191,9 @@ export const api = {
     id: string,
     query: { cursor?: string | null; limit?: number },
     init: ApiRequestOptions = {},
-  ) => request<ThingEventPage>(`/things/${id}/events`, { ...init, query }),
+  ) => request<ThingEventPage>(path`/things/${id}/events`, { ...init, query }),
   deleteThingEvent: (thingId: string, eventId: string) =>
-    request<void>(`/things/${thingId}/events/${eventId}`, { method: 'DELETE' }),
+    request<void>(path`/things/${thingId}/events/${eventId}`, { method: 'DELETE' }),
   tags: (init: ApiRequestOptions = {}) => request<Tag[]>('/things/tags', init),
   places: (init: ApiRequestOptions = {}) => request<{ items: PlaceSummary[] }>('/places', init),
   placeTree: (init: ApiRequestOptions = {}) =>
@@ -193,8 +208,8 @@ export const api = {
     request<DashboardPage>('/dashboards', { method: 'POST', json: data }),
   /** Its name, or `scope: 'shared'` to make an owner's or editor's own the workspace's. */
   updateDashboard: (id: string, data: DashboardPagePatch) =>
-    request<DashboardPage>(`/dashboards/${id}`, { method: 'PATCH', json: data }),
-  deleteDashboard: (id: string) => request<void>(`/dashboards/${id}`, { method: 'DELETE' }),
+    request<DashboardPage>(path`/dashboards/${id}`, { method: 'PATCH', json: data }),
+  deleteDashboard: (id: string) => request<void>(path`/dashboards/${id}`, { method: 'DELETE' }),
   /** The shared dashboards, or the member's own, in a new order; 409 when they changed meanwhile. */
   orderDashboards: (ids: string[]) =>
     request<Dashboards>('/dashboards/order', { method: 'PUT', json: { ids } }),
@@ -203,7 +218,7 @@ export const api = {
     request<void>('/dashboards/last', { method: 'PUT', json: { id } }),
   /** A dashboard as JSON: its name and cards, as Export writes and Edit JSON shows them. */
   dashboardDefinition: (dashboardId: string) =>
-    request<DashboardDefinition>(`/dashboards/${dashboardId}/definition`),
+    request<DashboardDefinition>(path`/dashboards/${dashboardId}/definition`),
   /**
    * Edit JSON's Save: the name and every card at once, as written (the server
    * checks it); a 422 names each problem's place and nothing is saved. `read`
@@ -211,7 +226,7 @@ export const api = {
    * (`dashboard.definition_stale`) and is not overwritten.
    */
   saveDashboardDefinition: (dashboardId: string, read: DashboardDefinition, definition: unknown) =>
-    request<DashboardCards>(`/dashboards/${dashboardId}/definition`, {
+    request<DashboardCards>(path`/dashboards/${dashboardId}/definition`, {
       method: 'PUT',
       json: { read, definition },
     }),
@@ -241,7 +256,7 @@ export const api = {
     request<Dashboards>('/dashboards/import-pages', { method: 'POST', json: data }),
   /** A dashboard's cards in order, hidden ones too, each with what it shows. */
   dashboardCards: (dashboardId: string, init: ApiRequestOptions = {}) =>
-    request<DashboardCards>(`/dashboards/${dashboardId}/cards`, init),
+    request<DashboardCards>(path`/dashboards/${dashboardId}/cards`, init),
   previewDashboardCard: (data: DashboardCardInput, init: ApiRequestOptions = {}) =>
     request<DashboardCardPreview>('/dashboard-cards/preview', {
       ...init,
@@ -249,9 +264,9 @@ export const api = {
       json: data,
     }),
   createDashboardCard: (dashboardId: string, data: DashboardCardInput) =>
-    request<DashboardCard>(`/dashboards/${dashboardId}/cards`, { method: 'POST', json: data }),
+    request<DashboardCard>(path`/dashboards/${dashboardId}/cards`, { method: 'POST', json: data }),
   updateDashboardCard: (id: string, data: DashboardCardPatch) =>
-    request<DashboardCard>(`/dashboard-cards/${id}`, { method: 'PATCH', json: data }),
+    request<DashboardCard>(path`/dashboard-cards/${id}`, { method: 'PATCH', json: data }),
   previewDashboardGroup: (data: DashboardGroupInput, init: ApiRequestOptions = {}) =>
     request<DashboardGroupPreview>('/dashboard-groups/preview', {
       ...init,
@@ -259,10 +274,10 @@ export const api = {
       json: data,
     }),
   createDashboardGroup: (dashboardId: string, data: DashboardGroupInput) =>
-    request<DashboardCard>(`/dashboards/${dashboardId}/groups`, { method: 'POST', json: data }),
+    request<DashboardCard>(path`/dashboards/${dashboardId}/groups`, { method: 'POST', json: data }),
   /** A group's title, click-through and tiles at once; its tiles are replaced by the ones sent. */
   saveDashboardGroup: (id: string, data: DashboardGroupContent) =>
-    request<DashboardCard>(`/dashboard-cards/${id}/group`, { method: 'PUT', json: data }),
+    request<DashboardCard>(path`/dashboard-cards/${id}/group`, { method: 'PUT', json: data }),
   previewDashboardChart: (data: DashboardChartContent, init: ApiRequestOptions = {}) =>
     request<DashboardChartPreview>('/dashboard-charts/preview', {
       ...init,
@@ -270,65 +285,69 @@ export const api = {
       json: data,
     }),
   createDashboardChart: (dashboardId: string, data: DashboardChartInput) =>
-    request<DashboardCard>(`/dashboards/${dashboardId}/charts`, { method: 'POST', json: data }),
+    request<DashboardCard>(path`/dashboards/${dashboardId}/charts`, { method: 'POST', json: data }),
   /** A chart's search, measure, periods, title and click-through at once. */
   saveDashboardChart: (id: string, data: DashboardChartContent) =>
-    request<DashboardCard>(`/dashboard-cards/${id}/chart`, { method: 'PUT', json: data }),
+    request<DashboardCard>(path`/dashboard-cards/${id}/chart`, { method: 'PUT', json: data }),
   deleteDashboardCard: (id: string) =>
-    request<void>(`/dashboard-cards/${id}`, { method: 'DELETE' }),
+    request<void>(path`/dashboard-cards/${id}`, { method: 'DELETE' }),
   /** A copy of the card right after it, or at the end of `dashboard_id`. */
   duplicateDashboardCard: (id: string, dashboardId: string | null = null) =>
-    request<DashboardCard>(`/dashboard-cards/${id}/duplicate`, {
+    request<DashboardCard>(path`/dashboard-cards/${id}/duplicate`, {
       method: 'POST',
       json: { dashboard_id: dashboardId },
     }),
   /** Every card in a new order, each in its column and span, hidden or not; 409 when the cards changed meanwhile. */
   saveDashboardLayout: (dashboardId: string, data: DashboardLayout) =>
-    request<DashboardCards>(`/dashboards/${dashboardId}/layout`, { method: 'PUT', json: data }),
+    request<DashboardCards>(path`/dashboards/${dashboardId}/layout`, { method: 'PUT', json: data }),
   lists: (init: ApiRequestOptions = {}) => request<{ items: ThingList[] }>('/lists', init),
-  getList: (id: string, init: ApiRequestOptions = {}) => request<ThingList>(`/lists/${id}`, init),
+  getList: (id: string, init: ApiRequestOptions = {}) =>
+    request<ThingList>(path`/lists/${id}`, init),
   createList: (data: ListInput) => request<ThingList>('/lists', { method: 'POST', json: data }),
   updateList: (id: string, data: ListPatch) =>
-    request<ThingList>(`/lists/${id}`, { method: 'PATCH', json: data }),
-  deleteList: (id: string) => request<{ id: string }>(`/lists/${id}`, { method: 'DELETE' }),
+    request<ThingList>(path`/lists/${id}`, { method: 'PATCH', json: data }),
+  deleteList: (id: string) => request<{ id: string }>(path`/lists/${id}`, { method: 'DELETE' }),
   // A list's public link: its owners and editors read and change it (a viewer gets a 403).
   listShare: (id: string, init: ApiRequestOptions = {}) =>
-    request<ListShare>(`/lists/${id}/share`, init),
-  shareList: (id: string) => request<ListShare>(`/lists/${id}/share`, { method: 'PUT' }),
+    request<ListShare>(path`/lists/${id}/share`, init),
+  shareList: (id: string) => request<ListShare>(path`/lists/${id}/share`, { method: 'PUT' }),
   regenerateListShare: (id: string) =>
-    request<ListShare>(`/lists/${id}/share/regenerate`, { method: 'POST' }),
-  unshareList: (id: string) => request<void>(`/lists/${id}/share`, { method: 'DELETE' }),
+    request<ListShare>(path`/lists/${id}/share/regenerate`, { method: 'POST' }),
+  unshareList: (id: string) => request<void>(path`/lists/${id}/share`, { method: 'DELETE' }),
   /** What a public link opens, read without an account; a link that opens nothing is a 404. */
   publicList: (token: string, init: ApiRequestOptions = {}) =>
-    request<PublicList>(`/public/lists/${encodeURIComponent(token)}`, {
+    request<PublicList>(path`/public/lists/${token}`, {
       ...init,
       workspace: false,
     }),
   // A visitor's reservations on a public link, by the list's key in a header
   // (never a cookie): reserve, take back, and restore a recovery code's page.
   reserve: (token: string, ref: string, key: string, data: ReserveInput) =>
-    request<PublicReservation>(
-      `/public/lists/${encodeURIComponent(token)}/reservations/${encodeURIComponent(ref)}`,
-      { method: 'PUT', json: data, headers: visitor(key), workspace: false },
-    ),
+    request<PublicReservation>(path`/public/lists/${token}/reservations/${ref}`, {
+      method: 'PUT',
+      json: data,
+      headers: visitor(key),
+      workspace: false,
+    }),
   unreserve: (token: string, ref: string, key: string) =>
-    request<void>(
-      `/public/lists/${encodeURIComponent(token)}/reservations/${encodeURIComponent(ref)}`,
-      { method: 'DELETE', headers: visitor(key), workspace: false },
-    ),
+    request<void>(path`/public/lists/${token}/reservations/${ref}`, {
+      method: 'DELETE',
+      headers: visitor(key),
+      workspace: false,
+    }),
   restoreReservations: (token: string, key: string) =>
-    request<PublicList>(`/public/lists/${encodeURIComponent(token)}/restore`, {
+    request<PublicList>(path`/public/lists/${token}/restore`, {
       method: 'POST',
       headers: visitor(key),
       workspace: false,
     }),
   /** What visitors reserved on a list: every one in `shown` mode, only how many otherwise. */
   listReservations: (id: string, init: ApiRequestOptions = {}) =>
-    request<ListReservations>(`/lists/${id}/reservations`, init),
+    request<ListReservations>(path`/lists/${id}/reservations`, init),
   removeReservation: (id: string, reservationId: string) =>
-    request<void>(`/lists/${id}/reservations/${reservationId}`, { method: 'DELETE' }),
+    request<void>(path`/lists/${id}/reservations/${reservationId}`, { method: 'DELETE' }),
   clearReservations: (id: string) =>
-    request<void>(`/lists/${id}/reservations`, { method: 'DELETE' }),
+    request<void>(path`/lists/${id}/reservations`, { method: 'DELETE' }),
   /**
    * A static list's Things, in its sort or the one `sort` asks for this once,
    * with the class fields `fields` names.
@@ -337,124 +356,130 @@ export const api = {
     id: string,
     query: { fields?: string[]; sort?: string; sort_field?: string; direction?: string } = {},
     init: ApiRequestOptions = {},
-  ) => request<ListItems>(`/lists/${id}/items`, { ...init, query }),
+  ) => request<ListItems>(path`/lists/${id}/items`, { ...init, query }),
   addListItem: (id: string, thingId: string, note: string | null = null) =>
-    request<ListItem>(`/lists/${id}/items`, {
+    request<ListItem>(path`/lists/${id}/items`, {
       method: 'POST',
       json: { thing_id: thingId, note },
     }),
   addListItems: (id: string, thingIds: string[], note: string | null = null) =>
-    request<BulkResult>(`/lists/${id}/items:bulk`, {
+    request<BulkResult>(path`/lists/${id}/items:bulk`, {
       method: 'POST',
       json: { thing_ids: thingIds, note },
     }),
   updateListItem: (id: string, thingId: string, note: string | null) =>
-    request<ListItem>(`/lists/${id}/items/${thingId}`, { method: 'PATCH', json: { note } }),
+    request<ListItem>(path`/lists/${id}/items/${thingId}`, { method: 'PATCH', json: { note } }),
   removeListItem: (id: string, thingId: string) =>
-    request<{ list_id: string; thing_id: string }>(`/lists/${id}/items/${thingId}`, {
+    request<{ list_id: string; thing_id: string }>(path`/lists/${id}/items/${thingId}`, {
       method: 'DELETE',
     }),
   reorderList: (id: string, thingIds: string[]) =>
-    request<{ thing_ids: string[] }>(`/lists/${id}/order`, {
+    request<{ thing_ids: string[] }>(path`/lists/${id}/order`, {
       method: 'PUT',
       json: { thing_ids: thingIds },
     }),
   thingLists: (thingId: string, init: ApiRequestOptions = {}) =>
-    request<{ items: ThingListRef[] }>(`/things/${thingId}/lists`, init),
+    request<{ items: ThingListRef[] }>(path`/things/${thingId}/lists`, init),
   classes: (init: ApiRequestOptions = {}) => request<{ items: ThingClass[] }>('/classes', init),
   builtinClasses: (init: ApiRequestOptions = {}) =>
     request<{ items: BuiltinClass[] }>('/classes/builtin', init),
   /** Like `updateClass`: 409 `class.stale` when the block changed since `updated_at`. */
   updateBuiltinClass: (block: BuiltinBlock, data: BuiltinClassInput) =>
-    request<BuiltinClass>(`/classes/builtin/${block}`, { method: 'PUT', json: data }),
+    request<BuiltinClass>(path`/classes/builtin/${block}`, { method: 'PUT', json: data }),
   getClass: (id: string, init: ApiRequestOptions = {}) =>
-    request<ThingClass>(`/classes/${id}`, init),
+    request<ThingClass>(path`/classes/${id}`, init),
   createClass: (data: ClassInput) =>
     request<ThingClass>('/classes', { method: 'POST', json: data }),
   /** The whole class, from the editor that read `updated_at`; 409 `class.stale` when it was saved meanwhile. */
   updateClass: (id: string, data: ClassUpdateInput) =>
-    request<ThingClass>(`/classes/${id}`, { method: 'PUT', json: data }),
+    request<ThingClass>(path`/classes/${id}`, { method: 'PUT', json: data }),
   deleteClass: (id: string, detach = false) =>
-    request<ClassDeleted>(`/classes/${id}`, {
+    request<ClassDeleted>(path`/classes/${id}`, {
       method: 'DELETE',
       query: detach ? { detach: true } : undefined,
     }),
   applyClass: (thingId: string, classId: string) =>
-    request<Thing>(`/things/${thingId}/classes`, { method: 'POST', json: { class_id: classId } }),
+    request<Thing>(path`/things/${thingId}/classes`, {
+      method: 'POST',
+      json: { class_id: classId },
+    }),
   removeClass: (thingId: string, classId: string) =>
-    request<Thing>(`/things/${thingId}/classes/${classId}`, { method: 'DELETE' }),
+    request<Thing>(path`/things/${thingId}/classes/${classId}`, { method: 'DELETE' }),
   showBuiltin: (thingId: string, block: BuiltinBlock) =>
-    request<Thing>(`/things/${thingId}/builtin/${block}`, { method: 'POST' }),
+    request<Thing>(path`/things/${thingId}/builtin/${block}`, { method: 'POST' }),
   removeBuiltin: (thingId: string, block: BuiltinBlock) =>
-    request<Thing>(`/things/${thingId}/builtin/${block}`, { method: 'DELETE' }),
+    request<Thing>(path`/things/${thingId}/builtin/${block}`, { method: 'DELETE' }),
   setFieldValues: (thingId: string, values: FieldValueInput[]) =>
-    request<Thing>(`/things/${thingId}/fields`, { method: 'PUT', json: { values } }),
+    request<Thing>(path`/things/${thingId}/fields`, { method: 'PUT', json: { values } }),
   setSlot: (thingId: string, slotFieldId: string | null) =>
-    request<Thing>(`/things/${thingId}/slot`, {
+    request<Thing>(path`/things/${thingId}/slot`, {
       method: 'PUT',
       json: { slot_field_id: slotFieldId },
     }),
   setSlotLimits: (thingId: string, fieldId: string, limits: { min: number; max: number | null }) =>
-    request<Thing>(`/things/${thingId}/slots/${fieldId}`, { method: 'PUT', json: limits }),
+    request<Thing>(path`/things/${thingId}/slots/${fieldId}`, { method: 'PUT', json: limits }),
   clearSlotLimits: (thingId: string, fieldId: string) =>
-    request<Thing>(`/things/${thingId}/slots/${fieldId}`, { method: 'DELETE' }),
+    request<Thing>(path`/things/${thingId}/slots/${fieldId}`, { method: 'DELETE' }),
   slotCandidates: (
     thingId: string,
     fieldId: string,
     query: { q?: string },
     init: ApiRequestOptions = {},
   ) =>
-    request<SlotCandidates>(`/things/${thingId}/slots/${fieldId}/candidates`, { ...init, query }),
+    request<SlotCandidates>(path`/things/${thingId}/slots/${fieldId}/candidates`, {
+      ...init,
+      query,
+    }),
   photos: (id: string, init: ApiRequestOptions = {}) =>
-    request<PhotoList>(`/things/${id}/photos`, init),
+    request<PhotoList>(path`/things/${id}/photos`, init),
   uploadPhoto: (id: string, file: File) =>
-    request<Photo>(`/things/${id}/photos`, { method: 'POST', body: fileForm(file) }),
+    request<Photo>(path`/things/${id}/photos`, { method: 'POST', body: fileForm(file) }),
   deletePhoto: (id: string, photoId: string) =>
-    request<{ ok: boolean }>(`/things/${id}/photos/${photoId}`, { method: 'DELETE' }),
+    request<{ ok: boolean }>(path`/things/${id}/photos/${photoId}`, { method: 'DELETE' }),
   setCover: (id: string, photoId: string) =>
-    request<PhotoList>(`/things/${id}/photos/${photoId}/cover`, { method: 'POST' }),
+    request<PhotoList>(path`/things/${id}/photos/${photoId}/cover`, { method: 'POST' }),
   reorderPhotos: (id: string, photoIds: string[]) =>
-    request<PhotoList>(`/things/${id}/photos/order`, {
+    request<PhotoList>(path`/things/${id}/photos/order`, {
       method: 'PUT',
       json: { photo_ids: photoIds },
     }),
   documents: (id: string, init: ApiRequestOptions = {}) =>
-    request<DocumentList>(`/things/${id}/documents`, init),
+    request<DocumentList>(path`/things/${id}/documents`, init),
   uploadDocument: (id: string, file: File, fields: { name?: string; kind?: DocumentKind | null }) =>
-    request<ThingDocument>(`/things/${id}/documents`, {
+    request<ThingDocument>(path`/things/${id}/documents`, {
       method: 'POST',
       body: fileForm(file, fields),
     }),
   updateDocument: (id: string, documentId: string, data: DocumentPatch) =>
-    request<ThingDocument>(`/things/${id}/documents/${documentId}`, {
+    request<ThingDocument>(path`/things/${id}/documents/${documentId}`, {
       method: 'PATCH',
       json: data,
     }),
   deleteDocument: (id: string, documentId: string) =>
-    request<{ ok: boolean }>(`/things/${id}/documents/${documentId}`, { method: 'DELETE' }),
+    request<{ ok: boolean }>(path`/things/${id}/documents/${documentId}`, { method: 'DELETE' }),
   maintenance: (id: string, init: ApiRequestOptions = {}) =>
-    request<MaintenanceList>(`/things/${id}/maintenance`, init),
+    request<MaintenanceList>(path`/things/${id}/maintenance`, init),
   addMaintenance: (id: string, data: MaintenanceInput) =>
-    request<MaintenanceEntry>(`/things/${id}/maintenance`, { method: 'POST', json: data }),
+    request<MaintenanceEntry>(path`/things/${id}/maintenance`, { method: 'POST', json: data }),
   updateMaintenance: (id: string, entryId: string, data: MaintenancePatch) =>
-    request<MaintenanceEntry>(`/things/${id}/maintenance/${entryId}`, {
+    request<MaintenanceEntry>(path`/things/${id}/maintenance/${entryId}`, {
       method: 'PATCH',
       json: data,
     }),
   deleteMaintenance: (id: string, entryId: string) =>
-    request<{ ok: boolean }>(`/things/${id}/maintenance/${entryId}`, { method: 'DELETE' }),
+    request<{ ok: boolean }>(path`/things/${id}/maintenance/${entryId}`, { method: 'DELETE' }),
   markMaintenanceDone: (id: string, entryId: string, data: MaintenanceDoneInput) =>
-    request<MaintenanceDone>(`/things/${id}/maintenance/${entryId}/done`, {
+    request<MaintenanceDone>(path`/things/${id}/maintenance/${entryId}/done`, {
       method: 'POST',
       json: data,
     }),
   skipMaintenance: (id: string, entryId: string, on: string) =>
-    request<MaintenanceSkipped>(`/things/${id}/maintenance/${entryId}/skip`, {
+    request<MaintenanceSkipped>(path`/things/${id}/maintenance/${entryId}/skip`, {
       method: 'POST',
       json: { on },
     }),
   updateMaintenanceSeries: (id: string, seriesId: string, data: MaintenanceSeriesPatch) =>
-    request<MaintenanceSeries>(`/things/${id}/maintenance-series/${seriesId}`, {
+    request<MaintenanceSeries>(path`/things/${id}/maintenance-series/${seriesId}`, {
       method: 'PATCH',
       json: data,
     }),
@@ -470,10 +495,12 @@ export const api = {
   saveMaintenanceDigest: (data: MaintenanceDigestIn) =>
     request<MaintenanceDigest>('/account/maintenance-digest', { method: 'PUT', json: data }),
   deleteMaintenanceSeries: (id: string, seriesId: string) =>
-    request<{ ok: boolean }>(`/things/${id}/maintenance-series/${seriesId}`, { method: 'DELETE' }),
+    request<{ ok: boolean }>(path`/things/${id}/maintenance-series/${seriesId}`, {
+      method: 'DELETE',
+    }),
   imports: (init: ApiRequestOptions = {}) => request<ImportList>('/imports', init),
   importStatus: (id: string, init: ApiRequestOptions = {}) =>
-    request<ThingImport>(`/imports/${id}`, init),
+    request<ThingImport>(path`/imports/${id}`, init),
   /** Homebox's collection export: the ZIP itself is the body, streamed to the server's disk. */
   uploadHomeboxExport: (file: File, init: ApiRequestOptions = {}) =>
     request<ThingImport>('/imports/homebox', {
@@ -492,8 +519,9 @@ export const api = {
       body: file,
     }),
   startImport: (id: string, data: ImportStart) =>
-    request<ThingImport>(`/imports/${id}/start`, { method: 'POST', json: data }),
-  deleteImport: (id: string) => request<{ ok: boolean }>(`/imports/${id}`, { method: 'DELETE' }),
+    request<ThingImport>(path`/imports/${id}/start`, { method: 'POST', json: data }),
+  deleteImport: (id: string) =>
+    request<{ ok: boolean }>(path`/imports/${id}`, { method: 'DELETE' }),
   /** The ZIP's response as it arrives: its headers name the file. */
   /** The active workspace as a ZIP, or with `id` that one, whichever is active. */
   exportWorkspace: (id?: string) =>
@@ -503,7 +531,7 @@ export const api = {
     }),
   /** `hideOutsideNames`: its history names no Thing the ZIP does not hold. */
   exportThing: (id: string, contents: boolean, hideOutsideNames: boolean) =>
-    request<Response>(`/things/${id}/export`, {
+    request<Response>(path`/things/${id}/export`, {
       query: { contents, hide_outside_names: hideOutsideNames },
       responseType: 'response',
     }),
@@ -523,57 +551,57 @@ export const api = {
       workspace: false,
     }),
   workspace: (id: string, init: ApiRequestOptions = {}) =>
-    request<WorkspaceDetail>(`/workspaces/${id}`, { ...init, workspace: false }),
+    request<WorkspaceDetail>(path`/workspaces/${id}`, { ...init, workspace: false }),
   updateWorkspace: (id: string, data: WorkspacePatch) =>
-    request<WorkspaceSummary>(`/workspaces/${id}`, {
+    request<WorkspaceSummary>(path`/workspaces/${id}`, {
       method: 'PATCH',
       json: data,
       workspace: false,
     }),
   /** Its owners and editors; a query it cannot search by is a 422 `thing.query_invalid`. */
   setDefaultSearch: (id: string, defaultSearch: string) =>
-    request<DefaultSearch>(`/workspaces/${id}/default-search`, {
+    request<DefaultSearch>(path`/workspaces/${id}/default-search`, {
       method: 'PUT',
       json: { default_search: defaultSearch },
       workspace: false,
     }),
   /** `confirmName`: the workspace's name as the user typed it; the server compares. */
   deleteWorkspace: (id: string, confirmName: string) =>
-    request<void>(`/workspaces/${id}`, {
+    request<void>(path`/workspaces/${id}`, {
       method: 'DELETE',
       json: { confirm_name: confirmName },
       workspace: false,
     }),
   setMemberRole: (id: string, userId: string, role: WorkspaceRole) =>
-    request<WorkspaceMember>(`/workspaces/${id}/members/${userId}`, {
+    request<WorkspaceMember>(path`/workspaces/${id}/members/${userId}`, {
       method: 'PATCH',
       json: { role },
       workspace: false,
     }),
   /** The user's own id leaves the workspace. */
   removeMember: (id: string, userId: string) =>
-    request<void>(`/workspaces/${id}/members/${userId}`, {
+    request<void>(path`/workspaces/${id}/members/${userId}`, {
       method: 'DELETE',
       workspace: false,
     }),
   createWorkspaceInvite: (id: string, data: WorkspaceInviteInput) =>
-    request<WorkspaceInviteCreated>(`/workspaces/${id}/invites`, {
+    request<WorkspaceInviteCreated>(path`/workspaces/${id}/invites`, {
       method: 'POST',
       json: data,
       workspace: false,
     }),
   revokeWorkspaceInvite: (id: string, inviteId: string) =>
-    request<void>(`/workspaces/${id}/invites/${inviteId}`, {
+    request<void>(path`/workspaces/${id}/invites/${inviteId}`, {
       method: 'DELETE',
       workspace: false,
     }),
   workspaceInvite: (code: string, init: ApiRequestOptions = {}) =>
-    request<WorkspaceInvitePreview>(`/workspace-invites/${encodeURIComponent(code)}`, {
+    request<WorkspaceInvitePreview>(path`/workspace-invites/${code}`, {
       ...init,
       workspace: false,
     }),
   acceptWorkspaceInvite: (code: string) =>
-    request<WorkspaceSummary>(`/workspace-invites/${encodeURIComponent(code)}/accept`, {
+    request<WorkspaceSummary>(path`/workspace-invites/${code}/accept`, {
       method: 'POST',
       workspace: false,
     }),
