@@ -174,7 +174,7 @@ describe('"Import from a file" in the Add thing dialog', () => {
     expect(router?.currentRoute.value.fullPath).toBe('/things/t9')
   })
 
-  it("on a label's page, an import closed before it ran does not look the label up", async () => {
+  it("on a label's page, an import closed before it ran does not look the label up, even after one that ran", async () => {
     api.thingByAsset.mockRejectedValue(
       new ApiError(
         new Response(null, { status: 404 }),
@@ -184,6 +184,16 @@ describe('"Import from a file" in the Add thing dialog', () => {
       ),
     )
     await openPage('/a/:asset', AssetView, 'owner', '/a/123')
+    await press('Create a thing with this number')
+    inDialog('Import from a file')!.click()
+    await flushPromises()
+    await vi.waitFor(() => expect(openDialog()?.textContent).toContain('What do you import?'))
+    // One import runs and does not bring the label's Thing: the page looks once, stays.
+    shownImport()!.vm.$emit('imported')
+    shownImport()!.vm.$emit('update:show', false)
+    await flushPromises()
+    expect(document.body.textContent).toContain('No thing has 000-123 yet')
+    // A second one, opened and cancelled, looks no more.
     await press('Create a thing with this number')
     inDialog('Import from a file')!.click()
     await flushPromises()
