@@ -109,6 +109,11 @@ async function settle() {
 
 async function openThings(view: string) {
   await page.viewport(390, 844)
+  // The runner's own page is a phone's in this project, and a phone's page
+  // zooms: on a cold run (a fresh install, as CI's) it stood zoomed in five
+  // times and scrolled, and every touch landed as far below its Thing as the
+  // zoomed page was scrolled, a card or rows down. One to one, as the app is.
+  await cdp().send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 })
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -155,8 +160,14 @@ const VIEWS = {
 // A finger on the screen: CDP's touch events, which the browser turns into
 // pointer events and, for a tap, a click, as a phone's screen does. They
 // land on the runner's window, where this page is a frame, scaled down
-// when the runner shows several.
+// when the runner shows several; a zoomed runner's page would move them.
 function finger(element: HTMLElement, id: number) {
+  const zoom = window.top?.visualViewport
+  if (zoom && (zoom.scale !== 1 || zoom.offsetLeft || zoom.offsetTop)) {
+    throw new Error(
+      `the runner's page is zoomed (${zoom.scale}×, at ${zoom.offsetLeft},${zoom.offsetTop}): a touch would miss`,
+    )
+  }
   const frame = window.frameElement?.getBoundingClientRect()
   const scale = frame ? frame.width / window.innerWidth : 1
   const box = element.getBoundingClientRect()
