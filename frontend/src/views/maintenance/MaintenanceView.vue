@@ -328,7 +328,12 @@ const empty = computed(() => {
       <Card>
         <CardContent v-if="loading && !items.length"><Loading compact /></CardContent>
         <CardContent v-else-if="failure">
-          <InlineNotice tone="error">{{ failure }}</InlineNotice>
+          <InlineNotice tone="error">
+            {{ failure }}
+            <template #actions>
+              <Button size="small" @click="load()">Try again</Button>
+            </template>
+          </InlineNotice>
         </CardContent>
         <EmptyState
           v-else-if="!items.length"

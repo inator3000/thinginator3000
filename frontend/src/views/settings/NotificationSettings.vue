@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, useId } from 'vue'
 import {
+  Button,
   ComboBox,
   InlineNotice,
   Loading,
@@ -35,7 +36,8 @@ const times = digestTimes()
 const zones = computed(() => timeZoneChoices(digest.value?.time_zone))
 const sendAt = computed(() => digest.value?.send_at.slice(0, 5) ?? '09:00')
 
-onMounted(async () => {
+async function load() {
+  failed.value = false
   try {
     digest.value = await api.maintenanceDigest()
   } catch {
@@ -43,9 +45,10 @@ onMounted(async () => {
     return
   }
   // The device row talks to the kit's push routes, which exist only on a server that sends.
-  if (digest.value.push_available)
+  if (digest.value.push_available && !push.value)
     push.value = usePushNotifications({ api: transport, basePath: '/push' })
-})
+}
+onMounted(load)
 
 function browserZone(): string {
   try {
@@ -92,9 +95,12 @@ function pickZone(value: string | string[] | null) {
   <SettingsHeadParts title="Notifications">
     <template #description>What reaches you on this device, and the daily digest.</template>
   </SettingsHeadParts>
-  <InlineNotice v-if="failed" tone="error"
-    >The notification settings could not be loaded.</InlineNotice
-  >
+  <InlineNotice v-if="failed" tone="error">
+    The notification settings could not be loaded.
+    <template #actions>
+      <Button size="small" @click="load">Try again</Button>
+    </template>
+  </InlineNotice>
   <Loading v-else-if="!digest" label="Loading the notification settings" />
   <SettingsGroup v-else title="Push notifications">
     <PushNotificationsRow v-if="push" :push="push" test />

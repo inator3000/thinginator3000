@@ -139,7 +139,12 @@ const sections = computed(() => [
       </template>
     </PageHeader>
 
-    <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+    <InlineNotice v-if="failure" tone="error">
+      {{ failure }}
+      <template #actions>
+        <Button size="small" @click="load()">Try again</Button>
+      </template>
+    </InlineNotice>
     <Loading v-if="loading && !lists.length" label="Loading lists…" />
     <div v-else-if="!failure" class="t-stack">
       <section v-for="section in sections" :key="section.key" class="t-stack l-section">

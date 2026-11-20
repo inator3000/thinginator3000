@@ -834,7 +834,12 @@ onMounted(() => {
         </CardContent>
       </Card>
 
-      <InlineNotice v-if="loadError" tone="error">{{ loadError }}</InlineNotice>
+      <InlineNotice v-if="loadError" tone="error">
+        {{ loadError }}
+        <template #actions>
+          <Button size="small" @click="reload">Try again</Button>
+        </template>
+      </InlineNotice>
 
       <!-- The results under one head, the same in each view: the list shown
            (a switcher), the count, and the table's Columns. -->

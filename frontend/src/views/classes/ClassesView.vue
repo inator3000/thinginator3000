@@ -79,7 +79,12 @@ onMounted(load)
       </template>
     </PageHeader>
 
-    <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+    <InlineNotice v-if="failure" tone="error">
+      {{ failure }}
+      <template #actions>
+        <Button size="small" @click="load()">Try again</Button>
+      </template>
+    </InlineNotice>
     <Loading v-if="loading && !builtins.length" label="Loading classes…" />
     <template v-else>
       <Card v-if="showBuiltin && builtins.length">
