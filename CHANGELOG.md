@@ -685,7 +685,9 @@ token alone with its account (`username`), `via`, `token_name`,
   (409 `dashboard.order_stale`) and `PUT /dashboards/last`. Their cards:
   `GET /dashboards/{id}/cards` (in order, each with its `result` computed on
   the server, and `can_edit`); `POST /dashboards/{id}/cards`, `…/groups` and
-  `…/charts`; `PATCH`/`DELETE /dashboard-cards/{id}`, `PUT /dashboard-cards/{id}/group` and `…/chart`,
+  `…/charts`; `PATCH`/`DELETE /dashboard-cards/{id}`, `PUT /dashboard-cards/{id}/group` and `…/chart`
+  (a group's or a chart's search and figures are saved whole there; `PATCH`
+  sending them for one is 422 `dashboard.card_shape`),
   `POST /dashboard-cards/{id}/duplicate`; `POST /dashboard-cards/preview`,
   `/dashboard-groups/preview` and `/dashboard-charts/preview`;
   `PUT /dashboards/{id}/layout` (every card once with its `column`, `span`

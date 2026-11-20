@@ -801,6 +801,17 @@ async def update_card(
     async with uow_factory() as uow:
         card = await _owned_card(db, workspace, card_id)
         sent = payload.model_fields_set
+        figures = [
+            name
+            for name in ("query", "aggregate", "field", "top_n")
+            if name in sent and getattr(payload, name) is not None
+        ]
+        if card.kind != "query" and figures:
+            # A chart's and a group's are saved whole (PUT .../chart, .../group).
+            raise errors.dashboard_card_shape(
+                f"A {card.kind} has no {', '.join(figures)} of its own here: "
+                f"save it with PUT /dashboard-cards/{{id}}/{card.kind}"
+            )
         if "click_through" in sent and payload.click_through is not None:
             card.click_through = payload.click_through
         if "title" in sent:

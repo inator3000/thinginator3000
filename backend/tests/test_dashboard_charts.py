@@ -145,6 +145,28 @@ async def test_a_chart_is_saved_at_once_and_refuses_what_does_not_fit(api_databa
     assert status == 422 and reply["detail"]["code"] == "dashboard.card_shape"
 
 
+async def test_a_card_edit_refuses_a_search_for_a_chart_or_a_group(api_database) -> None:
+    alice = await member(api_database, "chart-patch")
+    chart = await _chart(alice, title="Bought", query="status:owned")
+    group = next(one for one in (await _cards(alice))["cards"] if one["kind"] == "group")
+
+    for card in (chart, group):
+        for body in (
+            {"query": "status:wanted"},
+            {"aggregate": "sum", "field": "price"},
+            {"top_n": 3},
+            {"title": "Renamed", "query": "status:wanted"},
+        ):
+            status, reply, _ = await alice.call("PATCH", f"/api/dashboard-cards/{card['id']}", body)
+            assert status == 422, (card["kind"], body, reply)
+            assert reply["detail"]["code"] == "dashboard.card_shape", reply
+    after = {one["id"]: one for one in (await _cards(alice))["cards"]}
+    assert (after[chart["id"]]["title"], after[chart["id"]]["query"]) == ("Bought", "status:owned")
+    # Its title and click-through are a card's own: a PATCH still changes them.
+    renamed = await alice.ok("PATCH", f"/api/dashboard-cards/{chart['id']}", {"title": "Spend"})
+    assert renamed["title"] == "Spend"
+
+
 async def test_a_preview_shows_a_search_that_does_not_read_with_its_span(api_database) -> None:
     alice = await member(api_database, "chartp")
     held = len((await _cards(alice))["cards"])
