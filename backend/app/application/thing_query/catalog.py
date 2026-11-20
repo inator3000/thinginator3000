@@ -10,7 +10,7 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application.thing_query.syntax import Node, QueryError, parse
+from app.application.thing_query.syntax import Condition, Node, QueryError, parse, walk
 from app.contracts.currencies import is_currency
 from db.models import ClassField, Thing, ThingClass, ThingClassLink, ThingList, name_key
 
@@ -24,6 +24,36 @@ def ref_key(name: str) -> str:
     ``size_in`` for "Size (in)", ``node_js_box`` for "Node.js box")."""
 
     return "_".join(part for part in _NOT_NAME.split(name_key(name)) if part)
+
+
+def named_classes(text: str | None) -> set[str]:
+    """The classes a query names (``class:server|switch``, ``server.ram``), by
+    ``ref_key``; none for one that does not read."""
+
+    try:
+        node = parse(text) if text else None
+    except QueryError:
+        return set()
+    names: set[str] = set()
+    for item in walk(node) if node is not None else ():
+        if not isinstance(item, Condition):
+            continue
+        if len(item.key) == 2:
+            names.add(ref_key(item.key[0]))
+        elif item.key[0].casefold() == "class" and item.value and item.value_span:
+            # Quoted: one name; else ``a|b``.
+            quoted = item.value_span.end - item.value_span.start != len(item.value)
+            parts = [item.value] if quoted else item.value.split("|")
+            names.update(ref_key(part) for part in parts if part.strip())
+    return names
+
+
+def path_class(path: str | None) -> str | None:
+    """The class a column or sort field names (``server.ram``), by ``ref_key``."""
+
+    if path is None or "." not in path:
+        return None
+    return ref_key(path.partition(".")[0])
 
 
 @dataclass(frozen=True)

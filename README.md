@@ -284,8 +284,8 @@ client (429 with `Retry-After`). The answer is a ZIP:
 
 - `manifest.json`: `format` (`thinginator-export`), `version` (2), `export_id`,
   `exported_at`, `app_version`, `default_currency`.
-- `things.json`: `classes` (those the exported Things carry and those their
-  slots accept: name, description, fields with type, unit, required, slot
+- `things.json`: `classes` (those the exported Things carry, in the whole
+  workspace's export those its lists name too, and those their slots accept: name, description, fields with type, unit, required, slot
   limits), `builtin` (the workspace's hidden built-in fields and custom fields)
   and `things`, parents before what they hold: status, quantity, maker, model,
   serial number, purchase, warranty, notes, tags, asset id, classes and values,

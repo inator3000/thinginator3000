@@ -375,3 +375,36 @@ async def test_hostile_lists_are_made_to_fit(api_database, storage) -> None:
     # Each one stays editable through the API.
     for item in (bad, search):
         await bob.ok("PATCH", f"/api/lists/{item['id']}", {"name": f"Renamed {uuid4().hex[:6]}"})
+
+
+async def test_a_list_naming_a_class_no_thing_carries_still_reads_after_the_trip(
+    api_database, storage
+) -> None:
+    """The whole workspace's export carries every class: one no Thing carries
+    yet may be what a list searches for or shows."""
+
+    alice = await member(api_database, "alice")
+    await alice.ok(
+        "POST", "/api/classes", {"name": "Unused", "fields": [{"name": "Size", "type": "text"}]}
+    )
+    await alice.thing("Box")
+    await alice.ok(
+        "POST",
+        "/api/lists",
+        {
+            "kind": "dynamic",
+            "name": "Unused ones",
+            "q": "class:unused",
+            "columns": ["unused.size"],
+        },
+    )
+    export = await fetch_export(alice)
+
+    bob = await member(api_database, "bob")
+    done = await import_own(api_database, bob, export.raw)
+
+    assert done["status"] == "done", done
+    status, found, _ = await bob.call("GET", "/api/things", q="class:unused", fields="unused.size")
+    assert (status, found.get("items")) == (200, []), found
+    classes = {row["name"]: row for row in (await bob.ok("GET", "/api/classes"))["items"]}
+    assert [item["name"] for item in classes["Unused"]["fields"]] == ["Size"]

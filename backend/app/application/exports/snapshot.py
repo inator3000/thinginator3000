@@ -26,6 +26,7 @@ from app.application import errors
 from app.application.classes.state import number_text
 from app.application.exports import format as export_format
 from app.application.files.presenters import PHOTO
+from app.application.thing_query.catalog import named_classes, path_class, ref_key
 from app.application.things import tree
 from app.application.things.presenters import json_value
 from app.ports.imports import ImportLimits
@@ -199,11 +200,30 @@ class _ClassIds:
     fields: dict[UUID, str]
 
 
+async def _listed_classes(db: AsyncSession, workspace_id: UUID) -> set[str]:
+    """The classes the workspace's lists name in their searches, columns and
+    sort, by ``ref_key``: a list that names one no Thing carries still reads
+    after the export is imported."""
+
+    rows = await db.execute(
+        select(ThingList.q, ThingList.columns, ThingList.sort_field).where(
+            ThingList.workspace_id == workspace_id
+        )
+    )
+    names: set[str] = set()
+    for q, columns, sort_field in rows:
+        names |= named_classes(q)
+        paths = [*(columns if isinstance(columns, list) else []), sort_field]
+        names.update(name for name in map(path_class, paths) if name is not None)
+    return names
+
+
 async def _classes_used(
-    db: AsyncSession, workspace_id: UUID, ids: list[UUID]
+    db: AsyncSession, workspace_id: UUID, ids: list[UUID], listed: set[str]
 ) -> tuple[list[ThingClass], list[ThingClass]]:
-    """The custom classes on these Things, with the classes their slots accept
-    (so a slot keeps its meaning), and the workspace's built-in rows."""
+    """The custom classes on these Things and those ``listed`` names, with the
+    classes their slots accept (so a slot keeps its meaning), and the
+    workspace's built-in rows."""
 
     used: set[UUID] = set()
     for page in _pages(ids):
@@ -224,6 +244,7 @@ async def _classes_used(
         ).scalars()
     )
     custom = {row.id: row for row in every if row.builtin_key is None}
+    used.update(row.id for row in custom.values() if ref_key(row.name) in listed)
     pending = list(used)
     while pending:
         row = custom.get(pending.pop())
@@ -605,7 +626,9 @@ async def read_snapshot(
     ordered, inside = await _ordered_ids(db, workspace_id, root_ids, with_contents)
     if len(ordered) > limits.max_things:
         raise errors.export_too_large(limits.max_bytes)
-    classes, builtin = await _classes_used(db, workspace_id, ordered)
+    # Lists travel with the whole workspace's export only.
+    listed = await _listed_classes(db, workspace_id) if root_ids is None else set()
+    classes, builtin = await _classes_used(db, workspace_id, ordered, listed)
     ids = _class_ids(classes, builtin)
     local_ids = {thing_id: f"t{number}" for number, thing_id in enumerate(ordered, 1)}
     writer = _Writer(
