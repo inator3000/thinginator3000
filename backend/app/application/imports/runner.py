@@ -298,6 +298,13 @@ class _Run:
                     await remove_unless_committed(check, lambda: self.files.remove(stored))
                 raise
 
+    def _no_number_left(self, entity: homebox.Entity) -> None:
+        # Every number above the workspace's highest is past the largest an asset id may be.
+        self.progress.warn(
+            "asset_id_none_left",
+            f"{entity.name}: no asset id is left above the highest one, imported without one",
+        )
+
     async def _skip_conflict(self, db: AsyncSession, entity: homebox.Entity) -> None:
         self.progress.result["skipped_conflicts"] += 1
         await self.progress.handled(db)
@@ -331,10 +338,15 @@ class _Run:
                 if self.counting:
                     await self._skip_conflict(db, entity)
                 return
-            self.progress.result["renumbered"] += 1
             asset_id = await thing_commit.next_asset_id(db, workspace_id, self.reserved_above)
+            if asset_id is not None:
+                self.progress.result["renumbered"] += 1
+            else:
+                self._no_number_left(entity)
         elif asset_id is None and entity.wants_number:
             asset_id = await thing_commit.next_asset_id(db, workspace_id, self.reserved_above)
+            if asset_id is None:
+                self._no_number_left(entity)
         parent_id = await thing_commit.imported_parent_id(db, workspace_id, self.entities, entity)
         if parent_id is None:
             parent_id = await thing_commit.destination_id(db, self.job, self.progress)

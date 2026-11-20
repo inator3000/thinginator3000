@@ -656,6 +656,24 @@ async def test_taken_asset_ids_get_new_numbers_by_default(api_database, storage)
     assert cable_out["parent_id"] == box_out["id"]
 
 
+async def test_a_thing_left_without_a_number_says_so_and_is_not_counted_renumbered(
+    api_database, storage
+) -> None:
+    from app.contracts.asset_ids import MAX_ASSET_ID
+
+    alice = await member(api_database, "alice")
+    await alice.thing("My shelf", asset_id=2)
+    await alice.thing("The last number", asset_id=MAX_ASSET_ID)
+
+    done = await _import(api_database, alice, homebox_zip([entity("Box", asset_id=2)]))
+
+    assert done["status"] == "done"
+    assert (await _by_name(alice, "Box"))["asset_id"] is None
+    assert done["result"]["renumbered"] == 0
+    (warning,) = [w for w in done["result"]["warnings"] if w["code"] == "asset_id_none_left"]
+    assert warning["message"].startswith("Box: ")
+
+
 async def test_skipping_conflicts_leaves_them_out_and_keeps_their_contents(
     api_database, storage
 ) -> None:
