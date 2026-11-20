@@ -199,8 +199,21 @@ async def _run(
                 budget=import_limits.max_uncompressed_bytes,
             ),
         )
-        # The first ``done`` Things committed in an earlier attempt: the order
-        # is the archive's, the same on every read.
+        # The first ``done`` Things were handled in an earlier attempt. They
+        # are found again by their ``import_ref``, not by their place alone:
+        # a deploy between attempts may read the archive otherwise (keep
+        # other entries, order them differently). One of them that is not
+        # here is imported now, without counting it again.
+        carried = export.entities[: job.done]
+        async with session_factory() as db:
+            imported = await thing_commit.imported_refs(
+                db, job.workspace_id, [entity.import_ref for entity in carried]
+            )
+        run.counting = False
+        for entity in carried:
+            if entity.import_ref not in imported:
+                await run.import_one(entity)
+        run.counting = True
         for entity in export.entities[job.done :]:
             await run.import_one(entity)
         await _finish(session_factory, job, source, export, progress, plan)
@@ -252,22 +265,27 @@ class _Run:
     reserved_above: int
     progress: RunProgress
     files: FileStaging
+    # False while Things an earlier attempt counted as handled are looked for
+    # again: one imported now is not counted twice.
+    counting: bool = True
 
     async def import_one(self, entity: homebox.Entity) -> None:
         async with self.session_factory() as db:
             self.job.bind(db)
             workspace_id = self.job.workspace_id
             if await thing_commit.imported_id(db, workspace_id, entity.import_ref) is not None:
-                self.progress.result["already_imported"] += 1
-                await self.progress.handled(db)
-                await db.commit()
+                if self.counting:
+                    self.progress.result["already_imported"] += 1
+                    await self.progress.handled(db)
+                    await db.commit()
                 return
             if (
                 self.job.conflict_policy == "skip"
                 and entity.asset_id is not None
                 and await thing_commit.asset_taken(db, workspace_id, entity.asset_id)
             ):
-                await self._skip_conflict(db, entity)
+                if self.counting:
+                    await self._skip_conflict(db, entity)
                 return
             # No transaction stays open while the files are read and decoded.
             await db.rollback()
@@ -310,7 +328,8 @@ class _Run:
                 # Taken while its files were read.
                 await self.files.discard(stored)
                 stored.clear()
-                await self._skip_conflict(db, entity)
+                if self.counting:
+                    await self._skip_conflict(db, entity)
                 return
             self.progress.result["renumbered"] += 1
             asset_id = await thing_commit.next_asset_id(db, workspace_id, self.reserved_above)
@@ -322,6 +341,9 @@ class _Run:
         await self.source.add_thing(
             db, self.job, entity, asset_id, parent_id, stored, self.progress, self.plan
         )
-        await self.progress.handled(db)
+        if self.counting:
+            await self.progress.handled(db)
+        else:
+            await self.progress.keep_lease_in(db)
         await check.capture(db)
         await db.commit()

@@ -37,6 +37,20 @@ async def imported_id(db: AsyncSession, workspace_id: UUID, ref: str) -> UUID | 
     ).scalar_one_or_none()
 
 
+async def imported_refs(db: AsyncSession, workspace_id: UUID, refs: list[str]) -> set[str]:
+    """Those of ``refs`` a Thing of the workspace was imported as."""
+
+    found: set[str] = set()
+    for start in range(0, len(refs), 500):
+        rows = await db.execute(
+            select(Thing.import_ref).where(
+                Thing.workspace_id == workspace_id, Thing.import_ref.in_(refs[start : start + 500])
+            )
+        )
+        found.update(rows.scalars())
+    return found
+
+
 async def asset_taken(db: AsyncSession, workspace_id: UUID, asset_id: int) -> bool:
     holder = await db.execute(
         select(Thing.id).where(Thing.workspace_id == workspace_id, Thing.asset_id == asset_id)

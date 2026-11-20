@@ -736,6 +736,57 @@ async def test_a_run_that_stops_carries_on_where_it_stopped(api_database, storag
     assert len(list(storage["store"].root.rglob("*.orig"))) == 4
 
 
+async def test_a_run_carrying_on_finds_its_things_by_their_ref_not_their_place(
+    api_database, storage, monkeypatch
+) -> None:
+    from dataclasses import replace
+
+    from app.application.imports import sources
+    from app.main import app
+
+    alice = await member(api_database, "alice")
+    things = [entity(f"Thing {n}") for n in range(4)]
+    attachments = [attachment(thing, title=f"{thing['name']}.png") for thing in things]
+    data = homebox_zip(
+        things, attachments=attachments, files={a["id"]: image_bytes() for a in attachments}
+    )
+    status, preview = await _upload(alice, data)
+    assert status == 201
+    await alice.ok("POST", f"/api/imports/{preview['id']}/start", {})
+    app.dependency_overrides[get_file_store] = lambda: _FailingStore(storage["store"], 3)
+    try:
+        assert await run_queued_import(api_database)
+    finally:
+        app.dependency_overrides[get_file_store] = lambda: storage["store"]
+    stopped = await alice.ok("GET", f"/api/imports/{preview['id']}")
+    assert (stopped["status"], stopped["done"]) == ("queued", 2)
+
+    # The next attempt reads the archive in another order (a deploy between them).
+    homebox_source = sources.SOURCES["homebox"]
+    opened = homebox_source.open_export
+
+    def open_reversed(*args):
+        archive, export = opened(*args)
+        export.entities.reverse()
+        return archive, export
+
+    monkeypatch.setitem(
+        sources.SOURCES, "homebox", replace(homebox_source, open_export=open_reversed)
+    )
+    async with api_database.session_factory() as db:
+        await db.execute(update(ThingImport).values(available_at=utc_now()))
+        await db.commit()
+    assert await run_queued_import(api_database)
+
+    done = await alice.ok("GET", f"/api/imports/{preview['id']}")
+    assert done["status"] == "done"
+    assert sorted(thing["name"] for thing in await _all_things(alice)) == [
+        f"Thing {n}" for n in range(4)
+    ]
+    assert (done["done"], done["total"]) == (4, 4)
+    assert done["result"]["things"] == 4 and done["result"]["photos"] == 4
+
+
 @pytest.mark.parametrize(
     "blip",
     [
