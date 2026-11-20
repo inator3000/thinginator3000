@@ -1,4 +1,4 @@
-// On a phone the Things page picks by fingers, in Cards and Rows
+// On a phone the Things page picks by fingers, in Cards, Rows and Table
 // alike (the `chromium-touch` project: a touch screen at 390px, touches sent
 // as the screen sends them). A long press picks a Thing and opens nothing;
 // a phone sends no click as it lifts, and the next Thing then takes one tap,
@@ -139,6 +139,16 @@ const VIEWS = {
         .querySelectorAll<HTMLElement>('.t-thing-row')
         [n].querySelector('.ik-row__main')
         ?.getAttribute('aria-pressed') === 'true',
+  },
+  table: {
+    at: (n: number) =>
+      document
+        .querySelectorAll<HTMLElement>('.ik-data-table tbody tr')
+        [n].querySelector<HTMLElement>('.t-table__name, .t-table__pick')!,
+    picked: (n: number) =>
+      !!document
+        .querySelectorAll<HTMLElement>('.ik-data-table tbody tr')
+        [n].querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked,
   },
 }
 

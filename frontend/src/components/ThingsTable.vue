@@ -37,24 +37,56 @@ const props = withDefaults(
      * with ↑/↓ is told "position N of M".
      */
     rowAttrs?: (thing: ThingListItem, index: number) => Record<string, unknown>
+    /**
+     * The Things page's rows can be picked: a finger held on a row (`hold`,
+     * `release`) picks it, as a card is; selecting, a press anywhere on a
+     * row is the page's (`press`), the checkbox's included.
+     */
+    pickable?: boolean
     /** `false`: Columns stands in the page's own head over the table, not in a bar of the table's. */
     columnPicker?: boolean
     /** The columns the list is sorted by, shown after Name while it is (not among the chosen). */
     sorted?: readonly string[]
   }>(),
-  { columnPicker: true, thenBy: () => [], sorted: () => [] },
+  { columnPicker: true, thenBy: () => [], sorted: () => [], pickable: false },
 )
 const columns = defineModel<string[]>('columns', { required: true })
 const emit = defineEmits<{
   sort: [sort: DataTableSort]
-  /** A checkbox changed: with Shift held, the run since the last one picked. */
-  pick: [thing: ThingListItem, on: boolean, range: boolean]
+  /** Selecting, a click on a row or its checkbox: the page picks (a shift-click, the run since the last one). */
+  press: [event: MouseEvent, thing: ThingListItem]
+  /** A finger (or the pointer) went down on a row, for a long press to pick it. */
+  hold: [event: PointerEvent, thing: ThingListItem]
+  release: [event: PointerEvent]
 }>()
-// Was Shift held for the checkbox's click (read before its change)?
-let shift = false
-function readShift(event: MouseEvent) {
-  shift = event.shiftKey
+// The checkbox does not change itself: the row's click picks, once for a
+// press on the box, its label or the rest of the row (the page's own rules,
+// a shift-click's run, a long press's click on lifting, a finger's tap made
+// with another finger down that the browser sends no click for).
+function keepBox(event: MouseEvent) {
+  event.preventDefault()
 }
+// A long press on a phone picks the row: the name link's own menu stays shut for a finger.
+let touched = false
+const pickAttrs = (thing: ThingListItem) => ({
+  class: 't-table__row--holdable',
+  onPointerdown: (event: PointerEvent) => {
+    touched = event.pointerType === 'touch'
+    emit('hold', event, thing)
+  },
+  onPointerup: (event: PointerEvent) => emit('release', event),
+  onPointercancel: (event: PointerEvent) => emit('release', event),
+  onContextmenu: (event: MouseEvent) => {
+    if (touched) event.preventDefault()
+  },
+  onClick: (event: MouseEvent) => {
+    if (props.picked) emit('press', event, thing)
+  },
+})
+const attrsOf = (thing: ThingListItem, index: number) => ({
+  ...props.rowAttrs?.(thing, index),
+  ...(props.pickable ? pickAttrs(thing) : {}),
+})
 // A shift-click picks a run; it does not select the text of the rows between.
 function noTextRun(event: MouseEvent) {
   if (event.shiftKey) event.preventDefault()
@@ -90,7 +122,7 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
       :value="value"
       :sort="sort"
       :then-by="thenBy"
-      :row-attrs="rowAttrs"
+      :row-attrs="rowAttrs || pickable ? attrsOf : undefined"
       aria-label="Things"
       @update:sort="emit('sort', $event)"
     >
@@ -98,16 +130,13 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
         <span
           v-if="column.key === 'name' && picked"
           class="t-table__pick"
-          @click.capture="readShift"
+          @click.capture="keepBox"
           @mousedown="noTextRun"
         >
           <!-- The name is the checkbox's label: a click on it picks the row too.
                The box stands in the picture's square, so the name and every
                column keep their place as selecting starts and ends. -->
-          <Checkbox
-            :model-value="picked.has(row.id)"
-            @update:model-value="emit('pick', row, $event, shift)"
-          >
+          <Checkbox :model-value="picked.has(row.id)">
             <span class="t-table__name-text">{{ text }}</span>
           </Checkbox>
         </span>
@@ -138,6 +167,10 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
 </template>
 
 <style scoped>
+/* A finger held on a row picks it: no callout for its link on a phone. */
+:deep(.t-table__row--holdable) {
+  -webkit-touch-callout: none;
+}
 /* A block, as the link is, not an inline box on a line of text: the name
    centred on the cell's middle exactly as at rest. */
 .t-table__pick {

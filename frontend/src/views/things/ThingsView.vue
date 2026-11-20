@@ -958,8 +958,11 @@ onMounted(() => {
           :sorted="sortedColumns"
           :picked="selecting ? sel.picked.value : undefined"
           :column-picker="false"
+          :pickable="canEdit"
           @sort="sortTo($event.key, $event.direction)"
-          @pick="(thing, on, range) => sel.pick(thing, on, range)"
+          @press="onRow"
+          @hold="(event, thing) => press(thing, event)"
+          @release="unpress"
         />
         <CardRows v-else-if="view === 'rows' && found.length" class="t-results__rows">
           <ThingRow
