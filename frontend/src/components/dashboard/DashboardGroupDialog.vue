@@ -92,6 +92,11 @@ const previewFailure = ref('')
 const previewing = ref(false)
 
 const editing = computed(() => Boolean(props.card))
+// The group as Save would send it, and as the dialog opened with it: unlike,
+// closing asks before the edits go.
+const draft = computed(() => JSON.stringify(body()))
+const opened = ref('')
+const dirty = computed(() => !loading.value && draft.value !== opened.value)
 
 function tileBody(tile: TileDraft): DashboardTileInput {
   const note = tile.note.trim()
@@ -180,6 +185,7 @@ async function open() {
   title.value = card?.title ?? ''
   clickThrough.value = card?.click_through ?? true
   tiles.value = card?.tiles?.length ? card.tiles.map(draftOf) : [draftOf()]
+  opened.value = draft.value
   try {
     await load()
   } catch (error) {
@@ -288,6 +294,7 @@ async function save() {
     subtitle="Tiles, each the figure of its own search"
     size="medium"
     :busy="saving"
+    :dirty="dirty"
   >
     <Loading v-if="loading" label="Loading…" />
     <FormStack v-else class="t-group-dialog">

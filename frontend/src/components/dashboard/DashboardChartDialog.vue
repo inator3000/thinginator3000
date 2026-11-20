@@ -87,6 +87,12 @@ const previewFailure = ref('')
 const previewing = ref(false)
 
 const editing = computed(() => Boolean(props.card))
+// The chart as Save would send it, and as the dialog opened with it:
+// unlike, closing asks before the edits go (a field only a sum uses is no
+// edit of a count).
+const draft = computed(() => JSON.stringify(body()))
+const opened = ref('')
+const dirty = computed(() => !loading.value && draft.value !== opened.value)
 const startOptions = computed(() => [
   ...PRESETS.map((preset) => ({ value: preset.key, label: preset.label, group: 'Presets' })),
   ...lists.value.map((one) => ({ value: one.id, label: one.name, group: 'Lists' })),
@@ -140,6 +146,7 @@ async function open() {
   steps.value = card?.chart_steps ?? 12
   title.value = card?.title && card.title !== 'Things' ? card.title : ''
   clickThrough.value = card?.click_through ?? true
+  opened.value = draft.value
   try {
     await load()
   } catch (error) {
@@ -224,6 +231,7 @@ async function save() {
     subtitle="A search's things over time"
     size="medium"
     :busy="saving"
+    :dirty="dirty"
   >
     <Loading v-if="loading" label="Loading…" />
     <FormStack v-else class="t-chart-dialog">

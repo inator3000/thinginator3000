@@ -98,6 +98,21 @@ const startOptions = computed(() => [
 ])
 const needsField = computed(() => ['sum', 'avg', 'top'].includes(aggregate.value))
 const needsN = computed(() => !['count', 'sum', 'avg'].includes(aggregate.value))
+// The card as Save would send it, and as the dialog opened with it: unlike,
+// closing asks before the edits go. A field or an N the shown format does
+// not use is no edit (Count → Sum → Count is the card it was).
+const draft = computed(() =>
+  JSON.stringify([
+    query.value.trim(),
+    aggregate.value,
+    needsField.value ? field.value : null,
+    needsN.value ? topN.value : null,
+    title.value.trim(),
+    clickThrough.value,
+  ]),
+)
+const opened = ref('')
+const dirty = computed(() => !loading.value && draft.value !== opened.value)
 // Show picked on a new card: N follows the format's own while it is the last
 // one's, as the user left it once they changed it. A card edited keeps its N.
 const showAs = computed({
@@ -164,6 +179,7 @@ async function open() {
   topN.value = card?.top_n ?? defaultTopN(card?.aggregate ?? 'count')
   title.value = card?.title && card.title !== 'Things' ? card.title : ''
   clickThrough.value = card?.click_through ?? true
+  opened.value = draft.value
   try {
     await load()
   } catch (error) {
@@ -262,6 +278,7 @@ async function save() {
     subtitle="The Things a search finds"
     size="medium"
     :busy="saving"
+    :dirty="dirty"
   >
     <Loading v-if="loading" label="Loading…" />
     <FormStack v-else class="t-card-dialog">
