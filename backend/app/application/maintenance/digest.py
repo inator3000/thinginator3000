@@ -14,6 +14,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime
 from typing import Any, Protocol
+from urllib.parse import urlencode
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -169,6 +170,13 @@ class Sender(Protocol):
     def send(self, user_id: Any, title: str, body: str = "", **options: Any) -> Awaitable[Any]: ...
 
 
+def link(workspace_id: UUID, overdue: int) -> str:
+    """The digest's maintenance page, in its own workspace: an account gets one
+    per workspace, and the tab it opens in may be working in another."""
+    due = "overdue" if overdue else "7"
+    return f"/maintenance?{urlencode({'due': due, 'workspace': str(workspace_id)})}"
+
+
 async def run_digest(
     session_factory: async_sessionmaker[AsyncSession],
     sender: Sender,
@@ -213,7 +221,7 @@ async def run_digest(
                 f"Maintenance · {name}",
                 body_text(overdue, due_today),
                 tag=tag(workspace_id),
-                url="/maintenance?due=overdue" if overdue else "/maintenance?due=7",
+                url=link(workspace_id, overdue),
             )
             sent += 1
         except Exception:

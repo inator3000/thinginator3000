@@ -7,5 +7,6 @@ import './styles/tailwind.css'
 import './styles/modals.css'
 
 createApp(App).use(createPinia()).use(router).mount('#app')
-// A click on a maintenance digest opens its page in whichever tab is open.
+// A click on a maintenance digest opens its page in whichever tab is open;
+// the router switches to the workspace its link names.
 void registerPushServiceWorker({ navigate: (path) => router.push(path) })

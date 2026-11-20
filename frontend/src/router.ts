@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import {
+  firstQueryValue,
   installInatorRouterLifecycle,
   installModalRoutes,
   modalRoute,
@@ -117,4 +118,21 @@ installInatorRouterLifecycle({
   bootstrap: () => useAuthStore().bootstrap(),
   isAuthenticated: () => useAuthStore().isAuthenticated,
   appTitle: 'Thinginator3000',
+})
+
+// A link that names a workspace (`?workspace=<id>`, as a maintenance digest's
+// notification does: one per workspace) opens in it, whichever workspace the
+// tab was in. Only once the navigation is confirmed, as switchWorkspace does:
+// the open page's leave question is asked once, and kept edits keep both the
+// page and its workspace. The page then mounts in the new workspace, and a
+// query-only replace leaves the address with only the page.
+router.afterEach((to, _from, failure) => {
+  if (failure || !('workspace' in to.query)) return
+  const id = firstQueryValue(to.query.workspace)
+  const auth = useAuthStore()
+  if (id && auth.user?.workspaces.some((one) => String(one.id) === id)) {
+    auth.setActiveWorkspace(id)
+  }
+  const { workspace: _named, ...query } = to.query
+  void router.replace({ path: to.path, query, hash: to.hash })
 })

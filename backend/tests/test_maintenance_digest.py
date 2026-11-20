@@ -1,6 +1,7 @@
 """The daily maintenance digest: an account's own setting (off by default,
 09:00, its zone), and the job that sends each workspace's digest once a day
-at that time, only with something due.
+at that time, only with something due. Its link names the workspace, so a
+click opens that workspace's maintenance whichever one the tab is in.
 
 Every test runs on a SQLite file and, with ``INATOR_TEST_POSTGRES_URL``, on
 its own PostgreSQL database.
@@ -9,6 +10,7 @@ its own PostgreSQL database.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
 
 import pytest
@@ -24,6 +26,11 @@ pytestmark = pytest.mark.asyncio
 PATH = "/api/account/maintenance-digest"
 # 17 Nov 2026, 07:30 UTC: 09:30 in Kyiv (UTC+2), 02:30 in New York.
 NOW = datetime(2026, 11, 17, 7, 30, tzinfo=UTC)
+
+
+def _link(sent: dict) -> tuple[str, dict[str, list[str]]]:
+    url = urlsplit(sent["url"])
+    return url.path, parse_qs(url.query)
 
 
 class FakeSender:
@@ -97,7 +104,7 @@ async def test_sends_each_workspaces_digest_once_a_day_at_its_time(api_database)
     workspace = (await alice.ok("GET", "/api/workspaces"))["default_workspace_id"]
     assert sent["body"] == "1 overdue, 1 due today"
     assert sent["tag"] == f"maintenance:{workspace}"
-    assert sent["url"] == "/maintenance?due=overdue"
+    assert _link(sent) == ("/maintenance", {"due": ["overdue"], "workspace": [workspace]})
     # The next day it comes again.
     tomorrow = await run_digest(
         api_database.session_factory, sender, now=lambda: NOW.replace(day=18)
@@ -195,5 +202,11 @@ async def test_a_member_gets_one_digest_per_workspace(api_database) -> None:
     assert set(by_body) == {"1 overdue", "1 due today"}
     assert by_body["1 overdue"]["title"] == "Maintenance · Cottage"
     assert by_body["1 overdue"]["tag"] == f"maintenance:{shared['id']}"
+    # Each opens its own workspace's maintenance, not the one the tab is in.
+    assert _link(by_body["1 overdue"]) == (
+        "/maintenance",
+        {"due": ["overdue"], "workspace": [shared["id"]]},
+    )
+    assert _link(by_body["1 due today"]) == ("/maintenance", {"due": ["7"], "workspace": [home]})
     me = (await bob.ok("GET", "/api/auth/me"))["id"]
     assert {sent["user_id"] for sent in sender.sent} == {me}
