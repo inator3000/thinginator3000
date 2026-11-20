@@ -247,6 +247,33 @@ describe('Customize saves the layout as it changes', () => {
     expect(where('classes')?.hidden).toBe(false)
   })
 
+  it('keeps what each card shows as read for the browser’s day once a move is saved', async () => {
+    const total = (amount: string) => ({
+      things: 1,
+      valued: 1,
+      lines: [{ currency: 'EUR', amount, things: 1 }],
+    })
+    await open(
+      home().map((one) => (one.key === 'paid' ? { ...one, result: total('1240.00') } : one)),
+    )
+    // The save's answer is worked out on the server's day: another total.
+    api.saveDashboardLayout.mockImplementation(async (_id: string, body: Layout) => {
+      const answer = keep(body)
+      return {
+        ...answer,
+        cards: answer.cards.map((one) =>
+          one.key === 'paid' ? { ...one, result: total('5.00') } : one,
+        ),
+      }
+    })
+    await press('Customize dashboard')
+    expect(text(document.querySelector('[data-card="paid"]'))).toContain('1,240')
+    await press('Move Recently added down')
+    expect(api.saveDashboardLayout).toHaveBeenCalledTimes(1)
+    expect(wide()).toEqual(['places', 'recently_added'])
+    expect(text(document.querySelector('[data-card="paid"]'))).toContain('1,240')
+  })
+
   it('asks before the tab closes while a save is on its way, and not after', async () => {
     await open()
     const answer = held()

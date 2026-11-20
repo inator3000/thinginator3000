@@ -300,17 +300,9 @@ let leaving = false
 async function sendLayout(id: string, body: ReturnType<typeof layoutBody>): Promise<boolean> {
   try {
     const saved = await api.saveDashboardLayout(id, body)
-    if (id !== dashboardId.value) return true
-    confirmed = saved.cards.map(placed)
-    // The cards as the server has them, unless another change is on its way
-    // or a card came or went meanwhile.
-    const same = (list: DashboardCard[]) =>
-      list
-        .map((card) => card.key)
-        .sort()
-        .join()
-    if (!layoutSaves.waiting(id) && same(saved.cards) === same(cards.value))
-      cards.value = saved.cards
+    // Only the places: the page shows them already, and what each card shows
+    // stays as read for the browser's day (the answer is the server's).
+    if (id === dashboardId.value) confirmed = saved.cards.map(placed)
     return true
   } catch (error) {
     // The changes after this one build on it: they go too.

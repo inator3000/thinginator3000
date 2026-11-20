@@ -7,8 +7,6 @@ export interface SerialSaves<T> {
   idle: () => Promise<boolean>
   /** The saves still waiting for `id` are not sent (one before them failed). */
   drop: (id: string) => void
-  /** Whether a save for `id` is waiting for its turn. */
-  waiting: (id: string) => boolean
   /** Whether a save is on its way or waiting. */
   busy: Readonly<Ref<boolean>>
 }
@@ -51,7 +49,6 @@ export function createSerialSaves<T>(
     drop(id) {
       for (let at = queue.length - 1; at >= 0; at--) if (queue[at]?.id === id) queue.splice(at, 1)
     },
-    waiting: (id) => queue.some((one) => one.id === id),
     busy,
   }
 }
