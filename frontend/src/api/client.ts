@@ -88,6 +88,7 @@ import type {
   WorkspaceInviteCreated,
   WorkspaceInviteInput,
   WorkspaceInvitePreview,
+  WorkspaceOk,
   WorkspaceMember,
   WorkspacePatch,
   DefaultSearch,
@@ -564,7 +565,7 @@ export const api = {
     }),
   /** `confirmName`: the workspace's name as the user typed it; the server compares. */
   deleteWorkspace: (id: string, confirmName: string) =>
-    request<void>(path`/workspaces/${id}`, {
+    request<WorkspaceOk>(path`/workspaces/${id}`, {
       method: 'DELETE',
       json: { confirm_name: confirmName },
       workspace: false,
@@ -577,7 +578,7 @@ export const api = {
     }),
   /** The user's own id leaves the workspace. */
   removeMember: (id: string, userId: string) =>
-    request<void>(path`/workspaces/${id}/members/${userId}`, {
+    request<WorkspaceOk>(path`/workspaces/${id}/members/${userId}`, {
       method: 'DELETE',
       workspace: false,
     }),
@@ -588,7 +589,7 @@ export const api = {
       workspace: false,
     }),
   revokeWorkspaceInvite: (id: string, inviteId: string) =>
-    request<void>(path`/workspaces/${id}/invites/${inviteId}`, {
+    request<WorkspaceOk>(path`/workspaces/${id}/invites/${inviteId}`, {
       method: 'DELETE',
       workspace: false,
     }),

@@ -184,3 +184,5 @@ export type WorkspaceInviteInput = JsonRequest<'/api/workspaces/{workspace_id}/i
 export type WorkspaceInvitePreview = Component<'WorkspaceInvitePreviewOut'>
 export type WorkspacePatch = JsonRequest<'/api/workspaces/{workspace_id}', 'patch'>
 export type WorkspaceContents = Component<'WorkspaceContentsOut'>
+/** What deleting a workspace, removing a member or revoking an invite answers. */
+export type WorkspaceOk = Component<'WorkspaceOkOut'>
