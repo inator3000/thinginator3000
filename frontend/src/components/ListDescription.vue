@@ -151,8 +151,11 @@ const bodyId = `l-desc-${Math.random().toString(36).slice(2, 8)}`
 .l-desc__row--open .l-desc__toggle {
   flex: 0 0 auto;
 }
-.l-desc__toggle:hover {
-  background: var(--color-surface-2, rgba(255, 255, 255, 0.04));
+/* Only a mouse lights the row: a touch screen keeps :hover where a finger last pressed. */
+@media (hover: hover) and (pointer: fine) {
+  .l-desc__toggle:hover {
+    background: var(--color-surface-2);
+  }
 }
 .l-desc__toggle:focus-visible {
   outline: 2px solid var(--color-brand);
@@ -184,7 +187,7 @@ const bodyId = `l-desc-${Math.random().toString(36).slice(2, 8)}`
 .l-desc__row--open .l-desc__chevron {
   transform: rotate(180deg);
 }
-/* The pencil: on a pointer that hovers, with the row under it or on focus; on touch, always. */
+/* The pencil: with a mouse, while the row is under it or on focus; on touch or a stylus, always. */
 .l-desc__edit {
   display: inline-flex;
   flex: 0 0 auto;
@@ -194,11 +197,15 @@ const bodyId = `l-desc-${Math.random().toString(36).slice(2, 8)}`
 .l-desc__row--open .l-desc__edit {
   margin-top: 2px;
 }
-.l-desc:hover .l-desc__edit,
 .l-desc__edit:focus-within {
   opacity: 1;
 }
-@media (hover: none) {
+@media (hover: hover) and (pointer: fine) {
+  .l-desc:hover .l-desc__edit {
+    opacity: 1;
+  }
+}
+@media not ((hover: hover) and (pointer: fine)) {
   .l-desc__edit {
     opacity: 1;
   }
