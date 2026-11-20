@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
@@ -330,6 +331,31 @@ async def test_an_owners_save_leaves_other_members_own_pages(api_database) -> No
     assert status == 200, saved
     status, listed = await editor("GET", "/api/dashboards")
     assert [one["name"] for one in listed["dashboards"]] == ["Home", "Theirs"]
+
+
+async def test_a_save_naming_another_workspaces_page_answers_as_an_unknown_one(
+    api_database,
+) -> None:
+    # A page's id names a page of ``read``, ``delete`` the ones left out:
+    # another workspace's page in either is answered like one that never
+    # existed, and neither workspace's pages change.
+    bob = await member(api_database, "all-cross-bob")
+    bob_home, _bob_mine = await _pages(bob)
+    bob_before = await bob.ok("GET", EDITABLE)
+
+    answers = {}
+    for label, foreign in (("bob's", bob_home), ("none", str(uuid4()))):
+        alice = await member(api_database, f"all-cross-{len(answers)}")
+        await _pages(alice)
+        read = await alice.ok("GET", EDITABLE)
+        first, second = read["pages"]
+        as_page = await _save(alice, read, [{**first, "id": foreign}, second], [first["id"]])
+        as_deleted = await _save(alice, read, [first], [second["id"], foreign])
+        answers[label] = (as_page[0], as_deleted[0])
+        assert await alice.ok("GET", EDITABLE) == read, label
+    assert answers["bob's"] == answers["none"], answers
+    assert all(400 <= status < 500 for status in answers["none"]), answers
+    assert await bob.ok("GET", EDITABLE) == bob_before
 
 
 async def _fails(request) -> None:

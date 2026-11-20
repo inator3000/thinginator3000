@@ -68,7 +68,15 @@ class _Order:
 
 
 def _order(keys: _SortKeys, sort: str, *directions: str) -> _Order:
-    codec = BindableCursorCodec(namespace=CURSOR_NAMESPACE, sort=sort, key_types=keys.types)
+    # A price total in whole cents passes int64 (up to PRICE_CENTS_LIMIT), so
+    # its order leaves the kit's int64 bound off; _cursor_values bounds it.
+    priced = keys is _BY_PRICE or "cents" in keys.kinds
+    codec = BindableCursorCodec(
+        namespace=CURSOR_NAMESPACE,
+        sort=sort,
+        key_types=keys.types,
+        int_bits=None if priced else 64,
+    )
     return _Order(keys, codec, directions)
 
 

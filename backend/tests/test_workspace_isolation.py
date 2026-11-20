@@ -88,6 +88,51 @@ PUBLIC_LIST_ROUTES = (
 )
 
 
+# Writes that name no workspace row: nothing for the probe runner to send B's ids in.
+NO_ID_ROUTES = {
+    **{
+        route: "the caller's own sign-in, session or profile (backend-kit's auth routes): no id"
+        for route in (
+            "POST /api/auth/login",
+            "POST /api/auth/logout",
+            "PATCH /api/auth/me",
+            "POST /api/auth/password",
+            "POST /api/auth/password-reset",
+            "POST /api/auth/refresh",
+            "POST /api/auth/register",
+            "POST /api/auth/revoke-all",
+        )
+    },
+    "PUT /api/account/maintenance-digest": "the caller's own digest setting: no id",
+    "PATCH /api/admin/settings": "installation settings, admin-only: no workspace row",
+    "POST /api/invites": "an installation invite, admin-only: no workspace row",
+    "POST /api/workspaces": "creates a workspace of the caller's: no id",
+    "POST /api/tokens": "mints the caller's token in the header's workspace: no id in the body",
+    "PUT /api/settings": "the header's workspace's settings: no id in the body",
+    "POST /api/dashboards": "adds a page to the header's workspace: no id",
+    "PUT /api/dashboards/definition": (
+        "a page's id names a page of the body's own ``read``, which the runner cannot "
+        "build per probe; test_dashboard_all_pages compares B's page id, as a page and "
+        "in ``delete``, with a never-existing one"
+    ),
+    "PUT /api/classes/builtin/{block}": (
+        "a field's id is nested in the class's fields, a name the runner does not read; "
+        "test_builtin_fields compares another workspace's field id with a never-existing one"
+    ),
+    "POST /api/dashboards/import": "adds a page from a file: no id in the body",
+    "POST /api/dashboards/import-pages": (
+        "adds a page per page of a file: a page's id in the file is not read, every page is new"
+    ),
+    **{
+        f"POST /api/dashboard-{kind}/preview": (
+            "renders the definition it is sent: a card's search names a list or class by "
+            "its name, not its id"
+        )
+        for kind in ("cards", "charts", "groups")
+    },
+}
+
+
 async def _send(client: ProbeClient, method: str, path: str, body: Any = None, **query: str) -> Any:
     response = await client(ProbeRequest(method, path, tuple(query.items()), body))
     assert response.status < 300, (method, path, response.status, response.text)
@@ -286,7 +331,13 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
         "POST /api/things": ids(field_id="text_field_id"),
         "PUT /api/things/{thing_id}/fields": ids(thing_id="parent_id", field_id="text_field_id"),
         # The edit form's Save: the classes the Thing keeps and their values.
-        "PATCH /api/things/{thing_id}": ids(thing_id="parent_id", field_id="text_field_id"),
+        # Classes it keeps, one it gains, and one it does not carry to remove.
+        "PATCH /api/things/{thing_id}": ids(
+            thing_id="parent_id",
+            field_id="text_field_id",
+            add_class_id="class_id",
+            remove_class_id="spare_class_id",
+        ),
         "PUT /api/things/{thing_id}/slot": ids(thing_id="thing_id"),
         "DELETE /api/things/{thing_id}/events/{event_id}": ids(
             thing_id="thing_id", event_id="event_id"
@@ -307,7 +358,14 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
                 "DELETE /api/lists/{list_id}/items/{thing_id}",
             )
         },
-        "PUT /api/lists/{list_id}/order": ids(list_id="static_list_id"),
+        "PUT /api/lists/{list_id}/order": ids(list_id="static_list_id", thing_id="thing_id"),
+        # ``ids`` are the pages put in order, the Things exported.
+        "PUT /api/dashboards/order": ids(ids="dashboard_id"),
+        "POST /api/things:export": ids(ids="thing_id"),
+        # The page opened last, by its id.
+        "PUT /api/dashboards/last": ids(id="dashboard_id"),
+        # An item field accepts Things of these classes.
+        "POST /api/classes": ids(accepts_class_id="class_id"),
         # A static list's reservations: B's list with B's visitor's, A's with A's.
         **{
             route: ids(list_id="static_list_id")
@@ -317,7 +375,7 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
                 "DELETE /api/lists/{list_id}/reservations/{reservation_id}",
             )
         },
-        "PUT /api/classes/{class_id}": ids(class_id="spare_class_id"),
+        "PUT /api/classes/{class_id}": ids(class_id="spare_class_id", accepts_class_id="class_id"),
         "DELETE /api/classes/{class_id}": ids(class_id="spare_class_id"),
         # Starting A's pending import makes it run: the delete takes the one that ran.
         "DELETE /api/imports/{import_id}": ids(import_id="finished_import_id"),
@@ -343,7 +401,7 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
 def _class_body(name: str, ids: dict[str, str]) -> dict:
     return {
         "name": name,
-        "fields": [{"name": "Bay", "type": "item", "accepts_class_ids": [ids["class_id"]]}],
+        "fields": [{"name": "Bay", "type": "item", "accepts_class_ids": [ids["accepts_class_id"]]}],
     }
 
 
@@ -376,6 +434,8 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
             # class's, read again right before A's own save.
             spare = await _send(client_a, "GET", f"/api/classes/{own['spare_class_id']}")
             class_read_at = [spare["updated_at"]]
+            # The shared pages in their order, read right before A's own reorder.
+            order_now: list[str] = []
 
             async def fresh_own_ids(route: str) -> dict[str, str]:
                 # A list's Things change under each control: a fresh static list
@@ -395,7 +455,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         {"kind": "static", "name": f"probe list {uuid4().hex[:6]}"},
                     )
                     thing = await _send(client_a, "POST", "/api/things", {"name": "probe pick"})
-                    if not route.startswith(("POST", "PUT")):
+                    if not route.startswith("POST"):
                         await _send(
                             client_a,
                             "POST",
@@ -490,6 +550,12 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     await _send(carol, "POST", f"/api/workspace-invites/{invite['code']}/accept")
                     carol_id = (await _send(carol, "GET", "/api/auth/me"))["id"]
                     return {"workspace_id": shared["id"], "user_id": carol_id}
+                # An order names every shared page there is now: A's, read again.
+                if route == "PUT /api/dashboards/order":
+                    listed = await _send(client_a, "GET", "/api/dashboards")
+                    order_now[:] = [
+                        page["id"] for page in listed["dashboards"] if page["scope"] == "shared"
+                    ]
                 if route == "PUT /api/classes/{class_id}":
                     spare = await _send(client_a, "GET", f"/api/classes/{own['spare_class_id']}")
                     class_read_at[:] = [spare["updated_at"]]
@@ -557,6 +623,9 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 },
                 route_ids=_route_ids(foreign, own),
                 # An asset id is a number, not a uuid: one neither workspace has.
+                # A static list's order names exactly its Things: any other, B's or
+                # none, is a 409, as is a page order that is not the pages there are.
+                refusal_statuses={400, 403, 404, 409, 422},
                 absent_id=lambda name: "000-777" if name == "asset" else str(uuid4()),
                 shared_values={
                     "asset_id": "body field: a number, not a workspace id",
@@ -584,6 +653,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "bob card",
                 ],
                 excluded={
+                    **NO_ID_ROUTES,
                     **{
                         route: (
                             "an invite code is the capability to join its workspace, by "
@@ -668,7 +738,8 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     },
                     "PATCH /api/things/{thing_id}": lambda ids: {
                         "notes": "probe",
-                        "add_class_ids": [ids["class_id"]],
+                        "remove_class_ids": [ids["remove_class_id"]],
+                        "add_class_ids": [ids["add_class_id"]],
                         "field_values": [{"field_id": ids["field_id"], "value": "probe"}],
                     },
                     "POST /api/things/{thing_id}/move": lambda ids: {
@@ -713,8 +784,13 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     },
                     "POST /api/lists/{list_id}/items": lambda ids: {"thing_id": ids["thing_id"]},
                     "PATCH /api/lists/{list_id}/items/{thing_id}": {"note": "probe note"},
-                    # By its list alone: A's control is an empty list, put in no order.
-                    "PUT /api/lists/{list_id}/order": {"thing_ids": []},
+                    "PUT /api/lists/{list_id}/order": lambda ids: {"thing_ids": [ids["thing_id"]]},
+                    # B's page first, then A's others: A's control is A's order as it is.
+                    "PUT /api/dashboards/order": lambda ids: {
+                        "ids": [ids["ids"], *(one for one in order_now if one != ids["ids"])]
+                    },
+                    "POST /api/things:export": lambda ids: {"ids": [ids["ids"]]},
+                    "PUT /api/dashboards/last": lambda ids: {"id": ids["id"]},
                     # A card's search names a list by its name, not its id: no id in the body.
                     "POST /api/dashboards/{dashboard_id}/cards": {
                         "kind": "query",
@@ -761,6 +837,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 "POST /api/imports/thinginator",
                 "POST /api/things:bulk",
                 "POST /api/lists/{list_id}/items:bulk",
+                *NO_ID_ROUTES,
             }
             # The runner proves something only if it reached the routes.
             assert len(report.probed) >= 18, report.probed

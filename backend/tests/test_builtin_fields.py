@@ -343,6 +343,29 @@ async def test_each_workspace_changes_its_own_builtin_classes(api_database) -> N
     assert [f["name"] for f in alice_details["custom_fields"]] == ["Firmware"]
 
 
+async def test_a_save_naming_another_workspaces_field_answers_as_an_unknown_one(
+    api_database,
+) -> None:
+    # A field's id in the body names a field to keep: another workspace's is
+    # answered like one that never existed, and that field stays as it was.
+    alice = await member(api_database, "fields-alice")
+    bob = await member(api_database, "fields-bob")
+    firmware = await _with_field(alice, "details", "Firmware")
+
+    answers = {}
+    for label, field_id in (("alice's", firmware), ("none", str(uuid4()))):
+        status, body, _ = await bob.edit_class(
+            "/api/classes/builtin/details",
+            {"fields": [{"id": field_id, "name": "Taken", "type": "text"}]},
+        )
+        answers[label] = (status, body["detail"]["code"])
+    assert answers["alice's"] == answers["none"], answers
+    assert 400 <= answers["none"][0] < 500
+    assert (await _builtin(bob, "details"))["custom_fields"] == []
+    alice_fields = (await _builtin(alice, "details"))["custom_fields"]
+    assert [(f["id"], f["name"]) for f in alice_fields] == [(firmware, "Firmware")]
+
+
 async def test_migration_lets_a_custom_details_class_stay(postgres_database: str) -> None:
     url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
     database_url = url.render_as_string(hide_password=False)
