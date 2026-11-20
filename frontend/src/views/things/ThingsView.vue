@@ -702,10 +702,13 @@ function counted(count: number, matching: boolean): string {
 // Over a default search that filters: the count says so, its query in the
 // link's tooltip, the link to where it is set (Settings → General).
 const defaultShown = computed(() => overDefault.value && !!baseSearch.value.trim())
-const defaultUnreadable = computed(() => unreadableDefault.value?.text === settings.defaultSearch)
+// The default search's own reading failure, if the one set is what failed.
+const defaultUnreadable = computed(() =>
+  unreadableDefault.value?.text === settings.defaultSearch ? unreadableDefault.value : null,
+)
 const defaultTitle = computed(() =>
-  unreadableDefault.value?.text === settings.defaultSearch
-    ? `The default search ${settings.defaultSearch} can no longer be read (${unreadableDefault.value.message}): showing ${DEFAULT_SEARCH} until it is changed in Settings → General`
+  defaultUnreadable.value
+    ? `The default search ${settings.defaultSearch} can no longer be read (${defaultUnreadable.value.message}): showing ${DEFAULT_SEARCH} until it is changed in Settings → General`
     : `Default search: ${settings.defaultSearch}`,
 )
 const subtitle = computed(() =>
