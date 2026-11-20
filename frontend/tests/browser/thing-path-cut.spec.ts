@@ -318,4 +318,21 @@ describe('a deep path on a narrow line', () => {
       expect(blank, `"${read(line)}"`).toBeLessThan(1)
     }
   })
+
+  // The other way: a font narrower than the one the line was measured in
+  // gives back the places folded for it.
+  it('unfolds what a narrower font gives room for', async () => {
+    const width = await fits(ONE_FOLDED)
+    document.body.style.letterSpacing = '3px'
+    try {
+      const line = await at(width)
+      expect(read(line)).not.toBe(ONE_FOLDED)
+      document.body.style.letterSpacing = ''
+      document.fonts.dispatchEvent(new Event('loadingdone'))
+      await frames()
+      expect(read(line)).toBe(ONE_FOLDED)
+    } finally {
+      document.body.style.letterSpacing = ''
+    }
+  })
 })
