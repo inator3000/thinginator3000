@@ -55,9 +55,9 @@ from app.transport.http_errors import error_responses
 
 router = APIRouter(tags=["things"])
 
-# A save takes the longest body its model allows (every page and card at the
-# limits), never less than the kit's default: what the editor was given is
-# saved back. The editor reads the cap with what it edits
+# A save takes the longest body its model allows written in ASCII without
+# escapes (every page and card at the limits), never less than the kit's
+# default: what the editor was given is saved back. The editor reads the cap with what it edits
 # (``Definition-Max-Bytes``) and says so before it sends more.
 PAGE_SAVE_MAX_BYTES = max(
     DEFAULT_REQUEST_BODY_MAX_BYTES, max_json_length(DashboardDefinitionSaveIn)

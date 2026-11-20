@@ -1,8 +1,12 @@
-"""The longest JSON a request model accepts, from its own limits.
+"""The longest ASCII JSON without escapes a request model accepts, from its
+own limits.
 
-A route whose body may be larger than the kit's default cap takes the cap
-its model allows (``request_body_limit(max_json_length(Model))``), so the
-cap follows the model's limits as they change rather than a guess.
+A route whose body may be larger than the kit's default cap takes that
+length as its cap (``request_body_limit(max_json_length(Model))``), so the
+cap follows the model's limits as they change rather than a guess. It is
+not a true upper bound: a ``"`` in a string is written as two characters
+and a Cyrillic letter is two bytes in UTF-8, so a body at every limit in
+those is longer, and refused.
 """
 
 from __future__ import annotations
@@ -19,7 +23,7 @@ _FORMATS = {"uuid": 36, "date": 10, "date-time": 32}
 def max_json_length(model: type[BaseModel]) -> int:
     """The length of the longest compact JSON (``JSON.stringify``'s, without
     spaces) ``model`` validates, every character of a string counted once,
-    as in ASCII: each optional key present, each list at its ``max_length``,
+    as ASCII without escapes is: each optional key present, each list at its ``max_length``,
     each string at its own. A string, list or number without a bound is a
     ``ValueError``: its model has no longest JSON."""
 
