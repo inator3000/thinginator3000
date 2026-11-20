@@ -333,6 +333,13 @@ async def test_an_owners_save_leaves_other_members_own_pages(api_database) -> No
     assert [one["name"] for one in listed["dashboards"]] == ["Home", "Theirs"]
 
 
+def _with_names(body, names: dict[str, str]) -> str:
+    text = json.dumps(body, sort_keys=True)
+    for value, name in names.items():
+        text = text.replace(value, name)
+    return text
+
+
 async def test_a_save_naming_another_workspaces_page_answers_as_an_unknown_one(
     api_database,
 ) -> None:
@@ -351,10 +358,15 @@ async def test_a_save_naming_another_workspaces_page_answers_as_an_unknown_one(
         first, second = read["pages"]
         as_page = await _save(alice, read, [{**first, "id": foreign}, second], [first["id"]])
         as_deleted = await _save(alice, read, [first], [second["id"], foreign])
-        answers[label] = (as_page[0], as_deleted[0])
+        # Whole answers, the ids sent replaced, as the probe runner compares;
+        # each round has its own alice, so her pages' ids are replaced too.
+        names = {foreign: "<foreign>", first["id"]: "<first>", second["id"]: "<second>"}
+        answers[label] = tuple(
+            (status, _with_names(body, names)) for status, body, _ in (as_page, as_deleted)
+        )
         assert await alice.ok("GET", EDITABLE) == read, label
     assert answers["bob's"] == answers["none"], answers
-    assert all(400 <= status < 500 for status in answers["none"]), answers
+    assert all(400 <= status < 500 for status, _ in answers["none"]), answers
     assert await bob.ok("GET", EDITABLE) == bob_before
 
 

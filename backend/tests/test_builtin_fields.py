@@ -9,6 +9,7 @@ its own PostgreSQL database; the migration runs on PostgreSQL only.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -358,9 +359,11 @@ async def test_a_save_naming_another_workspaces_field_answers_as_an_unknown_one(
             "/api/classes/builtin/details",
             {"fields": [{"id": field_id, "name": "Taken", "type": "text"}]},
         )
-        answers[label] = (status, body["detail"]["code"])
+        # The whole answer, the id it was sent replaced, as the probe runner compares.
+        answers[label] = (status, json.dumps(body, sort_keys=True).replace(field_id, "<id>"))
     assert answers["alice's"] == answers["none"], answers
     assert 400 <= answers["none"][0] < 500
+    assert '"code": "class.field_unknown"' in answers["none"][1]
     assert (await _builtin(bob, "details"))["custom_fields"] == []
     alice_fields = (await _builtin(alice, "details"))["custom_fields"]
     assert [(f["id"], f["name"]) for f in alice_fields] == [(firmware, "Firmware")]
