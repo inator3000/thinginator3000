@@ -105,8 +105,8 @@ async function act(key: string | number, list: ThingList) {
     title: `Delete “${list.name}”?`,
     content:
       list.kind === 'static'
-        ? 'The list and its notes go for everyone in this workspace. The Things stay as they are.'
-        : 'The saved search goes for everyone in this workspace. The Things stay as they are.',
+        ? 'The list and its notes go for everyone in this workspace. The things stay as they are.'
+        : 'The saved search goes for everyone in this workspace. The things stay as they are.',
     confirmLabel: 'Delete',
     tone: 'danger',
   })
@@ -182,7 +182,7 @@ const sections = computed(() => [
         <Card v-else-if="section.key === 'static'">
           <EmptyState
             title="No lists picked by hand yet"
-            description="A wishlist, what to pack, what to sell: Things put in by hand, in your order, each with a note."
+            description="A wishlist, what to pack, what to sell: things put in by hand, in your order, each with a note."
             compact
           >
             <template v-if="canEdit" #actions>
@@ -193,7 +193,7 @@ const sections = computed(() => [
         <Card v-else>
           <EmptyState
             title="No saved searches yet"
-            description="On Things, set up a search, filters and a view, then Save as list: it finds its Things anew each time."
+            description="On Things, set up a search, filters and a view, then Save as list: it finds its things anew each time."
             compact
           >
             <template #actions>
@@ -208,7 +208,7 @@ const sections = computed(() => [
       v-model:show="creating"
       title="New list"
       action="Create"
-      hint="Picked by hand: put Things in from here or from a Thing's page."
+      hint="Picked by hand: put things in from here or from a thing's page."
       :save="create"
     />
     <ListNameModal

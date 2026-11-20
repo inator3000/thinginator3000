@@ -417,7 +417,7 @@ describe("the owner's reservations setting", () => {
     await share('surprise')
 
     expect(dialogText()).toContain('3 things reserved')
-    expect(dialogText()).toContain('Opening your own link still shows which Things are reserved.')
+    expect(dialogText()).toContain('Opening your own link still shows which things are reserved.')
     await click(dialogButton('Clear all'))
     await click(dialogButton('Clear all'))
     expect(api.clearReservations).toHaveBeenCalledWith(WISHLIST.id)

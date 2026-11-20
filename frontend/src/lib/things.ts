@@ -103,7 +103,7 @@ export function warrantyState(
   if (Number.isNaN(days)) return null
   if (days < 0) {
     const ago = -days
-    return { days, text: `expired ${ago} ${ago === 1 ? 'day' : 'days'} ago`, tone: 'neutral' }
+    return { days, text: `ended ${ago} ${ago === 1 ? 'day' : 'days'} ago`, tone: 'neutral' }
   }
   if (days === 0) return { days, text: 'ends today', tone: 'warning' }
   return {

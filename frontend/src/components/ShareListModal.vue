@@ -140,7 +140,7 @@ async function setMode(next: ReservationMode) {
 async function clearAll() {
   const yes = await confirmAction({
     title: 'Clear every reservation?',
-    content: 'Every Thing on the list can be reserved again. Visitors are not told.',
+    content: 'Every thing on the list can be reserved again. Visitors are not told.',
     confirmLabel: 'Clear all',
     tone: 'danger',
   })
@@ -181,13 +181,13 @@ async function copy() {
     <FormStack v-else>
       <p class="t-share__text">
         <template v-if="share">
-          Anyone with this link sees the list's name and description and its Things' names, photos,
+          Anyone with this link sees the list's name and description and its things' names, photos,
           status, notes, prices and where-to-buy links, without an account. Not where they are, or
           anything else in this workspace.
         </template>
         <template v-else>
           A link anyone can open without an account: they see the list's name and description and
-          its Things' names, photos, status, notes, prices and where-to-buy links. Not where they
+          its things' names, photos, status, notes, prices and where-to-buy links. Not where they
           are, or anything else in this workspace.
         </template>
       </p>
@@ -223,7 +223,7 @@ async function copy() {
         </RadioGroup>
       </Field>
       <p v-if="share && takes && mode === 'surprise'" class="t-share__text">
-        Opening your own link still shows which Things are reserved.
+        Opening your own link still shows which things are reserved.
       </p>
       <div v-if="share && takes && held && held.total > 0" class="t-share__held">
         <span>{{ heldText }}</span>

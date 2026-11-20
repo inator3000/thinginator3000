@@ -469,7 +469,7 @@ async function pageAction(key: string | number) {
   const yes = await confirmAction({
     title: `Delete “${doomed.name}”?`,
     content:
-      'The list and its notes go for everyone in this workspace. The Things stay as they are.',
+      'The list and its notes go for everyone in this workspace. The things stay as they are.',
     confirmLabel: 'Delete',
     tone: 'danger',
   })
@@ -554,13 +554,13 @@ const subtitle = computed(() => {
         <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
 
         <Card v-if="!itemsRead && !failure">
-          <CardContent><Loading label="Loading its Things…" /></CardContent>
+          <CardContent><Loading label="Loading its things…" /></CardContent>
         </Card>
 
         <Card v-else-if="!items.length && !failure">
           <EmptyState
             title="Nothing in this list yet"
-            description="Put Things in from here, or from a Thing's page: ⋮, then Add to list."
+            description="Put things in from here, or from a thing's page: ⋮, then Add to list."
           >
             <template v-if="canEdit" #actions>
               <Button variant="primary" @click="addingThings = true">Add things</Button>

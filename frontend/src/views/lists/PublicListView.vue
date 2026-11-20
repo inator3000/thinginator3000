@@ -328,7 +328,7 @@ async function restore(code: string, fromLink: boolean) {
             <Button variant="quiet" size="small" @click="codeShown = true">Show my code</Button>
           </template>
           <template v-else>
-            <span class="t-muted">Open a Thing to reserve it.</span>
+            <span class="t-muted">Open a thing to reserve it.</span>
             <Button variant="quiet" size="small" @click="restoreOpen = true">
               I reserved something — enter code
             </Button>

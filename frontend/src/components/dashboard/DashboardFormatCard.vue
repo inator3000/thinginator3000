@@ -74,7 +74,7 @@ function addedBadge(iso: string) {
 const soonDays = computed(() => props.result.soon_days ?? WARRANTY_SOON_DAYS)
 /** The chip of a warranty row: the Thing page's wording, short. */
 function warrantyChip(days: number) {
-  if (days < 0) return 'expired'
+  if (days < 0) return 'ended'
   if (days === 0) return 'today'
   return days === 1 ? '1 day' : `${days} days`
 }
@@ -97,10 +97,10 @@ const hint = computed(() => {
       return top ? `${result.things} top level` : `${result.things ?? 0} places`
     }
     case 'warranty': {
-      const expired = rows.value.filter(
+      const ended = rows.value.filter(
         (row) => row.thing.warranty_until && daysUntil(row.thing.warranty_until) < 0,
       ).length
-      return expired ? `${expired} expired` : ''
+      return ended ? `${ended} ended` : ''
     }
     case 'due':
       return result.overdue ? `${result.overdue} overdue` : 'next 30 days'

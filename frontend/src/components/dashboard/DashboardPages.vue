@@ -231,8 +231,8 @@ async function pageAction(key: string | number) {
       title: `Delete “${page.name}”?`,
       content:
         page.scope === 'shared'
-          ? 'The page and its cards go for everyone in this workspace. The Things stay as they are.'
-          : 'The page and its cards go. The Things stay as they are.',
+          ? 'The page and its cards go for everyone in this workspace. The things stay as they are.'
+          : 'The page and its cards go. The things stay as they are.',
       confirmLabel: 'Delete',
       tone: 'danger',
     })

@@ -1,5 +1,5 @@
 // A list's public page in rows (a new list's view, and what a table is sent
-// as). On a list that takes reservations the page says "Open a Thing to
+// as). On a list that takes reservations the page says "Open a thing to
 // reserve it": each row opens its Thing in the dialog Reserve is in, by a
 // click or a tap, and from the keyboard (Tab to it, Enter or Space), and the
 // dialog gives the focus back to the row. On a list that takes none a row
@@ -94,7 +94,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 400))
 describe.each([[1280], [390]])('a row of a list that takes reservations at %ipx', (width) => {
   it('opens its Thing, with Reserve, on a click', async () => {
     await open(width)
-    expect(document.body.textContent).toContain('Open a Thing to reserve it.')
+    expect(document.body.textContent).toContain('Open a thing to reserve it.')
     await userEvent.click(row('Lens 35mm'))
     await settle()
     expect(dialog()?.querySelector('h2')?.textContent).toBe('Lens 35mm')
@@ -137,7 +137,7 @@ describe.each([[1280], [390]])('a row of a list that takes reservations at %ipx'
 describe.each([[1280], [390]])('a row of a list that takes no reservations at %ipx', (width) => {
   it('only shows, with its shop link', async () => {
     await open(width, null)
-    expect(document.body.textContent).not.toContain('Open a Thing to reserve it.')
+    expect(document.body.textContent).not.toContain('Open a thing to reserve it.')
     expect(rows().some((one) => one.querySelector('button'))).toBe(false)
     await userEvent.click(row('Lens 35mm'))
     await settle()

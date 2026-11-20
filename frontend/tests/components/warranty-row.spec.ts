@@ -62,7 +62,7 @@ describe('the Warranty row', () => {
 
   it('says how long ago an expired one ended', () => {
     const { wrapper, lines } = render('2026-11-03')
-    expect(lines).toEqual(['expired 10 days ago', 'until 3 Nov 2026'])
+    expect(lines).toEqual(['ended 10 days ago', 'until 3 Nov 2026'])
     wrapper.unmount()
   })
 

@@ -120,7 +120,7 @@ async function createAndAdd() {
       <EmptyState
         v-else-if="!lists.length"
         title="No lists picked by hand yet"
-        description="Name one below: the Thing goes in at once."
+        description="Name one below: the thing goes in at once."
         compact
       />
       <CardRows v-else class="l-pick">

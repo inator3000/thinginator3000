@@ -132,7 +132,7 @@ describe('warranty', () => {
     expect(warrantyState('2026-10-19', today)?.text).toBe('ends today')
     expect(warrantyState('2026-10-18', today)).toEqual({
       days: -1,
-      text: 'expired 1 day ago',
+      text: 'ended 1 day ago',
       tone: 'neutral',
     })
     expect(warrantyState(null, today)).toBeNull()

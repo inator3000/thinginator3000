@@ -144,7 +144,7 @@ async function act(key: string | number, view: ThingList) {
   if (key !== DELETE) return
   const yes = await confirmAction({
     title: `Delete “${view.name}”?`,
-    content: 'The list goes for everyone in this workspace. The Things stay as they are.',
+    content: 'The list goes for everyone in this workspace. The things stay as they are.',
     confirmLabel: 'Delete',
     tone: 'danger',
   })
@@ -233,7 +233,7 @@ async function submitName() {
           label="Name"
           :hint="
             mode === 'save'
-              ? 'The search, filters, view, columns and sort, for everyone in this workspace: its Things are found anew each time.'
+              ? 'The search, filters, view, columns and sort, for everyone in this workspace: its things are found anew each time.'
               : ''
           "
           :error="failure"

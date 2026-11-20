@@ -25,7 +25,7 @@ const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'status', detail: 'owned, wanted or gone' },
   { key: 'tag', detail: 'Things with a tag' },
   { key: 'place', detail: 'Anywhere inside a place; !place: at the top level' },
-  { key: 'list', detail: 'The Things of a list: list:"Wish list"' },
+  { key: 'list', detail: 'The things of a list: list:"Wish list"' },
   { key: 'is', detail: 'is:place: the places; -is:place: the rest' },
   { key: 'name', detail: 'Name has the text' },
   { key: 'maker', detail: 'Manufacturer has the text' },

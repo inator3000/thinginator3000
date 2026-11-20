@@ -275,7 +275,7 @@ async function save() {
   <Modal
     v-model:show="show"
     :title="editing ? 'Edit card' : 'Add card'"
-    subtitle="The Things a search finds"
+    subtitle="The things a search finds"
     size="medium"
     :busy="saving"
     :dirty="dirty"

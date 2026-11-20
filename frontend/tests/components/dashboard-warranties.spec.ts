@@ -130,7 +130,7 @@ it('is amber 30 days ahead and green from 31 in a workspace that keeps the defau
     ['in31', 'success'],
     ['in40', 'success'],
   ])
-  expect(card().textContent).toContain('1 expired')
+  expect(card().textContent).toContain('1 ended')
 })
 
 it('follows the workspace’s own "Warranty ends soon"', async () => {
@@ -138,7 +138,7 @@ it('follows the workspace’s own "Warranty ends soon"', async () => {
   await open()
 
   expect(chips()).toEqual([['in40', 'warning']])
-  expect(card().textContent).not.toContain('expired')
+  expect(card().textContent).not.toContain('ended')
 })
 
 it('says its search finds nothing when it does', async () => {
