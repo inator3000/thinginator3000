@@ -81,6 +81,12 @@ afterEach(() => {
 const settle = () =>
   new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
 
+/** Every transition running (the dialog growing in from half its size) to its end. */
+async function standStill() {
+  for (let running = document.getAnimations(); running.length; running = document.getAnimations())
+    await Promise.allSettled(running.map((animation) => animation.finished))
+}
+
 function button(label: string) {
   const found = [...document.querySelectorAll<HTMLButtonElement>('button')].find(
     (one) => (one.getAttribute('aria-label') ?? one.textContent ?? '').trim() === label,
@@ -123,6 +129,9 @@ async function editAll() {
     if (!document.querySelector('[aria-label="All pages as JSON"].cm-content'))
       throw new Error('no editor yet')
   })
+  // A member presses what they see once the dialog stands still; the field
+  // may have been drawn while it grew, and must place presses as it is now.
+  await standStill()
   await settle()
 }
 
