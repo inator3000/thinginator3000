@@ -320,6 +320,11 @@ in it; history entries keep their names and values without the ids.
 A Thing's export (`/api/things/<id>/export`) carries no lists: a list is the
 workspace's, and a part of it would hold Things that are not in the export.
 
+A list's public link and its reservations stay where they were made: neither
+the link, nor who reserved what, nor whether the link takes reservations is
+in the export. A static list comes in with reservations `off`; its owners
+share it again, and turn reservations on, where it is imported.
+
 The body is written as it is sent (a ZIP without seeking), a chunk of a file at
 a time: a 64 MiB export of 310 Things and 40 photos adds about 3 MiB to the
 server's memory. Only the JSON is read ahead, one export at a time (another one
