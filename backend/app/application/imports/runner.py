@@ -5,8 +5,9 @@ walks the export parents first. Each Thing commits on its own, with its
 tags, files, history and the import's progress, and the lease is extended
 in that same transaction: a worker that lost its lease commits nothing. So
 a crash leaves an explicit partial state, the Things before it complete and
-nothing of the one it was on, and the next claim carries on after the last
-committed Thing (``done`` counts them). A Thing that carries its Homebox id
+nothing of the one it was on, and the next claim carries on with the Things
+no attempt has handled (each records its ref with it, ``ThingImportRef``;
+``done`` counts them). A Thing that carries its Homebox id
 (``import_ref``) is never imported twice, so a second run of the same
 export, a later upload included, adds nothing.
 
@@ -49,6 +50,8 @@ from app.application.imports.run_state import (
     LeaseLost,
     RunProgress,
     SessionFactory,
+    forget_handled,
+    handled_refs,
 )
 from app.application.imports.sources import SOURCES, Source
 from app.application.things import tree
@@ -99,6 +102,7 @@ async def run_next(
         await _failed(session_factory, lease, job, error)
         return True
     async with session_factory() as db:
+        await forget_handled(db, job.id)
         await QUEUE.complete(
             db,
             lease,
@@ -199,23 +203,20 @@ async def _run(
                 budget=import_limits.max_uncompressed_bytes,
             ),
         )
-        # The first ``done`` Things were handled in an earlier attempt. They
-        # are found again by their ``import_ref``, not by their place alone:
-        # a deploy between attempts may read the archive otherwise (keep
-        # other entries, order them differently). One of them that is not
-        # here is imported now, without counting it again.
-        carried = export.entities[: job.done]
+        # What earlier attempts handled (imported, or skipped as a conflict)
+        # is left out by each Thing's ``import_ref``, not by its place: a
+        # deploy between attempts may read the archive otherwise (keep other
+        # entries, order them differently), and a Thing they skipped stays
+        # skipped under another policy. Counted once, by the attempt that
+        # handled it.
         async with session_factory() as db:
-            imported = await thing_commit.imported_refs(
-                db, job.workspace_id, [entity.import_ref for entity in carried]
-            )
-        run.counting = False
-        for entity in carried:
-            if entity.import_ref not in imported:
+            handled = await handled_refs(db, job.id)
+        if not handled:
+            # An attempt from before imports recorded them: by place, as it counted.
+            handled = {entity.import_ref for entity in export.entities[: job.done]}
+        for entity in export.entities:
+            if entity.import_ref not in handled:
                 await run.import_one(entity)
-        run.counting = True
-        for entity in export.entities[job.done :]:
-            await run.import_one(entity)
         await _finish(session_factory, job, source, export, progress, plan)
         return progress.lease
     finally:
@@ -265,27 +266,22 @@ class _Run:
     reserved_above: int
     progress: RunProgress
     files: FileStaging
-    # False while Things an earlier attempt counted as handled are looked for
-    # again: one imported now is not counted twice.
-    counting: bool = True
 
     async def import_one(self, entity: homebox.Entity) -> None:
         async with self.session_factory() as db:
             self.job.bind(db)
             workspace_id = self.job.workspace_id
             if await thing_commit.imported_id(db, workspace_id, entity.import_ref) is not None:
-                if self.counting:
-                    self.progress.result["already_imported"] += 1
-                    await self.progress.handled(db)
-                    await db.commit()
+                self.progress.result["already_imported"] += 1
+                await self.progress.handled(db, entity)
+                await db.commit()
                 return
             if (
                 self.job.conflict_policy == "skip"
                 and entity.asset_id is not None
                 and await thing_commit.asset_taken(db, workspace_id, entity.asset_id)
             ):
-                if self.counting:
-                    await self._skip_conflict(db, entity)
+                await self._skip_conflict(db, entity)
                 return
             # No transaction stays open while the files are read and decoded.
             await db.rollback()
@@ -307,7 +303,7 @@ class _Run:
 
     async def _skip_conflict(self, db: AsyncSession, entity: homebox.Entity) -> None:
         self.progress.result["skipped_conflicts"] += 1
-        await self.progress.handled(db)
+        await self.progress.handled(db, entity)
         await db.commit()
 
     async def _read(self, attachment: homebox.Attachment, what: str, entity: homebox.Entity):
@@ -335,8 +331,7 @@ class _Run:
                 # Taken while its files were read.
                 await self.files.discard(stored)
                 stored.clear()
-                if self.counting:
-                    await self._skip_conflict(db, entity)
+                await self._skip_conflict(db, entity)
                 return
             asset_id = await thing_commit.next_asset_id(db, workspace_id, self.reserved_above)
             if asset_id is not None:
@@ -353,9 +348,6 @@ class _Run:
         await self.source.add_thing(
             db, self.job, entity, asset_id, parent_id, stored, self.progress, self.plan
         )
-        if self.counting:
-            await self.progress.handled(db)
-        else:
-            await self.progress.keep_lease_in(db)
+        await self.progress.handled(db, entity)
         await check.capture(db)
         await db.commit()

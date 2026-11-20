@@ -20,13 +20,13 @@ from uuid import UUID
 import anyio
 import pytest
 from inator_backend_kit import DiskSpaceGuard
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from app.infrastructure.file_store import DiskFileStore, get_file_store
 from app.infrastructure.import_archives import DiskImportArchives, get_import_archives
 from app.ports.imports import ImportLimits
 from app.transport.dependencies import get_import_limits
-from db.models import ThingFile, ThingImport, WorkspaceMembership, utc_now
+from db.models import ThingFile, ThingImport, ThingImportRef, WorkspaceMembership, utc_now
 from tests.app_http import app_request, app_request_raw
 from tests.files_support import (
     DAMAGED_EXIF,
@@ -839,6 +839,104 @@ async def test_a_run_carrying_on_finds_its_things_by_their_ref_not_their_place(
     ]
     assert (done["done"], done["total"]) == (4, 4)
     assert done["result"]["things"] == 4 and done["result"]["photos"] == 4
+    # All four are this import's own, none found from before.
+    assert done["result"]["already_imported"] == 0
+
+
+async def test_a_thing_skipped_before_carrying_on_stays_skipped_under_another_policy(
+    api_database, storage, monkeypatch
+) -> None:
+    from dataclasses import replace
+
+    from app.application.imports import sources
+    from app.main import app
+
+    alice = await member(api_database, "alice")
+    await alice.thing("My shelf", asset_id=1)
+    things = [entity(f"Thing {n}", asset_id=n + 1) for n in range(4)]
+    attachments = [attachment(thing, title=f"{thing['name']}.png") for thing in things]
+    data = homebox_zip(
+        things, attachments=attachments, files={a["id"]: image_bytes() for a in attachments}
+    )
+    status, preview = await _upload(alice, data)
+    assert status == 201
+    await alice.ok("POST", f"/api/imports/{preview['id']}/start", {"conflict_policy": "skip"})
+    # Thing 0 is skipped (its number is taken), Thing 1 imported, Thing 2's photo fails.
+    app.dependency_overrides[get_file_store] = lambda: _FailingStore(storage["store"], 2)
+    try:
+        assert await run_queued_import(api_database)
+    finally:
+        app.dependency_overrides[get_file_store] = lambda: storage["store"]
+    stopped = await alice.ok("GET", f"/api/imports/{preview['id']}")
+    assert (stopped["status"], stopped["done"]) == ("queued", 2)
+    assert stopped["result"]["skipped_conflicts"] == 1
+
+    # It carries on renumbering, and reads the archive in another order.
+    homebox_source = sources.SOURCES["homebox"]
+    opened = homebox_source.open_export
+
+    def open_reversed(*args):
+        archive, export = opened(*args)
+        export.entities.reverse()
+        return archive, export
+
+    monkeypatch.setitem(
+        sources.SOURCES, "homebox", replace(homebox_source, open_export=open_reversed)
+    )
+    async with api_database.session_factory() as db:
+        await db.execute(
+            update(ThingImport).values(status="failed", available_at=None, finished_at=utc_now())
+        )
+        await db.commit()
+    await alice.ok("POST", f"/api/imports/{preview['id']}/start", {"conflict_policy": "renumber"})
+    assert await run_queued_import(api_database)
+
+    done = await alice.ok("GET", f"/api/imports/{preview['id']}")
+    assert done["status"] == "done"
+    result = done["result"]
+    # Each Thing of the archive is counted once: the one skipped stays skipped.
+    assert (result["skipped_conflicts"], result["things"]) == (1, 3)
+    assert (result["already_imported"], result["renumbered"]) == (0, 0)
+    assert (done["done"], done["total"]) == (4, 4)
+    assert sorted(thing["name"] for thing in await _all_things(alice)) == [
+        "My shelf",
+        "Thing 1",
+        "Thing 2",
+        "Thing 3",
+    ]
+
+
+async def test_an_import_stopped_before_it_recorded_its_things_carries_on_after_them(
+    api_database, storage
+) -> None:
+    from app.main import app
+
+    alice = await member(api_database, "alice")
+    things = [entity(f"Thing {n}") for n in range(4)]
+    attachments = [attachment(thing, title=f"{thing['name']}.png") for thing in things]
+    data = homebox_zip(
+        things, attachments=attachments, files={a["id"]: image_bytes() for a in attachments}
+    )
+    status, preview = await _upload(alice, data)
+    assert status == 201
+    await alice.ok("POST", f"/api/imports/{preview['id']}/start", {})
+    app.dependency_overrides[get_file_store] = lambda: _FailingStore(storage["store"], 3)
+    try:
+        assert await run_queued_import(api_database)
+    finally:
+        app.dependency_overrides[get_file_store] = lambda: storage["store"]
+    # As an attempt before the upgrade left it: two done, none recorded.
+    async with api_database.session_factory() as db:
+        await db.execute(delete(ThingImportRef))
+        await db.execute(update(ThingImport).values(available_at=utc_now()))
+        await db.commit()
+    assert await run_queued_import(api_database)
+
+    done = await alice.ok("GET", f"/api/imports/{preview['id']}")
+    assert done["status"] == "done"
+    assert (done["done"], done["total"]) == (4, 4)
+    assert (done["result"]["things"], done["result"]["already_imported"]) == (4, 0)
+    assert len(await _all_things(alice)) == 4
 
 
 @pytest.mark.parametrize(

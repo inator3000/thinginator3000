@@ -460,7 +460,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   nothing; prices and maintenance costs are read in a currency you pick and
   every imported Thing can get a tag. Homebox's maintenance entries become
   the Thing's maintenance (done or planned); those an earlier import put in
-  the history are moved there by migration `0014_maintenance_records`. A file the export lists twice is stored once. Owners only.
+  the history are moved there by migration `0014_maintenance_records`. A file the export lists twice is stored once. An import that stops (a restart, a deploy) carries on with the Things no attempt has handled, each counted once, even if the archive reads in another order or it carries on under another conflict policy (migration `0032_thing_import_refs`; an import stopped before it carries on after its first `done` Things, as before). Owners only.
 - **Accounts and workspaces:** the first account registers with
   `BOOTSTRAP_CODE` and is the admin (README «Setup»); everyone else by
   invite unless an admin opens or closes registration. Invites read

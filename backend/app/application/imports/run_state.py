@@ -15,12 +15,13 @@ from uuid import UUID
 
 from inator_backend_kit import bind_audit_context
 from inator_backend_kit.leases import Lease, LeaseQueue, exponential_backoff
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.imports import homebox
 from app.application.things import presenters
 from app.contracts.things import TEXT_MAX_LENGTH
-from db.models import ThingImport
+from db.models import ThingImport, ThingImportRef
 
 LEASE_SECONDS = 300
 MAX_ATTEMPTS = 3
@@ -89,9 +90,11 @@ class RunProgress:
         title = _cut(attachment.title or "unnamed file", TEXT_MAX_LENGTH)
         self.warn("file_skipped", f"{entity.name}: “{title}” — {why}, skipped")
 
-    async def handled(self, db: AsyncSession) -> None:
-        """Count the Thing as handled and extend the lease, in its transaction."""
+    async def handled(self, db: AsyncSession, entity: homebox.Entity) -> None:
+        """Count the Thing as handled, record its ref and extend the lease, in
+        its transaction."""
 
+        db.add(ThingImportRef(import_id=self.job_id, ref=entity.import_ref))
         self.done += 1
         job = await db.get(ThingImport, self.job_id)
         job.done = self.done
@@ -119,6 +122,19 @@ class RunProgress:
                 raise LeaseLost
             await db.commit()
         self.lease = extended
+
+
+async def handled_refs(db: AsyncSession, import_id: UUID) -> set[str]:
+    """The refs of the Things the import's earlier attempts handled."""
+
+    rows = await db.scalars(select(ThingImportRef.ref).where(ThingImportRef.import_id == import_id))
+    return set(rows)
+
+
+async def forget_handled(db: AsyncSession, import_id: UUID) -> None:
+    """Once the import is done its handled refs are of no more use."""
+
+    await db.execute(delete(ThingImportRef).where(ThingImportRef.import_id == import_id))
 
 
 def _cut(text: str, length: int) -> str:

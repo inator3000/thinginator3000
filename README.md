@@ -244,8 +244,9 @@ background worker then imports one Thing per transaction (the lease on the
 import is extended before each of its files, so a slow Thing is not taken
 over), with its tags, photos (through the upload pipeline's checks and
 thumbnails), documents, history and the import's progress; a crash or a deploy
-mid-run leaves whole Things only, and the next attempt carries on after the
-last one. Each Thing records its Homebox id, so importing the same export
+mid-run leaves whole Things only, and the next attempt carries on with the
+Things no attempt has handled yet (imported or skipped), each counted once.
+Each Thing records its Homebox id, so importing the same export
 again adds nothing. A file that is not what it claims is skipped with a
 warning. An attachment listed more than once is imported once, with the first
 Thing that lists it, and an import stores at most

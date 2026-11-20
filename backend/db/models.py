@@ -1209,8 +1209,8 @@ class ThingImport(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMi
     ``ready``: uploaded and previewed, waiting for the owner's go. ``queued``
     and ``running``: the background worker holds it through the kit's
     ``LeaseQueue`` columns; a worker that dies loses its lease and the next
-    one carries on where the committed Things end (an imported Thing records
-    its ``import_ref``). ``done`` or ``failed`` close it; the archive on disk
+    one carries on with the Things no attempt has handled (``ThingImportRef``).
+    ``done`` or ``failed`` close it; the archive on disk
     goes once it is done or discarded.
     """
 
@@ -1265,6 +1265,20 @@ class ThingImport(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMi
         DateTime(timezone=True), default=utc_now, server_default=func.now(), onupdate=utc_now
     )
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ThingImportRef(Base):
+    """A Thing of the archive an import has handled (imported, or skipped as a
+    conflict), committed with it: an attempt that carries on leaves these out
+    by their ``import_ref``, whatever order it reads the archive in. Gone once
+    the import is done."""
+
+    __tablename__ = "thing_import_refs"
+
+    import_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("thing_imports.id", ondelete="CASCADE"), primary_key=True
+    )
+    ref: Mapped[str] = mapped_column(String(120), primary_key=True)
 
 
 class PushSubscription(UUIDv7PushSubscriptionMixin, Base):
