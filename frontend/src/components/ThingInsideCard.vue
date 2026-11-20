@@ -85,7 +85,7 @@ const goneText = computed(() => (showGone.value ? 'Hide gone' : `Show ${props.go
       <template v-if="controls && children.length" #actions>
         <span class="t-list-controls">
           <SortControls v-if="sorted" :sort="sort" class="t-list-sort--inline" />
-          <ViewToggle v-model="view" icon-only="phone" />
+          <ViewToggle v-model="view" />
         </span>
       </template>
     </CardHeader>
