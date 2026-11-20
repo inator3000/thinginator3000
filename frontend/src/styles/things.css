@@ -119,7 +119,9 @@
   }
 }
 
-/* key/value list: purchase, warranty. */
+/* key/value list: purchase, warranty. A long value wraps under itself (a
+   price's line total goes to the next line) rather than ending in "…": in
+   view mode nothing else shows the rest. */
 .t-kv {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -135,9 +137,7 @@
   font-weight: 500;
   text-align: right;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* The basic fields and class values as tiles: label over value, one box each;
@@ -180,19 +180,18 @@ button.t-spec {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A value shows whole, wrapped in its tile: a serial or an IMEI has no
+   spaces to break at, and the tile is the only place it is read. */
 .t-spec__value {
   font-size: 14.5px;
   font-weight: 600;
   color: var(--color-text-strong);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-/* An empty value wraps: on a phone "required tap to set" is wider than a tile. */
 .t-spec__value--empty {
   color: var(--color-text-muted);
   font-weight: 500;
-  white-space: normal;
 }
 /* Required and still empty: what the page asks for keeps the brand edge. */
 .t-spec--required {
