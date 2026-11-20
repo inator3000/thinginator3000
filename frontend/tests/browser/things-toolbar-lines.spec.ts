@@ -338,3 +338,51 @@ function expectOneSortPill(c: ReturnType<typeof controls>) {
     [...(group as HTMLElement).childNodes].map((node) => node.textContent?.trim()).join(' '),
   ).not.toMatch(/^Sort\b/)
 }
+
+// The head's count over a default search: whole at any width. From 390 up it
+// reads "248 things · default search"; narrower, where that ran into Select
+// as "248 things · default s…", it reads "248 · default". The words a screen
+// reader gets and the link's name and title stay whole.
+it.each([
+  [1280, '248 things · default search'],
+  [390, '248 things · default search'],
+  [360, '248 · default'],
+  [320, '248 · default'],
+])('at %i the count reads "%s", nothing of it cut', async (width, shown) => {
+  api.listThings.mockResolvedValue({
+    items: [1, 2, 3].map(thing),
+    next_cursor: 'c1',
+    has_more: true,
+    total: 248,
+  })
+  await openThings(width, 800)
+  const count = document.querySelector<HTMLElement>('.t-results__count') as HTMLElement
+  expect(count.textContent?.replace(/\s+/g, ' ').trim()).toBe('248 things · default search')
+  const link = count.querySelector<HTMLElement>('a') as HTMLElement
+  expect(link.getAttribute('aria-label')).toMatch(/^Default search: status:owned -is:place\./)
+  expect(link.title).toBe('Default search: status:owned -is:place')
+
+  // Nothing of it cut: neither the count nor its link runs past its box.
+  for (const one of [count, link]) {
+    expect(one.scrollWidth, one.className).toBeLessThanOrEqual(one.clientWidth)
+  }
+
+  // What the eye gets: each word group's own words, or, with those hidden
+  // (kept for a screen reader), its short form drawn in their place.
+  const drawn = (one: HTMLElement) => {
+    const full = one.firstElementChild as HTMLElement
+    const before = getComputedStyle(one, '::before').content
+    const drawsShort = before !== 'none' && before !== 'normal'
+    if (full.getBoundingClientRect().width > 1) {
+      expect(drawsShort, 'only one form drawn').toBe(false)
+      return full.textContent ?? ''
+    }
+    expect(drawsShort, 'the short form drawn').toBe(true)
+    return one.dataset.short ?? ''
+  }
+  const groups = [...count.querySelectorAll<HTMLElement>('[data-short]')]
+  expect(groups.length).toBe(2)
+  const seen = [drawn(groups[0]), drawn(groups[1])].join(' · ')
+  expect(seen).toBe(shown)
+  expectHeadOneLine(controls())
+})

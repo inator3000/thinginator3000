@@ -702,6 +702,7 @@ function counted(count: number, matching: boolean): string {
 // Over a default search that filters: the count says so, its query in the
 // link's tooltip, the link to where it is set (Settings → General).
 const defaultShown = computed(() => overDefault.value && !!baseSearch.value.trim())
+const defaultUnreadable = computed(() => unreadableDefault.value?.text === settings.defaultSearch)
 const defaultTitle = computed(() =>
   unreadableDefault.value?.text === settings.defaultSearch
     ? `The default search ${settings.defaultSearch} can no longer be read (${unreadableDefault.value.message}): showing ${DEFAULT_SEARCH} until it is changed in Settings → General`
@@ -709,6 +710,10 @@ const defaultTitle = computed(() =>
 )
 const subtitle = computed(() =>
   typeof total.value === 'number' ? counted(total.value, filtered.value) : '',
+)
+// The count on a narrow screen: the number alone, "248", "2 match".
+const shortSubtitle = computed(() =>
+  typeof total.value === 'number' ? `${total.value}${filtered.value ? ' match' : ''}` : '',
 )
 // Until the count comes (on arrival, and while a new search or filter loads)
 // the results' head shows a placeholder where it will stand.
@@ -844,20 +849,26 @@ onMounted(() => {
             <span v-if="countPending" class="t-count-pending" aria-hidden="true" />
             <!-- A refused query has no count; that it is over the default
                  search still holds, and is said. -->
+            <!-- Under 390 the words go short, "248 · default": in full they ran
+                 into Select as "default s…". The full words stay for a screen
+                 reader; the link keeps its name and title. -->
             <template v-else-if="subtitle || refused"
-              >{{ subtitle
-              }}<template v-if="defaultShown"
+              ><span v-if="subtitle" class="t-count-words" :data-short="shortSubtitle"
+                ><span class="t-count-full">{{ subtitle }}</span></span
+              ><template v-if="defaultShown"
                 ><template v-if="subtitle"> · </template
                 ><RouterLink
                   class="t-default-search"
                   to="/settings/general"
                   :title="defaultTitle"
                   :aria-label="`${defaultTitle}. Change it in Settings`"
-                  >{{
-                    unreadableDefault?.text === settings.defaultSearch
-                      ? 'default search unreadable'
-                      : 'default search'
-                  }}</RouterLink
+                  ><span
+                    class="t-count-words"
+                    :data-short="defaultUnreadable ? 'default unreadable' : 'default'"
+                    ><span class="t-count-full">{{
+                      defaultUnreadable ? 'default search unreadable' : 'default search'
+                    }}</span></span
+                  ></RouterLink
                 ></template
               ></template
             >
@@ -1064,6 +1075,27 @@ onMounted(() => {
    as no header. The table keeps its own head right under it. */
 .t-results__rows {
   padding-top: calc(var(--ik-card-step) / 2);
+}
+
+/* Under 390 the count's words go short ("248 · default"), drawn from their
+   `data-short`; the full words stay, hidden, for a screen reader. */
+@media (max-width: 389.98px) {
+  .t-count-words {
+    position: relative;
+  }
+  .t-count-words::before {
+    content: attr(data-short) / '';
+  }
+  .t-count-full {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 /* The count's "default search": quiet as the line, a link on a closer look. */
