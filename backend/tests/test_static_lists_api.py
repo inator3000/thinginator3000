@@ -49,6 +49,29 @@ async def test_a_static_list_keeps_its_things_in_the_order_they_were_put_in(api_
     assert status == 404 and body["detail"]["code"] == "thing.not_found"
 
 
+async def test_positions_stay_0_1_2_after_a_thing_of_the_list_is_deleted(api_database) -> None:
+    alice = await member(api_database, "gap")
+    wishlist = await _static(alice)
+    ids = {}
+    for name in ("A", "B", "C"):
+        ids[name] = (await alice.thing(name))["id"]
+        await alice.ok("POST", f"/api/lists/{wishlist['id']}/items", {"thing_id": ids[name]})
+
+    await alice.ok("DELETE", f"/api/things/{ids['B']}")
+
+    body = await alice.ok("GET", f"/api/lists/{wishlist['id']}/items")
+    assert [(item["thing"]["name"], item["position"]) for item in body["items"]] == [
+        ("A", 0),
+        ("C", 1),
+    ]
+    by_name = await alice.ok("GET", f"/api/lists/{wishlist['id']}/items", sort="name")
+    assert [item["position"] for item in by_name["items"]] == [0, 1]
+    added = await alice.ok(
+        "POST", f"/api/lists/{wishlist['id']}/items", {"thing_id": (await alice.thing("D"))["id"]}
+    )
+    assert added["position"] == 2
+
+
 async def test_a_new_order_stays_and_an_order_of_other_things_is_refused(api_database) -> None:
     alice = await member(api_database, "order")
     wishlist = await _static(alice)

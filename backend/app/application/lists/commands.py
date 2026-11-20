@@ -324,20 +324,31 @@ async def static_list_items(
         statement = statement.order_by(*order_by(order))
     rows = list((await db.execute(statement)).all())
     things = await presenters.summaries(db, workspace_id, [thing for _, thing in rows], field_paths)
+    # Its place in the list's own order, counted: a Thing deleted takes its
+    # item with it (the foreign key's cascade) and leaves a gap in the stored ones.
+    places = {
+        item.id: place
+        for place, item in enumerate(sorted((item for item, _ in rows), key=_in_order))
+    }
     return ListItemsOut(
         items=[
-            _item_out(item, summary) for (item, _thing), summary in zip(rows, things, strict=True)
+            _item_out(item, summary, places[item.id])
+            for (item, _thing), summary in zip(rows, things, strict=True)
         ],
         total=len(rows),
     )
 
 
-def _item_out(item: ListItem, summary: dict) -> ListItemOut:
+def _in_order(item: ListItem) -> tuple:
+    return item.position, item.id
+
+
+def _item_out(item: ListItem, summary: dict, place: int) -> ListItemOut:
     return ListItemOut.model_validate(
         {
             "thing": summary,
             "note": item.note,
-            "position": item.position,
+            "position": place,
             "added_at": item.created_at,
         }
     )
@@ -378,7 +389,16 @@ async def _item(db: AsyncSession, list_id: UUID, thing_id: UUID) -> ListItem:
 async def _one_out(db: AsyncSession, workspace_id: UUID, item: ListItem) -> ListItemOut:
     thing = await get_owned_thing(db, workspace_id, item.thing_id)
     (summary,) = await presenters.summaries(db, workspace_id, [thing], [])
-    return _item_out(item, summary)
+    before = (
+        await db.execute(
+            select(func.count()).where(
+                ListItem.list_id == item.list_id,
+                (ListItem.position < item.position)
+                | ((ListItem.position == item.position) & (ListItem.id < item.id)),
+            )
+        )
+    ).scalar_one()
+    return _item_out(item, summary, before)
 
 
 def _touch(the_list: ThingList) -> None:
