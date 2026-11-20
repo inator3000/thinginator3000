@@ -59,10 +59,11 @@ class FileStaging:
     async def stage(self, entity: homebox.Entity, read: ReadAttachment) -> list[StagedFile]:
         staged: list[StagedFile] = []
         try:
-            photos = entity.photos[: self.file_limits.photos_max]
-            for attachment in entity.photos[self.file_limits.photos_max :]:
-                self.progress.skipped(entity, attachment, "over the photo limit of a thing")
-            for attachment in photos:
+            # A photo or document that is skipped takes no place under the limit.
+            for attachment in entity.photos:
+                if sum(item.role == PHOTO for item in staged) >= self.file_limits.photos_max:
+                    self.progress.skipped(entity, attachment, "over the photo limit of a thing")
+                    continue
                 data = await read(attachment, "photo", entity)
                 if data is None:
                     continue
@@ -86,10 +87,10 @@ class FileStaging:
                     continue
                 await self._write(item, contents)
                 staged.append(item)
-            documents = entity.documents[: self.file_limits.documents_max]
-            for attachment in entity.documents[self.file_limits.documents_max :]:
-                self.progress.skipped(entity, attachment, "over the document limit of a thing")
-            for attachment in documents:
+            for attachment in entity.documents:
+                if sum(item.role == DOCUMENT for item in staged) >= self.file_limits.documents_max:
+                    self.progress.skipped(entity, attachment, "over the document limit of a thing")
+                    continue
                 data = await read(attachment, "document", entity)
                 if data is None:
                     continue

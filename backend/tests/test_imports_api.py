@@ -594,6 +594,42 @@ async def test_an_attachment_over_the_file_limit_is_skipped(api_database, storag
     assert any("huge.png" in w["message"] for w in done["result"]["warnings"])
 
 
+async def test_a_file_that_is_skipped_leaves_its_place_to_the_next(api_database, storage) -> None:
+    from app.main import app
+    from app.ports.files import FileLimits
+    from app.transport.dependencies import get_file_limits
+
+    alice = await member(api_database, "alice")
+    camera = entity("Camera")
+    broken = attachment(camera, title="broken.png")
+    photos = [attachment(camera, title=f"photo {n}.png") for n in range(2)]
+    bad_manual = attachment(camera, "manual", title="Not a manual.exe")
+    manual = attachment(camera, "manual", title="Manual.pdf")
+    data = homebox_zip(
+        [camera],
+        attachments=[broken, *photos, bad_manual, manual],
+        files={
+            broken["id"]: b"not an image",
+            **{photo["id"]: image_bytes() for photo in photos},
+            bad_manual["id"]: b"MZ\x90\x00" * 64,
+            manual["id"]: PDF,
+        },
+    )
+    app.dependency_overrides[get_file_limits] = lambda: FileLimits(
+        max_bytes=1024 * 1024, photos_max=2, documents_max=1
+    )
+    try:
+        done = await _import(api_database, alice, data)
+    finally:
+        app.dependency_overrides.pop(get_file_limits, None)
+
+    assert (done["result"]["photos"], done["result"]["documents"]) == (2, 1)
+    assert done["result"]["files_skipped"] == 2
+    messages = " ".join(w["message"] for w in done["result"]["warnings"])
+    assert "broken.png" in messages and "Not a manual.exe" in messages
+    assert "over the" not in messages
+
+
 async def test_taken_asset_ids_get_new_numbers_by_default(api_database, storage) -> None:
     alice = await member(api_database, "alice")
     mine = await alice.thing("My drill", asset_id=2)
