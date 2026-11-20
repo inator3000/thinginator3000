@@ -6,6 +6,7 @@
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
+import '../../src/styles/things.css'
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import ThingPath from '../../src/components/ThingPath.vue'
@@ -136,23 +137,38 @@ describe('a Thing path on a narrow line', () => {
     expect(read(line)).toBe('Garage › … › eva-02')
   })
 
-  // A row's meta line keeps its width as a chip appears beside the path
-  // ("will move"): the path's own room is what shrinks.
+  // A row's meta line (`.t-meta`, as ThingRow's) keeps its width as a chip
+  // appears beside the path ("will move"): the path's own room is what
+  // shrinks, and comes back as the chip goes.
   it('folds when a chip beside it takes its room, and unfolds when it goes', async () => {
-    const mounted = await lineAt(400)
-    const path = mounted.matches('.t-path') ? mounted : mounted.querySelector('.t-path')!
-    const row = path.parentElement!
-    row.style.cssText = 'display:flex;width:260px'
-    await frames()
-    expect(read(path)).toBe('Garage › Rack › Top shelf › eva-02')
-    const chip = document.createElement('span')
-    chip.style.cssText = 'flex:none;width:120px'
+    const metaRow = async (chipped: boolean) => {
+      const mounted = await lineAt(400)
+      const path = mounted.matches('.t-path') ? mounted : mounted.querySelector('.t-path')!
+      const row = document.createElement('div')
+      row.className = 't-meta'
+      row.style.width = '260px'
+      document.body.append(row)
+      row.append(path)
+      const chip = document.createElement('span')
+      chip.style.cssText = 'flex:none;width:150px'
+      if (chipped) row.append(chip)
+      await frames()
+      return { path, row, chip }
+    }
+    const { path, row, chip } = await metaRow(false)
+    const whole = read(path)
+    expect(whole).toBe('Garage \u203a Rack \u203a Top shelf \u203a eva-02')
     row.append(chip)
     await frames()
-    expect(read(path)).toBe('Garage › … › eva-02')
+    const folded = read(path)
+    expect(folded).toContain('\u203a \u2026 \u203a eva-02')
     chip.remove()
     await frames()
-    expect(read(path)).toBe('Garage › Rack › Top shelf › eva-02')
+    expect(read(path)).toBe(whole)
+    // Folded as far as a line given that room from the start.
+    wrapper!.unmount()
+    wrapper = undefined
+    expect(read((await metaRow(true)).path)).toBe(folded)
   })
 
   it('cuts the place nearest the Thing first', async () => {

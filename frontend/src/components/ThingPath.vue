@@ -72,12 +72,7 @@ watch(
 </script>
 
 <template>
-  <span
-    ref="line"
-    class="t-path"
-    :class="{ 't-path--folded': folded }"
-    :title="`${lead}${full}`.replace('\u00a0', ' ')"
-  >
+  <span ref="line" class="t-path" :title="`${lead}${full}`.replace('\u00a0', ' ')">
     <span v-if="lead" class="t-path__lead">{{ lead }}</span>
     <span class="t-path__places">
       <template v-if="outer.length">
@@ -108,12 +103,6 @@ watch(
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
-}
-/* Folded, the line takes any room its row has left, so a chip beside it
-   going away gives it room it is seen to get, and it unfolds. It only folds
-   where its row has none to spare. */
-.t-path--folded {
-  flex-grow: 1;
 }
 /* Words before the path ("in") stay whole. */
 .t-path__lead {
