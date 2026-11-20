@@ -46,14 +46,14 @@ const props = withDefaults(
 const emit = defineEmits<{
   press: [event: MouseEvent]
   /** A finger (or the pointer) went down on it, for a long press to pick it. */
-  hold: []
-  release: []
+  hold: [event: PointerEvent]
+  release: [event: PointerEvent]
 }>()
 // A long press on a phone picks the tile: the link's own menu stays shut for a finger.
 let touched = false
 function down(event: PointerEvent) {
   touched = event.pointerType === 'touch'
-  if (props.pickable) emit('hold')
+  if (props.pickable) emit('hold', event)
 }
 function menu(event: MouseEvent) {
   if (props.pickable && touched) event.preventDefault()
@@ -114,9 +114,9 @@ const showsPath = computed(
       @dragstart="onDragStart"
       @dragend="drag?.end()"
       @pointerdown="down"
-      @pointerup="emit('release')"
-      @pointerleave="emit('release')"
-      @pointercancel="emit('release')"
+      @pointerup="emit('release', $event)"
+      @pointerleave="emit('release', $event)"
+      @pointercancel="emit('release', $event)"
       @contextmenu="menu"
     >
       <template v-if="picking" #corner>

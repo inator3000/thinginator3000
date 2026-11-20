@@ -973,7 +973,7 @@ onMounted(() => {
             :pickable="canEdit"
             @press="onRow($event, thing)"
             @mousedown="noTextRun"
-            @pointerdown="press(thing)"
+            @pointerdown="press(thing, $event)"
             @pointerup="unpress"
             @pointerleave="unpress"
             @pointercancel="unpress"
@@ -991,7 +991,7 @@ onMounted(() => {
               :pickable="canEdit"
               @press="onRow($event, thing)"
               @mousedown="noTextRun"
-              @hold="press(thing)"
+              @hold="press(thing, $event)"
               @release="unpress"
             />
           </div>

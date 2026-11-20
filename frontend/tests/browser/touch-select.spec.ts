@@ -2,7 +2,9 @@
 // alike (the `chromium-touch` project: a touch screen at 390px, touches sent
 // as the screen sends them). A long press picks a Thing and opens nothing;
 // a phone sends no click as it lifts, and the next Thing then takes one tap,
-// not two (Misaka: the second card wanted two).
+// not two (Misaka: the second card wanted two). Two fingers tapping at once,
+// one down before the other is up, pick a Thing each, once; down together
+// they are no long press; a finger that scrolls picks nothing.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -184,6 +186,17 @@ async function longPress(element: HTMLElement, { click = false } = {}) {
   await settle()
 }
 
+/** Finger A down, finger B down, A up, B up (or B up first). */
+async function twoFingers(a: HTMLElement, b: HTMLElement, { bFirst = false } = {}) {
+  const pa = finger(a, 1)
+  const pb = finger(b, 2)
+  await touch('touchStart', [pa])
+  await touch('touchStart', [pa, pb])
+  await touch('touchEnd', [bFirst ? pb : pa])
+  await touch('touchEnd', [])
+  await settle()
+}
+
 describe.runIf(touchScreen)('on a phone', () => {
   for (const [view, { at, picked }] of Object.entries(VIEWS)) {
     const pickedOf = (n: number) => Array.from({ length: n }, (_, i) => picked(i))
@@ -205,6 +218,48 @@ describe.runIf(touchScreen)('on a phone', () => {
       expect(pickedOf(2)).toEqual([true, false])
       expect(router.currentRoute.value.path).toBe('/things')
       expect(document.querySelector('.ik-selection-bar')?.textContent).toContain('1 selected')
+    })
+
+    it(`${view}: two fingers tapping at once, one down before the other is up, pick a Thing each, once`, async () => {
+      await openThings(view)
+      await longPress(at(2))
+      await twoFingers(at(0), at(1))
+      await sleep(HELD)
+      expect(pickedOf(4)).toEqual([true, true, true, false])
+      await twoFingers(at(0), at(1), { bFirst: true })
+      await sleep(HELD)
+      expect(pickedOf(4), 'lifted in the other order they let go').toEqual([
+        false,
+        false,
+        true,
+        false,
+      ])
+      expect(router.currentRoute.value.path).toBe('/things')
+    })
+
+    it(`${view}: two fingers down at once are no long press`, async () => {
+      await openThings(view)
+      const pa = finger(at(0), 1)
+      const pb = finger(at(1), 2)
+      await touch('touchStart', [pa])
+      await touch('touchStart', [pa, pb])
+      await sleep(HELD)
+      await touch('touchEnd', [])
+      await settle()
+      expect(pickedOf(2)).toEqual([false, false])
+      expect(document.querySelector('.ik-selection-bar')).toBeNull()
+      expect(router.currentRoute.value.path).toBe('/things')
+    })
+
+    it(`${view}: a finger that moves into a scroll picks nothing`, async () => {
+      await openThings(view)
+      const start = finger(at(0), 1)
+      await touch('touchStart', [start])
+      await touch('touchMove', [{ ...start, y: start.y - 40 }])
+      await sleep(HELD)
+      await touch('touchEnd', [])
+      await settle()
+      expect(document.querySelector('.ik-selection-bar')).toBeNull()
     })
   }
 })
