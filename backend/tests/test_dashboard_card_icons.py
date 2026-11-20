@@ -82,7 +82,7 @@ async def test_a_name_the_app_may_not_have_is_kept_and_only_its_shape_is_checked
     assert made["icon"] == "hoverboard"
     # Eleven wrenches joined are 32 UTF-16 units: the most there is room for.
     longest = "\u200d".join(["🔧"] * 11)
-    for icon in ("rowsView", "👨‍👩‍👧", "1️⃣", "❤️", "👍🏽", "🏴󠁧󠁢󠁳󠁣󠁴󠁿", longest, "🏳️‍🌈"):
+    for icon in ("rowsView", "👨‍👩‍👧", "1️⃣", "#⃣", "❤️", "©️", "👍🏽", "🏴󠁧󠁢󠁳󠁣󠁴󠁿", longest, "🏳️‍🌈"):
         changed = await alice.ok("PATCH", f"/api/dashboard-cards/{made['id']}", {"icon": icon})
         assert changed["icon"] == icon
 
@@ -96,6 +96,14 @@ async def test_a_name_the_app_may_not_have_is_kept_and_only_its_shape_is_checked
         "🔧x",
         "1",
         "#",
+        # Pictographs a font draws as text, a joiner after one, half a flag, a letter's keycap.
+        "©",
+        "™",
+        "↔",
+        "©‍",
+        "©‍™",
+        "🇺",
+        "a⃣",
         "<b>",
         "x" * 33,
         joined,
