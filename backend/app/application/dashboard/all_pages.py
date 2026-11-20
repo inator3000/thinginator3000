@@ -164,10 +164,24 @@ async def export_pages(
 
 
 async def _card_problems(
-    db: AsyncSession, workspace_id: UUID, definition: DashboardsDefinition
+    db: AsyncSession,
+    workspace_id: UUID,
+    definition: DashboardsDefinition,
+    kept: dict[UUID, list] | None = None,
 ) -> list[tuple[Location, str]]:
+    """What does not hold in the pages' cards. ``kept``: the cards of the
+    pages as they are, by id; a page of the file whose cards are those is
+    left as it is (``save_pages``), so a card of it that stopped reading
+    since (a list deleted) shows its error there and blocks no other page."""
+
     found: list[tuple[Location, str]] = []
     for index, page in enumerate(definition.pages):
+        if (
+            kept is not None
+            and page.id in kept
+            and page.model_dump(mode="json")["cards"] == kept[page.id]
+        ):
+            continue
         for where, message in await _problems(db, workspace_id, _one(page)):
             found.append((("definition", "pages", index, *where), message))
     return found
@@ -222,7 +236,8 @@ async def save_pages(
         problems += _counted(scopes)
         if writer and "shared" not in scopes:
             problems.append((("definition", "pages"), LAST_SHARED))
-        problems += await _card_problems(db, workspace_id, definition)
+        kept = {page.id: page.model_dump(mode="json")["cards"] for page in now.pages}
+        problems += await _card_problems(db, workspace_id, definition, kept)
         named = {page.id for page in definition.pages if page.id is not None}
         matched, unclear = _by_name(
             [None if page.id is not None else (page.scope, page.name) for page in definition.pages],

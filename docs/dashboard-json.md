@@ -130,7 +130,10 @@ its `scope` (`shared` or `personal`) and as a page's file has it:
   A page of the file that the member may not change is refused at that page:
   a viewer's shared page, by its `id` or as a new `"scope": "shared"` page
   ("Shared pages are read-only for viewers"). Each problem is named with its
-  page and card ("Page 2 “Garage” · Card 3 “Lab” · tile 1 · query: …"). If
+  page and card ("Page 2 “Garage” · Card 3 “Lab” · tile 1 · query: …"); a
+  page whose cards are as they were read is not checked again, so a card
+  that stopped reading since (its list deleted) refuses only a Save that
+  changes its own page. If
   someone else changed any of the pages after the editor opened them, Save
   refuses and offers to reload them, as Edit JSON does. A member's own pages
   are theirs only: another member's are never in the file, and a Save leaves

@@ -157,6 +157,31 @@ async def test_edit_all_saves_names_order_cards_and_new_pages_at_once(api_databa
     assert (await alice.ok("GET", f"/api/dashboards/{mine}/cards"))["cards"] == kept_cards
 
 
+async def test_a_card_that_stopped_reading_blocks_no_other_page(api_database) -> None:
+    alice = await member(api_database, "all-dead-list")
+    home, mine = await _pages(alice)
+    tools = await alice.ok("POST", "/api/lists", {"name": "Tools", "q": "drill"})
+    await alice.ok(
+        "POST", f"/api/dashboards/{home}/cards", {**COUNT, "query": 'list:"Tools"', "title": "T"}
+    )
+    await alice.ok("DELETE", f"/api/lists/{tools['id']}")
+    read = await alice.ok("GET", EDITABLE)
+    pages = {page["id"]: page for page in read["pages"]}
+
+    # Another page renamed, Home left as it is: saved.
+    status, saved, _ = await _save(alice, read, [pages[home], {**pages[mine], "name": "Renamed"}])
+    assert status == 200, saved
+    assert [one["name"] for one in saved["dashboards"]] == ["Home", "Renamed"]
+
+    # Home's cards changed while that card still names the deleted list: refused there.
+    read = await alice.ok("GET", EDITABLE)
+    pages = {page["id"]: page for page in read["pages"]}
+    changed = {**pages[home], "cards": [*pages[home]["cards"], COUNT]}
+    status, body, _ = await _save(alice, read, [changed, pages[mine]])
+    assert status == 422
+    assert any('There is no list "Tools"' in item["msg"] for item in body["detail"])
+
+
 async def test_a_page_left_out_is_deleted_only_when_delete_names_it(api_database) -> None:
     alice = await member(api_database, "all-del")
     home, mine = await _pages(alice)
