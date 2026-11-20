@@ -114,10 +114,19 @@ export function recoveryLink(pageUrl: string, key: string): string {
   return url.toString()
 }
 
-/** The code a recovery link carries in its fragment, if any. */
+/**
+ * The code a recovery link carries in its fragment, if any. A fragment cut
+ * mid-escape (`#r=ABCD-%`) carries none rather than throwing, so the page
+ * still opens the list.
+ */
 export function codeInFragment(hash: string): string | null {
   const match = /^#?r=([^&]+)/.exec(hash)
-  return match ? parseCode(decodeURIComponent(match[1] ?? '')) : null
+  if (!match) return null
+  try {
+    return parseCode(decodeURIComponent(match[1] ?? ''))
+  } catch {
+    return null
+  }
 }
 
 /** "Reserved", or "2 of 4 reserved" when more than one is wanted; '' for none. */

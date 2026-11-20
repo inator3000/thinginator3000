@@ -357,6 +357,16 @@ describe('restoring by code', () => {
     expect(api.restoreReservations).toHaveBeenCalledWith(TOKEN, 'ABCDEFGHJK')
     expect(keptKeys()).toEqual({ [SCOPE]: 'ABCDEFGHJK' })
   })
+
+  it('opens the list from a recovery link cut mid-escape, and takes the broken code out of the address', async () => {
+    window.history.replaceState(null, '', `/l/${TOKEN}#r=ABCD-EFGH-J%`)
+    api.publicList.mockResolvedValue(page([thing('Drill')]))
+    await open()
+
+    expect(tile('Drill'), 'the list is shown').toBeTruthy()
+    expect(window.location.hash).toBe('')
+    expect(api.restoreReservations).not.toHaveBeenCalled()
+  })
 })
 
 describe("the owner's reservations setting", () => {
