@@ -422,6 +422,7 @@ async def _card_out(
         "span": card.span,
         "click_through": card.click_through,
         "hidden": card.hidden,
+        "icon": card.icon,
     }
     if card.kind == "group":
         return DashboardCardOut(
@@ -545,6 +546,7 @@ def chart_content(card: DashboardCard, payload: ChartContentIn) -> None:
     card.chart_by, card.chart_step = payload.by.value, payload.step.value
     card.chart_steps = payload.steps
     card.title, card.click_through = payload.title, payload.click_through
+    card.icon = payload.icon
 
 
 async def create_chart(
@@ -711,6 +713,7 @@ async def create_card(
             field=payload.field,
             top_n=payload.top_n,
             title=payload.title,
+            icon=payload.icon,
             column=payload.column.value,
             span=payload.span.value,
             click_through=payload.click_through,
@@ -744,6 +747,7 @@ async def create_group(
             dashboard_id=dashboard.id,
             kind="group",
             title=payload.title,
+            icon=payload.icon,
             column=payload.column.value,
             span=payload.span.value,
             click_through=payload.click_through,
@@ -837,6 +841,8 @@ async def update_card(
             card.click_through = payload.click_through
         if "title" in sent:
             card.title = payload.title
+        if "icon" in sent:
+            card.icon = payload.icon
         if card.kind == "query":
             aggregate = CardAggregate(card.aggregate)
             field, top_n = card.field, card.top_n
@@ -884,6 +890,7 @@ async def save_group(
             raise errors.dashboard_card_shape("Only a group has tiles")
         await _check_tiles(db, workspace_id, payload.tiles)
         card.title, card.click_through = payload.title, payload.click_through
+        card.icon = payload.icon
         await db.execute(delete(DashboardTile).where(DashboardTile.card_id == card.id))
         db.add_all(tile_rows(workspace_id, card.id, payload.tiles))
         await db.flush()
@@ -947,6 +954,7 @@ async def duplicate_card(
             field=card.field,
             top_n=card.top_n,
             title=card.title,
+            icon=card.icon,
             chart_by=card.chart_by,
             chart_step=card.chart_step,
             chart_steps=card.chart_steps,

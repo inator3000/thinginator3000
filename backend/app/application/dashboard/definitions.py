@@ -85,7 +85,7 @@ async def _definition(
     cards: list[QueryCardDef | GroupCardDef | ChartCardDef] = []
     for row in rows:
         common = {"column": row.column, "span": row.span, "hidden": row.hidden}
-        shown = {"title": row.title, "click_through": row.click_through, **common}
+        shown = {"title": row.title, "icon": row.icon, "click_through": row.click_through, **common}
         if row.kind == "query":
             cards.append(
                 QueryCardDef(
@@ -219,6 +219,7 @@ def _card_rows(
                     field=card.field,
                     top_n=card.top_n,
                     title=card.title,
+                    icon=card.icon,
                     click_through=card.click_through,
                     **common,
                 )
@@ -228,6 +229,7 @@ def _card_rows(
                 id=uuid7(),
                 kind="group",
                 title=card.title,
+                icon=card.icon,
                 click_through=card.click_through,
                 **common,
             )

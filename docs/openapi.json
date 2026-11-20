@@ -1180,6 +1180,19 @@
             "title": "Hidden",
             "type": "boolean"
           },
+          "icon": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
           "kind": {
             "const": "chart",
             "default": "chart",
@@ -1263,6 +1276,19 @@
             ],
             "title": "Field"
           },
+          "icon": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
           "kind": {
             "const": "chart",
             "default": "chart",
@@ -1341,6 +1367,19 @@
               }
             ],
             "title": "Field"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
           },
           "query": {
             "default": "",
@@ -2129,6 +2168,17 @@
             "title": "Hidden",
             "type": "boolean"
           },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -2267,6 +2317,19 @@
               }
             ],
             "title": "Field"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
           },
           "query": {
             "anyOf": [
@@ -3133,6 +3196,19 @@
             "title": "Hidden",
             "type": "boolean"
           },
+          "icon": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
           "kind": {
             "const": "group",
             "default": "group",
@@ -3185,6 +3261,19 @@
             "$ref": "#/components/schemas/CardColumn",
             "default": "wide"
           },
+          "icon": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
           "kind": {
             "const": "group",
             "default": "group",
@@ -3232,6 +3321,19 @@
             "default": true,
             "title": "Click Through",
             "type": "boolean"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
           },
           "tiles": {
             "items": {
@@ -6336,6 +6438,19 @@
             "title": "Hidden",
             "type": "boolean"
           },
+          "icon": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
           "kind": {
             "const": "query",
             "default": "query",
@@ -6413,6 +6528,19 @@
               }
             ],
             "title": "Field"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
           },
           "kind": {
             "const": "query",
@@ -24841,7 +24969,7 @@
                 }
               }
             },
-            "description": "The request body is larger than 12453078 bytes"
+            "description": "The request body is larger than 12493398 bytes"
           },
           "422": {
             "content": {

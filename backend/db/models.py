@@ -1144,6 +1144,8 @@ class DashboardCard(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAudit
     field: Mapped[str | None] = mapped_column(String(401), nullable=True)
     top_n: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     title: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # Its own icon: a name of the app's icon set or one emoji; none, its usual one.
+    icon: Mapped[str | None] = mapped_column(String(32), nullable=True)
     chart_by: Mapped[str | None] = mapped_column(String(8), nullable=True)
     chart_step: Mapped[str | None] = mapped_column(String(8), nullable=True)
     chart_steps: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)

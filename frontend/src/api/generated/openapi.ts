@@ -2883,6 +2883,8 @@ export interface components {
              * @default false
              */
             hidden?: boolean;
+            /** Icon */
+            icon?: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -2927,6 +2929,8 @@ export interface components {
             column?: components["schemas"]["CardColumn"];
             /** Field */
             field?: string | null;
+            /** Icon */
+            icon?: string | null;
             /**
              * Kind
              * @default chart
@@ -2973,6 +2977,8 @@ export interface components {
             click_through?: boolean;
             /** Field */
             field?: string | null;
+            /** Icon */
+            icon?: string | null;
             /**
              * Query
              * @default
@@ -3246,6 +3252,8 @@ export interface components {
              * @default false
              */
             hidden?: boolean;
+            /** Icon */
+            icon?: string | null;
             /**
              * Id
              * Format: uuid
@@ -3282,6 +3290,8 @@ export interface components {
             click_through?: boolean | null;
             /** Field */
             field?: string | null;
+            /** Icon */
+            icon?: string | null;
             /** Query */
             query?: string | null;
             /** Title */
@@ -3633,6 +3643,8 @@ export interface components {
              * @default false
              */
             hidden?: boolean;
+            /** Icon */
+            icon?: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -3658,6 +3670,8 @@ export interface components {
             click_through?: boolean;
             /** @default wide */
             column?: components["schemas"]["CardColumn"];
+            /** Icon */
+            icon?: string | null;
             /**
              * Kind
              * @default group
@@ -3682,6 +3696,8 @@ export interface components {
              * @default true
              */
             click_through?: boolean;
+            /** Icon */
+            icon?: string | null;
             /** Tiles */
             tiles: components["schemas"]["TileIn"][];
             /** Title */
@@ -4710,6 +4726,8 @@ export interface components {
              * @default false
              */
             hidden?: boolean;
+            /** Icon */
+            icon?: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -4746,6 +4764,8 @@ export interface components {
             column?: components["schemas"]["CardColumn"];
             /** Field */
             field?: string | null;
+            /** Icon */
+            icon?: string | null;
             /**
              * Kind
              * @default query
@@ -11157,7 +11177,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The request body is larger than 12453078 bytes */
+            /** @description The request body is larger than 12493398 bytes */
             413: {
                 headers: {
                     [name: string]: unknown;

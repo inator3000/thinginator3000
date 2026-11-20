@@ -224,7 +224,12 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   with a note that may count another search (`{n}`); or a chart, the search's
   Things counted or their price added up per week, month or year by when they
   were bought or added, over the last 1–60 of them (money one currency at a
-  time, picked on the card). Every card opens Edit card. Add card offers
+  time, picked on the card). A card may have an icon of its own in its
+  header: one of the app's icons (a car, tools, a laptop, a wrench…, found
+  by name in Edit card's Icon) or any one emoji; Default goes back to the
+  card's usual one (`icon` on a card, a name or one emoji of up to 32, the
+  server checking its shape only; a name the app no longer has draws the
+  usual icon; migration `0033_dashboard_card_icons`, nothing written). Every card opens Edit card. Add card offers
   presets (Spend per month, Added per week, Recently changed and every
   built-in card: Recently added, Places, What it cost, Warranties ending,
   Maintenance due, Needs attention, Classes, each its search in its format);
@@ -702,6 +707,9 @@ token alone with its account (`username`), `via`, `token_name`,
   `…/charts`; `PATCH`/`DELETE /dashboard-cards/{id}`, `PUT /dashboard-cards/{id}/group` and `…/chart`
   (a group's or a chart's search and figures are saved whole there; `PATCH`
   sending them for one is 422 `dashboard.card_shape`),
+  `icon` on a card (create, `PATCH` with `null` to reset, the group's and
+  the chart's `PUT`; a name of the app's icon set shape, `^[a-z][A-Za-z0-9]*$`,
+  or one emoji, at most 32 UTF-16 units, else 422 at `icon`),
   `POST /dashboard-cards/{id}/duplicate` (beside the card, or with
   `dashboard_id` onto a page the member may change, of any page they see);
   `POST /dashboard-cards/preview`,

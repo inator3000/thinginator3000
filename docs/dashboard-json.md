@@ -60,6 +60,11 @@ past 2^53 or written another way (`1.50`), an escape written another way.
 - A card's keys and limits are those of `POST /dashboards/{id}/cards`,
   `…/groups` and `…/charts` (see the API). A page holds up to 24 cards, a group
   up to 8 tiles and a chart up to 60 steps.
+- `icon`: a name from the app's icon set (`camera`, `maintenance`, `car`…) or
+  one emoji (`"🔧"`). It is in the file only for a card that has one, so a
+  page whose cards have none exports as it did before; unset, or a name the
+  app no longer has, shows the card's usual icon. Anything else is refused at
+  its place (`loc: ["body", "definition", "cards", 2, "query", "icon"]`).
 - A query card's `aggregate` is `count`, `sum`, `avg`, `top` or `rows`, or a
   format, each of the first `top_n` Things of its search and without a
   `field`: `tiles` (photo tiles, as Recently added),

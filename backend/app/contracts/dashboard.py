@@ -17,8 +17,9 @@ from inator_backend_kit import (
     bounded_string,
     normalize_optional_string,
 )
-from pydantic import BeforeValidator, Field, model_validator
+from pydantic import AfterValidator, BeforeValidator, Field, model_validator
 
+from app.contracts.card_icon import ICON_MAX_LENGTH, is_card_icon
 from app.contracts.lists import QUERY_MAX_LENGTH
 from app.contracts.things import ThingSummaryOut
 
@@ -112,6 +113,29 @@ CardTitle = Annotated[
     | None,
     BeforeValidator(_blank_to_none),
 ]
+
+
+def _icon_shape(value: str | None) -> str | None:
+    if value is not None and not is_card_icon(value):
+        raise ValueError("An icon is a name from the app's icon set or one emoji")
+    return value
+
+
+# A card's own icon (``card_icon``); none, the card's usual one. A definition
+# has the key only when the card has one, so a page without any reads as it
+# did before cards had icons.
+CardIcon = Annotated[
+    Annotated[
+        str,
+        bounded_string(
+            min_length=1, max_length=ICON_MAX_LENGTH, strip_whitespace=True, single_line=True
+        ),
+    ]
+    | None,
+    BeforeValidator(_blank_to_none),
+    AfterValidator(_icon_shape),
+    Field(exclude_if=lambda value: value is None),
+]
 CardField = Annotated[
     Annotated[str, bounded_string(min_length=1, max_length=401, single_line=True)] | None,
     BeforeValidator(_blank_to_none),
@@ -198,6 +222,7 @@ class QueryCardIn(StrictRequestModel):
     field: CardField = None
     top_n: Annotated[int | None, Field(ge=1, le=TOP_MAX)] = None
     title: CardTitle = None
+    icon: CardIcon = None
     column: CardColumn = CardColumn.NARROW
     span: CardSpan = CardSpan.COLUMN
     click_through: bool = True
@@ -244,6 +269,7 @@ class ChartContentIn(StrictRequestModel):
     step: ChartStep = ChartStep.MONTH
     steps: Annotated[int, Field(ge=1, le=CHART_STEPS_MAX)] = 12
     title: CardTitle = None
+    icon: CardIcon = None
     click_through: bool = True
 
     @model_validator(mode="after")
@@ -294,6 +320,7 @@ class GroupCardIn(StrictRequestModel):
 
     kind: Literal["group"] = "group"
     title: CardTitle = None
+    icon: CardIcon = None
     tiles: TileList
     column: CardColumn = CardColumn.WIDE
     span: CardSpan = CardSpan.ROW
@@ -305,6 +332,7 @@ class GroupContentIn(StrictRequestModel):
     in their order, replace the ones it has."""
 
     title: CardTitle = None
+    icon: CardIcon = None
     tiles: TileList
     click_through: bool = True
 
@@ -318,6 +346,8 @@ class DashboardCardPatch(StrictRequestModel):
     field: CardField = None
     top_n: Annotated[int | None, Field(ge=1, le=TOP_MAX)] = None
     title: CardTitle = None
+    # ``null``: back to the card's usual icon.
+    icon: CardIcon = None
     click_through: bool | None = None
 
 
@@ -601,6 +631,8 @@ class DashboardCardOut(StrictResponseModel):
     top_n: int | None = None
     # A query card's title ("Things" without one of its own); a group's, if any.
     title: str | None = None
+    # Its own icon (``CardIcon``); none, the card's usual one.
+    icon: str | None = None
     column: CardColumn
     span: CardSpan
     click_through: bool
