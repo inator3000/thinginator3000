@@ -282,7 +282,47 @@ describe('reserving on a public list', () => {
     await open()
     await click(tile('Drill'))
     expect(document.querySelector('[data-testid="reserve-box"]')).toBeNull()
-    expect(pageButton('I reserved something — enter code')).toBeUndefined()
+    expect(pageButton('Enter code')).toBeUndefined()
+  })
+})
+
+describe('the reserve hint', () => {
+  // The hint and its button head the card the things are in, in cards as in rows.
+  const hintRow = () =>
+    [...document.querySelectorAll('.ik-card')].find(
+      (card) =>
+        card.textContent?.includes('Drill') &&
+        card.textContent?.includes('Open a thing to reserve it.'),
+    )
+
+  it.each([['cards'], ['rows']])(
+    'says how to reserve over the things in %s, and Enter code asks for the code',
+    async (view) => {
+      api.publicList.mockResolvedValue({ ...page([thing('Drill')]), view })
+      await open()
+
+      expect(hintRow(), 'the hint is in the card with the things').toBeTruthy()
+      expect(pageButton('My code')).toBeUndefined()
+      await click(pageButton('Enter code'))
+      expect(
+        document.querySelector('dialog[open] input[aria-label="Code for this list"]'),
+      ).toBeTruthy()
+    },
+  )
+
+  it('offers My code instead once this browser holds a reservation, and My code shows it', async () => {
+    keepKept()
+    api.publicList.mockResolvedValue(
+      page([thing('Drill', { reserved: 1, mine: 1 }), thing('Lamps', { reserved: 1, mine: 1 })]),
+    )
+    await open()
+
+    expect(document.body.textContent).toContain('You reserved 2 things here.')
+    expect(document.body.textContent).not.toContain('Open a thing to reserve it.')
+    expect(pageButton('Enter code')).toBeUndefined()
+    await click(pageButton('My code'))
+    expect(dialogText()).toContain('Your code for this list')
+    expect(dialogText()).toContain(formatCode('KEPT000000'))
   })
 })
 
@@ -292,7 +332,7 @@ describe('restoring by code', () => {
     api.restoreReservations.mockResolvedValue(page([thing('Drill', { reserved: 1, mine: 1 })]))
     await open()
 
-    await click(pageButton('I reserved something — enter code'))
+    await click(pageButton('Enter code'))
     const input = document.querySelector<HTMLInputElement>(
       'dialog[open] input[aria-label="Code for this list"]',
     )
@@ -312,7 +352,7 @@ describe('restoring by code', () => {
     api.publicList.mockResolvedValue({ ...page([thing('Drill', { mine: 0 })]), truncated: true })
     await open()
 
-    await click(pageButton('I reserved something — enter code'))
+    await click(pageButton('Enter code'))
     const input = document.querySelector<HTMLInputElement>(
       'dialog[open] input[aria-label="Code for this list"]',
     )
@@ -333,7 +373,7 @@ describe('restoring by code', () => {
     api.restoreReservations.mockRejectedValue(failure(404, 'reservation.code_unknown'))
     await open()
 
-    await click(pageButton('I reserved something — enter code'))
+    await click(pageButton('Enter code'))
     const input = document.querySelector<HTMLInputElement>(
       'dialog[open] input[aria-label="Code for this list"]',
     )

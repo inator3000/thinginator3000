@@ -103,8 +103,8 @@ describe.each([[1280], [390]])('a row of a list that takes reservations at %ipx'
 
   it.each([['Enter'], ['Space']])('is a Tab stop and opens its Thing on %s', async (key) => {
     await open(width)
-    const restore = [...document.querySelectorAll('button')].find((one) =>
-      one.textContent?.includes('I reserved something'),
+    const restore = [...document.querySelectorAll('button')].find(
+      (one) => one.textContent?.trim() === 'Enter code',
     )
     restore?.focus()
     await userEvent.keyboard('{Tab}')

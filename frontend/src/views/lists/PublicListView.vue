@@ -160,6 +160,8 @@ const pageUrl = computed(() => `${window.location.origin}/l/${token.value}`)
 const mineCount = computed(
   () => list.value?.things.reduce((sum, thing) => sum + ((thing.mine ?? 0) > 0 ? 1 : 0), 0) ?? 0,
 )
+// This browser holds reservations here, so its code is worth showing.
+const mine = computed(() => !!key.value && mineCount.value > 0)
 const reserveBusy = ref(false)
 const reserveFailure = ref('')
 // The code is shown open right after this browser's first reservation on the list.
@@ -318,26 +320,28 @@ async function restore(code: string, fromLink: boolean) {
         <PageHeader eyebrow="Shared list" :title="list.name" :description="description" />
         <ListDescription :text="list.description" :storage-key="`public.${token}`" />
         <InlineNotice v-if="notice" :tone="notice.tone">{{ notice.text }}</InlineNotice>
-        <p v-if="mode && list.things.length" class="p-reserve-bar">
-          <template v-if="key && mineCount">
-            <span>
-              You reserved {{ mineCount === 1 ? 'one thing' : `${mineCount} things` }} here.
-            </span>
-            <Button variant="quiet" size="small" @click="codeShown = true">Show my code</Button>
-          </template>
-          <template v-else>
-            <span class="t-muted">Open a thing to reserve it.</span>
-            <Button variant="quiet" size="small" @click="restoreOpen = true">
-              I reserved something — enter code
-            </Button>
-          </template>
-        </p>
         <Card v-if="!list.things.length">
           <EmptyState title="Nothing here yet" description="The list is empty for now." />
         </Card>
-        <!-- As on the list page: the tiles in one card. -->
-        <Card v-else-if="list.view === 'cards'">
-          <CardContent>
+        <!-- As on the list page: the things in one card, the reserve hint its top row. -->
+        <Card v-else>
+          <div v-if="mode" class="p-card-bar">
+            <span class="p-card-bar__text" :class="{ 't-muted': !mine }">
+              <template v-if="mine">
+                You reserved {{ mineCount === 1 ? 'one thing' : `${mineCount} things` }} here.
+              </template>
+              <template v-else>Open a thing to reserve it.</template>
+            </span>
+            <Button
+              variant="quiet"
+              size="small"
+              @click="mine ? (codeShown = true) : (restoreOpen = true)"
+            >
+              <template #icon><Icon name="token" /></template>
+              {{ mine ? 'My code' : 'Enter code' }}
+            </Button>
+          </div>
+          <CardContent v-if="list.view === 'cards'">
             <div class="t-tiles p-faces">
               <ThingTileFace
                 v-for="(thing, index) in list.things"
@@ -358,9 +362,7 @@ async function restore(code: string, fromLink: boolean) {
               </ThingTileFace>
             </div>
           </CardContent>
-        </Card>
-        <Card v-else>
-          <CardRows>
+          <CardRows v-else>
             <Row
               v-for="(thing, index) in list.things"
               :key="index"
@@ -588,13 +590,21 @@ async function restore(code: string, fromLink: boolean) {
   text-align: center;
   margin: 0;
 }
-.p-reserve-bar {
+/* The hint and the code sit as the card's top row, one line high whether
+   or not this browser holds reservations here, so nothing below moves. */
+.p-card-bar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
-  margin: 0;
-  color: var(--color-text);
+  justify-content: space-between;
+  gap: 8px;
+  /* The quiet button's own padding is the gap on its right. */
+  padding: 12px 6px 0 var(--ik-card-inset, 16px);
   font-size: 14px;
+}
+.p-card-bar__text {
+  min-width: 0;
+}
+.p-card-bar > :last-child {
+  flex: none;
 }
 </style>
