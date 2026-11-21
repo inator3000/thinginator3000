@@ -1,7 +1,8 @@
 // A list's public page in cards: each tile is a button that opens its Thing
 // in a dialog, from the keyboard as from the pointer, and the dialog closes
 // on Escape, its × and a click beside it with the focus back on that tile.
-// The tiles of a row are one height, a long name or a note or not. Run in
+// The tiles of a row are one height, a long name or a note or not, and they
+// stand together in one card, as on the list page. Run in
 // Chromium: the native <dialog> gives the focus back, happy-dom does not.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
@@ -135,6 +136,30 @@ describe('the dialog', () => {
 })
 
 describe('the tiles', () => {
+  // As on the list page: the tiles stand in one card, inset from its border,
+  // not loose on the page's background.
+  it.each([[1280], [390]])('stand together in one card at %ipx', async (width) => {
+    await open(width)
+    const framed = (element: Element) => {
+      for (let at = element.parentElement; at && at !== document.body; at = at.parentElement)
+        if (parseFloat(getComputedStyle(at).borderTopWidth) > 0) return at
+      return null
+    }
+    const cards = new Set(tiles().map(framed))
+    expect(cards.size).toBe(1)
+    const [card] = cards
+    if (!card) throw new Error('the tiles stand in no card')
+    const outer = card.getBoundingClientRect()
+    expect(outer.right).toBeLessThanOrEqual(width)
+    for (const tile of tiles()) {
+      const box = tile.getBoundingClientRect()
+      expect(box.left - outer.left).toBeGreaterThanOrEqual(12)
+      expect(outer.right - box.right).toBeGreaterThanOrEqual(12)
+      expect(box.top - outer.top).toBeGreaterThanOrEqual(12)
+      expect(outer.bottom - box.bottom).toBeGreaterThanOrEqual(12)
+    }
+  })
+
   it.each([[1280], [390]])('of a row are one height at %ipx', async (width) => {
     await open(width)
     const boxes = tiles().map((one) => one.getBoundingClientRect())

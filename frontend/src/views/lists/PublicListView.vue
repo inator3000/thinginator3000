@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import {
   Button,
   Card,
+  CardContent,
   CardRows,
   EmptyState,
   Icon,
@@ -334,25 +335,30 @@ async function restore(code: string, fromLink: boolean) {
         <Card v-if="!list.things.length">
           <EmptyState title="Nothing here yet" description="The list is empty for now." />
         </Card>
-        <div v-else-if="list.view === 'cards'" class="t-tiles p-faces">
-          <ThingTileFace
-            v-for="(thing, index) in list.things"
-            :key="index"
-            as="button"
-            type="button"
-            aria-haspopup="dialog"
-            :name="thing.name"
-            :photo="thing.photo_url"
-            :status="thing.status"
-            :note="thing.note ?? ''"
-            :badge="tileLabel(thing)"
-            @click="opened = index"
-          >
-            <template #meta>
-              <span class="t-mono t-tile__meta p-tile-price">{{ price(thing) }}</span>
-            </template>
-          </ThingTileFace>
-        </div>
+        <!-- As on the list page: the tiles in one card. -->
+        <Card v-else-if="list.view === 'cards'">
+          <CardContent>
+            <div class="t-tiles p-faces">
+              <ThingTileFace
+                v-for="(thing, index) in list.things"
+                :key="index"
+                as="button"
+                type="button"
+                aria-haspopup="dialog"
+                :name="thing.name"
+                :photo="thing.photo_url"
+                :status="thing.status"
+                :note="thing.note ?? ''"
+                :badge="tileLabel(thing)"
+                @click="opened = index"
+              >
+                <template #meta>
+                  <span class="t-mono t-tile__meta p-tile-price">{{ price(thing) }}</span>
+                </template>
+              </ThingTileFace>
+            </div>
+          </CardContent>
+        </Card>
         <Card v-else>
           <CardRows>
             <Row
