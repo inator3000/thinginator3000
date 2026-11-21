@@ -1,6 +1,6 @@
 // A viewer of the workspace is offered nothing that writes: the server would
-// refuse it, so the pages do not draw it. Things, Places, Classes and the
-// Dashboard show no Add thing, Add place or New class to a viewer, and do to
+// refuse it, so the pages do not draw it. Things, Classes and the
+// Dashboard show no Add thing or New class to a viewer, and do to
 // an owner or an editor. (Lists and the Thing page have their own specs.)
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
@@ -29,7 +29,6 @@ vi.mock('../../src/api/client', async (original) => {
 
 import ClassesView from '../../src/views/classes/ClassesView.vue'
 import DashboardView from '../../src/views/dashboard/DashboardView.vue'
-import PlacesView from '../../src/views/places/PlacesView.vue'
 import ThingsView from '../../src/views/things/ThingsView.vue'
 import { asRole, type Role } from './workspace-role'
 import { workspaceStore } from '../../src/api/client'
@@ -99,11 +98,10 @@ const offered = () =>
     // A closed dialog's own buttons are not on the page.
     .filter((node) => !node.closest('dialog:not([open])'))
     .map((node) => (node.getAttribute('aria-label') ?? node.textContent ?? '').trim())
-    .filter((name) => /^(Add thing|Add place|New class)$/.test(name))
+    .filter((name) => /^(Add thing|New class)$/.test(name))
 
 describe.each([
   ['Things', ThingsView, '/things', 'Add thing'],
-  ['Places', PlacesView, '/places', 'Add place'],
   ['Classes', ClassesView, '/classes', 'New class'],
   ['the Dashboard', DashboardView, '/', 'Add thing'],
 ] as const)('%s', (_name, page, path, create) => {

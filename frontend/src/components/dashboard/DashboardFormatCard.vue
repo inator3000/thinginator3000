@@ -154,6 +154,13 @@ const action = computed(() => {
     }
   }
   if (props.format === 'classes') return { label: 'All classes', to: '/classes' }
+  // Places opens the tree of every place, as the Places page did.
+  if (props.format === 'places') {
+    return {
+      label: `Open ${props.title}`,
+      to: { path: '/things', query: { view: 'tree', places: 'all' } },
+    }
+  }
   // Warranties ending opens its search in the workspace's window it lists.
   const window = props.result.window
   return {

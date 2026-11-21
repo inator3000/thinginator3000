@@ -67,7 +67,7 @@ async function openAt(path: string, workspaces: Workspace[] = []) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      ...['/', '/things', '/things/:id', '/places', '/maintenance', '/classes'].map((one) => ({
+      ...['/', '/things', '/things/:id', '/maintenance', '/classes'].map((one) => ({
         path: one,
         component: page,
       })),
@@ -98,7 +98,6 @@ describe('the app frame', () => {
       Dashboard: '/',
       Things: '/things',
       Lists: '/lists',
-      Places: '/places',
       Maintenance: '/maintenance',
       Classes: '/classes',
     })
@@ -121,7 +120,7 @@ describe('the app frame', () => {
     expect(maintenance?.textContent).toContain('4')
   })
 
-  it('draws every section with its own icon, Places apart from the Dashboard', async () => {
+  it('draws every section with its own icon', async () => {
     await openAt('/')
     const drawings = navLinks().map((link) => link.querySelector('svg')?.innerHTML ?? '')
     expect(drawings.every(Boolean)).toBe(true)
@@ -132,9 +131,9 @@ describe('the app frame', () => {
     const router = await openAt('/things/019f0000-0000-7000-8000-000000000001')
     expect(current()).toEqual(['Things'])
 
-    await router.push('/places')
+    await router.push('/maintenance')
     await flushPromises()
-    expect(current()).toEqual(['Places'])
+    expect(current()).toEqual(['Maintenance'])
   })
 
   it('follows a section link', async () => {

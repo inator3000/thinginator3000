@@ -1,5 +1,5 @@
 // An owner gets "Import from a file" wherever the Add thing dialog adds a
-// Thing, not only on the Things page: on the dashboard, under Places and on
+// Thing, not only on the Things page: on the dashboard and on
 // a label's page it closes the dialog and opens the same import, and an
 // import followed to its
 // end there shows what it brought. Editors get no import; nor does "Add
@@ -33,7 +33,6 @@ import { workspaceStore } from '../../src/api/client'
 import ImportModal from '../../src/components/ImportModal.vue'
 import ThingFormModal from '../../src/components/ThingFormModal.vue'
 import DashboardView from '../../src/views/dashboard/DashboardView.vue'
-import PlacesView from '../../src/views/places/PlacesView.vue'
 import AssetView from '../../src/views/things/AssetView.vue'
 import { BUILTIN_KEYS, builtin, cardsBody, countsGroup, dashboardsBody } from './dashboard-support'
 
@@ -131,18 +130,6 @@ describe('"Import from a file" in the Add thing dialog', () => {
     shownImport()!.vm.$emit('imported')
     await flushPromises()
     expect(api.dashboard.mock.calls.length).toBeGreaterThan(loads)
-  })
-
-  it('under Places, opens the import too, and a finished import reloads the places', async () => {
-    await openPage('/places', PlacesView, 'owner')
-    await press('Add place')
-    inDialog('Import from a file')!.click()
-    await flushPromises()
-    await vi.waitFor(() => expect(openDialog()?.textContent).toContain('What do you import?'))
-    const loads = api.placeTree.mock.calls.length
-    shownImport()!.vm.$emit('imported')
-    await flushPromises()
-    expect(api.placeTree.mock.calls.length).toBeGreaterThan(loads)
   })
 
   it("on a label's page, opens the import too, and once its summary is closed goes to the Thing it brought", async () => {

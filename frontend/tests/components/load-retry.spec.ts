@@ -29,7 +29,6 @@ vi.mock('../../src/api/client', async (original) => {
 import { workspaceStore } from '../../src/api/client'
 import ListsView from '../../src/views/lists/ListsView.vue'
 import MaintenanceView from '../../src/views/maintenance/MaintenanceView.vue'
-import PlacesView from '../../src/views/places/PlacesView.vue'
 import ClassesView from '../../src/views/classes/ClassesView.vue'
 import NotificationSettings from '../../src/views/settings/NotificationSettings.vue'
 import ThingsView from '../../src/views/things/ThingsView.vue'
@@ -99,7 +98,6 @@ const tryAgain = () =>
 
 const PAGES: [string, string, Component, keyof typeof api][] = [
   ['Lists', '/lists', ListsView, 'lists'],
-  ['Places', '/places', PlacesView, 'placeTree'],
   ['Classes', '/classes', ClassesView, 'classes'],
   ['Maintenance', '/maintenance', MaintenanceView, 'workspaceMaintenance'],
   [

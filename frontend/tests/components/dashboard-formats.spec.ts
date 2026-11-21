@@ -144,6 +144,17 @@ describe('the built-in formats', () => {
     expect(link?.getAttribute('href')).toBe('/things?q=-is:place+sort:added:desc')
   })
 
+  it('opens Places as the Things tree with every place', async () => {
+    await open([
+      builtin('places', false, {
+        things: 1,
+        rows: [{ thing: thing('Garage', { is_place: true }) }],
+      }),
+    ])
+    const link = card('places')?.querySelector<HTMLAnchorElement>('a[aria-label="Open Places"]')
+    expect(link?.getAttribute('href')).toBe('/things?view=tree&places=all')
+  })
+
   it('says what each thing of Needs attention misses, and how many miss something', async () => {
     await open([
       builtin('needs_attention', false, {

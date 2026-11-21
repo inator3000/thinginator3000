@@ -4,7 +4,7 @@
 // switching between them made the search and its toolbar jump by that line
 // (Misaka). Held blank, it looked odd: Upcoming now says what it lists,
 // "3 scheduled · 1 overdue". The same line held while it was loading, failed,
-// had no spend or was filtered to nothing; and on Lists, Places and Classes, whose line
+// had no spend or was filtered to nothing; and on Lists and Classes, whose line
 // is a count ("1 place", not "1 places"), before the count arrived and
 // with nothing to count. An empty line is only room: a screen reader reads
 // nothing in it. In Chromium with the kit's and the app's styles, at 1280
@@ -40,7 +40,6 @@ import { workspaceStore } from '../../src/api/client'
 import ClassesView from '../../src/views/classes/ClassesView.vue'
 import ListsView from '../../src/views/lists/ListsView.vue'
 import MaintenanceView from '../../src/views/maintenance/MaintenanceView.vue'
-import PlacesView from '../../src/views/places/PlacesView.vue'
 
 const id = (n: number) => `019f0000-0000-7000-8000-${String(n).padStart(12, '0')}`
 const ENTRY = {
@@ -230,33 +229,6 @@ for (const [width, height] of [
         (answer: () => Promise<unknown>) => api.lists.mockImplementation(answer),
         { items: [{ id: id(301), kind: 'static', name: 'Garage', item_count: 2, shared: false }] },
         '1 list',
-      ],
-      [
-        'Places',
-        '/places',
-        PlacesView,
-        (answer: () => Promise<unknown>) => api.placeTree.mockImplementation(answer),
-        {
-          items: [
-            {
-              id: id(401),
-              name: 'Home',
-              parent_id: null,
-              children_count: 0,
-              descendants_count: 0,
-              cover: null,
-              contents_value: {
-                inside: [],
-                own: [],
-                parts: [],
-                total: [],
-                unpriced: 0,
-                with_self: [],
-              },
-            },
-          ],
-        },
-        '1 place · 1 top level',
       ],
       [
         'Classes',

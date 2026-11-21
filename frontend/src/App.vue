@@ -24,7 +24,6 @@ const nav = [
   menuItem('Dashboard', '/', navIcons.dashboard),
   menuItem('Things', '/things', navIcons.inventory),
   menuItem('Lists', '/lists', navIcons.lists),
-  menuItem('Places', '/places', navIcons.storage),
   // Its badge: how many entries are overdue.
   menuItem('Maintenance', '/maintenance', navIcons.tasks, { badge: maintenanceBadge }),
   menuItem('Classes', '/classes', navIcons.categories),

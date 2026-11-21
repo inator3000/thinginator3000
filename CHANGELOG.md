@@ -186,8 +186,15 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   click outside, the ×, a swipe or Cancel throws them away, and the browser
   asks before a reload or a closed tab. The class editor asks «Leave without
   saving?» before another page or another class replaces its changes.
-- **Places:** the tree of places with how many Things each holds, directly
-  and at any depth, and what they cost.
+- **Things as a tree:** the Things page's first view (Tree, Cards, Table)
+  shows the matches in the places they are in, from the top level down: only
+  the branches that lead to a match, a chain of single places folded into one
+  row ("Office › Rack", "Show each level" in its menu unfolds it), and what is
+  inside each opened a level at a time. "All places" in the results' head
+  (`places=all`) shows every place, the empty ones too; the old Places page
+  (`/places`) opens there. A place's menu adds a Thing inside it. A view saved
+  as rows opens as the tree; a list's own page and its public link keep rows.
+  "N inside" counts what the Thing's Inside lists, gone Things left out.
 - **Dashboard:** how many Things (places are counted as places, not as
   Things), places, wanted and gone; recently added; places; warranties ending
   soon or ended lately (by default in the next 30 days or in the last 7; each
@@ -618,6 +625,9 @@ token alone with its account (`username`), `via`, `token_name`,
   /things/{id}/move`, `POST /things/{id}/duplicate`, `GET /things/{id}/events`, `GET /things/tags`, label
   numbers (`GET /things/by-asset/{asset}`, `GET /things/asset-ids/next`).
   A Thing and a place carry `contents_value`, what the Things inside cost.
+  Every Thing summary and `/places/tree` node carries `inside_count`, the
+  Things directly inside that are not gone; `children_count` still counts
+  them all (what a delete or a move acts on).
 - Public list links: `GET`/`PUT`/`DELETE /lists/{id}/share` and `POST
   /lists/{id}/share/regenerate` (owners and editors; `{path, created_at,
   last_viewed_at}`; a list without one is 404 `list.not_shared`); `shared` on

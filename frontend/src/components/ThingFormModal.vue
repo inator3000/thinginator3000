@@ -137,7 +137,7 @@ const { flashing, focusField } = useFormFocus(form, () => props.focus, show)
 
 // Many things at once come from a file. Only owners import, and they get
 // "Import from a file" wherever this dialog adds a Thing (Things, the
-// dashboard, Places, a label's page), not in "Add inside", whose place an
+// dashboard, a label's page), not in "Add inside", whose place an
 // import would not use. The dialog closes as Cancel closes it (asking first
 // about what was typed), then the import opens.
 const settings = useSettingsStore()
@@ -226,7 +226,7 @@ async function submit() {
           <ToggleField
             v-model="draft.is_place"
             label="It is a place"
-            description="A room, shelf or box: it shows under Places."
+            description="A room, shelf or box: it shows in the tree under All places."
           />
           <!-- A new Thing's photos go in right after it is added; the first is its cover. -->
           <Field v-if="!editing" label="Photos" optional group>
