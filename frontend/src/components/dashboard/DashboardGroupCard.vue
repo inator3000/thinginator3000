@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { CardHeader, IconGlyph, MetricCard, MetricGrid, resolveIcon } from '@inator/ui-kit/v2'
+import {
+  CardHeader,
+  IconGlyph,
+  iconLabel,
+  MetricCard,
+  MetricGrid,
+  resolveIcon,
+} from '@inator/ui-kit/v2'
 import type { DashboardTile } from '../../api/contracts'
 import { thingsLink, tileMeta, tileValue } from '../../lib/dashboard'
 
@@ -9,7 +16,8 @@ import { thingsLink, tileMeta, tileValue } from '../../lib/dashboard'
 // Things page.
 const props = defineProps<{
   title?: string | null
-  // Its own header icon, beside the title; a group draws none of its own.
+  // Its own header icon, beside the title, or the heading alone when there
+  // is no title; a group draws none of its own.
   icon?: string | null
   tiles: DashboardTile[]
   clickThrough: boolean
@@ -20,12 +28,23 @@ const props = defineProps<{
 }>()
 
 const columns = computed(() => Math.min(props.wide ? 4 : 2, Math.max(1, props.tiles.length)))
+const ownIcon = computed(() => resolveIcon(props.icon))
+// Without a title the icon is the heading; the glyph is hidden from a screen
+// reader, so the heading says what it is ("Tools", "🔧").
+const spoken = computed(() => {
+  const own = ownIcon.value
+  if (props.title || !own) return null
+  return own.kind === 'icon' ? iconLabel(own.name) : own.text
+})
 </script>
 
 <template>
   <section class="t-dash-group">
-    <CardHeader v-if="title && !customizing" :title="title">
-      <template v-if="resolveIcon(icon)" #icon><IconGlyph :value="icon" /></template>
+    <CardHeader v-if="(title || ownIcon) && !customizing" :title="title ?? undefined">
+      <template v-if="ownIcon" #icon><IconGlyph :value="icon" /></template>
+      <template v-if="spoken" #title
+        ><span class="t-dash-group__spoken">{{ spoken }}</span></template
+      >
     </CardHeader>
     <MetricGrid :columns="columns">
       <MetricCard
@@ -47,5 +66,14 @@ const columns = computed(() => Math.min(props.wide ? 4 : 2, Math.max(1, props.ti
 .t-dash-group {
   display: grid;
   gap: 8px;
+}
+
+.t-dash-group__spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 </style>

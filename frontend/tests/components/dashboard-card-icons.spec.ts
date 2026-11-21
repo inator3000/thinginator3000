@@ -122,4 +122,24 @@ describe("a card's own icon in its header", () => {
     expect(drawing('g-own')).toBeTruthy()
     expect(iconOf('g')).toBeNull()
   })
+
+  it('a group without a title still draws its own icon, as its heading', async () => {
+    const group = countsGroup({ things: 9, places: 1, wanted: 2, gone: 0 })
+    await open([
+      { ...group, key: 'g-icon', id: 'g-icon', title: null, icon: '🔧' },
+      { ...group, key: 'g-name', id: 'g-name', title: null, icon: 'tools' },
+      { ...group, key: 'g-bare', id: 'g-bare', title: null, icon: null },
+      { ...group, key: 'g-lost', id: 'g-lost', title: null, icon: 'hoverboard' },
+    ])
+    expect(emoji('g-icon')).toBe('🔧')
+    expect(drawing('g-name')).toBeTruthy()
+    // The glyph is hidden from a screen reader; the heading still says what it is.
+    const heading = (key: string) =>
+      document.querySelector(`[data-card="${key}"] h2`)?.textContent?.trim()
+    expect(heading('g-icon')).toBe('🔧')
+    expect(heading('g-name')).toBe('Tools')
+    // Without one, or with a name the app does not have, no heading at all, as before.
+    expect(document.querySelector('[data-card="g-bare"] .ik-card__header')).toBeNull()
+    expect(document.querySelector('[data-card="g-lost"] .ik-card__header')).toBeNull()
+  })
 })
