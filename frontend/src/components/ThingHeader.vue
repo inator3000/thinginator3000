@@ -5,6 +5,7 @@ import {
   ActionMenu,
   Button,
   Icon,
+  IK_MOBILE_BREAKPOINT,
   icons,
   PageHeader,
   Toggle,
@@ -41,7 +42,7 @@ const settings = useSettingsStore()
 const canEdit = settings.canEdit()
 // On a phone Move and Edit leave the title's row for the ⋮ (Move is in it
 // already), so the switch beside it is the only other control there.
-const phone = useMediaQuery('(max-width: 767px)')
+const phone = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
 const menu = computed(() => {
   const items = thingMenu(props.thing, canEdit, edit.value)
   return phone.value && canEdit ? [{ key: 'edit', label: 'Edit' }, ...items] : items
