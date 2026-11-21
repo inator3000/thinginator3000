@@ -65,7 +65,8 @@ const AGGREGATES: { value: Aggregate; label: string; group: string }[] = [
 // Recently changed, then the built-in cards, each the card a new Home has
 // (a sum of prices adds price times quantity, one line per currency). A
 // preset sets the whole card: its field is the price and its N its format's
-// unless it says, and it opens its search, as the built-in does.
+// unless it says, its icon its own or its kind's, and it opens its search,
+// as the built-in does.
 const PRESETS: readonly CardPreset[] = [
   {
     key: 'preset:changed',
@@ -166,6 +167,7 @@ watch(startFrom, (key) => {
     title.value = preset.title
     field.value = preset.field ?? PRICE
     topN.value = preset.topN ?? defaultTopN(preset.aggregate)
+    icon.value = preset.icon ?? null
     clickThrough.value = true
   } else if (picked) {
     query.value = listQuery(picked)

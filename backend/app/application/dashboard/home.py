@@ -1,5 +1,8 @@
 """A workspace's new Home: after its Counts, these query cards, each its
 search in its format (``formats``), titled, in its column, opening its search.
+What it cost has the app's ``price`` icon (the picker's Price, a wallet) as
+its own; the others none of their own, each drawing its kind's. A
+Home made before keeps its cards as they are.
 
 Warranties ending's search names no window: the ``warranty`` format lists
 the workspace's own (Settings → Warranty ends soon) when its search has no
@@ -22,6 +25,7 @@ class HomeCard:
     column: CardColumn
     top_n: int | None = None
     field: str | None = None
+    icon: str | None = None
 
 
 _NARROW = CardColumn.NARROW
@@ -36,7 +40,7 @@ HOME_CARDS = (
     ),
     # Every top-level place, as many as a card shows.
     HomeCard("is:place !place sort:name", CardAggregate.PLACES, "Places", CardColumn.WIDE, 20),
-    HomeCard("status:owned", CardAggregate.SUM, "What it cost", _NARROW, field=PRICE),
+    HomeCard("status:owned", CardAggregate.SUM, "What it cost", _NARROW, field=PRICE, icon="price"),
     HomeCard("status:owned sort:warranty", CardAggregate.WARRANTY, "Warranties ending", _NARROW, 8),
     HomeCard("status:owned", CardAggregate.DUE, "Maintenance due", _NARROW, MAINTENANCE_DUE_SHOWN),
     HomeCard("status:owned", CardAggregate.MISSING, "Needs attention", _NARROW, 5),

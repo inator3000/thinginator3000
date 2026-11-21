@@ -911,58 +911,61 @@ describe('Customize', () => {
     expect(button('Add').disabled).toBe(true)
   })
 
-  // Every built-in card, picked on any page: its search and its format
-  // filled in as a new Home has it.
+  // Every built-in card, picked on any page: its search, its format and its
+  // icon filled in as a new Home has it.
   it.each([
-    ['Recently added', '-is:place sort:added:desc', 'tiles', null, 10, 'wide'],
-    ['Places', 'is:place !place sort:name', 'places', null, 20, 'wide'],
-    ['What it cost', 'status:owned', 'sum', 'price', null, 'narrow'],
-    ['Warranties ending', 'status:owned sort:warranty', 'warranty', null, 8, 'narrow'],
-    ['Maintenance due', 'status:owned', 'due', null, 8, 'narrow'],
-    ['Needs attention', 'status:owned', 'missing', null, 5, 'narrow'],
-    ['Classes', '', 'classes', null, 6, 'narrow'],
-  ])('starts a card from the %s preset', async (label, query, aggregate, field, topN, column) => {
-    await open()
-    api.lists.mockResolvedValue({ items: [] })
-    api.classes.mockResolvedValue({ items: [] })
-    api.tags.mockResolvedValue([])
-    api.placeTree.mockResolvedValue({ items: [] })
-    api.builtinClasses.mockResolvedValue({ items: [] })
-    api.previewDashboardCard.mockResolvedValue({
-      title: label,
-      field_label: null,
-      unit: null,
-      result: { things: 4 },
-    })
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      await customize()
-      button('Add card').click()
-      await flushPromises()
-      const start = dialog()?.querySelector<HTMLSelectElement>('select[aria-label="Start from"]')
-      const preset = [...(start?.options ?? [])].find((one) => one.text === label)
-      if (!start || !preset) throw new Error(`No ${label} to start from`)
-      start.value = preset.value
-      start.dispatchEvent(new Event('change', { bubbles: true }))
-      await flushPromises()
-      await vi.advanceTimersByTimeAsync(300)
-      await flushPromises()
-    } finally {
-      vi.useRealTimers()
-    }
-    expect(api.previewDashboardCard).toHaveBeenLastCalledWith(
-      {
-        kind: 'query',
-        query,
-        aggregate,
-        field,
-        top_n: topN,
+    ['Recently added', '-is:place sort:added:desc', 'tiles', null, 10, 'wide', null],
+    ['Places', 'is:place !place sort:name', 'places', null, 20, 'wide', null],
+    ['What it cost', 'status:owned', 'sum', 'price', null, 'narrow', 'price'],
+    ['Warranties ending', 'status:owned sort:warranty', 'warranty', null, 8, 'narrow', null],
+    ['Maintenance due', 'status:owned', 'due', null, 8, 'narrow', null],
+    ['Needs attention', 'status:owned', 'missing', null, 5, 'narrow', null],
+    ['Classes', '', 'classes', null, 6, 'narrow', null],
+  ])(
+    'starts a card from the %s preset',
+    async (label, query, aggregate, field, topN, column, icon) => {
+      await open()
+      api.lists.mockResolvedValue({ items: [] })
+      api.classes.mockResolvedValue({ items: [] })
+      api.tags.mockResolvedValue([])
+      api.placeTree.mockResolvedValue({ items: [] })
+      api.builtinClasses.mockResolvedValue({ items: [] })
+      api.previewDashboardCard.mockResolvedValue({
         title: label,
-        icon: null,
-        click_through: true,
-        column,
-      },
-      expect.anything(),
-    )
-  })
+        field_label: null,
+        unit: null,
+        result: { things: 4 },
+      })
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        await customize()
+        button('Add card').click()
+        await flushPromises()
+        const start = dialog()?.querySelector<HTMLSelectElement>('select[aria-label="Start from"]')
+        const preset = [...(start?.options ?? [])].find((one) => one.text === label)
+        if (!start || !preset) throw new Error(`No ${label} to start from`)
+        start.value = preset.value
+        start.dispatchEvent(new Event('change', { bubbles: true }))
+        await flushPromises()
+        await vi.advanceTimersByTimeAsync(300)
+        await flushPromises()
+      } finally {
+        vi.useRealTimers()
+      }
+      expect(api.previewDashboardCard).toHaveBeenLastCalledWith(
+        {
+          kind: 'query',
+          query,
+          aggregate,
+          field,
+          top_n: topN,
+          title: label,
+          icon,
+          click_through: true,
+          column,
+        },
+        expect.anything(),
+      )
+    },
+  )
 })

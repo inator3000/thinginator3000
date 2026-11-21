@@ -42,8 +42,22 @@ async def test_a_card_keeps_its_icon_and_an_edit_changes_or_resets_it(api_databa
     assert blank["icon"] == "laptop"
     blank = await alice.ok("PATCH", f"/api/dashboard-cards/{made['id']}", {"icon": "  "})
     assert blank["icon"] is None, "a blank one is none"
-    # The built-in cards have none of their own.
-    assert {card["icon"] for card in (await _cards(alice, home)).values()} == {None}
+
+
+async def test_a_new_home_draws_what_it_cost_with_the_price_icon(api_database) -> None:
+    """A new workspace's Home: What it cost with the ``price`` icon (the
+    picker's Price) as its own, so Edit card shows and keeps it; the other
+    cards none, each drawing its kind's."""
+
+    alice = await member(api_database, "icon-home")
+    home = await _home(alice)
+    icons = {
+        card["title"]: card["icon"]
+        for card in (await _cards(alice, home)).values()
+        if card["kind"] == "query"
+    }
+    assert icons.pop("What it cost") == "price"
+    assert icons and set(icons.values()) == {None}, icons
 
 
 async def test_a_chart_and_a_group_save_their_icon_with_the_rest(api_database) -> None:
@@ -130,14 +144,18 @@ async def test_a_page_s_json_has_an_icon_only_where_a_card_has_one_and_takes_it_
     alice = await member(api_database, "icon-json")
     home = await _home(alice)
     before = await alice.read(f"/api/dashboards/{home}/definition")
-    # No card has one: the file is as it was before cards had icons.
-    assert not [card for card in before["cards"] if "icon" in card]
+    # Only the card that has one says so: What it cost's price icon; the rest
+    # as before cards had icons.
+    own = {card.get("title"): card["icon"] for card in before["cards"] if "icon" in card}
+    assert own == {"What it cost": "price"}
 
     await _card(alice, "tag:bike", "count", title="Bikes", icon="🚲")
     await alice.ok("POST", f"/api/dashboards/{home}/groups", {**GROUP, "icon": "tools"})
     exported = await alice.read(f"/api/dashboards/{home}/definition")
     assert [card.get("icon") for card in exported["cards"]][-2:] == ["🚲", "tools"]
-    assert [card for card in exported["cards"][:-2] if "icon" in card] == []
+    assert [card for card in exported["cards"][:-2] if "icon" in card] == [
+        card for card in before["cards"] if "icon" in card
+    ]
 
     made = await alice.ok(
         "POST", "/api/dashboards/import", {"scope": "personal", "definition": exported}

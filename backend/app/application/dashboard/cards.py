@@ -137,6 +137,7 @@ async def _default_cards(db: AsyncSession, dashboard: Dashboard) -> None:
                 field=made.field,
                 top_n=made.top_n,
                 title=made.title,
+                icon=made.icon,
                 position=position,
                 column=made.column.value,
             )

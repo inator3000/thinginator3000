@@ -1,3 +1,4 @@
+import type { IconName } from '@inator/ui-kit/v2'
 import type { Dashboard, DashboardCard, DashboardCardResult, DashboardTile } from '../api/contracts'
 import { formatMoney } from './currency'
 
@@ -27,7 +28,7 @@ export function aggregateColumn(aggregate: Aggregate): Column {
   return WIDE_AGGREGATES.has(aggregate) ? 'wide' : 'narrow'
 }
 
-/** A card Add card fills in whole: a search, what it does with it, its title, field and N. */
+/** A card Add card fills in whole: a search, what it does with it, its title, field, N and icon. */
 export interface CardPreset {
   key: string
   title: string
@@ -35,6 +36,8 @@ export interface CardPreset {
   aggregate: Aggregate
   field?: string
   topN?: number
+  // Its own header icon; none: its kind's.
+  icon?: IconName
 }
 
 /**
@@ -57,7 +60,13 @@ export const BUILT_IN_CARDS: readonly CardPreset[] = [
     aggregate: 'places',
     topN: 20,
   },
-  { key: 'preset:paid', title: 'What it cost', query: 'status:owned', aggregate: 'sum' },
+  {
+    key: 'preset:paid',
+    title: 'What it cost',
+    query: 'status:owned',
+    aggregate: 'sum',
+    icon: 'price',
+  },
   {
     key: 'preset:warranties',
     title: 'Warranties ending',
@@ -205,6 +214,7 @@ function boardCards(summary: Dashboard): DashboardCard[] {
         aggregate: preset.aggregate,
         field: preset.aggregate === 'sum' ? 'price' : null,
         top_n: preset.topN ?? null,
+        icon: preset.icon ?? null,
         column: aggregateColumn(preset.aggregate),
         span: 'column',
         click_through: true,

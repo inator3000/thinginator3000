@@ -233,7 +233,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   presets (Spend per month, Added per week, Recently changed and every
   built-in card: Recently added, Places, What it cost, Warranties ending,
   Maintenance due, Needs attention, Classes, each its search in its format);
-  a new workspace's Home has those cards. Migration
+  a new workspace's Home has those cards, What it cost with the `price`
+  icon (the picker's Price, a wallet) as its own; a Home made before keeps
+  its cards as they are. Migration
   `0031_dashboard_card_formats` makes every built-in card already on a page
   that query card, in its place, column and span, hidden or not, and drops
   the built-in kind (`builtin_key`); its downgrade turns them back. A

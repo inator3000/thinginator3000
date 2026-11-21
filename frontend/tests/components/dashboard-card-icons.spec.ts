@@ -3,6 +3,7 @@
 // has none, gains one), a chart, a group with a heading. Without one, or
 // with a name the app does not have, each draws what it drew before.
 import { flushPromises, mount } from '@vue/test-utils'
+import { IconGlyph } from '@inator/ui-kit/v2'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -49,10 +50,12 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-async function open(cards: DashboardCard[]) {
+/** The dashboard with these cards; `offline`: its cards cannot be read, so the built-in ones show. */
+async function open(cards: DashboardCard[], offline = false) {
   asRole('owner')
   api.dashboard.mockResolvedValue(board)
-  api.dashboards.mockResolvedValue(dashboardsBody())
+  if (offline) api.dashboards.mockRejectedValue(new Error('offline'))
+  else api.dashboards.mockResolvedValue(dashboardsBody())
   api.dashboardCards.mockResolvedValue(cardsBody(cards))
   const router = createRouter({
     history: createMemoryHistory(),
@@ -121,6 +124,17 @@ describe("a card's own icon in its header", () => {
     expect(emoji('own')).toBe('🚲')
     expect(drawing('g-own')).toBeTruthy()
     expect(iconOf('g')).toBeNull()
+  })
+
+  it('a Home whose cards cannot be read draws What it cost with the price icon, as a new Home has it', async () => {
+    const price = mount(IconGlyph, { props: { value: 'price' } })
+    const tag = price.find('svg').element.innerHTML
+    price.unmount()
+    await open([], true)
+    expect(drawing('preset:paid')).toBe(tag)
+    // The rest draw their kind's, as before.
+    expect(iconOf('preset:added')).toBeNull()
+    expect(drawing('preset:warranties')).toBeTruthy()
   })
 
   it('a group without a title still draws its own icon, as its heading', async () => {
