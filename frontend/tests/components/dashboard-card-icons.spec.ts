@@ -126,15 +126,25 @@ describe("a card's own icon in its header", () => {
     expect(iconOf('g')).toBeNull()
   })
 
-  it('a Home whose cards cannot be read draws What it cost with the price icon, as a new Home has it', async () => {
-    const price = mount(IconGlyph, { props: { value: 'price' } })
-    const tag = price.find('svg').element.innerHTML
-    price.unmount()
+  it('a Home whose cards cannot be read draws the built-in cards with their own icons, as a new Home has them', async () => {
+    const glyph = (value: string) => {
+      const one = mount(IconGlyph, { props: { value } })
+      const tag = one.find('svg').element.innerHTML
+      one.unmount()
+      return tag
+    }
+    // Places is not among them: the board has no figures for it.
+    const own = {
+      'preset:paid': glyph('price'),
+      'preset:attention': glyph('warning'),
+      'preset:classes': glyph('categories'),
+    }
+    expect(new Set(Object.values(own)).size).toBe(3)
     await open([], true)
-    expect(drawing('preset:paid')).toBe(tag)
+    for (const [key, tag] of Object.entries(own)) expect(drawing(key), key).toBe(tag)
     // The rest draw their kind's, as before.
     expect(iconOf('preset:added')).toBeNull()
-    expect(drawing('preset:warranties')).toBeTruthy()
+    expect(drawing('preset:warranties')).toBe(glyph('warranty'))
   })
 
   it('a group without a title still draws its own icon, as its heading', async () => {

@@ -915,12 +915,12 @@ describe('Customize', () => {
   // icon filled in as a new Home has it.
   it.each([
     ['Recently added', '-is:place sort:added:desc', 'tiles', null, 10, 'wide', null],
-    ['Places', 'is:place !place sort:name', 'places', null, 20, 'wide', null],
+    ['Places', 'is:place !place sort:name', 'places', null, 20, 'wide', 'storage'],
     ['What it cost', 'status:owned', 'sum', 'price', null, 'narrow', 'price'],
     ['Warranties ending', 'status:owned sort:warranty', 'warranty', null, 8, 'narrow', null],
     ['Maintenance due', 'status:owned', 'due', null, 8, 'narrow', null],
-    ['Needs attention', 'status:owned', 'missing', null, 5, 'narrow', null],
-    ['Classes', '', 'classes', null, 6, 'narrow', null],
+    ['Needs attention', 'status:owned', 'missing', null, 5, 'narrow', 'warning'],
+    ['Classes', '', 'classes', null, 6, 'narrow', 'categories'],
   ])(
     'starts a card from the %s preset',
     async (label, query, aggregate, field, topN, column, icon) => {

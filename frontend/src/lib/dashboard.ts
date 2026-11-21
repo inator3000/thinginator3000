@@ -59,6 +59,7 @@ export const BUILT_IN_CARDS: readonly CardPreset[] = [
     query: 'is:place !place sort:name',
     aggregate: 'places',
     topN: 20,
+    icon: 'storage',
   },
   {
     key: 'preset:paid',
@@ -87,8 +88,16 @@ export const BUILT_IN_CARDS: readonly CardPreset[] = [
     query: 'status:owned',
     aggregate: 'missing',
     topN: 5,
+    icon: 'warning',
   },
-  { key: 'preset:classes', title: 'Classes', query: '', aggregate: 'classes', topN: 6 },
+  {
+    key: 'preset:classes',
+    title: 'Classes',
+    query: '',
+    aggregate: 'classes',
+    topN: 6,
+    icon: 'categories',
+  },
 ]
 
 /** How many a top, rows or a format shows at most (the server's `TOP_MAX`). */
