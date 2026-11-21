@@ -3,7 +3,8 @@
 // the preview's header and is saved with the card; the header draws an emoji
 // as big to the eye as the icons (14px in its 17px box) and a name the app
 // does not have as the card's usual icon. On a phone the picker stays on
-// the screen.
+// the screen. Icon and Title stand on one line, the picker as tall as the
+// field, at 1280 and 390.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -176,6 +177,32 @@ describe("a card's header", () => {
     const box = host.querySelector<HTMLElement>('.ik-card__icon')
     return { app, box }
   }
+
+  it('Icon and Title line up: the picker as tall as the field, both captions on one line, laptop and phone', async () => {
+    for (const [width, height] of [
+      [1280, 900],
+      [390, 844],
+    ]) {
+      await page.viewport(width, height)
+      await editCard()
+      const line = document.querySelector('.t-card-dialog__line--title')
+      const [icon, title] = [...(line?.querySelectorAll<HTMLElement>(':scope > .ik-field') ?? [])]
+      const box = (el: Element | null | undefined) => {
+        const rect = el?.getBoundingClientRect()
+        return rect ? [Math.round(rect.top * 10) / 10, Math.round(rect.height * 10) / 10] : null
+      }
+      const field = box(title?.querySelector('.ik-control'))
+      expect(field?.[1], `${width}: the Title field`).toBe(36)
+      expect(box(icon?.querySelector('.ik-icon-picker__button')), `${width}: the picker`).toEqual(
+        field,
+      )
+      expect(box(icon?.querySelector('.ik-field__label')), `${width}: the captions`).toEqual(
+        box(title?.querySelector('.ik-field__label')),
+      )
+      wrapper?.unmount()
+      wrapper = undefined
+    }
+  })
 
   it('draws an emoji 14px in the 17px icon box, as big as the icons', async () => {
     await page.viewport(1280, 900)
