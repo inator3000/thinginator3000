@@ -229,4 +229,14 @@ describe('the Things tree', () => {
     await tree({ matches: [hulk] })
     expect(texts().slice(0, 3)).toEqual(['Office', 'OldRack gone', 'Rack'])
   })
+
+  it('under All places folds no place that holds more than the place it leads to', async () => {
+    // Garage holds the place Toolbox and a loose Box, which no search matched.
+    await tree({
+      matches: [],
+      allPlaces: true,
+      places: [place('Garage', null, 2, 2), place('Toolbox', 'Garage', 0, 0)],
+    })
+    expect(texts()).toEqual(['Garage 2 inside', 'Toolbox empty', '1 more inside'])
+  })
 })

@@ -147,11 +147,23 @@ function plain(item: ThingListItem): TreeNode {
 const rows = computed<TreeRow[]>(() => {
   const out: TreeRow[] = []
   const { nodes } = forest.value
+  // What its Inside lists: gone Things left out, as a level opened loads them.
+  const countOf = (id: string, item = nodes.get(id)?.thing ?? known.value.get(id) ?? null) =>
+    item?.inside_count ?? placeInfo.value.get(id)?.inside_count ?? null
+  // Under All places a place shows all it holds: it folds into the one place
+  // it leads to only when it holds nothing else, so nothing hides in a fold.
+  const holdsMore = (id: string) => {
+    const count = countOf(id)
+    const kept = nodes.get(id)?.branch.filter((one) => !nodes.get(one)?.gone).length ?? 0
+    return count !== null && count > kept
+  }
+  const keep = (id: string) =>
+    everything.has(id) || unfolded.has(id) || (props.allPlaces && holdsMore(id))
   // Each node is one row: a key, a focus and a place in the keys' walk.
   const shown = new Set<string>()
   const walk = (ids: string[], level: number, parent: string | null, extra: MoreRow[]) => {
     const entries = ids.flatMap((first) => {
-      const chain = foldedChain(nodes, first, (one) => everything.has(one) || unfolded.has(one))
+      const chain = foldedChain(nodes, first, keep)
       const id = chain[chain.length - 1] as string
       const item = nodes.get(id)?.thing ?? known.value.get(id) ?? null
       const node = nodes.get(id) ?? (item ? plain(item) : null)
@@ -163,9 +175,7 @@ const rows = computed<TreeRow[]>(() => {
     entries.forEach(({ chain, id, item, node, lead }, index) => {
       if (chain.some((one) => shown.has(one))) return
       for (const one of chain) shown.add(one)
-      const place = placeInfo.value.get(id)
-      // What its Inside lists: gone Things left out, as a level opened loads them.
-      const count = item?.inside_count ?? place?.inside_count ?? null
+      const count = countOf(id, item)
       const leads = node.branch.length > 0
       const empty = node.isPlace && count === 0 && !leads
       const deep = level >= MAX_LEVEL

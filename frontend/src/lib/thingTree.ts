@@ -100,7 +100,7 @@ export function treeForest(
  * Where a row folds a chain of places into one ("Office › Rack"): a place on
  * the way to the matches whose only child shown is a place too. It stops at a
  * match, at a node holding more than one, at one whose whole contents were
- * asked for, and at one unfolded by hand (`keep`). It never folds into a
+ * asked for, and at one the caller keeps whole (`keep`: unfolded by hand, say). It never folds into a
  * Thing that is not a place, nor to or from a gone one, which keeps a row
  * that says so.
  */
