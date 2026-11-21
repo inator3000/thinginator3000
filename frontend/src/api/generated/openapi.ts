@@ -4605,6 +4605,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Inside Count */
+            inside_count: number;
             /** Name */
             name: string;
             /** Parent Id */
@@ -5182,6 +5184,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Inside Count */
+            inside_count: number;
             /** Is Place */
             is_place: boolean;
             /** Manufacturer */
@@ -5278,6 +5282,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Inside Count */
+            inside_count: number;
             /** Is Place */
             is_place: boolean;
             /** Link */
@@ -5473,6 +5479,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Inside Count */
+            inside_count: number;
             /** Is Place */
             is_place: boolean;
             /** Manufacturer */

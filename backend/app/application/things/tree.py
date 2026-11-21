@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.contracts.things import ThingStatus
 from db.models import Thing, Workspace
 
 # Moves refuse cycles, so a walk never revisits a Thing. Each walk still
@@ -105,17 +106,24 @@ async def descendants_counts(
 
 async def children_counts(
     db: AsyncSession, workspace_id: UUID, parent_ids: Iterable[UUID]
-) -> dict[UUID, int]:
+) -> dict[UUID, tuple[int, int]]:
+    """How many Things each of ``parent_ids`` holds directly: all of them (what
+    a delete or a move acts on), and those not gone (what its Inside lists)."""
+
     ids = list(parent_ids)
     if not ids:
         return {}
     rows = await db.execute(
-        select(Thing.parent_id, func.count())
+        select(
+            Thing.parent_id,
+            func.count(),
+            func.count().filter(Thing.status != ThingStatus.GONE.value),
+        )
         .where(Thing.workspace_id == workspace_id, Thing.parent_id.in_(ids))
         .group_by(Thing.parent_id)
     )
-    counts = dict.fromkeys(ids, 0)
-    counts.update({parent_id: count for parent_id, count in rows})
+    counts = dict.fromkeys(ids, (0, 0))
+    counts.update({parent_id: (count, kept) for parent_id, count, kept in rows})
     return counts
 
 

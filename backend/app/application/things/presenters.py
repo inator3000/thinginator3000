@@ -38,7 +38,7 @@ def field_ref(cls: ThingClass, item: ClassField) -> dict:
 def _summary(
     thing: Thing,
     path: list[Thing],
-    children_count: int,
+    children_count: tuple[int, int],
     classes: state.ThingClasses,
     cover: dict | None,
     hidden: list[str],
@@ -61,7 +61,8 @@ def _summary(
         "warranty_until": thing.warranty_until,
         "tags": [tag.name for tag in thing.tags],
         "path": [ref(ancestor) for ancestor in path],
-        "children_count": children_count,
+        "children_count": children_count[0],
+        "inside_count": children_count[1],
         "slot_field_id": thing.slot_field_id,
         "classes": [class_ref(cls) for cls in classes.classes],
         "missing_required": classes.missing_required(),

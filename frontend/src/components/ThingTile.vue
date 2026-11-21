@@ -80,7 +80,7 @@ function onDragStart(event: DragEvent) {
 const faceBadge = computed(() =>
   props.badge || ['wanted', 'gone'].includes(props.thing.status)
     ? props.badge
-    : insideText(props.thing.children_count),
+    : insideText(props.thing.inside_count),
 )
 const cover = useAuthedImage(images, () => props.thing.cover?.thumbnail_url)
 const sub = computed(() => makerModelText(props.thing))

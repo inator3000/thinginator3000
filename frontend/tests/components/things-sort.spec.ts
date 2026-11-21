@@ -56,6 +56,7 @@ const thing = (
   tags: [],
   path: [],
   children_count: price === null ? 3 : 0,
+  inside_count: price === null ? 3 : 0,
   slot_field_id: null,
   classes: [],
   missing_required: [],

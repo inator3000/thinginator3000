@@ -6033,6 +6033,10 @@
             "title": "Id",
             "type": "string"
           },
+          "inside_count": {
+            "title": "Inside Count",
+            "type": "integer"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -6055,6 +6059,7 @@
           "parent_id",
           "name",
           "children_count",
+          "inside_count",
           "descendants_count",
           "contents_value",
           "cover"
@@ -7739,6 +7744,10 @@
             "title": "Id",
             "type": "string"
           },
+          "inside_count": {
+            "title": "Inside Count",
+            "type": "integer"
+          },
           "is_place": {
             "title": "Is Place",
             "type": "boolean"
@@ -7892,6 +7901,7 @@
           "tags",
           "path",
           "children_count",
+          "inside_count",
           "slot_field_id",
           "classes",
           "missing_required",
@@ -8074,6 +8084,10 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "inside_count": {
+            "title": "Inside Count",
+            "type": "integer"
           },
           "is_place": {
             "title": "Is Place",
@@ -8279,6 +8293,7 @@
           "tags",
           "path",
           "children_count",
+          "inside_count",
           "slot_field_id",
           "classes",
           "missing_required",
@@ -8828,6 +8843,10 @@
             "title": "Id",
             "type": "string"
           },
+          "inside_count": {
+            "title": "Inside Count",
+            "type": "integer"
+          },
           "is_place": {
             "title": "Is Place",
             "type": "boolean"
@@ -8981,6 +9000,7 @@
           "tags",
           "path",
           "children_count",
+          "inside_count",
           "slot_field_id",
           "classes",
           "missing_required",

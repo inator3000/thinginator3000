@@ -323,6 +323,27 @@ async def test_places_count_everything_inside_them(api_database) -> None:
     assert tree[2]["id"] == box["id"]
 
 
+async def test_what_a_thing_holds_counts_gone_things_apart(api_database) -> None:
+    alice = await member(api_database, "alice")
+    things = await _tree(alice)
+    for gone in (things["ssd"], things["drill"]):
+        await alice.ok("PATCH", f"/api/things/{gone['id']}", {"status": "gone"})
+
+    # "N inside" is what its Inside lists; a delete still acts on all of them.
+    server = await alice.ok("GET", f"/api/things/{things['server']['id']}")
+    assert (server["children_count"], server["inside_count"]) == (2, 1)
+    listed = await alice.ok("GET", f"/api/things?parent_id={things['rack']['id']}")
+    assert [(i["name"], i["children_count"], i["inside_count"]) for i in listed["items"]] == [
+        ("eva-02", 2, 1)
+    ]
+    tree = (await alice.ok("GET", "/api/places/tree"))["items"]
+    assert [(n["name"], n["children_count"], n["inside_count"]) for n in tree] == [
+        ("Garage", 2, 1),
+        ("Rack", 1, 1),
+        ("Office", 0, 0),
+    ]
+
+
 async def test_dashboard_lists_the_ten_newest_things(api_database) -> None:
     alice = await member(api_database, "alice")
     await alice.thing("Shelf", is_place=True)

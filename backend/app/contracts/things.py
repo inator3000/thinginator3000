@@ -371,7 +371,10 @@ class ThingSummaryOut(StrictResponseModel):
     tags: list[str]
     # Ancestors from the top level down to the parent; empty at the top level.
     path: list[ThingRefOut]
+    # Every Thing directly inside, gone ones too (what a delete or a move acts on).
     children_count: int
+    # The Things directly inside that are not gone: what its Inside lists.
+    inside_count: int
     # The parent's item field this Thing fills, if any.
     slot_field_id: UUID | None
     classes: list[ClassRefOut]
@@ -618,6 +621,8 @@ class PlaceNodeOut(StrictResponseModel):
     parent_id: UUID | None
     name: str
     children_count: int
+    # The Things directly inside that are not gone; 0: nothing to show inside.
+    inside_count: int
     descendants_count: int
     contents_value: ContentsValueOut
     cover: ThingCoverOut | None

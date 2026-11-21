@@ -645,6 +645,7 @@ async def place_tree(workspace: OperationContext, db: AsyncSession) -> dict:
     places = [row for row in shape if row[4]]
     place_ids = [row[0] for row in places]
     covers = await files.covers(db, workspace.workspace_id, place_ids)
+    counts = await tree.children_counts(db, workspace.workspace_id, place_ids)
     default = await default_currency(db, workspace.workspace_id)
     values = await value.contents_values(
         db,
@@ -666,6 +667,7 @@ async def place_tree(workspace: OperationContext, db: AsyncSession) -> dict:
                 "parent_id": parent_id,
                 "name": row[2],
                 "children_count": len(children.get(row[0], [])),
+                "inside_count": counts[row[0]][1],
                 "descendants_count": descendants[row[0]],
                 "contents_value": values[row[0]],
                 "cover": covers.get(row[0]),

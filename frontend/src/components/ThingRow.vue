@@ -122,8 +122,8 @@ function activate(event: MouseEvent) {
         <span v-if="figure" class="t-mono t-strong t-row__trailing t-row__total" :title="figure">{{
           figure
         }}</span>
-        <span v-else-if="thing.children_count" class="t-mono t-muted t-row__trailing">
-          {{ insideText(thing.children_count) }}
+        <span v-else-if="thing.inside_count" class="t-mono t-muted t-row__trailing">
+          {{ insideText(thing.inside_count) }}
         </span>
         <Icon v-if="selected === undefined" name="forward" :size="16" class="t-dim" />
       </span>
