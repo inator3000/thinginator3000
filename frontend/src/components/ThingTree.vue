@@ -137,6 +137,7 @@ function plain(item: ThingListItem): TreeNode {
     id: item.id,
     name: item.name,
     isPlace: item.is_place,
+    gone: item.status === 'gone',
     thing: item,
     match: false,
     branch: [],
@@ -227,13 +228,18 @@ const rows = computed<TreeRow[]>(() => {
     const branch = branchOrder(row.node.branch)
     if (!everything.has(id) || !loaded) {
       // The count leaves gone Things out: so do the ones it is set against.
-      const kept = row.node.branch.filter((one) => nodes.get(one)?.thing?.status !== 'gone')
+      const kept = row.node.branch.filter((one) => !nodes.get(one)?.gone)
       const hidden = row.count === null ? null : row.count - kept.length
       const more =
         hidden === null
           ? [extra('more', 'Show everything inside')]
           : hidden > 0
-            ? [extra('more', kept.length ? `${hidden} more inside` : `Show ${hidden} inside`)]
+            ? [
+                extra(
+                  'more',
+                  row.node.branch.length ? `${hidden} more inside` : `Show ${hidden} inside`,
+                ),
+              ]
             : []
       return [branch, level, id, more]
     }
@@ -463,6 +469,7 @@ function onMenu(row: NodeRow, key: string | number) {
               row.lead.map((one) => one.name).join(' › ')
             }}</span><span v-if="row.lead.length" class="t-tree__sep" aria-hidden="true">›</span>
             <span class="t-tree__label">{{ row.node.name }}</span>
+            <span v-if="row.node.gone" class="t-tree__gone">{{ " gone" }}</span>
           </span>
           <span v-if="row.node.match && sub(row)" class="t-tree__sub">{{ sub(row) }}</span>
         </span>
@@ -638,6 +645,12 @@ button.t-tree__chevron:hover {
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.t-tree__gone {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-style: italic;
 }
 .t-tree__count--empty {
   font-style: italic;

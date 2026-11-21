@@ -351,6 +351,11 @@ class ThingRefOut(StrictResponseModel):
     is_place: bool
 
 
+class ThingPathStepOut(ThingRefOut):
+    # A Thing on the way: one gone (sold, given away) can still hold others.
+    status: ThingStatus
+
+
 class ThingSummaryOut(StrictResponseModel):
     id: UUID
     parent_id: UUID | None
@@ -370,7 +375,7 @@ class ThingSummaryOut(StrictResponseModel):
     warranty_until: date | None
     tags: list[str]
     # Ancestors from the top level down to the parent; empty at the top level.
-    path: list[ThingRefOut]
+    path: list[ThingPathStepOut]
     # Every Thing directly inside, gone ones too (what a delete or a move acts on).
     children_count: int
     # The Things directly inside that are not gone: what its Inside lists.
@@ -624,7 +629,7 @@ class PlaceNodeOut(StrictResponseModel):
     name: str
     # Where it really is: its ancestors from the top level down to its
     # parent, the Things that are not places included.
-    path: list[ThingRefOut]
+    path: list[ThingPathStepOut]
     children_count: int
     # The Things directly inside that are not gone; 0: nothing to show inside.
     inside_count: int

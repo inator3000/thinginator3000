@@ -27,6 +27,12 @@ def ref(thing: Thing | None) -> dict | None:
     return {"id": thing.id, "name": thing.name, "is_place": thing.is_place}
 
 
+def path_step(thing: Thing) -> dict:
+    """An ancestor on a path: a reference and its status."""
+
+    return {**ref(thing), "status": thing.status}
+
+
 def class_ref(cls: ThingClass | None) -> dict | None:
     return None if cls is None else {"id": cls.id, "name": cls.name}
 
@@ -60,7 +66,7 @@ def _summary(
         "currency": thing.currency,
         "warranty_until": thing.warranty_until,
         "tags": [tag.name for tag in thing.tags],
-        "path": [ref(ancestor) for ancestor in path],
+        "path": [path_step(ancestor) for ancestor in path],
         "children_count": children_count[0],
         "inside_count": children_count[1],
         "slot_field_id": thing.slot_field_id,

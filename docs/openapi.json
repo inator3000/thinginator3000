@@ -6055,7 +6055,7 @@
           },
           "path": {
             "items": {
-              "$ref": "#/components/schemas/ThingRefOut"
+              "$ref": "#/components/schemas/ThingPathStepOut"
             },
             "title": "Path",
             "type": "array"
@@ -7807,7 +7807,7 @@
           },
           "path": {
             "items": {
-              "$ref": "#/components/schemas/ThingRefOut"
+              "$ref": "#/components/schemas/ThingPathStepOut"
             },
             "title": "Path",
             "type": "array"
@@ -8170,7 +8170,7 @@
           },
           "path": {
             "items": {
-              "$ref": "#/components/schemas/ThingRefOut"
+              "$ref": "#/components/schemas/ThingPathStepOut"
             },
             "title": "Path",
             "type": "array"
@@ -8652,7 +8652,7 @@
         "title": "ThingPatch",
         "type": "object"
       },
-      "ThingRefOut": {
+      "ThingPathStepOut": {
         "additionalProperties": false,
         "properties": {
           "id": {
@@ -8667,14 +8667,18 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ThingStatus"
           }
         },
         "required": [
           "id",
           "name",
-          "is_place"
+          "is_place",
+          "status"
         ],
-        "title": "ThingRefOut",
+        "title": "ThingPathStepOut",
         "type": "object"
       },
       "ThingSlotIn": {
@@ -8906,7 +8910,7 @@
           },
           "path": {
             "items": {
-              "$ref": "#/components/schemas/ThingRefOut"
+              "$ref": "#/components/schemas/ThingPathStepOut"
             },
             "title": "Path",
             "type": "array"

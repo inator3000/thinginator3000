@@ -1,4 +1,4 @@
-import type { ThingListItem, ThingRef } from '../api/contracts'
+import type { ThingListItem, ThingPathStep, ThingRef } from '../api/contracts'
 
 // The Things page's Tree view: from the top level down, the places (and
 // Things) the matches are in, only the branches that lead to one, the matches
@@ -8,6 +8,8 @@ export interface TreeNode {
   id: string
   name: string
   isPlace: boolean
+  /** Sold, given or thrown away: a gone Thing on the way can still hold others. */
+  gone: boolean
   /** The Thing as listed: a match, or a node whose parent's contents were loaded. */
   thing: ThingListItem | null
   match: boolean
@@ -25,7 +27,7 @@ export interface PlaceStep {
   id: string
   name: string
   /** Where it really is, top first: the Things that are not places included. */
-  path: readonly ThingRef[]
+  path: readonly ThingPathStep[]
 }
 
 /**
@@ -41,13 +43,14 @@ export function treeForest(
   const nodes = new Map<string, TreeNode>()
   const roots: string[] = []
   const parentOf = new Map<string, string | null>()
-  const node = (ref: ThingRef): TreeNode => {
+  const node = (ref: ThingRef & { status?: ThingPathStep['status'] }): TreeNode => {
     let found = nodes.get(ref.id)
     if (!found) {
       found = {
         id: ref.id,
         name: ref.name,
         isPlace: ref.is_place,
+        gone: ref.status === 'gone',
         thing: null,
         match: false,
         branch: [],
@@ -69,7 +72,7 @@ export function treeForest(
     if (parent) parent.branch.push(child)
     else roots.push(child)
   }
-  const hangAlong = (path: readonly ThingRef[], id: string) => {
+  const hangAlong = (path: PlaceStep['path'], id: string) => {
     let parent: TreeNode | null = null
     for (const step of path) {
       const next = node(step)
@@ -85,6 +88,7 @@ export function treeForest(
     const self = node(thing)
     self.thing = thing
     self.match = true
+    self.gone = thing.status === 'gone'
   }
   for (const thing of matches) hangAlong(thing.path, thing.id)
   return { roots, nodes }

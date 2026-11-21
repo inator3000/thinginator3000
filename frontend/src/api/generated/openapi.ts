@@ -4612,7 +4612,7 @@ export interface components {
             /** Parent Id */
             parent_id: string | null;
             /** Path */
-            path: components["schemas"]["ThingRefOut"][];
+            path: components["schemas"]["ThingPathStepOut"][];
         };
         /** PlaceSummaryOut */
         PlaceSummaryOut: {
@@ -5201,7 +5201,7 @@ export interface components {
             /** Parent Id */
             parent_id: string | null;
             /** Path */
-            path: components["schemas"]["ThingRefOut"][];
+            path: components["schemas"]["ThingPathStepOut"][];
             /** Price */
             price: string | null;
             /** Purchased At */
@@ -5303,7 +5303,7 @@ export interface components {
             /** Parent Id */
             parent_id: string | null;
             /** Path */
-            path: components["schemas"]["ThingRefOut"][];
+            path: components["schemas"]["ThingPathStepOut"][];
             /** Photos Count */
             photos_count: number;
             /** Price */
@@ -5402,8 +5402,8 @@ export interface components {
             /** Warranty Until */
             warranty_until?: string | null;
         };
-        /** ThingRefOut */
-        ThingRefOut: {
+        /** ThingPathStepOut */
+        ThingPathStepOut: {
             /**
              * Id
              * Format: uuid
@@ -5413,6 +5413,7 @@ export interface components {
             is_place: boolean;
             /** Name */
             name: string;
+            status: components["schemas"]["ThingStatus"];
         };
         /**
          * ThingSlotIn
@@ -5496,7 +5497,7 @@ export interface components {
             /** Parent Id */
             parent_id: string | null;
             /** Path */
-            path: components["schemas"]["ThingRefOut"][];
+            path: components["schemas"]["ThingPathStepOut"][];
             /** Price */
             price: string | null;
             /** Purchased At */

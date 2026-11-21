@@ -15,7 +15,7 @@ vi.mock('../../src/api/client', async (original) => {
 import type { PlaceNode, ThingListItem } from '../../src/api/contracts'
 import ThingTree from '../../src/components/ThingTree.vue'
 
-const step = (id: string, is_place = true) => ({ id, name: id, is_place })
+const step = (id: string, is_place = true, status = 'owned') => ({ id, name: id, is_place, status })
 function thing(
   id: string,
   path: ReturnType<typeof step>[],
@@ -173,6 +173,34 @@ describe('the Things tree', () => {
     // Garage holds 2 kept Things and a gone drill, the search's one match.
     const drill = thing('drill', [step('Garage')], { status: 'gone' })
     await tree({ matches: [drill], places: [place('Garage', null, 3, 2)] })
-    expect(texts()).toEqual(['Garage 2 inside', 'drill', 'Show 2 inside'])
+    expect(texts()).toEqual(['Garage 2 inside', 'drill gone', '2 more inside'])
+  })
+
+  it('marks a gone Thing on the way to a place, and sets it apart from what is inside', async () => {
+    // Garage holds a kept Box and a gone OldCabinet; Shelf (a place) is in OldCabinet.
+    api.listThings.mockResolvedValue({
+      items: [thing('Box', [step('Garage')])],
+      total: 1,
+      next_cursor: null,
+      has_more: false,
+    })
+    await tree({
+      matches: [],
+      allPlaces: true,
+      places: [
+        place('Garage', null, 2, 1),
+        place('Shelf', 'Garage', 0, 0, [step('Garage'), step('OldCabinet', false, 'gone')]),
+      ],
+    })
+    expect(texts()).toEqual([
+      'Garage 1 inside',
+      'OldCabinet gone',
+      'Shelf empty',
+      'Show everything inside',
+      '1 more inside',
+    ])
+    items()[4]?.click()
+    await flushPromises()
+    expect(texts().slice(0, 2)).toEqual(['Garage 1 inside', 'Box'])
   })
 })

@@ -61,7 +61,10 @@ export const sameInvite: KitInvite = {} as Omit<Component<'HashedInviteOut'>, 'c
 
 export type Thing = Component<'ThingOut'>
 export type ThingSummary = Component<'ThingSummaryOut'>
-export type ThingRef = Component<'ThingRefOut'>
+/** A Thing on a path, with its status (a gone one can still hold others). */
+export type ThingPathStep = Component<'ThingPathStepOut'>
+/** A Thing named by reference: a path's step without its status. */
+export type ThingRef = Pick<ThingPathStep, 'id' | 'name' | 'is_place'>
 export type ThingStatus = Component<'ThingStatus'>
 export type ChildrenPolicy = Component<'ChildrenPolicy'>
 export type ThingInput = JsonRequest<'/api/things', 'post'>

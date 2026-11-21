@@ -561,9 +561,9 @@ async def list_tags(workspace: OperationContext, db: AsyncSession) -> list[dict]
 
 async def _shape(
     db: AsyncSession, workspace_id: UUID
-) -> list[tuple[UUID, UUID | None, str, str, bool, str | None]]:
-    """``(id, parent_id, name, name_key, is_place, currency)`` of every Thing in
-    the workspace."""
+) -> list[tuple[UUID, UUID | None, str, str, bool, str | None, str]]:
+    """``(id, parent_id, name, name_key, is_place, currency, status)`` of every
+    Thing in the workspace."""
 
     return [
         tuple(row)
@@ -575,6 +575,7 @@ async def _shape(
                 Thing.name_key,
                 Thing.is_place,
                 Thing.currency,
+                Thing.status,
             )
             .where(Thing.workspace_id == workspace_id)
             .order_by(Thing.name_key, Thing.id)
@@ -621,7 +622,7 @@ async def top_level_places(workspace: OperationContext, db: AsyncSession) -> dic
                 "preview": [child[2] for child in children.get(thing_id, [])[:3]],
                 "cover": covers.get(thing_id),
             }
-            for thing_id, parent_id, name, _key, is_place, _currency in shape
+            for thing_id, parent_id, name, _key, is_place, _currency, _status in shape
             if parent_id is None and is_place
         ]
     }
@@ -649,7 +650,9 @@ async def place_tree(workspace: OperationContext, db: AsyncSession) -> dict:
         steps, parent_id, seen = [], row[1], set()
         while parent_id is not None and parent_id not in seen:
             parent = by_id[parent_id]
-            steps.append({"id": parent[0], "name": parent[2], "is_place": parent[4]})
+            steps.append(
+                {"id": parent[0], "name": parent[2], "is_place": parent[4], "status": parent[6]}
+            )
             seen.add(parent_id)
             parent_id = parent[1]
         return steps[::-1]

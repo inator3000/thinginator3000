@@ -350,6 +350,24 @@ async def test_what_a_thing_holds_counts_gone_things_apart(api_database) -> None
         ("Office", 0, 0),
     ]
 
+    # A path says which Thing on the way is gone: one sold can still hold others.
+    case = await alice.thing("Bit case", is_place=True, parent_id=things["drill"]["id"])
+    bits = await alice.thing("Bit set", parent_id=case["id"])
+    listed = await alice.ok("GET", f"/api/things?parent_id={case['id']}")
+    assert [(s["name"], s["status"]) for s in listed["items"][0]["path"]] == [
+        ("Garage", "owned"),
+        ("Makita DHP484", "gone"),
+        ("Bit case", "owned"),
+    ]
+    assert listed["items"][0]["id"] == bits["id"]
+    node = next(
+        n for n in (await alice.ok("GET", "/api/places/tree"))["items"] if n["id"] == case["id"]
+    )
+    assert [(s["name"], s["status"]) for s in node["path"]] == [
+        ("Garage", "owned"),
+        ("Makita DHP484", "gone"),
+    ]
+
 
 async def test_dashboard_lists_the_ten_newest_things(api_database) -> None:
     alice = await member(api_database, "alice")
