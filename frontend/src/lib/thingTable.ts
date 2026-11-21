@@ -145,15 +145,16 @@ const AUTO_FIELDS = 4
  * Status under `status:owned`) has nothing to tell apart, so it is left out,
  * with what that one value is. Class is not fixed by `class:server`: a Thing
  * may have other classes too, and whether one does cannot be told from the
- * pages loaded so far. It stays, each cell naming the Thing's classes but the
- * searched one (`leftOut`).
+ * pages loaded so far. It stays, each cell naming the Thing's classes as
+ * applied (the order a sort by Class goes by), the searched one dimmed
+ * (`leftOut`).
  */
 export interface QueryColumns {
   /** The class it finds alone, by its search name; null for none or several. */
   classRef: string | null
   auto: string[]
   fixed: Map<string, string>
-  /** The class each Class cell leaves out, being every Thing's; null for none. */
+  /** The class each Class cell dims, being every Thing's; null for none. */
   leftOut: { id: string; name: string } | null
 }
 
@@ -278,27 +279,23 @@ export function contextOptions(
       return { ...option, note: `Hidden: ${value}` }
     }
     if (option.key === 'class' && context.leftOut) {
-      return { ...option, note: `Other than ${context.leftOut.name}` }
+      return { ...option, note: `All ${context.leftOut.name} (dimmed)` }
     }
     return option
   })
 }
 
-/** What a cell shows; empty (null, '') for the table's dash. Class names all but `leftOutClass` (an id). */
+/** What a cell shows; empty (null, '') for the table's dash. */
 export function cellText(
   thing: ThingListItem,
   key: string,
   fields: ReadonlyMap<string, FieldInfo>,
-  leftOutClass: string | null = null,
 ): string | null {
   switch (key) {
     case 'name':
       return thing.name
     case 'class':
-      return thing.classes
-        .filter((cls) => cls.id !== leftOutClass)
-        .map((cls) => cls.name)
-        .join(', ')
+      return thing.classes.map((cls) => cls.name).join(', ')
     case 'place':
       return thing.path.map((step) => step.name).join(' › ')
     case 'status':

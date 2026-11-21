@@ -2,10 +2,11 @@
 // one class (`class:server`) brings that class's first four value fields in
 // as columns, after the chosen ones, marked "auto" in Columns; each can be
 // turned off or moved, which that class remembers, and leaving the class
-// takes them out again. A column the query fixes to one value (Class under
-// `class:server`, Status under the default search's `status:owned`) is left
-// out, Columns saying why ("Hidden: all Owned"); turned on there it shows,
-// remembered.
+// takes them out again. A column the query fixes to one value (Status under
+// the default search's `status:owned`) is left out, Columns saying why
+// ("Hidden: all Owned"); turned on there it shows, remembered. Class is not
+// fixed by `class:server` (a Thing may have others): it stays, the searched
+// class dimmed in each cell.
 import { ConfirmHost } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
@@ -343,7 +344,7 @@ describe('a column the search fixes to one value', () => {
     expect(add('Add Status, Hidden: all Wanted')).not.toBeNull()
   })
 
-  it("keeps Class under one class, each Thing's others in it, the same before and after a later page", async () => {
+  it('keeps Class under one class, the searched one dimmed in each cell, the same before and after a later page', async () => {
     const zed = { ...hulk, id: '019f0000-0000-7000-8000-000000000002', name: 'zed' }
     zed.classes = [...hulk.classes, { id: 'c2', name: 'Laptop' }]
     // Page one has Server alone; page two brings a Thing that is a Laptop too.
@@ -359,19 +360,25 @@ describe('a column the search fixes to one value', () => {
       [...document.querySelectorAll('.ik-data-table tbody tr')].map((tr) =>
         tr.querySelectorAll('td')[1]?.textContent?.trim(),
       )
-    // The searched class is every Thing's: each cell names the others.
-    expect(classCells()).toEqual(['—'])
+    const dimmed = () =>
+      [...document.querySelectorAll('.ik-data-table tbody .t-table__class--all')].map((el) =>
+        el.textContent?.trim(),
+      )
+    // The searched class is every Thing's: dimmed in each cell, the others as they are.
+    expect(classCells()).toEqual(['Server'])
+    expect(dimmed()).toEqual(['Server'])
     await openColumns()
     expect(row('class')?.querySelector('.ik-column-picker__note')?.textContent?.trim()).toBe(
-      'Other than Server',
+      'All Server (dimmed)',
     )
     document.querySelector<HTMLButtonElement>('.ik-auto-load__button')?.click()
     await settle()
     expect(api.listThings).toHaveBeenCalledTimes(2)
     expect(headers()).toEqual(all)
-    expect(classCells()).toEqual(['—', 'Laptop'])
+    expect(classCells()).toEqual(['Server', 'Server, Laptop'])
+    expect(dimmed()).toEqual(['Server', 'Server'])
     expect(row('class')?.querySelector('.ik-column-picker__note')?.textContent?.trim()).toBe(
-      'Other than Server',
+      'All Server (dimmed)',
     )
   })
 
@@ -382,5 +389,34 @@ describe('a column the search fixes to one value', () => {
       td.textContent?.trim(),
     )
     expect(cells[1]).toBe('Server')
+  })
+
+  it('sorted by Class under one class, reads in the order the sort applies: each Thing its classes as applied', async () => {
+    const thing = (n: number, name: string, classes: { id: string; name: string }[]) => ({
+      ...hulk,
+      id: `019f0000-0000-7000-8000-00000000000${n}`,
+      name,
+      classes,
+    })
+    const server = { id: 'c1', name: 'Server' }
+    const laptop = { id: 'c2', name: 'Laptop' }
+    // The server's order for sort:class: by each Thing's first applied class.
+    api.listThings.mockResolvedValue({
+      items: [
+        thing(3, 'apex', [laptop, server]),
+        thing(4, 'hulk', [server]),
+        thing(5, 'zed', [server, laptop]),
+      ],
+      next_cursor: null,
+      has_more: false,
+      total: 3,
+    })
+    await open(`/things?q=${encodeURIComponent('class:server sort:class')}`)
+    const head = [...document.querySelectorAll('.ik-data-table thead th')]
+    expect(head[1]?.getAttribute('aria-sort')).toBe('ascending')
+    const cells = [...document.querySelectorAll('.ik-data-table tbody tr')].map((tr) =>
+      tr.querySelectorAll('td')[1]?.textContent?.trim(),
+    )
+    expect(cells).toEqual(['Laptop, Server', 'Server', 'Server, Laptop'])
   })
 })

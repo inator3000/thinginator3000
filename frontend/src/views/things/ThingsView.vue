@@ -127,7 +127,7 @@ const columnOptions = computed(() => pickerOptions(fieldInfo.value, hiddenBuilti
 // typed): the one class it finds brings its first fields ("auto"), turned
 // off or moved for that class alone; a column it fixes to one value (Status
 // under status:owned) is left out, noted in Columns, unless turned on there.
-// Class stays under the class, each cell naming the Thing's others.
+// Class stays under the class, each cell its classes as applied, that one dimmed.
 const STATUSES: readonly string[] = ['owned', 'wanted', 'gone']
 function queryStatus(q: string): '' | ThingStatus {
   const value = queryTerm(q, 'status')?.value.toLowerCase() ?? ''

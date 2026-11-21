@@ -24,7 +24,7 @@ const props = withDefaults(
     items: readonly ThingListItem[]
     options: readonly ColumnPickerOption[]
     fields: ReadonlyMap<string, FieldInfo>
-    /** A class every Thing shown has (the search's one): Class names the others. */
+    /** A class every Thing shown has (the search's one): dimmed in each Class cell. */
     leftOutClass?: string
     sort: DataTableSort
     /** The sorts after `sort`, the ties' order: their headers show an arrow too. */
@@ -108,7 +108,7 @@ const header = computed(() => [
 const value = (thing: ThingListItem, column: { key: string }) => {
   if (column.key === NOTE) return props.notes?.get(thing.id) ?? null
   if (column.key === ACTIONS) return ACTIONS
-  return cellText(thing, column.key, props.fields, props.leftOutClass)
+  return cellText(thing, column.key, props.fields)
 }
 const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
 </script>
@@ -164,6 +164,16 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
           :path="row.path"
           class="t-table__place"
         />
+        <!-- Each class as applied (what a sort by Class goes by); the one
+             every row has, the search's, dimmed. -->
+        <span v-else-if="column.key === 'class' && leftOutClass && text">
+          <template v-for="(cls, index) in row.classes" :key="cls.id"
+            >{{ index ? ', ' : ''
+            }}<span :class="{ 't-table__class--all': cls.id === leftOutClass }">{{
+              cls.name
+            }}</span></template
+          >
+        </span>
         <ToneChip v-else-if="column.key === 'status'" :tone="STATUS_TONES[row.status]" compact>{{
           text
         }}</ToneChip>
@@ -210,6 +220,9 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
 }
 .t-table__place {
   max-width: 16rem;
+}
+.t-table__class--all {
+  color: var(--color-text-muted);
 }
 .t-table__bar {
   display: flex;
