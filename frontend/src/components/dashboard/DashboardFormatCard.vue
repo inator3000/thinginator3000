@@ -46,7 +46,7 @@ const props = defineProps<{
   icon?: string | null
   result: DashboardCardResult
   clickThrough?: boolean
-  // In the Add card dialog: nothing to open, no Done.
+  // In the card's dialog: its open link as the saved card has it, inert; nothing else opens, no Done.
   preview?: boolean
   customizing?: boolean
   // The member may change the workspace's Things: Done, New class.
@@ -61,7 +61,7 @@ const toast = useToast()
 const rows = computed(() => props.result.rows ?? [])
 const entries = computed(() => props.result.entries ?? [])
 const classes = computed(() => props.result.classes ?? [])
-const open = computed(() => Boolean(props.clickThrough && !props.preview))
+const open = computed(() => Boolean(props.clickThrough))
 const live = computed(() => !props.preview && !props.customizing)
 
 function go(path: string) {
@@ -224,7 +224,9 @@ function dueWhen(item: DueItem) {
         <CardAction v-if="action === 'new-class'" label="New class" to="/classes/new"
           ><icons.add /></CardAction
         >
-        <CardAction v-else :label="action.label" :to="action.to"><icons.next /></CardAction>
+        <CardAction v-else :label="action.label" :to="action.to" :inert="preview || undefined"
+          ><icons.next /></CardAction
+        >
       </template>
     </CardHeader>
     <CardEmpty v-if="empty" :interactive="false">{{ empty }}</CardEmpty>

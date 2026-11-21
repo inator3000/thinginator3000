@@ -371,6 +371,7 @@ async function save() {
           :field-label="preview.field_label"
           :unit="preview.unit"
           :result="preview.result"
+          :click-through="clickThrough"
           :class="{ 't-card-dialog--stale': previewing }"
         />
         <InlineNotice v-else-if="previewFailure" tone="error">{{ previewFailure }}</InlineNotice>

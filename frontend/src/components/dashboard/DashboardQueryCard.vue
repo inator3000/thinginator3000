@@ -45,7 +45,7 @@ const props = defineProps<{
   unit?: string | null
   result: DashboardCardResult
   clickThrough?: boolean
-  // In the Add card dialog: no link out, the header names it a preview.
+  // In the card's dialog: its open link as the saved card has it, inert, and no row opens.
   preview?: boolean
   // In Customize: the slot's bar carries the title, so no header of its own.
   customizing?: boolean
@@ -123,8 +123,10 @@ const empty = computed(() => {
   <Card v-else class="t-dash-list">
     <CardHeader v-if="!customizing" :title="title" :hint="hint">
       <template #icon><IconGlyph :value="icon" fallback="search" /></template>
-      <template v-if="!preview && clickThrough" #actions>
-        <CardAction :label="`Open ${title}`" :to="thingsLink(query)"><icons.next /></CardAction>
+      <template v-if="clickThrough" #actions>
+        <CardAction :label="`Open ${title}`" :to="thingsLink(query)" :inert="preview || undefined"
+          ><icons.next /></CardAction
+        >
       </template>
     </CardHeader>
     <CardEmpty v-if="empty" :interactive="false">{{ empty }}</CardEmpty>

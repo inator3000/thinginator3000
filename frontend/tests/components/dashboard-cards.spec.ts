@@ -773,6 +773,78 @@ describe('Customize', () => {
     }
   })
 
+  it('previews the card with its open link exactly while “Opens its search” is ticked', async () => {
+    const ending: DashboardCard = {
+      ...sumCard,
+      key: 'c5',
+      id: 'c5',
+      query: 'status:owned sort:warranty',
+      aggregate: 'warranty',
+      field: null,
+      top_n: 8,
+      title: 'Ending',
+      result: { things: 0, rows: [] },
+    }
+    await open([...home(), sumCard, ending])
+    api.lists.mockResolvedValue({ items: [] })
+    api.classes.mockResolvedValue({ items: [] })
+    api.tags.mockResolvedValue([])
+    api.placeTree.mockResolvedValue({ items: [] })
+    api.builtinClasses.mockResolvedValue({ items: [] })
+    const preview = () => dialog()?.querySelector('section[aria-label="Preview"]') ?? null
+    const opens = () =>
+      [...(dialog()?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ?? [])].find(
+        (box) => text(box.closest('label')) === 'Opens its search on the Things page',
+      )
+    // The saved cards' links, before Customize puts each title on its bar.
+    const onPage = new Map(
+      ['Open Servers', 'Open Ending'].map((label, index) => [
+        label,
+        link(card(index ? 'c5' : 'c1'), label)?.getAttribute('href'),
+      ]),
+    )
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await customize()
+      // A sum and a format card: each previews its link as the saved card shows it.
+      for (const [edit, label, saved] of [
+        ['Edit Servers', 'Open Servers', sumCard],
+        ['Edit Ending', 'Open Ending', ending],
+      ] as const) {
+        api.previewDashboardCard.mockResolvedValue({
+          title: saved.title,
+          field_label: null,
+          unit: null,
+          result: saved.result,
+        })
+        button(edit).click()
+        await flushPromises()
+        await vi.advanceTimersByTimeAsync(300)
+        await flushPromises()
+        const onCard = onPage.get(label)
+        expect(onCard, label).toBeTruthy()
+        expect(link(preview(), label)?.getAttribute('href'), label).toBe(onCard)
+        // Previewed, not followed: the dialog stays with its edits.
+        expect(link(preview(), label)?.closest('[inert]'), label).not.toBe(null)
+
+        const box = opens()
+        if (!box) throw new Error('No Opens its search')
+        box.click()
+        await flushPromises()
+        expect(box.checked).toBe(false)
+        expect(link(preview(), label), label).toBe(null)
+        box.click()
+        await flushPromises()
+        expect(link(preview(), label)?.getAttribute('href'), label).toBe(onCard)
+
+        button('Cancel').click()
+        await flushPromises()
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   /** Add card, then each step on the dialog, the preview's request after it. */
   async function addCard(steps: ((dialog: Element) => void)[]) {
     await open()
