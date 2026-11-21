@@ -120,6 +120,22 @@ describe('the reserve hint', () => {
     expect(heights[1]).toBe(heights[0])
   })
 
+  it.each([[390], [1280]])(
+    'has its text and its button label on the card inset, like the tiles, at %ipx',
+    async (width) => {
+      await open(width, 'cards', false)
+      const button = byText('Enter code')!
+      const style = getComputedStyle(button)
+      const label =
+        box(button).right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth)
+      const tiles = box(document.querySelector('.p-faces')!)
+      expect(Math.abs(label - tiles.right)).toBeLessThanOrEqual(0.5)
+      expect(
+        Math.abs(box(byText('Open a thing to reserve it.')).left - tiles.left),
+      ).toBeLessThanOrEqual(0.5)
+    },
+  )
+
   it('has a button with no frame at rest', async () => {
     await open(390, 'cards', false)
     const style = getComputedStyle(byText('Enter code')!)

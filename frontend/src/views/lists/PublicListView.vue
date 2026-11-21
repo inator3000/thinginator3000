@@ -597,8 +597,9 @@ async function restore(code: string, fromLink: boolean) {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  /* The quiet button's own padding is the gap on its right. */
-  padding: 12px 6px 0 var(--ik-card-inset, 16px);
+  /* The button's label ends on the inset, like the things under it: the
+     small quiet button brings 9px of its own (8px padding, 1px border). */
+  padding: 12px calc(var(--ik-card-inset, 16px) - 9px) 0 var(--ik-card-inset, 16px);
   font-size: 14px;
 }
 .p-card-bar__text {
