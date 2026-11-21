@@ -247,3 +247,73 @@ describe('when nothing is found', () => {
     expect(emptyText()).not.toContain('Nothing done yet')
   })
 })
+
+describe('the line under the title', () => {
+  const subtitle = () =>
+    document.body.querySelector('.ik-page-header__description')?.textContent?.trim() ?? ''
+  const upcoming = (matching: number, overdue: number, total: number) => ({
+    items: [oil],
+    next_cursor: null,
+    has_more: false,
+    spent: null,
+    scheduled: { matching, overdue, total },
+  })
+
+  it('counts what Upcoming lists over every page, the overdue part only when some are', async () => {
+    api.workspaceMaintenance.mockResolvedValue({ ...upcoming(73, 4, 73), has_more: true })
+    await open('/maintenance')
+    expect(subtitle()).toBe('73 scheduled · 4 overdue')
+
+    wrapper?.unmount()
+    api.workspaceMaintenance.mockResolvedValue(upcoming(2, 0, 2))
+    await open('/maintenance')
+    expect(subtitle()).toBe('2 scheduled')
+
+    wrapper?.unmount()
+    api.workspaceMaintenance.mockResolvedValue({ ...upcoming(0, 0, 0), items: [] })
+    await open('/maintenance')
+    expect(subtitle()).toBe('Nothing scheduled')
+  })
+
+  it('under a search or a filter, says how many of all are shown', async () => {
+    api.workspaceMaintenance.mockResolvedValue(upcoming(2, 1, 5))
+    await open('/maintenance?q=oil')
+    expect(subtitle()).toBe('2 of 5 scheduled · 1 overdue')
+
+    wrapper?.unmount()
+    api.workspaceMaintenance.mockResolvedValue({ ...upcoming(0, 0, 5), items: [] })
+    await open('/maintenance?tag=lab')
+    expect(subtitle()).toBe('0 of 5 scheduled')
+  })
+
+  it('is blank while its view’s first page loads, not the other view’s words', async () => {
+    let answer: (page: unknown) => void = () => {}
+    api.workspaceMaintenance.mockImplementation(
+      (query: { view: string }) =>
+        new Promise((resolve) => {
+          if (query.view === 'history')
+            resolve({
+              ...upcoming(0, 0, 0),
+              scheduled: null,
+              spent: [{ currency: 'EUR', total: '40.00', entries: 1 }],
+            })
+          else answer = resolve
+        }),
+    )
+    await open('/maintenance')
+    expect(subtitle()).toBe('')
+    answer(upcoming(3, 1, 3))
+    await flushPromises()
+    expect(subtitle()).toBe('3 scheduled · 1 overdue')
+
+    await router.push('/maintenance?view=history')
+    await flushPromises()
+    expect(subtitle()).toBe('€40 spent')
+    await router.push('/maintenance')
+    await flushPromises()
+    expect(subtitle()).toBe('')
+    answer(upcoming(3, 1, 3))
+    await flushPromises()
+    expect(subtitle()).toBe('3 scheduled · 1 overdue')
+  })
+})

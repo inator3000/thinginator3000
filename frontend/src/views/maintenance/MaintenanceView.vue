@@ -31,7 +31,7 @@ import type {
 import MaintenanceModal from '../../components/MaintenanceModal.vue'
 import SubtitleLine from '../../components/SubtitleLine.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
-import { dayKey, dueState, entryMeta, spentText } from '../../lib/maintenance'
+import { dayKey, dueState, entryMeta, scheduledText, spentText } from '../../lib/maintenance'
 import { refreshMaintenanceSummary } from '../../lib/maintenanceSummary'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
@@ -78,7 +78,10 @@ function fromRoute(): Filters {
 
 const filters = ref<Filters>(fromRoute())
 const items = ref<WorkspaceMaintenance[]>([])
-const spent = ref<string>('')
+// The header's line under the title, for the view whose first page said it:
+// History's spend, Upcoming's counts. Another view's words are not shown while
+// its own first page loads; a filter's reload keeps the last until it answers.
+const subtitle = ref<{ view: Filters['view']; text: string }>({ view: 'upcoming', text: '' })
 const cursor = ref<string | null>(null)
 const loading = ref(true)
 const more = ref(false)
@@ -136,12 +139,21 @@ async function load(next: string | null = null) {
   if (next) more.value = true
   else loading.value = true
   failure.value = ''
+  const view = filters.value.view
+  const narrowedAsked = narrowed.value
   try {
     const page = await api.workspaceMaintenance(query(next))
     if (ask !== asked) return
     items.value = next ? [...items.value, ...page.items] : page.items
     cursor.value = page.has_more ? page.next_cursor : null
-    if (!next) spent.value = page.spent ? spentText(page.spent) : ''
+    if (!next) {
+      const text = page.spent
+        ? spentText(page.spent)
+        : page.scheduled
+          ? scheduledText(page.scheduled, narrowedAsked)
+          : ''
+      subtitle.value = { view, text }
+    }
   } catch (error) {
     if (ask === asked)
       failure.value = requestFailureMessage(error, 'Maintenance could not be loaded')
@@ -262,7 +274,7 @@ const empty = computed(() => {
   <PageShell>
     <PageHeader title="Maintenance">
       <template #description>
-        <SubtitleLine :text="filters.view === 'history' ? spent : ''" />
+        <SubtitleLine :text="subtitle.view === filters.view ? subtitle.text : ''" />
       </template>
     </PageHeader>
     <div class="t-stack">

@@ -402,7 +402,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   (this one's day only), Edit repeat and Stop repeating.
   The Maintenance page (menu → Maintenance, its badge the overdue count)
   lists the workspace's entries: Upcoming (owned Things' open entries, the
-  overdue first; overdue, 7, 30, 90 days or all) and History (done and
+  overdue first; overdue, 7, 30, 90 days or all; "3 scheduled · 1 overdue"
+  under the title, "2 of 5 scheduled" under a search or a filter, from
+  `scheduled` on its first page) and History (done and
   skipped, with what they cost), searchable by Thing or entry and filtered
   by place, tag and repeating; each row opens its Thing and an open one has
   a quick Done (`GET /maintenance`, `GET /maintenance/summary`). The

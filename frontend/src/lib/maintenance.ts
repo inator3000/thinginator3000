@@ -1,5 +1,10 @@
 import { localDateKey } from '@inator/ui-kit/v2'
-import type { MaintenanceEntry, MaintenanceSeries, MaintenanceSpent } from '../api/contracts'
+import type {
+  MaintenanceEntry,
+  MaintenanceScheduled,
+  MaintenanceSeries,
+  MaintenanceSpent,
+} from '../api/contracts'
 import { formatMoney } from './currency'
 import { nextOn, type RepeatAnchor, type RepeatUnit } from './recurrence'
 import { daysUntil, formatDate } from './things'
@@ -67,6 +72,16 @@ export function entryMeta(entry: MaintenanceEntry): string {
 export function spentText(spent: readonly MaintenanceSpent[]): string {
   if (!spent.length) return ''
   return `${spent.map((line) => formatMoney(line.total, line.currency)).join(' · ')} spent`
+}
+
+/**
+ * `3 scheduled · 1 overdue`: Upcoming's open entries over every page. Under a
+ * search or a filter, `2 of 5 scheduled`, the overdue among the 2.
+ */
+export function scheduledText(counts: MaintenanceScheduled, narrowed: boolean): string {
+  if (!counts.total) return 'Nothing scheduled'
+  const shown = narrowed ? `${counts.matching} of ${counts.total}` : `${counts.total}`
+  return counts.overdue ? `${shown} scheduled · ${counts.overdue} overdue` : `${shown} scheduled`
 }
 
 /**

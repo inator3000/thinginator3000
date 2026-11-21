@@ -4382,6 +4382,18 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /**
+         * MaintenanceScheduledOut
+         * @description Upcoming's counts, over every page.
+         */
+        MaintenanceScheduledOut: {
+            /** Matching */
+            matching: number;
+            /** Overdue */
+            overdue: number;
+            /** Total */
+            total: number;
+        };
         /** MaintenanceSeriesOut */
         MaintenanceSeriesOut: {
             /**
@@ -5897,6 +5909,7 @@ export interface components {
             items: components["schemas"]["WorkspaceMaintenanceOut"][];
             /** Next Cursor */
             next_cursor: string | null;
+            scheduled: components["schemas"]["MaintenanceScheduledOut"] | null;
             /** Spent */
             spent: components["schemas"]["MaintenanceSpentOut"][] | null;
         };

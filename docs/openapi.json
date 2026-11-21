@@ -5364,6 +5364,31 @@
         "title": "MaintenancePatch",
         "type": "object"
       },
+      "MaintenanceScheduledOut": {
+        "additionalProperties": false,
+        "description": "Upcoming's counts, over every page.",
+        "properties": {
+          "matching": {
+            "title": "Matching",
+            "type": "integer"
+          },
+          "overdue": {
+            "title": "Overdue",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "matching",
+          "overdue",
+          "total"
+        ],
+        "title": "MaintenanceScheduledOut",
+        "type": "object"
+      },
       "MaintenanceSeriesOut": {
         "additionalProperties": false,
         "properties": {
@@ -10113,6 +10138,16 @@
             ],
             "title": "Next Cursor"
           },
+          "scheduled": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MaintenanceScheduledOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "spent": {
             "anyOf": [
               {
@@ -10132,7 +10167,8 @@
           "items",
           "next_cursor",
           "has_more",
-          "spent"
+          "spent",
+          "scheduled"
         ],
         "title": "WorkspaceMaintenancePageOut",
         "type": "object"

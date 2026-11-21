@@ -191,6 +191,52 @@ async def test_pages_follow_one_another_without_repeats(api_database) -> None:
     assert status == 400
 
 
+async def test_upcoming_first_page_counts_the_whole_list_and_what_the_filters_keep(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    car = await alice.thing("Car", tags=["vehicle"])
+    boiler = await alice.thing("Boiler")
+    sold = await alice.thing("Old bike")
+    for offset in (-3, -1, 0, 5):
+        await _add(alice, car, title=f"Car {offset}", scheduled_on=_day(offset))
+    await _add(alice, boiler, title="Descale", scheduled_on=_day(-2))
+    await _add(alice, boiler, title="Someday")
+    await _add(alice, boiler, title="Done", done_on=_day(-1))
+    await _add(alice, sold, title="Chain", scheduled_on=_day(-10))
+    await alice.ok("PATCH", f"/api/things/{sold['id']}", {"status": "gone"})
+    await _add(bob, await bob.thing("Van"), title="Not hers", scheduled_on=_day(-1))
+    today = TODAY.isoformat()
+
+    async def counts(**query) -> dict | None:
+        page = await alice.ok("GET", "/api/maintenance", today=today, **query)
+        return page["scheduled"]
+
+    # Counted in the database, past the first page's two rows.
+    assert await counts(limit=2) == {"matching": 6, "overdue": 3, "total": 6}
+    assert await counts(tag="vehicle") == {"matching": 4, "overdue": 2, "total": 6}
+    assert await counts(q="desc") == {"matching": 1, "overdue": 1, "total": 6}
+    assert await counts(due="7", q="car") == {"matching": 4, "overdue": 2, "total": 6}
+    assert await counts(q="nothing like it") == {"matching": 0, "overdue": 0, "total": 6}
+    # A reader a day ahead sees today's one overdue too.
+    ahead = await alice.ok("GET", "/api/maintenance", today=_day(1))
+    assert ahead["scheduled"]["overdue"] == 4
+    # Only the first page carries them, and History never does.
+    first = await alice.ok("GET", "/api/maintenance", limit=2, today=today)
+    later = await alice.ok(
+        "GET", "/api/maintenance", limit=2, cursor=first["next_cursor"], today=today
+    )
+    assert later["scheduled"] is None
+    assert (await alice.ok("GET", "/api/maintenance", view="history"))["scheduled"] is None
+    empty = await member(api_database, "carol")
+    assert (await empty.ok("GET", "/api/maintenance"))["scheduled"] == {
+        "matching": 0,
+        "overdue": 0,
+        "total": 0,
+    }
+
+
 async def test_another_workspace_sees_none_of_it(api_database) -> None:
     alice = await member(api_database, "alice")
     bob = await member(api_database, "bob")

@@ -207,12 +207,25 @@ class WorkspaceMaintenanceOut(MaintenanceOut):
     series: MaintenanceSeriesOut | None
 
 
+class MaintenanceScheduledOut(StrictResponseModel):
+    """Upcoming's counts, over every page."""
+
+    # The open entries the filters and the search keep.
+    matching: int
+    # Of those, planned before the reader's day.
+    overdue: int
+    # Every open entry, whatever the filters.
+    total: int
+
+
 class WorkspaceMaintenancePageOut(StrictResponseModel):
     items: list[WorkspaceMaintenanceOut]
     next_cursor: str | None
     has_more: bool
     # History's first page: what the whole filtered history cost, per currency.
     spent: list[MaintenanceSpentOut] | None
+    # Upcoming's first page: how many entries it lists, and of how many.
+    scheduled: MaintenanceScheduledOut | None
 
 
 class MaintenanceSummaryOut(StrictResponseModel):

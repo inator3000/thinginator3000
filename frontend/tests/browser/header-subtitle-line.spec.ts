@@ -1,9 +1,10 @@
 // A page's subtitle line under its title keeps its height whether it has
 // words or not, so what stands under the header never moves. On
-// /maintenance, History says "₴2,454 spent" and Upcoming says nothing:
+// /maintenance, History says "₴2,454 spent" and Upcoming said nothing:
 // switching between them made the search and its toolbar jump by that line
-// (Misaka). The same line held while it was loading, failed, had no spend
-// or was filtered to nothing; and on Lists, Places and Classes, whose line
+// (Misaka). Held blank, it looked odd: Upcoming now says what it lists,
+// "3 scheduled · 1 overdue". The same line held while it was loading, failed,
+// had no spend or was filtered to nothing; and on Lists, Places and Classes, whose line
 // is a count ("1 place", not "1 places"), before the count arrived and
 // with nothing to count. An empty line is only room: a screen reader reads
 // nothing in it. In Chromium with the kit's and the app's styles, at 1280
@@ -149,20 +150,30 @@ for (const [width, height] of [
         await openAt('/maintenance', address, MaintenanceView)
         return { top: toolbarTop(), header: headerHeight(), spoken: spokenSubtitle() }
       }
-      const page1 = (items: WorkspaceMaintenance[], spent: unknown) => async () => ({
-        items,
-        next_cursor: null,
-        has_more: false,
-        spent,
+      const page1 =
+        (items: WorkspaceMaintenance[], spent: unknown, scheduled: unknown = null) =>
+        async () => ({ items, next_cursor: null, has_more: false, spent, scheduled })
+      const counts = (matching: number, overdue: number, total: number) => ({
+        matching,
+        overdue,
+        total,
       })
 
       const history = await at('/maintenance?view=history', page1([ENTRY], SPENT))
       expect(history.spoken).toBe('₴2,454 spent')
 
       const states = {
-        'Upcoming, nothing due': await at('/maintenance', page1([], null)),
-        'Upcoming, an entry': await at('/maintenance', page1([ENTRY], null)),
-        'Upcoming, filtered to nothing': await at('/maintenance?q=zzz', page1([], null)),
+        'Upcoming, nothing due': await at('/maintenance', page1([], null, counts(0, 0, 0))),
+        'Upcoming, an entry': await at('/maintenance', page1([ENTRY], null, counts(3, 1, 3))),
+        'Upcoming, none overdue': await at('/maintenance', page1([ENTRY], null, counts(1, 0, 1))),
+        'Upcoming, filtered to nothing': await at(
+          '/maintenance?q=zzz',
+          page1([], null, counts(0, 0, 5)),
+        ),
+        'Upcoming, filtered': await at(
+          '/maintenance?due=overdue',
+          page1([ENTRY], null, counts(2, 2, 5)),
+        ),
         'History, nothing spent': await at('/maintenance?view=history', page1([ENTRY], null)),
         'History, empty': await at('/maintenance?view=history', page1([], [])),
         loading: await at('/maintenance', never),
@@ -170,20 +181,38 @@ for (const [width, height] of [
           throw new Error('down')
         }),
       }
+      const said: Record<keyof typeof states, string> = {
+        'Upcoming, nothing due': 'Nothing scheduled',
+        'Upcoming, an entry': '3 scheduled · 1 overdue',
+        'Upcoming, none overdue': '1 scheduled',
+        'Upcoming, filtered to nothing': '0 of 5 scheduled',
+        'Upcoming, filtered': '2 of 5 scheduled · 2 overdue',
+        'History, nothing spent': '',
+        'History, empty': '',
+        loading: '',
+        failed: '',
+      }
       for (const [state, seen] of Object.entries(states)) {
         expect(seen.top, `${state}: toolbar top`).toBe(history.top)
         expect(seen.header, `${state}: header height`).toBe(history.header)
-        expect(seen.spoken, `${state}: read aloud`).toBe('')
+        expect(seen.spoken, `${state}: read aloud`).toBe(said[state as keyof typeof states])
       }
 
-      // Switched in place, as Misaka did: Upcoming, then History.
+      // Switched in place, as Misaka did: Upcoming, then History; both say something.
       api.workspaceMaintenance.mockImplementation(async (query: { view: string }) =>
         query.view === 'history'
-          ? { items: [ENTRY], next_cursor: null, has_more: false, spent: SPENT }
-          : { items: [], next_cursor: null, has_more: false, spent: null },
+          ? { items: [ENTRY], next_cursor: null, has_more: false, spent: SPENT, scheduled: null }
+          : {
+              items: [ENTRY],
+              next_cursor: null,
+              has_more: false,
+              spent: null,
+              scheduled: counts(3, 1, 3),
+            },
       )
       await openAt('/maintenance', '/maintenance', MaintenanceView)
       const upcoming = toolbarTop()
+      expect(spokenSubtitle()).toBe('3 scheduled · 1 overdue')
       const tab = [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
         (node) => node.textContent?.trim() === 'History',
       )

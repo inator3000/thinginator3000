@@ -154,6 +154,7 @@ export type DocumentPatch = JsonRequest<'/api/things/{thing_id}/documents/{docum
 export type MaintenanceEntry = Component<'MaintenanceOut'>
 export type MaintenanceList = Component<'MaintenanceListOut'>
 export type MaintenanceSpent = Component<'MaintenanceSpentOut'>
+export type MaintenanceScheduled = Component<'MaintenanceScheduledOut'>
 export type MaintenanceInput = JsonRequest<'/api/things/{thing_id}/maintenance', 'post'>
 export type MaintenancePatch = JsonRequest<'/api/things/{thing_id}/maintenance/{entry_id}', 'patch'>
 export type MaintenanceSeries = Component<'MaintenanceSeriesOut'>

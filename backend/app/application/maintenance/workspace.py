@@ -84,9 +84,10 @@ async def list_workspace(
 ) -> dict:
     workspace_id = workspace.workspace_id
     day = reader_today(today)
-    statement = _joined(workspace_id)
+    statement = unfiltered = _joined(workspace_id)
     if view == "upcoming":
         statement = statement.where(*_OPEN, Thing.status == ThingStatus.OWNED.value)
+        unfiltered = statement
         if due == "overdue":
             statement = statement.where(ThingMaintenance.scheduled_on < day)
         elif due != "all":
@@ -163,7 +164,29 @@ async def list_workspace(
         "next_cursor": next_cursor,
         "has_more": has_more,
         "spent": None,
+        "scheduled": None,
     }
+    if view == "upcoming" and cursor is None:
+        # The page header's "3 scheduled · 1 overdue", once, with the first page:
+        # counted in the database, however many pages the list runs to.
+        matching, overdue = (
+            await db.execute(
+                statement.with_only_columns(
+                    func.count(), func.count().filter(ThingMaintenance.scheduled_on < day)
+                )
+            )
+        ).one()
+        narrowed = (
+            due != "all"
+            or bool(q and q.strip())
+            or place_id is not None
+            or bool(tag and tag.strip())
+            or repeating is not None
+        )
+        total = (
+            await db.scalar(unfiltered.with_only_columns(func.count())) if narrowed else matching
+        )
+        result["scheduled"] = {"matching": matching, "overdue": overdue, "total": total}
     if view == "history" and cursor is None:
         # What the whole filtered history cost, once, with its first page:
         # summed in the database, however long the history grows.
