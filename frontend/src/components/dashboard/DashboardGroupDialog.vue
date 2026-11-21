@@ -323,7 +323,10 @@ async function save() {
         <Field label="Icon">
           <IconPicker v-model="icon" :suggested="SUGGESTED_CARD_ICONS" />
         </Field>
-        <Field label="Title" hint="Empty: the group has no heading, as Counts.">
+        <Field
+          label="Title"
+          hint="Empty: no heading, as Counts, or the icon alone when it has one."
+        >
           <TextInput
             v-model="title"
             :maxlength="80"
