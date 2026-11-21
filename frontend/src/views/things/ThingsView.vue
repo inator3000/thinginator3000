@@ -6,7 +6,6 @@ import {
   Button,
   Card,
   CardContent,
-  CardRows,
   ColumnPicker,
   ComboBox,
   EmptyState,
@@ -31,9 +30,11 @@ import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type {
   BuiltinClass,
+  PlaceNode,
   Thing,
   ThingClass,
   ThingListItem,
+  ThingRef,
   ThingStatus,
 } from '../../api/contracts'
 import ListSwitcher from '../../components/ListSwitcher.vue'
@@ -43,8 +44,8 @@ import ImportModal from '../../components/ImportModal.vue'
 import SortControls from '../../components/SortControls.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
 import ThingQueryInput from '../../components/ThingQueryInput.vue'
-import ThingRow from '../../components/ThingRow.vue'
 import ThingTile from '../../components/ThingTile.vue'
+import ThingTree from '../../components/ThingTree.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
 import { hiddenColumns } from '../../lib/builtin'
 import {
@@ -107,7 +108,7 @@ import '../../styles/things.css'
 
 const route = useRoute()
 const router = useRouter()
-const view = useThingView()
+const view = useThingView({ tree: true })
 const figure = (thing: ThingListItem) => sortFigure(shownSort.value.key, thing)
 // A sort no figure shows (a class field, Added, Maker): its value, named, on the second line.
 const line = (thing: ThingListItem) =>
@@ -580,11 +581,49 @@ const refused = computed(() => !!sentProblem.value)
 const phone = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
 const found = computed(() => (refused.value ? [] : (items.value as ThingListItem[])))
 const sel = useRowSelection(found, found, () => canEdit, { total })
-const { selecting, toggleSelecting, onRow, press, unpress } = useSelectionMode(
+const { selecting, toggleSelecting, onRow, onRowKey, press, unpress } = useSelectionMode(
   sel,
   phone,
   (thing) => void router.push(`/things/${thing.id}`),
 )
+// The tree names a slot's Things by their slot (CPU, RAM) and puts them first, in the class's order.
+const slotNames = computed(
+  () =>
+    new Map(
+      classList.value.flatMap((one) =>
+        one.fields.filter((f) => f.type === 'item').map((f) => [f.id, f.name] as const),
+      ),
+    ),
+)
+const slotOrder = computed(
+  () =>
+    new Map(
+      classList.value.flatMap((one) =>
+        one.fields.filter((f) => f.type === 'item').map((f, index) => [f.id, index] as const),
+      ),
+    ),
+)
+const placeNodes = ref<PlaceNode[]>([])
+const treeOn = computed(() => view.value === 'tree')
+// The tree's "All places": every place, the empty ones too, the matches in
+// them (what the Places page showed); off, only the places on the way to a
+// match. In the address, so a link (the old /places) opens it so.
+const allPlaces = computed(() => firstQueryValue(route.query.places) === 'all')
+function toggleAllPlaces() {
+  void router.replace({
+    query: { ...route.query, places: allPlaces.value ? undefined : 'all' },
+  })
+}
+// One Add dialog: a Thing, or one inside a place (the tree's Add inside).
+const addParent = ref<ThingRef | null>(null)
+function addThing(parent: ThingRef | null = null) {
+  addParent.value = parent
+  adding.value = true
+}
+function treePress(event: MouseEvent | KeyboardEvent, thing: ThingListItem) {
+  if (event instanceof MouseEvent) onRow(event, thing)
+  else onRowKey(thing)
+}
 function pickedState(thing: ThingListItem): boolean | undefined {
   return selecting.value ? sel.picked.value.has(thing.id) : undefined
 }
@@ -629,6 +668,7 @@ async function loadChoices() {
     }
     placeOptions.value = [{ value: '', label: 'Everywhere' }, ...placePathOptions(tree.items)]
     placeNames.value = new Map(tree.items.map((item) => [item.id, item.name]))
+    placeNodes.value = tree.items
     tagOptions.value = [
       { value: '', label: 'Any tag' },
       ...tags.map((item) => ({ value: item.name, label: item.name })),
@@ -721,7 +761,7 @@ function replaceAddress() {
       direction: undefined,
       // Said here too: a list changes these at once, and each replace
       // starts from the address as it was before any of them.
-      view: view.value === 'rows' ? undefined : view.value,
+      view: view.value === 'tree' ? undefined : view.value,
       cols: columnsQuery.value,
       // A list opened from the Lists page is applied once; the address then says its state.
       list: undefined,
@@ -835,7 +875,7 @@ onMounted(() => {
   <PageShell>
     <PageHeader title="Things">
       <template #actions>
-        <PageAction v-if="canEdit && !selecting" label="Add thing" @click="adding = true">
+        <PageAction v-if="canEdit && !selecting" label="Add thing" @click="addThing()">
           <template #icon><Icon name="add" /></template>
         </PageAction>
       </template>
@@ -901,7 +941,7 @@ onMounted(() => {
                line, the view as its icons alone so the two fit it. -->
             <template #trailing>
               <SortControls :sort="sort" />
-              <ViewToggle v-model="view" table icon-only="phone" />
+              <ViewToggle v-model="view" table tree icon-only="phone" />
             </template>
           </FilterToolbar>
         </CardContent>
@@ -960,6 +1000,21 @@ onMounted(() => {
             :options="shownOptions"
             @update:model-value="pickColumns"
           />
+          <!-- The tree's map: the matches' places, or all of them. -->
+          <Button
+            v-if="treeOn"
+            size="small"
+            variant="quiet"
+            class="t-all-places"
+            :icon-only="phone"
+            :aria-pressed="allPlaces"
+            :aria-label="phone ? 'All places' : undefined"
+            title="Every place, the empty ones too"
+            @click="toggleAllPlaces"
+          >
+            <template #icon><Icon name="places" /></template>
+            All places
+          </Button>
           <!-- Select acts on the list, so it ends the list's head: its icon
                alone, as quiet as the count beside it; selecting, the same
                button is Done in the same place. -->
@@ -980,7 +1035,9 @@ onMounted(() => {
         </div>
         <Loading v-if="(holding || loading) && !found.length" label="Loading things…" />
         <template v-else-if="refused" />
-        <template v-else-if="!found.length && !loadError">
+        <template
+          v-else-if="!found.length && !loadError && !(treeOn && allPlaces && placeNodes.length)"
+        >
           <EmptyState
             v-if="filtered && !workspaceEmpty"
             title="Nothing matches"
@@ -1023,7 +1080,7 @@ onMounted(() => {
             description="Add the first one: a room, a box, or anything you own."
           >
             <template #actions>
-              <Button v-if="canEdit" variant="primary" @click="adding = true">Add thing</Button>
+              <Button v-if="canEdit" variant="primary" @click="addThing()">Add thing</Button>
               <Button v-if="owner" variant="quiet" @click="importing = true">
                 Import from a file
               </Button>
@@ -1049,24 +1106,23 @@ onMounted(() => {
           @hold="(event, thing) => press(thing, event)"
           @release="unpress"
         />
-        <CardRows v-else-if="view === 'rows' && found.length" class="t-results__rows">
-          <ThingRow
-            v-for="thing in found"
-            :key="thing.id"
-            :thing="thing"
-            meta="path"
-            :figure="figure(thing)"
-            :sorted="line(thing)"
-            :selected="pickedState(thing)"
-            :pickable="canEdit"
-            @press="onRow($event, thing)"
-            @mousedown="noTextRun"
-            @pointerdown="press(thing, $event)"
-            @pointerup="unpress"
-            @pointerleave="unpress"
-            @pointercancel="unpress"
-          />
-        </CardRows>
+        <ThingTree
+          v-else-if="treeOn && (found.length || (allPlaces && placeNodes.length))"
+          :matches="found"
+          :slot-names="slotNames"
+          :slot-order="slotOrder"
+          :places="placeNodes"
+          :all-places="allPlaces"
+          :can-add="canEdit"
+          :picked="selecting ? sel.picked.value : undefined"
+          :pickable="canEdit"
+          :figure="figure"
+          :sorted="line"
+          @add-inside="addThing"
+          @press="treePress"
+          @hold="(event, thing) => press(thing, event)"
+          @release="unpress"
+        />
         <CardContent v-else-if="found.length" padding="even">
           <div class="t-tiles">
             <ThingTile
@@ -1098,7 +1154,7 @@ onMounted(() => {
       />
     </div>
 
-    <ThingFormModal v-model:show="adding" @saved="added" @imported="imported" />
+    <ThingFormModal v-model:show="adding" :parent="addParent" @saved="added" @imported="imported" />
     <ImportModal v-if="owner" v-model:show="importing" @imported="imported" />
   </PageShell>
 </template>
@@ -1121,6 +1177,10 @@ onMounted(() => {
   min-height: 48px;
   padding: 6px 12px 6px 6px;
   border-bottom: 1px solid var(--color-border);
+}
+.t-all-places[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-brand) 16%, transparent);
+  color: var(--color-text-strong);
 }
 .t-results__count {
   flex: 0 1 auto;
@@ -1154,13 +1214,6 @@ onMounted(() => {
     translate: -50% -50%;
     content: '';
   }
-}
-/* Under the head, Rows start as far below it as they end above the card's
-   foot (the half step the kit adds under a card header, which this head is
-   not); Cards' tiles are inset evenly, `padding="even"`, the head counting
-   as no header. The table keeps its own head right under it. */
-.t-results__rows {
-  padding-top: calc(var(--ik-card-step) / 2);
 }
 
 /* Under 390 the count's words go short ("248 · default"), drawn from their

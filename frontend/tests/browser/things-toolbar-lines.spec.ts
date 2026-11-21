@@ -189,12 +189,12 @@ function controls() {
     filters: box('.ik-filter-toolbar__button'),
     sort: box('button[aria-label^="Sort by"]'),
     direction: box('button[aria-label^="Sort ascending"], button[aria-label^="Sort descending"]'),
-    view: box('[aria-label="Rows, cards or table"]'),
+    view: box('[aria-label="Tree, cards or table"]'),
     head: box('.t-results__head'),
     select: box('.t-results__head .t-select-toggle'),
     segments: [
       ...document.querySelectorAll<HTMLElement>(
-        '[aria-label="Rows, cards or table"] [role="radio"]',
+        '[aria-label="Tree, cards or table"] [role="radio"]',
       ),
     ],
   }
@@ -238,7 +238,7 @@ it.each([
 
     // The view: three icons, each a 36px square named and titled by its view.
     expect(c.segments.map((one) => [one.getAttribute('aria-label'), one.title])).toEqual([
-      ['Rows', 'Rows'],
+      ['Tree', 'Tree'],
       ['Cards', 'Cards'],
       ['Table', 'Table'],
     ])
@@ -311,7 +311,7 @@ it('at 1280 the toolbar stays one line, the view in words; Select ends the head,
     expect(Math.abs(middle(one) - middle(c.search))).toBeLessThanOrEqual(2)
   }
   expect(c.toolbar.height).toBeLessThanOrEqual(36.5)
-  expect(c.segments.map((one) => one.textContent?.trim())).toEqual(['Rows', 'Cards', 'Table'])
+  expect(c.segments.map((one) => one.textContent?.trim())).toEqual(['Tree', 'Cards', 'Table'])
   for (const one of c.segments) {
     expect(
       one.querySelector<HTMLElement>('.ik-segments__label')?.getBoundingClientRect().width,
@@ -354,7 +354,7 @@ it.each([1280, 390, 360, 320])(
   async (width) => {
     await openThings(width, 800)
     const pill = document.querySelector<HTMLElement>('[role="group"][aria-label="Sort"]')
-    const view = document.querySelector<HTMLElement>('[aria-label="Rows, cards or table"]')
+    const view = document.querySelector<HTMLElement>('[aria-label="Tree, cards or table"]')
     expect(pill && view).toBeTruthy()
     const [p, v] = [pill as HTMLElement, view as HTMLElement].map((one) =>
       one.getBoundingClientRect(),

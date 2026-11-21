@@ -1,0 +1,125 @@
+// The Things page's tree as rows: what each place and Thing holds ("N inside",
+// gone Things left out as its Inside leaves them out), "empty" for a place
+// holding nothing, a folded chain named whole for a screen reader, and the
+// rest of a place's contents loaded when asked for.
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+const api = vi.hoisted(() => ({ listThings: vi.fn() }))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import type { PlaceNode, ThingListItem } from '../../src/api/contracts'
+import ThingTree from '../../src/components/ThingTree.vue'
+
+const step = (id: string, is_place = true) => ({ id, name: id, is_place })
+function thing(
+  id: string,
+  path: ReturnType<typeof step>[],
+  counts: { children?: number; inside?: number; place?: boolean } = {},
+) {
+  return {
+    id,
+    name: id,
+    is_place: counts.place ?? false,
+    status: 'owned',
+    path,
+    parent_id: path.at(-1)?.id ?? null,
+    children_count: counts.children ?? 0,
+    inside_count: counts.inside ?? 0,
+    slot_field_id: null,
+    manufacturer: null,
+    model: null,
+    cover: null,
+    classes: [],
+  } as unknown as ThingListItem
+}
+function place(id: string, parent: string | null, children: number, inside: number) {
+  return {
+    id,
+    parent_id: parent,
+    name: id,
+    children_count: children,
+    inside_count: inside,
+    descendants_count: children,
+    cover: null,
+  } as unknown as PlaceNode
+}
+
+let wrapper: ReturnType<typeof mount> | undefined
+beforeEach(() => {
+  api.listThings.mockReset()
+})
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+})
+
+async function tree(props: Record<string, unknown>) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:rest(.*)*', component: { template: '<p />' } }],
+  })
+  wrapper = mount(ThingTree, {
+    attachTo: document.body,
+    props: { slotNames: new Map(), slotOrder: new Map(), places: [], ...props },
+    global: { plugins: [router] },
+  })
+  await flushPromises()
+}
+const items = () => [...document.querySelectorAll<HTMLElement>('[role="treeitem"]')]
+// Each row as it reads: its name and count, or a row for more.
+const texts = () =>
+  items().map((one) =>
+    ['.t-tree__name', '.t-tree__count', '.t-tree__more']
+      .map((part) => one.querySelector(part)?.textContent?.replace(/\s+/g, ' ').trim())
+      .filter(Boolean)
+      .join(' '),
+  )
+
+describe('the Things tree', () => {
+  it('counts what each holds that is not gone, and says "empty" for a place holding nothing', async () => {
+    // hulk holds 3, 2 of them gone; Garage holds only a gone drill.
+    const hulk = thing('hulk', [step('Rack')], { children: 3, inside: 1 })
+    await tree({
+      matches: [hulk],
+      allPlaces: true,
+      places: [place('Rack', null, 1, 1), place('Garage', null, 1, 0)],
+    })
+    expect(texts()).toEqual(['Rack 1 inside', 'hulk 1 inside', 'Garage empty'])
+  })
+
+  it('names a folded chain whole, with its count, and nests the match a level under it', async () => {
+    const hulk = thing('hulk', [step('Office'), step('Rack')])
+    await tree({ matches: [hulk], places: [place('Rack', 'Office', 5, 5)] })
+    const [chain, match] = items()
+    expect(chain?.getAttribute('aria-label')).toBe('Office › Rack, 5 inside')
+    expect(chain?.getAttribute('aria-level')).toBe('1')
+    expect(chain?.getAttribute('aria-expanded')).toBe('true')
+    expect(match?.getAttribute('aria-level')).toBe('2')
+  })
+
+  it('says how many more a place holds than its matches, and loads them, gone ones left out', async () => {
+    const hulk = thing('hulk', [step('Rack')])
+    const nas = thing('nas', [step('Rack')])
+    api.listThings.mockResolvedValue({
+      items: [hulk, nas, thing('switch', [step('Rack')]), thing('ups', [step('Rack')])],
+      total: 4,
+      next_cursor: null,
+      has_more: false,
+    })
+    await tree({ matches: [hulk], places: [place('Rack', null, 6, 4)] })
+    // Rack holds 4 not gone, one of them shown: 3 more.
+    expect(texts()).toEqual(['Rack 4 inside', 'hulk', '3 more inside'])
+    items()[2]?.click()
+    await flushPromises()
+    expect(api.listThings).toHaveBeenCalledWith(
+      expect.objectContaining({ parent_id: 'Rack', status: ['owned', 'wanted'] }),
+    )
+    expect(texts()).toEqual(['Rack 4 inside', 'hulk', 'nas', 'switch', 'ups'])
+  })
+})

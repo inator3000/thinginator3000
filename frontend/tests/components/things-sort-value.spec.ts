@@ -53,6 +53,7 @@ const thing = (name: string, fields: Record<string, string | null>, hidden: stri
     { id: 'p2', name: 'Rack', is_place: true },
   ],
   children_count: 0,
+  inside_count: 0,
   slot_field_id: null,
   classes: [{ id: 'c1', name: 'CPU' }],
   missing_required: [],
@@ -149,13 +150,18 @@ const cardLines = () =>
       tile.querySelector('.t-tile__meta')?.textContent?.replace(/\s+/g, ' ').trim(),
     ]),
   )
-/** Each row's second line, by the Thing's name. */
+/** Each match's second line in the tree, by the Thing's name. */
 const rowLines = () =>
   Object.fromEntries(
-    [...document.querySelectorAll('.t-thing-row')].map((row) => [
-      row.querySelector('.t-line')?.textContent?.trim(),
-      row.querySelector('.t-meta')?.textContent?.replace(/\s+/g, ' ').trim(),
+    [...document.querySelectorAll('.t-tree__row--match')].map((row) => [
+      row.querySelector('.t-tree__label')?.textContent?.trim(),
+      row.querySelector('.t-tree__sub')?.textContent?.replace(/\s+/g, ' ').trim(),
     ]),
+  )
+/** The places the tree shows the matches in (a chain of single places is one row). */
+const placeRows = () =>
+  [...document.querySelectorAll('[role="treeitem"]:not(.t-tree__row--match) .t-tree__name')].map(
+    (name) => name.getAttribute('title'),
   )
 const headers = () =>
   [...document.querySelectorAll('.ik-data-table thead th')].map((th) => th.textContent?.trim())
@@ -177,12 +183,12 @@ describe('a list sorted by a class field', () => {
     expect(lines.filter((line) => line?.includes('Kitchen'))).toHaveLength(1)
   })
 
-  it('rows say the value, named, in place of the path; a Thing without one keeps its path', async () => {
+  it("the tree's rows say the value, named, in place of maker and model; a Thing without one keeps them", async () => {
     await open('/things?q=sort:cpu.cores:desc')
     const lines = rowLines()
     expect(lines.ryzen).toBe('Cores · 16')
-    expect(lines.mystery).toContain('Kitchen')
-    expect(lines.mystery).toContain('Rack')
+    expect(lines.mystery).toBe('AMD')
+    expect(placeRows()).toEqual(['Kitchen › Rack'])
   })
 
   it('names the first sort only, with its unit', async () => {
@@ -197,12 +203,11 @@ describe('a list sorted by a class field', () => {
     expect(cardLines().ryzen).toBe('Added · 1 Jan 2026')
   })
 
-  it("a built-in field the Thing's pages leave out stays out: that Thing keeps its path", async () => {
+  it("a built-in field the Thing's pages leave out stays out: that Thing keeps its maker", async () => {
     await open('/things?q=sort:serial')
     const lines = rowLines()
     expect(lines.ryzen).toBe('Serial · SN-1')
-    expect(lines.mystery).toContain('Kitchen')
-    expect(lines.mystery).not.toContain('SN-1')
+    expect(lines.mystery).toBe('AMD')
   })
 
   it('a sort by name leaves the path on every card and row, and asks for no field', async () => {
@@ -230,7 +235,7 @@ describe('a field the workspace added to Details', () => {
     await open('/things?q=sort:details.firmware:desc')
     expect(lastQuery()?.fields).toEqual(['details.firmware'])
     expect(rowLines().ryzen).toBe('Firmware · 2.1')
-    expect(rowLines().mystery).toContain('Kitchen')
+    expect(rowLines().mystery).toBe('AMD')
   })
 
   it('is a table column shown for its sort', async () => {

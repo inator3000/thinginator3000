@@ -1,4 +1,4 @@
-// The Things page between Rows, Cards and Table: the header, the toolbar and
+// The Things page between Tree, Cards and Table: the header, the toolbar and
 // the results' head (the list switcher, the count, and Columns with the
 // table) stay exactly where they are, at a desktop's width and a phone's;
 // the head is one line under the toolbar, a long list name cut short;
@@ -145,7 +145,7 @@ function above() {
     lists: '.t-results__head [aria-haspopup="menu"]',
     search: 'input[aria-label="Search things"]',
     sort: 'button[aria-label^="Sort by"]',
-    toggle: '[aria-label="Rows, cards or table"]',
+    toggle: '[aria-label="Tree, cards or table"]',
     toolbar: '.ik-filter-toolbar',
   }
   for (const [name, selector] of Object.entries(selectors)) {
@@ -156,10 +156,10 @@ function above() {
   return boxes
 }
 
-async function show(label: 'Rows' | 'Cards' | 'Table') {
+async function show(label: 'Tree' | 'Cards' | 'Table') {
   const segment = [
     ...document.querySelectorAll<HTMLElement>(
-      '[aria-label="Rows, cards or table"] [role="radio"], [aria-label="Rows, cards or table"] button',
+      '[aria-label="Tree, cards or table"] [role="radio"], [aria-label="Tree, cards or table"] button',
     ),
   ].find((one) => one.textContent?.trim() === label || one.getAttribute('aria-label') === label)
   expect(segment, label).toBeTruthy()
@@ -171,7 +171,7 @@ for (const [width, height] of [
   [1280, 800],
   [390, 844],
 ]) {
-  it(`at ${width}px nothing above the list moves between Rows and Table`, async () => {
+  it(`at ${width}px nothing above the list moves between Tree and Table`, async () => {
     await page.viewport(width, height)
     await openThings()
     const rows = above()
@@ -182,7 +182,7 @@ for (const [width, height] of [
     await show('Cards')
     expect(document.querySelector('.t-tiles')).not.toBeNull()
     expect(above()).toEqual(rows)
-    await show('Rows')
+    await show('Tree')
     expect(above()).toEqual(rows)
   })
 

@@ -1,7 +1,14 @@
 import type { ListInput, ListPatch, ThingList } from '../api/contracts'
 import { querySorts, withQuerySort, withQueryTerm } from './thingQuery'
 import { DEFAULT_COLUMNS } from './thingTable'
-import { apiSort, askedSort, type ThingSortDirection, type ThingView } from './view'
+import {
+  apiSort,
+  askedSort,
+  savedView,
+  shownView,
+  type ThingSortDirection,
+  type ThingView,
+} from './view'
 
 /** What the Things page shows, as a dynamic list keeps it. */
 export interface ThingsState {
@@ -48,7 +55,8 @@ export function stateOf(list: ThingList): ThingsState {
   const state = {
     q,
     place: list.place_id ?? '',
-    view: list.view,
+    // Saved as rows, as every list keeps the first view; the Things page's is the tree.
+    view: shownView(list.view, { tree: true }),
     columns: list.columns.length ? [...list.columns] : [...DEFAULT_COLUMNS],
     sort: sortKey(list),
     direction,
@@ -88,7 +96,7 @@ export function listInput(name: string, state: ThingsState): ListInput {
     status: null,
     place_id: state.place || null,
     tag: null,
-    view: state.view,
+    view: savedView(state.view),
     columns: state.columns,
     ...listSort(state.sort, state.direction),
   }
@@ -134,7 +142,11 @@ export function byName<T extends { name: string }>(lists: readonly T[]): T[] {
   return [...lists].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
 }
 
-const VIEW_WORDS: Record<ThingView, string> = { rows: 'rows', cards: 'cards', table: 'table' }
+const VIEW_WORDS: Record<ThingList['view'], string> = {
+  rows: 'rows',
+  cards: 'cards',
+  table: 'table',
+}
 
 /** A list's line on the Lists page: how many it holds, or what it searches for. */
 export function listSummary(list: ThingList): string {

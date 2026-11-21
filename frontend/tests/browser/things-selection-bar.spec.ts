@@ -202,15 +202,14 @@ for (const [width, height] of [
 it('on a phone a long press on a row picks it and enters selection', async () => {
   await page.viewport(390, 844)
   await openThings()
-  const row = document.querySelector<HTMLElement>('.t-thing-row')!
-  const main = row.querySelector<HTMLElement>('.ik-row__main')!
+  const row = document.querySelector<HTMLElement>('.t-tree__row--match')!
   row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }))
   await new Promise((resolve) => setTimeout(resolve, 650))
   row.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }))
   // The click the finger's lift makes does not undo the pick.
-  main.click()
+  row.click()
   await settle()
-  expect(main.getAttribute('aria-pressed')).toBe('true')
+  expect(row.getAttribute('aria-selected')).toBe('true')
   expect(document.querySelector('.ik-selection-bar')?.textContent).toContain('1 selected')
 })
 

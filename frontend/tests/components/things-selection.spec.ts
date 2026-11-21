@@ -180,9 +180,10 @@ const button = (text: string, root: ParentNode = document) =>
   [...root.querySelectorAll<HTMLButtonElement>('button')].find(
     (one) => one.textContent?.trim() === text || one.getAttribute('aria-label') === text,
   )
+// A Thing in the Things page's tree (each at the top level here).
 const row = (name: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>('.t-thing-row .ik-row__main')].find(
-    (one) => one.querySelector('.t-line')?.textContent?.trim() === name,
+  [...document.querySelectorAll<HTMLElement>('[role="treeitem"]')].find(
+    (one) => one.querySelector('.t-tree__label')?.textContent?.trim() === name,
   )
 const bar = () => document.querySelector<HTMLElement>('.ik-selection-bar')
 const count = () => bar()?.querySelector('.ik-selection-bar__count strong')?.textContent?.trim()
@@ -207,8 +208,8 @@ describe('selecting Things', () => {
     await selecting('amp', 'cable')
     expect(router.currentRoute.value.path).toBe('/things')
     expect(count()).toBe('2 selected')
-    expect(row('amp')?.getAttribute('aria-pressed')).toBe('true')
-    expect(row('box')?.getAttribute('aria-pressed')).toBe('false')
+    expect(row('amp')?.getAttribute('aria-selected')).toBe('true')
+    expect(row('box')?.getAttribute('aria-selected')).toBe('false')
     // Picked again: let go.
     click(row('amp'))
     await flushPromises()
@@ -217,7 +218,7 @@ describe('selecting Things', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await flushPromises()
     expect(bar()).toBeNull()
-    expect(row('cable')?.hasAttribute('aria-pressed')).toBe(false)
+    expect(row('cable')?.hasAttribute('aria-selected')).toBe(false)
     click(row('cable'))
     await settle()
     expect(router.currentRoute.value.path).toBe(`/things/${id('cable')}`)
@@ -231,7 +232,7 @@ describe('selecting Things', () => {
     click(row('cable'), { shiftKey: true })
     await flushPromises()
     expect(count()).toBe('3 selected')
-    expect(row('drone')?.getAttribute('aria-pressed')).toBe('false')
+    expect(row('drone')?.getAttribute('aria-selected')).toBe('false')
   })
 
   it('all is every Thing loaded, and says so while the search finds more', async () => {
@@ -339,7 +340,7 @@ describe('the selection bar', () => {
       /^Gave 2 of 3 things the class “Phone”; 1 had it already; 1 failed: “box”/,
     )
     expect(count()).toBe('1 selected')
-    expect(row('box')?.getAttribute('aria-pressed')).toBe('true')
+    expect(row('box')?.getAttribute('aria-selected')).toBe('true')
   })
 
   it('Export puts the picked in one ZIP, with what they hold unless told otherwise; selection stays', async () => {
@@ -402,7 +403,7 @@ describe('the selection bar', () => {
       'Moved 1 of 2 things to Garage; 1 failed: “box”: A thing cannot be moved into itself or into a thing inside it',
     )
     expect(count()).toBe('1 selected')
-    expect(row('box')?.getAttribute('aria-pressed')).toBe('true')
+    expect(row('box')?.getAttribute('aria-selected')).toBe('true')
     // The list comes again, as long as it was.
     expect(api.listThings.mock.calls.length).toBeGreaterThan(asked)
     expect(api.listThings.mock.calls.at(-1)?.[0]).toMatchObject({ limit: 120 })

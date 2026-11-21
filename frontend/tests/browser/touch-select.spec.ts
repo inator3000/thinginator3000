@@ -137,13 +137,13 @@ const VIEWS = {
     picked: (n: number) =>
       document.querySelectorAll<HTMLElement>('.t-tile')[n].getAttribute('aria-pressed') === 'true',
   },
-  rows: {
-    at: (n: number) => document.querySelectorAll<HTMLElement>('.t-thing-row')[n],
+  // The tree: the Things are its matches (in Garage, the row above them).
+  tree: {
+    at: (n: number) => document.querySelectorAll<HTMLElement>('.t-tree__row--match')[n],
     picked: (n: number) =>
       document
-        .querySelectorAll<HTMLElement>('.t-thing-row')
-        [n].querySelector('.ik-row__main')
-        ?.getAttribute('aria-pressed') === 'true',
+        .querySelectorAll<HTMLElement>('.t-tree__row--match')
+        [n].getAttribute('aria-selected') === 'true',
   },
   table: {
     at: (n: number) =>

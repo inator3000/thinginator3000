@@ -284,7 +284,7 @@ describe('sorting the Things list', () => {
     expect(view.text()).toContain('3 inside')
 
     await type('sort:price')
-    expect(view.find('.t-thing-row [title="₴1,260"]').exists()).toBe(true)
+    expect(view.find('.t-tree__row--match [title="₴1,260"]').exists()).toBe(true)
     // No price to show: what is inside keeps its place.
     expect(view.text()).toContain('3 inside')
   })
@@ -313,7 +313,7 @@ describe('sorting by warranty', () => {
     await pickField(view, 'warranty')
     await settled()
     expect(box()?.value).toBe('sort:warranty')
-    expect(view.find('.t-thing-row [title="1 Mar 2027"]').exists()).toBe(true)
+    expect(view.find('.t-tree__row--match [title="1 Mar 2027"]').exists()).toBe(true)
     // No warranty to show: what is inside keeps its place.
     expect(view.text()).toContain('3 inside')
   })
@@ -380,7 +380,7 @@ describe('sorting by the day bought', () => {
     await pickField(view, 'bought')
     await settled()
     expect(box()?.value).toBe('sort:bought:desc')
-    expect(view.find('.t-thing-row [title="2 Apr 2026"]').exists()).toBe(true)
+    expect(view.find('.t-tree__row--match [title="2 Apr 2026"]').exists()).toBe(true)
   })
 
   it('is not offered while the workspace hides the day bought', async () => {

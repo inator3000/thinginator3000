@@ -5,16 +5,37 @@ import type { ThingSortKey, ThingSummary } from '../api/contracts'
 import { lineTotal } from './currency'
 import { formatDate, thingTotal } from './things'
 
-export type ThingView = 'rows' | 'cards' | 'table'
-const THING_VIEWS: readonly ThingView[] = ['rows', 'cards', 'table']
+export type ThingView = 'rows' | 'tree' | 'cards' | 'table'
+const THING_VIEWS: readonly ThingView[] = ['rows', 'tree', 'cards', 'table']
 
 /**
- * The rows/cards choice of every Things list (and the Things page's table):
- * remembered between visits, and `?view=cards` in the address (a shared link
- * opens as it was sent). A list without a table (`table: false`, a Thing's
- * Inside) shows rows while the remembered choice is the table.
+ * A view as a page shows it: the Things page has a tree where every other
+ * list has rows (one stored choice, one value in a saved view), and a list
+ * without a table (a Thing's Inside) shows rows for it.
  */
-export function useThingView({ table = true }: { table?: boolean } = {}) {
+export function shownView(view: ThingView, { table = true, tree = false } = {}): ThingView {
+  if (view === 'rows' || view === 'tree') return tree ? 'tree' : 'rows'
+  return !table && view === 'table' ? 'rows' : view
+}
+
+/** A view as a saved list keeps it: the tree is the Things page's rows. */
+export function savedView(view: ThingView): Exclude<ThingView, 'tree'> {
+  return view === 'tree' ? 'rows' : view
+}
+
+/**
+ * The view of every Things list (rows or, on the Things page, the tree; cards;
+ * the Things page's table): remembered between visits, and `?view=cards` in
+ * the address (a shared link opens as it was sent). The first of them is the
+ * default and stays out of the address.
+ */
+export function useThingView({
+  table = true,
+  tree = false,
+}: {
+  table?: boolean
+  tree?: boolean
+} = {}) {
   const route = useRoute()
   const router = useRouter()
   const stored = useStoredChoice<ThingView>('thinginator.view', THING_VIEWS, 'rows')
@@ -25,15 +46,16 @@ export function useThingView({ table = true }: { table?: boolean } = {}) {
     }
   }
   fromQuery()
+  const first: ThingView = tree ? 'tree' : 'rows'
   const view = computed<ThingView>({
-    get: () => (!table && stored.value === 'table' ? 'rows' : stored.value),
+    get: () => shownView(stored.value, { table, tree }),
     set: (next) => {
       stored.value = next
     },
   })
   watch(() => route.query.view, fromQuery)
   watch(view, (next) => {
-    const shown = next === 'rows' ? undefined : next
+    const shown = next === first ? undefined : next
     if (route.query.view !== shown) {
       void router.replace({ query: { ...route.query, view: shown } })
     }

@@ -1,5 +1,5 @@
 // The Things page's toolbar says each control once, whatever the width: one
-// Sort (its field chip and direction picker) and one rows-or-cards toggle,
+// Sort (its field chip and direction picker) and one tree-or-cards toggle,
 // both in the toolbar. The page used to draw a second Sort under the toolbar
 // and a second toggle in the header for a phone, whose toolbar hid its
 // trailing part; a screen reader and a keyboard met both copies.
@@ -117,10 +117,10 @@ function expectOnceEach() {
   const sortChips = all('button[aria-label^="Sort by"]')
   // One arrow, named by the direction it shows.
   const directions = all('.ik-sort-direction')
-  const toggles = all('[aria-label="Rows, cards or table"]')
+  const toggles = all('[aria-label="Tree, cards or table"]')
   expect(sortChips, 'Sort by').toHaveLength(1)
   expect(directions, 'Sort direction').toHaveLength(1)
-  expect(toggles, 'Rows, cards or table').toHaveLength(1)
+  expect(toggles, 'Tree, cards or table').toHaveLength(1)
   expect(header().contains(toggles[0] ?? null), 'the toggle is not in the header').toBe(false)
   const bar = toolbar()
   expect(bar, 'one toolbar around the search').not.toBeNull()
@@ -130,7 +130,7 @@ function expectOnceEach() {
 }
 
 describe('the Things toolbar', () => {
-  it('on a phone: Sort once and the rows-or-cards toggle once, both in the toolbar', async () => {
+  it('on a phone: Sort once and the tree-or-cards toggle once, both in the toolbar', async () => {
     phone()
     await open()
     expectOnceEach()

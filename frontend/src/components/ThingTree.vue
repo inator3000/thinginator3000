@@ -1,0 +1,745 @@
+<script setup lang="ts">
+import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { ActionMenu, type ActionMenuOption, Icon } from '@inator/ui-kit/v2'
+import { api } from '../api/client'
+import type { PlaceNode, ThingListItem, ThingRef, ThingStatus } from '../api/contracts'
+import { contentsOrder, foldedChain, type TreeNode, treeForest } from '../lib/thingTree'
+import { thingSubtitle } from '../lib/things'
+import ThingThumb from './ThingThumb.vue'
+
+// The Things page's Tree view: the places the matches are in, from the top
+// level down, the matches in them, and what is inside each, opened a level at
+// a time. A flat list of treeitems, each with its aria-level, so the keys
+// walk what is shown.
+const props = withDefaults(
+  defineProps<{
+    matches: readonly ThingListItem[]
+    /** A slot's name by its field id (CPU, RAM), for the Things filling one. */
+    slotNames: ReadonlyMap<string, string>
+    slotOrder: ReadonlyMap<string, number>
+    /** The workspace's places, parents first: their counts, and the map `allPlaces` draws. */
+    places: readonly PlaceNode[]
+    /** Every place, the empty ones too, not only those on the way to a match. */
+    allPlaces?: boolean
+    /** A place's menu has "Add inside". */
+    canAdd?: boolean
+    /** Selecting: the matches picked. */
+    picked?: ReadonlySet<string>
+    /** A match is one to pick (an editor's): a click goes to the page's selection; else it opens. */
+    pickable?: boolean
+    /** A match's figure the list is sorted by (a price, a date), in place of its count. */
+    figure?: (thing: ThingListItem) => string
+    /** A match's value the list is sorted by, named, in place of its maker and model. */
+    sorted?: (thing: ThingListItem) => string
+  }>(),
+  {
+    picked: undefined,
+    pickable: false,
+    allPlaces: false,
+    canAdd: false,
+    figure: () => '',
+    sorted: () => '',
+  },
+)
+const emit = defineEmits<{
+  press: [event: MouseEvent | KeyboardEvent, thing: ThingListItem]
+  hold: [event: PointerEvent, thing: ThingListItem]
+  release: []
+  addInside: [place: ThingRef]
+}>()
+const router = useRouter()
+const KEPT: ThingStatus[] = ['owned', 'wanted']
+const CONTENTS_PAGE = 100
+/** Below this many levels a Thing's contents are its own page's. */
+const MAX_LEVEL = 6
+/**
+ * A match holding other matches opens by itself only in a short result:
+ * under a wide search (the default one finds nearly every part inside its
+ * server) everything would open, and the tree would be the whole inventory.
+ */
+const AUTO_OPEN_MATCHES = 20
+
+const forest = computed(() => treeForest(props.matches, props.allPlaces ? props.places : []))
+const placeInfo = computed(() => new Map(props.places.map((place) => [place.id, place])))
+// Chains of places folded into one row ("Office › Rack") and unfolded by hand.
+const unfolded = reactive(new Set<string>())
+// Opened or closed by hand; otherwise a node is open when it leads to a match.
+const toggled = reactive(new Map<string, boolean>())
+// Everything inside, asked for: the node's contents load and show with its branch.
+const everything = reactive(new Set<string>())
+interface Contents {
+  state: 'loading' | 'done' | 'failed'
+  items: ThingListItem[]
+  total: number
+}
+const contents = reactive(new Map<string, Contents>())
+// Every Thing a loaded level brought, by id: a node's own data where the matches had none.
+const known = computed(() => {
+  const map = new Map<string, ThingListItem>()
+  for (const one of contents.values()) for (const item of one.items) map.set(item.id, item)
+  return map
+})
+
+async function load(id: string) {
+  if (contents.get(id)?.state === 'done' || contents.get(id)?.state === 'loading') return
+  contents.set(id, { state: 'loading', items: [], total: 0 })
+  try {
+    const page = await api.listThings({
+      parent_id: id,
+      status: KEPT,
+      sort: 'name',
+      direction: 'asc',
+      limit: CONTENTS_PAGE,
+    })
+    contents.set(id, {
+      state: 'done',
+      items: contentsOrder(page.items, props.slotOrder),
+      total: page.total,
+    })
+  } catch {
+    contents.set(id, { state: 'failed', items: [], total: 0 })
+  }
+}
+
+interface NodeRow {
+  kind: 'node'
+  key: string
+  node: TreeNode
+  /** The places folded into this row before its own, top first. */
+  lead: TreeNode[]
+  item: ThingListItem | null
+  level: number
+  parent: string | null
+  expandable: boolean
+  open: boolean
+  count: number | null
+  /** A place with nothing in it, at any depth. */
+  empty: boolean
+  slot: string
+  posinset: number
+  setsize: number
+}
+interface MoreRow {
+  kind: 'more' | 'loading' | 'failed' | 'deeper'
+  key: string
+  owner: string
+  level: number
+  parent: string
+  label: string
+  posinset: number
+  setsize: number
+}
+type TreeRow = NodeRow | MoreRow
+
+function plain(item: ThingListItem): TreeNode {
+  return {
+    id: item.id,
+    name: item.name,
+    isPlace: item.is_place,
+    thing: item,
+    match: false,
+    branch: [],
+  }
+}
+
+const rows = computed<TreeRow[]>(() => {
+  const out: TreeRow[] = []
+  const { nodes } = forest.value
+  const walk = (ids: string[], level: number, parent: string | null, extra: MoreRow[]) => {
+    const setsize = ids.length + extra.length
+    ids.forEach((first, index) => {
+      const chain = foldedChain(nodes, first, (one) => everything.has(one) || unfolded.has(one))
+      const id = chain[chain.length - 1] as string
+      const lead = chain.slice(0, -1).map((one) => nodes.get(one) as TreeNode)
+      const item = nodes.get(id)?.thing ?? known.value.get(id) ?? null
+      const node = nodes.get(id) ?? (item ? plain(item) : null)
+      if (!node) return
+      const place = placeInfo.value.get(id)
+      // What its Inside lists: gone Things left out, as a level opened loads them.
+      const count = item?.inside_count ?? place?.inside_count ?? null
+      const leads = node.branch.length > 0
+      const empty = node.isPlace && count === 0 && !leads
+      const deep = level >= MAX_LEVEL
+      const expandable = leads || (!deep && (count ?? 0) > 0)
+      const open =
+        expandable &&
+        (toggled.get(id) ?? (leads && (!node.match || props.matches.length <= AUTO_OPEN_MATCHES)))
+      const slotId = item?.slot_field_id
+      const row: NodeRow = {
+        kind: 'node',
+        key: id,
+        node,
+        lead,
+        item,
+        level,
+        parent,
+        expandable,
+        open,
+        count,
+        empty,
+        slot: slotId ? (props.slotNames.get(slotId) ?? '') : '',
+        posinset: index + 1,
+        setsize,
+      }
+      out.push(row)
+      if (open) walk(...childrenOf(row))
+      if (!expandable && deep && (count ?? 0) > 0) {
+        out.push({
+          kind: 'deeper',
+          key: `deeper:${id}`,
+          owner: id,
+          level: level + 1,
+          parent: id,
+          label: 'Open it to see inside',
+          posinset: 1,
+          setsize: 1,
+        })
+      }
+    })
+    out.push(...extra.map((one, index) => ({ ...one, posinset: ids.length + index + 1, setsize })))
+  }
+  // A node's children: its branch, or everything once loaded (the branch's
+  // ones in their place), and a row for what is not shown yet.
+  const childrenOf = (row: NodeRow): [string[], number, string, MoreRow[]] => {
+    const id = row.node.id
+    const level = row.level + 1
+    const extra = (kind: MoreRow['kind'], label: string): MoreRow => ({
+      kind,
+      key: `${kind}:${id}`,
+      owner: id,
+      level,
+      parent: id,
+      label,
+      posinset: 0,
+      setsize: 0,
+    })
+    const loaded = contents.get(id)
+    const branch = branchOrder(row.node.branch)
+    if (!everything.has(id) || !loaded) {
+      const hidden = row.count === null ? null : row.count - row.node.branch.length
+      const more =
+        hidden === null
+          ? [extra('more', 'Show everything inside')]
+          : hidden > 0
+            ? [
+                extra(
+                  'more',
+                  row.node.branch.length ? `${hidden} more inside` : `Show ${hidden} inside`,
+                ),
+              ]
+            : []
+      return [branch, level, id, more]
+    }
+    if (loaded.state === 'loading') return [branch, level, id, [extra('loading', 'Loading…')]]
+    if (loaded.state === 'failed') {
+      return [branch, level, id, [extra('failed', 'Could not be loaded · Try again')]]
+    }
+    const ids = loaded.items.map((item) => item.id)
+    for (const one of row.node.branch) if (!ids.includes(one)) ids.push(one)
+    const rest = loaded.total - loaded.items.length
+    return [ids, level, id, rest > 0 ? [extra('deeper', `${rest} more · open it to see all`)] : []]
+  }
+  // The branch as contents are ordered: what fills a slot first, then places, then the rest.
+  const branchOrder = (ids: string[]) => {
+    const rank = (id: string) => {
+      const item = nodes.get(id)?.thing
+      if (!item) return 1000
+      return item.slot_field_id
+        ? (props.slotOrder.get(item.slot_field_id) ?? 0)
+        : item.is_place
+          ? 1000
+          : 1001
+    }
+    return ids
+      .map((id, index) => ({ id, index }))
+      .sort((a, b) => rank(a.id) - rank(b.id) || a.index - b.index)
+      .map((one) => one.id)
+  }
+  walk(forest.value.roots, 0, null, [])
+  return out
+})
+
+const selecting = computed(() => props.picked !== undefined)
+
+function setOpen(row: NodeRow, open: boolean) {
+  toggled.set(row.node.id, open)
+  // A leaf match opened shows its contents; a branch shows its branch first.
+  if (open && !row.node.branch.length) showEverything(row.node.id)
+}
+function showEverything(id: string) {
+  everything.add(id)
+  void load(id)
+}
+function activate(row: TreeRow, event: MouseEvent | KeyboardEvent) {
+  if (row.kind === 'more' || row.kind === 'failed') {
+    if (row.kind === 'failed') contents.delete(row.owner)
+    showEverything(row.owner)
+    return
+  }
+  if (row.kind === 'loading') return
+  const id = row.kind === 'node' ? row.node.id : row.owner
+  if (row.kind === 'node' && row.node.match && row.item && props.pickable) {
+    emit('press', event, row.item)
+    return
+  }
+  // A context node while selecting: it is not one to pick, it opens.
+  if (row.kind === 'node' && selecting.value && row.expandable) {
+    setOpen(row, !row.open)
+    return
+  }
+  void router.push(`/things/${id}`)
+}
+
+// The keys of a tree (APG): Up and Down walk the rows shown, Right opens or
+// goes in, Left closes or goes up, Home and End; Enter opens the Thing (or
+// picks a match while selecting); Space picks a match, or opens a node.
+const focusKey = ref('')
+const list = ref<HTMLElement>()
+watch(
+  rows,
+  (now) => {
+    if (!now.some((row) => row.key === focusKey.value)) focusKey.value = now[0]?.key ?? ''
+  },
+  { immediate: true },
+)
+async function focusRow(key: string) {
+  focusKey.value = key
+  await nextTick()
+  list.value?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus()
+}
+function onKey(event: KeyboardEvent, row: TreeRow) {
+  const all = rows.value
+  const at = all.findIndex((one) => one.key === row.key)
+  const go = (index: number) => {
+    const next = all[Math.max(0, Math.min(all.length - 1, index))]
+    if (next) void focusRow(next.key)
+  }
+  switch (event.key) {
+    case 'ArrowDown':
+      go(at + 1)
+      break
+    case 'ArrowUp':
+      go(at - 1)
+      break
+    case 'Home':
+      go(0)
+      break
+    case 'End':
+      go(all.length - 1)
+      break
+    case 'ArrowRight':
+      if (row.kind !== 'node' || !row.expandable) return
+      if (!row.open) setOpen(row, true)
+      else go(at + 1)
+      break
+    case 'ArrowLeft':
+      if (row.kind === 'node' && row.open) setOpen(row, false)
+      else if (row.parent) void focusRow(row.parent)
+      else return
+      break
+    case 'Enter':
+      activate(row, event)
+      break
+    case ' ':
+      if (row.kind === 'node' && row.node.match && row.item && selecting.value) {
+        emit('press', event, row.item)
+      } else if (row.kind === 'node' && row.expandable) setOpen(row, !row.open)
+      else activate(row, event)
+      break
+    default:
+      return
+  }
+  event.preventDefault()
+}
+function onPointerDown(event: PointerEvent, row: TreeRow) {
+  if (row.kind === 'node' && row.node.match && row.item && props.pickable) {
+    emit('hold', event, row.item)
+  }
+}
+const sub = (row: NodeRow) =>
+  row.item && !row.slot ? props.sorted(row.item) || thingSubtitle(row.item) : ''
+const figureOf = (row: NodeRow) => (row.node.match && row.item ? props.figure(row.item) : '')
+const fullName = (row: NodeRow) => [...row.lead, row.node].map((one) => one.name).join(' › ')
+const countText = (row: NodeRow) => (row.empty ? 'empty' : row.count ? `${row.count} inside` : '')
+// A folded row names its whole chain, so a screen reader hears what the eye
+// reads cut short; the count after it, as a row's text would say it.
+const rowLabel = (row: NodeRow) =>
+  row.lead.length ? [fullName(row), countText(row)].filter(Boolean).join(', ') : undefined
+
+// A place's menu: Add inside; a folded row's places before its own, to open
+// one, or to show the chain a level each.
+const hasMenu = (row: NodeRow) => row.node.isPlace && (props.canAdd || row.lead.length > 0)
+function menuFor(row: NodeRow): ActionMenuOption[] {
+  return [
+    ...(props.canAdd ? [{ key: 'add', label: `Add inside ${row.node.name}` }] : []),
+    ...row.lead.map((one) => ({ key: `open:${one.id}`, label: `Open ${one.name}` })),
+    ...(row.lead.length ? [{ key: 'unfold', label: 'Show each level' }] : []),
+  ]
+}
+function onMenu(row: NodeRow, key: string | number) {
+  const picked = String(key)
+  if (picked === 'add') {
+    emit('addInside', { id: row.node.id, name: row.node.name, is_place: row.node.isPlace })
+  } else if (picked === 'unfold') {
+    for (const one of row.lead) unfolded.add(one.id)
+    void focusRow(row.lead[0]?.id ?? row.key)
+  } else if (picked.startsWith('open:')) {
+    void router.push(`/things/${picked.slice(5)}`)
+  }
+}
+</script>
+
+<template>
+  <ul
+    ref="list"
+    role="tree"
+    class="t-tree"
+    aria-label="Things by where they are"
+    :aria-multiselectable="selecting || undefined"
+  >
+    <li
+      v-for="row in rows"
+      :key="row.key"
+      :data-key="row.key"
+      role="treeitem"
+      :aria-level="row.level + 1"
+      :aria-posinset="row.posinset"
+      :aria-setsize="row.setsize"
+      :aria-expanded="row.kind === 'node' && row.expandable ? row.open : undefined"
+      :aria-selected="
+        row.kind === 'node' && selecting && row.node.match
+          ? !!picked?.has(row.node.id)
+          : undefined
+      "
+      :tabindex="row.key === focusKey ? 0 : -1"
+      :aria-label="row.kind === 'node' ? rowLabel(row) : undefined"
+      class="t-tree__row"
+      :class="[
+        `t-tree__row--${row.kind}`,
+        row.kind === 'node' &&
+          (row.node.match ? 't-tree__row--match' : row.node.branch.length ? 't-tree__row--context' : ''),
+      ]"
+      :style="{ '--level': row.level }"
+      @click="activate(row, $event)"
+      @keydown="onKey($event, row)"
+      @focus="focusKey = row.key"
+      @pointerdown="onPointerDown($event, row)"
+      @pointerup="emit('release')"
+      @pointerleave="emit('release')"
+      @pointercancel="emit('release')"
+    >
+      <span class="t-tree__guides" aria-hidden="true" />
+      <template v-if="row.kind === 'node'">
+        <button
+          v-if="row.expandable"
+          type="button"
+          class="t-tree__chevron"
+          tabindex="-1"
+          aria-hidden="true"
+          @click.stop="setOpen(row, !row.open)"
+        >
+          <Icon name="forward" :size="16" />
+        </button>
+        <span v-else class="t-tree__chevron" aria-hidden="true" />
+        <span class="t-tree__thumb">
+          <ThingThumb
+            :name="row.node.name"
+            :place="row.node.isPlace"
+            :cover="row.item?.cover ?? null"
+            :size="row.node.match ? 32 : 26"
+          />
+        </span>
+        <span class="t-tree__text">
+          <span class="t-tree__name" :title="fullName(row)">
+            <span v-if="row.slot" class="t-tree__slot">{{ row.slot }}</span>
+            <span v-if="row.lead.length" class="t-tree__lead">{{
+              row.lead.map((one) => one.name).join(' › ')
+            }}</span><span v-if="row.lead.length" class="t-tree__sep" aria-hidden="true">›</span>
+            <span class="t-tree__label">{{ row.node.name }}</span>
+          </span>
+          <span v-if="row.node.match && sub(row)" class="t-tree__sub">{{ sub(row) }}</span>
+        </span>
+        <span
+          v-if="figureOf(row)"
+          class="t-tree__count t-tree__figure t-mono"
+          :title="figureOf(row)"
+          >{{
+            figureOf(row)
+          }}</span
+        >
+        <span v-else-if="row.empty" class="t-tree__count t-tree__count--empty">empty</span>
+        <span v-else-if="row.count" class="t-tree__count t-mono"
+          >{{ row.count }}<span class="t-tree__count-word"> inside</span></span
+        >
+        <!-- The row's end: a place's menu, or the pick while selecting; as
+             wide on every row, so the counts before it stand in one column. -->
+        <span class="t-tree__end">
+          <span
+            v-if="hasMenu(row) && !selecting"
+            class="t-tree__menu"
+            @click.stop
+            @keydown.stop
+            @pointerdown.stop
+          >
+            <ActionMenu
+              :options="menuFor(row)"
+              :aria-label="`${fullName(row)} actions`"
+              variant="quiet"
+              size="small"
+              @select="(key: string | number) => onMenu(row, key)"
+            />
+          </span>
+          <span
+            v-else-if="selecting && row.node.match"
+            class="t-tree__pick"
+            :class="{ 't-tree__pick--on': picked?.has(row.node.id) }"
+            aria-hidden="true"
+            ><Icon v-if="picked?.has(row.node.id)" name="done" :size="14" /></span
+          >
+        </span>
+      </template>
+      <template v-else>
+        <!-- Where its siblings' names start. -->
+        <span class="t-tree__chevron" aria-hidden="true" />
+        <span class="t-tree__thumb" aria-hidden="true" />
+        <span class="t-tree__more">{{ row.label }}</span>
+      </template>
+    </li>
+  </ul>
+</template>
+
+<style scoped>
+.t-tree {
+  --t-tree-step: 22px;
+  /* The thumb's column (a match's thumb; a quieter one sits in its middle),
+     and the row's end: as wide as a place's menu button. */
+  --t-tree-thumb: 32px;
+  --t-tree-end: 28px;
+  margin: 0;
+  padding: calc(var(--ik-card-step) / 2) 0;
+  list-style: none;
+}
+.t-tree__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 12px 4px 8px;
+  outline: none;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .t-tree__row:hover {
+    background: var(--color-surface-2);
+  }
+}
+.t-tree__row:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--color-brand);
+}
+/* The indent: a guide line per level, at the middle of the chevron above. */
+.t-tree__guides {
+  flex: none;
+  align-self: stretch;
+  width: calc(var(--level) * var(--t-tree-step));
+  margin: -4px 0;
+  background: repeating-linear-gradient(
+    to right,
+    transparent 0 11px,
+    var(--color-border-strong, var(--color-border)) 11px 12px,
+    transparent 12px var(--t-tree-step)
+  );
+}
+.t-tree__chevron {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-right: -2px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+button.t-tree__chevron:hover {
+  background: var(--color-surface-inset, var(--color-surface-2));
+  color: var(--color-text-strong);
+}
+.t-tree__chevron :deep(svg) {
+  transition: rotate 120ms ease;
+}
+.t-tree__row[aria-expanded='true'] > .t-tree__chevron :deep(svg) {
+  rotate: 90deg;
+}
+.t-tree__thumb {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--t-tree-thumb);
+}
+.t-tree__end {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--t-tree-end);
+  margin: -4px 0;
+}
+.t-tree__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+.t-tree__name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  color: var(--color-text);
+  font-size: 14px;
+}
+.t-tree__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A folded chain: the places before the row's own muted, and cut short first,
+   so the last one keeps its name; the whole chain in the title. */
+.t-tree__lead {
+  flex: 0 1000 auto;
+  min-width: 3ch;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t-tree__sep {
+  flex: none;
+  margin-left: -2px;
+  color: var(--color-text-muted);
+}
+.t-tree__label {
+  flex: 0 1 auto;
+}
+.t-tree__figure {
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--color-text-strong);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t-tree__count--empty {
+  font-style: italic;
+  opacity: 0.75;
+}
+.t-tree__menu {
+  display: inline-flex;
+}
+.t-tree__slot {
+  flex: none;
+  min-width: 34px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.t-tree__sub {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t-tree__count {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+/* A match: its name strong, a bar of the brand at its start. Context (the
+   places and Things on the way to one): quiet. Contents: the body text. */
+.t-tree__row--match {
+  position: relative;
+  min-height: 48px;
+}
+.t-tree__row--match::before {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--color-brand);
+  content: '';
+}
+.t-tree__row--match .t-tree__name {
+  color: var(--color-text-strong);
+  font-weight: 600;
+  font-size: 15px;
+}
+.t-tree__row--context .t-tree__name {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+.t-tree__row--context .t-tree__thumb {
+  opacity: 0.7;
+}
+.t-tree__more {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}
+.t-tree__row--loading .t-tree__more {
+  text-decoration: none;
+}
+.t-tree__row--failed .t-tree__more {
+  color: var(--color-error, var(--color-danger));
+}
+.t-tree__pick {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--color-border-strong, var(--color-border));
+  border-radius: 50%;
+}
+.t-tree__pick--on {
+  border-color: var(--color-brand);
+  background: var(--color-brand);
+  color: var(--color-brand-fg, #fff);
+}
+@media (max-width: 767px) {
+  .t-tree {
+    --t-tree-step: 16px;
+  }
+  .t-tree__guides {
+    background: repeating-linear-gradient(
+      to right,
+      transparent 0 10px,
+      var(--color-border-strong, var(--color-border)) 10px 11px,
+      transparent 11px var(--t-tree-step)
+    );
+  }
+  .t-tree__row {
+    min-height: 44px;
+    padding-right: 10px;
+    gap: 6px;
+  }
+  /* A phone's count is the number alone, the name the room. */
+  .t-tree__count-word {
+    display: none;
+  }
+}
+</style>

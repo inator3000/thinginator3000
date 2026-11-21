@@ -60,7 +60,14 @@ import {
   tableColumns,
 } from '../../lib/thingTable'
 import { useNamedTitle } from '../../lib/pageTitle'
-import { apiSort, sortFigure, type ThingSortDirection, type ThingView } from '../../lib/view'
+import {
+  apiSort,
+  savedView,
+  shownView,
+  sortFigure,
+  type ThingSortDirection,
+  type ThingView,
+} from '../../lib/view'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
 
@@ -156,7 +163,8 @@ async function load() {
     }
     list.value = found
     const state = stateOf(found)
-    view.value = state.view
+    // A list has no tree: its own page shows the first view as rows.
+    view.value = shownView(found.view)
     columns.value = state.columns
     sortKey.value = state.sort
     direction.value = state.direction
@@ -207,7 +215,7 @@ async function keep(patch: Parameters<typeof api.updateList>[1]) {
 }
 function showAs(next: ThingView) {
   view.value = next
-  void keep({ view: next })
+  void keep({ view: savedView(next) })
 }
 function showColumns(next: string[]) {
   columns.value = next

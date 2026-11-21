@@ -1,4 +1,4 @@
-// The Things page's results under their head: Rows and Cards start as far
+// The Things page's results under their head: the Tree and Cards start as far
 // below the head as they end above the card's foot (Cards as far in from its
 // sides too), with one Thing and with many, at a desktop's width and a
 // phone's. Measured in Chromium with the kit's and the app's styles.
@@ -92,12 +92,27 @@ async function settle() {
 }
 
 /** The gaps around the results in `view`: head to the first item, the last item to the card's foot, the card's side to the first item. */
-async function gaps(view: 'rows' | 'cards', count: number) {
+async function gaps(view: 'tree' | 'cards', count: number) {
   api.listThings.mockResolvedValue({
     items: Array.from({ length: count }, (_, index) => thing(index + 1)),
     next_cursor: null,
     has_more: false,
     total: count,
+  })
+  // Garage holds them all, so the tree shows no row for more.
+  api.placeTree.mockResolvedValue({
+    items: [
+      {
+        id: 'p',
+        parent_id: null,
+        name: 'Garage',
+        children_count: count,
+        inside_count: count,
+        descendants_count: count,
+        contents_value: { parts: [], inside: [], total: [], own: [], with_self: [], unpriced: 0 },
+        cover: null,
+      },
+    ],
   })
   const router = createRouter({
     history: createMemoryHistory(),
@@ -115,9 +130,10 @@ async function gaps(view: 'rows' | 'cards', count: number) {
   const card = document.querySelector<HTMLElement>('.t-results')!
   const head = card.querySelector('.t-results__head')!.getBoundingClientRect()
   const items = [
-    ...card.querySelectorAll<HTMLElement>(view === 'rows' ? '.ik-row' : '.t-tiles > *'),
+    ...card.querySelectorAll<HTMLElement>(view === 'tree' ? '[role="treeitem"]' : '.t-tiles > *'),
   ]
-  expect(items.length).toBe(count)
+  // The tree: Garage, the Things in it.
+  expect(items.length).toBe(view === 'tree' ? count + 1 : count)
   const first = items[0]!.getBoundingClientRect()
   const last = items.at(-1)!.getBoundingClientRect()
   const box = card.getBoundingClientRect()
@@ -138,9 +154,9 @@ for (const [width, height] of [
   [390, 844],
 ]) {
   for (const count of [1, 6]) {
-    it(`at ${width}px with ${count} Thing(s), Rows start as far under the head as they end above the foot`, async () => {
+    it(`at ${width}px with ${count} Thing(s), the Tree starts as far under the head as it ends above the foot`, async () => {
       await page.viewport(width, height)
-      const rows = await gaps('rows', count)
+      const rows = await gaps('tree', count)
       expect(rows.top, JSON.stringify(rows)).toBeGreaterThan(0)
       expect(rows.top, JSON.stringify(rows)).toBe(rows.bottom)
     })
