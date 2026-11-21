@@ -6,6 +6,7 @@ import {
   modalRoute,
   NotFoundPage,
 } from '@inator/ui-kit/v2'
+import { APP_TITLE, pageTitle } from './lib/pageTitle'
 import { useAuthStore } from './stores/auth'
 
 export const router = createRouter({
@@ -117,7 +118,9 @@ installInatorRouterLifecycle({
   router,
   bootstrap: () => useAuthStore().bootstrap(),
   isAuthenticated: () => useAuthStore().isAuthenticated,
-  appTitle: 'Thinginator3000',
+  appTitle: APP_TITLE,
+  // A list's page names the list once it has read it (lib/pageTitle.ts).
+  pageTitle,
 })
 
 // A link that names a workspace (`?workspace=<id>`, as a maintenance digest's

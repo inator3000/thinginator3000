@@ -39,6 +39,7 @@ import LinkValue from '../../components/LinkValue.vue'
 import ThingAvatar from '../../components/ThingAvatar.vue'
 import ThingTileFace from '../../components/ThingTileFace.vue'
 import { linkParts } from '../../lib/links'
+import { useNamedTitle } from '../../lib/pageTitle'
 import { STATUS_LABELS, STATUS_TONES } from '../../lib/things'
 import '../../styles/things.css'
 
@@ -50,6 +51,8 @@ const list = ref<PublicList | null>(null)
 const loading = ref(true)
 const gone = ref(false)
 const failure = ref('')
+// The tab names the list, never more of it; "Shared list" until it is read.
+useNamedTitle(() => (gone.value ? null : list.value?.name))
 
 const META = { robots: 'noindex, nofollow', referrer: 'no-referrer' }
 const added: HTMLMetaElement[] = []

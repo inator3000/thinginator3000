@@ -59,6 +59,7 @@ import {
   pickerOptions,
   tableColumns,
 } from '../../lib/thingTable'
+import { useNamedTitle } from '../../lib/pageTitle'
 import { apiSort, sortFigure, type ThingSortDirection, type ThingView } from '../../lib/view'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
@@ -77,6 +78,8 @@ const canEdit = useSettingsStore().canEdit()
 
 const listId = computed(() => String(route.params.id))
 const list = ref<ThingList | null>(null)
+// The tab names the list (renamed, too); "List" until it is read.
+useNamedTitle(() => (list.value?.id === listId.value ? list.value.name : null))
 const items = ref<ListItem[]>([])
 // Whether this list's Things have answered once: until then it is loading
 // them, not empty.
