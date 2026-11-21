@@ -89,7 +89,12 @@ watch(written, () => void resolve(), { immediate: true })
         </EmptyState>
       </Card>
     </template>
-    <ThingFormModal v-model:show="creating" :initial="{ asset: label }" @saved="created" />
+    <ThingFormModal
+      v-model:show="creating"
+      :initial="{ asset: label }"
+      @saved="created"
+      @imported="resolve"
+    />
   </PageShell>
 </template>
 

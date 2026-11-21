@@ -465,7 +465,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   version 1 export, without lists, imports as before.
 - **Import from Homebox.** Settings → General → Contents → Import (for the
   workspace's owners; also "Import from a file" on an empty Things page and in
-  the Add thing dialog) takes Homebox's collection export ZIP, shows what it would add (places, things, photos, documents,
+  the Add thing dialog, wherever it opens, at the left of its footer) takes Homebox's collection export ZIP, shows what it would add (places, things, photos, documents,
   tags, maintenance entries, label numbers already taken, warnings), then
   imports in the background with progress. Label numbers already taken get
   new ones (or the Things are skipped); importing the same export again adds

@@ -221,7 +221,8 @@ it is an operator's tool.
 Settings → General → Contents → Import → Homebox export (.zip) takes
 Homebox's collection export (Homebox 0.27: Tools → Export, a ZIP with
 `manifest.json` schema version 1); "Import from a file" on an empty Things
-page and in the Add thing dialog opens the same import. Only the workspace's
+page and in the Add thing dialog (from Things, the dashboard, Places or a
+label's page; not "Add inside") opens the same import. Only the workspace's
 owners see Import. The import runs on the server: closing the dialog leaves
 it running, and Import opens again on an import that is not finished. The upload is the ZIP itself as the request body
 (`POST /api/imports/homebox`, `application/zip`), streamed to

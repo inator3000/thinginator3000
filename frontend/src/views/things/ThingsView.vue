@@ -314,7 +314,7 @@ function cleared(text: string, key: string): string {
 const canEdit = settings.canEdit()
 // Import and Export live in Settings → General → Contents. Only owners
 // import: they also get "Import from a file" where things are added (the
-// empty page, the Add thing dialog), which opens the same dialog.
+// empty page here; the Add thing dialog has its own), which opens the same dialog.
 const owner = ref(settings.isOwner())
 // Closed on arrival, whatever the address filters (a tag on a Thing's page,
 // a shared link): on a phone the panel is a sheet over the very results the
@@ -1084,12 +1084,7 @@ onMounted(() => {
       />
     </div>
 
-    <ThingFormModal
-      v-model:show="adding"
-      :can-import="owner"
-      @saved="added"
-      @import="importing = true"
-    />
+    <ThingFormModal v-model:show="adding" @saved="added" @imported="imported" />
     <ImportModal v-if="owner" v-model:show="importing" @imported="imported" />
   </PageShell>
 </template>

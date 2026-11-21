@@ -140,7 +140,12 @@ onMounted(load)
       </CardRows>
     </Card>
 
-    <ThingFormModal v-model:show="adding" :initial="{ is_place: true }" @saved="added" />
+    <ThingFormModal
+      v-model:show="adding"
+      :initial="{ is_place: true }"
+      @saved="added"
+      @imported="load"
+    />
   </PageShell>
 </template>
 

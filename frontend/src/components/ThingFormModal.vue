@@ -20,6 +20,8 @@ import { revealInvalid, useFormFocus } from '../lib/formFocus'
 import { STATUS_LABELS, STATUS_NOTE_MAX, statusNotePlaceholder } from '../lib/things'
 import type { ThingDraft, ThingFormFocus } from '../lib/thingForm'
 import { useThingFormState } from '../lib/thingFormState'
+import { useSettingsStore } from '../stores/settings'
+import ImportModal from './ImportModal.vue'
 import PlaceField from './PlaceField.vue'
 import ThingFormClassBlock from './ThingFormClassBlock.vue'
 import ThingFormDetails from './ThingFormDetails.vue'
@@ -36,18 +38,16 @@ const props = withDefaults(
     initial?: Partial<ThingDraft>
     /** A card's pencil: open at this field's section and focus the field. */
     focus?: ThingFormFocus | null
-    /** An owner adding: "Import from a file" first in the footer, which emits `import`. */
-    canImport?: boolean
   }>(),
-  { thing: null, parent: null, initial: () => ({}), focus: null, canImport: false },
+  { thing: null, parent: null, initial: () => ({}), focus: null },
 )
 const show = defineModel<boolean>('show', { required: true })
 const emit = defineEmits<{
   saved: [thing: Thing]
   /** A class block's slots button: the page opens the slots dialog for that class. */
   limits: [classId: string]
-  /** "Import from a file": the dialog has closed (what was typed let go), the page opens the import. */
-  import: []
+  /** "Import from a file" ran an import: the page shows what it brought. */
+  imported: []
 }>()
 
 const {
@@ -133,10 +133,16 @@ async function openDocuments() {
 const form = useTemplateRef<HTMLFormElement>('form')
 const { flashing, focusField } = useFormFocus(form, () => props.focus, show)
 
-// Many things at once come from a file: the dialog closes as Cancel closes
-// it (asking first about what was typed), then the page opens the import.
+// Many things at once come from a file. Only owners import, and they get
+// "Import from a file" wherever this dialog adds a Thing (Things, the
+// dashboard, Places, a label's page), not in "Add inside", whose place an
+// import would not use. The dialog closes as Cancel closes it (asking first
+// about what was typed), then the import opens.
+const settings = useSettingsStore()
+const canImport = computed(() => !editing.value && !props.parent && settings.isOwner())
+const importing = ref(false)
 async function importInstead(requestClose: () => Promise<boolean>) {
-  if (await requestClose()) emit('import')
+  if (await requestClose()) importing.value = true
 }
 
 // A Save the form refused shows why: the first field it marked, scrolled to and focused.
@@ -304,14 +310,12 @@ async function submit() {
     </form>
     <template #footer="{ requestClose }">
       <ModalFooter>
-        <Button
-          v-if="canImport && !editing"
-          variant="quiet"
-          :disabled="saving"
-          @click="importInstead(requestClose)"
-        >
-          Import from a file
-        </Button>
+        <!-- At the footer's left edge, apart from Cancel and Add thing (a row of its own on a phone). -->
+        <template v-if="canImport" #meta>
+          <Button variant="quiet" :disabled="saving" @click="importInstead(requestClose)">
+            Import from a file
+          </Button>
+        </template>
         <Button :disabled="saving" @click="requestClose">Cancel</Button>
         <Button variant="primary" :loading="saving" @click="submit">{{
           editing ? 'Save' : 'Add thing'
@@ -319,6 +323,11 @@ async function submit() {
       </ModalFooter>
     </template>
   </Modal>
+  <ImportModal
+    v-if="canImport || importing"
+    v-model:show="importing"
+    @imported="emit('imported')"
+  />
 </template>
 
 <style scoped>

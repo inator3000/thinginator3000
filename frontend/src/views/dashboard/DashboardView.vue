@@ -778,7 +778,7 @@ async function removeCard(card: DashboardCard) {
         >
       </template>
     </div>
-    <ThingFormModal v-model:show="adding" @saved="added" />
+    <ThingFormModal v-model:show="adding" @saved="added" @imported="load" />
     <DashboardCardDialog
       v-model:show="cardDialog"
       :card="editingCard"

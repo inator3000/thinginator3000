@@ -92,7 +92,8 @@ describe('the Things page and import', () => {
     expect(document.body.textContent).toContain('No things yet')
     await press(buttons('Import from a file')[0])
     await vi.waitFor(() => expect(openDialog()?.textContent).toContain('What do you import?'))
-    expect(wrapper?.findComponent(ImportModal).props('show')).toBe(true)
+    const shown = wrapper?.findAllComponents(ImportModal).filter((one) => one.props('show'))
+    expect(shown).toHaveLength(1)
   })
 
   it('opens the import from the Add thing dialog, which closes first', async () => {
@@ -105,19 +106,24 @@ describe('the Things page and import', () => {
     await press(inDialog)
     await vi.waitFor(() => expect(openDialog()?.textContent).toContain('What do you import?'))
     expect(document.body.querySelectorAll('dialog[open]')).toHaveLength(1)
-    expect(wrapper?.findComponent(ImportModal).props('show')).toBe(true)
+    const shown = wrapper?.findAllComponents(ImportModal).filter((one) => one.props('show'))
+    expect(shown).toHaveLength(1)
   })
 
-  it('refreshes what a finished import brought', async () => {
+  it('refreshes what a finished import brought, from the empty page or the Add thing dialog', async () => {
     await openThings('owner')
-    const lists = api.listThings.mock.calls.length
-    const tags = api.tags.mock.calls.length
-    const places = api.placeTree.mock.calls.length
-    wrapper?.findComponent(ImportModal).vm.$emit('imported')
-    await flushPromises()
-    expect(api.listThings.mock.calls.length).toBeGreaterThan(lists)
-    expect(api.tags.mock.calls.length).toBeGreaterThan(tags)
-    expect(api.placeTree.mock.calls.length).toBeGreaterThan(places)
+    const imports = wrapper?.findAllComponents(ImportModal) ?? []
+    expect(imports).toHaveLength(2)
+    for (const one of imports) {
+      const lists = api.listThings.mock.calls.length
+      const tags = api.tags.mock.calls.length
+      const places = api.placeTree.mock.calls.length
+      one.vm.$emit('imported')
+      await flushPromises()
+      expect(api.listThings.mock.calls.length).toBeGreaterThan(lists)
+      expect(api.tags.mock.calls.length).toBeGreaterThan(tags)
+      expect(api.placeTree.mock.calls.length).toBeGreaterThan(places)
+    }
   })
 
   it.each(['editor', 'viewer'] as const)('gives no import entry anywhere (%s)', async (role) => {
