@@ -354,6 +354,7 @@ async function save() {
           :field="aggregate === 'sum' ? field : null"
           :field-label="preview.field_label"
           :unit="preview.unit"
+          :click-through="clickThrough"
           :class="{ 't-chart-dialog--stale': previewing }"
         />
         <InlineNotice v-else-if="previewFailure" tone="error">{{ previewFailure }}</InlineNotice>

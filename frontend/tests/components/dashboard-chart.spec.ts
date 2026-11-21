@@ -287,6 +287,40 @@ describe('the chart dialog', () => {
       click_through: true,
     })
   })
+
+  it('previews the chart with its open link exactly while “A bar opens its search” is ticked', async () => {
+    await open([spend()])
+    const link = (el: Element | null | undefined) =>
+      el?.querySelector<HTMLAnchorElement>('a[aria-label="Open Spend"]') ?? null
+    // The saved card's link, before Customize puts its title on its bar.
+    const onCard = link(chartCard())?.getAttribute('href')
+    expect(onCard).toBeTruthy()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    api.previewDashboardChart.mockResolvedValue({ title: 'Spend', chart: spend().chart })
+    button('Customize dashboard').click()
+    await flushPromises()
+    button('Edit Spend').click()
+    await settle()
+    const preview = () => dialog()?.querySelector('section[aria-label="Preview"]')
+    const box = [
+      ...(dialog()?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ?? []),
+    ].find((one) => text(one.closest('label')) === 'A bar opens its search for its period')
+    if (!box) throw new Error('No A bar opens its search')
+    expect(link(preview())?.getAttribute('href')).toBe(onCard)
+    // Previewed, not followed: the dialog stays with its edits, and each bar
+    // still reads as its period and value.
+    expect(link(preview())?.closest('[inert]')).not.toBe(null)
+    expect(preview()?.querySelectorAll('ol a')).toHaveLength(0)
+    expect(preview()?.querySelectorAll('ol [role="img"]')).toHaveLength(3)
+
+    box.click()
+    await settle()
+    expect(box.checked).toBe(false)
+    expect(link(preview())).toBe(null)
+    box.click()
+    await settle()
+    expect(link(preview())?.getAttribute('href')).toBe(onCard)
+  })
 })
 
 describe('a chart card on its own', () => {

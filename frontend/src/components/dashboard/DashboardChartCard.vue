@@ -40,7 +40,7 @@ const props = defineProps<{
   fieldLabel?: string | null
   unit?: string | null
   clickThrough?: boolean
-  // In the Add card dialog: no links out.
+  // In the card's dialog: its open link as the saved card has it, inert, and no bar opens.
   preview?: boolean
   // In Customize: the slot's bar carries the title, so no header of its own.
   customizing?: boolean
@@ -68,7 +68,8 @@ const shown = computed(
 const currencies = computed(() =>
   series.value.map((one) => ({ value: one.currency ?? '', label: one.currency ?? '' })),
 )
-const links = computed(() => Boolean(props.clickThrough && !props.preview && !props.customizing))
+const open = computed(() => Boolean(props.clickThrough && !props.customizing))
+const links = computed(() => open.value && !props.preview)
 const per = computed(() => `${props.by} per ${props.step}`)
 const periods = computed(() => props.chart.periods ?? [])
 const values = computed(() => (shown.value?.values ?? []).map((value) => Number(value)))
@@ -133,7 +134,7 @@ function barLabel(index: number): string {
   <Card class="t-chart">
     <CardHeader v-if="!customizing" :title="title">
       <template #icon><IconGlyph :value="icon" fallback="stats" /></template>
-      <template v-if="currencies.length > 1 || (links && !empty)" #actions>
+      <template v-if="currencies.length > 1 || (open && !empty)" #actions>
         <SelectChip
           v-if="currencies.length > 1"
           :model-value="currency ?? ''"
@@ -141,7 +142,11 @@ function barLabel(index: number): string {
           aria-label="Currency"
           @update:model-value="(value: string) => (currency = value)"
         />
-        <CardAction v-if="links" :label="`Open ${title}`" :to="thingsLink(query)"
+        <CardAction
+          v-if="open"
+          :label="`Open ${title}`"
+          :to="thingsLink(query)"
+          :inert="preview || undefined"
           ><icons.next /></CardAction
         >
       </template>
