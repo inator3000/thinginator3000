@@ -122,7 +122,12 @@ describe('the dashboard dialogs, opened again', () => {
             'onUpdate:show': (v: boolean) => (show.value = v),
           }),
       })
-      wrapper = mount(Host, { attachTo: document.body })
+      // The app's router: a card's preview draws its open link.
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [{ path: '/:rest(.*)*', component: {} }],
+      })
+      wrapper = mount(Host, { attachTo: document.body, global: { plugins: [router] } })
       await settle()
       for (const time of ['first', 'second']) {
         show.value = true

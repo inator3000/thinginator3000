@@ -11,6 +11,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { type Component, defineComponent, h, ref } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import type { DashboardCard } from '../../src/api/contracts'
 
 const api = vi.hoisted(() => ({
@@ -91,7 +92,12 @@ async function open(dialog: Component, card: DashboardCard | null) {
         'onUpdate:show': (value: boolean) => (show.value = value),
       }),
   })
-  wrapper = mount(Host, { attachTo: document.body })
+  // The app's router: a card's preview draws its open link.
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:rest(.*)*', component: {} }],
+  })
+  wrapper = mount(Host, { attachTo: document.body, global: { plugins: [router] } })
   show.value = true
   await settle()
 }
