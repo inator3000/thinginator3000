@@ -34,6 +34,7 @@ from app.transport.dependencies import (
     provision_personal_workspace,
     workspace_me_extra,
 )
+from app.transport.http import public_list_page
 from app.transport.http.public_lists import PublicListHeaders
 from app.transport.http.router import router as api_router
 from app.transport.http_errors import APPLICATION_ERROR_CATALOG
@@ -148,3 +149,6 @@ setup_inator_app(
 # Outside the kit's delivery headers: a public list link's page and API are
 # never kept, indexed or sent on as a referrer (app/transport/http/public_lists.py).
 app.add_middleware(PublicListHeaders)
+# After the kit's SPA fallback, which leaves /l/<token> to it: the page with
+# the list's name for link previews (app/transport/http/public_list_page.py).
+app.include_router(public_list_page.router)

@@ -298,7 +298,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   viewer cannot read the link. Links are not exported, so an imported list
   is not shared (migration `0025_list_shares`, a new table: no list is
   shared until someone turns it on). The token is an HMAC under
-  `JWT_SECRET`: a new `JWT_SECRET` ends every link.
+  `JWT_SECRET`: a new `JWT_SECRET` ends every link. The link's page names
+  the list, and only its name, in the tab and, for link previews that run no
+  script (Telegram, Slack), in the served HTML's `<title>` and `og:title`;
+  a link that opens nothing gets the app's page unchanged.
 - **Reservations on a public list.** A static list's link can take
   reservations (`reservations` on `PATCH /lists/{id}`: `off`, the default,
   `shown` or `surprise`; a dynamic list's stay `off`, 422

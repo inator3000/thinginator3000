@@ -30,7 +30,7 @@ from uuid import UUID
 import anyio
 from inator_backend_kit import close_clean_read_transaction
 from inator_backend_kit.context import OperationContext
-from inator_backend_kit.errors import InsufficientStorageError, InvalidInputError
+from inator_backend_kit.errors import InsufficientStorageError, InvalidInputError, NotFoundError
 from sqlalchemy import Select, exists, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -406,6 +406,20 @@ async def public_list(
             )
             await uow.commit()
         return result
+
+
+async def public_name(token: str, db: AsyncSession, secret: str) -> str | None:
+    """The name of the list the link opens, or ``None`` for every miss alike:
+    all a link's page tells a reader that does not run it (a link preview).
+    Not an opening of the link: ``last_viewed_at`` stays as it is."""
+
+    try:
+        _share, the_list = await _resolve(token, db, secret)
+        name = the_list.name
+    except NotFoundError:
+        name = None
+    await close_clean_read_transaction(db)
+    return name
 
 
 async def _in_list(db: AsyncSession, the_list: ThingList, thing_id: UUID) -> bool:
