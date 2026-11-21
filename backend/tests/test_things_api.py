@@ -321,6 +321,13 @@ async def test_places_count_everything_inside_them(api_database) -> None:
         ("Office", None),
     ]
     assert tree[2]["id"] == box["id"]
+    # Where it really is, the server it sits in included.
+    assert [(step["name"], step["is_place"]) for step in tree[2]["path"]] == [
+        ("Garage", True),
+        ("Rack", True),
+        ("eva-02", False),
+    ]
+    assert tree[0]["path"] == []
 
 
 async def test_what_a_thing_holds_counts_gone_things_apart(api_database) -> None:

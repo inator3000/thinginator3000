@@ -6052,12 +6052,20 @@
               }
             ],
             "title": "Parent Id"
+          },
+          "path": {
+            "items": {
+              "$ref": "#/components/schemas/ThingRefOut"
+            },
+            "title": "Path",
+            "type": "array"
           }
         },
         "required": [
           "id",
           "parent_id",
           "name",
+          "path",
           "children_count",
           "inside_count",
           "descendants_count",

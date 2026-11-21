@@ -146,15 +146,22 @@ function plain(item: ThingListItem): TreeNode {
 const rows = computed<TreeRow[]>(() => {
   const out: TreeRow[] = []
   const { nodes } = forest.value
+  // Each node is one row: a key, a focus and a place in the keys' walk.
+  const shown = new Set<string>()
   const walk = (ids: string[], level: number, parent: string | null, extra: MoreRow[]) => {
-    const setsize = ids.length + extra.length
-    ids.forEach((first, index) => {
+    const entries = ids.flatMap((first) => {
       const chain = foldedChain(nodes, first, (one) => everything.has(one) || unfolded.has(one))
       const id = chain[chain.length - 1] as string
-      const lead = chain.slice(0, -1).map((one) => nodes.get(one) as TreeNode)
       const item = nodes.get(id)?.thing ?? known.value.get(id) ?? null
       const node = nodes.get(id) ?? (item ? plain(item) : null)
-      if (!node) return
+      if (!node || chain.some((one) => shown.has(one))) return []
+      const lead = chain.slice(0, -1).map((one) => nodes.get(one) as TreeNode)
+      return [{ chain, id, item, node, lead }]
+    })
+    const setsize = entries.length + extra.length
+    entries.forEach(({ chain, id, item, node, lead }, index) => {
+      if (chain.some((one) => shown.has(one))) return
+      for (const one of chain) shown.add(one)
       const place = placeInfo.value.get(id)
       // What its Inside lists: gone Things left out, as a level opened loads them.
       const count = item?.inside_count ?? place?.inside_count ?? null
@@ -197,7 +204,9 @@ const rows = computed<TreeRow[]>(() => {
         })
       }
     })
-    out.push(...extra.map((one, index) => ({ ...one, posinset: ids.length + index + 1, setsize })))
+    out.push(
+      ...extra.map((one, index) => ({ ...one, posinset: entries.length + index + 1, setsize })),
+    )
   }
   // A node's children: its branch, or everything once loaded (the branch's
   // ones in their place), and a row for what is not shown yet.
@@ -217,17 +226,14 @@ const rows = computed<TreeRow[]>(() => {
     const loaded = contents.get(id)
     const branch = branchOrder(row.node.branch)
     if (!everything.has(id) || !loaded) {
-      const hidden = row.count === null ? null : row.count - row.node.branch.length
+      // The count leaves gone Things out: so do the ones it is set against.
+      const kept = row.node.branch.filter((one) => nodes.get(one)?.thing?.status !== 'gone')
+      const hidden = row.count === null ? null : row.count - kept.length
       const more =
         hidden === null
           ? [extra('more', 'Show everything inside')]
           : hidden > 0
-            ? [
-                extra(
-                  'more',
-                  row.node.branch.length ? `${hidden} more inside` : `Show ${hidden} inside`,
-                ),
-              ]
+            ? [extra('more', kept.length ? `${hidden} more inside` : `Show ${hidden} inside`)]
             : []
       return [branch, level, id, more]
     }

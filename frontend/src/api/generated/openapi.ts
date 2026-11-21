@@ -4611,6 +4611,8 @@ export interface components {
             name: string;
             /** Parent Id */
             parent_id: string | null;
+            /** Path */
+            path: components["schemas"]["ThingRefOut"][];
         };
         /** PlaceSummaryOut */
         PlaceSummaryOut: {

@@ -76,10 +76,16 @@ function thing(
     fields: {},
   }
 }
-function place(key: keyof typeof ids, name: string, parent: string | null, inside: number) {
+function place(
+  key: keyof typeof ids,
+  name: string,
+  path: { id: string; name: string; is_place: boolean }[],
+  inside: number,
+) {
   return {
     id: ids[key],
-    parent_id: parent,
+    parent_id: path.at(-1)?.id ?? null,
+    path,
     name,
     children_count: inside,
     inside_count: inside,
@@ -97,11 +103,11 @@ const MATCHES = [
   thing(4, 'old-optiplex', []),
 ]
 const PLACES = [
-  place('home', 'Home', null, 2),
-  place('office', 'Office', ids.home, 1),
-  place('rack', 'Rack', ids.office, 5),
-  place('closet', 'Closet', ids.home, 1),
-  place('garage', 'Garage', null, 0),
+  place('home', 'Home', [], 2),
+  place('office', 'Office', [home], 1),
+  place('rack', 'Rack', [home, office], 5),
+  place('closet', 'Closet', [home], 1),
+  place('garage', 'Garage', [], 0),
 ]
 
 let wrapper: ReturnType<typeof mount> | undefined

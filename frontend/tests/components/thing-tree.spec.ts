@@ -50,11 +50,11 @@ describe('treeForest', () => {
 
   it('with all places: empty places too, the matches hung in them', () => {
     const places = [
-      { id: 'home', name: 'home', parent_id: null },
-      { id: 'rack', name: 'rack', parent_id: 'home' },
-      { id: 'closet', name: 'closet', parent_id: 'home' },
-      { id: 'shelf', name: 'shelf', parent_id: 'home' },
-      { id: 'garage', name: 'garage', parent_id: null },
+      { id: 'home', name: 'home', path: [] },
+      { id: 'rack', name: 'rack', path: [place('home')] },
+      { id: 'closet', name: 'closet', path: [place('home')] },
+      { id: 'shelf', name: 'shelf', path: [place('home')] },
+      { id: 'garage', name: 'garage', path: [] },
     ]
     const { roots, nodes } = treeForest([chassis, loose], places)
     expect(roots).toEqual(['home', 'garage', 'loose'])
@@ -63,18 +63,19 @@ describe('treeForest', () => {
     expect(nodes.get('garage')).toMatchObject({ isPlace: true, match: false, branch: [] })
   })
 
-  it('with all places: a place in a Thing hangs in that Thing once a match shows it', () => {
-    // The place tree lifts Cable box past the server to the nearest place, Rack.
+  it('with all places: a place in a Thing hangs in that Thing, with no match there too', () => {
+    // Garage › Cabinet (not a place) › Shelf: Shelf is in Cabinet, not in Garage.
     const places = [
-      { id: 'rack', name: 'rack', parent_id: null },
-      { id: 'box', name: 'box', parent_id: 'rack' },
+      { id: 'garage', name: 'garage', path: [] },
+      { id: 'shelf', name: 'shelf', path: [place('garage'), ref('cabinet')] },
     ]
-    const cable = match('cable', [place('rack'), ref('server'), place('box')])
-    const { roots, nodes } = treeForest([cable], places)
-    expect(roots).toEqual(['rack'])
-    expect(nodes.get('rack')?.branch).toEqual(['server'])
-    expect(nodes.get('server')?.branch).toEqual(['box'])
-    expect(nodes.get('box')?.branch).toEqual(['cable'])
+    for (const found of [[], [match('tool', [place('garage'), ref('cabinet')])]]) {
+      const { roots, nodes } = treeForest(found, places)
+      expect(roots).toEqual(['garage'])
+      expect(nodes.get('garage')?.branch).toEqual(['cabinet'])
+      expect(nodes.get('cabinet')).toMatchObject({ isPlace: false, match: false })
+      expect(nodes.get('cabinet')?.branch[0]).toBe('shelf')
+    }
   })
 })
 

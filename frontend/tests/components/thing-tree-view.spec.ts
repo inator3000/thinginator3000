@@ -19,13 +19,13 @@ const step = (id: string, is_place = true) => ({ id, name: id, is_place })
 function thing(
   id: string,
   path: ReturnType<typeof step>[],
-  counts: { children?: number; inside?: number; place?: boolean } = {},
+  counts: { children?: number; inside?: number; place?: boolean; status?: string } = {},
 ) {
   return {
     id,
     name: id,
     is_place: counts.place ?? false,
-    status: 'owned',
+    status: counts.status ?? 'owned',
     path,
     parent_id: path.at(-1)?.id ?? null,
     children_count: counts.children ?? 0,
@@ -37,10 +37,17 @@ function thing(
     classes: [],
   } as unknown as ThingListItem
 }
-function place(id: string, parent: string | null, children: number, inside: number) {
+function place(
+  id: string,
+  parent: string | null,
+  children: number,
+  inside: number,
+  path = parent ? [step(parent)] : [],
+) {
   return {
     id,
     parent_id: parent,
+    path,
     name: id,
     children_count: children,
     inside_count: inside,
@@ -72,6 +79,8 @@ async function tree(props: Record<string, unknown>) {
   await flushPromises()
 }
 const items = () => [...document.querySelectorAll<HTMLElement>('[role="treeitem"]')]
+const key = (name: string) =>
+  document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }))
 // Each row as it reads: its name and count, or a row for more.
 const texts = () =>
   items().map((one) =>
@@ -121,5 +130,49 @@ describe('the Things tree', () => {
       expect.objectContaining({ parent_id: 'Rack', status: ['owned', 'wanted'] }),
     )
     expect(texts()).toEqual(['Rack 4 inside', 'hulk', 'nas', 'switch', 'ups'])
+  })
+
+  it('draws a place inside a Thing in that Thing, each row once, and the keys reach the last', async () => {
+    // Garage › Cabinet (a Thing, not a place) › Shelf (a place); tool is in Cabinet.
+    const tool = thing('tool', [step('Garage'), step('Cabinet', false)])
+    api.listThings.mockResolvedValue({
+      items: [thing('Shelf', [step('Garage'), step('Cabinet', false)], { place: true }), tool],
+      total: 2,
+      next_cursor: null,
+      has_more: false,
+    })
+    await tree({
+      matches: [tool],
+      allPlaces: true,
+      places: [
+        place('Garage', null, 1, 1),
+        place('Shelf', 'Garage', 0, 0, [step('Garage'), step('Cabinet', false)]),
+      ],
+    })
+    expect(texts()).toEqual([
+      'Garage 1 inside',
+      'Cabinet',
+      'Shelf empty',
+      'tool',
+      'Show everything inside',
+    ])
+    items()[4]?.click()
+    await flushPromises()
+    expect(texts()).toEqual(['Garage 1 inside', 'Cabinet', 'Shelf empty', 'tool'])
+    const keys = items().map((one) => one.dataset.key)
+    expect(new Set(keys).size).toBe(keys.length)
+    items()[0]?.focus()
+    for (let step = 0; step < 5; step++) {
+      key('ArrowDown')
+      await flushPromises()
+    }
+    expect(document.activeElement).toBe(items().at(-1))
+  })
+
+  it('sets only the kept matches against what a place holds', async () => {
+    // Garage holds 2 kept Things and a gone drill, the search's one match.
+    const drill = thing('drill', [step('Garage')], { status: 'gone' })
+    await tree({ matches: [drill], places: [place('Garage', null, 3, 2)] })
+    expect(texts()).toEqual(['Garage 2 inside', 'drill', 'Show 2 inside'])
   })
 })

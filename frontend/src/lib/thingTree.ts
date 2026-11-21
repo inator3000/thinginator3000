@@ -24,16 +24,15 @@ export interface TreeForest {
 export interface PlaceStep {
   id: string
   name: string
-  /** The nearest place it is in (a place in a server hangs under the server's place). */
-  parent_id: string | null
+  /** Where it really is, top first: the Things that are not places included. */
+  path: readonly ThingRef[]
 }
 
 /**
  * The matches loaded so far as a forest; a page more re-shapes it. `places`:
  * every place of the workspace as well, empty ones too, the matches hung in
- * them (All places). A match's path is where it really is: a place the place
- * tree lifted past a Thing that is not a place (a shelf in a cabinet that is
- * a Thing) moves under that Thing once a match's path shows it.
+ * them (All places), each where it really is: a shelf in a cabinet that is
+ * not a place hangs under the cabinet. Every node hangs in one place only.
  */
 export function treeForest(
   matches: readonly ThingListItem[],
@@ -70,25 +69,24 @@ export function treeForest(
     if (parent) parent.branch.push(child)
     else roots.push(child)
   }
+  const hangAlong = (path: readonly ThingRef[], id: string) => {
+    let parent: TreeNode | null = null
+    for (const step of path) {
+      const next = node(step)
+      hang(parent, next.id)
+      parent = next
+    }
+    hang(parent, id)
+  }
   for (const place of places) {
-    const self = node({ id: place.id, name: place.name, is_place: true })
-    const parent = place.parent_id ? nodes.get(place.parent_id) : undefined
-    hang(parent ?? null, self.id)
+    hangAlong(place.path, node({ id: place.id, name: place.name, is_place: true }).id)
   }
   for (const thing of matches) {
     const self = node(thing)
     self.thing = thing
     self.match = true
   }
-  for (const thing of matches) {
-    let parent: TreeNode | null = null
-    for (const step of thing.path) {
-      const next = node(step)
-      hang(parent, next.id)
-      parent = next
-    }
-    hang(parent, thing.id)
-  }
+  for (const thing of matches) hangAlong(thing.path, thing.id)
   return { roots, nodes }
 }
 

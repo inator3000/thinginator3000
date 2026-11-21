@@ -642,6 +642,18 @@ async def place_tree(workspace: OperationContext, db: AsyncSession) -> dict:
             parent_id = parent[1]
         return None
 
+    def path(row) -> list[dict]:
+        """Where the place really is, top first, the Things that are not
+        places included (``parent_id`` names the nearest place only)."""
+
+        steps, parent_id, seen = [], row[1], set()
+        while parent_id is not None and parent_id not in seen:
+            parent = by_id[parent_id]
+            steps.append({"id": parent[0], "name": parent[2], "is_place": parent[4]})
+            seen.add(parent_id)
+            parent_id = parent[1]
+        return steps[::-1]
+
     places = [row for row in shape if row[4]]
     place_ids = [row[0] for row in places]
     covers = await files.covers(db, workspace.workspace_id, place_ids)
@@ -666,6 +678,7 @@ async def place_tree(workspace: OperationContext, db: AsyncSession) -> dict:
                 "id": row[0],
                 "parent_id": parent_id,
                 "name": row[2],
+                "path": path(row),
                 "children_count": len(children.get(row[0], [])),
                 "inside_count": counts[row[0]][1],
                 "descendants_count": descendants[row[0]],

@@ -618,8 +618,13 @@ class PlacesOut(StrictResponseModel):
 
 class PlaceNodeOut(StrictResponseModel):
     id: UUID
+    # The nearest place it is in: a place inside a Thing that is not a place
+    # hangs from the place above that Thing.
     parent_id: UUID | None
     name: str
+    # Where it really is: its ancestors from the top level down to its
+    # parent, the Things that are not places included.
+    path: list[ThingRefOut]
     children_count: int
     # The Things directly inside that are not gone; 0: nothing to show inside.
     inside_count: int
