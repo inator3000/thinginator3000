@@ -43,11 +43,13 @@ function place(
   children: number,
   inside: number,
   path = parent ? [step(parent)] : [],
+  status = 'owned',
 ) {
   return {
     id,
     parent_id: parent,
     path,
+    status,
     name: id,
     children_count: children,
     inside_count: inside,
@@ -202,5 +204,29 @@ describe('the Things tree', () => {
     items()[4]?.click()
     await flushPromises()
     expect(texts().slice(0, 2)).toEqual(['Garage 1 inside', 'Box'])
+  })
+
+  it('marks a gone place, sets it apart from what is inside, and folds nothing through it', async () => {
+    // Garage holds a kept Box, a kept place Shelf and a gone place OldShelf.
+    await tree({
+      matches: [],
+      allPlaces: true,
+      places: [
+        place('Garage', null, 3, 2),
+        place('OldShelf', 'Garage', 0, 0, [step('Garage')], 'gone'),
+        place('Shelf', 'Garage', 0, 0),
+      ],
+    })
+    expect(texts()).toEqual([
+      'Garage 2 inside',
+      'OldShelf gone empty',
+      'Shelf empty',
+      '1 more inside',
+    ])
+    // Office › OldRack (gone) › Rack: no row folds a gone place out of sight.
+    wrapper?.unmount()
+    const hulk = thing('hulk', [step('Office'), step('OldRack', true, 'gone'), step('Rack')])
+    await tree({ matches: [hulk] })
+    expect(texts().slice(0, 3)).toEqual(['Office', 'OldRack gone', 'Rack'])
   })
 })

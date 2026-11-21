@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ActionMenu, type ActionMenuOption, Icon } from '@inator/ui-kit/v2'
+import { ActionMenu, type ActionMenuOption, Icon, ToneChip } from '@inator/ui-kit/v2'
 import { api } from '../api/client'
 import type { PlaceNode, ThingListItem, ThingRef, ThingStatus } from '../api/contracts'
 import { contentsOrder, foldedChain, type TreeNode, treeForest } from '../lib/thingTree'
@@ -431,6 +431,7 @@ function onMenu(row: NodeRow, key: string | number) {
         `t-tree__row--${row.kind}`,
         row.kind === 'node' &&
           (row.node.match ? 't-tree__row--match' : row.node.branch.length ? 't-tree__row--context' : ''),
+        row.kind === 'node' && row.node.gone && 't-tree__row--gone',
       ]"
       :style="{ '--level': row.level }"
       @click="activate(row, $event)"
@@ -460,6 +461,7 @@ function onMenu(row: NodeRow, key: string | number) {
             :place="row.node.isPlace"
             :cover="row.item?.cover ?? null"
             :size="row.node.match ? 32 : 26"
+            :dim="row.node.gone"
           />
         </span>
         <span class="t-tree__text">
@@ -469,7 +471,9 @@ function onMenu(row: NodeRow, key: string | number) {
               row.lead.map((one) => one.name).join(' › ')
             }}</span><span v-if="row.lead.length" class="t-tree__sep" aria-hidden="true">›</span>
             <span class="t-tree__label">{{ row.node.name }}</span>
-            <span v-if="row.node.gone" class="t-tree__gone">{{ " gone" }}</span>
+            <ToneChip v-if="row.node.gone" tone="neutral" compact class="t-tree__gone">{{
+              ' gone'
+            }}</ToneChip>
           </span>
           <span v-if="row.node.match && sub(row)" class="t-tree__sub">{{ sub(row) }}</span>
         </span>
@@ -648,9 +652,10 @@ button.t-tree__chevron:hover {
 }
 .t-tree__gone {
   flex: none;
+  align-self: center;
+}
+.t-tree__row--gone .t-tree__label {
   color: var(--color-text-muted);
-  font-size: 12px;
-  font-style: italic;
 }
 .t-tree__count--empty {
   font-style: italic;

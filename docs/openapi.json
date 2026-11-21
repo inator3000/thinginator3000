@@ -6059,6 +6059,9 @@
             },
             "title": "Path",
             "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ThingStatus"
           }
         },
         "required": [
@@ -6066,6 +6069,7 @@
           "parent_id",
           "name",
           "path",
+          "status",
           "children_count",
           "inside_count",
           "descendants_count",

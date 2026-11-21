@@ -28,6 +28,8 @@ export interface PlaceStep {
   name: string
   /** Where it really is, top first: the Things that are not places included. */
   path: readonly ThingPathStep[]
+  /** A gone place is still listed: it can hold others. */
+  status: ThingPathStep['status']
 }
 
 /**
@@ -82,7 +84,7 @@ export function treeForest(
     hang(parent, id)
   }
   for (const place of places) {
-    hangAlong(place.path, node({ id: place.id, name: place.name, is_place: true }).id)
+    hangAlong(place.path, node({ ...place, is_place: true }).id)
   }
   for (const thing of matches) {
     const self = node(thing)
@@ -99,7 +101,8 @@ export function treeForest(
  * the way to the matches whose only child shown is a place too. It stops at a
  * match, at a node holding more than one, at one whose whole contents were
  * asked for, and at one unfolded by hand (`keep`). It never folds into a
- * Thing that is not a place.
+ * Thing that is not a place, nor to or from a gone one, which keeps a row
+ * that says so.
  */
 export function foldedChain(
   nodes: ReadonlyMap<string, TreeNode>,
@@ -108,9 +111,9 @@ export function foldedChain(
 ): string[] {
   const chain = [id]
   let at = nodes.get(id)
-  while (at && !at.match && at.isPlace && at.branch.length === 1 && !keep(at.id)) {
+  while (at && !at.match && at.isPlace && !at.gone && at.branch.length === 1 && !keep(at.id)) {
     const next = nodes.get(at.branch[0] as string)
-    if (!next || next.match || !next.isPlace || chain.includes(next.id)) break
+    if (!next || next.match || !next.isPlace || next.gone || chain.includes(next.id)) break
     chain.push(next.id)
     at = next
   }

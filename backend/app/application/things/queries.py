@@ -682,6 +682,7 @@ async def place_tree(workspace: OperationContext, db: AsyncSession) -> dict:
                 "parent_id": parent_id,
                 "name": row[2],
                 "path": path(row),
+                "status": row[6],
                 "children_count": len(children.get(row[0], [])),
                 "inside_count": counts[row[0]][1],
                 "descendants_count": descendants[row[0]],

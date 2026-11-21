@@ -630,6 +630,8 @@ class PlaceNodeOut(StrictResponseModel):
     # Where it really is: its ancestors from the top level down to its
     # parent, the Things that are not places included.
     path: list[ThingPathStepOut]
+    # A gone place (sold with the shelf, say) is still listed: it can hold others.
+    status: ThingStatus
     children_count: int
     # The Things directly inside that are not gone; 0: nothing to show inside.
     inside_count: int

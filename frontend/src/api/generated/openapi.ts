@@ -4613,6 +4613,7 @@ export interface components {
             parent_id: string | null;
             /** Path */
             path: components["schemas"]["ThingPathStepOut"][];
+            status: components["schemas"]["ThingStatus"];
         };
         /** PlaceSummaryOut */
         PlaceSummaryOut: {

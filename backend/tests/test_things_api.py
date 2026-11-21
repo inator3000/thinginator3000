@@ -367,6 +367,12 @@ async def test_what_a_thing_holds_counts_gone_things_apart(api_database) -> None
         ("Garage", "owned"),
         ("Makita DHP484", "gone"),
     ]
+    # A place says it is gone too.
+    await alice.ok("PATCH", f"/api/things/{case['id']}", {"status": "gone"})
+    statuses = {
+        n["name"]: n["status"] for n in (await alice.ok("GET", "/api/places/tree"))["items"]
+    }
+    assert (statuses["Bit case"], statuses["Garage"]) == ("gone", "owned")
 
 
 async def test_dashboard_lists_the_ten_newest_things(api_database) -> None:
