@@ -127,6 +127,7 @@ const columnOptions = computed(() => pickerOptions(fieldInfo.value, hiddenBuilti
 // typed): the one class it finds brings its first fields ("auto"), turned
 // off or moved for that class alone; a column it fixes to one value (Status
 // under status:owned) is left out, noted in Columns, unless turned on there.
+// Class stays under the class, each cell naming the Thing's others.
 const STATUSES: readonly string[] = ['owned', 'wanted', 'gone']
 function queryStatus(q: string): '' | ThingStatus {
   const value = queryTerm(q, 'status')?.value.toLowerCase() ?? ''
@@ -134,13 +135,7 @@ function queryStatus(q: string): '' | ThingStatus {
 }
 const columnQuery = ref('')
 const columnContext = computed<QueryColumns>(() =>
-  queryColumns(
-    queryClass(columnQuery.value),
-    queryStatus(columnQuery.value),
-    classList.value,
-    // A Thing of several classes shows its others under Class: fixed only while none is shown.
-    found.value.every((thing) => thing.classes.length <= 1),
-  ),
+  queryColumns(queryClass(columnQuery.value), queryStatus(columnQuery.value), classList.value),
 )
 // The class's own choice, read where the context is (so the first request
 // already asks for its fields), and again once one is made here.
@@ -1042,6 +1037,7 @@ onMounted(() => {
           :options="shownOptions"
           @update:columns="pickColumns"
           :fields="fieldInfo"
+          :left-out-class="columnContext.leftOut?.id"
           :sort="shownSort"
           :then-by="searchSorts.slice(1)"
           :sorted="sortedColumns"

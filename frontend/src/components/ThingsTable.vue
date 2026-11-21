@@ -24,6 +24,8 @@ const props = withDefaults(
     items: readonly ThingListItem[]
     options: readonly ColumnPickerOption[]
     fields: ReadonlyMap<string, FieldInfo>
+    /** A class every Thing shown has (the search's one): Class names the others. */
+    leftOutClass?: string
     sort: DataTableSort
     /** The sorts after `sort`, the ties' order: their headers show an arrow too. */
     thenBy?: readonly DataTableSort[]
@@ -106,7 +108,7 @@ const header = computed(() => [
 const value = (thing: ThingListItem, column: { key: string }) => {
   if (column.key === NOTE) return props.notes?.get(thing.id) ?? null
   if (column.key === ACTIONS) return ACTIONS
-  return cellText(thing, column.key, props.fields)
+  return cellText(thing, column.key, props.fields, props.leftOutClass)
 }
 const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
 </script>

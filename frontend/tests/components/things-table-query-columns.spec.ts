@@ -167,7 +167,17 @@ const add = (name: string) => document.querySelector<HTMLButtonElement>(`[aria-l
 describe('a search for one class', () => {
   it("shows the class's first four fields after the chosen columns, asks for them, and marks them auto", async () => {
     await open('/things?q=class:server')
-    expect(headers()).toEqual(['Name', 'Place', 'Status', 'Qty', 'CPU', 'RAM', 'PSU', 'Disk'])
+    expect(headers()).toEqual([
+      'Name',
+      'Class',
+      'Place',
+      'Status',
+      'Qty',
+      'CPU',
+      'RAM',
+      'PSU',
+      'Disk',
+    ])
     expect(lastQuery()).toMatchObject({
       q: 'class:server',
       fields: ['server.cpu', 'server.ram', 'server.psu', 'server.disk'],
@@ -182,12 +192,12 @@ describe('a search for one class', () => {
     expect(add('Add Server GPU')).not.toBeNull()
   })
 
-  it('takes them out again, and gives Class back, when the class leaves the search', async () => {
+  it('takes them out again when the class leaves the search', async () => {
     await open('/things?q=class:server')
     expect(headers()).toContain('CPU')
     const before = api.listThings.mock.calls.length
     await search('class:laptop')
-    expect(headers()).toEqual(['Name', 'Place', 'Status', 'Qty', 'Screen'])
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty', 'Screen'])
     // Its columns come with the search's own request: no second one for them.
     expect(api.listThings.mock.calls.length - before).toBe(1)
     expect(lastQuery()).toMatchObject({ q: 'class:laptop', fields: ['laptop.screen'] })
@@ -203,21 +213,31 @@ describe('a search for one class', () => {
     await settle()
     tool('server.disk', 'up')?.click()
     await settle()
-    expect(headers()).toEqual(['Name', 'Place', 'Status', 'Qty', 'CPU', 'Disk', 'PSU'])
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty', 'CPU', 'Disk', 'PSU'])
 
     await search('class:laptop')
-    expect(headers()).toEqual(['Name', 'Place', 'Status', 'Qty', 'Screen'])
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty', 'Screen'])
     await search('')
     expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty'])
     expect(localStorage.getItem('thinginator.columns:w1')).toBeNull()
 
     await open('/things?q=class:server')
-    expect(headers()).toEqual(['Name', 'Place', 'Status', 'Qty', 'CPU', 'Disk', 'PSU'])
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty', 'CPU', 'Disk', 'PSU'])
     await openColumns()
     // Turned back on, it comes back as auto, at the end of the class's.
     add('Add Server RAM')?.click()
     await settle()
-    expect(headers()).toEqual(['Name', 'Place', 'Status', 'Qty', 'CPU', 'Disk', 'PSU', 'RAM'])
+    expect(headers()).toEqual([
+      'Name',
+      'Class',
+      'Place',
+      'Status',
+      'Qty',
+      'CPU',
+      'Disk',
+      'PSU',
+      'RAM',
+    ])
     expect(badges()).toContain('server.ram')
   })
 
@@ -226,7 +246,17 @@ describe('a search for one class', () => {
       () => new Promise((resolve) => setTimeout(() => resolve({ items: [SERVER, LAPTOP] }), 50)),
     )
     await open('/things?q=class:server')
-    expect(headers()).toEqual(['Name', 'Place', 'Status', 'Qty', 'CPU', 'RAM', 'PSU', 'Disk'])
+    expect(headers()).toEqual([
+      'Name',
+      'Class',
+      'Place',
+      'Status',
+      'Qty',
+      'CPU',
+      'RAM',
+      'PSU',
+      'Disk',
+    ])
     expect(api.listThings).toHaveBeenCalledTimes(1)
     expect(lastQuery()).toMatchObject({
       fields: ['server.cpu', 'server.ram', 'server.psu', 'server.disk'],
@@ -241,7 +271,7 @@ describe('a search for one class', () => {
     await open('/things?q=class:laptop')
     const before = api.listThings.mock.calls.length
     await search('class:server')
-    expect(headers()).toEqual(['Name', 'Place', 'Status', 'Qty', 'CPU', 'PSU', 'Disk'])
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty', 'CPU', 'PSU', 'Disk'])
     expect(api.listThings.mock.calls.length - before).toBe(1)
     expect(lastQuery()).toMatchObject({ fields: ['server.cpu', 'server.psu', 'server.disk'] })
   })
@@ -251,11 +281,31 @@ describe('a search for one class', () => {
     await openColumns()
     tool('quantity', 'down')?.click()
     await settle()
-    expect(headers()).toEqual(['Name', 'Place', 'Status', 'CPU', 'Qty', 'RAM', 'PSU', 'Disk'])
+    expect(headers()).toEqual([
+      'Name',
+      'Class',
+      'Place',
+      'Status',
+      'CPU',
+      'Qty',
+      'RAM',
+      'PSU',
+      'Disk',
+    ])
     await search('')
     expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty'])
     await search('class:server')
-    expect(headers()).toEqual(['Name', 'Place', 'Status', 'CPU', 'Qty', 'RAM', 'PSU', 'Disk'])
+    expect(headers()).toEqual([
+      'Name',
+      'Class',
+      'Place',
+      'Status',
+      'CPU',
+      'Qty',
+      'RAM',
+      'PSU',
+      'Disk',
+    ])
   })
 })
 
@@ -293,38 +343,44 @@ describe('a column the search fixes to one value', () => {
     expect(add('Add Status, Hidden: all Wanted')).not.toBeNull()
   })
 
-  it('keeps Class while a Thing shown has another class too, which it names there', async () => {
-    api.listThings.mockResolvedValue({
-      items: [{ ...hulk, classes: [...hulk.classes, { id: 'c2', name: 'Laptop' }] }],
-      next_cursor: null,
-      has_more: false,
-      total: 1,
-    })
+  it("keeps Class under one class, each Thing's others in it, the same before and after a later page", async () => {
+    const zed = { ...hulk, id: '019f0000-0000-7000-8000-000000000002', name: 'zed' }
+    zed.classes = [...hulk.classes, { id: 'c2', name: 'Laptop' }]
+    // Page one has Server alone; page two brings a Thing that is a Laptop too.
+    api.listThings.mockImplementation(async (query: { cursor?: string }) =>
+      query.cursor
+        ? { items: [zed], next_cursor: null, has_more: false, total: 2 }
+        : { items: [hulk], next_cursor: 'n2', has_more: true, total: 2 },
+    )
     await open('/things?q=class:server')
-    expect(headers()).toEqual([
-      'Name',
-      'Class',
-      'Place',
-      'Status',
-      'Qty',
-      'CPU',
-      'RAM',
-      'PSU',
-      'Disk',
-    ])
+    const all = ['Name', 'Class', 'Place', 'Status', 'Qty', 'CPU', 'RAM', 'PSU', 'Disk']
+    expect(headers()).toEqual(all)
+    const classCells = () =>
+      [...document.querySelectorAll('.ik-data-table tbody tr')].map((tr) =>
+        tr.querySelectorAll('td')[1]?.textContent?.trim(),
+      )
+    // The searched class is every Thing's: each cell names the others.
+    expect(classCells()).toEqual(['—'])
+    await openColumns()
+    expect(row('class')?.querySelector('.ik-column-picker__note')?.textContent?.trim()).toBe(
+      'Other than Server',
+    )
+    document.querySelector<HTMLButtonElement>('.ik-auto-load__button')?.click()
+    await settle()
+    expect(api.listThings).toHaveBeenCalledTimes(2)
+    expect(headers()).toEqual(all)
+    expect(classCells()).toEqual(['—', 'Laptop'])
+    expect(row('class')?.querySelector('.ik-column-picker__note')?.textContent?.trim()).toBe(
+      'Other than Server',
+    )
+  })
+
+  it('names every class where the search has no one class; a class no workspace has leaves Class whole', async () => {
+    await open('/things?q=class:nothing')
+    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty'])
     const cells = [...document.querySelectorAll('.ik-data-table tbody td')].map((td) =>
       td.textContent?.trim(),
     )
-    expect(cells[1]).toBe('Server, Laptop')
-    await openColumns()
-    expect(document.querySelector('[aria-label^="Add Class"]')).toBeNull()
-  })
-
-  it('leaves Class out for one class, noted with its name; a class no workspace has fixes nothing', async () => {
-    await open('/things?q=class:server')
-    await openColumns()
-    expect(add('Add Class, Hidden: all Server')).not.toBeNull()
-    await open('/things?q=class:nothing')
-    expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty'])
+    expect(cells[1]).toBe('Server')
   })
 })

@@ -142,36 +142,37 @@ const AUTO_FIELDS = 4
  * What the query the list was loaded by does to the table: the one class it
  * finds (`class:server`) brings its first value fields (`auto`, in the
  * class's order), and a built-in column it fixes to one value (`fixed`:
- * Class under `class:server`, Status under `status:owned`) has nothing to
- * tell apart, so it is left out, with what that one value is. Class is
- * fixed only while every Thing shown has that class alone (`alone`): one of
- * several classes shows its others there.
+ * Status under `status:owned`) has nothing to tell apart, so it is left out,
+ * with what that one value is. Class is not fixed by `class:server`: a Thing
+ * may have other classes too, and whether one does cannot be told from the
+ * pages loaded so far. It stays, each cell naming the Thing's classes but the
+ * searched one (`leftOut`).
  */
 export interface QueryColumns {
   /** The class it finds alone, by its search name; null for none or several. */
   classRef: string | null
   auto: string[]
   fixed: Map<string, string>
+  /** The class each Class cell leaves out, being every Thing's; null for none. */
+  leftOut: { id: string; name: string } | null
 }
 
 export function queryColumns(
   classValue: string | null,
   status: ThingListItem['status'] | '',
   classes: readonly ThingClass[],
-  alone = true,
 ): QueryColumns {
   const fixed = new Map<string, string>()
   if (status) fixed.set('status', `all ${STATUS_LABELS[status]}`)
   const ref = classValue ? refName(classValue) : ''
   const cls = ref ? classes.find((one) => refName(one.name) === ref) : undefined
-  if (!cls) return { classRef: null, auto: [], fixed }
-  if (alone) fixed.set('class', `all ${cls.name}`)
+  if (!cls) return { classRef: null, auto: [], fixed, leftOut: null }
   const auto = cls.fields
     .filter((field) => field.type !== 'item')
     .map((field) => `${ref}.${refName(field.name)}`)
     .filter((key) => isFieldColumn(key))
     .slice(0, AUTO_FIELDS)
-  return { classRef: ref, auto, fixed }
+  return { classRef: ref, auto, fixed, leftOut: { id: cls.id, name: cls.name } }
 }
 
 /** What was chosen of a class's automatic columns while it was filtered: those turned off, and the order. */
@@ -276,21 +277,28 @@ export function contextOptions(
     if (value && chosen.includes(option.key) && !shown.includes(option.key)) {
       return { ...option, note: `Hidden: ${value}` }
     }
+    if (option.key === 'class' && context.leftOut) {
+      return { ...option, note: `Other than ${context.leftOut.name}` }
+    }
     return option
   })
 }
 
-/** What a cell shows; empty (null, '') for the table's dash. */
+/** What a cell shows; empty (null, '') for the table's dash. Class names all but `leftOutClass` (an id). */
 export function cellText(
   thing: ThingListItem,
   key: string,
   fields: ReadonlyMap<string, FieldInfo>,
+  leftOutClass: string | null = null,
 ): string | null {
   switch (key) {
     case 'name':
       return thing.name
     case 'class':
-      return thing.classes.map((cls) => cls.name).join(', ')
+      return thing.classes
+        .filter((cls) => cls.id !== leftOutClass)
+        .map((cls) => cls.name)
+        .join(', ')
     case 'place':
       return thing.path.map((step) => step.name).join(' › ')
     case 'status':
