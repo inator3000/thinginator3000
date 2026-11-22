@@ -6,9 +6,11 @@ broken file. Each page is read in a transaction of its own that is closed
 before the page is sent: none stays open while a slow client reads. So the
 file is no snapshot: a Thing is listed at most once, but one whose place in
 the order moves back past the page already sent while the file is read (a
-rename under the name sort) is not listed at all, nor counted in the totals. A client that goes away ends the file
-between two pages: a page's read (at most ``PAGE`` Things) is finished first,
-never cut off halfway on its connection.
+rename under the name sort) is not listed at all, nor counted in the totals.
+
+A client that goes away ends the file between two pages: a page's read (at
+most ``PAGE`` Things) is finished first, never cut off halfway on its
+connection.
 """
 
 from __future__ import annotations

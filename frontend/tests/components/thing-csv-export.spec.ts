@@ -2,7 +2,7 @@
 // place: the bill of materials): everything inside it at any depth, with the
 // Things table's columns as last chosen, each one's path, and what the owned
 // ones cost, saved under the name the server gives.
-import { ConfirmHost, clearToasts, Toaster } from '@inator/ui-kit/v2'
+import { ActionMenu, ConfirmHost, clearToasts, Toaster } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { h } from 'vue'
@@ -134,6 +134,20 @@ async function openHouse() {
   return wrapper
 }
 
+// The Export inside as CSV row of the ⋯ menu the header renders.
+function exportRow(header: ReturnType<NonNullable<typeof wrapper>['findComponent']>) {
+  const menu = header
+    .findAllComponents(ActionMenu)
+    .find((one) =>
+      (one.props('options') as ReturnType<typeof thingMenu>).some(
+        (option) => 'key' in option && option.key === 'export-csv',
+      ),
+    )
+  return (menu?.props('options') as ReturnType<typeof thingMenu> | undefined)?.find(
+    (option) => 'key' in option && option.key === 'export-csv',
+  )
+}
+
 const keys = (options: ReturnType<typeof thingMenu>) =>
   options.map((option) => ('key' in option ? option.key : ''))
 
@@ -185,12 +199,8 @@ describe('Export inside as CSV', () => {
     await flushPromises()
 
     expect(api.exportThingsCsv).toHaveBeenCalledTimes(1)
-    expect(header.props('csvBusy')).toBe(true)
-    const house = thing(HOUSE, 'House', { is_place: true, descendants_count: 3 })
-    const row = thingMenu(house as never, true, false, true).find(
-      (option) => 'key' in option && option.key === 'export-csv',
-    )
-    expect(row).toMatchObject({ disabled: true })
+    // The ⋯ menu the header shows has the row off while the file is made.
+    expect(exportRow(header)).toMatchObject({ disabled: true })
 
     answer(
       new Response(new Blob(['x']), {
@@ -199,7 +209,7 @@ describe('Export inside as CSV', () => {
     )
     await flushPromises()
     expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'h.csv')
-    expect(header.props('csvBusy')).toBe(false)
+    expect(exportRow(header)).toMatchObject({ disabled: false })
   })
 
   it('says so when it fails, and saves nothing', async () => {
