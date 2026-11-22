@@ -605,6 +605,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   uses, uvloop and httptools (PyYAML has no wheel for 3.15 and was built
   from source). Nothing an operator sets changes.
 
+- **Runtime** (2026-11-22): shared runtime train r13 (ci-kit 1.2.0), the
+  same Python 3.15.2 image with glibc 2.41-12+deb13u5, which fixes
+  CVE-2026-19499 and CVE-2026-5435 in `libc6`. Nothing an operator sets
+  changes.
+
 ### API
 
 All routes are under `/api`, documented in `docs/openapi.json`; API tokens go
