@@ -8,9 +8,9 @@
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 
 export type SaveShortcut = {
-  /** Whether the form and its Save are on screen (a dialog open, in edit mode). */
+  /** Whether the form and its Save (or Add) button are on screen. */
   active: () => boolean
-  /** Whether Save would save anything now: a change made. */
+  /** Whether pressing the button now would do something (for an edit: a change made). */
   ready: () => boolean
   save: () => unknown
   /**
