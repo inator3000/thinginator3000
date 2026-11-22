@@ -9,6 +9,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError } from '@inator/ui-kit/api'
 import type { DashboardCard } from '../../src/api/contracts'
 import { BUILTIN_KEYS, builtin, cardsBody, countsGroup, dashboardsBody } from './dashboard-support'
+import { pressSaveKey } from './save-key'
 import { asRole } from './workspace-role'
 
 const api = vi.hoisted(() => ({
@@ -177,6 +178,21 @@ describe('the group editor', () => {
       note: '+{n} this week',
       note_query: '-is:place added>-7d',
     })
+  })
+
+  it('Ctrl+S saves an edited group as Save does, and nothing while it is unchanged', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await open()
+    await editCounts()
+    const title = () => dialog()?.querySelector<HTMLInputElement>('input[aria-label="Title"]')
+    expect(await pressSaveKey(title())).toBe(true)
+    expect(api.saveDashboardGroup).not.toHaveBeenCalled()
+    type(title(), 'At home')
+    await settle()
+    api.saveDashboardGroup.mockResolvedValue({ ...counts(), title: 'At home' })
+    await pressSaveKey(title())
+    expect(api.saveDashboardGroup).toHaveBeenCalledTimes(1)
+    expect(api.saveDashboardGroup.mock.calls[0]?.[1].title).toBe('At home')
   })
 
   it('adds a group from "Add card", a tile at a time', async () => {

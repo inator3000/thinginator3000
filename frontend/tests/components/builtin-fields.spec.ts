@@ -117,6 +117,7 @@ vi.mock('../../src/api/client', async (original) => {
 import ThingFormModal from '../../src/components/ThingFormModal.vue'
 import BuiltinClassView from '../../src/views/classes/BuiltinClassView.vue'
 import ThingView from '../../src/views/things/ThingView.vue'
+import { pressSaveKey } from './save-key'
 import { inWorkspaceAs } from './workspace-role'
 
 // An editor's page, unless a test says otherwise.
@@ -353,6 +354,19 @@ describe('the built-in class page', () => {
         { id: 'f-firmware', name: 'Firmware', type: 'text', unit: null, required: false },
         { name: 'Colour', type: 'text', unit: null, required: false },
       ],
+    })
+  })
+
+  it('Ctrl+S saves the class as Save changes does, and nothing while unchanged', async () => {
+    api.updateBuiltinClass.mockImplementation(async () => details)
+    await open('/classes/built-in/details')
+    expect(await pressSaveKey(switchOf('Serial number'))).toBe(true)
+    expect(api.updateBuiltinClass).not.toHaveBeenCalled()
+    await click(switchOf('Serial number'))
+    await pressSaveKey(switchOf('Serial number'))
+    expect(api.updateBuiltinClass).toHaveBeenCalledOnce()
+    expect(api.updateBuiltinClass.mock.calls[0]?.[1]).toMatchObject({
+      hidden_fields: ['serial_number'],
     })
   })
 

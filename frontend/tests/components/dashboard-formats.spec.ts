@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { DashboardCard, ThingSummary } from '../../src/api/contracts'
 import { builtin, cardsBody, countsGroup, dashboardsBody } from './dashboard-support'
+import { pressSaveKey } from './save-key'
 import { asRole } from './workspace-role'
 
 const api = vi.hoisted(() => ({
@@ -263,6 +264,31 @@ describe('Edit card on a built-in card', () => {
     await flushPromises()
     expect(text(card('maintenance_due'))).toContain('Burner')
     expect(text(card('maintenance_due'))).not.toContain('Oil')
+  })
+
+  it('Edit card: Ctrl+S saves the changed search as Save does, and nothing while unchanged', async () => {
+    const before = builtin('maintenance_due', false, { things: 0, due: 0, entries: [] })
+    await open([before])
+    button('Customize dashboard').click()
+    await flushPromises()
+    api.previewDashboardCard.mockResolvedValue({
+      title: 'Maintenance due',
+      field_label: null,
+      unit: null,
+      result: { things: 0, due: 0, overdue: 0, entries: [] },
+    })
+    await settle(() => button('Edit Maintenance due').click())
+    const search = dialog()?.querySelector<HTMLInputElement>('input[aria-label="Search"]')
+    expect(await pressSaveKey(search)).toBe(true)
+    expect(api.updateDashboardCard).not.toHaveBeenCalled()
+    await settle(() => {
+      search!.value = 'boiler'
+      search!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    api.updateDashboardCard.mockResolvedValue({ ...before, query: 'boiler' })
+    await pressSaveKey(search)
+    expect(api.updateDashboardCard).toHaveBeenCalledOnce()
+    expect(api.updateDashboardCard.mock.calls[0]?.[1]).toMatchObject({ query: 'boiler' })
   })
 
   it('offers every format, which shows so many by no field', async () => {

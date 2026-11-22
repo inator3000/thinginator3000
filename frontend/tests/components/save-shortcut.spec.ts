@@ -24,12 +24,15 @@ const api = vi.hoisted(() => ({
     ...body,
   })),
   listThings: vi.fn(async () => ({ items: [], next_cursor: null, has_more: false, total: 0 })),
+  updateDocument: vi.fn(async () => ({})),
+  uploadDocument: vi.fn(async () => ({})),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
   return { ...real, api: { ...real.api, ...api } }
 })
 
+import DocumentModal from '../../src/components/DocumentModal.vue'
 import ThingFormModal from '../../src/components/ThingFormModal.vue'
 import ClassEditorView from '../../src/views/classes/ClassEditorView.vue'
 import { inWorkspaceAs } from './workspace-role'
@@ -205,6 +208,40 @@ describe('Ctrl+S in the Thing form', () => {
   })
 })
 
+describe('Ctrl+S in a document’s dialog', () => {
+  const manual = { id: 'd1', name: 'Manual.pdf', kind: 'manual' }
+
+  async function openDocument(document: Record<string, unknown> | null) {
+    wrapper = mount(DocumentModal, {
+      props: { thingId: 't-lamp', document: document as never, show: false },
+      attachTo: globalThis.document.body,
+    })
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+  }
+
+  it('saves a renamed document as Save does, and nothing while unchanged', async () => {
+    await openDocument(manual)
+    const name = globalThis.document.querySelector<HTMLInputElement>(
+      'dialog[open] input:not([type="file"])',
+    )
+    expect(await pressSave(name)).toBe(true)
+    expect(api.updateDocument).not.toHaveBeenCalled()
+    await type(name, 'Lamp manual.pdf')
+    await pressSave(name)
+    expect(api.updateDocument).toHaveBeenCalledExactlyOnceWith('t-lamp', 'd1', {
+      name: 'Lamp manual.pdf',
+      kind: 'manual',
+    })
+  })
+
+  it('adds nothing when adding one, which has no Save', async () => {
+    await openDocument(null)
+    expect(await pressSave(globalThis.document.querySelector('dialog[open] input'))).toBe(false)
+    expect(api.uploadDocument).not.toHaveBeenCalled()
+  })
+})
+
 describe('Ctrl+S in the class editor', () => {
   it('saves the class, as Save changes does', async () => {
     await openClassEditor()
@@ -216,7 +253,7 @@ describe('Ctrl+S in the class editor', () => {
     expect(button('Save changes')?.getAttribute('title')).toMatch(/^Save changes \(/)
   })
 
-  it('does not save the page behind a dialog the focus is in', async () => {
+  it('does not save the page behind a dialog the focus is in, and leaves the key to the browser there', async () => {
     await openClassEditor()
     await type(inputNear('Name'), 'CPU')
     // Any dialog over the page with the focus in it, such as one with no Save.
@@ -226,7 +263,7 @@ describe('Ctrl+S in the class editor', () => {
     dialog.append(field)
     document.body.append(dialog)
     field.focus()
-    expect(await pressSave(field)).toBe(true)
+    expect(await pressSave(field)).toBe(false)
     expect(api.updateClass).not.toHaveBeenCalled()
   })
 })

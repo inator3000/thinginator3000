@@ -8,6 +8,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MaintenanceEntry } from '../../src/api/contracts'
+import { pressSaveKey } from './save-key'
 
 const BOILER = '019f0000-0000-7000-8000-0000000000b1'
 const descale: MaintenanceEntry = {
@@ -198,6 +199,9 @@ it('marks a planned entry done today', async () => {
   await openCard()
   await choose('Descale', 'Mark done')
   expect(document.body.textContent).toContain('Mark done')
+  // Mark done is no Save: Ctrl+S leaves it, and the browser's own key, alone.
+  expect(await pressSaveKey(document.body.querySelector('dialog[open] input'))).toBe(false)
+  expect(api.markMaintenanceDone).not.toHaveBeenCalled()
   await press(button('Mark done'))
 
   expect(api.markMaintenanceDone).toHaveBeenCalledWith(BOILER, descale.id, {
@@ -297,6 +301,19 @@ describe('a repeating entry', () => {
       scheduled_on: '2026-12-01',
     })
     expect(api.updateMaintenanceSeries).not.toHaveBeenCalled()
+  })
+
+  it('Ctrl+S saves a postponed day as Save does, and nothing before a day is picked', async () => {
+    await openCard()
+    await choose('Oil change', 'Postpone')
+    const dialog = () => document.body.querySelector('dialog[open]')
+    expect(await pressSaveKey(dialog()?.querySelector('input'))).toBe(true)
+    expect(api.updateMaintenance).not.toHaveBeenCalled()
+    await pickDay('2026-12-01')
+    await pressSaveKey(dialog()?.querySelector('input'))
+    expect(api.updateMaintenance).toHaveBeenCalledExactlyOnceWith(BOILER, oil.id, {
+      scheduled_on: '2026-12-01',
+    })
   })
 
   it('Edit repeat saves a series counted on the calendar, rule and template', async () => {

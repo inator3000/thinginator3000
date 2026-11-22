@@ -23,6 +23,7 @@ import {
   typeInto,
   WISHLIST,
 } from './lists-support'
+import { pressSaveKey } from './save-key'
 
 const api = vi.hoisted(() => ({
   getList: vi.fn(),
@@ -267,6 +268,26 @@ describe('a static list', () => {
     await open()
     expect(api.listReservations).not.toHaveBeenCalled()
     expect(document.body.textContent).not.toContain('eserved')
+  })
+
+  it('Ctrl+S in the note saves it as Save does, and nothing while unchanged', async () => {
+    api.updateListItem.mockImplementation(async (_id, thingId, note) => ({
+      ...ITEMS.find((one) => one.thing.id === thingId)!,
+      note,
+    }))
+    await open()
+    await pick('Amp: list item actions', 'Edit note')
+    const field = document.querySelector('dialog[open] input[aria-label="Note"]')
+    expect(await pressSaveKey(field)).toBe(true)
+    expect(api.updateListItem).not.toHaveBeenCalled()
+    await typeInto('Note', 'used is fine')
+    await pressSaveKey(field)
+    await settle()
+    expect(api.updateListItem).toHaveBeenCalledExactlyOnceWith(
+      'l-wish',
+      ITEMS[1]!.thing.id,
+      'used is fine',
+    )
   })
 
   it('writes a note and takes a Thing out', async () => {

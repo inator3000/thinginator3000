@@ -44,19 +44,19 @@ function onKeydown(event: KeyboardEvent) {
   if (event.defaultPrevented || event.altKey || event.shiftKey) return
   if (event.ctrlKey === event.metaKey) return
   if (event.code !== 'KeyS' && event.key.toLowerCase() !== 's') return
-  const shown = forms.filter((form) => form.active())
-  if (!shown.length) return
-  event.preventDefault()
-  if (event.repeat) return
   // The dialog the focus is in, the innermost; outside every dialog, the page.
   const focused = event.target instanceof Element ? event.target : document.activeElement
   const dialog = focused?.closest('dialog[open]') ?? null
-  const form = [...shown].reverse().find((one) => {
+  const form = [...forms].reverse().find((one) => {
+    if (!one.active()) return false
     const inside = element(one)
     if (!inside) return false
     return dialog ? inside.closest('dialog[open]') === dialog : !inside.closest('dialog')
   })
-  if (!form?.ready()) return
+  // No Save where the focus is: the key stays the browser's.
+  if (!form) return
+  event.preventDefault()
+  if (event.repeat || !form.ready()) return
   const button = element(form)
   if (button instanceof HTMLButtonElement && button.disabled) return
   void form.save()

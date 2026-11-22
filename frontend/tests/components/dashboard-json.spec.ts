@@ -15,6 +15,7 @@ import { ConfirmHost, clearToasts, SegmentedPicker, Toaster } from '@inator/ui-k
 import type { DashboardCard, DashboardPage } from '../../src/api/contracts'
 import { builtin, cardsBody, countsGroup } from './dashboard-support'
 import { codeField, codeText, writeCode } from './code-field'
+import { pressSaveKey } from './save-key'
 import { asRole, type Role } from './workspace-role'
 
 // The cards are read as of the browser's calendar day.
@@ -216,6 +217,23 @@ describe('Edit JSON', () => {
     // The page is the saved one: the query card, and the built-ins gone.
     expect(document.querySelector('[data-card="c1"]')).not.toBeNull()
     expect(document.querySelector('[data-card="places"]')).toBeNull()
+  })
+
+  it('Ctrl+S in the editor saves the changed page as Save does, and nothing while unchanged', async () => {
+    await open([HOME])
+    await pick('Home: page actions', 'Edit JSON')
+    expect(await pressSaveKey((await editor()).contentDOM)).toBe(true)
+    expect(api.saveDashboardDefinition).not.toHaveBeenCalled()
+    api.saveDashboardDefinition.mockResolvedValue({
+      dashboard: { ...HOME, name: 'Overview' },
+      cards: [],
+      can_edit: true,
+    })
+    const edited = { ...DEFINITION, name: 'Overview' }
+    await write(JSON.stringify(edited, null, 2))
+    await pressSaveKey((await editor()).contentDOM)
+    expect(api.saveDashboardDefinition).toHaveBeenCalledOnce()
+    expect(api.saveDashboardDefinition).toHaveBeenCalledWith('home', readOf(DEFINITION), edited)
   })
 
   it('says where the text stops being JSON and sends nothing', async () => {

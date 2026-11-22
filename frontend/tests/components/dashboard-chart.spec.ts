@@ -11,6 +11,7 @@ import type { DashboardCard } from '../../src/api/contracts'
 import DashboardChartCard from '../../src/components/dashboard/DashboardChartCard.vue'
 import { chartPeriodQuery } from '../../src/lib/dashboard'
 import { builtin, cardsBody, countsGroup, dashboardsBody } from './dashboard-support'
+import { pressSaveKey } from './save-key'
 import { asRole } from './workspace-role'
 
 const api = vi.hoisted(() => ({
@@ -286,6 +287,25 @@ describe('the chart dialog', () => {
       icon: null,
       click_through: true,
     })
+  })
+
+  it('Ctrl+S saves an edited chart as Save does, and nothing while it is unchanged', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await open([spend()])
+    api.previewDashboardChart.mockResolvedValue({ title: 'Spend', chart: spend().chart })
+    api.saveDashboardChart.mockResolvedValue(spend({ chart_step: 'year' }))
+    button('Customize dashboard').click()
+    await flushPromises()
+    button('Edit Spend').click()
+    await settle()
+    const per = dialog()?.querySelector('[aria-label="Per"] [aria-checked="true"]')
+    expect(await pressSaveKey(per)).toBe(true)
+    expect(api.saveDashboardChart).not.toHaveBeenCalled()
+    per?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    await settle()
+    await pressSaveKey(dialog()?.querySelector('[aria-label="Per"] [aria-checked="true"]'))
+    expect(api.saveDashboardChart).toHaveBeenCalledOnce()
+    expect(api.saveDashboardChart.mock.calls[0]?.[1]).toMatchObject({ step: 'year' })
   })
 
   it('previews the chart with its open link exactly while “A bar opens its search” is ticked', async () => {

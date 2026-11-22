@@ -12,6 +12,7 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 import SlotLimitsModal from '../../src/components/SlotLimitsModal.vue'
+import { pressSaveKey } from './save-key'
 
 const BOARD = '019f0000-0000-7000-8000-0000000000b1'
 const PSU = '019f0000-0000-7000-8000-0000000000e7'
@@ -88,5 +89,19 @@ describe('the Required count', () => {
     expect(api.setSlotLimits).toHaveBeenCalledExactlyOnceWith(BOARD, PSU, { min: 0, max: null })
     expect(api.clearSlotLimits).not.toHaveBeenCalled()
     expect(wrapper?.emitted('saved')).toHaveLength(1)
+  })
+})
+
+describe('Ctrl+S', () => {
+  it('saves a change as Save does, and saves nothing while nothing changed', async () => {
+    await openDialog()
+    const required = document.body.querySelector<HTMLInputElement>('[aria-label="Required count"]')
+    expect(await pressSaveKey(required)).toBe(true)
+    expect(api.setSlotLimits).not.toHaveBeenCalled()
+    required!.value = '3'
+    required!.dispatchEvent(new Event('input'))
+    await flushPromises()
+    await pressSaveKey(required)
+    expect(api.setSlotLimits).toHaveBeenCalledExactlyOnceWith(BOARD, PSU, { min: 3, max: null })
   })
 })

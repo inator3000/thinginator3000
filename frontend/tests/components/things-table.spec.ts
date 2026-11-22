@@ -39,6 +39,7 @@ vi.mock('../../src/api/client', async (original) => {
 
 import { workspaceStore } from '../../src/api/client'
 import ThingsView from '../../src/views/things/ThingsView.vue'
+import { pressSaveKey } from './save-key'
 
 const thing = (name: string, fields: Record<string, string | null> = {}) => ({
   id: `019f0000-0000-7000-8000-${name.padStart(12, '0').slice(-12)}`,
@@ -483,6 +484,25 @@ describe('saved views', () => {
       view: 'table',
       q: 'class:server status:owned sort:server.ram:desc',
     })
+  })
+
+  it('Save as list: Ctrl+S in the name saves the list as Save does, and nothing without a name', async () => {
+    api.lists.mockResolvedValue({ items: [VIEW] })
+    await open('/things')
+    await choose('Big servers')
+    header('Motherboard')?.querySelector('button')?.click()
+    await flushPromises()
+    api.createList.mockImplementation(async (body) => ({ ...VIEW, ...body, id: 'v2' }))
+    await choose('Save as list')
+    const name = document.querySelector<HTMLInputElement>('input[aria-label="Name"]')
+    expect(await pressSaveKey(name)).toBe(true)
+    expect(api.createList).not.toHaveBeenCalled()
+    name!.value = 'By board'
+    name!.dispatchEvent(new Event('input'))
+    await flushPromises()
+    await pressSaveKey(name)
+    expect(api.createList).toHaveBeenCalledOnce()
+    expect(api.createList.mock.calls[0]?.[0]).toMatchObject({ name: 'By board' })
   })
 
   it('an owner saves the page as a view with its columns, and saves a change into the picked one', async () => {
