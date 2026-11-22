@@ -90,6 +90,22 @@ PUBLIC_LIST_ROUTES = (
 )
 
 
+# Single sign-on (backend-kit's oidc routes): the instance's provider and the
+# caller's own identities, no workspace row. The kit's tests hold that nobody
+# unlinks another account's identity or links one that belongs to another.
+SSO_ROUTES = {
+    "GET /api/auth/oidc/{slug}/start": "starts a sign-in at the instance's provider: no workspace",
+    "GET /api/auth/oidc/{slug}/callback": "the provider's redirect back: no workspace",
+    "POST /api/auth/oidc/{slug}/link": "links the caller's own account: no workspace",
+    "POST /api/auth/identities/{identity_id}/unlink": (
+        "the caller's own identity, not a workspace row (the kit refuses another's with 404)"
+    ),
+    "PUT /api/auth/password-login": "the caller's own password switch: no id",
+    "PATCH /api/admin/sso": "installation single sign-on settings, admin-only: no workspace row",
+    "POST /api/admin/sso/test": "checks a provider's discovery document, admin-only: no workspace row",
+}
+
+
 # Writes that name no workspace row: nothing for the probe runner to send B's ids in.
 NO_ID_ROUTES = {
     **{
@@ -661,6 +677,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 ],
                 excluded={
                     **NO_ID_ROUTES,
+                    **SSO_ROUTES,
                     **{
                         route: (
                             "an invite code is the capability to join its workspace, by "
@@ -854,6 +871,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 "POST /api/lists/{list_id}/items:bulk",
                 "GET /api/things/children",
                 *NO_ID_ROUTES,
+                *SSO_ROUTES,
             }
             # The runner proves something only if it reached the routes.
             assert len(report.probed) >= 18, report.probed

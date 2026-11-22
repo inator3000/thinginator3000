@@ -18,6 +18,7 @@ from inator_backend_kit import (
     UUIDv7WorkspaceMembershipMixin,
     WorkspaceOwnedMixin,
 )
+from inator_backend_kit.oidc import PasswordLoginFieldsMixin, UUIDv7OidcIdentityMixin
 from inator_backend_kit.push import UUIDv7PushSubscriptionMixin
 from sqlalchemy import (
     JSON,
@@ -48,7 +49,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 from db.base import Base
 
 
-class User(UUIDv7AuthUserMixin, AdminUserFieldsMixin, Base):
+class User(UUIDv7AuthUserMixin, AdminUserFieldsMixin, PasswordLoginFieldsMixin, Base):
     __tablename__ = "users"
 
     default_workspace_id: Mapped[UUID | None] = mapped_column(
@@ -140,6 +141,12 @@ class WorkspaceMembership(UUIDv7WorkspaceMembershipMixin, Base):
 class InviteCode(UUIDv7InviteCodeMixin, InviteCodeHintMixin, Base):
     # `code` holds the SHA-256 of the code; `code_hint` its last four characters.
     __tablename__ = "invite_codes"
+
+
+class OidcIdentity(UUIDv7OidcIdentityMixin, Base):
+    # Which single sign-on account signs which user in, by (issuer, subject)
+    # only; `email` is shown in Settings → Account and never looked up.
+    __tablename__ = "oidc_identities"
 
 
 class KitSetting(KitSettingMixin, Base):

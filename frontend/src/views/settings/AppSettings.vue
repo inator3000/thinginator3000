@@ -17,7 +17,7 @@ import {
   useTokenManager,
   type SettingsDialogSection,
 } from '@inator/ui-kit/v2'
-import { kit, transport } from '../../api/client'
+import { kit, sso, transport } from '../../api/client'
 import { newWorkspaceOpen, switchWorkspace } from '../../lib/workspaces'
 import { useAuthStore } from '../../stores/auth'
 import MemberInvites from './MemberInvites.vue'
@@ -173,6 +173,7 @@ const inviteSettings = () => kit.inviteSettings()
         v-if="section === 'account'"
         :user="{ name: auth.user?.username ?? '', email: auth.user?.email ?? undefined }"
         :password="passwordChange"
+        :sso="sso"
         @password-changed="passwordChanged"
       />
       <NotificationSettings v-else-if="section === 'notifications'" />
@@ -213,6 +214,7 @@ const inviteSettings = () => kit.inviteSettings()
       <SettingsRegistrationPage
         v-else-if="section === 'registration' && auth.user?.is_admin"
         :routes="kit.admin"
+        :sso="sso"
       />
     </template>
   </SettingsDialog>

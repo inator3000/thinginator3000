@@ -1,4 +1,5 @@
 import { createInatorApiContext, createKitRoutes, type ApiRequestOptions } from '@inator/ui-kit/api'
+import { createSsoRoutes } from '@inator/ui-kit/v2'
 import { localDateKey } from '@inator/ui-kit/v2'
 import type {
   ApiToken,
@@ -193,6 +194,10 @@ function saveDefinition<T>(route: string, read: DefinitionRead<unknown>, json: o
 // workspace context, `/tokens` bound to the active workspace. The type arguments hold the
 // kit's copy of both models to this backend's contract.
 export const kit = createKitRoutes<User, ApiToken>(transport)
+
+// Single sign-on (backend-kit's oidc routes): the login button, Settings → Account's
+// linked identities and Settings → Registration's provider. Instance-wide, no workspace.
+export const sso = createSsoRoutes(transport)
 
 export const api = {
   register: (data: RegisterInput) =>

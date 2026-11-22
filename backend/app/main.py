@@ -18,6 +18,7 @@ from inator_backend_kit.dependency_error_responses import (
     declare_dependency_error_responses,
 )
 from inator_backend_kit.http_errors import install_application_error_handler
+from inator_backend_kit.oidc import oidc_config_from_env
 
 from app import config
 from app.application.accounts.rules import account_row
@@ -39,7 +40,7 @@ from app.transport.http import public_list_page
 from app.transport.http.public_lists import PublicListHeaders
 from app.transport.http.router import router as api_router
 from app.transport.http_errors import APPLICATION_ERROR_CATALOG
-from db.models import ApiToken, BrowserSession, InviteCode, KitSetting, User
+from db.models import ApiToken, BrowserSession, InviteCode, KitSetting, OidcIdentity, User
 from db.session import dispose_database, get_session
 
 # Seconds between two looks for a queued import while none waits.
@@ -141,6 +142,9 @@ auth = create_auth_bundle(
         cookie_name="thinginator_refresh_token",
         session_model=BrowserSession,
     ),
+    # Single sign-on (Settings → Instance → Registration): off until an admin
+    # fills in a provider; the client secret is OIDC_CLIENT_SECRET only.
+    oidc=oidc_config_from_env(OidcIdentity),
 )
 setup_inator_app(
     app,

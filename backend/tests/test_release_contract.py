@@ -20,7 +20,8 @@ def test_success_responses_have_typed_schemas():
             if method.lower() not in {"get", "post", "put", "patch", "delete"}:
                 continue
             responses = operation["responses"]
-            if "204" in responses:
+            # No content, or a redirect (single sign-on's start and callback): no body.
+            if "204" in responses or any(code.startswith("3") for code in responses):
                 continue
             success = responses.get("200") or responses.get("201")
             assert success is not None, f"{method.upper()} {path} has no success response"
