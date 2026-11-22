@@ -495,6 +495,17 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   every imported Thing can get a tag. Homebox's maintenance entries become
   the Thing's maintenance (done or planned); those an earlier import put in
   the history are moved there by migration `0014_maintenance_records`. A file the export lists twice is stored once. An import that stops (a restart, a deploy) carries on with the Things no attempt has handled, each counted once, even if the archive reads in another order or it carries on under another conflict policy (migration `0032_thing_import_refs`; an import stopped before it carries on after its first `done` Things, as before). Owners only.
+- **Add and add another.** The Add thing dialog adds a Thing and stays
+  open for the next: the place, classes, status, "It is a place", tags and
+  currency stay, the name, number, notes, photos, documents and other
+  per-Thing fields start empty, the focus goes back to Name, and a line
+  links to the Thing just added. Not on a label's page. The owner's Add
+  thing dialog is wider (680px) to hold Import, Cancel and both add buttons.
+- **Ctrl+S / ⌘S saves** where a form has a Save (a Thing being edited, the
+  dashboard's card, chart, group and JSON dialogs, maintenance edits, a
+  document, slot limits, a list's note and name, a class, a built-in
+  class) instead of the browser's "Save page"; with nothing to save it does
+  nothing. Save's tooltip names the key.
 - **Accounts and workspaces:** the first account registers with
   `BOOTSTRAP_CODE` and is the admin (README «Setup»); everyone else by
   invite unless an admin opens or closes registration. Invites read
