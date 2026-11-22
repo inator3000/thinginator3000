@@ -1,6 +1,6 @@
 """Single sign-on on Thinginator: the kit tests the protocol and the lockout
-guard; these hold Thinginator's wiring to it (its identity table, its user's
-password switch, the personal workspace an account made by sign-on gets).
+guard; these hold Thinginator's wiring to it (off without the environment,
+its identity table, the personal workspace an account made by sign-on gets).
 
 The provider is the kit's FakeOidcProvider (a local JWKS, no network).
 """
@@ -11,10 +11,12 @@ from uuid import uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from inator_backend_kit.oidc import ProviderSettings
 from inator_backend_kit.oidc.provider import OidcProviderClient
 from inator_backend_kit.oidc.testing import FakeOidcProvider
 from sqlalchemy import select, update
 
+from app import main
 from app.main import app
 from db.models import OidcIdentity, User, Workspace
 from tests.app_http import PUBLIC_ORIGIN
@@ -36,6 +38,18 @@ def idp(monkeypatch) -> FakeOidcProvider:
 
     monkeypatch.setattr(OidcProviderClient, "_http", through_fake)
     return provider
+
+
+@pytest.fixture
+def configured(monkeypatch, idp) -> FakeOidcProvider:
+    """As if OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_AUTO_REGISTER=on were set at startup."""
+
+    provider = ProviderSettings(
+        slug="sso", label="Authentik", issuer=idp.issuer, client_id=idp.client_id
+    )
+    monkeypatch.setattr(main.sso, "provider", provider)
+    monkeypatch.setattr(main.sso, "registration", True)
+    return idp
 
 
 def browser(host: str) -> AsyncClient:
@@ -61,32 +75,37 @@ async def _admin(database, http: AsyncClient) -> dict[str, str]:
     return {"Authorization": f"Bearer {registered.json()['access_token']}"}
 
 
-async def test_an_account_made_by_sign_on_gets_its_personal_workspace(api_database, idp) -> None:
+async def test_without_the_environment_sso_is_off_and_passwords_work(api_database) -> None:
     async with browser("admin") as http:
         admin = await _admin(api_database, http)
-        configured = await http.patch(
-            "/api/admin/sso",
-            json={
-                "provider": {
-                    "slug": "authentik",
-                    "label": "Authentik",
-                    "issuer": idp.issuer,
-                    "client_id": idp.client_id,
-                    "enabled": True,
-                },
-                "registration": True,
-            },
-            headers=admin,
+        options = (await http.get("/api/auth/sign-in-options")).json()
+        assert options == {"password_login": True, "providers": []}
+        status = (await http.get("/api/admin/sso", headers=admin)).json()
+        assert (status["configured"], status["enabled"], status["client_secret_set"]) == (
+            False,
+            False,
+            False,
         )
-        assert configured.status_code == 200, configured.text
-        assert configured.json()["redirect_uri"] == (
-            f"{PUBLIC_ORIGIN}/api/auth/oidc/authentik/callback"
+        assert status["redirect_uri"] == f"{PUBLIC_ORIGIN}/api/auth/oidc/sso/callback"
+
+
+async def test_an_account_made_by_sign_on_gets_its_personal_workspace(
+    api_database, configured
+) -> None:
+    idp = configured
+    async with browser("admin") as http:
+        admin = await _admin(api_database, http)
+        status = (await http.get("/api/admin/sso", headers=admin)).json()
+        assert (status["enabled"], status["label"], status["registration"]) == (
+            True,
+            "Authentik",
+            True,
         )
     async with browser("newcomer") as http:
-        started = await http.get("/api/auth/oidc/authentik/start")
+        started = await http.get("/api/auth/oidc/sso/start")
         assert started.status_code == 302, started.text
         done = await http.get(
-            idp.authorize(started.headers["location"], subject="kaji", preferred_username="kaji")
+            idp.authorize(started.headers["location"], subject="kaji", preferred_username="Каджі")
         )
         assert done.status_code == 303
         assert done.headers["location"] == f"{PUBLIC_ORIGIN}/"
@@ -95,10 +114,10 @@ async def test_an_account_made_by_sign_on_gets_its_personal_workspace(api_databa
         me = await http.get(
             "/api/auth/me", headers={"Authorization": f"Bearer {refreshed.json()['access_token']}"}
         )
-        assert me.json()["username"] == "kaji"
+        assert me.json()["username"] == "kadzhi"
     async with api_database.session_factory() as db:
-        user = (await db.execute(select(User).where(User.username == "kaji"))).scalar_one()
-        assert user.password_login_disabled is False
+        user = (await db.execute(select(User).where(User.username == "kadzhi"))).scalar_one()
+        assert user.password_hash == ""
         assert (
             await db.execute(select(OidcIdentity.subject).where(OidcIdentity.user_id == user.id))
         ).scalar_one() == "kaji"

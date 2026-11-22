@@ -100,9 +100,8 @@ SSO_ROUTES = {
     "POST /api/auth/identities/{identity_id}/unlink": (
         "the caller's own identity, not a workspace row (the kit refuses another's with 404)"
     ),
-    "PUT /api/auth/password-login": "the caller's own password switch: no id",
-    "PATCH /api/admin/sso": "installation single sign-on settings, admin-only: no workspace row",
-    "POST /api/admin/sso/test": "checks a provider's discovery document, admin-only: no workspace row",
+    "POST /api/auth/password/remove": "removes the caller's own password: no id",
+    "POST /api/admin/sso/test": "checks the configured provider's discovery document, admin-only: no workspace row",
 }
 
 

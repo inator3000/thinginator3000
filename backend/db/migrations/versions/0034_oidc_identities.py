@@ -1,21 +1,21 @@
-"""single sign-on: linked identities and the per-account password switch
+"""single sign-on: linked identities
 
 Revision ID: 0034_oidc_identities
 Revises: 0033_dashboard_card_icons
 Create Date: 2026-11-22 18:00:00.000000
 
-One new table and one new column with a server default; nothing is written
-to existing rows:
+One new table; nothing is written to existing rows, and the configuration
+lives in the environment (OIDC_*), not in the database.
 
-- ``oidc_identities``: which OpenID Connect account (``issuer`` + ``subject``)
-  signs which user in. Unique on (issuer, subject): one provider account
-  belongs to one user; unique on (user_id, issuer): a user links at most one
-  account per provider. ``email`` is the provider's last address, for the
-  account page only. Rows go with their user (ON DELETE CASCADE).
-- ``users.password_login_disabled``: the user switched their own password
-  sign-in off (false for every existing account).
+``oidc_identities``: which OpenID Connect account (``issuer`` + ``subject``)
+signs which user in. Unique on (issuer, subject): one provider account belongs
+to one user; unique on (user_id, issuer): a user links at most one account
+per provider. ``email`` is the provider's last address, for the account page
+only. Rows go with their user (ON DELETE CASCADE).
 
-The downgrade drops both; every account signs in with its password again.
+The downgrade drops the table: no identity signs anyone in any more. An
+account made by single sign-on, or whose owner removed their password, has
+an empty password hash and needs an admin's reset code.
 """
 
 from typing import Sequence, Union
@@ -50,16 +50,9 @@ def upgrade() -> None:
         sa.UniqueConstraint("user_id", "issuer", name="uq_oidc_identities_user_issuer"),
     )
     op.create_index("ix_oidc_identities_user_id", "oidc_identities", ["user_id"])
-    op.add_column(
-        "users",
-        sa.Column(
-            "password_login_disabled", sa.Boolean(), nullable=False, server_default=sa.false()
-        ),
-    )
 
 
 def downgrade() -> None:
     """Downgrade schema."""
-    op.drop_column("users", "password_login_disabled")
     op.drop_index("ix_oidc_identities_user_id", table_name="oidc_identities")
     op.drop_table("oidc_identities")

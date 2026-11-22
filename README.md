@@ -134,6 +134,68 @@ turns them off (`/openapi.json` is always served). `DB_POOL_SIZE` (5) and
 statement and end a session left idle inside a transaction; `0` leaves
 PostgreSQL's own setting (no limit by default).
 
+## Single sign-on (OpenID Connect)
+
+Thinginator can sign people in with an OpenID Connect provider, Authentik
+first. It is off until `OIDC_ISSUER` and `OIDC_CLIENT_ID` are set. All of it is
+configured in the environment (`.env`); Settings → Registration → Single
+sign-on only shows the settings and has a **Test** button.
+
+| variable | default | meaning |
+|---|---|---|
+| `OIDC_ISSUER` | unset | the provider's issuer URL, `https://` only, exactly as its discovery document names it |
+| `OIDC_CLIENT_ID` | unset | the client ID at the provider |
+| `OIDC_CLIENT_SECRET` | unset | the client secret; unset makes a public client (PKCE only). Never stored or shown |
+| `OIDC_BUTTON_LABEL` | `SSO` | the provider's name on the login button: "Sign in with Authentik" |
+| `OIDC_ENABLED` | `on` once configured | `off` hides the button and keeps the other values |
+| `OIDC_AUTO_REGISTER` | `off` | `on` makes an account on the first sign-in of an identity nobody has linked |
+| `PASSWORD_LOGIN` | `on` | `off` turns password sign-in off for everyone, but only once an admin has linked their own account |
+| `PASSWORD_LOGIN_BREAK_GLASS` | `off` | emergency only, see below |
+
+If a value cannot be used, the app does not start, and the log names the
+variable.
+
+In Authentik:
+
+1. Go to *Applications → Providers → Create → OAuth2/OpenID Provider*. Set:
+   - Client type: *Confidential*.
+   - Redirect URI (strict): `https://<your origin>/api/auth/oidc/sso/callback`,
+     the one the admin page shows.
+   - **Signing Key: pick one.** The built-in self-signed certificate is enough.
+     Without a key, Authentik signs ID tokens with HS256, and Thinginator
+     refuses those (it accepts only RS*, PS*, ES* and EdDSA). Test then says
+     "pick a signing key in the provider".
+2. Go to *Applications → Create*, pick that provider, and bind the users or
+   groups who may sign in.
+3. Copy the provider's *OpenID Configuration Issuer* into `OIDC_ISSUER`, and
+   its client ID and secret into `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`.
+   Set `OIDC_BUTTON_LABEL=Authentik`, then restart.
+4. As an admin, open Settings → Registration → Single sign-on and press
+   **Test**.
+5. Then go to Settings → Account → Link. This asks for your current password.
+
+Accounts are matched by the provider's subject only, never by e-mail.
+
+An account made with `OIDC_AUTO_REGISTER=on` has no password. Its username
+comes from `preferred_username`:
+
+- Cyrillic is transliterated with Ukraine's national system ("Юлія Їжак" →
+  `yuliia-yizhak`).
+- It is cut to 64 characters, and `-2`, `-3` and so on are added when the
+  name is taken.
+
+Once an account is linked, its owner can remove its password in Settings →
+Account. An admin's reset code gives the account a password again.
+
+**Break-glass (emergency only).** If the provider is down while
+`PASSWORD_LOGIN=off`:
+
+1. Set `PASSWORD_LOGIN_BREAK_GLASS=1` and restart.
+2. Sign in as an admin with your password.
+3. Remove the variable and restart again.
+
+The variable lets only admins in. Each use is logged.
+
 ## Storage
 
 Photos and documents of Things are stored under `THING_FILES_DIR`,

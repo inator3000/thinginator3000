@@ -115,6 +115,11 @@ app.include_router(api_router)
 # session. The kit answers it; this lists it in the OpenAPI document.
 declare_dependency_error_responses(get_db, DATABASE_BUSY_RESPONSE)
 
+# Single sign-on: off until OIDC_ISSUER and OIDC_CLIENT_ID are set (README
+# "Single sign-on"); Settings → Registration shows it read-only. A value that
+# cannot be used stops the app at startup with the variable's name.
+sso = oidc_config_from_env(OidcIdentity)
+
 auth = create_auth_bundle(
     user_model=User,
     invite_model=InviteCode,
@@ -142,9 +147,7 @@ auth = create_auth_bundle(
         cookie_name="thinginator_refresh_token",
         session_model=BrowserSession,
     ),
-    # Single sign-on (Settings → Instance → Registration): off until an admin
-    # fills in a provider; the client secret is OIDC_CLIENT_SECRET only.
-    oidc=oidc_config_from_env(OidcIdentity),
+    oidc=sso,
 )
 setup_inator_app(
     app,

@@ -1,6 +1,6 @@
-"""0034: single sign-on. An existing account keeps everything and its password
-sign-in stays on; one provider account links to one user; the identities go
-with their user; the downgrade takes the table and the switch away and keeps
+"""0034: single sign-on. Only a table is added: an existing account keeps
+every column and value; one provider account links to one user; the
+identities go with their user; the downgrade takes the table away and keeps
 the accounts.
 
 Runs the real migrations on PostgreSQL (with ``INATOR_TEST_POSTGRES_URL``):
@@ -30,6 +30,12 @@ IDENTITY = (
 )
 
 
+USERS_COLUMNS = (
+    "SELECT column_name FROM information_schema.columns"
+    " WHERE table_name = 'users' ORDER BY column_name"
+)
+
+
 async def test_accounts_keep_their_password_and_gain_linkable_identities(
     postgres_database: str,
 ) -> None:
@@ -48,15 +54,15 @@ async def test_accounts_keep_their_password_and_gain_linkable_identities(
                     ),
                     {"id": user, "name": name},
                 )
+            columns_before = (await connection.execute(sa.text(USERS_COLUMNS))).all()
 
         _alembic(migrated_url, "head")
         async with engine.begin() as connection:
-            switches = await connection.execute(
-                sa.text(
-                    "SELECT username, password_login_disabled, password_hash FROM users ORDER BY username"
-                )
+            assert (await connection.execute(sa.text(USERS_COLUMNS))).all() == columns_before
+            kept = await connection.execute(
+                sa.text("SELECT username, password_hash FROM users ORDER BY username")
             )
-            assert switches.all() == [("asuka", False, "hash"), ("misaka", False, "hash")]
+            assert kept.all() == [("asuka", "hash"), ("misaka", "hash")]
             await connection.execute(
                 sa.text(IDENTITY),
                 {"id": uuid4(), "user": misaka, "issuer": ISSUER, "subject": "m"},
@@ -87,9 +93,8 @@ async def test_accounts_keep_their_password_and_gain_linkable_identities(
             ]
             gone = await connection.execute(
                 sa.text(
-                    "SELECT count(*) FROM information_schema.columns WHERE"
-                    " (table_name = 'users' AND column_name = 'password_login_disabled')"
-                    " OR table_name = 'oidc_identities'"
+                    "SELECT count(*) FROM information_schema.tables"
+                    " WHERE table_name = 'oidc_identities'"
                 )
             )
             assert gone.scalar_one() == 0

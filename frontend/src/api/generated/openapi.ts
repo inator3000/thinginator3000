@@ -54,8 +54,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update Sso */
-        patch: operations["update_sso_api_admin_sso_patch"];
+        patch?: never;
         trace?: never;
     };
     "/api/admin/sso/test": {
@@ -301,23 +300,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/auth/password-login": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Password Login */
-        put: operations["password_login_api_auth_password_login_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/auth/password-reset": {
         parameters: {
             query?: never;
@@ -329,6 +311,23 @@ export interface paths {
         put?: never;
         /** Reset Password */
         post: operations["reset_password_api_auth_password_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/password/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove Password */
+        post: operations["remove_password_api_auth_password_remove_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2720,32 +2719,35 @@ export interface components {
             /** Registration Mode */
             registration_mode?: ("invite" | "open" | "closed") | null;
         };
-        /** AdminSsoOut */
+        /**
+         * AdminSsoOut
+         * @description What the environment configured; nothing here is editable.
+         */
         AdminSsoOut: {
+            /** Break Glass */
+            break_glass: boolean;
+            /** Client Id */
+            client_id: string | null;
             /** Client Secret Set */
             client_secret_set: boolean;
+            /** Configured */
+            configured: boolean;
+            /** Enabled */
+            enabled: boolean;
+            /** Issuer */
+            issuer: string | null;
+            /** Label */
+            label: string | null;
             /** Password Login */
             password_login: boolean;
+            /** Password Login Effective */
+            password_login_effective: boolean;
             /** Password Login Lockout */
             password_login_lockout: string | null;
-            provider: components["schemas"]["AdminSsoProviderOut"] | null;
             /** Redirect Uri */
             redirect_uri: string;
             /** Registration */
             registration: boolean;
-        };
-        /** AdminSsoProviderOut */
-        AdminSsoProviderOut: {
-            /** Client Id */
-            client_id: string;
-            /** Enabled */
-            enabled: boolean;
-            /** Issuer */
-            issuer: string;
-            /** Label */
-            label: string;
-            /** Slug */
-            slug: string;
         };
         /** AdminSsoTestOut */
         AdminSsoTestOut: {
@@ -5126,16 +5128,14 @@ export interface components {
         };
         /** SignInMethodsOut */
         SignInMethodsOut: {
-            /** Can Disable Password */
-            can_disable_password: boolean;
+            /** Can Remove Password */
+            can_remove_password: boolean;
             /** Has Password */
             has_password: boolean;
             /** Identities */
             identities: components["schemas"]["IdentityOut"][];
             /** Linkable */
             linkable: components["schemas"]["SignInProviderOut"][];
-            /** Password Login */
-            password_login: boolean;
             /** Password Login Instance */
             password_login_instance: boolean;
         };
@@ -6386,19 +6386,6 @@ export interface components {
             /** Warranty Soon Days */
             warranty_soon_days?: number | null;
         };
-        /** _AdminSsoPatch */
-        _AdminSsoPatch: {
-            /** Password Login */
-            password_login?: boolean | null;
-            provider?: components["schemas"]["_ProviderIn"] | null;
-            /** Registration */
-            registration?: boolean | null;
-        };
-        /** _AdminSsoTestIn */
-        _AdminSsoTestIn: {
-            /** Issuer */
-            issuer: string;
-        };
         /** _CreateTokenIn */
         _CreateTokenIn: {
             /**
@@ -6448,35 +6435,12 @@ export interface components {
             /** Current Password */
             current_password: string;
         };
-        /** _PasswordLoginIn */
-        _PasswordLoginIn: {
-            /** Current Password */
-            current_password: string;
-            /** Enabled */
-            enabled: boolean;
-        };
         /** _PasswordResetIn */
         _PasswordResetIn: {
             /** Code */
             code: string;
             /** New Password */
             new_password: string;
-        };
-        /** _ProviderIn */
-        _ProviderIn: {
-            /** Client Id */
-            client_id: string;
-            /**
-             * Enabled
-             * @default false
-             */
-            enabled?: boolean;
-            /** Issuer */
-            issuer: string;
-            /** Label */
-            label: string;
-            /** Slug */
-            slug: string;
         };
     };
     responses: never;
@@ -6894,106 +6858,6 @@ export interface operations {
             };
         };
     };
-    update_sso_api_admin_sso_patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["_AdminSsoPatch"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminSsoOut"];
-                };
-            };
-            /** @description The access token is missing, invalid or expired, or its session has ended */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: string;
-                    };
-                };
-            };
-            /** @description The request body was not received in time */
-            408: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "request_body_timeout";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description The request body is larger than 1048576 bytes */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "request_body_too_large";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description The database is busy; retry after the Retry-After delay */
-            503: {
-                headers: {
-                    /** @description Seconds to wait before retrying */
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "database_busy";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-        };
-    };
     test_sso_api_admin_sso_test_post: {
         parameters: {
             query?: never;
@@ -7001,11 +6865,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["_AdminSsoTestIn"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -7025,51 +6885,6 @@ export interface operations {
                     "application/json": {
                         detail: string;
                     };
-                };
-            };
-            /** @description The request body was not received in time */
-            408: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "request_body_timeout";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description The request body is larger than 1048576 bytes */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "request_body_too_large";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
             /** @description The database is busy; retry after the Retry-After delay */
@@ -8607,106 +8422,6 @@ export interface operations {
             };
         };
     };
-    password_login_api_auth_password_login_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["_PasswordLoginIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SignInMethodsOut"];
-                };
-            };
-            /** @description The access token is missing, invalid or expired, or its session has ended */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: string;
-                    };
-                };
-            };
-            /** @description The request body was not received in time */
-            408: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "request_body_timeout";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description The request body is larger than 1048576 bytes */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "request_body_too_large";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description The database is busy; retry after the Retry-After delay */
-            503: {
-                headers: {
-                    /** @description Seconds to wait before retrying */
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "database_busy";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-        };
-    };
     reset_password_api_auth_password_reset_post: {
         parameters: {
             query?: never;
@@ -8828,6 +8543,106 @@ export interface operations {
                             };
                         };
                     };
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    remove_password_api_auth_password_remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["_PasswordConfirmIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInMethodsOut"];
+                };
+            };
+            /** @description The access token is missing, invalid or expired, or its session has ended */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The request body was not received in time */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body is larger than 1048576 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_too_large";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
             /** @description The database is busy; retry after the Retry-After delay */

@@ -573,6 +573,12 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
 
 ### Running it yourself
 
+- **Single sign-on** with an OpenID Connect provider such as Authentik, off
+  until `OIDC_ISSUER` and `OIDC_CLIENT_ID` are set (README "Single sign-on").
+  It is configured only from the environment, and the admin page shows it
+  read-only with a Test button. ID tokens must be signed with an asymmetric
+  key, so pick a signing key in Authentik. Migration `0034` adds the
+  `oidc_identities` table and nothing else.
 - **PostgreSQL 16 or newer**, an empty database owned by its own role, with a
   UTF-8 locale (`en_US.utf8`, the `postgres` image's default). The app
   refuses to migrate or start on a database created with the `C` or `POSIX`

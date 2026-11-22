@@ -18,7 +18,7 @@ from inator_backend_kit import (
     UUIDv7WorkspaceMembershipMixin,
     WorkspaceOwnedMixin,
 )
-from inator_backend_kit.oidc import PasswordLoginFieldsMixin, UUIDv7OidcIdentityMixin
+from inator_backend_kit.oidc import UUIDv7OidcIdentityMixin
 from inator_backend_kit.push import UUIDv7PushSubscriptionMixin
 from sqlalchemy import (
     JSON,
@@ -49,7 +49,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 from db.base import Base
 
 
-class User(UUIDv7AuthUserMixin, AdminUserFieldsMixin, PasswordLoginFieldsMixin, Base):
+class User(UUIDv7AuthUserMixin, AdminUserFieldsMixin, Base):
     __tablename__ = "users"
 
     default_workspace_id: Mapped[UUID | None] = mapped_column(
