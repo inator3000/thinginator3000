@@ -513,6 +513,7 @@ function afterDelete() {
         v-model:show="addingInside"
         :parent="{ id: thing.id, name: thing.name, is_place: thing.is_place }"
         @saved="refresh"
+        @added-another="refresh"
       />
       <MoveModal v-model:show="moving" :thing="thing" @moved="refresh" />
       <AddToListModal v-model:show="addingToList" v-model:lists="inLists" :thing="thing" />

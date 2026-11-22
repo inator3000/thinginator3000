@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import {
   Button,
   ComboBox,
@@ -50,6 +51,8 @@ const emit = defineEmits<{
   imported: []
   /** That import's dialog closed, its summary read; `imported` if an import ran in it. */
   importClosed: [imported: boolean]
+  /** "Add and add another" added this Thing; the dialog stays open for the next. */
+  addedAnother: [thing: Thing]
 }>()
 
 const {
@@ -84,11 +87,23 @@ const {
   undoClassBlock,
   pickCurrency,
   dirty,
+  added,
   save,
-} = useThingFormState(props, show, (saved) => {
-  emit('saved', saved)
-  show.value = false
-})
+} = useThingFormState(
+  props,
+  show,
+  (saved) => {
+    emit('saved', saved)
+    show.value = false
+  },
+  (saved) => {
+    emit('addedAnother', saved)
+    // The next one's name is typed next.
+    void nextTick(() =>
+      form.value?.querySelector<HTMLElement>('[data-focus="name"] input')?.focus(),
+    )
+  },
+)
 
 const title = computed(() =>
   editing.value
@@ -162,24 +177,41 @@ watch(importing, (open) => {
 // A Save the form refused shows why: the first field it marked, scrolled to and focused.
 // So does one the server refused for a field it named (a number that is no number).
 // A Save the server refused otherwise shows why where the user is: its notice is revealed.
-async function submit() {
-  await save()
+// The button pressed spins; the other waits.
+const pressedAnother = ref(false)
+async function submit(another = false) {
+  pressedAnother.value = another
+  await save({ another })
   if (Object.keys(errors.value).length || fieldSummary.value) void revealInvalid(form.value)
 }
+
+// A run of Things in one place (a box's cables, a shelf's books): each added
+// keeps the dialog open for the next. Not on a label's page, whose number
+// goes to the one Thing it makes.
+const canAddAnother = computed(() => !editing.value && !props.initial.asset)
+// Import at the left and Cancel, "Add and add another" and Add thing at the
+// right need a wider card to keep Import apart; on a phone the sheet stacks them.
+const footerWide = computed(() => canImport.value && canAddAnother.value)
 </script>
 
 <template>
   <Modal
     v-model:show="show"
     :title="title"
-    size="compact"
+    :size="footerWide ? 'medium' : 'compact'"
     :busy="saving"
     :dirty="dirty"
     @after-enter="focusField"
     @after-leave="leaving = false"
   >
-    <form v-if="rendered" ref="form" class="t-form" @submit.prevent="submit">
+    <form v-if="rendered" ref="form" class="t-form" @submit.prevent="submit()">
       <FormStack :gap="16">
+        <!-- What "Add and add another" just added, its page a click away. -->
+        <InlineNotice v-if="added" tone="success" role="status">
+          Added
+          <RouterLink class="t-form__added" :to="`/things/${added.id}`">{{ added.name }}</RouterLink
+          >.
+        </InlineNotice>
         <FormStack>
           <div class="t-form__name">
             <Field label="Name" :error="errors.name" data-focus="name">
@@ -331,9 +363,24 @@ async function submit() {
           </Button>
         </template>
         <Button :disabled="saving" @click="requestClose">Cancel</Button>
-        <Button variant="primary" :loading="saving" @click="submit">{{
-          editing ? 'Save' : 'Add thing'
-        }}</Button>
+        <!-- Beside Add thing, the one that also adds and keeps the dialog for the next. -->
+        <Button
+          v-if="canAddAnother"
+          :disabled="saving && !pressedAnother"
+          :loading="saving && pressedAnother"
+          @click="submit(true)"
+        >
+          Add and add another
+        </Button>
+        <Button
+          variant="primary"
+          :disabled="saving && pressedAnother"
+          :loading="saving && !pressedAnother"
+          @click="submit()"
+          >{{
+            editing ? 'Save' : 'Add thing'
+          }}</Button
+        >
       </ModalFooter>
     </template>
   </Modal>
@@ -372,6 +419,10 @@ async function submit() {
 .t-form__more:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--color-brand) 45%, transparent);
   outline-offset: 2px;
+}
+.t-form__added {
+  color: inherit;
+  font-weight: 600;
 }
 .t-form__progress {
   margin: 6px 0 0;

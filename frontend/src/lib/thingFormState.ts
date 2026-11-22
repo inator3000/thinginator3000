@@ -45,6 +45,8 @@ export function useThingFormState(
   source: ThingFormSource,
   show: Ref<boolean>,
   onSaved: (thing: Thing) => void,
+  /** "Add and add another" added this one: the form stays open for the next. */
+  onAddedAnother: (thing: Thing) => void = () => {},
 ) {
   const settings = useSettingsStore()
   const draft = ref<ThingDraft>(emptyDraft(settings.defaultCurrency))
@@ -68,6 +70,8 @@ export function useThingFormState(
   const photoProgress = ref('')
   const documents = ref<File[]>([])
   const documentProgress = ref('')
+  // The Thing "Add and add another" added last, said above the emptied form.
+  const added = ref<Thing | null>(null)
   const toast = useToast()
 
   const editing = computed(() => !!source.thing)
@@ -202,6 +206,7 @@ export function useThingFormState(
   watch(show, (open) => {
     if (!open) return
     const thing = source.thing
+    added.value = null
     failure.value = ''
     touched.value = false
     refusedCurrency.value = ''
@@ -240,7 +245,33 @@ export function useThingFormState(
     if (!thing) void loadNextAsset()
   })
 
-  async function save() {
+  // The next Thing after one "Add and add another" added: the choices that
+  // hold for a run of Things (its place, classes, status, whether it is a
+  // place, tags, currency, the blocks taken off) stay; what is the one Thing's
+  // own (name, number, notes, photos, documents, details, purchase, the
+  // classes' values) starts empty again. Nothing typed yet: no change to lose.
+  function startAnother(saved: Thing) {
+    const kept = draft.value
+    draft.value = {
+      ...emptyDraft(kept.currency),
+      status: kept.status,
+      is_place: kept.is_place,
+      tags: [...kept.tags],
+    }
+    newPurchaseShown.value = purchaseShownOnCreate(draft.value)
+    fieldValues.value = openingValues(null)
+    photos.value = []
+    photoProgress.value = ''
+    documents.value = []
+    documentProgress.value = ''
+    touched.value = false
+    added.value = saved
+    opened.value = snapshot()
+    nextAsset.value = ''
+    void loadNextAsset()
+  }
+
+  async function save(options: { another?: boolean } = {}) {
     touched.value = true
     if (Object.keys(formErrors(draft.value, removed.value)).length) return
     if (Object.keys(fieldErrors.value).length) return
@@ -276,7 +307,10 @@ export function useThingFormState(
         await addFiles(saved, photos.value, 'photo', photoProgress)
         await addFiles(saved, documents.value, 'document', documentProgress)
       }
-      onSaved(saved)
+      if (options.another && !source.thing) {
+        startAnother(saved)
+        onAddedAnother(saved)
+      } else onSaved(saved)
     } catch (error) {
       const field =
         isApiError(error) && error.status === 422
@@ -356,6 +390,7 @@ export function useThingFormState(
     undoClassBlock,
     pickCurrency,
     dirty,
+    added,
     save,
   }
 }

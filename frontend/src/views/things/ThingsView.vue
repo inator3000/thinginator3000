@@ -1190,7 +1190,13 @@ onMounted(() => {
       />
     </div>
 
-    <ThingFormModal v-model:show="adding" :parent="addParent" @saved="added" @imported="imported" />
+    <ThingFormModal
+      v-model:show="adding"
+      :parent="addParent"
+      @saved="added"
+      @added-another="imported"
+      @imported="imported"
+    />
     <ImportModal v-if="owner" v-model:show="importing" @imported="imported" />
   </PageShell>
 </template>

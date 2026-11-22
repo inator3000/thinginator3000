@@ -1,9 +1,11 @@
 // The Add thing dialog of a workspace's owner offers "Import from a file"
 // among its footer's actions, in the sans of Cancel and Add thing and as tall
 // as they are (a link in the monospace of a count would read as a status).
-// It stands apart from them: at the footer's left edge on a desktop, Cancel
-// and Add thing at the right; on a phone a row of its own over them, which
-// still share theirs. Measured in Chromium with the kit's and the app's styles.
+// It stands apart from them: at the footer's left edge on a desktop, Cancel,
+// "Add and add another" and Add thing at the right, on one line; on a phone a
+// row of its own over them, Add thing across the sheet, Cancel and "Add and
+// add another" sharing the row under it. Measured in Chromium with the kit's
+// and the app's styles.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -71,16 +73,19 @@ async function openAsOwner(width: number, height: number) {
     inset: { left: Math.round(form.left), right: Math.round(form.right) },
     importing: look('Import from a file'),
     cancel: look('Cancel'),
+    another: look('Add and add another'),
     add: look('Add thing'),
   }
 }
 
-it('at 1280 puts "Import from a file" at the footer\'s left edge, Cancel and Add thing at its right, on one line', async () => {
-  const { inset, importing, cancel, add } = await openAsOwner(1280, 800)
+it('at 1280 puts "Import from a file" at the footer\'s left edge, Cancel, "Add and add another" and Add thing at its right, on one line', async () => {
+  const { inset, importing, cancel, another, add } = await openAsOwner(1280, 800)
   expect(importing.left).toBe(inset.left)
   expect(add.right).toBe(inset.right)
   expect(cancel.left - importing.right).toBeGreaterThan(100)
-  expect(add.left).toBeGreaterThan(cancel.right)
+  expect(another.left).toBeGreaterThan(cancel.right)
+  expect(add.left).toBeGreaterThan(another.right)
+  expect([another.top, another.height]).toEqual([add.top, add.height])
   expect([importing.top, importing.height, importing.font]).toEqual([
     cancel.top,
     cancel.height,
@@ -89,11 +94,14 @@ it('at 1280 puts "Import from a file" at the footer\'s left edge, Cancel and Add
   expect(add.top).toBe(cancel.top)
 })
 
-it('at 390 gives "Import from a file" a row of its own over Cancel and Add thing, which share theirs', async () => {
-  const { inset, importing, cancel, add } = await openAsOwner(390, 844)
-  expect(importing.bottom).toBeLessThanOrEqual(cancel.top)
-  expect(add.top).toBe(cancel.top)
-  expect(add.left).toBeGreaterThan(cancel.right)
+it('at 390 gives "Import from a file" a row of its own, then Add thing, then Cancel beside "Add and add another"', async () => {
+  const { inset, importing, cancel, another, add } = await openAsOwner(390, 844)
+  expect(importing.bottom).toBeLessThanOrEqual(add.top)
+  expect([add.left, add.right]).toEqual([inset.left, inset.right])
+  expect(add.bottom).toBeLessThanOrEqual(cancel.top)
+  expect(another.top).toBe(cancel.top)
+  expect(another.left).toBeGreaterThan(cancel.right)
+  expect(another.right).toBe(inset.right)
   expect([importing.left, importing.right]).toEqual([inset.left, inset.right])
   expect([importing.height, importing.font]).toEqual([cancel.height, cancel.font])
 })
