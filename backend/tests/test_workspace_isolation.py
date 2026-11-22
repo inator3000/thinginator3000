@@ -105,6 +105,15 @@ SSO_ROUTES = {
 }
 
 
+# An account's picture: not a workspace row. Who may see it (its owner, the
+# admin, anyone sharing a workspace) is test_avatars_api's.
+AVATAR_ROUTES = {
+    "GET /api/avatars/{user_id}/{version}": (
+        "an account's picture, not a workspace row; test_avatars_api covers who may see it"
+    ),
+}
+
+
 # Writes that name no workspace row: nothing for the probe runner to send B's ids in.
 NO_ID_ROUTES = {
     **{
@@ -121,6 +130,8 @@ NO_ID_ROUTES = {
         )
     },
     "PUT /api/account/maintenance-digest": "the caller's own digest setting: no id",
+    "PUT /api/auth/avatar": "the caller's own picture (backend-kit avatars): no id",
+    "DELETE /api/auth/avatar": "the caller's own picture (backend-kit avatars): no id",
     "PATCH /api/admin/settings": "installation settings, admin-only: no workspace row",
     "POST /api/invites": "an installation invite, admin-only: no workspace row",
     "POST /api/workspaces": "creates a workspace of the caller's: no id",
@@ -680,6 +691,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 excluded={
                     **NO_ID_ROUTES,
                     **SSO_ROUTES,
+                    **AVATAR_ROUTES,
                     **{
                         route: (
                             "an invite code is the capability to join its workspace, by "
@@ -874,6 +886,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 "GET /api/things/children",
                 *NO_ID_ROUTES,
                 *SSO_ROUTES,
+                *AVATAR_ROUTES,
             }
             # The runner proves something only if it reached the routes.
             assert len(report.probed) >= 18, report.probed
