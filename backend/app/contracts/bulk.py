@@ -82,6 +82,20 @@ class ThingsExportIn(StrictRequestModel):
     hide_outside_names: bool = False
 
 
+# A column as the Things table names it: ``price``, or a class field, ``server.ram``.
+TableColumn = Annotated[str, Field(min_length=1, max_length=401)]
+
+
+class ThingsCsvIn(StrictRequestModel):
+    """The Things picked, as a CSV table (``POST /things.csv``)."""
+
+    ids: BulkIds
+    # The table's columns in its order; left out, the table's default ones.
+    columns: Annotated[list[TableColumn], bounded_collection(max_length=40)] | None = None
+    # A last row per currency with what the owned ones cost together.
+    totals: bool = False
+
+
 class BulkOutcome(StrEnum):
     DONE = "done"
     # Nothing to do: already in the list.

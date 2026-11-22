@@ -364,6 +364,7 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
         # ``ids`` are the pages put in order, the Things exported.
         "PUT /api/dashboards/order": ids(ids="dashboard_id"),
         "POST /api/things:export": ids(ids="thing_id"),
+        "POST /api/things.csv": ids(ids="thing_id"),
         # The page opened last, by its id.
         "PUT /api/dashboards/last": ids(id="dashboard_id"),
         # An item field accepts Things of these classes.
@@ -411,6 +412,7 @@ def _class_body(name: str, ids: dict[str, str]) -> dict:
 async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
     from app.main import app
     from app.transport.dependencies import get_db
+    from app.transport.http.exports import csv_export_rate_limit
 
     async with fresh_database() as database:
 
@@ -419,6 +421,9 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 yield session
 
         app.dependency_overrides[get_db] = _db
+        # The probe asks for a CSV more often than one client may in a minute
+        # (6), each time as the same client; test_csv_export covers the limit.
+        app.dependency_overrides[csv_export_rate_limit] = lambda: None
         try:
             client_a, token_a = await _member(database, "alice")
             client_b, token_b = await _member(database, "bob")
@@ -797,6 +802,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         "ids": [ids["ids"], *(one for one in order_now if one != ids["ids"])]
                     },
                     "POST /api/things:export": lambda ids: {"ids": [ids["ids"]]},
+                    "POST /api/things.csv": lambda ids: {"ids": [ids["ids"]]},
                     "PUT /api/dashboards/last": lambda ids: {"id": ids["id"]},
                     # A card's search names a list by its name, not its id: no id in the body.
                     "POST /api/dashboards/{dashboard_id}/cards": {
@@ -897,6 +903,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
             assert bob_class["fields"][1]["slot"]["max"] is None
         finally:
             app.dependency_overrides.pop(get_db, None)
+            app.dependency_overrides.pop(csv_export_rate_limit, None)
 
 
 async def _bare_workspace(db, label: str) -> Workspace:

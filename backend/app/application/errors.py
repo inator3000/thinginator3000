@@ -24,6 +24,7 @@ QUERY_INVALID = "thing.query_invalid"
 SORT_FIELD_INVALID = "thing.sort_field_invalid"
 FIELDS_INVALID = "thing.fields_invalid"
 CHILDREN_TOO_MANY = "thing.children_too_many"
+COLUMNS_INVALID = "thing.columns_invalid"
 
 
 def thing_not_found() -> NotFoundError:
@@ -107,6 +108,15 @@ def children_too_many(most: int) -> InvalidInputError:
     return InvalidInputError(
         CHILDREN_TOO_MANY,
         f"the parents named times limit is at most {most}: ask fewer or a lower limit",
+        params={"most": most},
+    )
+
+
+def columns_invalid(most: int) -> InvalidInputError:
+    return InvalidInputError(
+        COLUMNS_INVALID,
+        f"columns are the table's columns (name, price…) or class fields as class.field,"
+        f" at most {most}",
         params={"most": most},
     )
 
