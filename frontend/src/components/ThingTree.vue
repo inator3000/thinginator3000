@@ -130,12 +130,50 @@ async function loadSome(ids: string[]) {
   }
 }
 
+// A page more of matches adds to the tree and moves nothing already drawn:
+// each row drawn keeps its parent, its level, its fold, its place among its
+// siblings and whether it is open. What came is drawn where it belongs,
+// after what was there. A new search (or All places) draws the tree anew.
+interface Held {
+  /** The row's chain, folded places first: the row id last. */
+  chain: string[]
+  open: boolean
+  /** Its place in the rows drawn. */
+  order: number
+}
+const held = reactive(new Map<string, Held>())
+let drawn: { chain: string[]; open: boolean }[] = []
+watch(
+  () => props.matches,
+  (now, before) => {
+    const more =
+      before.length > 0 &&
+      now.length > before.length &&
+      before.every((one, index) => now[index]?.id === one.id)
+    if (!more) {
+      held.clear()
+      return
+    }
+    drawn.forEach(({ chain, open }, order) => {
+      held.set(chain[chain.length - 1] as string, { chain, open, order })
+    })
+  },
+  { flush: 'sync' },
+)
+watch(
+  () => props.allPlaces,
+  () => held.clear(),
+  { flush: 'sync' },
+)
+
 interface NodeRow {
   kind: 'node'
   key: string
   node: TreeNode
   /** The places folded into this row before its own, top first. */
   lead: TreeNode[]
+  /** The ids this row draws, its own last: its lead but what it shares with a fold beside it. */
+  fold: string[]
   item: ThingListItem | null
   level: number
   parent: string | null
@@ -187,22 +225,71 @@ const rows = computed<TreeRow[]>(() => {
   }
   const keep = (id: string) =>
     everything.has(id) || unfolded.has(id) || (props.allPlaces && holdsMore(id))
+  // The rows drawn before a page more, by the first id each draws.
+  const heldBy = new Map([...held.values()].map((one) => [one.chain[0] as string, one]))
+  // A fold drawn stays while it still leads where it did, through places no
+  // page has made matches and the user has not unfolded.
+  const heldFold = (first: string) => {
+    const was = heldBy.get(first)?.chain
+    const holds = was?.every(
+      (id, at) =>
+        at === was.length - 1 ||
+        (!nodes.get(id)?.match &&
+          !everything.has(id) &&
+          !unfolded.has(id) &&
+          !!nodes.get(id)?.branch.includes(was[at + 1] as string)),
+    )
+    return holds ? was : undefined
+  }
+  // The chains to draw from `first`: its fold, and beside a fold drawn
+  // before, a row for each Thing a page more brought into one of its places,
+  // named from the fold's top down to it ("Office › lamp" beside "Office › Rack").
+  const chainsFrom = (first: string): { chain: string[]; own: string[] }[] => {
+    const was = heldFold(first)
+    if (!was) {
+      const chain = foldedChain(nodes, first, keep)
+      return [{ chain, own: chain }]
+    }
+    const out = [{ chain: was, own: was }]
+    for (let at = was.length - 2; at >= 0; at--) {
+      const lead = was.slice(0, at + 1)
+      const inside = (nodes.get(was[at] as string) as TreeNode).branch
+      for (const other of drawnFirst(branchOrder(inside))) {
+        if (other === was[at + 1]) continue
+        for (const one of chainsFrom(other))
+          out.push({ chain: [...lead, ...one.chain], own: one.own })
+      }
+    }
+    return out
+  }
+  // Siblings drawn before keep their order, ahead of the ones a page more brought.
+  const drawnFirst = (ids: string[]) => {
+    const at = (id: string) => {
+      const one = heldBy.get(id)
+      return one ? one.order : Number.POSITIVE_INFINITY
+    }
+    return ids
+      .map((id, index) => ({ id, index, at: at(id) }))
+      .sort((a, b) => (a.at === b.at ? a.index - b.index : a.at - b.at))
+      .map((one) => one.id)
+  }
   // Each node is one row: a key, a focus and a place in the keys' walk.
   const shown = new Set<string>()
   const walk = (ids: string[], level: number, parent: string | null, extra: MoreRow[]) => {
-    const entries = ids.flatMap((first) => {
-      const chain = foldedChain(nodes, first, keep)
-      const id = chain[chain.length - 1] as string
-      const item = nodes.get(id)?.thing ?? known.value.get(id) ?? null
-      const node = nodes.get(id) ?? (item ? plain(item) : null)
-      if (!node || chain.some((one) => shown.has(one))) return []
-      const lead = chain.slice(0, -1).map((one) => nodes.get(one) as TreeNode)
-      return [{ chain, id, item, node, lead }]
-    })
+    const entries = drawnFirst(ids).flatMap((first) =>
+      chainsFrom(first).flatMap(({ chain, own }) => {
+        const id = chain[chain.length - 1] as string
+        const item = nodes.get(id)?.thing ?? known.value.get(id) ?? null
+        const node = nodes.get(id) ?? (item ? plain(item) : null)
+        if (!node || own.some((one) => shown.has(one))) return []
+        const lead = chain.slice(0, -1).map((one) => nodes.get(one) as TreeNode)
+        return [{ own, id, item, node, lead }]
+      }),
+    )
     const setsize = entries.length + extra.length
-    entries.forEach(({ chain, id, item, node, lead }, index) => {
-      if (chain.some((one) => shown.has(one))) return
-      for (const one of chain) shown.add(one)
+    entries.forEach(({ own, id, item, node, lead }, index) => {
+      if (own.some((one) => shown.has(one))) return
+      for (const one of own) shown.add(one)
       const count = countOf(id, item)
       const leads = node.branch.length > 0
       const empty = node.isPlace && count === 0 && !leads
@@ -210,13 +297,16 @@ const rows = computed<TreeRow[]>(() => {
       const expandable = leads || (!deep && (count ?? 0) > 0)
       const open =
         expandable &&
-        (toggled.get(id) ?? (leads && (!node.match || props.matches.length <= AUTO_OPEN_MATCHES)))
+        (toggled.get(id) ??
+          held.get(id)?.open ??
+          (leads && (!node.match || props.matches.length <= AUTO_OPEN_MATCHES)))
       const slotId = item?.slot_field_id
       const row: NodeRow = {
         kind: 'node',
         key: id,
         node,
         lead,
+        fold: own,
         item,
         level,
         parent,
@@ -377,6 +467,7 @@ watch(
   rows,
   (now) => {
     if (!now.some((row) => row.key === focusKey.value)) focusKey.value = now[0]?.key ?? ''
+    drawn = now.flatMap((row) => (row.kind === 'node' ? [{ chain: row.fold, open: row.open }] : []))
   },
   { immediate: true },
 )

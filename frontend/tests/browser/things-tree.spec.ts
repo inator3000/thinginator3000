@@ -1,8 +1,8 @@
 // The Things page's Tree view in Chromium, with the kit's and the app's
 // styles: a tree the keys walk as a tree (APG), picks in selection mode, the
 // counts in one column whether or not a row has a menu, "N more inside"
-// where its siblings' names start, a place's menu, All places, and Open all
-// in one request.
+// where its siblings' names start, a place's menu, All places, Open all in
+// one request, and a page more that leaves the rows on screen where they were.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -33,6 +33,7 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 import { workspaceStore } from '../../src/api/client'
+import ThingTree from '../../src/components/ThingTree.vue'
 import ThingsView from '../../src/views/things/ThingsView.vue'
 
 const uuid = (n: number) => `019f0000-0000-7000-8000-${String(n).padStart(12, '0')}`
@@ -353,4 +354,43 @@ describe('the Tree view', () => {
       expect(item('part 0')).toBeUndefined()
     })
   }
+})
+
+describe('the Tree, a page more', () => {
+  it('leaves the rows on screen where they were when it adds above them', async () => {
+    await page.viewport(1280, 800)
+    const shelf = { id: uuid(9), name: 'Shelf', is_place: true }
+    const first = [
+      thing(1, 'hulk', [home, office, rack], 0),
+      ...Array.from({ length: 60 }, (_, n) => thing(200 + n, `box ${n + 10}`, [shelf])),
+    ]
+    const memory = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:rest(.*)*', component: { template: '<p />' } }],
+    })
+    wrapper = mount(ThingTree, {
+      attachTo: document.body,
+      props: { slotNames: new Map(), slotOrder: new Map(), places: [], matches: first },
+      global: { plugins: [memory] },
+    })
+    await settle()
+    const watched = () => item('box 40')!
+    watched().scrollIntoView({ block: 'center' })
+    await settle()
+    const top = box(watched()).top
+    expect(window.scrollY).toBeGreaterThan(0)
+    // Three more in the Rack, far above the screen, and one more box at the end.
+    await wrapper.setProps({
+      matches: [
+        ...first,
+        thing(2, 'nas', [home, office, rack]),
+        thing(3, 'pve-1', [home, office, rack]),
+        thing(4, 'pve-2', [home, office, rack]),
+        thing(300, 'box 99', [shelf]),
+      ],
+    })
+    await settle()
+    expect(item('nas')).toBeTruthy()
+    expect(Math.round(box(watched()).top)).toBe(Math.round(top))
+  })
 })
