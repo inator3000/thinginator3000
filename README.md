@@ -329,6 +329,37 @@ Things, classes and fields name each other by ids that mean something in that
 export only (`t1`, `c1`, `f1`). No row id, workspace, user, email or token is
 in it; history entries keep their names and values without the ids.
 
+### CSV for a spreadsheet
+
+Export CSV in the Things page's list menu (the list's name at the head of
+the results, while the list finds something) writes every Thing it finds,
+with its search and order (`GET /api/things.csv`, the parameters of
+`GET /api/things` without `limit` and `cursor`, plus `columns`); Export → Export
+CSV in the selection bar, the Things picked in their order (`POST
+/api/things.csv` with `{ids, columns}`, up to 200); ⋮ → Export inside as CSV on
+a Thing that holds others, everything inside it at any depth with a last row per
+currency of what the owned ones cost (`GET /api/things.csv?within=<id>&totals=true`,
+404 for a Thing the workspace does not have; the bill of materials).
+
+`columns` are the Things table's own, in its order (`name`, `class`, `place`,
+`status`, `quantity`, `maker`, `model`, `serial`, `price`, `bought`, `warranty`,
+`added`, or a class field as the search names it, `server.ram`; at most 40,
+422 `thing.columns_invalid` otherwise); the app sends the ones the table shows.
+Every row starts with its label number and also has its path, status, quantity,
+price with its total (price × quantity) and currency, purchase date and
+warranty end; one of those the workspace hides only when asked for. A class
+field's header names its class and unit (`Server · RAM (GB)`). Dates are ISO
+(`2026-01-02`), prices plain numbers (`100.50`); a price that names no currency
+is in the workspace's.
+
+The file is UTF-8 with a byte order mark (Excel opens Cyrillic as it is),
+RFC 4180 (commas, double quotes doubled, CRLF), and a cell that starts with
+`=`, `+`, `-` or `@` and is not a plain number gets a leading `'`, so no
+spreadsheet runs it as a formula. It is sent as it is read, 200 Things at a
+time, each page in a transaction of its own closed before it is sent. The same
+owners and editors as the ZIP, at most `THING_EXPORT_RATE_PER_MINUTE` (6) per
+client, counted apart from the ZIP's.
+
 A Thing's export (`/api/things/<id>/export`) carries no lists: a list is the
 workspace's, and a part of it would hold Things that are not in the export.
 

@@ -137,8 +137,9 @@ export function showsInside(thing: Thing): boolean {
 
 /** The page's ⋯ menu for an owner or editor (`canEdit`): the moves, Add
  * class in edit mode (`edit`) as the page's other class actions are, Add to
- * list, a "Mark as" submenu of the other statuses, Export, a divider, then
- * Delete. A viewer changes nothing: none of it. */
+ * list, a "Mark as" submenu of the other statuses, Export, and for a Thing
+ * holding others its contents as a CSV, a divider, then Delete. A viewer
+ * changes nothing: none of it. */
 export function thingMenu(thing: Thing, canEdit = false, edit = false): ActionMenuOption[] {
   if (!canEdit) return []
   // One "Mark as" row; the statuses other than the current one inside it.
@@ -153,6 +154,7 @@ export function thingMenu(thing: Thing, canEdit = false, edit = false): ActionMe
     { key: 'list', label: 'Add to list' },
     { key: 'status', label: 'Mark as', children: status },
     { key: 'export', label: 'Export' },
+    ...(thing.descendants_count > 0 ? [{ key: 'export-csv', label: 'Export inside as CSV' }] : []),
     { type: 'divider', key: 'before-delete' },
     { key: 'delete', label: 'Delete' },
   ]

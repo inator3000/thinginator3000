@@ -474,6 +474,13 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   saved, a static one's Things in its own order with their notes. A Thing's
   export has none. Version 3 carries each Thing's repeating maintenance and
   skipped entries; an older export imports as before.
+- **CSV for a spreadsheet.** Export CSV in the Things page's list menu (every
+  Thing the search finds), Export → Export CSV in the selection bar (the picked) and ⋮ → Export inside as
+  CSV on a place (everything inside, with a total per currency of what the
+  owned ones cost) download the table's columns plus label number, path,
+  status, quantity, price, total, currency, purchase date and warranty end:
+  UTF-8 with a BOM for Excel, RFC 4180, formulas defused (`GET`/`POST
+  /things.csv`).
 - **Import of a Thinginator export.** Settings → General → Contents → Import
   → Thinginator export brings what an Export made, here or in another Thinginator: the tree,
   classes (the same class is used, one with other fields or units comes as

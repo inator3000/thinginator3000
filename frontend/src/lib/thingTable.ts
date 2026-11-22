@@ -406,6 +406,12 @@ function storedColumns(): string[] | null {
   }
 }
 
+/** The columns last chosen here for the table, else its default: what a CSV of a place's contents
+ * has, away from the Things page. */
+export function chosenColumns(): string[] {
+  return storedColumns() ?? [...DEFAULT_COLUMNS]
+}
+
 /**
  * The table's columns: `?cols=name,class,server.ram` in the address (a
  * shared link opens as it was sent), else the last ones chosen here, else

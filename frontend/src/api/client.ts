@@ -618,6 +618,17 @@ export const api = {
       json: { ids, contents, hide_outside_names: hideOutsideNames },
       responseType: 'response',
     }),
+  /** What the Things page lists (its search, place and order), every page of it, as a CSV of the
+   * table's `columns`; `totals`: a last row per currency with what the owned ones cost. */
+  exportThingsCsv: (query: { q?: string; within?: string; columns: string[]; totals?: boolean }) =>
+    request<Response>('/things.csv', { query, responseType: 'response' }),
+  /** The Things picked, in their order, as `exportThingsCsv` writes them. */
+  exportPickedCsv: (ids: string[], columns: string[]) =>
+    request<Response>('/things.csv', {
+      method: 'POST',
+      json: { ids, columns },
+      responseType: 'response',
+    }),
   settings: (init: ApiRequestOptions = {}) => request<WorkspaceSettings>('/settings', init),
   // The workspaces themselves: the one in the path, not the active one (no X-Workspace-ID).
   createWorkspace: (name: string) =>

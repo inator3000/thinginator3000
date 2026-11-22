@@ -34,6 +34,7 @@ import {
   useMediaQuery,
   useRowSelection,
   useSelectionMode,
+  useToast,
 } from '@inator/ui-kit/v2'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
@@ -57,6 +58,7 @@ import ThingTile from '../../components/ThingTile.vue'
 import ThingTree from '../../components/ThingTree.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
 import { hiddenColumns } from '../../lib/builtin'
+import { saveCsv } from '../../lib/csvExport'
 import {
   type PlacesShown,
   type QueryProblem,
@@ -312,6 +314,27 @@ const sentQuery = computed(() =>
     ? withDefaultSearch(baseSearch.value, query.value, vocabulary.value)
     : query.value.trim(),
 )
+// Export CSV (the list switcher's menu): every Thing the list finds, as the
+// search was sent (the default search in it) and in its order, with the
+// table's columns as they show.
+const toast = useToast()
+const csvBusy = ref(false)
+async function exportCsv() {
+  csvBusy.value = true
+  try {
+    await saveCsv(
+      await api.exportThingsCsv({
+        q: sentQuery.value || undefined,
+        within: place.value || undefined,
+        columns: shown.value,
+      }),
+    )
+  } catch (error) {
+    toast.error(requestFailureMessage(error, 'The CSV could not be made'))
+  } finally {
+    csvBusy.value = false
+  }
+}
 // The server reads at most QUERY_MAX_LENGTH of the default and what is typed
 // together: the box holds what is left.
 const typedRoom = computed(() => {
@@ -982,6 +1005,8 @@ onMounted(() => {
             :state="pageState"
             :can-edit="canEdit"
             :plain="plainPage"
+            :exportable="!!found.length && !refused && !csvBusy"
+            @export="exportCsv"
             @apply="applyState"
             @reset="resetPage"
             @settled="listSettled"
@@ -1184,6 +1209,7 @@ onMounted(() => {
         :picked="sel.pickedItems.value"
         :all-picked="sel.allPicked.value"
         :loaded-of="sel.loadedOf.value"
+        :columns="shown"
         @pick-all="sel.pickAll"
         @done="toggleSelecting"
         @finish="bulkFinished"

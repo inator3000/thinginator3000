@@ -30,6 +30,7 @@ const api = vi.hoisted(() => ({
   addListItems: vi.fn(),
   bulkThings: vi.fn(),
   exportThings: vi.fn(),
+  exportPickedCsv: vi.fn(),
 }))
 vi.mock('@inator/ui-kit/runtime', async (original) => {
   const real = await original<typeof import('@inator/ui-kit/runtime')>()
@@ -193,6 +194,16 @@ const toasts = () =>
 function click(element: HTMLElement | undefined | null, init: MouseEventInit = {}) {
   expect(element).toBeTruthy()
   element?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }))
+}
+// The bar's Export menu, and one of its rows.
+async function exportMenu(label: string) {
+  const trigger = button('Export', bar() ?? document)
+  click(trigger)
+  await flushPromises()
+  const menu = document.getElementById(trigger?.getAttribute('aria-controls') ?? '')
+  return [...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].find((one) =>
+    one.textContent?.trim().startsWith(label),
+  )
 }
 async function selecting(...names: string[]) {
   click(button('Select'))
@@ -364,7 +375,7 @@ describe('the selection bar', () => {
     )
     await open()
     await selecting('amp', 'box')
-    click(button('Export', bar() ?? document))
+    click(await exportMenu('Export ZIP…'))
     await settle()
     expect(dialog()?.textContent).toContain('Export 2 things')
     // The box holds others: the dialog offers to leave them out.
@@ -385,11 +396,48 @@ describe('the selection bar', () => {
     click(button('Select all', bar() ?? document))
     await flushPromises()
     expect(count()).toBe('201 selected')
-    click(button('Export', bar() ?? document))
+    const csv = await exportMenu('Export CSV')
+    expect(csv?.getAttribute('aria-disabled') ?? String(csv?.hasAttribute('disabled'))).toBe('true')
+    expect(csv?.textContent).toContain('Up to 200 picked things at a time')
+    click(await exportMenu('Export ZIP…'))
     await settle()
     expect(dialog()?.textContent).toContain('An export takes up to 200 picked things at a time')
     expect(button('Export', dialog() ?? document)?.disabled).toBe(true)
     expect(api.exportThings).not.toHaveBeenCalled()
+    expect(api.exportPickedCsv).not.toHaveBeenCalled()
+  })
+
+  it('Export CSV saves the picked in their order with the columns the table shows; selection stays', async () => {
+    api.exportPickedCsv.mockResolvedValue(
+      new Response(new Blob(['\ufeffName\r\n']), {
+        headers: {
+          'content-disposition': `attachment; filename*=UTF-8''2%20things%202026-11-22.csv`,
+        },
+      }),
+    )
+    await open()
+    await selecting('box', 'amp')
+    click(await exportMenu('Export CSV'))
+    await settle()
+    // In the list's order; Status is left out of the table under the default search's status:owned.
+    expect(api.exportPickedCsv).toHaveBeenCalledWith(
+      [id('amp'), id('box')],
+      ['name', 'class', 'place', 'quantity'],
+    )
+    expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), '2 things 2026-11-22.csv')
+    expect(dialog()).toBeNull()
+    expect(count()).toBe('2 selected')
+  })
+
+  it('Export CSV that fails says why and keeps the picked', async () => {
+    api.exportPickedCsv.mockRejectedValue(new Error('Too many exports; try again in a minute'))
+    await open()
+    await selecting('amp')
+    click(await exportMenu('Export CSV'))
+    await settle()
+    expect(downloadBlob).not.toHaveBeenCalled()
+    expect(toasts().join(' ')).toMatch(/CSV|Too many exports/)
+    expect(count()).toBe('1 selected')
   })
 
   it('Move moves them where picked; what failed is said by name and stays picked', async () => {

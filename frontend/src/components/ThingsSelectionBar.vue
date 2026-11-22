@@ -10,9 +10,11 @@ import {
   useConfirmAction,
   useToast,
 } from '@inator/ui-kit/v2'
+import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { ThingClass, ThingList, ThingListItem, ThingRef, ThingStatus } from '../api/contracts'
-import { type BulkReport, inTurns, reportText, reportTone } from '../lib/bulk'
+import { BULK_MAX, type BulkReport, inTurns, reportText, reportTone } from '../lib/bulk'
+import { saveCsv } from '../lib/csvExport'
 import { STATUS_LABELS } from '../lib/things'
 import ExportModal from './ExportModal.vue'
 import PickClassModal from './PickClassModal.vue'
@@ -21,10 +23,10 @@ import PlacePicker from './PlacePicker.vue'
 
 // The Things page's bar while selecting, at the foot of the window: how many
 // are picked of those loaded, all or none, and what can be done to them all
-// at once: Add to list, Add class, Move, Status, Export, Delete. Each change
+// at once: Add to list, Add class, Move, Status, Export, Export CSV, Delete. Each change
 // goes through a bulk route a Thing at a time; the toast says what came of
 // it, and `finish` hands the page the ids that failed, which stay picked.
-// Export changes nothing: the picked stay picked. While an action runs
+// The exports change nothing: the picked stay picked. While an action runs
 // (`busy`, the page's too) nothing leaves selection: the page must be there
 // to take `finish` and load the list again.
 const props = defineProps<{
@@ -33,6 +35,8 @@ const props = defineProps<{
   allPicked: boolean
   /** "8 loaded of 214" while the search finds more than is loaded (`useRowSelection`'s `loadedOf`). */
   loadedOf: string
+  /** The table's columns as it shows them: what Export CSV writes. */
+  columns: readonly string[]
 }>()
 const emit = defineEmits<{
   pickAll: [on: boolean]
@@ -204,6 +208,33 @@ async function remove() {
   }
 }
 
+// Export: a ZIP for another Thinginator (its dialog), or Export CSV, the
+// picked in their order with the table's columns, at most a bulk request's worth.
+const csvBusy = ref(false)
+const exportOptions = computed<ActionMenuOption[]>(() => [
+  { key: 'zip', label: 'Export ZIP…' },
+  {
+    key: 'csv',
+    label: 'Export CSV',
+    disabled: count.value > BULK_MAX,
+    reason: count.value > BULK_MAX ? `Up to ${BULK_MAX} picked things at a time` : undefined,
+  },
+])
+function exportAs(key: string | number) {
+  if (key === 'zip') exporting.value = true
+  else if (key === 'csv') void exportCsv()
+}
+async function exportCsv() {
+  csvBusy.value = true
+  try {
+    await saveCsv(await api.exportPickedCsv(ids.value, [...props.columns]))
+  } catch (error) {
+    toast.error(requestFailureMessage(error, 'The CSV could not be made'))
+  } finally {
+    csvBusy.value = false
+  }
+}
+
 function openList() {
   failure.value = ''
   listing.value = true
@@ -256,10 +287,17 @@ function openMove() {
       >
         <template #icon><Icon name="flag" /></template>
       </ActionMenu>
-      <Button size="small" :disabled="!count || busy" @click="exporting = true">
+      <ActionMenu
+        :options="exportOptions"
+        label="Export"
+        aria-label="Export the selected things"
+        size="small"
+        align="start"
+        :disabled="!count || busy || csvBusy"
+        @select="exportAs"
+      >
         <template #icon><Icon name="download" /></template>
-        Export
-      </Button>
+      </ActionMenu>
       <Button size="small" tone="danger" :disabled="!count || busy" @click="remove">
         <template #icon><Icon name="delete" /></template>
         Delete

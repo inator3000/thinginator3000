@@ -34,11 +34,21 @@ import { useSaveShortcut } from '../lib/saveShortcut'
 // ("Save as list…", while no list matches), save it into the list last
 // picked ("Update"), and rename, share or delete the one shown. A viewer
 // switches; with none saved the menu holds All things alone. Static lists,
-// picked by hand, open on their own page and are not here.
-const props = defineProps<{ state: ThingsState; canEdit: boolean; plain: boolean }>()
+// picked by hand, open on their own page and are not here. Last, for owners
+// and editors, Export CSV: what the page finds, for a spreadsheet (`export`),
+// while it finds something (`exportable`).
+const props = withDefaults(
+  defineProps<{ state: ThingsState; canEdit: boolean; plain: boolean; exportable?: boolean }>(),
+  { exportable: false },
+)
 // `settled`: the lists have come (or could not), and the list `?list=` asks
 // for, if there is one, is applied.
-const emit = defineEmits<{ apply: [state: ThingsState]; reset: []; settled: [] }>()
+const emit = defineEmits<{
+  apply: [state: ThingsState]
+  reset: []
+  settled: []
+  export: []
+}>()
 
 const toast = useToast()
 const confirmAction = useConfirmAction()
@@ -93,6 +103,7 @@ const UPDATE = ':update'
 const RENAME = ':rename'
 const SHARE = ':share'
 const DELETE = ':delete'
+const EXPORT = ':export-csv'
 const menu = computed<ActionMenuOption[]>(() => {
   const shown = lit.value
   const lists: ActionMenuOption[] = [
@@ -104,10 +115,14 @@ const menu = computed<ActionMenuOption[]>(() => {
     })),
   ]
   if (!props.canEdit) return lists
+  const exportRow: ActionMenuOption[] = props.exportable
+    ? [{ key: EXPORT, label: 'Export CSV' }]
+    : []
   const actions: ActionMenuOption[] = shown
     ? [
         { key: RENAME, label: 'Rename…' },
         { key: SHARE, label: 'Share link…' },
+        ...exportRow,
         { type: 'divider', key: 'before-delete' },
         { key: DELETE, label: 'Delete', tone: 'danger' },
       ]
@@ -116,6 +131,7 @@ const menu = computed<ActionMenuOption[]>(() => {
           ? [{ key: UPDATE, label: `Update “${changed.value.name}”` } satisfies ActionMenuItem]
           : []),
         { key: SAVE, label: 'Save as list…' },
+        ...exportRow,
       ]
   return [...lists, { type: 'divider', key: 'actions' }, ...actions]
 })
@@ -125,6 +141,7 @@ function select(key: string | number) {
   if (key === ALL && props.plain && !shown) picked.value = null
   else if (key === ALL) reset()
   else if (key === SAVE) openName('save')
+  else if (key === EXPORT && props.exportable) emit('export')
   else if (key === UPDATE && changed.value) void update(changed.value)
   else if (shown && (key === RENAME || key === SHARE || key === DELETE)) void act(key, shown)
   else {

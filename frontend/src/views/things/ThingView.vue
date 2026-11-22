@@ -13,6 +13,7 @@ import {
   SectionHeader,
   useToast,
 } from '@inator/ui-kit/v2'
+import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type {
   AppliedClass,
@@ -51,7 +52,9 @@ import {
 } from '../../lib/pageDrop'
 import type { ThingFormFocus } from '../../lib/thingForm'
 import { provideCanEdit, provideEditMode, useEditModeChoice } from '../../lib/editMode'
+import { saveCsv } from '../../lib/csvExport'
 import { saveFailureMessage } from '../../lib/saveFailure'
+import { chosenColumns } from '../../lib/thingTable'
 import { provideSideColumn } from '../../lib/sideColumn'
 import { type DraggedThing, provideThingDrag } from '../../lib/thingDrag'
 import { useThingPage } from '../../lib/thingPage'
@@ -195,6 +198,20 @@ async function duplicateThing() {
   void router.push(`/things/${copy.id}`)
 }
 
+// Export inside as CSV: everything it holds, at any depth, with the table's
+// columns as last chosen, each Thing's path, and what the owned ones cost.
+async function exportInsideCsv() {
+  const shown = thing.value
+  if (!shown) return
+  try {
+    await saveCsv(
+      await api.exportThingsCsv({ within: shown.id, columns: chosenColumns(), totals: true }),
+    )
+  } catch (error) {
+    toast.error(requestFailureMessage(error, 'The CSV could not be made'))
+  }
+}
+
 function onMenu(key: string | number) {
   const action = String(key)
   if (action === 'move') moving.value = true
@@ -203,6 +220,7 @@ function onMenu(key: string | number) {
   else if (action === 'duplicate') void duplicateThing()
   else if (action === 'list') addingToList.value = true
   else if (action === 'export') exporting.value = true
+  else if (action === 'export-csv') void exportInsideCsv()
   else if (action === 'delete') deleting.value = true
   else if (action.startsWith('status:')) markStatus(action.slice(7) as ThingStatus)
 }
