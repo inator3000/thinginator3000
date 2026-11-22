@@ -49251,6 +49251,7 @@
                       "properties": {
                         "code": {
                           "enum": [
+                            "api_token_scope_insufficient",
                             "workspace_mismatch",
                             "workspace_role_invalid",
                             "workspace_unavailable"
@@ -49297,7 +49298,7 @@
                 }
               }
             },
-            "description": "The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation"
+            "description": "The API token's scopes do not cover this operation; The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation"
           },
           "404": {
             "content": {

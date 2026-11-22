@@ -19867,7 +19867,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            /** @description The API token's scopes do not cover this operation; The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19876,7 +19876,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "workspace_mismatch" | "workspace_role_invalid" | "workspace_unavailable";
+                            code: "api_token_scope_insufficient" | "workspace_mismatch" | "workspace_role_invalid" | "workspace_unavailable";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
