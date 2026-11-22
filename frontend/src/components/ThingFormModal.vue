@@ -384,6 +384,7 @@ const saveKeys = useSaveShortcut({
         </Button>
         <Button
           ref="saveButton"
+          :class="{ 't-form__primary--alone': canAddAnother }"
           variant="primary"
           :disabled="saving && pressedAnother"
           :loading="saving && !pressedAnother"
@@ -398,6 +399,14 @@ const saveKeys = useSaveShortcut({
   </Modal>
   <ImportModal v-if="canImport || importing" v-model:show="importing" @imported="importDone" />
 </template>
+
+<style>
+/* On a phone sheet Add thing takes a row of its own, under Import and over
+   Cancel and "Add and add another", whatever the font makes of their widths. */
+.ik-modal--sheet .ik-modal-footer__actions > .t-form__primary--alone {
+  flex-basis: 100%;
+}
+</style>
 
 <style scoped>
 /* Low-key, under the photos: a text button in the muted ink, not a field. */
