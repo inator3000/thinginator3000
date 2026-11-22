@@ -1,8 +1,10 @@
 // Ctrl+S (⌘S) presses Save where a form has one, instead of the browser's
-// "Save page": a Thing being edited, a class in its editor. With nothing to
-// save the key still does not reach the browser, and saves nothing; the Save
-// button's tooltip names the key. A dialog's Save is pressed only while the
-// focus is in that dialog, a page's only while no dialog has it.
+// "Save page": a Thing being edited, Add thing for a new one, a class in its
+// editor. With nothing to save the key still does not reach the browser, and
+// saves nothing; the button's tooltip names the key. A dialog's Save is
+// pressed only while the focus is in that dialog, a page's only while no
+// dialog has it. In a dialog with no Save the key does nothing at all; only a
+// page with no Save leaves it to the browser.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -34,6 +36,7 @@ vi.mock('../../src/api/client', async (original) => {
 
 import DocumentModal from '../../src/components/DocumentModal.vue'
 import ThingFormModal from '../../src/components/ThingFormModal.vue'
+import { listenForSaveShortcut } from '../../src/lib/saveShortcut'
 import ClassEditorView from '../../src/views/classes/ClassEditorView.vue'
 import { inWorkspaceAs } from './workspace-role'
 
@@ -190,13 +193,43 @@ describe('Ctrl+S in the Thing form', () => {
     expect(button('Save')?.getAttribute('title')).toMatch(/^Save \((Ctrl\+S|⌘S)\)$/)
   })
 
-  it('adds nothing in the Add thing dialog, which has no Save: the browser keeps the key', async () => {
+  it('adds the Thing in the Add thing dialog, as Add thing does', async () => {
+    api.createThing.mockResolvedValue({ ...lamp, id: 't-new', name: 'Desk lamp' })
     await openForm(null)
     const name = inputNear('Name')
     await type(name, 'Desk lamp')
-    expect(await pressSave(name)).toBe(false)
+    expect(await pressSave(name)).toBe(true)
+    expect(api.createThing).toHaveBeenCalledOnce()
+    const byKey = api.createThing.mock.calls[0]
+    expect(byKey?.[0]).toMatchObject({ name: 'Desk lamp' })
+    expect(show.value).toBe(false)
+
+    // The click sends the very same request.
+    wrapper?.unmount()
+    document.body.innerHTML = ''
+    api.createThing.mockClear()
+    await openForm(null)
+    await type(inputNear('Name'), 'Desk lamp')
+    button('Add thing')?.click()
+    await flushPromises()
+    expect(api.createThing.mock.calls).toEqual([byKey])
+  })
+
+  it('shows what is missing in the Add thing dialog with nothing typed, as the click does', async () => {
+    await openForm(null)
+    const name = inputNear('Name')
+    name?.focus()
+    const invalid = () => document.querySelector('dialog[open] [aria-invalid="true"]')
+    expect(invalid()).toBeNull()
+    expect(await pressSave(name)).toBe(true)
     expect(api.createThing).not.toHaveBeenCalled()
-    expect(button('Add thing')?.hasAttribute('title')).toBe(false)
+    expect(show.value).toBe(true)
+    expect(invalid()).not.toBeNull()
+  })
+
+  it('names the key in the Add thing button’s tooltip', async () => {
+    await openForm(null)
+    expect(button('Add thing')?.getAttribute('title')).toMatch(/^Add thing \((Ctrl\+S|⌘S)\)$/)
   })
 
   it('leaves Ctrl+Shift+S alone', async () => {
@@ -235,10 +268,34 @@ describe('Ctrl+S in a document’s dialog', () => {
     })
   })
 
-  it('adds nothing when adding one, which has no Save', async () => {
+  it('adds nothing when adding one, which has no Save, and does not save the page either', async () => {
     await openDocument(null)
-    expect(await pressSave(globalThis.document.querySelector('dialog[open] input'))).toBe(false)
+    expect(await pressSave(globalThis.document.querySelector('dialog[open] input'))).toBe(true)
     expect(api.uploadDocument).not.toHaveBeenCalled()
+  })
+})
+
+describe('Ctrl+S with no form on screen', () => {
+  // As the app starts it: before any form is mounted.
+  beforeEach(() => listenForSaveShortcut())
+
+  it('does nothing in a dialog without a Save, the page not saved either', async () => {
+    const dialog = document.createElement('dialog')
+    dialog.setAttribute('open', '')
+    const field = document.createElement('input')
+    dialog.append(field)
+    document.body.append(dialog)
+    field.focus()
+    expect(await pressSave(field)).toBe(true)
+    expect(api.createThing).not.toHaveBeenCalled()
+    expect(api.updateThing).not.toHaveBeenCalled()
+  })
+
+  it('leaves the key to the browser on a page without a form', async () => {
+    const field = document.createElement('input')
+    document.body.append(field)
+    field.focus()
+    expect(await pressSave(field)).toBe(false)
   })
 })
 
@@ -253,7 +310,7 @@ describe('Ctrl+S in the class editor', () => {
     expect(button('Save changes')?.getAttribute('title')).toMatch(/^Save changes \(/)
   })
 
-  it('does not save the page behind a dialog the focus is in, and leaves the key to the browser there', async () => {
+  it('does not save the page behind a dialog the focus is in, nor the browser’s page', async () => {
     await openClassEditor()
     await type(inputNear('Name'), 'CPU')
     // Any dialog over the page with the focus in it, such as one with no Save.
@@ -263,7 +320,7 @@ describe('Ctrl+S in the class editor', () => {
     dialog.append(field)
     document.body.append(dialog)
     field.focus()
-    expect(await pressSave(field)).toBe(false)
+    expect(await pressSave(field)).toBe(true)
     expect(api.updateClass).not.toHaveBeenCalled()
   })
 })

@@ -205,14 +205,18 @@ const canAddAnother = computed(() => !editing.value && !props.initial.asset)
 // right need a wider card to keep Import apart; on a phone the sheet stacks them.
 const footerWide = computed(() => canImport.value && canAddAnother.value)
 
-// Ctrl+S / ⌘S saves an edit as Save does; adding has no Save to press.
+// Ctrl+S / ⌘S saves an edit as Save does, and adds as Add thing does: a
+// press with nothing typed shows what is missing, as the click does.
 const saveButton = useTemplateRef('saveButton')
-const saveKeys = useSaveShortcut({
-  active: () => show.value && editing.value,
-  ready: () => dirty.value && !saving.value,
-  save: () => submit(),
-  within: () => saveButton.value,
-})
+const saveKeys = useSaveShortcut(
+  {
+    active: () => show.value,
+    ready: () => (editing.value ? dirty.value : true) && !saving.value,
+    save: () => submit(),
+    within: () => saveButton.value,
+  },
+  () => (editing.value ? 'Save' : 'Add thing'),
+)
 </script>
 
 <template>

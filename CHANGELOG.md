@@ -512,7 +512,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   dashboard's card, chart, group and JSON dialogs, maintenance edits, a
   document, slot limits, a list's note and name, a class, a built-in
   class) instead of the browser's "Save page"; with nothing to save it does
-  nothing. Save's tooltip names the key.
+  nothing. In the Add thing dialog it presses Add thing, as a click does
+  (missing fields shown the same way). Inside any other dialog without a
+  Save it does nothing; only a page without a form keeps the browser's
+  "Save page". The button's tooltip names the key.
 - **QR codes, labels and Scan.** A Thing's ⋮ → QR / label shows its QR code
   (made in the browser, no QR service) to download as PNG or SVG or print as a
   label; the code holds only a link to its label number's page in its

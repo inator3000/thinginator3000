@@ -199,8 +199,8 @@ it('marks a planned entry done today', async () => {
   await openCard()
   await choose('Descale', 'Mark done')
   expect(document.body.textContent).toContain('Mark done')
-  // Mark done is no Save: Ctrl+S leaves it, and the browser's own key, alone.
-  expect(await pressSaveKey(document.body.querySelector('dialog[open] input'))).toBe(false)
+  // Mark done is no Save: Ctrl+S does not press it, nor save the page from the dialog.
+  expect(await pressSaveKey(document.body.querySelector('dialog[open] input'))).toBe(true)
   expect(api.markMaintenanceDone).not.toHaveBeenCalled()
   await press(button('Mark done'))
 
