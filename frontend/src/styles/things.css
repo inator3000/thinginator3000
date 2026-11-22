@@ -275,7 +275,12 @@ button.t-spec {
   padding: 10px var(--ik-card-inset, 20px) 0;
 }
 @media (max-width: 1023px) {
-  .t-list-sort--inline {
+  /* Inside puts the class on the sort pill itself, whose kit rule
+     (`.ik-sort-chip { display: inline-flex }`) ties with a bare class and
+     comes later in the built app, which links this file first: in its
+     context the rule outranks it whatever the order. */
+  .t-list-controls .t-list-sort--inline,
+  .t-list-controls.t-list-sort--inline {
     display: none;
   }
   .t-list-sort--below {
