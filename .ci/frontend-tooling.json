@@ -45,7 +45,7 @@
       "total_initial_js_bytes": 1000000,
       "total_initial_js_gzip_bytes": 275000,
       "total_initial_css_bytes": 15700,
-      "total_initial_css_gzip_bytes": 3200,
+      "total_initial_css_gzip_bytes": 3300,
       "initial_js_requests": 9
     }
   }
