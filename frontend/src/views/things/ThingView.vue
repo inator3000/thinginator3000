@@ -200,15 +200,20 @@ async function duplicateThing() {
 
 // Export inside as CSV: everything it holds, at any depth, with the table's
 // columns as last chosen, each Thing's path, and what the owned ones cost.
+// One at a time: the row is off until the download starts.
+const csvBusy = ref(false)
 async function exportInsideCsv() {
   const shown = thing.value
-  if (!shown) return
+  if (!shown || csvBusy.value) return
+  csvBusy.value = true
   try {
     await saveCsv(
       await api.exportThingsCsv({ within: shown.id, columns: chosenColumns(), totals: true }),
     )
   } catch (error) {
     toast.error(requestFailureMessage(error, 'The CSV could not be made'))
+  } finally {
+    csvBusy.value = false
   }
 }
 
@@ -427,6 +432,7 @@ function afterDelete() {
         v-model:edit="editMode"
         :thing="thing"
         :lists="inLists"
+        :csv-busy="csvBusy"
         @move="moving = true"
         @edit="edit()"
         @menu="onMenu"

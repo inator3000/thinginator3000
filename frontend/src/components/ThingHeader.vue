@@ -23,9 +23,11 @@ import ContentsValueChip from './ContentsValueChip.vue'
 
 // The Thing page's header: name, where it lives, its chips (among them the
 // static lists it is in, `lists`), and the actions. Maker and model stay in Details.
-const props = withDefaults(defineProps<{ thing: Thing; lists?: readonly ThingListRef[] }>(), {
-  lists: () => [],
-})
+// `csvBusy`: the page's Export inside as CSV is being made.
+const props = withDefaults(
+  defineProps<{ thing: Thing; lists?: readonly ThingListRef[]; csvBusy?: boolean }>(),
+  { lists: () => [], csvBusy: false },
+)
 const emit = defineEmits<{
   move: []
   edit: []
@@ -44,7 +46,7 @@ const canEdit = settings.canEdit()
 // already), so the switch beside it is the only other control there.
 const phone = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
 const menu = computed(() => {
-  const items = thingMenu(props.thing, canEdit, edit.value)
+  const items = thingMenu(props.thing, canEdit, edit.value, props.csvBusy)
   return phone.value && canEdit ? [{ key: 'edit', label: 'Edit' }, ...items] : items
 })
 function select(key: string | number) {

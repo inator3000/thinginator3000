@@ -356,7 +356,10 @@ The file is UTF-8 with a byte order mark (Excel opens Cyrillic as it is),
 RFC 4180 (commas, double quotes doubled, CRLF), and a cell that starts with
 `=`, `+`, `-` or `@` and is not a plain number gets a leading `'`, so no
 spreadsheet runs it as a formula. It is sent as it is read, 200 Things at a
-time, each page in a transaction of its own closed before it is sent. The same
+time, each page in a transaction of its own closed before it is sent: the file
+is no snapshot. A Thing is in it at most once; one whose place in the order
+moves back past a page already sent while the file is read (renamed, under the
+name sort) is left out, of the totals too. The same
 owners and editors as the ZIP, at most `THING_EXPORT_RATE_PER_MINUTE` (6) per
 client, counted apart from the ZIP's.
 

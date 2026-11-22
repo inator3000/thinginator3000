@@ -173,6 +173,35 @@ describe('Export inside as CSV', () => {
     )
   })
 
+  it('makes one at a time: the row is off while it is made, and a second pick waits for none', async () => {
+    let answer: (value: Response) => void = () => {}
+    api.exportThingsCsv.mockReturnValue(new Promise<Response>((resolve) => (answer = resolve)))
+    const view = await openHouse()
+    const header = view.findComponent(ThingHeader)
+
+    header.vm.$emit('menu', 'export-csv')
+    await flushPromises()
+    header.vm.$emit('menu', 'export-csv')
+    await flushPromises()
+
+    expect(api.exportThingsCsv).toHaveBeenCalledTimes(1)
+    expect(header.props('csvBusy')).toBe(true)
+    const house = thing(HOUSE, 'House', { is_place: true, descendants_count: 3 })
+    const row = thingMenu(house as never, true, false, true).find(
+      (option) => 'key' in option && option.key === 'export-csv',
+    )
+    expect(row).toMatchObject({ disabled: true })
+
+    answer(
+      new Response(new Blob(['x']), {
+        headers: { 'content-disposition': 'attachment; filename="h.csv"' },
+      }),
+    )
+    await flushPromises()
+    expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'h.csv')
+    expect(header.props('csvBusy')).toBe(false)
+  })
+
   it('says so when it fails, and saves nothing', async () => {
     api.exportThingsCsv.mockRejectedValue(new Error('Too many exports; try again in a minute'))
     const view = await openHouse()
