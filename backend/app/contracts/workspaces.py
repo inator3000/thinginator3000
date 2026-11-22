@@ -115,6 +115,9 @@ class WorkspaceMemberOut(StrictResponseModel):
     joined_at: datetime | None
     # Their latest browser-session activity or API-token use, anywhere.
     last_seen: datetime | None
+    # Their picture (backend-kit avatars, ``/api/avatars/<id>/<version>``);
+    # null without one: the initials stand in.
+    avatar: str | None
     you: bool
     # The personal workspace's own owner: always an owner, never removed.
     personal_owner: bool

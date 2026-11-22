@@ -31,6 +31,7 @@ from typing import Any
 from uuid import UUID
 
 import anyio
+from inator_backend_kit.avatars import avatar_urls
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -64,6 +65,7 @@ from db.models import (
     ThingFile,
     ThingImport,
     User,
+    UserAvatar,
     Workspace,
     WorkspaceInvite,
     WorkspaceMembership,
@@ -243,6 +245,7 @@ def _member_out(
     user: Any,
     owners: int,
     seen: dict[UUID, datetime],
+    avatars: dict[UUID, str],
 ) -> WorkspaceMemberOut:
     you = membership.user_id == user.id
     personal_owner = membership.user_id == caller.workspace.personal_owner_user_id
@@ -259,6 +262,7 @@ def _member_out(
         role=membership.role,
         joined_at=_aware(membership.created_at),
         last_seen=seen.get(membership.user_id),
+        avatar=avatars.get(membership.user_id),
         you=you,
         personal_owner=personal_owner,
         can_remove=can_remove,
@@ -290,9 +294,19 @@ async def detail(db: AsyncSession, user: Any, workspace_id: UUID) -> WorkspaceDe
         )
     ).all()
     owners = sum(1 for membership, _name in member_rows if membership.role == OWNER)
-    seen = await _last_seen(db, [membership.user_id for membership, _name in member_rows])
+    member_ids = [membership.user_id for membership, _name in member_rows]
+    seen = await _last_seen(db, member_ids)
+    avatars = await avatar_urls(db, UserAvatar, member_ids)
     members = [
-        _member_out(membership, username, caller=found, user=user, owners=owners, seen=seen)
+        _member_out(
+            membership,
+            username,
+            caller=found,
+            user=user,
+            owners=owners,
+            seen=seen,
+            avatars=avatars,
+        )
         for membership, username in member_rows
     ]
     invites: list[WorkspaceInviteOut] = []
@@ -506,6 +520,7 @@ async def set_role(
             user=user,
             owners=await _owner_count(db, workspace_id),
             seen=await _last_seen(db, [member_id]),
+            avatars=await avatar_urls(db, UserAvatar, [member_id]),
         )
         await uow.commit()
         return result

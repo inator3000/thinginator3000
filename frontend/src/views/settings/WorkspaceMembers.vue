@@ -25,6 +25,7 @@ function member(one: WorkspaceMember): SettingsMember {
     role: one.role,
     joined: one.joined_at,
     last_seen: one.last_seen,
+    avatar: one.avatar,
     you: one.you,
     can_remove: one.can_remove,
     can_change_role: one.can_change_role,
@@ -50,7 +51,7 @@ const inviting = ref(false)
 </script>
 
 <template>
-  <SettingsMembersPage :routes="routes" :workspace-name="name" />
+  <SettingsMembersPage :routes="routes" :workspace-name="name" avatars />
   <SettingsHeadParts v-if="owner">
     <template #actions>
       <SettingsGroupAction @click="inviting = true">+ Invite member</SettingsGroupAction>

@@ -1,0 +1,19 @@
+"""backend-kit's avatar routes: set and remove the caller's picture, and
+serve one to an account that may see it (``can_view_avatar``)."""
+
+from __future__ import annotations
+
+from inator_backend_kit.avatars import AvatarRouterConfig, create_avatar_router
+
+from app.application.accounts.avatars import can_view_avatar
+from app.transport.dependencies import get_current_user, get_db
+from db.models import UserAvatar
+
+router = create_avatar_router(
+    AvatarRouterConfig(
+        model=UserAvatar,
+        get_db=get_db,
+        get_current_user=get_current_user,
+        can_view=can_view_avatar,
+    )
+)

@@ -12,6 +12,7 @@ import {
   requestFailureMessage,
   settingsSections,
   useInviteManager,
+  useAvatarUpload,
   usePasswordChange,
   useToast,
   useTokenManager,
@@ -111,6 +112,14 @@ const workspaceActions = [
 // API tokens survive unless the user ticks "Also revoke all API tokens".
 const passwordChange = usePasswordChange({ api: transport })
 
+// The account's picture (backend-kit avatars): the server crops, re-encodes
+// and strips it; the menu and the members lists read it from /auth/me again.
+const avatar = useAvatarUpload({ api: transport, onChange: () => void auth.refreshMe() })
+
+function avatarChanged(url: string | null) {
+  toast.success(url ? 'Picture saved' : 'Picture removed')
+}
+
 function passwordChanged({ revokedApiTokens }: { revokedApiTokens: boolean }) {
   toast.success(
     revokedApiTokens
@@ -174,7 +183,10 @@ const inviteSettings = () => kit.inviteSettings()
         :user="{ name: auth.user?.username ?? '', email: auth.user?.email ?? undefined }"
         :password="passwordChange"
         :sso="sso"
+        :avatar="avatar"
+        :avatar-url="auth.user?.avatar ?? null"
         @password-changed="passwordChanged"
+        @avatar-changed="avatarChanged"
       />
       <NotificationSettings v-else-if="section === 'notifications'" />
       <SettingsTokensPage

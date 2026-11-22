@@ -13,6 +13,7 @@ from inator_backend_kit import (
     inator_spa_delivery,
     setup_inator_app,
 )
+from inator_backend_kit.avatars import avatar_me_extra
 from inator_backend_kit.dependency_error_responses import (
     DATABASE_BUSY_RESPONSE,
     declare_dependency_error_responses,
@@ -40,7 +41,7 @@ from app.transport.http import public_list_page
 from app.transport.http.public_lists import PublicListHeaders
 from app.transport.http.router import router as api_router
 from app.transport.http_errors import APPLICATION_ERROR_CATALOG
-from db.models import ApiToken, BrowserSession, InviteCode, KitSetting, OidcIdentity, User
+from db.models import ApiToken, BrowserSession, InviteCode, KitSetting, OidcIdentity, User, UserAvatar
 from db.session import dispose_database, get_session
 
 # Seconds between two looks for a queued import while none waits.
@@ -128,7 +129,8 @@ auth = create_auth_bundle(
     token_prefix="thing_",
     profile_fields=("avatar_url", "locale", "email"),
     after_register_fn=provision_personal_workspace,
-    me_extra_fn=workspace_me_extra,
+    # The workspaces, and the account's picture (``avatar``).
+    me_extra_fn=avatar_me_extra(UserAvatar, workspace_me_extra),
     get_current_workspace=get_jwt_workspace,
     # Invites read THING-XXXX-XXXX-XXXX and are stored only hashed.
     invite_code_prefix="THING",

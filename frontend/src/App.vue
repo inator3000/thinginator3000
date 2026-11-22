@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { AppScaffold, InlineNotice, menuItem, navIcons, PageRouterView } from '@inator/ui-kit/v2'
+import {
+  AppScaffold,
+  InlineNotice,
+  menuItem,
+  navIcons,
+  PageRouterView,
+  provideAccountAvatars,
+} from '@inator/ui-kit/v2'
 import '@inator/ui-kit/style/core.css'
 import JoinWorkspace from './components/JoinWorkspace.vue'
 import { searchSources } from './lib/globalSearch'
@@ -11,6 +18,7 @@ import {
   refreshMaintenanceSummary,
   resetMaintenanceSummary,
 } from './lib/maintenanceSummary'
+import { images } from './lib/files'
 import { newWorkspaceOpen, switchWorkspace } from './lib/workspaces'
 import { useAuthStore } from './stores/auth'
 import AppSettings from './views/settings/AppSettings.vue'
@@ -18,6 +26,8 @@ import AppSettings from './views/settings/AppSettings.vue'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+// Every avatar loads its picture with the API's credentials, as photos do.
+provideAccountAvatars(images)
 
 const isPublic = computed(() => !!route.meta.public)
 // Lists join the menu with their page. On a phone the four marked ones are
@@ -38,7 +48,9 @@ const bottomNav = [
 // "/" or Ctrl K on any page, the magnifier in the phone bar.
 const search = searchSources([...nav, bottomNav[0]!])
 // The account block at the sidebar's foot: the user, and the workspaces to switch between.
-const account = computed(() => (auth.user ? { name: auth.user.username } : undefined))
+const account = computed(() =>
+  auth.user ? { name: auth.user.username, avatar: auth.user.avatar } : undefined,
+)
 const workspaces = computed(() =>
   (auth.user?.workspaces ?? []).map((one) => ({ id: String(one.id), name: one.name })),
 )

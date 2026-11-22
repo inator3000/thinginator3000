@@ -18,6 +18,7 @@ from inator_backend_kit import (
     UUIDv7WorkspaceMembershipMixin,
     WorkspaceOwnedMixin,
 )
+from inator_backend_kit.avatars import UUIDv7UserAvatarMixin
 from inator_backend_kit.oidc import UUIDv7OidcIdentityMixin
 from inator_backend_kit.push import UUIDv7PushSubscriptionMixin
 from sqlalchemy import (
@@ -71,6 +72,13 @@ class User(UUIDv7AuthUserMixin, AdminUserFieldsMixin, Base):
     default_workspace: Mapped[Workspace | None] = relationship(
         foreign_keys=[default_workspace_id], post_update=True
     )
+
+
+class UserAvatar(UUIDv7UserAvatarMixin, Base):
+    """The account's picture (backend-kit ``avatars``): a 256 px WebP the
+    server re-encoded, one row per account, gone with it."""
+
+    __tablename__ = "user_avatars"
 
 
 class BrowserSession(UUIDv7BrowserSessionMixin, Base):
