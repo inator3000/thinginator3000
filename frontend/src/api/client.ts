@@ -151,6 +151,10 @@ async function request<T>(route: string, init: ApiRequestOptions = {}): Promise<
   return transport.request<T>(route, init)
 }
 
+/** The shell's global search asks through the same client (session, workspace). */
+export const searchRequest = <T>(route: string, init: ApiRequestOptions): Promise<T> =>
+  request<T>(route, init)
+
 /** A dashboard definition as Edit JSON and Edit all pages read it. */
 export interface DefinitionRead<T> {
   definition: T

@@ -655,6 +655,9 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "block": "purchase",
                     # A site both workspaces' lamps were bought on.
                     "domain": "example.com",
+                    # The global search's text: B's own markers all hold it, so a
+                    # provider without its workspace filter answers with them.
+                    "q": "bob",
                 },
                 foreign_markers=[
                     "bob shelf",

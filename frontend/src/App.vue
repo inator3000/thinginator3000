@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { AppScaffold, InlineNotice, menuItem, navIcons, PageRouterView } from '@inator/ui-kit/v2'
 import '@inator/ui-kit/style/core.css'
 import JoinWorkspace from './components/JoinWorkspace.vue'
+import { searchLayout, searchSources } from './lib/globalSearch'
 import NewWorkspaceModal from './components/NewWorkspaceModal.vue'
 import {
   maintenanceBadge,
@@ -32,6 +33,9 @@ const bottomNav = [
   menuItem('Settings', '/settings', navIcons.settings),
   menuItem('Sign out', '__logout', navIcons.logout),
 ]
+// "/" or Ctrl K on any page, the magnifier in the phone bar.
+const search = searchSources([...nav, bottomNav[0]!])
+const layout = computed(() => searchLayout(route.query.search))
 // The account block at the sidebar's foot: the user, and the workspaces to switch between.
 const account = computed(() => (auth.user ? { name: auth.user.username } : undefined))
 const workspaces = computed(() =>
@@ -66,6 +70,10 @@ const brandColors = { primary: '#ff7a1a', primaryHover: '#ff9a4d', primaryPresse
     :workspaces="workspaces"
     :active-workspace="auth.activeWorkspaceId ?? undefined"
     :workspace-nav="workspaceNav"
+    :search="search"
+    :search-layout="layout"
+    search-namespace="thinginator"
+    search-placeholder="Search things, places, lists…"
     @select-workspace="selectWorkspace"
     brand-name="Thing"
     :brand-colors="brandColors"

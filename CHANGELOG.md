@@ -661,6 +661,12 @@ token alone with its account (`username`), `via`, `token_name`,
 `token_expires_at` and `workspace_id`; `POST /tokens` takes no
 `currentPassword` (one sent is ignored).
 
+- Search: `GET /search?q=&limit=&providers=` answers the "/" dialog with one
+  group each for things, places, lists and classes (backend kit
+  `inator_backend_kit.search`). Things and places take the Things query
+  language and leave gone ones out unless `q` names a status; a query the
+  language can't read is searched as plain text. 120 requests a minute per
+  member.
 - Things: `GET`/`POST /things` (search `q`, `parent_id`, `within`, `status`
   (repeat it for several: `status=owned&status=wanted`),
   `tag`, `class_id`, cursor pages; `sort=name|added|price|warranty` with

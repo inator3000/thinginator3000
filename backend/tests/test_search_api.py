@@ -1,0 +1,152 @@
+"""``GET /api/search``, the shell's "/" dialog: Things and places through the
+Things query language, lists and classes by name, plain text when the
+language can't read the query, and never another workspace's records.
+
+Every test runs on a SQLite file and, with ``INATOR_TEST_POSTGRES_URL``, on
+its own PostgreSQL database.
+"""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+import pytest
+from inator_backend_kit.context import OperationContext
+from inator_backend_kit.search_testing import search_isolation_problems
+
+from app.application.search import registry
+from tests.things_support import Member, member
+
+pytestmark = pytest.mark.asyncio
+
+
+async def _seed(someone: Member) -> dict:
+    server = await someone.ok("POST", "/api/classes", {"name": "Server", "fields": []})
+    rack = await someone.thing("Rack", is_place=True)
+    hulk = await someone.thing("hulk", parent_id=rack["id"], class_ids=[server["id"]])
+    ssd = await someone.thing("SSD", parent_id=hulk["id"], serial_number="S4X1")
+    spare = await someone.thing("Spare SSD")
+    sold = await someone.thing("SSD old", status="gone")
+    wish = await someone.ok("POST", "/api/lists", {"kind": "static", "name": "SSD upgrades"})
+    saved = await someone.ok("POST", "/api/lists", {"name": "Servers", "q": "class:server"})
+    return {
+        "server": server,
+        "rack": rack,
+        "hulk": hulk,
+        "ssd": ssd,
+        "spare": spare,
+        "sold": sold,
+        "wish": wish,
+        "saved": saved,
+    }
+
+
+def _groups(body: dict) -> dict[str, dict]:
+    return {group["key"]: group for group in body["groups"]}
+
+
+async def test_groups_answer_in_order_and_things_rank_the_whole_name_first(api_database) -> None:
+    alice = await member(api_database, "alice")
+    seed = await _seed(alice)
+
+    body = await alice.ok("GET", "/api/search", q="ssd")
+
+    assert [group["key"] for group in body["groups"]] == ["things", "places", "lists", "classes"]
+    things = _groups(body)["things"]
+    assert [hit["title"] for hit in things["hits"]] == ["SSD", "Spare SSD"]
+    first = things["hits"][0]
+    assert first["url"] == f"/things/{seed['ssd']['id']}"
+    assert first["subtitle"] == "Rack › hulk"
+    assert first["score"] == 1.0
+    assert things["total"] == 2, "the gone one is left out, as on the Things page"
+    assert things["more_url"] == "/things?q=ssd"
+    assert _groups(body)["places"]["hits"] == []
+
+
+async def test_the_things_language_works_in_the_dialog(api_database) -> None:
+    alice = await member(api_database, "alice")
+    seed = await _seed(alice)
+
+    servers = _groups(await alice.ok("GET", "/api/search", q="class:server"))["things"]
+    by_serial = _groups(await alice.ok("GET", "/api/search", q="S4X1"))["things"]
+    gone = _groups(await alice.ok("GET", "/api/search", q="ssd status:gone"))["things"]
+
+    assert [hit["id"] for hit in servers["hits"]] == [seed["hulk"]["id"]]
+    assert servers["hits"][0]["subtitle"] == "Rack · Server"
+    assert [hit["title"] for hit in by_serial["hits"]] == ["SSD"]
+    assert by_serial["hits"][0]["score"] == 0.2, "found by another field than the name"
+    assert [hit["title"] for hit in gone["hits"]] == ["SSD old"]
+
+
+async def test_a_query_the_language_cannot_read_is_searched_as_plain_text(api_database) -> None:
+    alice = await member(api_database, "alice")
+    await alice.thing('Monitor 27"')
+
+    status, body, _ = await alice.call("GET", "/api/search", q='27"')
+    assert status == 200, body
+    things = _groups(body)["things"]
+    assert [hit["title"] for hit in things["hits"]] == ['Monitor 27"']
+    assert things["notice"] == "Read as plain text"
+    assert things["error"] is None
+
+
+async def test_places_lists_and_classes_lead_to_their_pages(api_database) -> None:
+    alice = await member(api_database, "alice")
+    seed = await _seed(alice)
+
+    places = _groups(await alice.ok("GET", "/api/search", q="rack"))["places"]
+    lists = _groups(await alice.ok("GET", "/api/search", q="s"))["lists"]
+    classes = _groups(await alice.ok("GET", "/api/search", q="serv"))["classes"]
+
+    assert [hit["url"] for hit in places["hits"]] == [f"/things/{seed['rack']['id']}"]
+    assert places["more_url"] == "/things?q=rack%20is%3Aplace"
+    urls = {hit["title"]: hit["url"] for hit in lists["hits"]}
+    assert urls == {
+        "SSD upgrades": f"/lists/{seed['wish']['id']}",
+        "Servers": f"/things?list={seed['saved']['id']}",
+    }
+    assert [hit["url"] for hit in classes["hits"]] == [f"/classes/{seed['server']['id']}"]
+
+
+async def test_providers_narrows_and_limit_caps(api_database) -> None:
+    alice = await member(api_database, "alice")
+    await _seed(alice)
+
+    body = await alice.ok("GET", "/api/search", q="ssd", providers="lists", limit=1)
+
+    assert [group["key"] for group in body["groups"]] == ["lists"]
+    assert len(body["groups"][0]["hits"]) == 1
+
+
+async def test_signed_out_is_refused(api_database) -> None:
+    from tests.things_support import app_request
+
+    status, _body, _ = await app_request("GET", "/api/search?q=ssd")
+    assert status == 401
+
+
+async def _context(someone: Member) -> OperationContext:
+    me = await someone.ok("GET", "/api/auth/me")
+    return OperationContext(
+        actor_id=UUID(str(me["id"])) if isinstance(me["id"], str) else me["id"],
+        workspace_id=UUID(str(me["default_workspace_id"])),
+        role="owner",
+    )
+
+
+async def test_no_provider_answers_with_the_twin_workspaces_records(api_database) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    await _seed(alice)
+    await _seed(bob)
+
+    async with api_database.session_factory() as db, db.begin():
+        problems = await search_isolation_problems(
+            registry,
+            db=db,
+            mine=await _context(alice),
+            theirs=await _context(bob),
+            texts=["ssd", "rack", "serv", "class:server", "S4X1"],
+        )
+
+    assert problems == []
