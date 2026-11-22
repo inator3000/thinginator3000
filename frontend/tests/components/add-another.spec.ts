@@ -22,7 +22,20 @@ const api = vi.hoisted(() => ({
         things_count: 0,
         created_at: '2026-10-19T10:00:00Z',
         updated_at: '2026-10-19T10:00:00Z',
-        fields: [],
+        fields: [
+          {
+            id: 'f-length',
+            name: 'Length',
+            type: 'text',
+            unit: null,
+            required: false,
+            min: 0,
+            max: null,
+            accepts_classes: [],
+            values_count: 0,
+            slotted_count: 0,
+          },
+        ],
       },
     ],
   })),
@@ -39,9 +52,11 @@ vi.mock('../../src/api/client', async (original) => {
 
 import PlaceField from '../../src/components/PlaceField.vue'
 import ThingFormModal from '../../src/components/ThingFormModal.vue'
+import ThingFormPurchase from '../../src/components/ThingFormPurchase.vue'
 
 const show = ref(false)
 let wrapper: ReturnType<typeof mount> | undefined
+let router: ReturnType<typeof createRouter> | undefined
 let added = 0
 
 beforeEach(() => {
@@ -62,10 +77,11 @@ afterEach(() => {
 
 async function openForm(props: Record<string, unknown> = {}) {
   show.value = false
-  const router = createRouter({
+  router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/:rest(.*)*', component: { template: '<p />' } }],
   })
+  await router.push('/')
   const Host = defineComponent({
     setup: () => () =>
       h(ThingFormModal, {
@@ -126,9 +142,13 @@ describe('"Add and add another"', () => {
     form().findComponent(PlaceField).vm.$emit('update:modelValue', 'p-box')
     picker('Server')?.vm.$emit('update:modelValue', ['c-cable'])
     await flushPromises()
+    picker('Type a tag')?.vm.$emit('update:modelValue', ['cables'])
+    form().findComponent(ThingFormPurchase).vm.$emit('currency', 'USD')
+    await flushPromises()
     await click('Wanted')
     await type('Name', 'USB-C cable')
     await type('Notes', '2 m, braided')
+    await type('Length', '2 m')
     await pickPhoto('cable.jpg')
 
     await click('Add and add another')
@@ -140,6 +160,8 @@ describe('"Add and add another"', () => {
       parent_id: 'p-box',
       class_ids: ['c-cable'],
       status: 'wanted',
+      tags: ['cables'],
+      field_values: [{ field_id: 'f-length', value: '2 m' }],
     })
     expect(api.uploadPhoto).toHaveBeenCalledOnce()
     // Still open, nothing said to the page as a finished add.
@@ -149,6 +171,8 @@ describe('"Add and add another"', () => {
     // Name, notes and photos are the one Thing's: emptied, the focus back in Name.
     expect(inputNear('Name')?.value).toBe('')
     expect(inputNear('Notes')?.value ?? '').toBe('')
+    // A class's value is the one Thing's too (a serial, a length): emptied.
+    expect(inputNear('Length')?.value).toBe('')
     expect(document.body.textContent).not.toContain('cable.jpg')
     expect(document.activeElement).toBe(inputNear('Name'))
     // What was added is said, with a link to its page.
@@ -158,17 +182,36 @@ describe('"Add and add another"', () => {
 
     // The next one goes to the same place, with the same class and status.
     await type('Name', 'HDMI cable')
+    await type('Price', '12')
     await click('Add thing')
     expect(api.createThing).toHaveBeenCalledTimes(2)
-    expect(api.createThing.mock.calls[1]?.[0]).toMatchObject({
+    const next = api.createThing.mock.calls[1]?.[0] as Record<string, unknown>
+    expect(next).toMatchObject({
       name: 'HDMI cable',
       parent_id: 'p-box',
       class_ids: ['c-cable'],
       status: 'wanted',
+      tags: ['cables'],
+      price: '12',
+      currency: 'USD',
+      field_values: [],
     })
-    expect(api.createThing.mock.calls[1]?.[0]).not.toMatchObject({ notes: '2 m, braided' })
+    expect(next.notes ?? null).toBeNull()
     expect(form().emitted('saved')?.[0]?.[0]).toMatchObject({ id: 't2' })
     expect(show.value).toBe(false)
+  })
+
+  it('keeps "It is a place" for the next one', async () => {
+    await openForm()
+    document.body.querySelector<HTMLElement>('[role="switch"]')?.click()
+    await type('Name', 'Shelf A')
+    await click('Add and add another')
+    await type('Name', 'Shelf B')
+    await click('Add thing')
+    expect(api.createThing.mock.calls.map(([body]) => [body.name, body.is_place])).toEqual([
+      ['Shelf A', true],
+      ['Shelf B', true],
+    ])
   })
 
   it('leaves a form with nothing typed since: Cancel closes it without asking', async () => {
@@ -177,6 +220,27 @@ describe('"Add and add another"', () => {
     await click('Add and add another')
     await click('Cancel')
     expect(document.querySelector('.ik-confirm[open]')).toBeNull()
+    expect(show.value).toBe(false)
+  })
+
+  it('the added Thing’s link asks before dropping a next one already typed, and opens the page once answered', async () => {
+    await openForm()
+    await type('Name', 'Mouse')
+    await click('Add and add another')
+    await type('Name', 'Keyboard')
+    const link = () => document.body.querySelector<HTMLAnchorElement>('[role="status"] a')
+    link()!.click()
+    await flushPromises()
+    expect(document.querySelector('.ik-confirm[open] .ik-confirm__title')?.textContent).toBe(
+      'Discard changes?',
+    )
+    expect(router!.currentRoute.value.fullPath).toBe('/')
+    // The open question's Discard (the place picker carries a question of its own).
+    ;[...document.querySelectorAll<HTMLButtonElement>('.ik-confirm[open] button')]
+      .find((one) => one.textContent?.trim() === 'Discard')
+      ?.click()
+    await flushPromises()
+    await vi.waitFor(() => expect(router!.currentRoute.value.fullPath).toBe('/things/t1'))
     expect(show.value).toBe(false)
   })
 

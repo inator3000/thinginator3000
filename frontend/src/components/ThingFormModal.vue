@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import {
   Button,
   ComboBox,
@@ -178,6 +178,17 @@ watch(importing, (open) => {
 // A Save the form refused shows why: the first field it marked, scrolled to and focused.
 // So does one the server refused for a field it named (a number that is no number).
 // A Save the server refused otherwise shows why where the user is: its notice is revealed.
+// The added Thing's page, from the line that names it: the dialog closes
+// first, asking about a next one already typed, as Cancel does. A click that
+// opens a new tab leaves the dialog as it is.
+const router = useRouter()
+async function openAdded(event: MouseEvent, requestClose: () => Promise<boolean>) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  const thing = added.value
+  if (thing && (await requestClose())) void router.push(`/things/${thing.id}`)
+}
+
 // The button pressed spins; the other waits.
 const pressedAnother = ref(false)
 async function submit(another = false) {
@@ -214,156 +225,166 @@ const saveKeys = useSaveShortcut({
     @after-enter="focusField"
     @after-leave="leaving = false"
   >
-    <form v-if="rendered" ref="form" class="t-form" @submit.prevent="submit()">
-      <FormStack :gap="16">
-        <!-- What "Add and add another" just added, its page a click away. -->
-        <InlineNotice v-if="added" tone="success" role="status">
-          Added
-          <RouterLink class="t-form__added" :to="`/things/${added.id}`">{{ added.name }}</RouterLink
-          >.
-        </InlineNotice>
-        <FormStack>
-          <div class="t-form__name">
-            <Field label="Name" :error="errors.name" data-focus="name">
-              <TextInput
-                v-model="draft.name"
-                placeholder="Sony A7 III, Garage, Box of cables…"
-                maxlength="200"
-              />
-            </Field>
-            <Field label="Asset ID" optional :error="errors.asset">
-              <TextInput
-                v-model="draft.asset"
-                mono
-                :placeholder="editing ? 'None' : nextAsset || 'Next free'"
-                inputmode="numeric"
-                maxlength="12"
-              />
-            </Field>
-          </div>
-          <Field v-if="!editing && !parent" label="Where it lives" optional group>
-            <PlaceField v-model="parentId" v-model:path="parentPath" />
-          </Field>
-          <Field label="Classes" optional hint="Templates: a Server gets CPU, RAM and PSU slots">
-            <ComboBox
-              :model-value="classIds"
-              :options="classOptions"
-              multiple
-              filterable
-              placeholder="Server, Phone, Display…"
-              @update:model-value="pickClasses"
-            />
-          </Field>
-          <Field label="Status" group>
-            <SegmentedPicker v-model="draft.status" :options="statusOptions" aria-label="Status" />
-          </Field>
-          <Field v-if="statusChanged" label="Why?" optional>
-            <TextInput
-              v-model="draft.status_note"
-              :placeholder="statusNotePlaceholder(draft.status)"
-              :maxlength="STATUS_NOTE_MAX"
-              aria-label="Why the status changes"
-            />
-          </Field>
-          <ToggleField
-            v-model="draft.is_place"
-            label="It is a place"
-            description="A room, shelf or box: it shows in the tree under All places."
-          />
-          <!-- A new Thing's photos go in right after it is added; the first is its cover. -->
-          <Field v-if="!editing" label="Photos" optional group>
-            <FileDropzone
-              v-model="photos"
-              :accept="PHOTO_ACCEPT"
-              multiple
-              title="Drop or choose photos"
-              phone-title="Choose photos"
-              camera
-              active-title="Drop photos here"
-              more-title="Add more photos"
-              hint="JPEG, PNG, WebP or AVIF"
-              remove-label="Remove"
-            />
-            <p v-if="photoProgress" class="t-form__progress" role="status">{{ photoProgress }}</p>
-          </Field>
-          <!-- Documents go in after the photos, the same way. -->
-          <template v-if="!editing">
-            <div v-if="documentsOpen" ref="documentsField">
-              <Field label="Documents" optional group>
-                <FileDropzone
-                  v-model="documents"
-                  :accept="DOCUMENT_ACCEPT"
-                  multiple
-                  title="Drop or choose documents"
-                  phone-title="Choose documents"
-                  active-title="Drop documents here"
-                  more-title="Add more documents"
-                  hint="PDF, photo or text · up to 25 MB each"
-                  remove-label="Remove"
+    <template #default="{ requestClose }">
+      <form v-if="rendered" ref="form" class="t-form" @submit.prevent="submit()">
+        <FormStack :gap="16">
+          <!-- What "Add and add another" just added, its page a click away. -->
+          <InlineNotice v-if="added" tone="success" role="status">
+            Added
+            <RouterLink v-slot="{ href }" :to="`/things/${added.id}`" custom>
+              <a class="t-form__added" :href="href" @click="openAdded($event, requestClose)">{{
+                added.name
+              }}</a>
+            </RouterLink
+            >.
+          </InlineNotice>
+          <FormStack>
+            <div class="t-form__name">
+              <Field label="Name" :error="errors.name" data-focus="name">
+                <TextInput
+                  v-model="draft.name"
+                  placeholder="Sony A7 III, Garage, Box of cables…"
+                  maxlength="200"
                 />
-                <p v-if="documentProgress" class="t-form__progress" role="status">
-                  {{ documentProgress }}
-                </p>
+              </Field>
+              <Field label="Asset ID" optional :error="errors.asset">
+                <TextInput
+                  v-model="draft.asset"
+                  mono
+                  :placeholder="editing ? 'None' : nextAsset || 'Next free'"
+                  inputmode="numeric"
+                  maxlength="12"
+                />
               </Field>
             </div>
-            <button v-else type="button" class="t-form__more" @click="openDocuments">
-              + Add documents
-            </button>
-          </template>
-        </FormStack>
+            <Field v-if="!editing && !parent" label="Where it lives" optional group>
+              <PlaceField v-model="parentId" v-model:path="parentPath" />
+            </Field>
+            <Field label="Classes" optional hint="Templates: a Server gets CPU, RAM and PSU slots">
+              <ComboBox
+                :model-value="classIds"
+                :options="classOptions"
+                multiple
+                filterable
+                placeholder="Server, Phone, Display…"
+                @update:model-value="pickClasses"
+              />
+            </Field>
+            <Field label="Status" group>
+              <SegmentedPicker
+                v-model="draft.status"
+                :options="statusOptions"
+                aria-label="Status"
+              />
+            </Field>
+            <Field v-if="statusChanged" label="Why?" optional>
+              <TextInput
+                v-model="draft.status_note"
+                :placeholder="statusNotePlaceholder(draft.status)"
+                :maxlength="STATUS_NOTE_MAX"
+                aria-label="Why the status changes"
+              />
+            </Field>
+            <ToggleField
+              v-model="draft.is_place"
+              label="It is a place"
+              description="A room, shelf or box: it shows in the tree under All places."
+            />
+            <!-- A new Thing's photos go in right after it is added; the first is its cover. -->
+            <Field v-if="!editing" label="Photos" optional group>
+              <FileDropzone
+                v-model="photos"
+                :accept="PHOTO_ACCEPT"
+                multiple
+                title="Drop or choose photos"
+                phone-title="Choose photos"
+                camera
+                active-title="Drop photos here"
+                more-title="Add more photos"
+                hint="JPEG, PNG, WebP or AVIF"
+                remove-label="Remove"
+              />
+              <p v-if="photoProgress" class="t-form__progress" role="status">{{ photoProgress }}</p>
+            </Field>
+            <!-- Documents go in after the photos, the same way. -->
+            <template v-if="!editing">
+              <div v-if="documentsOpen" ref="documentsField">
+                <Field label="Documents" optional group>
+                  <FileDropzone
+                    v-model="documents"
+                    :accept="DOCUMENT_ACCEPT"
+                    multiple
+                    title="Drop or choose documents"
+                    phone-title="Choose documents"
+                    active-title="Drop documents here"
+                    more-title="Add more documents"
+                    hint="PDF, photo or text · up to 25 MB each"
+                    remove-label="Remove"
+                  />
+                  <p v-if="documentProgress" class="t-form__progress" role="status">
+                    {{ documentProgress }}
+                  </p>
+                </Field>
+              </div>
+              <button v-else type="button" class="t-form__more" @click="openDocuments">
+                + Add documents
+              </button>
+            </template>
+          </FormStack>
 
-        <ThingFormDetails
-          v-if="detailsShown"
-          :draft="draft"
-          :values="fieldValues"
-          :fields="builtinFields.details"
-          :shows="shows"
-          :quantity-error="errors.quantity"
-          :field-errors="fieldErrors"
-          :removed="removed.details"
-          :lit="flashing === 'details'"
-          @remove="removed.details = true"
-          @undo="removed.details = false"
-        />
-
-        <!-- A class with no fields and no slots has nothing to fill in: no empty block. -->
-        <template v-for="block in formClasses" :key="block.id">
-          <ThingFormClassBlock
-            v-if="(kept(block) || block.applied) && (block.fields.length || block.slots.length)"
-            :block="block"
+          <ThingFormDetails
+            v-if="detailsShown"
+            :draft="draft"
             :values="fieldValues"
+            :fields="builtinFields.details"
+            :shows="shows"
+            :quantity-error="errors.quantity"
             :field-errors="fieldErrors"
-            :kept="kept(block)"
-            :cleared="classCleared(block)"
-            :lit="flashing === `class:${block.id}`"
-            @remove="removeClassBlock(block.id)"
-            @undo="undoClassBlock(block.id)"
-            @limits="emit('limits', block.id)"
+            :removed="removed.details"
+            :lit="flashing === 'details'"
+            @remove="removed.details = true"
+            @undo="removed.details = false"
           />
-        </template>
 
-        <ThingFormPurchase
-          v-if="purchaseShown"
-          :draft="draft"
-          :values="fieldValues"
-          :fields="builtinFields.purchase"
-          :shows="shows"
-          :errors="errors"
-          :field-errors="fieldErrors"
-          :currency-choices="currencyChoices"
-          :removed="removed.purchase"
-          :lit="flashing === 'purchase'"
-          @remove="removed.purchase = true"
-          @undo="removed.purchase = false"
-          @currency="pickCurrency"
-        />
+          <!-- A class with no fields and no slots has nothing to fill in: no empty block. -->
+          <template v-for="block in formClasses" :key="block.id">
+            <ThingFormClassBlock
+              v-if="(kept(block) || block.applied) && (block.fields.length || block.slots.length)"
+              :block="block"
+              :values="fieldValues"
+              :field-errors="fieldErrors"
+              :kept="kept(block)"
+              :cleared="classCleared(block)"
+              :lit="flashing === `class:${block.id}`"
+              @remove="removeClassBlock(block.id)"
+              @undo="undoClassBlock(block.id)"
+              @limits="emit('limits', block.id)"
+            />
+          </template>
 
-        <ThingFormNotes :draft="draft" :tag-options="tagOptions" :lit="flashing === 'notes'" />
-        <!-- Fields' errors are said there too, by the fields' names; the field took the focus. -->
-        <InlineNotice v-if="fieldSummary" tone="error">{{ fieldSummary }}</InlineNotice>
-        <InlineNotice v-else-if="failure" tone="error" reveal>{{ failure }}</InlineNotice>
-      </FormStack>
-    </form>
+          <ThingFormPurchase
+            v-if="purchaseShown"
+            :draft="draft"
+            :values="fieldValues"
+            :fields="builtinFields.purchase"
+            :shows="shows"
+            :errors="errors"
+            :field-errors="fieldErrors"
+            :currency-choices="currencyChoices"
+            :removed="removed.purchase"
+            :lit="flashing === 'purchase'"
+            @remove="removed.purchase = true"
+            @undo="removed.purchase = false"
+            @currency="pickCurrency"
+          />
+
+          <ThingFormNotes :draft="draft" :tag-options="tagOptions" :lit="flashing === 'notes'" />
+          <!-- Fields' errors are said there too, by the fields' names; the field took the focus. -->
+          <InlineNotice v-if="fieldSummary" tone="error">{{ fieldSummary }}</InlineNotice>
+          <InlineNotice v-else-if="failure" tone="error" reveal>{{ failure }}</InlineNotice>
+        </FormStack>
+      </form>
+    </template>
     <template #footer="{ requestClose }">
       <ModalFooter>
         <!-- At the footer's left edge, apart from Cancel and Add thing (a row of its own on a phone). -->
@@ -401,8 +422,10 @@ const saveKeys = useSaveShortcut({
 </template>
 
 <style>
-/* On a phone sheet Add thing takes a row of its own, under Import and over
-   Cancel and "Add and add another", whatever the font makes of their widths. */
+/* Workaround until ui-kit#316 (a ModalFooter option for it): on a phone
+   sheet Add thing takes a row of its own, under Import and over Cancel and
+   "Add and add another", whatever the font makes of their widths. Reaches
+   into the kit's footer classes; goes when the kit offers the option. */
 .ik-modal--sheet .ik-modal-footer__actions > .t-form__primary--alone {
   flex-basis: 100%;
 }
