@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import {
   Button,
   Checkbox,
@@ -30,6 +30,7 @@ import { queryProblem, type QueryProblem } from '../../lib/thingQuery'
 import ThingQueryInput from '../ThingQueryInput.vue'
 import { PRICE, useCardSources } from './cardSources'
 import DashboardGroupCard from './DashboardGroupCard.vue'
+import { useSaveShortcut } from '../../lib/saveShortcut'
 
 type Metric = NonNullable<DashboardTileInput['aggregate']>
 
@@ -264,6 +265,15 @@ function refusal(error: unknown) {
   return problem ? { key: tile.key, part, problem } : null
 }
 
+// Ctrl+S / ⌘S presses Save, as its tooltip says.
+const saveButton = useTemplateRef('saveButton')
+const saveKeys = useSaveShortcut({
+  active: () => show.value && editing.value,
+  ready: () => dirty.value,
+  save: () => save(),
+  within: () => saveButton.value,
+})
+
 async function save() {
   if (blocker.value || saving.value) return
   const request = body()
@@ -453,6 +463,8 @@ async function save() {
       <ModalFooter>
         <Button :disabled="saving" @click="requestClose">Cancel</Button>
         <Button
+          ref="saveButton"
+          v-bind="saveKeys"
           variant="primary"
           :loading="saving"
           :disabled="Boolean(blocker) || problems.some(Boolean)"

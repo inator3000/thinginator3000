@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import {
   Button,
   Field,
@@ -16,6 +16,7 @@ import { api } from '../api/client'
 import type { DocumentKind, ThingDocument } from '../api/contracts'
 import { DOCUMENT_ACCEPT } from '../lib/files'
 import { DOCUMENT_KIND_LABELS } from '../lib/things'
+import { useSaveShortcut } from '../lib/saveShortcut'
 
 // Adds a document to a Thing, or renames / re-kinds one (``document``).
 const props = defineProps<{ thingId: string; document?: ThingDocument | null }>()
@@ -59,6 +60,15 @@ const dirty = computed(() =>
 )
 
 const canSave = computed(() => (editing.value ? !!name.value.trim() : files.value.length === 1))
+
+// Ctrl+S / ⌘S presses Save, as its tooltip says.
+const saveButton = useTemplateRef('saveButton')
+const saveKeys = useSaveShortcut({
+  active: () => show.value && editing.value,
+  ready: () => dirty.value,
+  save: () => save(),
+  within: () => saveButton.value,
+})
 
 async function save() {
   // Enter in the name field submits the form while the Add button is already
@@ -118,9 +128,17 @@ async function save() {
     <template #footer="{ requestClose }">
       <ModalFooter>
         <Button :disabled="busy" @click="requestClose">Cancel</Button>
-        <Button variant="primary" :loading="busy" :disabled="!canSave" @click="save">{{
-          editing ? 'Save' : 'Add'
-        }}</Button>
+        <Button
+          ref="saveButton"
+          v-bind="saveKeys"
+          variant="primary"
+          :loading="busy"
+          :disabled="!canSave"
+          @click="save"
+          >{{
+            editing ? 'Save' : 'Add'
+          }}</Button
+        >
       </ModalFooter>
     </template>
   </Modal>

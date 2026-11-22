@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, ref, watch } from 'vue'
+import { computed, h, ref, useTemplateRef, watch } from 'vue'
 import {
   Button,
   Field,
@@ -32,6 +32,7 @@ import {
   refused,
 } from '../../lib/dashboardJson'
 import DashboardJsonField from './DashboardJsonField.vue'
+import { useSaveShortcut } from '../../lib/saveShortcut'
 
 // A page as JSON, or all of them. Edit JSON (`page` given): the open page's
 // name and cards. Edit all pages (`all`): every page the member may change
@@ -252,6 +253,15 @@ async function replacing(value: unknown): Promise<unknown | null> {
   return (await confirmed(planned, true)) ? file : null
 }
 
+// Ctrl+S / ⌘S presses Save, as its tooltip says.
+const saveButton = useTemplateRef('saveButton')
+const saveKeys = useSaveShortcut({
+  active: () => show.value && editing.value,
+  ready: () => text.value !== loaded.value,
+  save: () => save(),
+  within: () => saveButton.value,
+})
+
 async function save() {
   const result = parsed.value
   if (!('value' in result) || saving.value) return
@@ -423,6 +433,8 @@ async function readFile(event: Event) {
       <ModalFooter>
         <Button :disabled="saving" @click="requestClose">Cancel</Button>
         <Button
+          ref="saveButton"
+          v-bind="saveKeys"
           variant="primary"
           :disabled="loading || stale || unread || !('value' in parsed)"
           :loading="saving"

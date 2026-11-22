@@ -26,6 +26,7 @@ import { useSettingsStore } from '../../stores/settings'
 import type { BuiltinClass } from '../../api/contracts'
 import ClassFieldsCard from '../../components/ClassFieldsCard.vue'
 import RemoveFieldsModal from '../../components/RemoveFieldsModal.vue'
+import { useSaveShortcut } from '../../lib/saveShortcut'
 import {
   type BuiltinDraft,
   builtinDraft,
@@ -109,6 +110,18 @@ function requestSave() {
   else void save()
 }
 
+// Ctrl+S / ⌘S presses Save, as its tooltip says.
+const saveButton = useTemplateRef('saveButton')
+const saveKeys = useSaveShortcut(
+  {
+    active: () => canEdit && !!cls.value,
+    ready: () => dirty.value,
+    save: () => requestSave(),
+    within: () => saveButton.value,
+  },
+  () => 'Save changes',
+)
+
 async function save() {
   const current = cls.value
   if (!current) return
@@ -176,7 +189,14 @@ useDiscardGuard({
     <template v-else>
       <PageHeader eyebrow="Class" :title="cls.name" :description="subtitle">
         <template v-if="canEdit" #actions>
-          <Button variant="primary" :loading="saving" :disabled="!dirty" @click="requestSave">
+          <Button
+            ref="saveButton"
+            v-bind="saveKeys"
+            variant="primary"
+            :loading="saving"
+            :disabled="!dirty"
+            @click="requestSave"
+          >
             Save changes
           </Button>
         </template>

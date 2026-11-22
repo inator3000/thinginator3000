@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ActionMenu,
@@ -69,6 +69,7 @@ import {
   type ThingView,
 } from '../../lib/view'
 import { useSettingsStore } from '../../stores/settings'
+import { useSaveShortcut } from '../../lib/saveShortcut'
 import '../../styles/things.css'
 
 // A static list's page: the Things put in it, as rows, cards or a table,
@@ -424,6 +425,15 @@ function openNote(item: ListItem) {
   noteText.value = item.note ?? ''
   noteFailure.value = ''
 }
+// Ctrl+S / ⌘S presses Save, as its tooltip says.
+const saveButton = useTemplateRef('saveButton')
+const saveKeys = useSaveShortcut({
+  active: () => noteShown.value,
+  ready: () => noteText.value.trim() !== (noteFor.value?.note ?? ''),
+  save: () => saveNote(),
+  within: () => saveButton.value,
+})
+
 async function saveNote() {
   const item = noteFor.value
   if (!item || !list.value || noteBusy.value) return
@@ -758,7 +768,14 @@ const subtitle = computed(() => {
         <template #footer="{ requestClose }">
           <ModalFooter>
             <Button :disabled="noteBusy" @click="requestClose">Cancel</Button>
-            <Button variant="primary" :loading="noteBusy" @click="saveNote">Save</Button>
+            <Button
+              ref="saveButton"
+              v-bind="saveKeys"
+              variant="primary"
+              :loading="noteBusy"
+              @click="saveNote"
+              >Save</Button
+            >
           </ModalFooter>
         </template>
       </Modal>

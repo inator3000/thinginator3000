@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import {
   Button,
   Checkbox,
@@ -32,6 +32,7 @@ import type { QueryProblem } from '../../lib/thingQuery'
 import ThingQueryInput from '../ThingQueryInput.vue'
 import { listQuery, PRICE, useCardSources } from './cardSources'
 import DashboardQueryCard from './DashboardQueryCard.vue'
+import { useSaveShortcut } from '../../lib/saveShortcut'
 
 type Aggregate = DashboardCardInput['aggregate']
 
@@ -249,6 +250,15 @@ onBeforeUnmount(() => {
   controller?.abort()
 })
 
+// Ctrl+S / ⌘S presses Save, as its tooltip says.
+const saveButton = useTemplateRef('saveButton')
+const saveKeys = useSaveShortcut({
+  active: () => show.value && editing.value,
+  ready: () => dirty.value,
+  save: () => save(),
+  within: () => saveButton.value,
+})
+
 async function save() {
   const request = body()
   if (!request || saving.value) return
@@ -385,6 +395,8 @@ async function save() {
       <ModalFooter>
         <Button :disabled="saving" @click="requestClose">Cancel</Button>
         <Button
+          ref="saveButton"
+          v-bind="saveKeys"
           variant="primary"
           :loading="saving"
           :disabled="!body() || Boolean(problem)"

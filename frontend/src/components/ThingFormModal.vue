@@ -18,6 +18,7 @@ import {
 import type { Thing, ThingRef, ThingStatus } from '../api/contracts'
 import { DOCUMENT_ACCEPT } from '../lib/files'
 import { revealInvalid, useFormFocus } from '../lib/formFocus'
+import { useSaveShortcut } from '../lib/saveShortcut'
 import { STATUS_LABELS, STATUS_NOTE_MAX, statusNotePlaceholder } from '../lib/things'
 import type { ThingDraft, ThingFormFocus } from '../lib/thingForm'
 import { useThingFormState } from '../lib/thingFormState'
@@ -192,6 +193,15 @@ const canAddAnother = computed(() => !editing.value && !props.initial.asset)
 // Import at the left and Cancel, "Add and add another" and Add thing at the
 // right need a wider card to keep Import apart; on a phone the sheet stacks them.
 const footerWide = computed(() => canImport.value && canAddAnother.value)
+
+// Ctrl+S / ⌘S saves an edit as Save does; adding has no Save to press.
+const saveButton = useTemplateRef('saveButton')
+const saveKeys = useSaveShortcut({
+  active: () => show.value && editing.value,
+  ready: () => dirty.value && !saving.value,
+  save: () => submit(),
+  within: () => saveButton.value,
+})
 </script>
 
 <template>
@@ -373,9 +383,11 @@ const footerWide = computed(() => canImport.value && canAddAnother.value)
           Add and add another
         </Button>
         <Button
+          ref="saveButton"
           variant="primary"
           :disabled="saving && pressedAnother"
           :loading="saving && !pressedAnother"
+          v-bind="saveKeys"
           @click="submit()"
           >{{
             editing ? 'Save' : 'Add thing'

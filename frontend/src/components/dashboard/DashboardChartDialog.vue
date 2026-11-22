@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import {
   Button,
   Checkbox,
@@ -28,6 +28,7 @@ import type { QueryProblem } from '../../lib/thingQuery'
 import ThingQueryInput from '../ThingQueryInput.vue'
 import { listQuery, PRICE, useCardSources } from './cardSources'
 import DashboardChartCard from './DashboardChartCard.vue'
+import { useSaveShortcut } from '../../lib/saveShortcut'
 
 type By = 'bought' | 'added'
 type Step = 'week' | 'month' | 'year'
@@ -207,6 +208,15 @@ onBeforeUnmount(() => {
   controller?.abort()
 })
 
+// Ctrl+S / ⌘S presses Save, as its tooltip says.
+const saveButton = useTemplateRef('saveButton')
+const saveKeys = useSaveShortcut({
+  active: () => show.value && editing.value,
+  ready: () => dirty.value,
+  save: () => save(),
+  within: () => saveButton.value,
+})
+
 async function save() {
   if (saving.value) return
   saving.value = true
@@ -365,7 +375,14 @@ async function save() {
     <template #footer="{ requestClose }">
       <ModalFooter>
         <Button :disabled="saving" @click="requestClose">Cancel</Button>
-        <Button variant="primary" :loading="saving" :disabled="Boolean(problem)" @click="save">
+        <Button
+          ref="saveButton"
+          v-bind="saveKeys"
+          variant="primary"
+          :loading="saving"
+          :disabled="Boolean(problem)"
+          @click="save"
+        >
           {{ editing ? 'Save' : 'Add' }}
         </Button>
       </ModalFooter>

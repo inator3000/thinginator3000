@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import {
   Button,
@@ -32,6 +32,7 @@ import {
 } from '../lib/maintenance'
 import type { RepeatUnit } from '../lib/recurrence'
 import { useSettingsStore } from '../stores/settings'
+import { useSaveShortcut } from '../lib/saveShortcut'
 
 /**
  * One maintenance form, five jobs:
@@ -184,6 +185,15 @@ async function send() {
   }
 }
 
+// Ctrl+S / ⌘S presses Save, as its tooltip says.
+const saveButton = useTemplateRef('saveButton')
+const saveKeys = useSaveShortcut({
+  active: () => show.value && ['edit', 'postpone', 'repeat'].includes(mode.value),
+  ready: () => dirty.value,
+  save: () => save(),
+  within: () => saveButton.value,
+})
+
 async function save() {
   tried.value = true
   if (Object.keys(errors.value).length) return
@@ -286,7 +296,16 @@ async function save() {
     <template #footer="{ requestClose }">
       <ModalFooter>
         <Button :disabled="busy" @click="requestClose">Cancel</Button>
-        <Button variant="primary" :loading="busy" @click="save">{{ saveLabel }}</Button>
+        <Button
+          ref="saveButton"
+          v-bind="saveKeys"
+          variant="primary"
+          :loading="busy"
+          @click="save"
+          >{{
+            saveLabel
+          }}</Button
+        >
       </ModalFooter>
     </template>
   </Modal>

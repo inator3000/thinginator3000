@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   ActionMenu,
@@ -21,6 +21,7 @@ import type { ThingList } from '../api/contracts'
 import ShareListModal from './ShareListModal.vue'
 import { byName, listInput, showsList, stateOf, type ThingsState } from '../lib/lists'
 import { useNamedTitle } from '../lib/pageTitle'
+import { useSaveShortcut } from '../lib/saveShortcut'
 
 // The workspace's dynamic lists (saved searches), switched between at the
 // head of the Things page's results: its button names the list the page
@@ -208,6 +209,17 @@ async function submitName() {
     busy.value = false
   }
 }
+// Ctrl+S / ⌘S presses Save, as its tooltip says.
+const saveButton = useTemplateRef('saveButton')
+const saveKeys = useSaveShortcut(
+  {
+    active: () => naming.value,
+    ready: () => !!name.value.trim() && name.value.trim() !== renaming.value?.name,
+    save: () => submitName(),
+    within: () => saveButton.value,
+  },
+  () => (mode.value === 'rename' ? 'Rename' : 'Save'),
+)
 </script>
 
 <template>
@@ -249,7 +261,14 @@ async function submitName() {
     <template #footer="{ requestClose }">
       <ModalFooter>
         <Button :disabled="busy" @click="requestClose">Cancel</Button>
-        <Button variant="primary" :disabled="!name.trim()" :loading="busy" @click="submitName">
+        <Button
+          ref="saveButton"
+          v-bind="saveKeys"
+          variant="primary"
+          :disabled="!name.trim()"
+          :loading="busy"
+          @click="submitName"
+        >
           {{ mode === 'rename' ? 'Rename' : 'Save' }}
         </Button>
       </ModalFooter>

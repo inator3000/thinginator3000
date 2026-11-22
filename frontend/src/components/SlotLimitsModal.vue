@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import {
   Button,
@@ -13,6 +13,7 @@ import {
 import { api } from '../api/client'
 import type { AppliedClass, SlotState, Thing, ThingField } from '../api/contracts'
 import { slotPreview } from '../lib/classes'
+import { useSaveShortcut } from '../lib/saveShortcut'
 
 /** The counts as typed: the minimum is empty while its field is cleared, and saves as 0. */
 type Limits = { min: number | null; max: number | null }
@@ -60,6 +61,15 @@ const dirty = computed(() =>
 function reset(field: ThingField & { slot: SlotState }) {
   limits.value[field.id] = classLimits(field)
 }
+
+// Ctrl+S / ⌘S presses Save, as its tooltip says.
+const saveButton = useTemplateRef('saveButton')
+const saveKeys = useSaveShortcut({
+  active: () => show.value,
+  ready: () => dirty.value,
+  save: () => save(),
+  within: () => saveButton.value,
+})
 
 async function save() {
   busy.value = true
@@ -144,7 +154,9 @@ async function save() {
     <template #footer="{ requestClose }">
       <ModalFooter>
         <Button :disabled="busy" @click="requestClose">Cancel</Button>
-        <Button variant="primary" :loading="busy" @click="save">Save</Button>
+        <Button ref="saveButton" v-bind="saveKeys" variant="primary" :loading="busy" @click="save"
+          >Save</Button
+        >
       </ModalFooter>
     </template>
   </Modal>

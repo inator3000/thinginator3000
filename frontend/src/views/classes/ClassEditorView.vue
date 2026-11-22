@@ -44,6 +44,7 @@ import {
 import { revealInvalid } from '../../lib/formFocus'
 import { READ_ONLY_TEXT, saveFailureMessage } from '../../lib/saveFailure'
 import { useSettingsStore } from '../../stores/settings'
+import { useSaveShortcut } from '../../lib/saveShortcut'
 import '../../styles/things.css'
 
 // How an item field (a slot) works, behind the ⓘ beside Fields.
@@ -244,6 +245,18 @@ function requestSave() {
   else void save()
 }
 
+// Ctrl+S / ⌘S presses Save, as its tooltip says.
+const saveButton = useTemplateRef('saveButton')
+const saveKeys = useSaveShortcut(
+  {
+    active: () => canEdit && !!classId.value,
+    ready: () => dirty.value,
+    save: () => requestSave(),
+    within: () => saveButton.value,
+  },
+  () => 'Save changes',
+)
+
 async function save() {
   // The address the save was made at: an answer arriving after the editor
   // moved on (another class, or another page) must not land anywhere.
@@ -378,6 +391,8 @@ useDiscardGuard({
       <PageHeader eyebrow="Class" :title="draft.name.trim() || 'New class'" :description="subtitle">
         <template v-if="canEdit" #actions>
           <Button
+            ref="saveButton"
+            v-bind="saveKeys"
             variant="primary"
             :loading="saving"
             :disabled="!!classId && !dirty"
