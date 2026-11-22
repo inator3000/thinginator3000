@@ -61,9 +61,9 @@ const failure = ref('')
 const urlOf = (item: LabelItem) => thingCodeUrl(item, workspaceStore.activeWorkspaceId)
 
 const within = computed(() => firstQueryValue(route.query.within) ?? '')
-const ids = computed(() =>
-  (firstQueryValue(route.query.ids) ?? '').split(',').filter((id) => id.trim()),
-)
+// A string, not the list: the stock and path controls rewrite the query, and
+// only a different set of Things should load the labels again.
+const idList = computed(() => firstQueryValue(route.query.ids) ?? '')
 let loads = 0
 async function load() {
   const mine = ++loads
@@ -80,8 +80,9 @@ async function load() {
       } while (cursor)
     } else {
       // A few at a time, in the order named.
-      for (let at = 0; at < ids.value.length; at += 6) {
-        const batch = ids.value.slice(at, at + 6)
+      const ids = idList.value.split(',').filter((id) => id.trim())
+      for (let at = 0; at < ids.length; at += 6) {
+        const batch = ids.slice(at, at + 6)
         found.push(...(await Promise.all(batch.map((id) => api.getThing(id)))))
       }
     }
@@ -94,7 +95,7 @@ async function load() {
     state.value = 'failed'
   }
 }
-watch([within, ids], () => void load(), { immediate: true })
+watch([within, idList], () => void load(), { immediate: true })
 
 const title = computed(() => {
   const count = items.value.length

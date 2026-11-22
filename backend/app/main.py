@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from inator_backend_kit import (
+    DEFAULT_INATOR_SPA_PERMISSIONS_POLICY,
     PeriodicJob,
     SupervisedWorkers,
     bootstrap_from_env,
@@ -92,6 +93,13 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await dispose_database()
 
 
+# The kit's policy, but the camera for the app's own origin: Scan reads labels'
+# QR codes with it (frontend views/things/ScanView.vue). Derived, so a feature
+# the kit turns off later stays off here too.
+PERMISSIONS_POLICY = DEFAULT_INATOR_SPA_PERMISSIONS_POLICY.replace("camera=()", "camera=(self)")
+if PERMISSIONS_POLICY == DEFAULT_INATOR_SPA_PERMISSIONS_POLICY:
+    raise RuntimeError("the kit's permissions policy no longer turns the camera off as camera=()")
+
 app = FastAPI(
     title="thinginator3000",
     lifespan=lifespan,
@@ -142,13 +150,7 @@ setup_inator_app(
     log_prefix="[thinginator3000]",
     static_dir=config.STATIC_DIR,
     cors_origins=config.CORS_ORIGINS,
-    # The kit's policy, but the camera for the app's own origin: Scan reads
-    # labels' QR codes with it (frontend views/things/ScanView.vue).
-    delivery=inator_spa_delivery(
-        permissions_policy=(
-            "camera=(self), display-capture=(), geolocation=(), microphone=(), payment=(), usb=()"
-        )
-    ),
+    delivery=inator_spa_delivery(permissions_policy=PERMISSIONS_POLICY),
     # 503 while the file store's filesystem is below DISK_RESERVE_BYTES.
     readiness_checks=(get_file_store().guard.readiness_check, workers.readiness_check),
 )
