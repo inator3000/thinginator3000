@@ -5,18 +5,21 @@ import { Button, Icon, Modal, ModalFooter } from '@inator/ui-kit/v2'
 import { QrCode, qrPng, qrSvg } from '@inator/ui-kit/codes'
 import '@inator/ui-kit/codes.css'
 import { downloadBlob } from '@inator/ui-kit/runtime'
-import { workspaceStore } from '../api/client'
 import type { Thing } from '../api/contracts'
+import { useCodeWorkspace } from '../lib/codeWorkspace'
 import { SINGLE_FORMAT } from '../lib/labels'
 import { thingCodeUrl } from '../lib/thingCodes'
+import IncludeWorkspaceField from './IncludeWorkspaceField.vue'
 
 // The Thing's QR code (⋮ → QR / label): its link, the code to download as
-// PNG or SVG, and Print label, the label page for this one Thing.
+// PNG or SVG, and Print label, the label page for this one Thing. Include
+// workspace decides whether the link names the open workspace.
 const props = defineProps<{ thing: Thing }>()
 const show = defineModel<boolean>('show', { required: true })
 const router = useRouter()
 
-const url = computed(() => thingCodeUrl(props.thing, workspaceStore.activeWorkspaceId))
+const { include, codeWorkspace } = useCodeWorkspace()
+const url = computed(() => thingCodeUrl(props.thing, codeWorkspace.value))
 const fileName = computed(() => {
   const name = props.thing.asset_label || props.thing.name
   return `QR ${name}`.replace(/[\\/:*?"<>|]+/g, ' ').trim()
@@ -40,9 +43,8 @@ function print() {
       <div class="t-code__qr"><QrCode :value="url" :label="`QR code of ${thing.name}`" /></div>
       <div v-if="thing.asset_label" class="t-code__number">{{ thing.asset_label }}</div>
       <div class="t-code__url">{{ url }}</div>
-      <p class="t-code__hint">
-        Opens this thing for anyone signed in to this workspace. The code holds only the link.
-      </p>
+      <p class="t-code__hint">The code holds only the link; it opens after sign-in.</p>
+      <div class="t-code__workspace"><IncludeWorkspaceField v-model="include" /></div>
     </div>
     <template #footer>
       <ModalFooter>
@@ -86,6 +88,11 @@ function print() {
   text-overflow: ellipsis;
   white-space: nowrap;
   user-select: all;
+}
+.t-code__workspace {
+  justify-self: stretch;
+  padding-top: 6px;
+  border-top: 1px solid var(--color-border);
 }
 .t-code__hint {
   margin: 0;

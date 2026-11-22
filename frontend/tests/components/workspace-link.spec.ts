@@ -144,7 +144,8 @@ it('asks the open page once, then opens the link in its workspace', async () => 
   expect(router.currentRoute.value.fullPath).toBe('/maintenance?due=overdue')
 })
 
-it("opens a label's QR link on its Thing, looking the number up in the label's workspace only", async () => {
+// A label's QR link, followed: the Thing it opens and the workspaces its number was looked up in.
+async function followLabel(link: string) {
   const garageBox = '019f71aa-0000-7000-8000-0000000000b4'
   const lookups: (string | null)[] = []
   const answer = mocks.fetcher.getMockImplementation()!
@@ -161,11 +162,47 @@ it("opens a label's QR link on its Thing, looking the number up in the label's w
       return Response.json({ detail: 'Not found' }, { status: 404 })
     return answer(input, init)
   })
+  wrapper?.unmount()
   wrapper = mount({ render: () => h(RouterView) }, { global: { plugins: [router, pinia] } })
 
-  await router.push(`/a/000-042?workspace=${garage.id}`)
-  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(`/things/${garageBox}`))
+  await router.push(link)
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toMatch(/^\/things\/[^/]+$/))
+  const opened = router.currentRoute.value.path.slice('/things/'.length)
+  return {
+    opened: opened === garageBox ? 'garage box' : opened,
+    workspace: String(useAuthStore().activeWorkspaceId) === garage.id ? 'garage' : 'home',
+    lookups: lookups.map((one) => (one === garage.id ? 'garage' : 'home')),
+  }
+}
 
-  expect(String(useAuthStore().activeWorkspaceId)).toBe(garage.id)
-  expect(lookups).toEqual([garage.id])
+it("opens a printed label's old link on its Thing, looking the number up in the label's workspace only", async () => {
+  expect(await followLabel(`/a/000-042?workspace=${garage.id}`)).toEqual({
+    opened: 'garage box',
+    workspace: 'garage',
+    lookups: ['garage'],
+  })
+})
+
+it('opens the short link with its workspace in the path, in any case, the same way', async () => {
+  for (const link of [
+    `/a/${garage.id}/000-042`,
+    `/A/${garage.id.toUpperCase()}/000-042`,
+    `/A/${garage.id.toUpperCase()}/000-042/`,
+  ]) {
+    await router.push('/things')
+    useAuthStore().setActiveWorkspace(home.id)
+    expect(await followLabel(link), link).toEqual({
+      opened: 'garage box',
+      workspace: 'garage',
+      lookups: ['garage'],
+    })
+  }
+})
+
+it('opens a link without a workspace in the workspace the tab is in', async () => {
+  expect(await followLabel('/A/000-042')).toEqual({
+    opened: 'home-thing',
+    workspace: 'home',
+    lookups: ['home'],
+  })
 })

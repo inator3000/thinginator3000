@@ -15,15 +15,18 @@ import {
   Toggle,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
-import { api, workspaceStore } from '../../api/client'
+import { api } from '../../api/client'
+import IncludeWorkspaceField from '../../components/IncludeWorkspaceField.vue'
 import LabelPages, { type LabelItem } from '../../components/LabelPages.vue'
+import { useCodeWorkspace } from '../../lib/codeWorkspace'
 import { DEFAULT_FORMAT, LABEL_FORMATS, labelFormat, pageSize } from '../../lib/labels'
 import { thingCodeUrl } from '../../lib/thingCodes'
 
 // Labels to print (`/labels`): the Things named in `ids` (the Things page's
 // selection, a Thing's Print label) or a place and everything anywhere in it
 // (`within`), on the label stock chosen in `format`, the last one chosen by
-// default. The page shows them laid out as they print; Print prints them
+// default, their codes naming the workspace or not (Include workspace). The
+// page shows them laid out as they print; Print prints them
 // alone, each sheet or roll label a page of its own size.
 const route = useRoute()
 const router = useRouter()
@@ -58,7 +61,8 @@ const showPath = computed({
 const items = ref<LabelItem[]>([])
 const state = ref<'loading' | 'ready' | 'failed'>('loading')
 const failure = ref('')
-const urlOf = (item: LabelItem) => thingCodeUrl(item, workspaceStore.activeWorkspaceId)
+const { include, codeWorkspace } = useCodeWorkspace()
+const urlOf = (item: LabelItem) => thingCodeUrl(item, codeWorkspace.value)
 
 const within = computed(() => firstQueryValue(route.query.within) ?? '')
 // A string, not the list: the stock and path controls rewrite the query, and
@@ -172,6 +176,7 @@ function back() {
               Where it lives
             </label>
           </div>
+          <div class="t-labels__workspace"><IncludeWorkspaceField v-model="include" /></div>
         </CardContent>
       </Card>
       <Loading v-if="state === 'loading'" label="Loading the labels…" />
@@ -206,6 +211,10 @@ function back() {
 .t-labels__bar > :first-child {
   flex: 0 1 420px;
   min-width: 0;
+}
+.t-labels__workspace {
+  max-width: 560px;
+  margin-top: 10px;
 }
 .t-labels__path {
   display: flex;

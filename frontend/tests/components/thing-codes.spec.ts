@@ -1,6 +1,8 @@
 // A Thing's QR code: the link it holds opens that Thing (its label number's
-// page, in its workspace), and what the scanner makes of the codes it reads:
-// ours, a label number alone, a Homebox label's link, anything else.
+// page, in its workspace or, with Include workspace off, in the scanner's),
+// and what the scanner makes of the codes it reads: ours (today's short link
+// and a printed label's old one), a label number alone, a Homebox label's
+// link, anything else.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -21,23 +23,55 @@ import { workspaceStore } from '../../src/api/client'
 
 const ORIGIN = 'https://things.test'
 const ID = '019f0000-0000-7000-8000-00000000b0c5'
+const WS = '019a8c3e-5b7d-7c21-9f4e-2d6b8a1c0e53'
 const decode = (text: string) => {
   const { data, width, height } = qrPixels(qrMatrix(text), { scale: 3 })
   return jsQR(data, width, height)?.data ?? null
 }
+const version = (text: string) => (qrMatrix(text).size - 17) / 4
 
 describe('the link in a QR code', () => {
   it('is the label number’s page in its workspace, and reads back to it', () => {
-    const url = thingCodeUrl({ id: ID, asset_label: '000-042' }, '7', ORIGIN)
-    expect(url).toBe(`${ORIGIN}/a/000-042?workspace=7`)
+    const url = thingCodeUrl({ id: ID, asset_label: '000-042' }, WS, ORIGIN)
     const read = decode(url)
     expect(read).toBe(url)
     expect(readScannedCode(read!, ORIGIN)).toEqual({
       kind: 'asset',
       assetId: 42,
-      workspace: '7',
-      to: '/a/000-042?workspace=7',
+      workspace: WS,
+      to: `/a/000-042?workspace=${WS}`,
     })
+  })
+
+  it('names no workspace with Include workspace off, and opens in the scanner’s', () => {
+    const url = thingCodeUrl({ id: ID, asset_label: '000-042' }, null, ORIGIN)
+    expect(url.toLowerCase()).not.toContain('workspace')
+    expect(url).not.toContain('?')
+    expect(readScannedCode(decode(url)!, ORIGIN)).toEqual({
+      kind: 'asset',
+      assetId: 42,
+      workspace: null,
+      to: '/a/000-042',
+    })
+  })
+
+  it('a printed label’s old link still reads as its label in its workspace', () => {
+    expect(readScannedCode(`${ORIGIN}/a/000-042?workspace=${WS}`, ORIGIN)).toEqual({
+      kind: 'asset',
+      assetId: 42,
+      workspace: WS,
+      to: `/a/000-042?workspace=${WS}`,
+    })
+  })
+
+  // The production host: 29 modules without the workspace, 33 with it, where
+  // the old link was 41; the code prints at 12 mm on a label maker's tape.
+  it('is a small code: version 3 without the workspace, 4 with it', () => {
+    const host = 'https://thinginator3000.misaka.ai'
+    const label = { id: ID, asset_label: '000-042' }
+    expect(version(thingCodeUrl(label, null, host))).toBeLessThanOrEqual(3)
+    expect(version(thingCodeUrl(label, WS, host))).toBeLessThanOrEqual(4)
+    expect(version(`${host}/a/000-042?workspace=${WS}`)).toBe(6)
   })
 
   it('is the Thing’s own page when it has no label number', () => {
@@ -51,8 +85,8 @@ describe('the link in a QR code', () => {
   })
 
   it('holds nothing about the Thing but its number', () => {
-    const url = thingCodeUrl({ id: ID, asset_label: '000-042' }, '7', ORIGIN)
-    expect(new URL(url).pathname + new URL(url).search).toBe('/a/000-042?workspace=7')
+    const url = new URL(thingCodeUrl({ id: ID, asset_label: '000-042' }, WS, ORIGIN))
+    expect(url.pathname.toLowerCase() + url.search).toBe(`/a/${WS}/000-042`)
   })
 })
 
@@ -83,6 +117,7 @@ describe('a scanned code', () => {
       'Winter tyres',
       'https://example.com/product/7',
       `https://elsewhere.test/things/${ID}`,
+      `https://elsewhere.test/a/${WS}/000-123`,
     ]) {
       expect(readScannedCode(text, ORIGIN)).toEqual({
         kind: 'search',
@@ -103,6 +138,7 @@ describe('the QR code dialog', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     downloads.length = 0
+    localStorage.clear()
   })
   afterEach(() => {
     wrapper?.unmount()
@@ -111,16 +147,17 @@ describe('the QR code dialog', () => {
     document.body.innerHTML = ''
   })
 
-  async function open() {
+  const HOME = { id: WS, name: 'Home', kind: 'personal', role: 'owner' }
+  const GARAGE = { id: '019a8c3e-5b7d-7c21-9f4e-2d6b8a1c0e54', name: 'Garage', kind: 'shared' }
+  async function open(workspaces: object[] = [HOME], active = WS) {
+    wrapper?.unmount()
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [{ path: '/:p(.*)*', component: { render: () => null } }],
     })
     await router.push(`/things/${ID}`)
-    workspaceStore.sync({
-      workspaces: [{ id: '7', name: 'Home', kind: 'personal', role: 'owner' }],
-      default_workspace_id: '7',
-    } as never)
+    workspaceStore.sync({ workspaces, default_workspace_id: active } as never)
+    workspaceStore.setActiveWorkspace(active)
     wrapper = mount(ThingCodeModal, {
       props: {
         show: true,
@@ -134,13 +171,44 @@ describe('the QR code dialog', () => {
   }
   const button = (name: string) =>
     [...document.querySelectorAll('button')].find((one) => one.textContent?.trim() === name)!
-  const url = `${window.location.origin}/a/000-042?workspace=7`
+  const url = thingCodeUrl({ id: ID, asset_label: '000-042' }, null)
+  const shown = () =>
+    decodeSvgQr(document.querySelector('svg[aria-label="QR code of Box of cables"]')!.outerHTML)
+  const read = () => readScannedCode(shown()!)
+  const includeWorkspace = () => {
+    const label = [...document.querySelectorAll('label')].find(
+      (one) => one.textContent?.trim() === 'Include workspace',
+    )!
+    return document.getElementById(label.htmlFor)!
+  }
 
   it('shows a code that reads as the Thing’s link, and the link itself', async () => {
     await open()
-    const svg = document.querySelector('svg[aria-label="QR code of Box of cables"]')!
-    expect(decodeSvgQr(svg.outerHTML)).toBe(url)
+    expect(shown()).toBe(url)
     expect(document.body.textContent).toContain(url)
+  })
+
+  it('names the workspace by default only for an account in more than one', async () => {
+    await open([HOME])
+    expect(includeWorkspace().getAttribute('aria-checked')).toBe('false')
+    expect(read()).toMatchObject({ assetId: 42, workspace: null })
+    expect(document.body.textContent).toContain('current workspace')
+
+    await open([HOME, GARAGE])
+    expect(includeWorkspace().getAttribute('aria-checked')).toBe('true')
+    expect(read()).toMatchObject({ assetId: 42, workspace: WS })
+  })
+
+  it('remembers Include workspace for each workspace', async () => {
+    await open([HOME, GARAGE])
+    includeWorkspace().click()
+    await flushPromises()
+    expect(read()).toMatchObject({ assetId: 42, workspace: null })
+
+    await open([HOME, GARAGE])
+    expect(read()).toMatchObject({ workspace: null })
+    await open([HOME, GARAGE], GARAGE.id)
+    expect(read()).toMatchObject({ workspace: GARAGE.id })
   })
 
   it('downloads the code as an SVG that reads as the link, and as a PNG', async () => {

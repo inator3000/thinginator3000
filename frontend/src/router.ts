@@ -49,7 +49,19 @@ export const router = createRouter({
       meta: { title: 'Thing', requiresAuth: true },
     },
     {
-      // A printed label's link, as Homebox made them: /a/000-001.
+      // A QR code's label link with its workspace, in capitals as the code
+      // holds it (lib/thingCodes.ts): /A/<WORKSPACE>/000-001 is the label
+      // page in that workspace, as /a/000-001?workspace=<id> always was.
+      path: '/a/:workspace/:asset',
+      redirect: (to) => ({
+        path: `/a/${String(to.params.asset)}`,
+        query: { ...to.query, workspace: String(to.params.workspace).toLowerCase() },
+        hash: to.hash,
+      }),
+    },
+    {
+      // A printed label's link, as Homebox made them: /a/000-001 (/A/… too:
+      // routes match in any case).
       path: '/a/:asset',
       component: () => import('./views/things/AssetView.vue'),
       meta: { title: 'Asset', requiresAuth: true },

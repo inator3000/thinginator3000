@@ -16,6 +16,8 @@ vi.mock('../../src/api/client', async (original) => {
 
 import { workspaceStore } from '../../src/api/client'
 import LabelsView from '../../src/views/things/LabelsView.vue'
+import { readScannedCode } from '../../src/lib/thingCodes'
+import { decodeSvgQr } from './qr-support'
 
 let wrapper: ReturnType<typeof mount> | undefined
 afterEach(() => {
@@ -66,4 +68,57 @@ it('keeps the labels when the stock or the path changes', async () => {
 
   expect(api.getThing).toHaveBeenCalledTimes(3)
   expect(document.body.textContent).toContain('3 labels')
+})
+
+it("prints the workspace in the labels' codes only while Include workspace is on", async () => {
+  localStorage.clear()
+  const home = '019f0000-0000-7000-8000-0000000000a1'
+  workspaceStore.sync({
+    workspaces: [
+      { id: home, name: 'Home', kind: 'personal', role: 'owner' },
+      {
+        id: '019f0000-0000-7000-8000-0000000000a2',
+        name: 'Garage',
+        kind: 'shared',
+        role: 'editor',
+      },
+    ],
+    default_workspace_id: home,
+  } as never)
+  workspaceStore.setActiveWorkspace(home)
+  const box = { id: '019f0000-0000-7000-8000-0000000000b1', name: 'Box', asset_label: '000-042' }
+  api.getThing.mockResolvedValue(box)
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/labels', component: LabelsView },
+      { path: '/:p(.*)*', component: { render: () => null } },
+    ],
+  })
+  await router.push({ path: '/labels', query: { ids: box.id } })
+  wrapper = mount(
+    { render: () => h(RouterView) },
+    { global: { plugins: [router, createPinia()] }, attachTo: document.body },
+  )
+  await vi.waitFor(() => expect(document.body.textContent).toContain('1 label'))
+  // On screen and in the print copy, the same code.
+  const codes = () =>
+    [...document.querySelectorAll('svg[aria-label="QR code of Box"]')].map((svg) =>
+      readScannedCode(decodeSvgQr(svg.outerHTML)!),
+    )
+  expect(codes()).toEqual([
+    expect.objectContaining({ assetId: 42, workspace: home }),
+    expect.objectContaining({ assetId: 42, workspace: home }),
+  ])
+
+  const label = [...document.querySelectorAll('label')].find(
+    (one) => one.textContent?.trim() === 'Include workspace',
+  )!
+  document.getElementById(label.htmlFor)!.click()
+  await flushPromises()
+  expect(codes()).toEqual([
+    expect.objectContaining({ assetId: 42, workspace: null }),
+    expect.objectContaining({ assetId: 42, workspace: null }),
+  ])
+  expect(api.getThing).toHaveBeenCalledTimes(1)
 })

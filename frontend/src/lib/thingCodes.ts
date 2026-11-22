@@ -3,30 +3,41 @@ import { assetLabel, parseAssetId } from './assetIds'
 // What a Thing's QR code says, and what a scanned code is.
 //
 // The code is a link into the app and nothing else: its label number's page
-// (`/a/000-042`, the label page Homebox prints, already the app's route), or
+// (`/A/000-042`, the label page Homebox prints, already the app's route), or
 // `/things/<id>` for a Thing without a number. The page opens only after
 // sign-in, so the code tells whoever reads it nothing about the Thing. A
-// label number is short (a small, coarse code that reads from further away
-// and prints on a 12 mm square), stays with the Thing wherever it is moved,
-// and is printed under the code too. Numbers count per workspace, so the
-// link names its workspace (`?workspace=7`, which the router opens it in for
-// a member of it; anyone else gets their own workspace's lookup).
+// label number is short, stays with the Thing wherever it is moved, and is
+// printed under the code too. Numbers count per workspace, so the link may
+// name its workspace in the path (`/A/<workspace>/000-042`, which the router
+// opens in it for a member of it; anyone else gets their own workspace's
+// lookup); without it the label opens in the scanner's current workspace.
+//
+// A label link is written in capitals: a QR code holds `0-9 A-Z $%*+-./:` and
+// space in 5.5 bits a character, anything else in 8, so the capital link is a
+// size smaller (version 3, 29 modules, for `HTTPS://<host>/A/000-042`), and
+// reads from further away on a 12 mm square. Scheme and host do not care
+// about case; the router does not either. A printed label's older link,
+// `/a/000-042?workspace=<id>`, still opens as it did.
 
 export interface CodeTarget {
   id: string
   asset_label?: string | null
 }
 
-/** The link a Thing's QR code holds. */
+/** The link a Thing's QR code holds; `workspaceId` null for none. */
 export function thingCodeUrl(
   thing: CodeTarget,
   workspaceId: string | number | null | undefined,
   origin: string = window.location.origin,
 ): string {
   const assetId = thing.asset_label ? parseAssetId(thing.asset_label) : null
-  const path = assetId ? `/a/${assetLabel(assetId)}` : `/things/${encodeURIComponent(thing.id)}`
   const where = workspaceId === null || workspaceId === undefined ? '' : String(workspaceId)
-  return `${origin}${path}${where ? `?workspace=${encodeURIComponent(where)}` : ''}`
+  if (assetId) {
+    const path = `/A/${where ? `${encodeURIComponent(where)}/` : ''}${assetLabel(assetId)}`
+    return `${origin}${path}`.toUpperCase()
+  }
+  const query = where ? `?workspace=${encodeURIComponent(where)}` : ''
+  return `${origin}/things/${encodeURIComponent(thing.id)}${query}`
 }
 
 /**
@@ -40,7 +51,8 @@ export type ScannedCode =
   | { kind: 'thing'; id: string; workspace: string | null; to: string }
   | { kind: 'search'; text: string; to: string }
 
-const ASSET_PATH = /^\/a\/([^/]+)\/?$/
+// `/a/000-042`, or ours with its workspace, `/A/<workspace>/000-042`.
+const ASSET_PATH = /^\/a\/(?:([^/]+)\/)?([^/]+)\/?$/i
 const THING_PATH = /^\/things\/([0-9a-f-]{36})\/?$/i
 
 export function readScannedCode(raw: string, origin: string = window.location.origin): ScannedCode {
@@ -48,10 +60,11 @@ export function readScannedCode(raw: string, origin: string = window.location.or
   const url = asUrl(text)
   if (url) {
     const ours = url.origin === origin
-    const workspace = ours ? url.searchParams.get('workspace') : null
-    const where = workspace ? `?workspace=${encodeURIComponent(workspace)}` : ''
     const asset = ASSET_PATH.exec(url.pathname)
-    const assetId = asset ? parseAssetId(decodeURIComponent(asset[1]!)) : null
+    const inPath = asset?.[1] ? decodeURIComponent(asset[1]).toLowerCase() : null
+    const workspace = ours ? (inPath ?? url.searchParams.get('workspace')) : null
+    const where = workspace ? `?workspace=${encodeURIComponent(workspace)}` : ''
+    const assetId = asset && (ours || !inPath) ? parseAssetId(decodeURIComponent(asset[2]!)) : null
     if (assetId) {
       return { kind: 'asset', assetId, workspace, to: `/a/${assetLabel(assetId)}${where}` }
     }
