@@ -136,7 +136,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   applies one, checked while the page shows exactly it (it reads All things
   while the search box is empty, Custom search for any other search), and the page is saved
   as one ("Save as list…") or into the one picked ("Update"). One opened from the Lists page is applied before the
-  page asks for a Thing, so the list never shows every Thing first. A *static* list holds Things put in by hand (from its
+  page asks for a Thing, so the list never shows every Thing first. The
+  browser tab names the dynamic list shown ("<list> - Thinginator3000"), and
+  says Things while the lists load or none is shown. A *static* list holds Things put in by hand (from its
   page, or "Add to list…" on a Thing's page, which also names the lists it
   is in), each once with a short note, in an order of its own that owners
   and editors drag or move up and down (`PUT /lists/{id}/order`, refused as

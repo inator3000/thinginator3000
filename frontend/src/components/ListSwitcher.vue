@@ -20,6 +20,7 @@ import { api } from '../api/client'
 import type { ThingList } from '../api/contracts'
 import ShareListModal from './ShareListModal.vue'
 import { byName, listInput, showsList, stateOf, type ThingsState } from '../lib/lists'
+import { useNamedTitle } from '../lib/pageTitle'
 
 // The workspace's dynamic lists (saved searches), switched between at the
 // head of the Things page's results: its button names the list the page
@@ -44,6 +45,9 @@ const route = useRoute()
 const views = ref<ThingList[]>([])
 const lit = computed(() => views.value.find((view) => showsList(props.state, view)) ?? null)
 const title = computed(() => lit.value?.name ?? (props.plain ? 'All things' : 'Custom search'))
+// The tab names the list shown, as a list's own page does; until the lists
+// have come, and with none shown, it says the page's own Things.
+useNamedTitle(() => lit.value?.name)
 // The list picked last; once the page differs from it, "Update" saves the page into it.
 const picked = ref<string | null>(null)
 const changed = computed(() => {
