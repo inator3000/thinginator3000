@@ -1025,7 +1025,7 @@ onMounted(() => {
             icon-only
             class="t-select-toggle"
             :aria-label="selecting ? 'Done' : 'Select'"
-            :title="selecting ? 'Done' : 'Select'"
+            :title="selecting ? 'Done selecting (Esc)' : 'Select things (or shift-click one)'"
             :aria-pressed="selecting"
             :disabled="selecting ? bulkBusy : !found.length"
             @click="toggleSelecting"
@@ -1195,13 +1195,14 @@ onMounted(() => {
 .t-results__head :deep(.ik-column-picker) {
   flex: none;
 }
-/* Select in the head: a 28px square at the line's end; on a phone a 36px
-   target around it, the head's padding holding the overhang. */
+/* Select in the head: a 28px square at the line's end; on a phone, and on
+   a touch tablet as wide as a desktop, a 36px target around it, the head's
+   padding holding the overhang. */
 .t-results__head .t-select-toggle {
   flex: none;
   margin-right: -4px;
 }
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .t-results__head .t-select-toggle {
     position: relative;
   }

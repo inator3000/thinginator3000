@@ -235,24 +235,24 @@ for (const [width, height] of [
     const toggle = head.querySelector<HTMLButtonElement>('.t-select-toggle')!
     expect(toggle).toBeTruthy()
     expect([...head.querySelectorAll('button')].at(-1)).toBe(toggle)
-    // An icon, not a word, named and titled by what it does.
+    // An icon, not a word, named by what it does; its tooltip says the keys.
     const named = () => [
       toggle.getAttribute('aria-label'),
       toggle.title,
       toggle.textContent?.trim(),
     ]
-    expect(named()).toEqual(['Select', 'Select', ''])
+    expect(named()).toEqual(['Select', 'Select things (or shift-click one)', ''])
     expect(toggle.querySelector('svg')).toBeTruthy()
     const before = places()
     toggle.click()
     await settle()
-    expect(named()).toEqual(['Done', 'Done', ''])
+    expect(named()).toEqual(['Done', 'Done selecting (Esc)', ''])
     expect(toggle.getAttribute('aria-pressed')).toBe('true')
     expect(document.querySelector('.ik-selection-bar')).not.toBeNull()
     expect(places()).toEqual(before)
     toggle.click()
     await settle()
-    expect(named()).toEqual(['Select', 'Select', ''])
+    expect(named()).toEqual(['Select', 'Select things (or shift-click one)', ''])
     expect(document.querySelector('.ik-selection-bar')).toBeNull()
     expect(places()).toEqual(before)
   })

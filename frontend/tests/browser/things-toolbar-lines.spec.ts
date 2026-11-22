@@ -161,7 +161,10 @@ function expectHeadOneLine(c: ReturnType<typeof controls>) {
   expect(Math.max(...parts.map((r) => r.right))).toBe(c.select.right)
   expect(c.head.right - c.select.right).toBeLessThanOrEqual(12)
   const toggle = head.querySelector('.t-select-toggle') as HTMLElement
-  expect([toggle.getAttribute('aria-label'), toggle.title]).toEqual(['Select', 'Select'])
+  expect([toggle.getAttribute('aria-label'), toggle.title]).toEqual([
+    'Select',
+    'Select things (or shift-click one)',
+  ])
   expect(toggle.textContent?.trim()).toBe('')
 }
 

@@ -107,8 +107,8 @@ async function settle() {
   await new Promise((resolve) => requestAnimationFrame(resolve))
 }
 
-async function openThings(view: string) {
-  await page.viewport(390, 844)
+async function openThings(view: string, width = 390, height = 844) {
+  await page.viewport(width, height)
   // The runner's own page is a phone's in this project, and a phone's page
   // zooms: on a cold run (a fresh install, as CI's) it stood zoomed in five
   // times and scrolled, and every touch landed as far below its Thing as the
@@ -283,4 +283,38 @@ describe.runIf(touchScreen)('on a phone', () => {
       expect(document.querySelector('.ik-selection-bar')).toBeNull()
     })
   }
+})
+
+// A touch tablet is as wide as a desktop, but pressed by a finger: Select's
+// 28px icon has the 36px square around it to press, as on a phone. Read from
+// what the page puts under each corner, not by a tap: Chromium moves a tap
+// that misses onto a button near it (touch adjustment), Safari on an iPad
+// does not.
+describe.runIf(touchScreen)('on a touch tablet', () => {
+  it('Select and Done are pressed anywhere in the 36px square around the icon', async () => {
+    await openThings('rows', 1024, 768)
+    expect(matchMedia('(pointer: coarse)').matches, 'a finger is the pointer').toBe(true)
+    const toggle = () => document.querySelector<HTMLElement>('.t-results__head .t-select-toggle')
+    for (const name of ['Select', 'Done']) {
+      const element = toggle()
+      if (!element) throw new Error('no Select in the head')
+      expect(element.getAttribute('aria-label')).toBe(name)
+      const box = element.getBoundingClientRect()
+      expect(box.width, "the icon's square").toBe(28)
+      const [x, y] = [box.left + box.width / 2, box.top + box.height / 2]
+      for (const [dx, dy] of [
+        [-17, -17],
+        [17, -17],
+        [-17, 17],
+        [17, 17],
+      ]) {
+        expect(
+          element.contains(document.elementFromPoint(x + dx, y + dy)),
+          `${name} at ${dx},${dy}`,
+        ).toBe(true)
+      }
+      await tap(element)
+    }
+    expect(toggle()?.getAttribute('aria-label')).toBe('Select')
+  })
 })

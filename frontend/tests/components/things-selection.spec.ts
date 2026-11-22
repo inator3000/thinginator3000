@@ -224,6 +224,19 @@ describe('selecting Things', () => {
     expect(router.currentRoute.value.path).toBe(`/things/${id('cable')}`)
   })
 
+  // The page says nowhere else that a shift-click selects or that Esc leaves:
+  // the toggle's tooltip does, while its name stays the one word.
+  it("Select's tooltip teaches the shift-click and Done's the Esc; their names stay one word", async () => {
+    await open()
+    const select = button('Select')
+    expect(select?.title).toBe('Select things (or shift-click one)')
+    click(select)
+    await flushPromises()
+    const done = button('Done')
+    expect(done?.title).toBe('Done selecting (Esc)')
+    expect(button('Select')).toBeUndefined()
+  })
+
   it('a shift-click enters selection and picks the run since the last one', async () => {
     await open()
     click(row('amp'), { shiftKey: true })
