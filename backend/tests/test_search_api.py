@@ -1,6 +1,8 @@
 """``GET /api/search``, the shell's "/" dialog: Things and places through the
-Things query language, lists and classes by name, plain text when the
-language can't read the query, and never another workspace's records.
+Things query language over the workspace's default search, gone Things last
+in a group of their own while the text names no status, lists and classes by
+name, plain text when the language can't read the query, and never another
+workspace's records.
 
 Every test runs on a SQLite file and, with ``INATOR_TEST_POSTGRES_URL``, on
 its own PostgreSQL database.
@@ -15,6 +17,7 @@ from inator_backend_kit.context import OperationContext
 from inator_backend_kit.search_testing import search_isolation_problems
 
 from app.application.search import registry
+from tests.test_workspaces_api import personal_id
 from tests.things_support import Member, member
 
 pytestmark = pytest.mark.asyncio
@@ -51,7 +54,13 @@ async def test_groups_answer_in_order_and_things_rank_the_whole_name_first(api_d
 
     body = await alice.ok("GET", "/api/search", q="ssd")
 
-    assert [group["key"] for group in body["groups"]] == ["things", "places", "lists", "classes"]
+    assert [group["key"] for group in body["groups"]] == [
+        "things",
+        "places",
+        "lists",
+        "classes",
+        "gone",
+    ]
     things = _groups(body)["things"]
     assert [hit["title"] for hit in things["hits"]] == ["SSD", "Spare SSD"]
     first = things["hits"][0]
@@ -59,7 +68,7 @@ async def test_groups_answer_in_order_and_things_rank_the_whole_name_first(api_d
     assert first["subtitle"] == "Rack › hulk"
     assert first["score"] == 1.0
     assert things["total"] == 2, "the gone one is left out, as on the Things page"
-    assert things["more_url"] == "/things?q=ssd"
+    assert things["more_url"] == "/things?default=1&q=ssd"
     assert _groups(body)["places"]["hits"] == []
 
 
@@ -76,6 +85,86 @@ async def test_the_things_language_works_in_the_dialog(api_database) -> None:
     assert [hit["title"] for hit in by_serial["hits"]] == ["SSD"]
     assert by_serial["hits"][0]["score"] == 0.2, "found by another field than the name"
     assert [hit["title"] for hit in gone["hits"]] == ["SSD old"]
+
+
+async def _set_default(someone: Member, text: str) -> None:
+    space = await personal_id(someone)
+    await someone.ok("PUT", f"/api/workspaces/{space}/default-search", {"default_search": text})
+
+
+def _titles(group: dict) -> list[str]:
+    return [hit["title"] for hit in group["hits"]]
+
+
+async def test_gone_things_come_last_in_their_own_group_while_no_status_is_named(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    seed = await _seed(alice)
+
+    plain = _groups(await alice.ok("GET", "/api/search", q="ssd"))
+    exact = _groups(await alice.ok("GET", "/api/search", q="ssd old"))
+
+    assert _titles(plain["gone"]) == ["SSD old"]
+    assert plain["gone"]["label"] == "Gone"
+    assert plain["gone"]["hits"][0]["url"] == f"/things/{seed['sold']['id']}"
+    assert plain["gone"]["more_url"] == "/things?default=1&q=ssd%20status%3Agone"
+    assert "SSD old" not in _titles(plain["things"])
+    # A gone Thing named exactly is no top hit: the dialog leads with score 1 only.
+    assert exact["gone"]["hits"][0]["score"] < 1.0
+
+
+@pytest.mark.parametrize("status", ["status:gone", "status:any", "status:owned"])
+async def test_a_status_in_the_text_is_honoured_as_typed_without_a_gone_group(
+    api_database, status
+) -> None:
+    alice = await member(api_database, "alice")
+    await _seed(alice)
+
+    groups = _groups(await alice.ok("GET", "/api/search", q=f"ssd {status}"))
+
+    assert "gone" not in groups
+    expected = {
+        "status:gone": ["SSD old"],
+        "status:any": ["SSD", "SSD old", "Spare SSD"],
+        "status:owned": ["SSD", "Spare SSD"],
+    }[status]
+    assert sorted(_titles(groups["things"])) == expected
+
+
+async def test_things_and_places_search_over_the_workspaces_default_search(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    await _seed(alice)
+    await alice.thing("SSD wish", status="wanted")
+    await alice.thing("SSD shelf", is_place=True, status="wanted")
+
+    await _set_default(alice, "status:wanted")
+    wanted = _groups(await alice.ok("GET", "/api/search", q="ssd"))
+    await _set_default(alice, "")
+    everything = _groups(await alice.ok("GET", "/api/search", q="ssd"))
+
+    assert _titles(wanted["things"]) == ["SSD wish"]
+    assert _titles(wanted["places"]) == ["SSD shelf"]
+    assert _titles(wanted["gone"]) == ["SSD old"], "status:wanted leaves gone ones out"
+    assert sorted(_titles(everything["things"])) == ["SSD", "SSD old", "SSD wish", "Spare SSD"]
+    assert "gone" not in everything, "gone ones are among the Things already"
+
+
+async def test_a_default_the_workspace_can_no_longer_read_gives_way_to_the_built_in(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    seed = await _seed(alice)
+    await _set_default(alice, "class:server")
+    await alice.ok("DELETE", f"/api/classes/{seed['server']['id']}?detach=true")
+
+    groups = _groups(await alice.ok("GET", "/api/search", q="ssd"))
+
+    assert _titles(groups["things"]) == ["SSD", "Spare SSD"]
+    assert groups["things"]["error"] is None
+    assert _titles(groups["gone"]) == ["SSD old"]
 
 
 async def test_a_query_the_language_cannot_read_is_searched_as_plain_text(api_database) -> None:
@@ -99,7 +188,7 @@ async def test_places_lists_and_classes_lead_to_their_pages(api_database) -> Non
     classes = _groups(await alice.ok("GET", "/api/search", q="serv"))["classes"]
 
     assert [hit["url"] for hit in places["hits"]] == [f"/things/{seed['rack']['id']}"]
-    assert places["more_url"] == "/things?q=rack%20is%3Aplace"
+    assert places["more_url"] == "/things?default=1&q=rack%20is%3Aplace"
     urls = {hit["title"]: hit["url"] for hit in lists["hits"]}
     assert urls == {
         "SSD upgrades": f"/lists/{seed['wish']['id']}",

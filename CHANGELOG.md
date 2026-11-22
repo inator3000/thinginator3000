@@ -530,6 +530,14 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   shows a card with a box's name and contents over its code. The camera
   needs HTTPS; the page says when it is refused or missing, and a number can
   be typed instead.
+- **Search everything with /.** `/` (outside a field) or Ctrl K / ⌘K opens
+  one search over Things, places, lists, classes and the menu's pages, on
+  every page, the Things page included; "Search /" sits in the sidebar and a
+  magnifier in the phone bar. It takes the Things search language
+  (`class:server ram>=64`) over the workspace's default search; gone Things
+  come last in their own Gone group unless the text names a `status:`.
+  Arrows and Enter open a result, "See all" hands the text to the Things
+  page, and the last picks show while the field is empty.
 - **Accounts and workspaces:** the first account registers with
   `BOOTSTRAP_CODE` and is the admin (README «Setup»); everyone else by
   invite unless an admin opens or closes registration. Invites read
@@ -662,11 +670,13 @@ token alone with its account (`username`), `via`, `token_name`,
 `currentPassword` (one sent is ignored).
 
 - Search: `GET /search?q=&limit=&providers=` answers the "/" dialog with one
-  group each for things, places, lists and classes (backend kit
+  group each for things, places, lists and classes, then `gone` (backend kit
   `inator_backend_kit.search`). Things and places take the Things query
-  language and leave gone ones out unless `q` names a status; a query the
-  language can't read is searched as plain text. 120 requests a minute per
-  member.
+  language, laid over the workspace's default search as the Things page lays
+  it; `gone` (gone Things the default leaves out) answers only while `q`
+  names no status and the default leaves gone ones out. `more_url` opens the
+  Things page with `default=1`. A query the language can't read is searched
+  as plain text. 120 requests a minute per member.
 - Things: `GET`/`POST /things` (search `q`, `parent_id`, `within`, `status`
   (repeat it for several: `status=owned&status=wanted`),
   `tag`, `class_id`, cursor pages; `sort=name|added|price|warranty` with
