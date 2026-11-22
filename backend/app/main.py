@@ -25,7 +25,7 @@ from app import config
 from app.application.accounts.rules import account_row
 from app.application.imports import runner as import_runner
 from app.application.maintenance import digest as maintenance_digest
-from app.infrastructure import push
+from app.infrastructure import notifications, push
 from app.infrastructure.file_store import get_file_store
 from app.infrastructure.import_archives import get_import_archives
 from app.transport.dependencies import (
@@ -46,6 +46,8 @@ from db.session import dispose_database, get_session
 
 # Seconds between two looks for a queued import while none waits.
 IMPORT_POLL_SECONDS = 2.0
+# Seconds between two looks for queued pushes.
+NOTIFICATION_DELIVERY_SECONDS = 10.0
 workers = SupervisedWorkers()
 
 
@@ -73,18 +75,34 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     except OSError:
         pass
     jobs = {"imports": import_worker}
+    notifier = notifications.notifier()
+
+    async def store_notices() -> None:
+        await maintenance_digest.run_digest(get_session(), notifier)
+
+    async def deliver_notifications() -> None:
+        await notifications.delivery_worker().run_once()
+
+    async def prune_notifications() -> None:
+        async with get_session()() as db, db.begin():
+            await notifier.prune(db)
+
+    jobs["maintenance-digest"] = PeriodicJob(
+        "maintenance-digest",
+        store_notices,
+        maintenance_digest.DIGEST_INTERVAL_SECONDS,
+        initial_delay_seconds=30.0,
+    )
+    jobs["notification-delivery"] = PeriodicJob(
+        "notification-delivery",
+        deliver_notifications,
+        NOTIFICATION_DELIVERY_SECONDS,
+        initial_delay_seconds=10.0,
+    )
+    jobs["notification-prune"] = PeriodicJob(
+        "notification-prune", prune_notifications, 86_400.0, initial_delay_seconds=600.0
+    )
     sender = push.sender()
-    if sender is not None:
-
-        async def send_digests() -> None:
-            await maintenance_digest.run_digest(get_session(), sender)
-
-        jobs["maintenance-digest"] = PeriodicJob(
-            "maintenance-digest",
-            send_digests,
-            maintenance_digest.DIGEST_INTERVAL_SECONDS,
-            initial_delay_seconds=30.0,
-        )
     await workers.start(jobs)
     try:
         yield

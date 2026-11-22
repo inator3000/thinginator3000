@@ -21,9 +21,26 @@ const api = vi.hoisted(() => ({
   maintenanceSummary: vi.fn(),
   listThings: vi.fn(),
 }))
+// Settings → Notifications also loads the kit's preferences through the
+// transport (backend-kit's /notifications routes); they answer here.
+const prefs = vi.hoisted(() => ({
+  events: [],
+  channels: [{ key: 'inbox', label: 'In app', available: true }],
+  quiet_hours: { from: null, to: null, time_zone: 'Europe/Kyiv' },
+}))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
-  return { ...real, api: { ...real.api, ...api } }
+  const transport = Object.assign(
+    Object.create(Object.getPrototypeOf(real.transport)),
+    real.transport,
+    {
+      get: async (path: string, ...rest: unknown[]) =>
+        path === '/notifications/preferences'
+          ? prefs
+          : (real.transport.get as (...args: unknown[]) => unknown)(path, ...rest),
+    },
+  )
+  return { ...real, api: { ...real.api, ...api }, transport }
 })
 
 import { workspaceStore } from '../../src/api/client'

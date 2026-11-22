@@ -14,9 +14,12 @@ from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
 
 import pytest
+from inator_backend_kit.notifications import Channel, DeliveryWorker, Notifier
 from sqlalchemy import update
 
-from app.application.maintenance.digest import run_digest
+from app.application.maintenance import digest
+from app.application.maintenance.notices import EVENTS
+from app.infrastructure.notifications import TABLES
 from db.models import User
 from tests.test_workspaces_api import call_in, joined, personal_id
 from tests.things_support import member
@@ -33,12 +36,27 @@ def _link(sent: dict) -> tuple[str, dict[str, list[str]]]:
     return url.path, parse_qs(url.query)
 
 
+class Shown:
+    delivered, failed = 1, 0
+
+
 class FakeSender:
     def __init__(self) -> None:
         self.sent: list[dict] = []
 
     async def send(self, user_id, title, body="", **options):
         self.sent.append({"user_id": str(user_id), "title": title, "body": body, **options})
+        return Shown()
+
+
+async def run_digest(session_factory, sender, now):
+    """The day's notices are stored, then the outbox worker pushes them, as
+    the server's two jobs do."""
+
+    notifier = Notifier(EVENTS, TABLES, available=(Channel.INBOX, Channel.PUSH))
+    made = await digest.run_digest(session_factory, notifier, now=now)
+    await DeliveryWorker(notifier, session_factory, sender).run_once(now())
+    return made
 
 
 async def _due(person, thing, title, day, **fields):

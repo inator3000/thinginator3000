@@ -33,6 +33,27 @@ const DIGEST = {
   send_at: '09:00:00',
   time_zone: 'Europe/Kyiv',
 }
+const PREFS = {
+  events: [
+    {
+      key: 'maintenance.due',
+      label: 'Maintenance due',
+      description: '',
+      channels: { inbox: true, push: false },
+    },
+    {
+      key: 'maintenance.digest',
+      label: 'Daily maintenance digest',
+      description: '',
+      channels: { inbox: false, push: true },
+    },
+  ],
+  channels: [
+    { key: 'inbox', label: 'In app', available: true },
+    { key: 'push', label: 'Push', available: false },
+  ],
+  quiet_hours: { from: null, to: null, time_zone: 'Europe/Kyiv' },
+}
 
 function path(input: unknown): string {
   const url = input instanceof Request ? input.url : String(input)
@@ -66,7 +87,11 @@ describe('Settings → Notifications', () => {
     mocks.fetcher.mockImplementation(async (input: unknown) =>
       path(input).endsWith('/account/maintenance-digest')
         ? Response.json(DIGEST)
-        : Response.json([]),
+        : path(input).includes('/notifications/preferences')
+          ? Response.json(PREFS)
+          : path(input).includes('/notifications')
+            ? Response.json({ unread: 0, items: [], next_cursor: null })
+            : Response.json([]),
     )
     setActivePinia(createPinia())
     useAuthStore().applyUser(misaka)
@@ -78,13 +103,14 @@ describe('Settings → Notifications', () => {
     wrapper = null
   })
 
-  it('is listed right after Account and holds the digest and its time and zone', async () => {
+  it('is listed right after Account and holds the events, the digest, its time and zone', async () => {
     ;({ wrapper } = await openSettings('/settings/notifications'))
     const entries = navEntries()
     expect(entries[entries.indexOf('Account') + 1]).toBe('Notifications')
     const text = document.body.querySelector('dialog[open]')?.textContent ?? ''
+    expect(text).toContain('Maintenance due')
     expect(text).toContain('Daily maintenance digest')
-    expect(text).toContain('Digest time')
+    expect(text).toContain("Time of the day's notices")
     expect(text).toContain('Time zone')
   })
 

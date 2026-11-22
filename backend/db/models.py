@@ -19,6 +19,12 @@ from inator_backend_kit import (
     WorkspaceOwnedMixin,
 )
 from inator_backend_kit.avatars import UUIDv7UserAvatarMixin
+from inator_backend_kit.notifications import (
+    NotificationDeliveryMixin,
+    NotificationMixin,
+    NotificationPreferenceMixin,
+    NotificationSettingsMixin,
+)
 from inator_backend_kit.oidc import UUIDv7OidcIdentityMixin
 from inator_backend_kit.push import UUIDv7PushSubscriptionMixin
 from sqlalchemy import (
@@ -1345,3 +1351,31 @@ class MaintenanceNoticeState(Base):
         Uuid(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
     )
     last_sent_on: Mapped[date] = mapped_column(Date)
+
+
+class Notification(NotificationMixin, Base):
+    """A notification in an account's inbox behind the bell (backend-kit's
+    notifications): unique per account by its dedupe key, gone with the
+    account or its workspace."""
+
+    __tablename__ = "notifications"
+
+
+class NotificationDelivery(NotificationDeliveryMixin, Base):
+    """A notification on its way to a device (Web Push), retried by the
+    delivery worker under a lease."""
+
+    __tablename__ = "notification_deliveries"
+
+
+class NotificationPreference(NotificationPreferenceMixin, Base):
+    """An account's choice of one event on one channel; no row is the
+    event's default (app/infrastructure/notifications.py)."""
+
+    __tablename__ = "notification_preferences"
+
+
+class NotificationSettings(NotificationSettingsMixin, Base):
+    """An account's quiet hours, on its zone's clock."""
+
+    __tablename__ = "notification_settings"

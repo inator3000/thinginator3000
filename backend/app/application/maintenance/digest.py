@@ -1,27 +1,38 @@
-"""The daily maintenance digest over Web Push: one notification per
-workspace an account is a member of ("3 overdue, 2 due today"), at the time
-the account picked on its own zone's clock. Only accounts that turned it on
-get one, and only on a day something is due.
+"""The day's maintenance notifications, at the time the account picked on
+its own zone's clock (09:00 Kyiv until it picks one):
 
-A day's digest is claimed (``maintenance_notice_state``) before it is sent,
-so a restart, a second run or a second replica never sends it twice; a send
-that fails after the claim is that day's lost digest, not a repeat.
+- ``maintenance.due``: an open entry whose day is today;
+- ``maintenance.overdue``: one still open after its day (up to a week back);
+- ``maintenance.digest``: per workspace, "3 overdue, 2 due today".
+
+Each goes to the inbox and the account's devices as its notification
+preferences say (backend-kit's notifications); the old digest switch is the
+digest's push preference. A workspace's day is claimed
+(``maintenance_notice_state``) in the same transaction that stores its
+notifications, so a restart or a second replica never tells it twice, and a
+failure stores neither. The outbox worker sends the pushes, with retries.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
-from typing import Any, Protocol
+from typing import Any
 from urllib.parse import urlencode
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from inator_backend_kit.notifications import Channel, Notifier
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.application.maintenance.notices import (
+    MAINTENANCE_DIGEST,
+    MAINTENANCE_DUE,
+    MAINTENANCE_OVERDUE,
+)
 from app.contracts.maintenance import MaintenanceDigestIn, MaintenanceDigestOut
 from app.contracts.things import ThingStatus
 from app.ports.persistence import UnitOfWorkFactory
@@ -30,6 +41,7 @@ from db.models import (
     DIGEST_DEFAULT_ZONE,
     MaintenanceDigestSetting,
     MaintenanceNoticeState,
+    NotificationPreference,
     Thing,
     ThingMaintenance,
     User,
@@ -58,18 +70,37 @@ def zone_of(name: str) -> ZoneInfo:
         return ZoneInfo(DIGEST_DEFAULT_ZONE)
 
 
-def _out(row: MaintenanceDigestSetting | None, push_available: bool) -> MaintenanceDigestOut:
-    if row is None:
-        return MaintenanceDigestOut(
-            enabled=False,
-            send_at=DIGEST_DEFAULT_AT,
-            time_zone=DIGEST_DEFAULT_ZONE,
-            push_available=push_available,
-        )
+# How far back an open entry is still told as overdue.
+OVERDUE_LOOKBACK = timedelta(days=7)
+
+
+async def _digest_pref(
+    db: AsyncSession, user_id: UUID, *, for_update: bool = False
+) -> NotificationPreference | None:
+    query = select(NotificationPreference).where(
+        NotificationPreference.user_id == user_id,
+        NotificationPreference.event == MAINTENANCE_DIGEST,
+        NotificationPreference.channel == Channel.PUSH.value,
+    )
+    if for_update:
+        query = query.with_for_update()
+    return (await db.execute(query)).scalar_one_or_none()
+
+
+async def _digest_pushed(db: AsyncSession, user_id: UUID) -> bool:
+    """The digest switch: the digest's push preference (off without a row)."""
+
+    row = await _digest_pref(db, user_id)
+    return bool(row and row.enabled)
+
+
+def _out(
+    row: MaintenanceDigestSetting | None, enabled: bool, push_available: bool
+) -> MaintenanceDigestOut:
     return MaintenanceDigestOut(
-        enabled=row.enabled,
-        send_at=row.send_at,
-        time_zone=row.time_zone,
+        enabled=enabled,
+        send_at=row.send_at if row else DIGEST_DEFAULT_AT,
+        time_zone=row.time_zone if row else DIGEST_DEFAULT_ZONE,
         push_available=push_available,
     )
 
@@ -77,7 +108,8 @@ def _out(row: MaintenanceDigestSetting | None, push_available: bool) -> Maintena
 async def get_setting(
     db: AsyncSession, user_id: UUID, *, push_available: bool
 ) -> MaintenanceDigestOut:
-    return _out(await db.get(MaintenanceDigestSetting, user_id), push_available)
+    row = await db.get(MaintenanceDigestSetting, user_id)
+    return _out(row, await _digest_pushed(db, user_id), push_available)
 
 
 async def put_setting(
@@ -93,13 +125,30 @@ async def put_setting(
         if row is None:
             row = MaintenanceDigestSetting(user_id=user_id)
             db.add(row)
+        # ``enabled`` is still written, so the release before this one reads
+        # the same switch after a rollback; this one reads the preference.
         row.enabled, row.send_at, row.time_zone = (
             payload.enabled,
             payload.send_at,
             payload.time_zone,
         )
+        pref = await _digest_pref(db, user_id, for_update=True)
+        if payload.enabled and pref is None:
+            db.add(
+                NotificationPreference(
+                    user_id=user_id,
+                    event=MAINTENANCE_DIGEST,
+                    channel=Channel.PUSH.value,
+                    enabled=True,
+                )
+            )
+        elif pref is not None:
+            if payload.enabled:
+                pref.enabled = True
+            else:
+                await db.delete(pref)
         await db.flush()
-        result = _out(row, push_available)
+        result = _out(row, payload.enabled, push_available)
         await uow.commit()
         return result
 
@@ -143,34 +192,29 @@ def body_text(overdue: int, due_today: int) -> str:
     return ", ".join(parts)
 
 
-async def claim(
-    session_factory: async_sessionmaker[AsyncSession], user_id, workspace_id, day
-) -> bool:
-    """Takes `day`'s digest of this account and workspace; false when some
-    run already took it."""
+async def claim(db: AsyncSession, user_id: UUID, workspace_id: UUID, day: date) -> bool:
+    """Takes ``day``'s notices of this account and workspace inside the
+    caller's transaction; false when some run already took them."""
 
-    async with session_factory() as db:
-        db.add(MaintenanceNoticeState(user_id=user_id, workspace_id=workspace_id, last_sent_on=day))
-        try:
-            await db.commit()
-            return True
-        except IntegrityError:
-            await db.rollback()
-        taken = await db.execute(
-            update(MaintenanceNoticeState)
-            .where(
-                MaintenanceNoticeState.user_id == user_id,
-                MaintenanceNoticeState.workspace_id == workspace_id,
-                MaintenanceNoticeState.last_sent_on < day,
+    try:
+        async with db.begin_nested():
+            db.add(
+                MaintenanceNoticeState(user_id=user_id, workspace_id=workspace_id, last_sent_on=day)
             )
-            .values(last_sent_on=day)
+            await db.flush()
+        return True
+    except IntegrityError:
+        pass
+    taken = await db.execute(
+        update(MaintenanceNoticeState)
+        .where(
+            MaintenanceNoticeState.user_id == user_id,
+            MaintenanceNoticeState.workspace_id == workspace_id,
+            MaintenanceNoticeState.last_sent_on < day,
         )
-        await db.commit()
-        return taken.rowcount == 1
-
-
-class Sender(Protocol):
-    def send(self, user_id: Any, title: str, body: str = "", **options: Any) -> Awaitable[Any]: ...
+        .values(last_sent_on=day)
+    )
+    return taken.rowcount == 1
 
 
 def link(workspace_id: UUID, overdue: int) -> str:
@@ -180,56 +224,146 @@ def link(workspace_id: UUID, overdue: int) -> str:
     return f"/maintenance?{urlencode({'due': due, 'workspace': str(workspace_id)})}"
 
 
+def thing_link(thing_id: UUID, workspace_id: UUID) -> str:
+    return f"/things/{thing_id}?{urlencode({'workspace': str(workspace_id)})}"
+
+
+def short_day(day: date) -> str:
+    return f"{day.day} {day:%b}"
+
+
+async def open_entries(db: AsyncSession, workspace_id: UUID, today: date) -> list[Any]:
+    """Open entries of the workspace's owned Things from a week back to today."""
+
+    return list(
+        await db.execute(
+            select(
+                ThingMaintenance.id,
+                ThingMaintenance.title,
+                ThingMaintenance.scheduled_on,
+                Thing.id.label("thing_id"),
+                Thing.name.label("thing_name"),
+            )
+            .join(
+                Thing,
+                (Thing.id == ThingMaintenance.thing_id)
+                & (Thing.workspace_id == ThingMaintenance.workspace_id),
+            )
+            .where(
+                ThingMaintenance.workspace_id == workspace_id,
+                ThingMaintenance.done_on.is_(None),
+                ThingMaintenance.skipped_on.is_(None),
+                ThingMaintenance.scheduled_on <= today,
+                ThingMaintenance.scheduled_on >= today - OVERDUE_LOOKBACK,
+                Thing.status == ThingStatus.OWNED.value,
+            )
+            .order_by(ThingMaintenance.scheduled_on, ThingMaintenance.id)
+        )
+    )
+
+
+async def tell_workspace(
+    db: AsyncSession,
+    notifier: Notifier,
+    *,
+    user_id: UUID,
+    workspace_id: UUID,
+    name: str,
+    day: date,
+    today: date,
+    instant: datetime,
+) -> bool:
+    """Stores the day's notices of one workspace for one account; whether a
+    digest was among them."""
+
+    for entry in await open_entries(db, workspace_id, today):
+        due = entry.scheduled_on == today
+        await notifier.notify(
+            db,
+            user_id=user_id,
+            event=MAINTENANCE_DUE if due else MAINTENANCE_OVERDUE,
+            title=f"{entry.title} · {entry.thing_name}",
+            body="Due today" if due else f"Overdue since {short_day(entry.scheduled_on)}",
+            url=thing_link(entry.thing_id, workspace_id),
+            dedupe_key=f"{'due' if due else 'overdue'}:{entry.id}:{entry.scheduled_on}",
+            tag=f"maintenance.entry:{entry.id}",
+            workspace_id=workspace_id,
+            now=instant,
+        )
+    overdue, due_today = await due_counts(db, workspace_id, today)
+    if not (overdue or due_today):
+        return False
+    told = await notifier.notify(
+        db,
+        user_id=user_id,
+        event=MAINTENANCE_DIGEST,
+        title=f"Maintenance · {name}",
+        body=body_text(overdue, due_today),
+        url=link(workspace_id, overdue),
+        dedupe_key=f"digest:{workspace_id}:{day}",
+        tag=tag(workspace_id),
+        workspace_id=workspace_id,
+        now=instant,
+    )
+    return told is not None
+
+
 async def run_digest(
     session_factory: async_sessionmaker[AsyncSession],
-    sender: Sender,
+    notifier: Notifier,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> int:
-    """Sends every digest whose time has come today; returns how many."""
+    """Stores every account's notices whose time has come today; returns
+    how many digests that made."""
 
     instant = now()
     async with session_factory() as db:
-        due_accounts = list(
+        accounts = list(
             await db.execute(
-                select(MaintenanceDigestSetting)
-                .join(User, User.id == MaintenanceDigestSetting.user_id)
+                select(
+                    User.id, MaintenanceDigestSetting.send_at, MaintenanceDigestSetting.time_zone
+                )
+                .outerjoin(MaintenanceDigestSetting, MaintenanceDigestSetting.user_id == User.id)
                 # A disabled account gets nothing, though its devices keep their subscriptions.
-                .where(MaintenanceDigestSetting.enabled.is_(True), User.disabled_at.is_(None))
+                .where(User.disabled_at.is_(None))
             )
         )
         plans = []
-        for (setting,) in due_accounts:
-            zone = zone_of(setting.time_zone)
+        for user_id, send_at, time_zone in accounts:
+            send_at = send_at or DIGEST_DEFAULT_AT
+            zone = zone_of(time_zone or DIGEST_DEFAULT_ZONE)
             local = instant.astimezone(zone)
             day = local.date()
-            if local.time().replace(tzinfo=None) < setting.send_at:
+            if local.time().replace(tzinfo=None) < send_at:
                 day -= timedelta(days=1)
-                if instant - datetime.combine(day, setting.send_at, tzinfo=zone) > LATE_LOOK:
+                if instant - datetime.combine(day, send_at, tzinfo=zone) > LATE_LOOK:
                     continue
             memberships = await db.execute(
                 select(Workspace.id, Workspace.name)
                 .join(WorkspaceMembership, WorkspaceMembership.workspace_id == Workspace.id)
-                .where(WorkspaceMembership.user_id == setting.user_id)
+                .where(WorkspaceMembership.user_id == user_id)
                 .order_by(Workspace.name)
             )
             for workspace_id, name in memberships:
-                # Counted as of the look: a digest sent past midnight says what is due now.
-                overdue, due_today = await due_counts(db, workspace_id, local.date())
-                if overdue or due_today:
-                    plans.append((setting.user_id, workspace_id, name, day, overdue, due_today))
-    sent = 0
-    for user_id, workspace_id, name, day, overdue, due_today in plans:
-        if not await claim(session_factory, user_id, workspace_id, day):
-            continue
+                # Counted as of the look: notices stored past midnight say what is due now.
+                if await due_counts(db, workspace_id, local.date()) != (0, 0):
+                    plans.append((user_id, workspace_id, name, day, local.date()))
+    digests = 0
+    for user_id, workspace_id, name, day, today in plans:
         try:
-            await sender.send(
-                user_id,
-                f"Maintenance · {name}",
-                body_text(overdue, due_today),
-                tag=tag(workspace_id),
-                url=link(workspace_id, overdue),
-            )
-            sent += 1
+            async with session_factory() as db, db.begin():
+                if not await claim(db, user_id, workspace_id, day):
+                    continue
+                digests += await tell_workspace(
+                    db,
+                    notifier,
+                    user_id=user_id,
+                    workspace_id=workspace_id,
+                    name=name,
+                    day=day,
+                    today=today,
+                    instant=instant,
+                )
         except Exception:
-            LOGGER.exception("The maintenance digest could not be sent")
-    return sent
+            LOGGER.exception("The maintenance notices could not be stored")
+    return digests

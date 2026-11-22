@@ -1,36 +1,33 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, useId } from 'vue'
+import { computed, onMounted, ref, shallowRef } from 'vue'
 import {
   Button,
   ComboBox,
   InlineNotice,
   Loading,
+  NotificationPreferences,
   PushNotificationsRow,
   Select,
   SettingsGroup,
   SettingsHeadParts,
   SettingsRow,
-  Toggle,
   requestFailureMessage,
   usePushNotifications,
   useToast,
 } from '@inator/ui-kit/v2'
 import { api, transport } from '../../api/client'
 import type { MaintenanceDigest } from '../../api/contracts'
-import { DIGEST_FALLBACK_ZONE, digestTimes, timeZoneChoices } from '../../lib/maintenanceDigest'
+import { digestTimes, timeZoneChoices } from '../../lib/maintenanceDigest'
 
-// Settings → Notifications: this device's notifications and this account's
-// daily maintenance digest, which arrives through them over Web Push, as one
-// group of rows. The digest is off until the account turns it on; the zone is
-// the browser's at that moment.
+// Settings → Notifications: this device's Web Push, the account's choice of
+// channel per event (the kit's NotificationPreferences; the digest's Push box
+// is the old digest switch), its quiet hours, and when the day's maintenance
+// notices come, on which zone.
 const toast = useToast()
 const digest = ref<MaintenanceDigest | null>(null)
 const failed = ref(false)
 const saving = ref(false)
-const switchId = useId()
-const noteId = useId()
 const push = shallowRef<ReturnType<typeof usePushNotifications> | null>(null)
-const deviceOff = computed(() => push.value !== null && !push.value.subscribed.value)
 
 const times = digestTimes()
 const zones = computed(() => timeZoneChoices(digest.value?.time_zone))
@@ -50,14 +47,6 @@ async function load() {
 }
 onMounted(load)
 
-function browserZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || DIGEST_FALLBACK_ZONE
-  } catch {
-    return DIGEST_FALLBACK_ZONE
-  }
-}
-
 async function save(change: Partial<Pick<MaintenanceDigest, 'enabled' | 'send_at' | 'time_zone'>>) {
   const current = digest.value
   if (!current || saving.value) return
@@ -76,9 +65,14 @@ async function save(change: Partial<Pick<MaintenanceDigest, 'enabled' | 'send_at
   }
 }
 
-function toggle(on: boolean) {
-  if (on === digest.value?.enabled) return
-  void save(on ? { enabled: true, time_zone: browserZone() } : { enabled: false })
+// A choice saved in the preferences may be the digest's push: read the
+// switch again, so a later time or zone change does not write it back.
+async function refreshDigest() {
+  try {
+    digest.value = await api.maintenanceDigest()
+  } catch {
+    // The next save reads it again.
+  }
 }
 
 function pickTime(value: string | null) {
@@ -93,7 +87,7 @@ function pickZone(value: string | string[] | null) {
 
 <template>
   <SettingsHeadParts title="Notifications">
-    <template #description>What reaches you on this device, and the daily digest.</template>
+    <template #description>What you are told about, where, and when.</template>
   </SettingsHeadParts>
   <InlineNotice v-if="failed" tone="error">
     The notification settings could not be loaded.
@@ -102,36 +96,26 @@ function pickZone(value: string | string[] | null) {
     </template>
   </InlineNotice>
   <Loading v-else-if="!digest" label="Loading the notification settings" />
-  <SettingsGroup v-else title="Push notifications">
-    <PushNotificationsRow v-if="push" :push="push" test />
-    <SettingsRow label="Daily maintenance digest" :control-id="switchId">
-      <template #description>
-        <span :id="noteId">
-          {{
-            digest.push_available
-              ? 'Once a day, a notification per workspace with what is overdue and due today. Only on a day something is due.'
-              : 'This server does not send notifications.'
-          }}
-        </span>
-      </template>
-      <Toggle
-        :id="switchId"
-        :model-value="digest.enabled"
-        :disabled="saving || !digest.push_available"
-        :aria-describedby="noteId"
-        @update:model-value="toggle"
+  <template v-else>
+    <SettingsGroup title="This device">
+      <PushNotificationsRow v-if="push" :push="push" test />
+      <SettingsRow
+        v-else
+        label="Push notifications"
+        description="This server does not send notifications."
       />
-    </SettingsRow>
-    <template v-if="digest.enabled">
-      <InlineNotice v-if="deviceOff" tone="info">
-        Turn on notifications on this device to get the digest here.
-      </InlineNotice>
-      <SettingsRow label="Digest time" description="On the clock of the time zone below.">
+    </SettingsGroup>
+    <NotificationPreferences :api="transport" @saved="refreshDigest" />
+    <SettingsGroup title="Maintenance">
+      <SettingsRow
+        label="Time of the day's notices"
+        description="Due and overdue entries, and the digest, come at this time on the zone below."
+      >
         <Select
           :model-value="sendAt"
           :options="times"
           :disabled="saving"
-          aria-label="Digest time"
+          aria-label="Time of the day's notices"
           @update:model-value="pickTime"
         />
       </SettingsRow>
@@ -144,6 +128,6 @@ function pickZone(value: string | string[] | null) {
           @update:model-value="pickZone"
         />
       </SettingsRow>
-    </template>
-  </SettingsGroup>
+    </SettingsGroup>
+  </template>
 </template>

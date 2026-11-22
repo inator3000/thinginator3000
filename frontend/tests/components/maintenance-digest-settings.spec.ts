@@ -1,7 +1,7 @@
-// Settings → Account: the daily maintenance digest is off until the account
-// turns it on; turning it on saves the browser's time zone and 09:00, and the
-// time and zone it then shows save what is picked. A server that sends no
-// Web Push says so and cannot turn it on.
+// Settings → Notifications: every event with a box per channel the server
+// delivers (the digest's Push box is the old digest switch), and the time and
+// zone of the day's maintenance notices, which save what is picked without
+// undoing a box ticked meanwhile. A server that sends no Web Push says so.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { ComboBox, Select } from '@inator/ui-kit/v2'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -10,9 +10,11 @@ const api = vi.hoisted(() => ({
   maintenanceDigest: vi.fn(),
   saveMaintenanceDigest: vi.fn(),
 }))
+// backend-kit's /notifications routes, as the kit's preferences call them.
+const transport = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
-  return { ...real, api: { ...real.api, ...api } }
+  return { ...real, api: { ...real.api, ...api }, transport }
 })
 
 import { timeZoneChoices } from '../../src/lib/maintenanceDigest'
@@ -22,6 +24,8 @@ const OFF = { enabled: false, send_at: '09:00:00', time_zone: 'Europe/Kyiv', pus
 let wrapper: VueWrapper | null = null
 
 beforeEach(() => {
+  transport.get.mockResolvedValue(prefs(false))
+  transport.put.mockImplementation(async () => prefs(true))
   api.maintenanceDigest.mockResolvedValue(OFF)
   api.saveMaintenanceDigest.mockImplementation(async (body) => ({ ...body, push_available: true }))
   vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
@@ -36,6 +40,8 @@ afterEach(() => {
   vi.restoreAllMocks()
   api.maintenanceDigest.mockReset()
   api.saveMaintenanceDigest.mockReset()
+  transport.get.mockReset()
+  transport.put.mockReset()
 })
 
 async function open() {
@@ -44,34 +50,37 @@ async function open() {
   return wrapper
 }
 
-// The switch its label names, as a screen reader and a click on the name find it.
-function digestSwitch(): HTMLElement {
-  const label = [...document.body.querySelectorAll('label')].find(
-    (el) => el.textContent?.trim() === 'Daily maintenance digest',
-  )
-  const found = label?.htmlFor ? document.getElementById(label.htmlFor) : null
-  if (found?.getAttribute('role') !== 'switch') throw new Error('no digest switch')
-  return found
+function prefs(digestPush: boolean) {
+  return {
+    events: [
+      {
+        key: 'maintenance.due',
+        label: 'Maintenance due',
+        description: '',
+        channels: { inbox: true, push: false },
+      },
+      {
+        key: 'maintenance.digest',
+        label: 'Daily maintenance digest',
+        description: '',
+        channels: { inbox: false, push: digestPush },
+      },
+    ],
+    channels: [
+      { key: 'inbox', label: 'In app', available: true },
+      { key: 'push', label: 'Push', available: true },
+    ],
+    quiet_hours: { from: null, to: null, time_zone: 'Europe/Kyiv' },
+  }
 }
 
-it('is off until turned on, and shows no time or zone while off', async () => {
+it('shows every event with its channels, and the time and zone of the day’s notices', async () => {
   await open()
-  expect(digestSwitch().getAttribute('aria-checked')).toBe('false')
-  expect(document.body.textContent).not.toContain('Digest time')
-  expect(document.body.textContent).not.toContain('Time zone')
-})
-
-it('turning it on saves the browser’s zone and 09:00', async () => {
-  await open()
-  digestSwitch().click()
-  await flushPromises()
-  expect(api.saveMaintenanceDigest).toHaveBeenCalledWith({
-    enabled: true,
-    send_at: '09:00',
-    time_zone: 'America/New_York',
-  })
-  expect(document.body.textContent).toContain('Digest time')
-  expect(wrapper?.findComponent(ComboBox).props('modelValue')).toBe('America/New_York')
+  expect(transport.get).toHaveBeenCalledWith('/notifications/preferences')
+  expect(document.body.textContent).toContain('Maintenance due')
+  expect(document.body.textContent).toContain('Daily maintenance digest')
+  expect(document.body.textContent).toContain("Time of the day's notices")
+  expect(wrapper?.findComponent(ComboBox).props('modelValue')).toBe('Europe/Kyiv')
 })
 
 it('a picked time and zone are saved, keeping the rest', async () => {
@@ -93,32 +102,43 @@ it('a picked time and zone are saved, keeping the rest', async () => {
   })
 })
 
-it('turning it off keeps the time and zone it had', async () => {
-  api.maintenanceDigest.mockResolvedValue({
-    ...OFF,
-    enabled: true,
-    send_at: '18:30:00',
-    time_zone: 'Asia/Tokyo',
-  })
-  await open()
-  digestSwitch().click()
+it('a digest turned on in the preferences is not turned off by a later time change', async () => {
+  const view = await open()
+  // The digest's Push box: the old switch, saved through the preferences.
+  api.maintenanceDigest.mockResolvedValue({ ...OFF, enabled: true })
+  const digestRow = document.body.querySelector(
+    '[role="group"][aria-label="Daily maintenance digest"]',
+  )
+  const push = [...(digestRow?.querySelectorAll('label') ?? [])].find(
+    (label) => label.textContent?.trim() === 'Push',
+  )
+  push?.querySelector('input')?.click()
   await flushPromises()
-  expect(api.saveMaintenanceDigest).toHaveBeenCalledWith({
-    enabled: false,
-    send_at: '18:30',
-    time_zone: 'Asia/Tokyo',
+  expect(transport.put).toHaveBeenCalledWith('/notifications/preferences', {
+    events: { 'maintenance.digest': { push: true } },
+  })
+  view.findComponent(Select).vm.$emit('update:modelValue', '07:00')
+  await flushPromises()
+  expect(api.saveMaintenanceDigest).toHaveBeenLastCalledWith({
+    enabled: true,
+    send_at: '07:00',
+    time_zone: 'Europe/Kyiv',
   })
 })
 
-it('a server without Web Push says so and cannot turn it on', async () => {
+it('a server without Web Push says so and offers no Push box', async () => {
   api.maintenanceDigest.mockResolvedValue({ ...OFF, push_available: false })
+  transport.get.mockResolvedValue({
+    ...prefs(false),
+    channels: [
+      { key: 'inbox', label: 'In app', available: true },
+      { key: 'push', label: 'Push', available: false },
+    ],
+  })
   await open()
-  const note = document.getElementById(digestSwitch().getAttribute('aria-describedby') ?? '')
-  expect(note?.textContent?.trim()).toBe('This server does not send notifications.')
-  expect(document.body.textContent).not.toContain('Notifications on this device')
-  digestSwitch().click()
-  await flushPromises()
-  expect(api.saveMaintenanceDigest).not.toHaveBeenCalled()
+  expect(document.body.textContent).toContain('This server does not send notifications.')
+  const labels = [...document.body.querySelectorAll('label')].map((el) => el.textContent?.trim())
+  expect(labels).not.toContain('Push')
 })
 
 it('lists the browser’s zones once each, and the stored one even if the browser lacks it', () => {

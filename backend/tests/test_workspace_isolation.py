@@ -32,7 +32,15 @@ from inator_backend_kit.workspace_testing import (
 from app.application.dashboard.definitions import definition_digest
 from app.contracts.dashboard import DashboardDefinition
 from db.base import Base
-from db.models import ListItem, ListReservation, Thing, User, Workspace, WorkspaceMembership
+from db.models import (
+    ListItem,
+    ListReservation,
+    Notification,
+    Thing,
+    User,
+    Workspace,
+    WorkspaceMembership,
+)
 from tests.databases import fresh_database
 from tests.files_support import PDF, image_bytes, upload
 from tests.homebox_support import entity, homebox_zip, run_queued_import, upload_export
@@ -49,6 +57,11 @@ GLOBAL_TABLES = {
     "maintenance_notice_state": (
         "the maintenance digest job's own bookkeeping, across workspaces outside any request; "
         "no route reads or writes it"
+    ),
+    "notifications": (
+        "an account's inbox across its workspaces (backend-kit's notifications routes filter by "
+        "the caller's account, another account's id is a 404); workspace_id only says where its "
+        "link opens"
     ),
 }
 
@@ -132,6 +145,14 @@ NO_ID_ROUTES = {
     "PUT /api/account/maintenance-digest": "the caller's own digest setting: no id",
     "PUT /api/auth/avatar": "the caller's own picture (backend-kit avatars): no id",
     "DELETE /api/auth/avatar": "the caller's own picture (backend-kit avatars): no id",
+    "PUT /api/notifications/preferences": (
+        "the caller's own events, channels and quiet hours (backend-kit): no id"
+    ),
+    "POST /api/notifications/read-all": (
+        "answers 200 with what it marked, another account's notification in up_to as a "
+        "never-existing one (0), so no refusal status for the probe to read; backend-kit's "
+        "test_read_all_up_to_another_accounts_notification_marks_nothing covers it"
+    ),
     "PATCH /api/admin/settings": "installation settings, admin-only: no workspace row",
     "POST /api/invites": "an installation invite, admin-only: no workspace row",
     "POST /api/workspaces": "creates a workspace of the caller's: no id",
@@ -341,7 +362,24 @@ async def _seed(
         "card_id": card["id"],
         "dashboard_id": home["id"],
         "reservation_id": await _reserved(database, client, picked["id"]),
+        "notification_id": await _notice(database, me["id"], workspace["id"], label),
     }
+
+
+async def _notice(database, user_id: str, workspace_id: str, label: str) -> str:
+    """One unread notification of the account, as the maintenance job writes them."""
+
+    async with database.session_factory() as db, db.begin():
+        notice = Notification(
+            user_id=UUID(user_id),
+            workspace_id=UUID(workspace_id),
+            event="maintenance.due",
+            title=f"{label} notice",
+            dedupe_key=f"probe:{label}",
+        )
+        db.add(notice)
+        await db.flush()
+        return str(notice.id)
 
 
 def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteIds]:
@@ -629,6 +667,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "card_id": foreign["card_id"],
                     "dashboard_id": foreign["dashboard_id"],
                     "reservation_id": foreign["reservation_id"],
+                    "notification_id": foreign["notification_id"],
                 },
                 own_ids={
                     "thing_id": own["spare_id"],
@@ -653,6 +692,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "card_id": own["card_id"],
                     "dashboard_id": own["dashboard_id"],
                     "reservation_id": own["reservation_id"],
+                    "notification_id": own["notification_id"],
                 },
                 route_ids=_route_ids(foreign, own),
                 # An asset id is a number, not a uuid: one neither workspace has.
@@ -687,6 +727,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "bob view",
                     "bob-query",
                     "bob card",
+                    "bob notice",
                 ],
                 excluded={
                     **NO_ID_ROUTES,
