@@ -450,18 +450,17 @@ async def list_things(
         await db.execute(select(func.count()).select_from(statement.order_by(None).subquery()))
     ).scalar_one()
 
-    query = {
-        "q": q or "",
-        "parent_id": parent_id,
-        "top_level": top_level,
-        "within": within,
-        "is_place": is_place,
-        # One status reads as it did before several could be asked for: its cursors hold.
-        "status": ",".join(statuses) or None,
-        "tag": name_key(tag) if tag else None,
-        "class_id": class_id,
-        "slotted": slotted,
-    }
+    query = _cursor_query(
+        q=q,
+        parent_id=parent_id,
+        top_level=top_level,
+        within=within,
+        is_place=is_place,
+        statuses=statuses,
+        tag=tag,
+        class_id=class_id,
+        slotted=slotted,
+    )
     if sort_field is not None:
         # A cursor of one field's order is no cursor of another's.
         query["sort_field"] = sort_field.casefold()
@@ -499,6 +498,124 @@ async def list_things(
         "has_more": has_more,
         "total": total,
     }
+
+
+def _cursor_query(
+    *,
+    q: str | None = None,
+    parent_id: UUID | None = None,
+    top_level: bool = False,
+    within: UUID | None = None,
+    is_place: bool | None = None,
+    statuses: list[str],
+    tag: str | None = None,
+    class_id: UUID | None = None,
+    slotted: bool | None = None,
+) -> dict:
+    """The filters a list's cursor is bound to: it pages on only where they are the same."""
+
+    return {
+        "q": q or "",
+        "parent_id": parent_id,
+        "top_level": top_level,
+        "within": within,
+        "is_place": is_place,
+        # One status reads as it did before several could be asked for: its cursors hold.
+        "status": ",".join(statuses) or None,
+        "tag": name_key(tag) if tag else None,
+        "class_id": class_id,
+        "slotted": slotted,
+    }
+
+
+# How many Things one request opens at most (``GET /things/children``).
+MAX_PARENTS = 100
+
+
+async def list_children(
+    *,
+    parent_ids: list[UUID],
+    status: list[ThingStatus] | None,
+    slotted: bool | None,
+    limit: int,
+    workspace: OperationContext,
+    db: AsyncSession,
+) -> dict:
+    """What each of ``parent_ids`` directly holds, each its own first page by
+    name: as ``list_things(parent_id=…)`` lists it, with the same filters,
+    and with a cursor that one goes on from. A parent the workspace does not
+    have holds nothing here, as there."""
+
+    workspace_id = workspace.workspace_id
+    parents = list(dict.fromkeys(parent_ids))
+    statuses = sorted({item.value for item in status or ()})
+    order = THING_ORDERS[ThingSort.NAME, ASC]
+    statement = await filtered(select(Thing), db, workspace_id, q=None, statuses=statuses)
+    statement = statement.where(Thing.parent_id.in_(parents))
+    if slotted is not None:
+        statement = statement.where(
+            Thing.slot_field_id.is_not(None) if slotted else Thing.slot_field_id.is_(None)
+        )
+    matched = statement.subquery()
+    totals = dict(
+        (
+            await db.execute(
+                select(matched.c.parent_id, func.count()).group_by(matched.c.parent_id)
+            )
+        ).all()
+    )
+    # Each parent's first ``limit`` in the list's own order, in one query.
+    ranked = statement.with_only_columns(
+        Thing.id,
+        func.row_number()
+        .over(partition_by=Thing.parent_id, order_by=order_by(order))
+        .label("rank"),
+    ).subquery()
+    things = (
+        (
+            await db.execute(
+                select(Thing)
+                .options(selectinload(Thing.tags))
+                .join(ranked, ranked.c.id == Thing.id)
+                .where(Thing.workspace_id == workspace_id, ranked.c.rank <= limit)
+                .order_by(*order_by(order))
+            )
+        )
+        .scalars()
+        .all()
+    )
+    summaries = dict(
+        zip(
+            (thing.id for thing in things),
+            await presenters.summaries(db, workspace_id, list(things), []),
+            strict=True,
+        )
+    )
+    held: dict[UUID, list[Thing]] = {parent: [] for parent in parents}
+    for thing in things:
+        held[thing.parent_id].append(thing)
+    out = []
+    for parent in parents:
+        items, total = held[parent], totals.get(parent, 0)
+        has_more = total > len(items)
+        next_cursor = None
+        if has_more:
+            *firsts, last_id = order.keys.key(items[-1])
+            next_cursor = order.codec.encode(
+                *firsts,
+                last_id,
+                query=_cursor_query(parent_id=parent, statuses=statuses, slotted=slotted),
+            )
+        out.append(
+            {
+                "parent_id": parent,
+                "items": [summaries[thing.id] for thing in items],
+                "next_cursor": next_cursor,
+                "has_more": has_more,
+                "total": total,
+            }
+        )
+    return {"parents": out}
 
 
 async def get_thing(thing_id: UUID, workspace: OperationContext, db: AsyncSession) -> dict:

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   AutoLoadMore,
@@ -609,6 +609,8 @@ const treeOn = computed(() => view.value === 'tree')
 // them (what the Places page showed); off, only the places on the way to a
 // match. In the address, so a link (the old /places) opens it so.
 const allPlaces = computed(() => firstQueryValue(route.query.places) === 'all')
+const thingTree = useTemplateRef<InstanceType<typeof ThingTree>>('thingTree')
+const openAllLabel = computed(() => (thingTree.value?.allOpen ? 'Close all' : 'Open all'))
 function toggleAllPlaces() {
   void router.replace({
     query: { ...route.query, places: allPlaces.value ? undefined : 'all' },
@@ -1015,6 +1017,20 @@ onMounted(() => {
             <template #icon><Icon name="places" /></template>
             All places
           </Button>
+          <!-- What every match shown holds, at once; again, it closes them. -->
+          <Button
+            v-if="treeOn && thingTree?.canOpenAll"
+            size="small"
+            variant="quiet"
+            class="t-open-all"
+            :icon-only="phone"
+            :aria-label="phone ? openAllLabel : undefined"
+            :title="thingTree?.allOpen ? 'Close every match' : 'Show what every match holds'"
+            @click="thingTree?.allOpen ? thingTree.closeAll() : thingTree?.openAll()"
+          >
+            <template #icon><Icon name="expand" /></template>
+            {{ openAllLabel }}
+          </Button>
           <!-- Select acts on the list, so it ends the list's head: its icon
                alone, as quiet as the count beside it; selecting, the same
                button is Done in the same place. -->
@@ -1108,6 +1124,7 @@ onMounted(() => {
         />
         <ThingTree
           v-else-if="treeOn && (found.length || (allPlaces && placeNodes.length))"
+          ref="thingTree"
           :matches="found"
           :slot-names="slotNames"
           :slot-order="slotOrder"

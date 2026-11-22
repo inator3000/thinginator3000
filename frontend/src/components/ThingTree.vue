@@ -81,24 +81,52 @@ const known = computed(() => {
   return map
 })
 
-async function load(id: string) {
+// The nodes opened at once (Open all, `*`) load together: one request for
+// up to this many, as `GET /things/children` takes them.
+const CONTENTS_BATCH = 100
+let queued: string[] = []
+function load(id: string) {
   if (contents.get(id)?.state === 'done' || contents.get(id)?.state === 'loading') return
   contents.set(id, { state: 'loading', items: [], total: 0 })
+  queued.push(id)
+  if (queued.length === 1) queueMicrotask(loadQueued)
+}
+function loadQueued() {
+  const ids = queued
+  queued = []
+  for (let at = 0; at < ids.length; at += CONTENTS_BATCH) {
+    void loadSome(ids.slice(at, at + CONTENTS_BATCH))
+  }
+}
+async function loadSome(ids: string[]) {
   try {
-    const page = await api.listThings({
-      parent_id: id,
-      status: KEPT,
-      sort: 'name',
-      direction: 'asc',
-      limit: CONTENTS_PAGE,
-    })
-    contents.set(id, {
-      state: 'done',
-      items: contentsOrder(page.items, props.slotOrder),
-      total: page.total,
-    })
+    const pages =
+      ids.length === 1
+        ? [
+            {
+              parent_id: ids[0] as string,
+              ...(await api.listThings({
+                parent_id: ids[0],
+                status: KEPT,
+                sort: 'name',
+                direction: 'asc',
+                limit: CONTENTS_PAGE,
+              })),
+            },
+          ]
+        : (await api.listChildren({ parent_id: ids, status: KEPT, limit: CONTENTS_PAGE })).parents
+    const byParent = new Map(pages.map((page) => [page.parent_id, page]))
+    for (const id of ids) {
+      const page = byParent.get(id)
+      contents.set(
+        id,
+        page
+          ? { state: 'done', items: contentsOrder(page.items, props.slotOrder), total: page.total }
+          : { state: 'failed', items: [], total: 0 },
+      )
+    }
   } catch {
-    contents.set(id, { state: 'failed', items: [], total: 0 })
+    for (const id of ids) contents.set(id, { state: 'failed', items: [], total: 0 })
   }
 }
 
@@ -291,8 +319,35 @@ function setOpen(row: NodeRow, open: boolean) {
 }
 function showEverything(id: string) {
   everything.add(id)
-  void load(id)
+  load(id)
 }
+// Open all: every match drawn shows all it holds, their contents in one
+// request; a match found inside one is opened by the next Open all.
+const openable = computed(() =>
+  rows.value.filter(
+    (row): row is NodeRow => row.kind === 'node' && row.node.match && row.expandable,
+  ),
+)
+const allOpen = computed(
+  () =>
+    openable.value.length > 0 &&
+    openable.value.every((row) => row.open && (!row.count || everything.has(row.node.id))),
+)
+function openAll() {
+  for (const row of openable.value) {
+    toggled.set(row.node.id, true)
+    if (row.count) showEverything(row.node.id)
+  }
+}
+function closeAll() {
+  for (const row of openable.value) toggled.set(row.node.id, false)
+}
+defineExpose({
+  openAll,
+  closeAll,
+  allOpen,
+  canOpenAll: computed(() => openable.value.length > 0),
+})
 function activate(row: TreeRow, event: MouseEvent | KeyboardEvent) {
   if (row.kind === 'more' || row.kind === 'failed') {
     if (row.kind === 'failed') contents.delete(row.owner)
@@ -359,6 +414,14 @@ function onKey(event: KeyboardEvent, row: TreeRow) {
       if (row.kind === 'node' && row.open) setOpen(row, false)
       else if (row.parent) void focusRow(row.parent)
       else return
+      break
+    case '*':
+      // The row's siblings, each opened, their contents loading together.
+      for (const one of all) {
+        if (one.kind === 'node' && one.parent === row.parent && one.expandable && !one.open) {
+          setOpen(one, true)
+        }
+      }
       break
     case 'Enter':
       activate(row, event)

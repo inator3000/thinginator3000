@@ -20,6 +20,7 @@ from app.contracts.things import (
     ShopSuggestionOut,
     SortDirection,
     TagOut,
+    ThingChildrenOut,
     ThingDeletedOut,
     ThingEventPageOut,
     ThingIn,
@@ -196,6 +197,43 @@ async def bulk_things(
         db=db,
         uow_factory=mutation_uow_factory(db),
         store=store,
+    )
+
+
+@router.get("/things/children", response_model=ThingChildrenOut)
+async def list_children(
+    parent_id: list[UUID] = Query(
+        min_length=1,
+        max_length=queries.MAX_PARENTS,
+        description=(
+            "The Things whose contents to list (repeat for several, at most "
+            f"{queries.MAX_PARENTS}; more answers 422)"
+        ),
+    ),
+    status: list[ThingStatus] | None = Query(
+        default=None, description="Only the Things of these statuses (repeat for several)"
+    ),
+    slotted: bool | None = Query(
+        default=None,
+        description="true: only Things filling a slot of their parent; false: only the others",
+    ),
+    limit: int = Query(default=50, ge=1, le=200, description="At most this many per parent"),
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """What several Things directly hold, in one request: for each parent the
+    first page ``GET /things?parent_id=…&sort=name&direction=asc`` with the
+    same ``status``, ``slotted`` and ``limit`` answers, its ``next_cursor``
+    one that request goes on from. A parent named twice comes once; one the
+    workspace does not have holds nothing, as there."""
+
+    return await queries.list_children(
+        parent_ids=parent_id,
+        status=status,
+        slotted=slotted,
+        limit=limit,
+        workspace=workspace,
+        db=db,
     )
 
 

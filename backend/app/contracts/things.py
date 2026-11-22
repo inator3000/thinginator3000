@@ -560,6 +560,16 @@ class ThingPageOut(StrictResponseModel):
     total: int
 
 
+class ThingChildrenPageOut(ThingPageOut):
+    # The Thing these are directly inside, as it was asked for.
+    parent_id: UUID
+
+
+class ThingChildrenOut(StrictResponseModel):
+    # One page per parent, in the order the parents were asked for, each once.
+    parents: list[ThingChildrenPageOut]
+
+
 class SlotCandidateOut(StrictResponseModel):
     thing: ThingSummaryOut
     # It sits in another Thing or another slot now: filling moves it.

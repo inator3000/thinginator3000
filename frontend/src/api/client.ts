@@ -79,6 +79,8 @@ import type {
   ThingImport,
   ThingInput,
   ThingListQuery,
+  ThingChildren,
+  ThingChildrenQuery,
   WorkspaceMaintenanceQuery,
   NextAssetId,
   ShopSuggestion,
@@ -209,6 +211,9 @@ export const api = {
     }),
   listThings: (query: ThingListQuery, init: ApiRequestOptions = {}) =>
     request<ThingPage>('/things', { ...init, query }),
+  /** What each of `query.parent_id` holds (at most 100 of them), in one request. */
+  listChildren: (query: ThingChildrenQuery, init: ApiRequestOptions = {}) =>
+    request<ThingChildren>('/things/children', { ...init, query }),
   getThing: (id: string, init: ApiRequestOptions = {}) => request<Thing>(path`/things/${id}`, init),
   thingByAsset: (asset: string, init: ApiRequestOptions = {}) =>
     request<Thing>(path`/things/by-asset/${asset}`, init),

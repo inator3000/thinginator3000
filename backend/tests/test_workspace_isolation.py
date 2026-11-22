@@ -703,6 +703,11 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                             "POST /api/lists/{list_id}/items:bulk",
                         )
                     },
+                    "GET /api/things/children": (
+                        "answers 200 with a page per parent named, B's holding nothing as a "
+                        "never-existing one does, as GET /api/things?parent_id does; asserted "
+                        "below with the optional filters, and test_thing_children_api compares"
+                    ),
                     "GET /api/things/{thing_id}/export": (
                         "a compressed ZIP, new on every answer (its export id and time): no "
                         "marker shows in it; test_exports_api reads one and asserts the 404"
@@ -841,6 +846,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 "POST /api/imports/thinginator",
                 "POST /api/things:bulk",
                 "POST /api/lists/{list_id}/items:bulk",
+                "GET /api/things/children",
                 *NO_ID_ROUTES,
             }
             # The runner proves something only if it reached the routes.
@@ -850,6 +856,11 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
             for name in ("parent_id", "within"):
                 listed = await _send(client_a, "GET", "/api/things", **{name: foreign["parent_id"]})
                 assert listed["items"] == [] and listed["total"] == 0
+            children = await _send(
+                client_a, "GET", "/api/things/children", parent_id=foreign["parent_id"]
+            )
+            assert [(page["items"], page["total"]) for page in children["parents"]] == [([], 0)]
+            assert "bob" not in json.dumps(children)
             # The id-free summaries carry only A's own rows.
             for path in (
                 "/api/things/tags",

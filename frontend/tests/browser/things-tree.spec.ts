@@ -1,7 +1,8 @@
 // The Things page's Tree view in Chromium, with the kit's and the app's
 // styles: a tree the keys walk as a tree (APG), picks in selection mode, the
 // counts in one column whether or not a row has a menu, "N more inside"
-// where its siblings' names start, a place's menu, and All places.
+// where its siblings' names start, a place's menu, All places, and Open all
+// in one request.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -19,6 +20,7 @@ const api = vi.hoisted(() => ({
     default_search: '',
   })),
   listThings: vi.fn(),
+  listChildren: vi.fn(),
   placeTree: vi.fn(),
   tags: vi.fn(),
   builtinClasses: vi.fn(),
@@ -125,6 +127,7 @@ beforeEach(() => {
     has_more: false,
     total: MATCHES.length,
   })
+  api.listChildren.mockReset()
   api.placeTree.mockResolvedValue({ items: PLACES })
   api.tags.mockResolvedValue([])
   api.builtinClasses.mockResolvedValue({ items: [] })
@@ -315,4 +318,39 @@ describe('the Tree view', () => {
     expect(item('Garage')?.querySelector('.t-tree__count')?.textContent?.trim()).toBe('empty')
     expect(item('hulk')).toBeTruthy()
   })
+
+  for (const [width, height] of [
+    [1280, 800],
+    [390, 844],
+  ]) {
+    it(`at ${width}px Open all shows what every match holds, in one request, and closes them`, async () => {
+      await page.viewport(width, height)
+      api.listChildren.mockImplementation(async ({ parent_id }: { parent_id: string[] }) => ({
+        parents: parent_id.map((id, n) => ({
+          parent_id: id,
+          items: [thing(50 + n, `part ${n}`, [home, office, rack])],
+          total: 1,
+          next_cursor: null,
+          has_more: false,
+        })),
+      }))
+      await open()
+      const button = document.querySelector<HTMLButtonElement>('.t-open-all')!
+      expect(button.getAttribute('aria-label') ?? button.textContent?.trim()).toBe('Open all')
+      button.click()
+      await settle()
+      // hulk and nas hold Things; pve-2 and old-optiplex hold none.
+      expect(api.listChildren).toHaveBeenCalledTimes(1)
+      expect(api.listChildren.mock.calls[0]?.[0].parent_id).toEqual([uuid(101), uuid(102)])
+      expect(api.listThings).toHaveBeenCalledTimes(1)
+      expect(item('hulk')?.getAttribute('aria-expanded')).toBe('true')
+      expect(item('part 0')?.getAttribute('aria-level')).toBe('4')
+      expect(button.getAttribute('aria-label') ?? button.textContent?.trim()).toBe('Close all')
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width)
+      button.click()
+      await settle()
+      expect(item('hulk')?.getAttribute('aria-expanded')).toBe('false')
+      expect(item('part 0')).toBeUndefined()
+    })
+  }
 })

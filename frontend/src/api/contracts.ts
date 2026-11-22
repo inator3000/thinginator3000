@@ -70,6 +70,8 @@ export type ChildrenPolicy = Component<'ChildrenPolicy'>
 export type ThingInput = JsonRequest<'/api/things', 'post'>
 export type ThingPatch = JsonRequest<'/api/things/{thing_id}', 'patch'>
 export type ThingPage = SuccessJson<'/api/things', 'get'>
+/** What several Things directly hold, a page each, in the order asked. */
+export type ThingChildren = SuccessJson<'/api/things/children', 'get'>
 export type ThingDeleted = SuccessJson<'/api/things/{thing_id}', 'delete'>
 export type ThingBulkInput = JsonRequest<'/api/things:bulk', 'post'>
 export type BulkResult = Component<'BulkOut'>
@@ -108,6 +110,7 @@ export type DashboardChartResult = Component<'ChartResultOut'>
 export type NextAssetId = Component<'NextAssetIdOut'>
 export type ShopSuggestion = Component<'ShopSuggestionOut'>
 export type ThingListQuery = NonNullable<Operation<'/api/things', 'get'>['parameters']['query']>
+export type ThingChildrenQuery = Operation<'/api/things/children', 'get'>['parameters']['query']
 export type WorkspaceMaintenanceQuery = NonNullable<
   Operation<'/api/maintenance', 'get'>['parameters']['query']
 >
