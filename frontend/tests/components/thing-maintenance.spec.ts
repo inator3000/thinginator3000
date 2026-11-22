@@ -316,6 +316,37 @@ describe('a repeating entry', () => {
     })
   })
 
+  it.each([
+    ['Edit', () => api.updateMaintenance],
+    ['Edit repeat', () => api.updateMaintenanceSeries],
+  ])(
+    '%s: Ctrl+S saves a changed title as Save does, and nothing while unchanged',
+    async (action, sent) => {
+      api.maintenance.mockResolvedValue({
+        items: [oil],
+        series: [{ ...oilSeries, anchor: 'calendar' }],
+        spent: [],
+        limit: 500,
+      })
+      api.updateMaintenanceSeries.mockResolvedValue({ ...oilSeries, anchor: 'calendar' })
+      api.updateMaintenance.mockResolvedValue({ ...oil, title: 'Oil and filter' })
+      await openCard()
+      await choose('Oil change', action)
+      const what = () =>
+        [...document.querySelectorAll('dialog[open] .ik-field')]
+          .find((field) => field.textContent?.trim().startsWith('What'))
+          ?.querySelector<HTMLInputElement>('input')
+      expect(await pressSaveKey(what())).toBe(true)
+      expect(sent()).not.toHaveBeenCalled()
+      what()!.value = 'Oil and filter'
+      what()!.dispatchEvent(new Event('input'))
+      await flushPromises()
+      await pressSaveKey(what())
+      expect(sent()).toHaveBeenCalledOnce()
+      expect(sent().mock.calls[0]?.at(-1)).toMatchObject({ title: 'Oil and filter' })
+    },
+  )
+
   it('Edit repeat saves a series counted on the calendar, rule and template', async () => {
     api.maintenance.mockResolvedValue({
       items: [oil],

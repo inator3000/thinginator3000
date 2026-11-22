@@ -588,6 +588,24 @@ describe('saved views', () => {
     expect(offers('Save as list')).toBe(true)
   })
 
+  it('Rename: Ctrl+S sends a new name as Rename does, and nothing for the name it has', async () => {
+    api.lists.mockResolvedValue({ items: [VIEW, DISKS] })
+    await open('/things')
+    await choose('Big servers')
+    api.updateList.mockResolvedValue({ ...VIEW, name: 'Zed servers' })
+    await choose('Rename')
+    const name = document.querySelector<HTMLInputElement>('input[aria-label="Name"]')
+    expect(dialogButton('Rename')?.getAttribute('title')).toMatch(/^Rename \(/)
+    expect(await pressSaveKey(name)).toBe(true)
+    expect(api.updateList).not.toHaveBeenCalled()
+    name!.value = 'Zed servers'
+    name!.dispatchEvent(new Event('input'))
+    await flushPromises()
+    await pressSaveKey(name)
+    await settle()
+    expect(api.updateList).toHaveBeenCalledExactlyOnceWith('v1', { name: 'Zed servers' })
+  })
+
   it('an owner renames the lit view: one PATCH of its name, the list relabelled in name order', async () => {
     api.lists.mockResolvedValue({ items: [VIEW, DISKS] })
     await open('/things')

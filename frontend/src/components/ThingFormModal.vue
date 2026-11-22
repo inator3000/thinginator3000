@@ -178,6 +178,14 @@ watch(importing, (open) => {
 // A Save the form refused shows why: the first field it marked, scrolled to and focused.
 // So does one the server refused for a field it named (a number that is no number).
 // A Save the server refused otherwise shows why where the user is: its notice is revealed.
+// The button pressed spins; the other waits.
+const pressedAnother = ref(false)
+async function submit(another = false) {
+  pressedAnother.value = another
+  await save({ another })
+  if (Object.keys(errors.value).length || fieldSummary.value) void revealInvalid(form.value)
+}
+
 // The added Thing's page, from the line that names it: the dialog closes
 // first, asking about a next one already typed, as Cancel does. A click that
 // opens a new tab leaves the dialog as it is.
@@ -187,14 +195,6 @@ async function openAdded(event: MouseEvent, requestClose: () => Promise<boolean>
   event.preventDefault()
   const thing = added.value
   if (thing && (await requestClose())) void router.push(`/things/${thing.id}`)
-}
-
-// The button pressed spins; the other waits.
-const pressedAnother = ref(false)
-async function submit(another = false) {
-  pressedAnother.value = another
-  await save({ another })
-  if (Object.keys(errors.value).length || fieldSummary.value) void revealInvalid(form.value)
 }
 
 // A run of Things in one place (a box's cables, a shelf's books): each added
