@@ -136,9 +136,9 @@ describe('the header of a viewer on a phone', () => {
     onPhone()
   })
 
-  it('has no switch, no ⋮ and no Edit', async () => {
+  it('has no switch and no Edit: only the ⋮, for the QR code', async () => {
     await open()
-    expect(headerControls()).toEqual([])
+    expect(headerControls()).toEqual(['Thing actions'])
     expect(byLabel('Edit')).toBeNull()
   })
 })

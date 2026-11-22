@@ -36,6 +36,7 @@ import ThingDetailsCard from '../../components/ThingDetailsCard.vue'
 import ThingDocuments from '../../components/ThingDocuments.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
 import ExportModal from '../../components/ExportModal.vue'
+import ThingCodeModal from '../../components/ThingCodeModal.vue'
 import ThingHeader from '../../components/ThingHeader.vue'
 import ThingHistory from '../../components/ThingHistory.vue'
 import ThingInsideCard from '../../components/ThingInsideCard.vue'
@@ -114,6 +115,7 @@ watch(
 )
 const deleting = ref(false)
 const exporting = ref(false)
+const showingCode = ref(false)
 const addingInside = ref(false)
 const addingClass = ref(false)
 // The class block a modal works on.
@@ -226,6 +228,9 @@ function onMenu(key: string | number) {
   else if (action === 'list') addingToList.value = true
   else if (action === 'export') exporting.value = true
   else if (action === 'export-csv') void exportInsideCsv()
+  else if (action === 'qr') showingCode.value = true
+  else if (action === 'labels')
+    void router.push({ path: '/labels', query: { within: thing.value!.id } })
   else if (action === 'delete') deleting.value = true
   else if (action.startsWith('status:')) markStatus(action.slice(7) as ThingStatus)
 }
@@ -548,6 +553,7 @@ function afterDelete() {
         @changed="subtreeChanged"
       />
       <ExportModal v-model:show="exporting" :thing="thing" />
+      <ThingCodeModal v-model:show="showingCode" :thing="thing" />
       <AddClassModal v-model:show="addingClass" :thing="thing" @applied="applied" />
       <FixClassModal
         v-model:show="fixingClass"

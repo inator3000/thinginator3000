@@ -1,0 +1,68 @@
+// The label stock the label page prints on: a label maker's roll, a label
+// to a page of its own size, or an A4 sheet of labels in rows and columns,
+// each as the maker measures it (in millimetres).
+
+interface LabelSheet {
+  cols: number
+  rows: number
+  /** The sheet's margins to the first label, and the gaps between labels. */
+  top: number
+  left: number
+  gapX: number
+  gapY: number
+}
+
+export interface LabelFormat {
+  id: string
+  name: string
+  /** One label's size. */
+  width: number
+  height: number
+  /** Labels on an A4 sheet; a roll's label is its own page. */
+  sheet?: LabelSheet
+}
+
+const A4 = { width: 210, height: 297 }
+
+export const LABEL_FORMATS: readonly LabelFormat[] = [
+  { id: '62x29', name: 'Label maker, 62 × 29 mm (Brother DK-11209)', width: 62, height: 29 },
+  { id: '29x90', name: 'Label maker, 29 × 90 mm (Brother DK-11201)', width: 90, height: 29 },
+  { id: '50x25', name: 'Label maker, 50 × 25 mm', width: 50, height: 25 },
+  {
+    id: 'a4-3x8',
+    name: 'A4 sheet, 3 × 8 labels of 63.5 × 33.9 mm (Avery L7159)',
+    width: 63.5,
+    height: 33.9,
+    sheet: { cols: 3, rows: 8, top: 12.9, left: 7.25, gapX: 2.5, gapY: 0 },
+  },
+  {
+    id: 'a4-4x10',
+    name: 'A4 sheet, 4 × 10 labels of 45.7 × 25.4 mm (Avery L7654)',
+    width: 45.7,
+    height: 25.4,
+    sheet: { cols: 4, rows: 10, top: 21.5, left: 9.85, gapX: 2.5, gapY: 0 },
+  },
+]
+
+export const DEFAULT_FORMAT = 'a4-3x8'
+export const SINGLE_FORMAT = '62x29'
+
+export function labelFormat(id: string | null | undefined): LabelFormat {
+  return (
+    LABEL_FORMATS.find((one) => one.id === id) ??
+    LABEL_FORMATS.find((one) => one.id === DEFAULT_FORMAT)!
+  )
+}
+
+/** The page a format prints on, in millimetres: A4 for a sheet, the label itself for a roll. */
+export function pageSize(format: LabelFormat) {
+  return format.sheet ? A4 : { width: format.width, height: format.height }
+}
+
+/** The labels a page at a time: a sheet's worth each, or one for a roll. */
+export function paginate<T>(items: readonly T[], format: LabelFormat): T[][] {
+  const per = format.sheet ? format.sheet.cols * format.sheet.rows : 1
+  const pages: T[][] = []
+  for (let at = 0; at < items.length; at += per) pages.push(items.slice(at, at + per))
+  return pages
+}

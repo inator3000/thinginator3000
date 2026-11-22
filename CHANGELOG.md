@@ -513,6 +513,20 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   document, slot limits, a list's note and name, a class, a built-in
   class) instead of the browser's "Save page"; with nothing to save it does
   nothing. Save's tooltip names the key.
+- **QR codes, labels and Scan.** A Thing's ⋮ → QR / label shows its QR code
+  (made in the browser, no QR service) to download as PNG or SVG or print as a
+  label; the code holds only a link to its label number's page in its
+  workspace (`/a/000-042?workspace=<id>`, `/things/<id>` without a number),
+  which opens after sign-in. Labels (`/labels`, from that dialog, the Things
+  selection bar's Print labels, or a place's ⋮ → Labels for everything
+  inside) print a QR code, the name, the label number and where it lives on
+  a label maker's roll (62 × 29, 29 × 90, 50 × 25 mm) or an A4 sheet (3 × 8,
+  Avery L7159; 4 × 10, Avery L7654). Scan (the Things page's header) reads
+  codes with the camera: ours and Homebox labels' links open their Thing, a
+  label number alone finds it, anything else is searched for; What's inside
+  shows a card with a box's name and contents over its code. The camera
+  needs HTTPS; the page says when it is refused or missing, and a number can
+  be typed instead.
 - **Accounts and workspaces:** the first account registers with
   `BOOTSTRAP_CODE` and is the admin (README «Setup»); everyone else by
   invite unless an admin opens or closes registration. Invites read
@@ -789,6 +803,9 @@ token alone with its account (`username`), `via`, `token_name`,
 
 ### Security
 
+- `Permissions-Policy` allows the camera to the app's own origin
+  (`camera=(self)`) for Scan; it stays off for anything else, and the
+  microphone, location, screen capture, payment and USB stay off.
 - Pillow 13.0.0 (fixes for 9 advisories against 12.3.0) and certifi
   2026.10.19 (drops the emSign intermediates with compromised keys,
   GHSA-6q48-6c7w-9gw2); the image runs Python 3.15.2 (past

@@ -1,0 +1,217 @@
+// Scan, over a camera the spec fakes (a stream from getUserMedia, and a
+// BarcodeDetector that sees the codes `inView` holds): a Thing's QR code
+// opens it, a label number finds its Thing, anything else is searched for;
+// What's inside puts a card with the Thing and what is in it over its code;
+// without a camera a number typed does what a code would.
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { h } from 'vue'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+
+const api = vi.hoisted(() => ({
+  thingByAsset: vi.fn(),
+  getThing: vi.fn(),
+  listThings: vi.fn(),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import { workspaceStore } from '../../src/api/client'
+import ScanView from '../../src/views/things/ScanView.vue'
+import { thing } from './lists-support'
+
+const origin = window.location.origin
+let inView: string[] = []
+let camera: () => Promise<unknown>
+let wrapper: ReturnType<typeof mount> | undefined
+
+class FakeDetector {
+  static async getSupportedFormats() {
+    return ['qr_code', 'ean_13']
+  }
+  async detect() {
+    return inView.map((rawValue) => ({
+      rawValue,
+      format: 'qr_code',
+      cornerPoints: [
+        { x: 10, y: 10 },
+        { x: 60, y: 10 },
+        { x: 60, y: 60 },
+        { x: 10, y: 60 },
+      ],
+    }))
+  }
+}
+const fakeStream = () => ({
+  getTracks: () => [],
+  getVideoTracks: () => [{ getSettings: () => ({ deviceId: 'back' }), stop() {} }],
+})
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  workspaceStore.sync({
+    workspaces: [{ id: '7', name: 'Home', kind: 'personal', role: 'owner' }],
+    default_workspace_id: '7',
+  } as never)
+  inView = []
+  camera = async () => fakeStream()
+  localStorage.clear()
+  vi.stubGlobal('BarcodeDetector', FakeDetector)
+  // happy-dom's page is not a secure context; the app's is (HTTPS).
+  Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true })
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: {
+      getUserMedia: () => camera(),
+      enumerateDevices: async () => [{ kind: 'videoinput', deviceId: 'back', label: 'Back' }],
+    },
+  })
+  // happy-dom plays no media: the picture is taken as given.
+  Object.defineProperty(HTMLMediaElement.prototype, 'play', {
+    configurable: true,
+    value: () => Promise.resolve(),
+  })
+  Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', {
+    configurable: true,
+    get() {
+      return null
+    },
+    set() {},
+  })
+})
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  workspaceStore.clear()
+  vi.unstubAllGlobals()
+  Reflect.deleteProperty(window, 'isSecureContext')
+  document.body.innerHTML = ''
+})
+
+async function open() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/scan', component: ScanView },
+      { path: '/:p(.*)*', component: { render: () => null } },
+    ],
+  })
+  await router.push('/scan')
+  wrapper = mount(
+    { render: () => h(RouterView) },
+    { global: { plugins: [router] }, attachTo: document.body },
+  )
+  await flushPromises()
+  return router
+}
+const where = (router: ReturnType<typeof createRouter>) => router.currentRoute.value.fullPath
+
+describe('Scan, opening what a code leads to', () => {
+  it('a Thing’s QR code opens its label’s page in its workspace', async () => {
+    const router = await open()
+    inView = [`${origin}/a/000-042?workspace=7`]
+    await vi.waitFor(() => expect(where(router)).toBe('/a/000-042?workspace=7'))
+  })
+
+  it('a code of a label number alone finds the Thing with that number', async () => {
+    const router = await open()
+    inView = ['000042']
+    await vi.waitFor(() => expect(where(router)).toBe('/a/000-042'))
+  })
+
+  it('a code it does not know searches the Things for its text', async () => {
+    const router = await open()
+    inView = ['4006381333931']
+    await vi.waitFor(() => expect(where(router)).toBe('/things?q=4006381333931'))
+  })
+})
+
+describe('Scan, What’s inside', () => {
+  it('shows a card with the box’s name and what is in it over its code, which opens it', async () => {
+    const box = {
+      ...thing('Box of cables'),
+      asset_label: '000-042',
+      children_count: 7,
+    }
+    api.thingByAsset.mockResolvedValue(box)
+    api.listThings.mockResolvedValue({
+      items: ['HDMI cable', 'USB-C cable'].map((name) => thing(name)),
+      total: 7,
+      has_more: true,
+      next_cursor: 'x',
+    })
+    const router = await open()
+    const tab = [...document.querySelectorAll('[role="tab"]')].find((one) =>
+      one.textContent?.includes('What’s inside'),
+    ) as HTMLElement
+    tab.click()
+    inView = [`${origin}/a/000-042?workspace=7`]
+    await vi.waitFor(() =>
+      expect(document.querySelector('.t-scan__card')?.textContent).toContain('HDMI cable'),
+    )
+    const card = document.querySelector<HTMLButtonElement>('.t-scan__card')!
+    expect(card.textContent).toContain('Box of cables')
+    expect(card.textContent).toContain('USB-C cable')
+    expect(card.textContent).toContain('and 5 more')
+    expect(api.thingByAsset).toHaveBeenCalledWith('42')
+    expect(api.listThings).toHaveBeenCalledWith({ parent_id: box.id, limit: 6 })
+    // The camera stays on: the page is still Scan until the card is tapped.
+    expect(where(router)).toBe('/scan')
+    card.click()
+    await vi.waitFor(() => expect(where(router)).toBe('/a/000-042?workspace=7'))
+  })
+
+  it('a code of another workspace is not looked up in this one', async () => {
+    await open()
+    ;(
+      [...document.querySelectorAll('[role="tab"]')].find((one) =>
+        one.textContent?.includes('What’s inside'),
+      ) as HTMLElement
+    ).click()
+    inView = [`${origin}/a/000-042?workspace=9`]
+    await vi.waitFor(() =>
+      expect(document.querySelector('.t-scan__card')?.textContent).toContain('another workspace'),
+    )
+    expect(api.thingByAsset).not.toHaveBeenCalled()
+  })
+})
+
+describe('Scan without a camera', () => {
+  async function typeAndFind(text: string) {
+    const input = document.querySelector<HTMLInputElement>(
+      'input[aria-label="Label number or text"]',
+    )!
+    input.value = text
+    input.dispatchEvent(new Event('input'))
+    await flushPromises()
+    input.form!.requestSubmit()
+    await flushPromises()
+  }
+
+  it('a refused camera says how to allow it, and a number typed finds its Thing', async () => {
+    camera = async () => {
+      throw new DOMException('no', 'NotAllowedError')
+    }
+    const router = await open()
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="alert"]')?.textContent).toMatch(
+        /Camera access is blocked/,
+      ),
+    )
+    await typeAndFind('42')
+    expect(where(router)).toBe('/a/000-042')
+  })
+
+  it('a page that is not HTTPS says so, and text typed is searched for', async () => {
+    Object.defineProperty(window, 'isSecureContext', { configurable: true, value: false })
+    const router = await open()
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="alert"]')?.textContent).toMatch(/https:\/\//),
+    )
+    await typeAndFind('Winter tyres')
+    expect(where(router)).toBe('/things?q=Winter+tyres')
+  })
+})

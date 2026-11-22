@@ -139,14 +139,22 @@ export function showsInside(thing: Thing): boolean {
  * class in edit mode (`edit`) as the page's other class actions are, Add to
  * list, a "Mark as" submenu of the other statuses, Export, and for a Thing
  * holding others its contents as a CSV (off while one is being made,
- * `csvBusy`), a divider, then Delete. A viewer changes nothing: none of it. */
+ * `csvBusy`), its QR code and labels, a divider, then Delete. A viewer
+ * changes nothing: only the QR code and labels. */
 export function thingMenu(
   thing: Thing,
   canEdit = false,
   edit = false,
   csvBusy = false,
 ): ActionMenuOption[] {
-  if (!canEdit) return []
+  // Its QR code and labels are a viewer's too: reading them changes nothing.
+  const labels: ActionMenuOption[] = [
+    { key: 'qr', label: 'QR / label' },
+    ...(thing.descendants_count > 0
+      ? [{ key: 'labels', label: 'Labels for everything inside' }]
+      : []),
+  ]
+  if (!canEdit) return labels
   // One "Mark as" row; the statuses other than the current one inside it.
   const status = (['owned', 'wanted', 'gone'] as ThingStatus[])
     .filter((value) => value !== thing.status)
@@ -169,6 +177,7 @@ export function thingMenu(
           },
         ]
       : []),
+    ...labels,
     { type: 'divider', key: 'before-delete' },
     { key: 'delete', label: 'Delete' },
   ]

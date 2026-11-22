@@ -104,12 +104,16 @@ describe('the header of an editor', () => {
 describe('the page of a viewer', () => {
   beforeEach(() => asRole('viewer'))
 
-  it('offers no switch, no Move, no Edit and no ⋮', async () => {
+  it('offers no switch, no Move and no Edit; its ⋮ holds only the QR code', async () => {
     await open()
     expect(byLabel('Edit mode')).toBeNull()
     expect(byLabel('Move to')).toBeNull()
     expect(byLabel('Edit')).toBeNull()
-    expect(byLabel('Thing actions')).toBeNull()
+    await press(byLabel('Thing actions'))
+    const menu = document.getElementById(byLabel('Thing actions')!.getAttribute('aria-controls')!)!
+    expect(
+      [...menu.querySelectorAll('[role="menuitem"]')].map((node) => node.textContent?.trim()),
+    ).toEqual(['QR / label'])
   })
 
   it('stays in view mode when edit mode was left on: no pencils, no empty fields to set', async () => {
@@ -204,7 +208,10 @@ describe('the page of a viewer', () => {
       () => shown,
     )
     await press(byLabel('Manual.pdf actions'))
-    const rows = [...document.body.querySelectorAll('[role="menuitem"]')].map((node) =>
+    const menu = document.getElementById(
+      byLabel('Manual.pdf actions')!.getAttribute('aria-controls')!,
+    )!
+    const rows = [...menu.querySelectorAll('[role="menuitem"]')].map((node) =>
       node.textContent?.trim(),
     )
     expect(rows).toEqual(['Open', 'Download'])

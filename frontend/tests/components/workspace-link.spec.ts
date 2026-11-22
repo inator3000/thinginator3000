@@ -143,3 +143,29 @@ it('asks the open page once, then opens the link in its workspace', async () => 
   expect(String(auth.activeWorkspaceId)).toBe(garage.id)
   expect(router.currentRoute.value.fullPath).toBe('/maintenance?due=overdue')
 })
+
+it("opens a label's QR link on its Thing, looking the number up in the label's workspace only", async () => {
+  const garageBox = '019f71aa-0000-7000-8000-0000000000b4'
+  const lookups: (string | null)[] = []
+  const answer = mocks.fetcher.getMockImplementation()!
+  mocks.fetcher.mockImplementation(async (input: unknown, init?: RequestInit) => {
+    const request = input instanceof Request ? input : new Request(String(input), init)
+    const path = new URL(request.url).pathname
+    if (path.endsWith('/things/by-asset/42')) {
+      const workspace = request.headers.get('X-Workspace-ID')
+      lookups.push(workspace)
+      // Home has a 000-042 too: the label is Garage's.
+      return Response.json({ id: workspace === garage.id ? garageBox : 'home-thing' })
+    }
+    if (path.includes('/api/things/'))
+      return Response.json({ detail: 'Not found' }, { status: 404 })
+    return answer(input, init)
+  })
+  wrapper = mount({ render: () => h(RouterView) }, { global: { plugins: [router, pinia] } })
+
+  await router.push(`/a/000-042?workspace=${garage.id}`)
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(`/things/${garageBox}`))
+
+  expect(String(useAuthStore().activeWorkspaceId)).toBe(garage.id)
+  expect(lookups).toEqual([garage.id])
+})

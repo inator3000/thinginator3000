@@ -158,7 +158,7 @@ describe('Export inside as CSV', () => {
     expect(
       keys(thingMenu(thing(HOUSE, 'Empty shelf', { is_place: true }) as never, true)),
     ).not.toContain('export-csv')
-    expect(thingMenu(house as never, false)).toEqual([])
+    expect(keys(thingMenu(house as never, false))).not.toContain('export-csv')
   })
 
   it('saves everything inside with the columns last chosen and the totals', async () => {

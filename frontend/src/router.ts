@@ -55,6 +55,17 @@ export const router = createRouter({
       meta: { title: 'Asset', requiresAuth: true },
     },
     {
+      // Labels to print: `ids=a,b` or a place and all in it, `within=<id>`.
+      path: '/labels',
+      component: () => import('./views/things/LabelsView.vue'),
+      meta: { title: 'Labels', requiresAuth: true },
+    },
+    {
+      path: '/scan',
+      component: () => import('./views/things/ScanView.vue'),
+      meta: { title: 'Scan', requiresAuth: true },
+    },
+    {
       path: '/lists',
       component: () => import('./views/lists/ListsView.vue'),
       meta: { title: 'Lists', requiresAuth: true },

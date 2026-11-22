@@ -142,7 +142,13 @@ setup_inator_app(
     log_prefix="[thinginator3000]",
     static_dir=config.STATIC_DIR,
     cors_origins=config.CORS_ORIGINS,
-    delivery=inator_spa_delivery(),
+    # The kit's policy, but the camera for the app's own origin: Scan reads
+    # labels' QR codes with it (frontend views/things/ScanView.vue).
+    delivery=inator_spa_delivery(
+        permissions_policy=(
+            "camera=(self), display-capture=(), geolocation=(), microphone=(), payment=(), usb=()"
+        )
+    ),
     # 503 while the file store's filesystem is below DISK_RESERVE_BYTES.
     readiness_checks=(get_file_store().guard.readiness_check, workers.readiness_check),
 )

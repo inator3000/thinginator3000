@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   ActionMenu,
   type ActionMenuOption,
@@ -23,7 +24,7 @@ import PlacePicker from './PlacePicker.vue'
 
 // The Things page's bar while selecting, at the foot of the window: how many
 // are picked of those loaded, all or none, and what can be done to them all
-// at once: Add to list, Add class, Move, Status, Export, Export CSV, Delete. Each change
+// at once: Add to list, Add class, Move, Status, Export, Export CSV, Print labels, Delete. Each change
 // goes through a bulk route a Thing at a time; the toast says what came of
 // it, and `finish` hands the page the ids that failed, which stay picked.
 // The exports change nothing: the picked stay picked. While an action runs
@@ -46,6 +47,7 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
+const router = useRouter()
 const confirmAction = useConfirmAction()
 const busy = defineModel<boolean>('busy', { default: false })
 const listing = ref(false)
@@ -243,6 +245,11 @@ function openClass() {
   failure.value = ''
   classing.value = true
 }
+// The picked Things' labels, on the label page (nothing changes: they stay picked).
+function printLabels() {
+  void router.push({ path: '/labels', query: { ids: ids.value.join(',') } })
+}
+
 function openMove() {
   failure.value = ''
   moving.value = true
@@ -298,6 +305,10 @@ function openMove() {
       >
         <template #icon><Icon name="download" /></template>
       </ActionMenu>
+      <Button size="small" :disabled="!count || busy" @click="printLabels">
+        <template #icon><Icon name="scan" /></template>
+        Print labels
+      </Button>
       <Button size="small" tone="danger" :disabled="!count || busy" @click="remove">
         <template #icon><Icon name="delete" /></template>
         Delete

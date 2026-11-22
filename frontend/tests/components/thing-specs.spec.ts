@@ -229,14 +229,27 @@ describe('the page menu', () => {
       'status:wanted',
       'status:gone',
       'export',
+      'qr',
       'delete',
     ])
     expect(keys(thingMenu(thing(), true, true))).toContain('class')
   })
 
-  it('offers a viewer nothing: every row of it changes the Thing', () => {
-    expect(thingMenu(thing(), false)).toEqual([])
-    expect(thingMenu(thing(), false, true)).toEqual([])
+  it('offers a viewer only what changes nothing: the QR code and its label', () => {
+    expect(keys(thingMenu(thing(), false))).toEqual(['qr'])
+    expect(keys(thingMenu(thing(), false, true))).toEqual(['qr'])
+  })
+
+  it('offers labels for everything inside a Thing only while something is inside it', () => {
+    const labels = (one: Thing, canEdit: boolean) =>
+      thingMenu(one, canEdit).filter((option) => 'key' in option && option.key === 'labels')
+    for (const canEdit of [true, false]) {
+      expect(labels(thing(), canEdit)).toEqual([])
+      // Inside a box inside it: everything inside, not only its own.
+      expect(labels(thing({ children_count: 1, descendants_count: 4 }), canEdit)).toEqual([
+        { key: 'labels', label: 'Labels for everything inside' },
+      ])
+    }
   })
 
   it('sets Delete apart from the rows above it', () => {
