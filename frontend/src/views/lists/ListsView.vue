@@ -26,7 +26,6 @@ import { api } from '../../api/client'
 import type { ThingList } from '../../api/contracts'
 import ListNameModal from '../../components/ListNameModal.vue'
 import ShareListModal from '../../components/ShareListModal.vue'
-import SubtitleLine from '../../components/SubtitleLine.vue'
 import { byName, listPath, listSummary } from '../../lib/lists'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
@@ -129,12 +128,11 @@ const sections = computed(() => [
 
 <template>
   <PageShell>
-    <PageHeader title="Lists">
-      <template #description>
-        <SubtitleLine
-          :text="lists.length ? `${lists.length} ${lists.length === 1 ? 'list' : 'lists'}` : ''"
-        />
-      </template>
+    <PageHeader
+      title="Lists"
+      :description="lists.length ? `${lists.length} ${lists.length === 1 ? 'list' : 'lists'}` : ''"
+      reserve-description
+    >
       <template v-if="canEdit" #actions>
         <PageAction label="New list" @click="creating = true">
           <template #icon><Icon name="add" /></template>
