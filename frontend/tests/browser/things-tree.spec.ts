@@ -357,6 +357,40 @@ describe('the Tree view', () => {
 })
 
 describe('the Tree, a page more', () => {
+  it('keeps the fold it drew when the page loads more, and draws a wider search anew', async () => {
+    await page.viewport(1280, 800)
+    let second: (value: unknown) => void = () => {}
+    const lamp = thing(9, 'zz-lamp', [home, office])
+    api.listThings.mockImplementation(async (query: { cursor?: string; q?: string }) => {
+      if (query.cursor) return new Promise((resolve) => (second = resolve))
+      const wide = query.q?.includes('lamp')
+      return {
+        items: wide ? [...MATCHES, lamp] : MATCHES,
+        next_cursor: wide ? null : 'c2',
+        has_more: !wide,
+        total: MATCHES.length + 1,
+      }
+    })
+    await open()
+    const shape = () =>
+      items().map(
+        (one) =>
+          `${one.getAttribute('aria-level')} ${one.querySelector('.t-tree__name')?.getAttribute('title') ?? one.textContent?.trim()}`,
+      )
+    const before = shape()
+    expect(before.slice(0, 2)).toEqual(['1 Home', '2 Office › Rack'])
+    second({ items: [lamp], next_cursor: null, has_more: false, total: MATCHES.length + 1 })
+    await settle()
+    // Page 2 brings a lamp into Office: the fold stays, the lamp beside it.
+    const after = shape()
+    expect(after.filter((row) => before.includes(row))).toEqual(before)
+    expect(after).toContain('2 Office › zz-lamp')
+    // A new search whose first page holds the same and more is drawn anew.
+    await router.push('/things?q=class:server%20OR%20lamp')
+    await settle()
+    expect(shape().slice(0, 3)).toEqual(['1 Home', '2 Office', '3 Rack'])
+  })
+
   it('leaves the rows on screen where they were when it adds above them', async () => {
     await page.viewport(1280, 800)
     const shelf = { id: uuid(9), name: 'Shelf', is_place: true }
@@ -370,7 +404,14 @@ describe('the Tree, a page more', () => {
     })
     wrapper = mount(ThingTree, {
       attachTo: document.body,
-      props: { slotNames: new Map(), slotOrder: new Map(), places: [], matches: first },
+      props: {
+        slotNames: new Map(),
+        slotOrder: new Map(),
+        places: [],
+        matches: first,
+        // The page's pager marks the lists a page more made.
+        appended: (list: readonly unknown[]) => list.length > first.length,
+      },
       global: { plugins: [memory] },
     })
     await settle()

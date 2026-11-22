@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  toRaw,
+  useTemplateRef,
+  watch,
+} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   AutoLoadMore,
@@ -492,7 +501,16 @@ async function hiddenByDefault(
 // request's worth), so what failed is still there, picked.
 const PAGE = 50
 let refill = PAGE
+// The lists a page more made (its first page has none before it): the tree
+// draws one of them on from what it drew, and any other list anew.
+const pagedOn = new WeakSet<readonly ThingListItem[]>()
+const appended = (list: readonly ThingListItem[]) => pagedOn.has(toRaw(list))
 const pager = useCursorPager<ThingListItem>({
+  mergeItems: (current, incoming) => {
+    const merged = [...current, ...incoming]
+    if (current.length) pagedOn.add(merged)
+    return merged
+  },
   fetchPage: async (cursor, { signal }) => {
     const limit = cursor ? PAGE : refill
     refill = PAGE
@@ -1135,6 +1153,7 @@ onMounted(() => {
           :pickable="canEdit"
           :figure="figure"
           :sorted="line"
+          :appended="appended"
           @add-inside="addThing"
           @press="treePress"
           @hold="(event, thing) => press(thing, event)"

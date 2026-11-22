@@ -32,6 +32,8 @@ const props = withDefaults(
     figure?: (thing: ThingListItem) => string
     /** A match's value the list is sorted by, named, in place of its maker and model. */
     sorted?: (thing: ThingListItem) => string
+    /** `matches` is the list drawn before with a page more after it: draw it on from what was drawn. */
+    appended?: (matches: readonly ThingListItem[]) => boolean
   }>(),
   {
     picked: undefined,
@@ -40,6 +42,7 @@ const props = withDefaults(
     canAdd: false,
     figure: () => '',
     sorted: () => '',
+    appended: () => false,
   },
 )
 const emit = defineEmits<{
@@ -135,7 +138,9 @@ async function loadSome(ids: string[]) {
 // A page more of matches adds to the tree and moves nothing already drawn:
 // each row drawn keeps its parent, its level, its fold, its place among its
 // siblings and whether it is open. What came is drawn where it belongs,
-// after what was there. A new search (or All places) draws the tree anew.
+// after what was there. Any other list (a new search, the same one again
+// after a change) or All places draws the tree anew: the page says which
+// lists are a page more (`appended`), as its pager made them.
 interface Held {
   /** The row's chain, folded places first: the row id last. */
   chain: string[]
@@ -147,12 +152,8 @@ const held = reactive(new Map<string, Held>())
 let drawn: { chain: string[]; open: boolean }[] = []
 watch(
   () => props.matches,
-  (now, before) => {
-    const more =
-      before.length > 0 &&
-      now.length > before.length &&
-      before.every((one, index) => now[index]?.id === one.id)
-    if (!more) {
+  (now) => {
+    if (!props.appended(now)) {
       held.clear()
       return
     }

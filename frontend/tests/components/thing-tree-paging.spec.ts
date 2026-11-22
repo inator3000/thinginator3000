@@ -4,6 +4,7 @@
 // after what was there; a new search draws the tree anew.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toRaw } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 const api = vi.hoisted(() => ({ listThings: vi.fn(), listChildren: vi.fn() }))
@@ -34,6 +35,12 @@ function thing(id: string, path: ReturnType<typeof step>[], inside = 0, is_place
   } as unknown as ThingListItem
 }
 let wrapper: ReturnType<typeof mount> | undefined
+// The lists a page more made, as the page's pager marks them.
+const paged = new WeakSet<readonly ThingListItem[]>()
+const more = (list: ThingListItem[]) => {
+  paged.add(list)
+  return list
+}
 beforeEach(() => {
   api.listThings.mockReset()
   api.listChildren.mockReset()
@@ -51,7 +58,13 @@ async function tree(matches: ThingListItem[]) {
   })
   wrapper = mount(ThingTree, {
     attachTo: document.body,
-    props: { slotNames: new Map(), slotOrder: new Map(), places: [], matches },
+    props: {
+      slotNames: new Map(),
+      slotOrder: new Map(),
+      places: [],
+      matches,
+      appended: (list: readonly ThingListItem[]) => paged.has(toRaw(list)),
+    },
     global: { plugins: [router] },
   })
   await flushPromises()
@@ -97,12 +110,12 @@ describe('the Things tree, a page more', () => {
     // Page 2: the chassis is a match too, a lamp sits in Office beside the
     // Rack, and a server in a Basement no page had.
     await wrapper?.setProps({
-      matches: [
+      matches: more([
         ...first,
         thing('chassis', [office, rack], 1),
         thing('lamp', [office]),
         thing('edge-1', [step('Basement')]),
-      ],
+      ]),
     })
     await flushPromises()
     const after = drawn()
@@ -125,7 +138,10 @@ describe('the Things tree, a page more', () => {
     const first = [thing('nas', [rack]), ...attic]
     await tree(first)
     const slotted = { ...thing('psu', [rack]), slot_field_id: 'psu-slot' } as ThingListItem
-    await wrapper?.setProps({ slotOrder: new Map([['psu-slot', 0]]), matches: [...first, slotted] })
+    await wrapper?.setProps({
+      slotOrder: new Map([['psu-slot', 0]]),
+      matches: more([...first, slotted]),
+    })
     await flushPromises()
     expect(drawn().slice(0, 3)).toEqual(['1 Rack true', '2 nas ', '2 psu '])
   })
@@ -135,10 +151,25 @@ describe('the Things tree, a page more', () => {
     const rack = step('Rack')
     const first = [thing('hulk', [office, rack]), ...attic]
     await tree(first)
-    await wrapper?.setProps({ matches: [...first, thing('edge-1', [step('Basement')])] })
+    await wrapper?.setProps({ matches: more([...first, thing('edge-1', [step('Basement')])]) })
     await flushPromises()
     expect(drawn()[0]).toBe('1 Office › Rack true')
     await wrapper?.setProps({ matches: [thing('lamp', [office]), thing('hulk', [office, rack])] })
+    await flushPromises()
+    expect(drawn().slice(0, 4)).toEqual(['1 Office true', '2 Rack true', '3 hulk ', '2 lamp '])
+  })
+
+  it('draws a new search anew even when it starts with the one before', async () => {
+    const office = step('Office')
+    const rack = step('Rack')
+    const first = [thing('hulk', [office, rack]), ...attic]
+    await tree(first)
+    const paged = more([...first, thing('edge-1', [step('Basement')])])
+    await wrapper?.setProps({ matches: paged })
+    await flushPromises()
+    expect(drawn()[0]).toBe('1 Office › Rack true')
+    // A wider search, its first page the list before and more after it.
+    await wrapper?.setProps({ matches: [...paged, thing('lamp', [office])] })
     await flushPromises()
     expect(drawn().slice(0, 4)).toEqual(['1 Office true', '2 Rack true', '3 hulk ', '2 lamp '])
   })
