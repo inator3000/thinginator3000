@@ -89,7 +89,11 @@ describe('the Things tree, many opened at once', () => {
     await flushPromises()
     expect(api.listChildren).toHaveBeenCalledTimes(1)
     expect(api.listChildren).toHaveBeenCalledWith(
-      expect.objectContaining({ parent_id: ['hulk', 'nas'], status: ['owned', 'wanted'] }),
+      expect.objectContaining({
+        parent_id: ['hulk', 'nas'],
+        status: ['owned', 'wanted'],
+        limit: 20,
+      }),
     )
     expect(api.listThings).not.toHaveBeenCalled()
     expect(drawn()).toEqual([

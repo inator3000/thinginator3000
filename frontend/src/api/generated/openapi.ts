@@ -1600,7 +1600,8 @@ export interface paths {
          * @description What several Things directly hold, in one request: for each parent the
          *     first page ``GET /things?parent_id=…&sort=name&direction=asc`` with the
          *     same ``status``, ``slotted`` and ``limit`` answers, its ``next_cursor``
-         *     one that request goes on from. A parent named twice comes once; one the
+         *     one that request goes on from. The default ``limit`` lets the most
+         *     parents come at once. A parent named twice comes once; one the
          *     workspace does not have holds nothing, as there.
          */
         get: operations["list_children_api_things_children_get"];
@@ -19521,7 +19522,7 @@ export interface operations {
                 status?: components["schemas"]["ThingStatus"][] | null;
                 /** @description true: only Things filling a slot of their parent; false: only the others */
                 slotted?: boolean | null;
-                /** @description At most this many per parent */
+                /** @description At most this many per parent; times the parents named at most 2000 (422 thing.children_too_many) */
                 limit?: number;
             };
             header?: {

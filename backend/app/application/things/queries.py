@@ -18,6 +18,7 @@ from app.application import thing_query
 from app.application.classes import state as class_state
 from app.application.cursors import INTEGER_RANGE, BindableCursorCodec
 from app.application.errors import (
+    children_too_many,
     fields_invalid,
     filter_conflict,
     query_invalid,
@@ -528,8 +529,10 @@ def _cursor_query(
     }
 
 
-# How many Things one request opens at most (``GET /things/children``).
+# How many Things one request opens at most (``GET /things/children``), and
+# how many it lists in all: ten single lists' worth, whatever the shape.
 MAX_PARENTS = 100
+MAX_CHILDREN = 2000
 
 
 async def list_children(
@@ -544,10 +547,13 @@ async def list_children(
     """What each of ``parent_ids`` directly holds, each its own first page by
     name: as ``list_things(parent_id=…)`` lists it, with the same filters,
     and with a cursor that one goes on from. A parent the workspace does not
-    have holds nothing here, as there."""
+    have holds nothing here, as there. ``limit`` times the parents named
+    (each once) is at most ``MAX_CHILDREN``."""
 
     workspace_id = workspace.workspace_id
     parents = list(dict.fromkeys(parent_ids))
+    if len(parents) * limit > MAX_CHILDREN:
+        raise children_too_many(MAX_CHILDREN)
     statuses = sorted({item.value for item in status or ()})
     order = THING_ORDERS[ThingSort.NAME, ASC]
     statement = await filtered(select(Thing), db, workspace_id, q=None, statuses=statuses)

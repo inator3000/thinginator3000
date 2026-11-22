@@ -49160,7 +49160,7 @@
     },
     "/api/things/children": {
       "get": {
-        "description": "What several Things directly hold, in one request: for each parent the\nfirst page ``GET /things?parent_id=…&sort=name&direction=asc`` with the\nsame ``status``, ``slotted`` and ``limit`` answers, its ``next_cursor``\none that request goes on from. A parent named twice comes once; one the\nworkspace does not have holds nothing, as there.",
+        "description": "What several Things directly hold, in one request: for each parent the\nfirst page ``GET /things?parent_id=…&sort=name&direction=asc`` with the\nsame ``status``, ``slotted`` and ``limit`` answers, its ``next_cursor``\none that request goes on from. The default ``limit`` lets the most\nparents come at once. A parent named twice comes once; one the\nworkspace does not have holds nothing, as there.",
         "operationId": "list_children_api_things_children_get",
         "parameters": [
           {
@@ -49220,13 +49220,13 @@
             }
           },
           {
-            "description": "At most this many per parent",
+            "description": "At most this many per parent; times the parents named at most 2000 (422 thing.children_too_many)",
             "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
-              "default": 50,
-              "description": "At most this many per parent",
+              "default": 20,
+              "description": "At most this many per parent; times the parents named at most 2000 (422 thing.children_too_many)",
               "maximum": 200,
               "minimum": 1,
               "title": "Limit",

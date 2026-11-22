@@ -11,7 +11,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.application.things.queries import MAX_PARENTS
+from app.application.things.queries import MAX_CHILDREN, MAX_PARENTS
 from tests.things_support import member
 
 pytestmark = pytest.mark.asyncio
@@ -120,3 +120,12 @@ async def test_how_many_parents_one_request_opens_is_bounded(api_database) -> No
     assert status == 422
     status, _body, _ = await alice.call("GET", _children(lab["hulk"]["id"], extra="limit=201"))
     assert status == 422
+    # And how many it lists in all: the default limit lets the most parents come.
+    per_parent = MAX_CHILDREN // MAX_PARENTS
+    batch = await alice.ok("GET", _children(*most, extra=f"limit={per_parent}"))
+    assert len(batch["parents"]) == MAX_PARENTS
+    status, body, _ = await alice.call("GET", _children(*most, extra=f"limit={per_parent + 1}"))
+    assert (status, body["detail"]["code"]) == (422, "thing.children_too_many")
+    # A parent named twice counts once.
+    twice = _children(*most[:50], *most[:50], extra=f"limit={2 * per_parent}")
+    assert len((await alice.ok("GET", twice))["parents"]) == 50

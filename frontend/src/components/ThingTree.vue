@@ -82,8 +82,9 @@ const known = computed(() => {
 })
 
 // The nodes opened at once (Open all, `*`) load together: one request for
-// up to this many, as `GET /things/children` takes them.
+// up to this many, as `GET /things/children` takes them, this many each.
 const CONTENTS_BATCH = 100
+const CONTENTS_BATCH_PAGE = 20
 let queued: string[] = []
 function load(id: string) {
   if (contents.get(id)?.state === 'done' || contents.get(id)?.state === 'loading') return
@@ -114,7 +115,8 @@ async function loadSome(ids: string[]) {
               })),
             },
           ]
-        : (await api.listChildren({ parent_id: ids, status: KEPT, limit: CONTENTS_PAGE })).parents
+        : (await api.listChildren({ parent_id: ids, status: KEPT, limit: CONTENTS_BATCH_PAGE }))
+            .parents
     const byParent = new Map(pages.map((page) => [page.parent_id, page]))
     for (const id of ids) {
       const page = byParent.get(id)

@@ -200,7 +200,11 @@ async def bulk_things(
     )
 
 
-@router.get("/things/children", response_model=ThingChildrenOut)
+@router.get(
+    "/things/children",
+    response_model=ThingChildrenOut,
+    responses=error_responses(errors.CHILDREN_TOO_MANY),
+)
 async def list_children(
     parent_id: list[UUID] = Query(
         min_length=1,
@@ -217,14 +221,23 @@ async def list_children(
         default=None,
         description="true: only Things filling a slot of their parent; false: only the others",
     ),
-    limit: int = Query(default=50, ge=1, le=200, description="At most this many per parent"),
+    limit: int = Query(
+        default=queries.MAX_CHILDREN // queries.MAX_PARENTS,
+        ge=1,
+        le=200,
+        description=(
+            "At most this many per parent; times the parents named at most "
+            f"{queries.MAX_CHILDREN} (422 thing.children_too_many)"
+        ),
+    ),
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
 ):
     """What several Things directly hold, in one request: for each parent the
     first page ``GET /things?parent_id=…&sort=name&direction=asc`` with the
     same ``status``, ``slotted`` and ``limit`` answers, its ``next_cursor``
-    one that request goes on from. A parent named twice comes once; one the
+    one that request goes on from. The default ``limit`` lets the most
+    parents come at once. A parent named twice comes once; one the
     workspace does not have holds nothing, as there."""
 
     return await queries.list_children(

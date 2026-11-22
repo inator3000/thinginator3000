@@ -23,6 +23,7 @@ EVENT_NOT_FOUND = "thing.event_not_found"
 QUERY_INVALID = "thing.query_invalid"
 SORT_FIELD_INVALID = "thing.sort_field_invalid"
 FIELDS_INVALID = "thing.fields_invalid"
+CHILDREN_TOO_MANY = "thing.children_too_many"
 
 
 def thing_not_found() -> NotFoundError:
@@ -98,6 +99,14 @@ def fields_invalid(most: int) -> InvalidInputError:
     return InvalidInputError(
         FIELDS_INVALID,
         f"fields are class fields as class.field, at most {most}",
+        params={"most": most},
+    )
+
+
+def children_too_many(most: int) -> InvalidInputError:
+    return InvalidInputError(
+        CHILDREN_TOO_MANY,
+        f"the parents named times limit is at most {most}: ask fewer or a lower limit",
         params={"most": most},
     )
 
