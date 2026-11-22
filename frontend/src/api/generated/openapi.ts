@@ -2724,6 +2724,8 @@ export interface components {
          * @description What the environment configured; nothing here is editable.
          */
         AdminSsoOut: {
+            /** Accounts Without Sso */
+            accounts_without_sso: number;
             /** Break Glass */
             break_glass: boolean;
             /** Client Id */
@@ -2852,6 +2854,11 @@ export interface components {
             workspaces: components["schemas"]["WorkspaceOut"][];
         } & {
             [key: string]: unknown;
+        };
+        /** AuthorizeUrlOut */
+        AuthorizeUrlOut: {
+            /** Authorize Url */
+            authorize_url: string;
         };
         /**
          * BuiltinBlock
@@ -4803,6 +4810,11 @@ export interface components {
             /** Ok */
             ok: boolean;
         };
+        /** PasswordConfirmIn */
+        PasswordConfirmIn: {
+            /** Current Password */
+            current_password: string;
+        };
         /**
          * PasswordResetOut
          * @description The reset code, shown to the admin once; it is stored only hashed.
@@ -6430,11 +6442,6 @@ export interface components {
              */
             revoke_api_tokens?: boolean;
         };
-        /** _PasswordConfirmIn */
-        _PasswordConfirmIn: {
-            /** Current Password */
-            current_password: string;
-        };
         /** _PasswordResetIn */
         _PasswordResetIn: {
             /** Code */
@@ -6836,6 +6843,24 @@ export interface operations {
                     };
                 };
             };
+            /** @description The caller is not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "admin_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
             /** @description The database is busy; retry after the Retry-After delay */
             503: {
                 headers: {
@@ -6884,6 +6909,24 @@ export interface operations {
                 content: {
                     "application/json": {
                         detail: string;
+                    };
+                };
+            };
+            /** @description The caller is not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "admin_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
                     };
                 };
             };
@@ -7589,7 +7632,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["_PasswordConfirmIn"];
+                "application/json": components["schemas"]["PasswordConfirmIn"];
             };
         };
         responses: {
@@ -7600,6 +7643,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SignInMethodsOut"];
+                };
+            };
+            /** @description Application error: current_password_invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "current_password_invalid";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
                 };
             };
             /** @description The access token is missing, invalid or expired, or its session has ended */
@@ -7613,6 +7674,24 @@ export interface operations {
                     };
                 };
             };
+            /** @description Application error: identity_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "identity_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
             /** @description The request body was not received in time */
             408: {
                 headers: {
@@ -7623,6 +7702,24 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: last_sign_in_method */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "last_sign_in_method";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -8115,7 +8212,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["_PasswordConfirmIn"];
+                "application/json": components["schemas"]["PasswordConfirmIn"];
             };
         };
         responses: {
@@ -8125,8 +8222,24 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["AuthorizeUrlOut"];
+                };
+            };
+            /** @description Application error: current_password_invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": {
-                        [key: string]: string;
+                        detail: {
+                            /** @enum {string} */
+                            code: "current_password_invalid";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
                     };
                 };
             };
@@ -8141,6 +8254,24 @@ export interface operations {
                     };
                 };
             };
+            /** @description Application error: sso_not_configured */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "sso_not_configured";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
             /** @description The request body was not received in time */
             408: {
                 headers: {
@@ -8151,6 +8282,24 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: sso_already_linked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "sso_already_linked";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -8184,6 +8333,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Application error: sso_provider_error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "sso_provider_error";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
                 };
             };
             /** @description The database is busy; retry after the Retry-After delay */
@@ -8576,7 +8743,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["_PasswordConfirmIn"];
+                "application/json": components["schemas"]["PasswordConfirmIn"];
             };
         };
         responses: {
@@ -8587,6 +8754,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SignInMethodsOut"];
+                };
+            };
+            /** @description Application error: current_password_invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "current_password_invalid";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
                 };
             };
             /** @description The access token is missing, invalid or expired, or its session has ended */
@@ -8610,6 +8795,24 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: last_sign_in_method */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "last_sign_in_method";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
