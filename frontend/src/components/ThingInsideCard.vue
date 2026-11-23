@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 import {
   AutoLoadMore,
   Card,
@@ -15,6 +15,7 @@ import {
 } from '@inator/ui-kit/v2'
 import type { Thing, ThingSummary } from '../api/contracts'
 import { useEditMode } from '../lib/editMode'
+import { useHeaderFit } from '../lib/headerFit'
 import { type DraggedThing, dropZone, useThingDrag } from '../lib/thingDrag'
 import { insideCountText } from '../lib/thingSpecs'
 import { sortFigure, type StoredSort, type ThingView } from '../lib/view'
@@ -68,6 +69,16 @@ const zone = dropZone(drag, {
 
 const children = computed(() => props.pager.items.value)
 const sorted = computed(() => children.value.length > 1)
+// One sort pill: in the header's row beside the switch while the card's
+// header holds it with its title whole, on a row of its own under it when
+// not, by the header's own width (a phone's 390px holds it, 320px does not).
+const count = computed(() => insideCountText(props.thing))
+const controlsEl = useTemplateRef<HTMLElement>('controlsEl')
+const sortInHeader = useHeaderFit(
+  controlsEl,
+  () => controlsEl.value?.closest('.ik-card')?.querySelector<HTMLElement>('.t-sort'),
+  () => [props.sort.field.value, props.sort.direction.value, count.value, sorted.value],
+)
 const figure = (child: ThingSummary) => sortFigure(props.sort.field.value, child)
 // At the end of the list: only once every page is in.
 const goneRow = computed(
@@ -78,19 +89,16 @@ const goneText = computed(() => (showGone.value ? 'Hide gone' : `Show ${props.go
 
 <template>
   <Card :class="{ 't-inside--target': targeted, 't-inside--over': over }" v-bind="zone">
-    <CardHeader
-      title="Inside"
-      :hint="targeted ? 'drop here to take it out of its slot' : insideCountText(thing)"
-    >
+    <CardHeader title="Inside" :hint="targeted ? 'drop here to take it out of its slot' : count">
       <template v-if="controls && children.length" #actions>
-        <span class="t-list-controls">
-          <SortControls v-if="sorted" :sort="sort" class="t-list-sort--inline" />
-          <ViewToggle v-model="view" />
+        <span ref="controlsEl" class="t-list-controls">
+          <SortControls v-if="sorted && sortInHeader" :sort="sort" />
+          <ViewToggle v-model="view" icon-only="phone" />
         </span>
       </template>
     </CardHeader>
     <!-- Too narrow for the heading's row: the sort gets one of its own. -->
-    <div v-if="controls && children.length && sorted" class="t-list-sort--below">
+    <div v-if="controls && children.length && sorted && !sortInHeader" class="t-list-sort--row">
       <SortControls :sort="sort" />
     </div>
     <CardRows v-if="children.length && view === 'rows'">

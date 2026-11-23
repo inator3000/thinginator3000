@@ -1,7 +1,8 @@
 // A Thing page's Inside card holds the page's sort when no class's slots list
-// Things above it: beside the Rows / Cards switch in its header on a desktop,
-// on a line of its own under the header below 1024px. Either way the card
-// shows one sort pill, never both. On a phone it showed two: the header's
+// Things above it: beside the Rows / Cards switch in its header wherever the
+// header holds it (here at every width, the card as wide as the screen;
+// inside-sort-inline.spec.ts has the card too narrow for it). Either way the
+// card shows one sort pill, never both. On a phone it showed two: the header's
 // stayed in sight beside the one below. Measured in Chromium with the kit's
 // and the app's styles in the order the built app links them: the pages'
 // things.css (a chunk of its own) before the kit's stylesheet, so a rule of
@@ -129,9 +130,9 @@ it.each([390, 360, 1023, 1024, 1280])(
     const pills = shown('[role="group"][aria-label="Sort"]')
     expect(pills.length, `sort pills in sight at ${width}`).toBe(1)
     expect(shown('[aria-label="Rows or cards"]').length).toBe(1)
-    // On a desktop it is the header's, beside the switch; narrower, the line under it.
+    // The header holds it at each of these widths: it is the header's, beside the switch.
     const inHeader = header()?.contains(pills[0]) ?? false
-    expect(inHeader, 'the pill sits in the header').toBe(width >= 1024)
+    expect(inHeader, 'the pill sits in the header').toBe(true)
   },
 )
 

@@ -159,6 +159,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   On a Thing's page its Inside card and class slots leave the place out (the
   page says it), and every row of a list is as tall as the rest, whether its
   second line has words, a chip or nothing.
+  A Thing page's Inside card shows its one sort pill in its header, beside
+  the Rows / Cards switch (its icons alone on a phone), whenever the card's
+  header holds it with the title whole, and on a row of its own under the
+  header only when it does not, by the card's own width (a 390px or 360px
+  phone holds it, 320px does not).
 - **Selecting on the Things page** (owners and editors): Select in the
   toolbar, a shift-click or a long press on a phone turns rows, cards or the
   table's names into picks, a shift-click picks a run; Done or Esc leaves.

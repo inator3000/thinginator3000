@@ -274,12 +274,15 @@ button.t-spec {
   display: none;
   padding: 10px var(--ik-card-inset, 20px) 0;
 }
+/* The Inside card's sort when its header cannot hold it (ThingInsideCard
+   measures the header; the pill is in one place or the other, never both). */
+.t-list-sort--row {
+  display: flex;
+  padding: 10px var(--ik-card-inset, 20px) 0;
+}
 @media (max-width: 1023px) {
-  /* Inside puts the class on the sort pill itself, whose kit rule
-     (`.ik-sort-chip { display: inline-flex }`) ties with a bare class and
-     comes later in the built app, which links this file first: in its
-     context the rule outranks it whatever the order. */
-  .t-list-controls .t-list-sort--inline,
+  /* A class's card: in its context the rule outranks the kit's, whichever
+     stylesheet the built app links first. */
   .t-list-controls.t-list-sort--inline {
     display: none;
   }
