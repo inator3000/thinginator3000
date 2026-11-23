@@ -230,6 +230,8 @@ describe('Scan, showing what a code leads to', () => {
   })
 
   it('a slow look-up keeps its place: the list is in the order the Things were shown', async () => {
+    // All three showings in one millisecond, as a fast machine gives them.
+    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
     let answerSlow = () => {}
     api.thingByAsset.mockImplementation((number: string) => {
       const one = { ...thing(`Box ${number}`), asset_label: `000-0${number}` }
