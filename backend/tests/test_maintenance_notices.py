@@ -172,17 +172,57 @@ async def test_leaving_a_workspace_takes_its_notifications_from_the_leaver_only(
 
 
 class FakeNtfy:
-    """The ntfy server's half: what it was asked to publish."""
+    """The ntfy servers' half: what each account's topic was sent."""
 
     def __init__(self) -> None:
         self.published: list[dict] = []
 
-    async def send(self, user_id, title, body="", **options):
-        self.published.append({"user": user_id, "title": title, "body": body, **options})
+    async def send(self, target, title, body="", *, url=None):
+        self.published.append(
+            {"topic": target.url, "token": target.token, "title": title, "body": body, "url": url}
+        )
         return type("Result", (), {"status": "sent", "error": None})()
 
 
-async def test_an_account_that_ticks_ntfy_gets_its_due_entries_there(api_database) -> None:
+async def test_ntfy_is_there_for_every_account_with_no_server_setting(api_database) -> None:
+    alice = await member(api_database, "alice")
+    prefs = await alice.ok("GET", f"{INBOX}/preferences")
+    assert prefs["ntfy"] == {"url": None, "token_set": False}
+    assert {c["key"]: c["available"] for c in prefs["channels"]}["ntfy"] is True
+
+
+async def test_an_account_that_sets_its_topic_and_ticks_ntfy_gets_its_due_entries_there(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    car = await alice.thing("Car")
+    await _due(alice, car, "Oil", "2026-11-17")
+    saved = await alice.ok(
+        "PUT",
+        f"{INBOX}/preferences",
+        {
+            "events": {"maintenance.due": {"ntfy": True}},
+            "ntfy": {"url": "https://ntfy.sh/alice-0123456789abcdefghij", "token": "tk_alice"},
+        },
+    )
+    assert saved["ntfy"] == {"url": "https://ntfy.sh/alice-0123456789abcdefghij", "token_set": True}
+    assert "tk_alice" not in str(saved)
+    notifier = Notifier(EVENTS, TABLES, available=(Channel.INBOX, Channel.NTFY))
+    ntfy = FakeNtfy()
+
+    await digest.run_digest(api_database.session_factory, notifier, now=lambda: NOW)
+    await DeliveryWorker(notifier, api_database.session_factory, ntfy=ntfy).run_once(NOW)
+
+    [published] = ntfy.published
+    assert (published["topic"], published["token"]) == (
+        "https://ntfy.sh/alice-0123456789abcdefghij",
+        "tk_alice",
+    )
+    assert (published["title"], published["body"]) == ("Oil · Car", "Due today")
+    assert urlsplit(published["url"]).path == f"/things/{car['id']}"
+
+
+async def test_an_account_without_a_topic_gets_no_ntfy(api_database) -> None:
     alice = await member(api_database, "alice")
     car = await alice.thing("Car")
     await _due(alice, car, "Oil", "2026-11-17")
@@ -193,7 +233,12 @@ async def test_an_account_that_ticks_ntfy_gets_its_due_entries_there(api_databas
     await digest.run_digest(api_database.session_factory, notifier, now=lambda: NOW)
     await DeliveryWorker(notifier, api_database.session_factory, ntfy=ntfy).run_once(NOW)
 
-    [published] = ntfy.published
-    assert (published["title"], published["body"]) == ("Oil · Car", "Due today")
-    assert urlsplit(published["url"]).path == f"/things/{car['id']}"
-    assert str(published["user"]) == (await alice.ok("GET", "/api/auth/me"))["id"]
+    assert ntfy.published == []
+
+
+async def test_a_topic_inside_the_servers_network_is_refused(api_database) -> None:
+    alice = await member(api_database, "alice")
+    for url in ("https://10.0.0.5/things", "https://169.254.169.254/latest", "http://ntfy.sh/mine"):
+        status, body, _ = await alice.call("PUT", f"{INBOX}/preferences", {"ntfy": {"url": url}})
+        assert (status, body["detail"]["code"]) == (400, "notification.invalid_ntfy"), url
+    assert (await alice.ok("GET", f"{INBOX}/preferences"))["ntfy"]["url"] is None
