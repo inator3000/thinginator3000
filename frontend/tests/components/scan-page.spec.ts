@@ -1,8 +1,10 @@
 // Scan, over a camera the spec fakes (a stream from getUserMedia, and a
-// BarcodeDetector that sees the codes `inView` holds): a Thing's QR code
-// opens it, a label number finds its Thing, anything else is searched for;
-// What's inside puts a card with the Thing and what is in it over its code;
-// without a camera a number typed does what a code would.
+// BarcodeDetector that sees the codes `inView` holds): a Thing's QR code or
+// a label number shows its Thing, which Open opens; anything else is
+// searched for; What's inside puts a card with the Thing and what is in it
+// over its code; without a camera a number typed does what a code would.
+// The Things scanned are listed under Recent scans, kept on the device.
+import { ApiError } from '@inator/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -109,16 +111,52 @@ async function open() {
 }
 const where = (router: ReturnType<typeof createRouter>) => router.currentRoute.value.fullPath
 
-describe('Scan, opening what a code leads to', () => {
-  it('a Thing’s QR code opens its label’s page in its workspace', async () => {
+const scanned = () => document.querySelector<HTMLElement>('[aria-label="Scanned"]')
+const button = (root: ParentNode, text: string) =>
+  [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+    (one) => one.textContent?.trim() === text,
+  )!
+const lookInside = () =>
+  (
+    [...document.querySelectorAll('[role="radio"]')].find((one) =>
+      one.textContent?.includes('What’s inside'),
+    ) as HTMLElement
+  ).click()
+const box = () => ({
+  ...thing('Box of cables'),
+  asset_label: '000-042',
+  children_count: 7,
+})
+const inside = () => ({
+  items: ['HDMI cable', 'USB-C cable'].map((name) => thing(name)),
+  total: 7,
+  has_more: true,
+  next_cursor: 'x',
+})
+
+describe('Scan, showing what a code leads to', () => {
+  it('a Thing’s QR code shows its Thing, and Open opens its label’s page in its workspace', async () => {
+    api.thingByAsset.mockResolvedValue(box())
+    api.listThings.mockResolvedValue(inside())
     const router = await open()
     inView = [`${origin}/a/000-042?workspace=7`]
+    await vi.waitFor(() => expect(scanned()?.textContent).toContain('Box of cables'))
+    expect(scanned()!.textContent).toContain('000-042')
+    expect(scanned()!.textContent).toContain('HDMI cable')
+    expect(api.thingByAsset).toHaveBeenCalledWith('42')
+    // The camera stays: the page is Scan until Open.
+    expect(where(router)).toBe('/scan')
+    button(scanned()!, 'Open').click()
     await vi.waitFor(() => expect(where(router)).toBe('/a/000-042?workspace=7'))
   })
 
-  it('a code of a label number alone finds the Thing with that number', async () => {
+  it('a code of a label number alone shows the Thing with that number', async () => {
+    api.thingByAsset.mockResolvedValue(box())
+    api.listThings.mockResolvedValue(inside())
     const router = await open()
     inView = ['000042']
+    await vi.waitFor(() => expect(scanned()?.textContent).toContain('Box of cables'))
+    button(scanned()!, 'Open').click()
     await vi.waitFor(() => expect(where(router)).toBe('/a/000-042'))
   })
 
@@ -127,53 +165,66 @@ describe('Scan, opening what a code leads to', () => {
     inView = ['4006381333931']
     await vi.waitFor(() => expect(where(router)).toBe('/things?q=4006381333931'))
   })
+
+  it('a label no Thing has says so', async () => {
+    api.thingByAsset.mockRejectedValue(
+      new ApiError(new Response(null, { status: 404 }), 'Thing not found', {}, 'GET'),
+    )
+    await open()
+    inView = ['000077']
+    await vi.waitFor(() => expect(scanned()?.textContent).toContain('No thing has this label yet'))
+    expect(scanned()!.textContent).toContain('000-077')
+  })
+
+  it('Scan another puts the result away; the Thing stays under Recent scans, on this device', async () => {
+    api.thingByAsset.mockResolvedValue(box())
+    api.listThings.mockResolvedValue(inside())
+    const router = await open()
+    inView = ['000042']
+    await vi.waitFor(() => expect(scanned()).not.toBeNull())
+    button(scanned()!, 'Scan another').click()
+    await flushPromises()
+    expect(scanned()).toBeNull()
+    const recent = document.querySelector<HTMLElement>('.v2__recent')!
+    expect(recent.textContent).toContain('Box of cables')
+    expect(recent.textContent).toContain('000-042')
+    expect(JSON.parse(localStorage.getItem('thinginator.scan.recent')!)[0].name).toBe(
+      'Box of cables',
+    )
+    recent.querySelector('button')!.click()
+    await vi.waitFor(() => expect(where(router)).toBe(`/things/${box().id}`))
+  })
 })
 
 describe('Scan, What’s inside', () => {
   it('shows a card with the box’s name and what is in it over its code, which opens it', async () => {
-    const box = {
-      ...thing('Box of cables'),
-      asset_label: '000-042',
-      children_count: 7,
-    }
-    api.thingByAsset.mockResolvedValue(box)
-    api.listThings.mockResolvedValue({
-      items: ['HDMI cable', 'USB-C cable'].map((name) => thing(name)),
-      total: 7,
-      has_more: true,
-      next_cursor: 'x',
-    })
+    api.thingByAsset.mockResolvedValue(box())
+    api.listThings.mockResolvedValue(inside())
     const router = await open()
-    const tab = [...document.querySelectorAll('[role="tab"]')].find((one) =>
-      one.textContent?.includes('What’s inside'),
-    ) as HTMLElement
-    tab.click()
+    lookInside()
     inView = [`${origin}/a/000-042?workspace=7`]
     await vi.waitFor(() =>
-      expect(document.querySelector('.t-scan__card')?.textContent).toContain('HDMI cable'),
+      expect(document.querySelector('.t-ar')?.textContent).toContain('HDMI cable'),
     )
-    const card = document.querySelector<HTMLButtonElement>('.t-scan__card')!
+    const card = document.querySelector<HTMLButtonElement>('.t-ar')!
     expect(card.textContent).toContain('Box of cables')
     expect(card.textContent).toContain('USB-C cable')
     expect(card.textContent).toContain('and 5 more')
     expect(api.thingByAsset).toHaveBeenCalledWith('42')
-    expect(api.listThings).toHaveBeenCalledWith({ parent_id: box.id, limit: 6 })
+    expect(api.listThings).toHaveBeenCalledWith({ parent_id: box().id, limit: 6 })
     // The camera stays on: the page is still Scan until the card is tapped.
     expect(where(router)).toBe('/scan')
+    expect(scanned()).toBeNull()
     card.click()
     await vi.waitFor(() => expect(where(router)).toBe('/a/000-042?workspace=7'))
   })
 
   it('a code of another workspace is not looked up in this one', async () => {
     await open()
-    ;(
-      [...document.querySelectorAll('[role="tab"]')].find((one) =>
-        one.textContent?.includes('What’s inside'),
-      ) as HTMLElement
-    ).click()
+    lookInside()
     inView = [`${origin}/a/000-042?workspace=9`]
     await vi.waitFor(() =>
-      expect(document.querySelector('.t-scan__card')?.textContent).toContain('another workspace'),
+      expect(document.querySelector('.t-ar')?.textContent).toContain('another workspace'),
     )
     expect(api.thingByAsset).not.toHaveBeenCalled()
   })
@@ -192,24 +243,27 @@ describe('Scan without a camera', () => {
   }
 
   it('a refused camera says how to allow it, and a number typed finds its Thing', async () => {
+    api.thingByAsset.mockResolvedValue(box())
+    api.listThings.mockResolvedValue(inside())
     camera = async () => {
       throw new DOMException('no', 'NotAllowedError')
     }
     const router = await open()
     await vi.waitFor(() =>
-      expect(document.querySelector('[role="alert"]')?.textContent).toMatch(
-        /Camera access is blocked/,
-      ),
+      expect(document.querySelector('.t-trouble')?.textContent).toMatch(/Camera access is blocked/),
     )
+    expect(document.querySelector('.t-trouble')!.textContent).toContain('Try again')
     await typeAndFind('42')
-    expect(where(router)).toBe('/a/000-042')
+    await vi.waitFor(() => expect(scanned()?.textContent).toContain('Box of cables'))
+    button(scanned()!, 'Open').click()
+    await vi.waitFor(() => expect(where(router)).toBe('/a/000-042'))
   })
 
   it('a page that is not HTTPS says so, and text typed is searched for', async () => {
     Object.defineProperty(window, 'isSecureContext', { configurable: true, value: false })
     const router = await open()
     await vi.waitFor(() =>
-      expect(document.querySelector('[role="alert"]')?.textContent).toMatch(/https:\/\//),
+      expect(document.querySelector('.t-trouble')?.textContent).toMatch(/https:\/\//),
     )
     await typeAndFind('Winter tyres')
     expect(where(router)).toBe('/things?q=Winter+tyres')

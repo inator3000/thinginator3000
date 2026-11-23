@@ -1,285 +1,258 @@
 <script setup lang="ts">
-import { computed, reactive, ref, shallowRef } from 'vue'
-import { useRouter } from 'vue-router'
-import { Button, PageHeader, PageShell, TextInput, TextTabs } from '@inator/ui-kit/v2'
-import { CodeScanner, type ScannedCode as SeenCode } from '@inator/ui-kit/codes'
+import { computed } from 'vue'
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  Icon,
+  PageHeader,
+  PageShell,
+  SegmentedPicker,
+  TextInput,
+} from '@inator/ui-kit/v2'
+import { CodeScanner } from '@inator/ui-kit/codes'
 import '@inator/ui-kit/codes.css'
-import { isNotFoundFailure } from '@inator/ui-kit/api'
-import { api, workspaceStore } from '../../api/client'
-import type { Thing, ThingListItem } from '../../api/contracts'
-import { assetLabel } from '../../lib/assetIds'
-import { readScannedCode, type ScannedCode } from '../../lib/thingCodes'
+import { useRouter } from 'vue-router'
+import CameraTrouble from './scan/CameraTrouble.vue'
+import ScanArCards from './scan/ScanArCards.vue'
+import ScanResult from './scan/ScanResult.vue'
+import { type Mode, useScan } from './scan/useScan'
 
-// Scan (the Things page's header, made for a phone): the camera, and what a
-// code in it leads to. Open goes to it at once: our QR code to its Thing, a
-// label number (a Homebox label's too) to the Thing that has it, anything
-// else to the Things page searching for its text. What's inside leaves the
-// camera on and puts a card under each of our codes in view: the Thing's
-// name and what is directly inside it, a tap opening it ("AR", as Homebox
-// has it). A number or text typed below does what a code would.
+// Scan, in two columns: at the left what works on any computer, the label
+// number and the recent scans (and a read code's Thing, Open to go to it);
+// at the right the camera in a card of its own, the mode in its header. Open
+// shows the Thing a code (or a typed number) leads to; What's inside leaves
+// the camera on and puts a card under each of our codes in view, the Thing's
+// name and what is directly inside it, a tap opening it. With no camera the
+// right card shrinks to a line and a drawing; the left one does the work. On
+// a phone the camera comes first, the number and recents under it.
+const scan = useScan()
 const router = useRouter()
-
-type Mode = 'open' | 'look'
-const MODE_KEY = 'thinginator.scan.mode'
-const mode = ref<Mode>(readMode())
-function readMode(): Mode {
-  try {
-    return localStorage.getItem(MODE_KEY) === 'look' ? 'look' : 'open'
-  } catch {
-    return 'open'
-  }
-}
-function setMode(next: Mode) {
-  mode.value = next
-  try {
-    localStorage.setItem(MODE_KEY, next)
-  } catch {
-    // Kept for this visit only.
-  }
-}
-const tabs = [
-  { value: 'open' as const, label: 'Open' },
-  { value: 'look' as const, label: 'What’s inside' },
-]
-
-const leaving = ref(false)
-function go(code: ScannedCode) {
-  leaving.value = true
-  void router.push(code.to)
-}
-function onCode(value: string) {
-  if (mode.value === 'open' && !leaving.value) go(readScannedCode(value))
-}
-
-const typed = ref('')
-function submitTyped() {
-  const text = typed.value.trim()
-  if (text) go(readScannedCode(text))
-}
-
-// What's inside: a look-up per code, kept for the visit.
-interface Lookup {
-  state: 'loading' | 'found' | 'missing' | 'elsewhere' | 'failed' | 'text'
-  code: ScannedCode
-  thing?: Thing
-  inside?: ThingListItem[]
-  insideTotal?: number
-}
-const lookups = reactive(new Map<string, Lookup>())
-function lookup(value: string): Lookup {
-  const known = lookups.get(value)
-  if (known) return known
-  const code = readScannedCode(value)
-  const entry: Lookup = reactive({ state: 'loading', code })
-  lookups.set(value, entry)
-  if (code.kind === 'search') entry.state = 'text'
-  else if (code.workspace && code.workspace !== String(workspaceStore.activeWorkspaceId ?? '')) {
-    entry.state = 'elsewhere'
-  } else void fill(entry, code)
-  return entry
-}
-async function fill(entry: Lookup, code: Exclude<ScannedCode, { kind: 'search' }>) {
-  try {
-    const thing =
-      code.kind === 'asset'
-        ? await api.thingByAsset(String(code.assetId))
-        : await api.getThing(code.id)
-    entry.thing = thing
-    if (thing.children_count > 0) {
-      const page = await api.listThings({ parent_id: thing.id, limit: 6 })
-      entry.inside = page.items
-      entry.insideTotal = page.total ?? page.items.length
-    } else {
-      entry.inside = []
-      entry.insideTotal = 0
-    }
-    entry.state = 'found'
-  } catch (error) {
-    entry.state = isNotFoundFailure(error) ? 'missing' : 'failed'
-  }
-}
-
-// The codes in view, each kept a moment after it was last seen, so a card does
-// not blink out when one look misses its code.
-const KEEP_MS = 900
-const inView = shallowRef<{ value: string; box: SeenCode['box']; seen: number }[]>([])
-function onCodes(codes: SeenCode[]) {
-  if (mode.value !== 'look') return
-  const now = Date.now()
-  const next = new Map(inView.value.map((one) => [one.value, one]))
-  for (const code of codes) next.set(code.value, { value: code.value, box: code.box, seen: now })
-  inView.value = [...next.values()].filter((one) => now - one.seen <= KEEP_MS)
-}
-const cards = computed(() =>
-  mode.value === 'look' ? inView.value.map((one) => ({ ...one, lookup: lookup(one.value) })) : [],
+const { mode, camera, result, typed, cards, recents } = scan
+const problem = computed(() =>
+  camera.value === 'starting' || camera.value === 'live' ? null : camera.value,
 )
-const cardStyle = (box: SeenCode['box']) => ({
-  left: `${box.left + box.width / 2}px`,
-  top: `${box.top + box.height + 10}px`,
-})
-function cardTitle(entry: Lookup) {
-  if (entry.thing) return entry.thing.name
-  if (entry.code.kind === 'asset') return assetLabel(entry.code.assetId)
-  if (entry.code.kind === 'search') return entry.code.text
-  return 'A thing'
+const ago = (at: number) => {
+  const minutes = Math.round((Date.now() - at) / 60000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} min ago`
+  const hours = Math.round(minutes / 60)
+  return hours < 24 ? `${hours} h ago` : `${Math.round(hours / 24)} d ago`
 }
-const moreInside = (entry: Lookup) => (entry.insideTotal ?? 0) - (entry.inside?.length ?? 0)
 </script>
 
 <template>
   <PageShell>
-    <PageHeader title="Scan">
-      <template #actions>
-        <TextTabs
-          :model-value="mode"
-          :tabs="tabs"
-          aria-label="What a code does"
-          @update:model-value="setMode"
+    <PageHeader title="Scan" description="A label’s QR code or its number opens its thing." />
+    <div class="v2" :class="{ 'v2--none': problem === 'none' }">
+      <div class="v2__side">
+        <ScanResult
+          v-if="result"
+          :entry="result"
+          @open="scan.go(result.code)"
+          @again="scan.clearResult()"
         />
-      </template>
-    </PageHeader>
-    <div class="t-scan">
-      <CodeScanner
-        class="t-scan__camera"
-        :active="!leaving"
-        storage-key="thinginator.scan.camera"
-        @code="onCode"
-        @codes="onCodes"
-      >
-        <template #overlay>
-          <button
-            v-for="card in cards"
-            :key="card.value"
-            type="button"
-            class="t-scan__card"
-            :style="cardStyle(card.box)"
-            @click="go(card.lookup.code)"
+        <Card>
+          <CardHeader title="Find a label">
+            <template #icon><Icon name="search" /></template>
+          </CardHeader>
+          <CardContent>
+            <form class="v2__typed" @submit.prevent="scan.submitTyped">
+              <TextInput
+                v-model="typed"
+                mono
+                placeholder="000-042"
+                aria-label="Label number or text"
+                autocomplete="off"
+              />
+              <Button type="submit" variant="primary" :disabled="!typed.trim()">Find</Button>
+            </form>
+            <p class="v2__hint"
+              >The number under the code: 000-042, 42, or a Homebox label’s link.</p
+            >
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader title="Recent scans" :aside="recents.length ? String(recents.length) : ''" />
+          <CardContent padding="compact">
+            <ul v-if="recents.length" class="v2__recent">
+              <li v-for="one in recents" :key="one.to">
+                <button type="button" class="v2__recent-row" @click="router.push(one.to)">
+                  <span class="v2__chip">{{ one.label || '—' }}</span>
+                  <span class="v2__recent-text">
+                    <span class="v2__recent-name">{{ one.name }}</span>
+                    <span class="v2__recent-where">{{ one.where || 'No place' }}</span>
+                  </span>
+                  <span class="v2__recent-at">{{ ago(one.at) }}</span>
+                </button>
+              </li>
+            </ul>
+            <p v-else class="v2__empty">The things you scan here show up here, newest first.</p>
+          </CardContent>
+        </Card>
+      </div>
+      <Card class="v2__camera-card">
+        <CardHeader title="Camera">
+          <template #icon><Icon name="camera" /></template>
+          <template #aside>
+            <SegmentedPicker
+              :model-value="mode"
+              :options="scan.tabs"
+              size="small"
+              aria-label="What a code does"
+              @update:model-value="(value: Mode) => scan.setMode(value)"
+            />
+          </template>
+        </CardHeader>
+        <CardContent>
+          <CodeScanner
+            class="v2__camera"
+            :class="{ 'v2__camera--problem': problem }"
+            :active="!scan.leaving.value"
+            storage-key="thinginator.scan.camera"
+            @code="scan.onCode"
+            @codes="scan.onCodes"
+            @problem="scan.onProblem"
           >
-            <span class="t-scan__card-title">{{ cardTitle(card.lookup) }}</span>
-            <span v-if="card.lookup.thing?.asset_label" class="t-scan__card-number">{{
-              card.lookup.thing.asset_label
-            }}</span>
-            <span v-if="card.lookup.state === 'loading'" class="t-scan__card-line"
-              >Looking it up…</span
-            >
-            <span v-else-if="card.lookup.state === 'missing'" class="t-scan__card-line"
-              >No thing has this label yet</span
-            >
-            <span v-else-if="card.lookup.state === 'elsewhere'" class="t-scan__card-line"
-              >In another workspace: tap to open it there</span
-            >
-            <span v-else-if="card.lookup.state === 'failed'" class="t-scan__card-line"
-              >Could not be looked up: tap to open</span
-            >
-            <span v-else-if="card.lookup.state === 'text'" class="t-scan__card-line"
-              >Not a label: tap to search for it</span
-            >
-            <template v-else-if="card.lookup.state === 'found'">
-              <span v-if="!card.lookup.inside?.length" class="t-scan__card-line"
-                >Nothing inside</span
-              >
-              <ul v-else class="t-scan__inside" :aria-label="`Inside ${card.lookup.thing?.name}`">
-                <li v-for="one in card.lookup.inside" :key="one.id">{{ one.name }}</li>
-                <li v-if="moreInside(card.lookup) > 0" class="t-scan__more">
-                  and {{ moreInside(card.lookup) }} more
-                </li>
-              </ul>
+            <template #overlay>
+              <ScanArCards :cards="cards" @open="(entry) => scan.go(entry.code)" />
             </template>
-          </button>
-        </template>
-      </CodeScanner>
-      <p class="t-scan__hint">
-        {{
-          mode === 'open'
-            ? 'Hold a label’s QR code in the square: its thing opens.'
-            : 'Point at a box’s QR code to see what is inside it. Tap the card to open it.'
-        }}
-      </p>
-      <form class="t-scan__typed" @submit.prevent="submitTyped">
-        <TextInput
-          v-model="typed"
-          mono
-          placeholder="Label number, e.g. 000-042"
-          aria-label="Label number or text"
-          autocomplete="off"
-        />
-        <Button type="submit" :disabled="!typed.trim()">Find</Button>
-      </form>
+            <template #problem="{ problem: now, retry }">
+              <div class="v2__trouble">
+                <CameraTrouble :problem="now" :retry="retry" :row="now === 'none'" />
+              </div>
+            </template>
+          </CodeScanner>
+          <p v-if="!problem" class="v2__hint">
+            {{
+              mode === 'open'
+                ? 'Hold a label’s code in the square: its thing shows at the left.'
+                : 'Point at a box’s code: a card shows what is inside it.'
+            }}
+          </p>
+        </CardContent>
+      </Card>
     </div>
   </PageShell>
 </template>
 
 <style scoped>
-.t-scan {
+.v2 {
+  width: 100%;
   display: grid;
-  gap: 12px;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
 }
-.t-scan__camera {
-  height: min(68dvh, 620px);
+.v2__side {
+  display: grid;
+  gap: 16px;
 }
-@media (max-width: 767px) {
-  .t-scan__camera {
-    height: calc(100dvh - 260px);
-    min-height: 300px;
-  }
+.v2__camera {
+  height: min(62dvh, 560px);
 }
-.t-scan__hint {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: 13px;
+.v2__camera--problem :deep(.ik-scanner__frame) {
+  background: var(--color-surface-inset);
+  color: var(--color-text);
 }
-.t-scan__typed {
+.v2--none .v2__camera {
+  height: auto;
+}
+.v2--none .v2__camera :deep(.ik-scanner__frame) {
+  min-height: 0;
+}
+.v2__trouble {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 24px;
+  overflow: auto;
+}
+.v2__typed {
   display: flex;
   gap: 8px;
-  max-width: 420px;
 }
-.t-scan__typed > :first-child {
+.v2__typed > :first-child {
   flex: 1 1 auto;
   min-width: 0;
 }
-.t-scan__typed > :last-child {
-  flex: none;
+.v2__typed :deep(input) {
+  font-size: 18px;
+  letter-spacing: 0.04em;
 }
-/* A card under its code, centred on it, kept inside the picture's width. */
-.t-scan__card {
-  position: absolute;
+.v2__hint,
+.v2__empty {
+  margin: 10px 0 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+.v2__empty {
+  margin: 4px 8px 8px;
+}
+.v2__recent {
   display: grid;
-  gap: 3px;
-  width: max-content;
-  max-width: min(260px, 80%);
-  padding: 10px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.v2__recent-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
   border: 0;
-  border-radius: 12px;
-  background: rgb(255 255 255 / 0.94);
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
-  color: #111;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
   font: inherit;
   text-align: left;
-  transform: translateX(-50%);
   cursor: pointer;
 }
-.t-scan__card-title {
-  font-size: 15px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
+.v2__recent-row:hover {
+  background: var(--color-surface-inset);
 }
-.t-scan__card-number {
+.v2__chip {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--color-surface-inset);
   font-family: var(--inator-font-mono, ui-monospace, monospace);
   font-size: 12px;
   font-weight: 700;
 }
-.t-scan__card-line,
-.t-scan__inside {
-  color: #444;
-  font-size: 13px;
+.v2__recent-text {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
 }
-.t-scan__inside {
-  margin: 2px 0 0;
-  padding-left: 16px;
+.v2__recent-name,
+.v2__recent-where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.t-scan__more {
-  list-style: none;
-  margin-left: -16px;
-  color: #666;
+.v2__recent-name {
+  font-size: 14px;
+}
+.v2__recent-where,
+.v2__recent-at {
+  color: var(--color-text-dim);
+  font-size: 12px;
+}
+.v2__recent-at {
+  flex: none;
+}
+@media (max-width: 900px) {
+  .v2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .v2__camera-card {
+    order: -1;
+  }
+  .v2__camera {
+    height: min(52dvh, 440px);
+  }
 }
 </style>
