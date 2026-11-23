@@ -44,8 +44,12 @@ const insideLine = computed(() => {
 </template>
 
 <style scoped>
+/* A long unbroken name (a serial, a model code) breaks rather than widen
+   the card: t-meta is a flex box, whose text is no narrower than its
+   longest word otherwise. */
 .t-result__inside {
   margin: 0 0 12px;
+  overflow-wrap: anywhere;
 }
 .t-result__actions {
   display: flex;

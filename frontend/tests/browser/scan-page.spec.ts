@@ -167,12 +167,13 @@ function found() {
   })
   api.listThings.mockResolvedValue({
     items: [
+      // A serial for a name: one word, longer than a phone is wide.
+      'SN-REI:AB12CD34EF56GH78IJ90KL12MN34OP56QR78ST90UV12',
       'HDMI cable 2 m',
       'USB-C charger 65 W',
       'DisplayPort cable',
       'Ethernet patch cords (5)',
       'Power strip, 6 sockets',
-      'Raspberry Pi 4',
     ].map((name) => thing(name)),
     total: 27,
     has_more: true,
@@ -220,7 +221,7 @@ describe('Scan shows its controls whole', () => {
 })
 
 describe('Scan renders each of its states', () => {
-  for (const width of [1280, 390] as const) {
+  for (const width of [1280, 390, 300] as const) {
     it(`starting at ${width}: the camera starts, the label field works`, async () => {
       await open('starting', width)
       expect(document.querySelector('.ik-scanner')?.textContent).toContain('Starting the camera')
@@ -262,9 +263,13 @@ describe('Scan renders each of its states', () => {
       expect(result.textContent).toContain('Garage › Shelf by the door')
       expect(result.textContent).toContain('27 inside')
       expect(api.thingByAsset).toHaveBeenCalledWith('42')
+      // The card holds its lines, however long a name inside: nothing
+      // scrolls in it and it stays in its column.
+      expect(result.scrollWidth).toBeLessThanOrEqual(result.clientWidth)
       const box = result.getBoundingClientRect()
+      const column = result.parentElement!.getBoundingClientRect()
       expect(box.width).toBeGreaterThan(0)
-      expect(box.right).toBeLessThanOrEqual(window.innerWidth)
+      expect(box.right).toBeLessThanOrEqual(column.right + 0.5)
     })
   }
 })

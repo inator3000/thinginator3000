@@ -250,6 +250,31 @@ describe('Scan, showing what a code leads to', () => {
     await vi.waitFor(() => expect(recentNames()).toEqual(['Box 42', 'Box 41']))
   })
 
+  it('a Thing shown twice by two codes keeps the later place, whichever look-up answers last', async () => {
+    // A clock that moves on at each reading, so every showing has its own time.
+    let clock = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1000))
+    let answerSlow = () => {}
+    let first = true
+    api.thingByAsset.mockImplementation((number: string) => {
+      const one = { ...thing(`Box ${number}`), asset_label: `000-0${number}` }
+      if (number !== '42' || !first) return Promise.resolve(one)
+      first = false
+      return new Promise((resolve) => {
+        answerSlow = () => resolve(one)
+      })
+    })
+    await open()
+    // 42 typed (slow to answer), then 41, then 42 again by its label number.
+    await typeAndFind('42')
+    await typeAndFind('41')
+    await typeAndFind('000-042')
+    await vi.waitFor(() => expect(recentNames()).toEqual(['Box 42', 'Box 41']))
+    answerSlow()
+    await flushPromises()
+    expect(recentNames()).toEqual(['Box 42', 'Box 41'])
+  })
+
   it('a code passing the camera in What’s inside is not a scan', async () => {
     api.thingByAsset.mockResolvedValue(box())
     api.listThings.mockResolvedValue(inside())
