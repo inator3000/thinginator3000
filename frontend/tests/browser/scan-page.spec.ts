@@ -111,9 +111,8 @@ afterEach(async () => {
 const settle = () =>
   new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
 
-async function open(state: State, width: number) {
-  // A phone's screen: an iPhone 14's or a Pixel's, 844 tall.
-  await page.viewport(width, width > 500 ? 900 : 844)
+async function open(state: State, width: number, height = width > 500 ? 900 : 844) {
+  await page.viewport(width, height)
   fakeCamera(state)
   const router = createRouter({
     history: createMemoryHistory(),
@@ -146,7 +145,7 @@ async function open(state: State, width: number) {
     input.form!.requestSubmit()
     await vi.waitFor(() =>
       expect(document.querySelector('[aria-label="Scanned"]')?.textContent).toContain(
-        'USB-C cable',
+        'USB-C charger',
       ),
     )
   }
@@ -155,17 +154,29 @@ async function open(state: State, width: number) {
   return router
 }
 
+// A box of cables on a shelf, 27 things in it; the first 6 are read.
 function found() {
   api.thingByAsset.mockResolvedValue({
     ...thing('Box of cables'),
     asset_label: '000-042',
-    children_count: 2,
+    children_count: 27,
+    path: [
+      { id: 'garage', name: 'Garage' },
+      { id: 'shelf', name: 'Shelf by the door' },
+    ],
   })
   api.listThings.mockResolvedValue({
-    items: ['HDMI cable', 'USB-C cable'].map((name) => thing(name)),
-    total: 2,
-    has_more: false,
-    next_cursor: null,
+    items: [
+      'HDMI cable 2 m',
+      'USB-C charger 65 W',
+      'DisplayPort cable',
+      'Ethernet patch cords (5)',
+      'Power strip, 6 sockets',
+      'Raspberry Pi 4',
+    ].map((name) => thing(name)),
+    total: 27,
+    has_more: true,
+    next_cursor: 'c2',
   })
 }
 
@@ -248,6 +259,8 @@ describe('Scan renders each of its states', () => {
       expect(result.textContent).toContain('Box of cables')
       expect(result.textContent).toContain('000-042')
       expect(result.textContent).toContain('HDMI cable')
+      expect(result.textContent).toContain('Garage › Shelf by the door')
+      expect(result.textContent).toContain('27 inside')
       expect(api.thingByAsset).toHaveBeenCalledWith('42')
       const box = result.getBoundingClientRect()
       expect(box.width).toBeGreaterThan(0)
@@ -256,20 +269,37 @@ describe('Scan renders each of its states', () => {
   }
 })
 
+const BOTTOM_BAR = 96
+
 describe('Scan on a phone', () => {
-  it('a code the camera reads brings its Thing into view under the camera', async () => {
-    await open('live', 390)
+  it('a code the camera reads brings its Thing into view, Open too, once it is looked up', async () => {
+    // What a 390 × 844 phone shows of a page under Chrome's address bar and
+    // the system's bars.
+    await open('live', 390, 700)
     found()
+    // The look-up answers after a moment, as over a network: the result is
+    // first a line (Looking it up…), then grows by what is inside.
+    const answer = api.thingByAsset.getMockImplementation()!
+    api.thingByAsset.mockImplementation(
+      (...args: unknown[]) =>
+        new Promise((resolve) => setTimeout(() => resolve(answer(...args)), 300)),
+    )
     inView = ['000042']
     await vi.waitFor(() =>
       expect(document.querySelector('[aria-label="Scanned"]')?.textContent).toContain(
-        'USB-C cable',
+        'USB-C charger',
       ),
     )
     await vi.waitFor(() => {
-      const box = document.querySelector('[aria-label="Scanned"]')!.getBoundingClientRect()
-      expect(box.top).toBeGreaterThanOrEqual(0)
-      expect(box.bottom).toBeLessThanOrEqual(window.innerHeight)
+      const result = document.querySelector<HTMLElement>('[aria-label="Scanned"]')!
+      const openButton = [...result.querySelectorAll('button')].find(
+        (one) => one.textContent?.trim() === 'Open',
+      )!
+      expect(result.getBoundingClientRect().top).toBeGreaterThanOrEqual(0)
+      // Above the app's bottom bar, which covers a phone's last 96 px.
+      expect(openButton.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        window.innerHeight - BOTTOM_BAR,
+      )
     })
   })
 })

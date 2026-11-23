@@ -34,9 +34,10 @@ const problem = computed(() =>
   camera.value === 'starting' || camera.value === 'live' ? null : camera.value,
 )
 // A Thing read lands under the camera on a phone: brought into view, above
-// the bottom bar (its scroll margin), when it is not already.
+// the bottom bar (its scroll margin), when it is not already; again once it
+// is looked up, as what is inside it makes it taller.
 const resultCard = useTemplateRef<InstanceType<typeof ScanResult>>('resultCard')
-watch(result, async (now) => {
+watch([result, () => result.value?.state], async ([now]) => {
   if (!now) return
   await nextTick()
   ;(resultCard.value?.$el as HTMLElement | undefined)?.scrollIntoView({ block: 'nearest' })
