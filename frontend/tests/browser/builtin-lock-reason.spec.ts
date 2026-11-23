@@ -96,6 +96,8 @@ it("reads a locked field's reason at 4.5:1 or more", async () => {
     { attachTo: document.body, global: { plugins: [router, createPinia()] } },
   )
   await flushPromises()
+  // Measured as painted once the page has arrived: its fade in (PageShell) has run.
+  await Promise.all(document.getAnimations().map((animation) => animation.finished))
   const reason = [...document.querySelectorAll('.ik-toggle-field__description span')].find((node) =>
     node.textContent?.includes('totals use it'),
   )
