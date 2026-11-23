@@ -6215,6 +6215,31 @@
         "title": "NotificationPageOut",
         "type": "object"
       },
+      "NtfyTopicOut": {
+        "additionalProperties": false,
+        "description": "The caller's own topic: what they subscribe to in the ntfy app.",
+        "properties": {
+          "server": {
+            "title": "Server",
+            "type": "string"
+          },
+          "subscribe_url": {
+            "title": "Subscribe Url",
+            "type": "string"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "server",
+          "topic",
+          "subscribe_url"
+        ],
+        "title": "NtfyTopicOut",
+        "type": "object"
+      },
       "OperationOkOut": {
         "additionalProperties": false,
         "properties": {
@@ -6590,6 +6615,16 @@
             "title": "Events",
             "type": "array"
           },
+          "ntfy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NtfyTopicOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "quiet_hours": {
             "$ref": "#/components/schemas/QuietHoursOut"
           }
@@ -6597,7 +6632,8 @@
         "required": [
           "events",
           "channels",
-          "quiet_hours"
+          "quiet_hours",
+          "ntfy"
         ],
         "title": "PreferencesOut",
         "type": "object"

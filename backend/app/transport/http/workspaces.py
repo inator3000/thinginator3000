@@ -28,6 +28,7 @@ from app.contracts.workspaces import (
     WorkspaceSummaryOut,
     WorkspaceUpdateIn,
 )
+from app.infrastructure import notifications
 from app.infrastructure.file_store import get_file_store
 from app.infrastructure.import_archives import get_import_archives
 from app.ports.files import FileStore
@@ -208,7 +209,14 @@ async def remove_member(
     """Remove a member (an owner), or leave (the caller's own id). The last
     owner cannot leave; a personal workspace's owner neither."""
 
-    await commands.remove_member(db, user, workspace_id, user_id, mutation_uow_factory(db))
+    await commands.remove_member(
+        db,
+        user,
+        workspace_id,
+        user_id,
+        mutation_uow_factory(db),
+        forget_notifications=notifications.notifier().forget,
+    )
     return WorkspaceOkOut(ok=True)
 
 

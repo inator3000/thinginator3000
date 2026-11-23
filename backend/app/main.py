@@ -25,7 +25,7 @@ from app import config
 from app.application.accounts.rules import account_row
 from app.application.imports import runner as import_runner
 from app.application.maintenance import digest as maintenance_digest
-from app.infrastructure import notifications, push
+from app.infrastructure import notifications, ntfy, push
 from app.infrastructure.file_store import get_file_store
 from app.infrastructure.import_archives import get_import_archives
 from app.transport.dependencies import (
@@ -41,7 +41,15 @@ from app.transport.http import public_list_page
 from app.transport.http.public_lists import PublicListHeaders
 from app.transport.http.router import router as api_router
 from app.transport.http_errors import APPLICATION_ERROR_CATALOG
-from db.models import ApiToken, BrowserSession, InviteCode, KitSetting, OidcIdentity, User, UserAvatar
+from db.models import (
+    ApiToken,
+    BrowserSession,
+    InviteCode,
+    KitSetting,
+    OidcIdentity,
+    User,
+    UserAvatar,
+)
 from db.session import dispose_database, get_session
 
 # Seconds between two looks for a queued import while none waits.
@@ -103,6 +111,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         "notification-prune", prune_notifications, 86_400.0, initial_delay_seconds=600.0
     )
     sender = push.sender()
+    ntfy_sender = ntfy.sender()
     await workers.start(jobs)
     try:
         yield
@@ -110,6 +119,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await workers.stop()
         if sender is not None:
             await sender.aclose()
+        if ntfy_sender is not None:
+            await ntfy_sender.aclose()
         await dispose_database()
 
 

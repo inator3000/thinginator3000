@@ -1,6 +1,6 @@
 """This server's notifications: Thinginator's events on its tables, and the
-channels it delivers (the inbox always; Web Push when its
-VAPID keys are set)."""
+channels it delivers (the inbox always; Web Push when its VAPID keys are
+set; ntfy when ``NTFY_URL`` is)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from inator_backend_kit.notifications import (
 )
 
 from app.application.maintenance.notices import EVENTS
-from app.infrastructure import push
+from app.infrastructure import ntfy, push
 from db.models import (
     Notification,
     NotificationDelivery,
@@ -30,10 +30,14 @@ TABLES = NotificationTables(
 
 @lru_cache
 def notifier() -> Notifier:
-    channels = (Channel.INBOX, Channel.PUSH) if push.vapid() is not None else (Channel.INBOX,)
-    return Notifier(EVENTS, TABLES, available=channels)
+    channels = [Channel.INBOX]
+    if push.vapid() is not None:
+        channels.append(Channel.PUSH)
+    if ntfy.sender() is not None:
+        channels.append(Channel.NTFY)
+    return Notifier(EVENTS, TABLES, available=tuple(channels))
 
 
 @lru_cache
 def delivery_worker() -> DeliveryWorker:
-    return DeliveryWorker(notifier(), get_session(), push.sender())
+    return DeliveryWorker(notifier(), get_session(), push.sender(), ntfy=ntfy.sender())

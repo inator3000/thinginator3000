@@ -9,7 +9,7 @@ from inator_backend_kit.notifications import (
     create_notifications_router,
 )
 
-from app.infrastructure import notifications
+from app.infrastructure import notifications, ntfy
 from app.transport.dependencies import get_current_user, get_db
 
 router = APIRouter()
@@ -19,6 +19,7 @@ router.include_router(
             notifier=notifications.notifier(),
             get_db=get_db,
             get_current_user=get_current_user,
+            ntfy=ntfy.sender(),
         )
     )
 )

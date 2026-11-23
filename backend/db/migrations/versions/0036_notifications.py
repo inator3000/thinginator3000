@@ -91,7 +91,9 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.CheckConstraint("channel IN ('push', 'ntfy')", name="ck_notification_deliveries_channel"),
+        sa.CheckConstraint(
+            "channel IN ('push', 'ntfy')", name="ck_notification_deliveries_channel"
+        ),
         sa.CheckConstraint(
             "status IN ('pending', 'sent', 'skipped', 'failed')",
             name="ck_notification_deliveries_status",

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -548,9 +549,12 @@ async def remove_member(
     workspace_id: UUID,
     member_id: UUID,
     uow_factory: UnitOfWorkFactory,
+    forget_notifications: Callable[[AsyncSession, UUID, UUID], Awaitable[Any]] | None = None,
 ) -> None:
     """An owner removes a member; a member removes themselves (leaves).
-    Their API tokens for the workspace go with the membership."""
+    Their API tokens for the workspace go with the membership, and so do
+    their notifications about it (``forget_notifications(db, member,
+    workspace)``): a former member keeps no names from it."""
 
     async with uow_factory() as uow:
         found = await _membership(db, user, workspace_id, for_update=True)
@@ -573,6 +577,8 @@ async def remove_member(
             .where(User.id == member_id, User.default_workspace_id == workspace_id)
             .values(default_workspace_id=None)
         )
+        if forget_notifications is not None:
+            await forget_notifications(db, member_id, workspace_id)
         await uow.commit()
 
 
