@@ -32,7 +32,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, searchRequest: vi.fn(async (route: string) => routes[route]) }
 })
 
-import { searchSources, thingHints } from '../../src/lib/globalSearch'
+import { searchSources, thingColours, thingHints } from '../../src/lib/globalSearch'
 import { queryWords } from '../../src/lib/thingQuery'
 
 const at = (text: string, scope: string | null = null) => ({ caret: text.length, scope })
@@ -129,5 +129,30 @@ describe('the empty field and the pages', () => {
     expect(await titles(pages(), 'set')).toEqual(['Settings'])
     expect(await titles(pages(), 'class:server set')).toEqual(['Settings'])
     expect(await titles(pages(), 'class:server')).toEqual([])
+  })
+})
+
+describe("the field in the Things box's colours", () => {
+  it("colours class:server as key, colon and value, with the Things box's classes", () => {
+    expect(thingColours('class:server')).toEqual([
+      { start: 0, end: 5, className: 't-q-key' },
+      { start: 5, end: 6, className: 't-q-op' },
+      { start: 6, end: 12, className: 't-q-value' },
+    ])
+  })
+
+  it('leaves plain words plain', () => {
+    expect(thingColours('hulk nas')).toEqual([])
+  })
+
+  it('colours status:any amid words, the words left plain', () => {
+    const text = 'nas status:any'
+    expect(
+      thingColours(text).map((one) => [text.slice(one.start, one.end), one.className]),
+    ).toEqual([
+      ['status', 't-q-key'],
+      [':', 't-q-op'],
+      ['any', 't-q-value'],
+    ])
   })
 })

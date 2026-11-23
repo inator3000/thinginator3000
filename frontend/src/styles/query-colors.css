@@ -1,0 +1,29 @@
+/* The Things query language's colours (thingQuery.ts `highlightTokens` kinds), for the Things
+   search box (ThingQueryInput) and the / dialog's painted field. Colour only: a heavier or other
+   face would move the text off the caret. */
+.t-q-key {
+  color: var(--color-info, var(--ik-tone-info-fallback));
+}
+
+.t-q-dot {
+  color: var(--color-text-muted);
+}
+
+.t-q-op,
+.t-q-logic {
+  color: var(--color-brand);
+}
+
+.t-q-value,
+.t-q-phrase {
+  color: var(--color-success, var(--ik-tone-success-fallback));
+}
+
+.t-q-error,
+.t-q-wrong {
+  color: var(--color-danger, var(--color-error, var(--ik-tone-danger-fallback)));
+  text-decoration: underline wavy
+    var(--color-danger, var(--color-error, var(--ik-tone-danger-fallback)));
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+}

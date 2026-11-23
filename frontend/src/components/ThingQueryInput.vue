@@ -517,33 +517,7 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
   display: inline-block;
 }
 
-.t-q-key {
-  color: var(--color-info, var(--ik-tone-info-fallback));
-}
-
-.t-q-dot {
-  color: var(--color-text-muted);
-}
-
-/* Colour only: a heavier or other face would move the text off the caret. */
-.t-q-op,
-.t-q-logic {
-  color: var(--color-brand);
-}
-
-.t-q-value,
-.t-q-phrase {
-  color: var(--color-success, var(--ik-tone-success-fallback));
-}
-
-.t-q-error,
-.t-q-wrong {
-  color: var(--color-danger, var(--color-error, var(--ik-tone-danger-fallback)));
-  text-decoration: underline wavy
-    var(--color-danger, var(--color-error, var(--ik-tone-danger-fallback)));
-  text-decoration-skip-ink: none;
-  text-underline-offset: 3px;
-}
+/* The colours of the pieces (`.t-q-<kind>`) are in styles/query-colors.css: the / dialog paints with them too. */
 
 .t-query__field--wrong .ik-control {
   border-color: var(--color-danger, var(--color-error, var(--ik-tone-danger-fallback)));

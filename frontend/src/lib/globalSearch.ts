@@ -2,6 +2,7 @@ import {
   createApiSearchSource,
   type GlobalSearchHints,
   type GlobalSearchSource,
+  type GlobalSearchToken,
   type NavEntry,
   navSearchSource,
 } from '@inator/ui-kit/v2'
@@ -9,6 +10,7 @@ import { searchRequest } from '../api/client'
 import type { BuiltinClass, PlaceNode, Tag, ThingClass, ThingList } from '../api/contracts'
 import {
   builtinSections,
+  highlightTokens,
   type QueryVocabulary,
   queryWords,
   startingKeys,
@@ -61,6 +63,14 @@ export async function thingHints(
   return { completions: suggestions(text, caret, vocabulary, SUGGESTED) }
 }
 
+/** The query in the Things box's colours (`highlightTokens`, styles/query-colors.css):
+ * its keys, operators and values; plain words stay plain. */
+export function thingColours(text: string): GlobalSearchToken[] {
+  return highlightTokens(text)
+    .filter((token) => token.kind !== 'text' && token.kind !== 'space')
+    .map(({ start, end, kind }) => ({ start, end, className: `t-q-${kind}` }))
+}
+
 /** The empty field's saved searches: the workspace's dynamic lists. */
 const savedSearches: GlobalSearchSource = {
   scopes: [],
@@ -97,6 +107,7 @@ export function searchSources(pages: readonly NavEntry[]): GlobalSearchSource[] 
         ],
       }),
       suggest: thingHints,
+      highlight: thingColours,
     },
     savedSearches,
     navSearchSource(pages, { empty: 'scope', words: queryWords }),
