@@ -51,14 +51,22 @@ const PREFS = {
   channels: [
     { key: 'inbox', label: 'In app', available: true },
     { key: 'push', label: 'Push', available: false },
+    { key: 'ntfy', label: 'ntfy', available: true },
   ],
   quiet_hours: { from: null, to: null, time_zone: 'Europe/Kyiv' },
+  ntfy: { url: null, token_set: false },
 }
 
 function path(input: unknown): string {
   const url = input instanceof Request ? input.url : String(input)
   return new URL(url, 'https://thing.example.test').pathname
 }
+const preferencePuts = () =>
+  mocks.fetcher.mock.calls.filter(
+    ([input, init]) =>
+      path(input).endsWith('/notifications/preferences') &&
+      ((input instanceof Request ? input.method : init?.method) ?? 'GET') === 'PUT',
+  )
 const digestRequests = () =>
   mocks.fetcher.mock.calls.filter(([input]) => path(input).endsWith('/account/maintenance-digest'))
 
@@ -122,7 +130,28 @@ describe('Settings → Notifications', () => {
     expect(digestRequests()).toHaveLength(0)
   })
 
-  for (const query of ['notifications', 'digest', 'push', 'time zone']) {
+  it('takes the account’s own ntfy topic: Generate fills one on ntfy.sh and Save sends it', async () => {
+    ;({ wrapper } = await openSettings('/settings/notifications'))
+    const dialog = document.body.querySelector('dialog[open]')
+    const topic = dialog?.querySelector<HTMLInputElement>('input[type="url"]')
+    expect(topic?.value).toBe('')
+    const generate = [...(dialog?.querySelectorAll('button') ?? [])].find(
+      (one) => one.textContent?.trim() === 'Generate topic',
+    )
+    generate?.click()
+    await flushPromises()
+    expect(topic?.value).toMatch(/^https:\/\/ntfy\.sh\/[A-Za-z0-9]{24}$/)
+    const save = [...(dialog?.querySelectorAll('button') ?? [])].find(
+      (one) => one.textContent?.trim() === 'Save',
+    )
+    save?.click()
+    await flushPromises()
+    const [[input, init]] = preferencePuts()
+    const body = input instanceof Request ? await input.clone().text() : String(init?.body)
+    expect(JSON.parse(body)).toEqual({ ntfy: { url: topic?.value } })
+  })
+
+  for (const query of ['notifications', 'digest', 'push', 'time zone', 'ntfy']) {
     it(`is found by “${query}”`, async () => {
       ;({ wrapper } = await openSettings('/settings/account'))
       await search(query)
