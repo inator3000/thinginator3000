@@ -175,8 +175,10 @@ async def _default_search(context: OperationContext, db: AsyncSession) -> str:
 
 class _ThingsLike:
     """Things, places or gone Things. ``also`` is laid over the text as if
-    typed after it (``is:place``; ``status:gone is:any``, so gone places
-    come too, the default's ``-is:place`` let go of)."""
+    typed after it (``is:place``, ``status:gone``); ``unless_said`` too,
+    while the text says nothing about its key (Gone's ``is:any``: gone
+    places come too, the default's ``-is:place`` let go of, unless the text
+    has an ``is:`` of its own)."""
 
     roles = None
 
@@ -188,6 +190,7 @@ class _ThingsLike:
         is_place: bool | None,
         icon: str,
         also: str = "",
+        unless_said: str = "",
         gone: bool = False,
     ) -> None:
         self.key = key
@@ -195,6 +198,7 @@ class _ThingsLike:
         self._is_place = is_place
         self._icon = icon
         self._also = also
+        self._unless_said = unless_said
         self._gone = gone
 
     async def _page(self, q: str, context: OperationContext, db: AsyncSession) -> dict:
@@ -221,10 +225,15 @@ class _ThingsLike:
         a default the workspace can no longer search by (a class it names was
         renamed) gives way to the built-in one, as on the Things page."""
 
+        also = self._also
+        if self._unless_said and not (
+            _keys_about(self._unless_said, catalog) & _keys_about(text, catalog)
+        ):
+            also = " ".join(part for part in (also, self._unless_said) if part)
         last: InvalidInputError | None = None
         for default in dict.fromkeys((base, DEFAULT_SEARCH)):
             for words, notice in ((text, None), (_quoted(text), _PLAIN)):
-                typed = " ".join(part for part in (words, self._also) if part)
+                typed = " ".join(part for part in (words, also) if part)
                 try:
                     page = await self._page(
                         with_default_search(default, typed, catalog), context, db
@@ -364,7 +373,8 @@ registry = SearchRegistry(
             label="Gone",
             is_place=None,
             icon="inventory",
-            also="status:gone is:any",
+            also="status:gone",
+            unless_said="is:any",
             gone=True,
         ),
     ]

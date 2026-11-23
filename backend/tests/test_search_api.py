@@ -211,6 +211,17 @@ async def test_gone_places_come_in_gone_too(api_database) -> None:
     assert "SSD drawer" not in _titles(groups["places"])
 
 
+@pytest.mark.parametrize(("kind", "gone"), [("is:place", "SSD drawer"), ("-is:place", "SSD old")])
+async def test_an_is_term_typed_holds_in_gone_too(api_database, kind, gone) -> None:
+    alice = await member(api_database, "alice")
+    await _seed(alice)
+    await alice.thing("SSD drawer", is_place=True, status="gone")
+
+    groups = _groups(await alice.ok("GET", "/api/search", q=f"ssd {kind}"))
+
+    assert _titles(groups["gone"]) == [gone]
+
+
 async def test_a_default_the_workspace_can_no_longer_read_gives_way_to_the_built_in(
     api_database,
 ) -> None:
