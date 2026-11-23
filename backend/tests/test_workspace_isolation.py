@@ -146,7 +146,10 @@ NO_ID_ROUTES = {
     "PUT /api/auth/avatar": "the caller's own picture (backend-kit avatars): no id",
     "DELETE /api/auth/avatar": "the caller's own picture (backend-kit avatars): no id",
     "PUT /api/notifications/preferences": (
-        "the caller's own events, channels and quiet hours (backend-kit): no id"
+        "the caller's own events, channels, quiet hours and ntfy topic (backend-kit): no id"
+    ),
+    "POST /api/notifications/ntfy/test": (
+        "a test message to the caller's own saved ntfy topic (backend-kit): no id, no body"
     ),
     "POST /api/notifications/read-all": (
         "answers 200 with what it marked, another account's notification in up_to as a "
