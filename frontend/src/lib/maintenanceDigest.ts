@@ -1,7 +1,7 @@
 import type { SelectOption } from '@inator/ui-kit/v2'
 
 /** The zone when the browser names none, as on the server. */
-export const DIGEST_FALLBACK_ZONE = 'Europe/Kyiv'
+const DIGEST_FALLBACK_ZONE = 'Europe/Kyiv'
 
 /** The day's half hours, `00:00` to `23:30`: when the digest may come. */
 export function digestTimes(): SelectOption<string>[] {
