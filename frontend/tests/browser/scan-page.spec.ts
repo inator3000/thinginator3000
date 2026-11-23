@@ -197,6 +197,27 @@ function whole(inner: HTMLElement, outer: HTMLElement) {
   expect(box.bottom, `${text} ends below its box`).toBeLessThanOrEqual(room.bottom + 0.5)
 }
 
+/**
+ * `element` can be seen whole: it has a size, and no ancestor that clips
+ * (overflow other than visible) cuts any of it off. Where it lies on the
+ * page is not asked: the page may scroll to it.
+ */
+function unclipped(element: HTMLElement) {
+  const box = element.getBoundingClientRect()
+  const text = element.textContent?.trim().slice(0, 40)
+  expect(box.width * box.height, `${text} has no size`).toBeGreaterThan(0)
+  for (let up = element.parentElement; up; up = up.parentElement) {
+    const style = getComputedStyle(up)
+    if (style.overflowX === 'visible' && style.overflowY === 'visible') continue
+    const room = up.getBoundingClientRect()
+    const where = `${text} inside .${String(up.className).split(' ')[0]}`
+    expect(box.top, `${where}: cut at the top`).toBeGreaterThanOrEqual(room.top - 0.5)
+    expect(box.bottom, `${where}: cut at the bottom`).toBeLessThanOrEqual(room.bottom + 0.5)
+    expect(box.left, `${where}: cut at the left`).toBeGreaterThanOrEqual(room.left - 0.5)
+    expect(box.right, `${where}: cut at the right`).toBeLessThanOrEqual(room.right + 0.5)
+  }
+}
+
 describe('Scan shows its controls whole', () => {
   for (const width of WIDTHS) {
     it(`the Open / What’s inside toggle at ${width}`, async () => {
@@ -236,20 +257,30 @@ describe('Scan renders each of its states', () => {
       expect(document.body.textContent).toContain('Hold a label’s code in the square')
     })
 
-    it(`blocked at ${width}: how to allow the camera here, and Try again`, async () => {
+    it(`blocked at ${width}: how to allow the camera here, and Try again, all seen`, async () => {
       await open('blocked', width)
       const trouble = document.querySelector<HTMLElement>('.t-trouble')!
       expect(trouble.textContent).toContain('Camera access is blocked')
-      expect(trouble.querySelectorAll('.t-trouble__steps li').length).toBeGreaterThan(0)
-      expect(
-        [...trouble.querySelectorAll('button')].some((one) => one.textContent?.includes('Try')),
-      ).toBe(true)
+      // What it says, every step and Try again can be seen: none is cut off
+      // in a frame of the camera's height.
+      unclipped(trouble.querySelector<HTMLElement>('.t-trouble__title')!)
+      const steps = [
+        ...trouble.querySelectorAll<HTMLElement>('.t-trouble__browser + .t-trouble__steps li'),
+      ]
+      expect(steps.length).toBeGreaterThan(0)
+      for (const step of steps) unclipped(step)
+      const retry = [...trouble.querySelectorAll<HTMLElement>('button')].find((one) =>
+        one.textContent?.includes('Try again'),
+      )!
+      unclipped(retry)
     })
 
-    it(`no camera at ${width}: one line, the label field does the work`, async () => {
+    it(`no camera at ${width}: one line, seen, the label field does the work`, async () => {
       await open('none', width)
       const trouble = document.querySelector<HTMLElement>('.t-trouble')!
       expect(trouble.textContent).toContain('No camera on this device')
+      unclipped(trouble.querySelector<HTMLElement>('.t-trouble__title')!)
+      unclipped(trouble.querySelector<HTMLElement>('.t-trouble__text')!)
       const card = document.querySelector<HTMLElement>('.t-scan__camera-card')!
       expect(card.getBoundingClientRect().height).toBeLessThan(260)
     })
