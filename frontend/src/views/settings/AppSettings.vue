@@ -154,8 +154,8 @@ const invites = useInviteManager({
           : 'Invite revocation failed',
     ),
 })
-// What the admin set (may this account create invites, their default lifetime),
-// read by the page as it opens and each time "+ New invite" opens.
+// Whether this account may create invites (what the admin set), read by the
+// page as it opens and each time "+ New invite" opens.
 const inviteSettings = () => kit.inviteSettings()
 </script>
 
