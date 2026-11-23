@@ -249,6 +249,27 @@ async def test_a_query_the_language_cannot_read_is_searched_as_plain_text(api_da
     assert things["error"] is None
 
 
+async def test_a_query_with_terms_still_finds_lists_and_classes_by_its_plain_words(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    await _seed(alice)
+    await alice.ok("POST", "/api/lists", {"kind": "static", "name": "NAS"})
+
+    nas = _groups(await alice.ok("GET", "/api/search", q="class:server nas"))
+    servers = _groups(await alice.ok("GET", "/api/search", q="is:place serv"))
+    left_out = _groups(await alice.ok("GET", "/api/search", q="status:owned -nas ssd"))
+    terms_only = _groups(await alice.ok("GET", "/api/search", q="class:server"))
+
+    assert _titles(nas["lists"]) == ["NAS"]
+    assert _titles(servers["lists"]) == ["Servers"]
+    assert _titles(servers["classes"]) == ["Server"]
+    assert _titles(left_out["lists"]) == ["SSD upgrades"], "a word left out with - is no word"
+    assert sorted(_titles(left_out["things"])) == ["SSD", "Spare SSD"]
+    assert "lists" not in terms_only and "classes" not in terms_only, "no plain words: no name"
+    assert _titles(terms_only["things"]) == ["hulk"]
+
+
 async def test_places_lists_and_classes_lead_to_their_pages(api_database) -> None:
     alice = await member(api_database, "alice")
     seed = await _seed(alice)

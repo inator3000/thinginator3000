@@ -32,7 +32,16 @@ from app.application.lists import commands as list_commands
 from app.application.settings.commands import default_search
 from app.application.thing_query import Catalog, load_catalog
 from app.application.thing_query.compiler import keys_of, term_key
-from app.application.thing_query.syntax import All, Any, Condition, Node, Not, QueryError, parse
+from app.application.thing_query.syntax import (
+    All,
+    Any,
+    Condition,
+    Node,
+    Not,
+    QueryError,
+    Text,
+    parse,
+)
 from app.application.things import queries as thing_queries
 from app.contracts.things import SortDirection, ThingSort
 from db.models import DEFAULT_SEARCH, Workspace
@@ -60,6 +69,28 @@ def _keys_about(text: str, catalog: Catalog) -> set[str]:
     except QueryError:
         return set()
     return keys_of(node, catalog) if node is not None else set()
+
+
+def _words(node: Node) -> list[str]:
+    """The free words of ``node``, not those left out with ``-``."""
+
+    if isinstance(node, Text):
+        return [node.value]
+    if isinstance(node, (All, Any)):
+        return [word for item in node.items for word in _words(item)]
+    return []
+
+
+def plain_words(text: str) -> str:
+    """What a name is matched by: the text's free words (``class:server nas``
+    is ``nas``), as the Things page's ``queryWords``; a text the language
+    can't read is all words."""
+
+    try:
+        node = parse(text)
+    except QueryError:
+        return text.strip()
+    return " ".join(_words(node)) if node is not None else ""
 
 
 def _side_by_side(text: str) -> list[str]:
@@ -307,9 +338,13 @@ class ListsProvider:
 
     async def search(
         self, request: SearchRequest, *, context: OperationContext, db: AsyncSession
-    ) -> SearchResult:
+    ) -> SearchResult | None:
+        # The Things language's terms are not about lists: their words are.
+        words = plain_words(request.text)
+        if not words:
+            return None
         found = (await list_commands.list_lists(workspace=context, db=db)).items
-        scored = [(title_score(request.text, one.name), one) for one in found]
+        scored = [(title_score(words, one.name), one) for one in found]
         matches = sorted(
             ((score, one) for score, one in scored if score > 0), key=lambda pair: -pair[0]
         )
@@ -341,9 +376,12 @@ class ClassesProvider:
 
     async def search(
         self, request: SearchRequest, *, context: OperationContext, db: AsyncSession
-    ) -> SearchResult:
+    ) -> SearchResult | None:
+        words = plain_words(request.text)
+        if not words:
+            return None
         found = (await class_queries.list_classes(workspace=context, db=db))["items"]
-        scored = [(title_score(request.text, one["name"]), one) for one in found]
+        scored = [(title_score(words, one["name"]), one) for one in found]
         matches = sorted(
             ((score, one) for score, one in scored if score > 0), key=lambda pair: -pair[0]
         )
