@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ThingSummary } from '../api/contracts'
 import { useThingDrag } from '../lib/thingDrag'
-import { insideText, makerModelText } from '../lib/things'
+import { insideText } from '../lib/things'
 import { Icon, useAuthedImage } from '@inator/ui-kit/v2'
 import { images } from '../lib/files'
 import ThingPath from './ThingPath.vue'
@@ -12,10 +12,9 @@ import ThingTileFace from './ThingTileFace.vue'
 const props = withDefaults(
   defineProps<{
     thing: ThingSummary
-    meta?: 'sub' | 'path'
     /** Top-left badge; defaults to wanted/gone or how many are inside. */
     badge?: string
-    /** On the second line, in place of what it is or where it lives: what the list is sorted by. */
+    /** On the second line, in place of where it lives: what the list is sorted by. */
     figure?: string
     /**
      * The Thing's note in a static list: under the meta, a thin line apart
@@ -34,7 +33,6 @@ const props = withDefaults(
     pickable?: boolean
   }>(),
   {
-    meta: 'sub',
     badge: '',
     figure: '',
     note: '',
@@ -83,12 +81,9 @@ const faceBadge = computed(() =>
     : insideText(props.thing.inside_count),
 )
 const cover = useAuthedImage(images, () => props.thing.cover?.thumbnail_url)
-const sub = computed(() => makerModelText(props.thing))
-// The path when asked for, or when there is nothing else to say. A Thing
-// with no place has no path to show: the line says what it is, or is left out.
-const showsPath = computed(
-  () => props.thing.path.length > 0 && (props.meta === 'path' || !sub.value),
-)
+// The line under the name is where it lives, and only that: a Thing with no
+// place has nothing there, never its maker in place of it. The line stays,
+// empty, so a tile with no place is as tall as the ones beside it.
 </script>
 
 <template>
@@ -124,10 +119,10 @@ const showsPath = computed(
           <Icon v-if="selected" name="done" :size="14" />
         </span>
       </template>
-      <template v-if="figure || showsPath || sub" #meta>
+      <template #meta>
         <span v-if="figure" class="t-mono t-tile__meta" :title="figure">{{ figure }}</span>
-        <ThingPath v-else-if="showsPath" :path="thing.path" class="t-tile__meta" />
-        <span v-else class="t-tile__meta">{{ sub }}</span>
+        <ThingPath v-else-if="thing.path.length" :path="thing.path" class="t-tile__meta" />
+        <span v-else class="t-tile__meta" />
       </template>
     </ThingTileFace>
   </RouterLink>

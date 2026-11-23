@@ -146,7 +146,7 @@ type MakerModel = {
 }
 
 /** What a Thing is: maker and model, those the workspace shows. */
-export function makerModelText(thing: MakerModel): string {
+function makerModelText(thing: MakerModel): string {
   const hidden = thing.hidden_fields ?? []
   return (['manufacturer', 'model'] as const)
     .filter((column) => !hidden.includes(column))

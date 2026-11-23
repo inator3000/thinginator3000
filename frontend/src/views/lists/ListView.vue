@@ -634,7 +634,6 @@ const subtitle = computed(() => {
             >
               <ThingRow
                 :thing="item.thing"
-                meta="path"
                 :figure="figure(item.thing)"
                 :note="item.note ?? ''"
                 :flag="reservedLabel(item.thing)"
@@ -699,7 +698,6 @@ const subtitle = computed(() => {
               >
                 <ThingTile
                   :thing="item.thing"
-                  meta="path"
                   :figure="figure(item.thing)"
                   :note="item.note ?? ''"
                   :badge="reservedLabel(item.thing)"

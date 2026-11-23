@@ -71,17 +71,16 @@ describe("a tile's quantity", () => {
 
   for (const field of SORTS)
     for (const price of [null, '2.10'])
-      for (const meta of ['sub', 'path'] as const)
-        it(`shows ×12 on the frame, sorted by ${field}, ${price ? 'with' : 'without'} a price, meta ${meta}`, () => {
-          const thing = summary({ quantity: 12, price, currency: price && 'EUR' })
-          const figure = sortFigure(field, thing)
-          const { frame, body } = tile(thing, { meta, figure })
-          expect(frame).toContain('×12')
-          // Said once, on the frame, and not again under the name.
-          expect(body).not.toContain('×')
-          // The line under the name still shows what the sort is by.
-          if (figure) expect(body).toContain(figure)
-        })
+      it(`shows ×12 on the frame, sorted by ${field}, ${price ? 'with' : 'without'} a price`, () => {
+        const thing = summary({ quantity: 12, price, currency: price && 'EUR' })
+        const figure = sortFigure(field, thing)
+        const { frame, body } = tile(thing, { figure })
+        expect(frame).toContain('×12')
+        // Said once, on the frame, and not again under the name.
+        expect(body).not.toContain('×')
+        // The line under the name still shows what the sort is by.
+        if (figure) expect(body).toContain(figure)
+      })
 
   it('keeps the price total under the name when sorted by price', () => {
     const thing = summary({ quantity: 3, price: '420.00', currency: 'UAH' })

@@ -1196,7 +1196,6 @@ onMounted(() => {
               v-for="thing in found"
               :key="thing.id"
               :thing="thing"
-              meta="path"
               :figure="figure(thing) || line(thing)"
               :selected="pickedState(thing)"
               :pickable="canEdit"

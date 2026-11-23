@@ -152,7 +152,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   dark ground of their own, readable over a white photo. Where a Thing lives
   is its path from the top; on a narrow screen the outer places give way
   first and the nearest one stays readable («Кварт… › Коробка 3»), the
-  whole path on hover.
+  whole path on hover. The line under a card's or row's name says where the
+  Thing lives and nothing else, never its maker or model; a Thing with no
+  place leaves it empty, and a card keeps the line's height so a grid of
+  cards stays even. A row says more than one of a Thing as «×2» beside it.
 - **Selecting on the Things page** (owners and editors): Select in the
   toolbar, a shift-click or a long press on a phone turns rows, cards or the
   table's names into picks, a shift-click picks a run; Done or Esc leaves.

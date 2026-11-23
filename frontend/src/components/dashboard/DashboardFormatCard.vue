@@ -250,7 +250,6 @@ function dueWhen(item: DueItem) {
         v-for="row in rows"
         :key="row.thing.id"
         :thing="row.thing"
-        meta="path"
         :badge="row.thing.status === 'owned' ? addedBadge(row.thing.created_at) : ''"
       />
     </CardContent>

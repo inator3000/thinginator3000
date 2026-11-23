@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { Icon, Row, ToneChip } from '@inator/ui-kit/v2'
 import type { ThingSummary } from '../api/contracts'
 import { useThingDrag } from '../lib/thingDrag'
-import { insideText, STATUS_LABELS, thingSubtitle } from '../lib/things'
+import { insideText, STATUS_LABELS } from '../lib/things'
 import ThingThumb from './ThingThumb.vue'
 import ThingPath from './ThingPath.vue'
 
@@ -12,13 +12,11 @@ const props = withDefaults(
   defineProps<{
     thing: ThingSummary
     last?: boolean
-    /** The second line: what it is, or where it lives. */
-    meta?: 'sub' | 'path'
     /** A warning chip on the second line ("not a Memory module"). */
     flag?: string
     /** At the right edge, in place of how many are inside: what the list is sorted by. */
     figure?: string
-    /** On the second line, in place of what it is or where it lives: the value the list is sorted by, named. */
+    /** On the second line, in place of where it lives: the value the list is sorted by, named. */
     sorted?: string
     /** Nesting depth under a heading row (a slot's things under the slot). */
     indent?: number
@@ -46,7 +44,6 @@ const props = withDefaults(
   }>(),
   {
     last: false,
-    meta: 'sub',
     flag: '',
     figure: '',
     sorted: '',
@@ -71,12 +68,12 @@ function onDragStart(event: DragEvent) {
 const away = computed(() => props.thing.status !== 'owned')
 // Wanted is a wishlist: its chip says so, and only what is gone fades.
 const gone = computed(() => props.thing.status === 'gone')
-const sub = computed(() => thingSubtitle(props.thing))
-// The path when asked for, or when there is nothing else to say; the sorted-by value before either.
-const showsPath = computed(
-  () => !props.sorted && props.thing.path.length > 0 && (props.meta === 'path' || !sub.value),
-)
-const metaText = computed(() => props.sorted || (showsPath.value ? '' : sub.value))
+// The second line says where it lives, and only that: a Thing with no place
+// has none, never its maker in place of it. The sorted-by value comes first.
+const showsPath = computed(() => !props.sorted && props.thing.path.length > 0)
+const metaText = computed(() => props.sorted)
+// How many, as its own mark on the line, as a tile has it on its frame.
+const quantityText = computed(() => (props.thing.quantity > 1 ? `×${props.thing.quantity}` : ''))
 const to = computed(() => (props.link && !props.pickable ? `/things/${props.thing.id}` : undefined))
 function activate(event: MouseEvent) {
   if (props.pickable) emit('press', event)
@@ -105,13 +102,19 @@ function activate(event: MouseEvent) {
       />
     </template>
     <span class="t-line" :class="gone ? 't-muted' : 't-strong'">{{ thing.name }}</span>
-    <span v-if="away || showsPath || metaText || flag || thing.asset_label" class="t-meta">
+    <span
+      v-if="away || showsPath || metaText || flag || thing.asset_label || quantityText"
+      class="t-meta"
+    >
       <ToneChip v-if="away" :tone="thing.status === 'wanted' ? 'warning' : 'neutral'" compact>
         {{ STATUS_LABELS[thing.status].toLowerCase() }}
       </ToneChip>
       <ToneChip v-if="flag" tone="warning" compact>{{ flag }}</ToneChip>
       <span v-if="thing.asset_label" class="t-mono t-dim t-row__asset">{{
         thing.asset_label
+      }}</span>
+      <span v-if="quantityText" class="t-mono t-dim" :title="`Quantity: ${thing.quantity}`">{{
+        quantityText
       }}</span>
       <ThingPath v-if="showsPath" :path="thing.path" />
       <span v-else-if="metaText" class="t-line">{{ metaText }}</span>
