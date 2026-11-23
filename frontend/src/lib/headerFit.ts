@@ -21,16 +21,22 @@ function headingWidth(header: HTMLElement): number {
  * nothing is measured; the caller puts it in the header while this is true
  * and on a row of its own under it otherwise, so there is only ever one.
  * `extra` is measured wherever it is, in the header or under it; `changes`
- * is what else changes the widths (the pill's label, the hint).
+ * is what else changes the widths (the pill's label, the hint). It fits by
+ * what it shows, so a longer label can move it under the header.
+ * Re-measured when the header or a part of its title row changes size (a
+ * longer count, a font that loads late), unless `held`: then it stays put
+ * (a drag's long hint is no reason to move the pill under the pointer).
  */
 export function useHeaderFit(
   controls: Readonly<Ref<HTMLElement | null | undefined>>,
   extra: () => HTMLElement | null | undefined,
   changes: () => unknown,
+  held: () => boolean = () => false,
 ): Readonly<Ref<boolean>> {
   const fits = ref(true)
   let extraWidth = 0
   function measure() {
+    if (held()) return
     const span = controls.value
     const header = span?.closest<HTMLElement>('.ik-card__header')
     const actions = span?.closest<HTMLElement>('.ik-card__actions')
@@ -52,20 +58,39 @@ export function useHeaderFit(
   }
   const observer =
     typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => measure())
+  // The header, and each part of its title row: a part that grows while the
+  // header keeps its width (a font swap, a longer count) resizes only itself.
+  function observe() {
+    observer?.disconnect()
+    const header = controls.value?.closest<HTMLElement>('.ik-card__header')
+    if (!header || !observer) return
+    observer.observe(header)
+    for (const part of header.querySelector('.ik-card__title-row')?.children ?? [])
+      observer.observe(part)
+  }
   watch(
     controls,
-    (span, before) => {
-      const header = (el: HTMLElement | null | undefined) =>
-        el?.closest<HTMLElement>('.ik-card__header')
-      const was = header(before)
-      if (was) observer?.unobserve(was)
-      const now = header(span)
-      if (now) observer?.observe(now)
+    () => {
+      observe()
       measure()
     },
     { flush: 'post' },
   )
-  watch(changes, () => void nextTick(measure), { flush: 'post' })
-  onBeforeUnmount(() => observer?.disconnect())
+  watch(
+    [changes, held],
+    () =>
+      void nextTick(() => {
+        observe()
+        measure()
+      }),
+    { flush: 'post' },
+  )
+  const fonts = typeof document === 'undefined' ? undefined : document.fonts
+  fonts?.addEventListener?.('loadingdone', measure)
+  void fonts?.ready.then(measure)
+  onBeforeUnmount(() => {
+    observer?.disconnect()
+    fonts?.removeEventListener?.('loadingdone', measure)
+  })
   return fits
 }

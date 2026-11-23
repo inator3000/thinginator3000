@@ -71,13 +71,16 @@ const children = computed(() => props.pager.items.value)
 const sorted = computed(() => children.value.length > 1)
 // One sort pill: in the header's row beside the switch while the card's
 // header holds it with its title whole, on a row of its own under it when
-// not, by the header's own width (a phone's 390px holds it, 320px does not).
+// not, by the header's own width and the pill's label (a 390px phone holds
+// any field, 360px Name but not Bought, 320px none). Held where it is while
+// a Thing is dragged over the card, whose hint is long.
 const count = computed(() => insideCountText(props.thing))
 const controlsEl = useTemplateRef<HTMLElement>('controlsEl')
 const sortInHeader = useHeaderFit(
   controlsEl,
   () => controlsEl.value?.closest('.ik-card')?.querySelector<HTMLElement>('.t-sort'),
   () => [props.sort.field.value, props.sort.direction.value, count.value, sorted.value],
+  () => targeted.value,
 )
 const figure = (child: ThingSummary) => sortFigure(props.sort.field.value, child)
 // At the end of the list: only once every page is in.

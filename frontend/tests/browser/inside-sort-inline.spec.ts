@@ -18,7 +18,7 @@ import { defineComponent, h, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { Thing, ThingSummary } from '../../src/api/contracts'
 import ThingInsideCard from '../../src/components/ThingInsideCard.vue'
-import { provideThingDrag } from '../../src/lib/thingDrag'
+import { provideThingDrag, type ThingDrag } from '../../src/lib/thingDrag'
 import { useStoredSort } from '../../src/lib/view'
 
 const SHELF = '019f0000-0000-7000-8000-0000000000a1'
@@ -67,6 +67,7 @@ afterEach(() => {
 })
 
 const box = ref(0)
+let drag: ThingDrag | undefined
 const settle = async () => {
   await new Promise((resolve) => setTimeout(resolve, 200))
   await new Promise((resolve) => requestAnimationFrame(resolve))
@@ -78,7 +79,7 @@ async function open(screen: number, cardWidth: number, field = 'bought') {
   box.value = cardWidth
   const Host = defineComponent({
     setup() {
-      provideThingDrag()
+      drag = provideThingDrag()
       const sort = useStoredSort('test.inside-sort-inline.sort')
       sort.pick(field)
       const pager = useCursorPager<ThingSummary>({
@@ -154,6 +155,38 @@ it('on a 320px phone, where the header cannot hold it: still one pill, on the ro
   expect(at.inHeader).toBe(false)
   expect(at.below).toBe(true)
   expect(at.titleWhole).toBe(true)
+})
+
+// It fits by what it shows: at 360 (card 304) Name's pill fits, Bought's
+// longer one does not; 390 holds every field and 320 none.
+it.each([
+  ['name', true],
+  ['bought', false],
+])('on a 360px phone, sorted by %s: in the header %s', async (field, inHeader) => {
+  await open(360, 304, field)
+  expect(where()).toMatchObject({ inHeader, below: !inHeader, titleWhole: true })
+})
+
+it('re-measures when a part of the title row grows while the header keeps its width', async () => {
+  await open(390, 334)
+  expect(where().inHeader).toBe(true)
+  // As a late font that sets the title wider would.
+  title().style.letterSpacing = '6px'
+  await settle()
+  expect(where()).toMatchObject({ inHeader: false, below: true, titleWhole: true })
+})
+
+it('stays put while a Thing is dragged over the card, whose hint is long', async () => {
+  localStorage.setItem('thinginator.editMode', 'on')
+  await open(390, 334)
+  expect(where().inHeader).toBe(true)
+  drag!.dragging.value = { id: 'ram', name: 'RAM', slotFieldId: 'slot', classIds: [] }
+  await settle()
+  expect(header().textContent).toContain('drop here')
+  expect(where().inHeader).toBe(true)
+  drag!.dragging.value = null
+  await settle()
+  expect(where()).toMatchObject({ inHeader: true, titleWhole: true })
 })
 
 it("a narrow card on a wide screen wraps by its own width, not the screen's", async () => {
