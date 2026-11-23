@@ -466,6 +466,17 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   sends only with `WEB_PUSH_VAPID_PRIVATE_KEY` and `WEB_PUSH_VAPID_SUBJECT`
   set; without them there are no push routes and the digest says this
   server sends no notifications (migration `0029_maintenance_digest`).
+- **Notifications.** A bell in the top bar opens the account's inbox
+  (`/api/notifications`). Settings → Notifications picks, per event
+  (maintenance due, overdue, the daily digest) and channel (in the app,
+  push, ntfy), what is sent. ntfy is each account's own: a topic URL
+  (`https://ntfy.sh/<topic>` or a server of one's own; Generate fills a
+  random ntfy.sh topic), an optional access token that is never shown
+  again, and Send test. The server needs no setting for it; a topic URL
+  must be https and is checked against the outbound address rules when
+  saved and before each send. Deliveries go through a retried outbox.
+  Migration `0036_notifications` adds the four notification tables; an
+  account whose digest was on keeps it as the digest's push preference.
 - **History** of what happened to each Thing: created, changed (which
   fields), moved, status, classes and slots, files, maintenance added, done,
   changed or removed, imports. Any member who can edit can delete an entry.
@@ -566,6 +577,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   `WI-` codes still redeem) and are stored only as hashes: a code is shown
   once, when it is made. Shared workspaces, password change, and API
   tokens for scripts.
+- **Account pictures.** Settings → Account uploads a picture (up to
+  10 MiB), crops it square and removes it; it is kept as a 256 px WebP
+  without the file's metadata and shows in the account menu and on Members
+  (`PUT`/`DELETE /api/auth/avatar`, migration `0035_user_avatars`).
 - **Settings → Admin** (admins only): every account with when it joined and
   was last seen; make or remove an admin (another admin's role, not one's
   own; the last one stays), reset a
