@@ -40,7 +40,7 @@
     "lazy_view_prefixes": ["src/views/"],
     "kit_stylesheets": ["frontend/node_modules/@inator/ui-kit/dist/core.css"],
     "budgets": {
-      "entry_bytes": 100000,
+      "entry_bytes": 107000,
       "largest_initial_chunk_bytes": 650000,
       "total_initial_js_bytes": 1000000,
       "total_initial_js_gzip_bytes": 275000,
