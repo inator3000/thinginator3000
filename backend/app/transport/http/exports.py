@@ -123,7 +123,7 @@ TableColumns = Annotated[
             "The Things table's columns in its order (repeat for several, at most 40):"
             " name, class, place, status, quantity, maker, model, serial, price, bought,"
             " warranty, added, or a class field as the search names it (server.ram). Left"
-            " out, the table's default. Each row also has its label number, path, status,"
+            " out, the table's default. Each row also has its label number, place, status,"
             " quantity, price with its total and currency, purchase date and warranty end;"
             " one the workspace hides only when asked for"
         ),
