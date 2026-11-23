@@ -1,7 +1,9 @@
 // On a phone the app's sections are a tab bar at the foot: Dashboard, Things,
 // Lists and Maintenance are tabs, and More holds Classes with the account,
 // Settings and Sign out; Things' selection bar stands over the tabs, not on
-// them. On a desktop the sidebar still lists all five.
+// them. More's profile lists the one workspace over Manage workspaces, and a
+// pull down in the Settings sheet (drawn inside the pane) does not pull the
+// page under it to refresh. On a desktop the sidebar still lists all five.
 // In Chromium, with the kit's stylesheet; the API is answered here.
 import '@inator/ui-kit/style/core.css'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -9,6 +11,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { h } from 'vue'
+import { installModalRoutes, modalRoute } from '@inator/ui-kit/v2'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 const mocks = vi.hoisted(() => {
@@ -65,10 +68,16 @@ async function openAt(path: string, selecting = false): Promise<Router> {
   }
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: ['/', '/things', '/lists', '/maintenance', '/classes', '/settings/:rest(.*)*'].map(
-      (one) => ({ path: one, component: pageView }),
-    ),
+    routes: [
+      ...['/', '/things', '/lists', '/maintenance', '/classes'].map((one) => ({
+        path: one,
+        component: pageView,
+      })),
+      // As router.ts has it: Settings a dialog over the page.
+      modalRoute('/settings/:rest(.*)*', { fallback: '/' }),
+    ],
   })
+  installModalRoutes(router)
   await router.push(path)
   wrapper = mount(App, { attachTo: document.body, global: { plugins: [router] } })
   await flushPromises()
@@ -142,6 +151,71 @@ describe('on a phone (390px)', () => {
       )
     })
     expect(reachable).toEqual([true, true, true, true, true])
+  })
+})
+
+// A finger down at (x, from) and moved to `to` as touch events at the
+// target there, as the pull to refresh listens for them (on the document).
+// Read `during` before it lifts: a pull let go past the line reloads.
+async function pull(x: number, from: number, to: number, during: () => number) {
+  const target = document.elementFromPoint(x, from) ?? document.body
+  const touch = (y: number) =>
+    new Touch({ identifier: 1, target, clientX: x, clientY: y, pageX: x, pageY: y })
+  const send = (type: string, y: number | null) =>
+    target.dispatchEvent(
+      new TouchEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        touches: y === null ? [] : [touch(y)],
+        changedTouches: [touch(y ?? to)],
+      }),
+    )
+  send('touchstart', from)
+  for (let step = 1; step <= 10; step++) {
+    send('touchmove', from + ((to - from) * step) / 10)
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+  }
+  const seen = during()
+  send('touchcancel', null)
+  return seen
+}
+
+const pagePulled = () => {
+  const content = document.querySelector('.ik-pull-refresh__content')
+  return content ? new DOMMatrix(getComputedStyle(content).transform).m42 : Number.NaN
+}
+
+describe('on a phone, More and Settings (390px)', () => {
+  it('lists the one workspace, checked, over Manage workspaces in More', async () => {
+    await page.viewport(390, 844)
+    await openAt('/things')
+    document.querySelector<HTMLButtonElement>('nav button[aria-haspopup="dialog"]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    const sheet = document.querySelector<HTMLDialogElement>('dialog[open]')
+    sheet?.querySelector<HTMLButtonElement>('button[aria-expanded]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    const rows = [...(sheet?.querySelectorAll<HTMLElement>('button') ?? [])].filter(shown)
+    // A workspace's row: its initial's badge, then its name.
+    const home = rows.findIndex(
+      (one) => one.getAttribute('role') === 'radio' && words(one)?.endsWith('Home'),
+    )
+    const manage = rows.findIndex((one) => words(one) === 'Manage workspaces')
+    expect(home).toBeGreaterThanOrEqual(0)
+    expect(rows[home]?.getAttribute('aria-checked')).toBe('true')
+    expect(manage).toBeGreaterThan(home)
+  })
+
+  it('does not pull the page to refresh from a pull in the Settings sheet', async () => {
+    await page.viewport(390, 844)
+    const router = await openAt('/things')
+    // The page itself pulls (let go short of a reload).
+    expect(await pull(195, 300, 360, pagePulled)).toBeGreaterThan(30)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await router.push('/settings')
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect(document.querySelector('dialog.ik-settings-dialog[open]')).not.toBeNull()
+    expect(await pull(195, 300, 600, pagePulled)).toBe(0)
   })
 })
 
