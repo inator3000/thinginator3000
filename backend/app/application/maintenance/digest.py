@@ -125,8 +125,9 @@ async def put_setting(
         if row is None:
             row = MaintenanceDigestSetting(user_id=user_id)
             db.add(row)
-        # ``enabled`` is still written, so the release before this one reads
-        # the same switch after a rollback; this one reads the preference.
+        # This route still writes ``enabled``, so after a rollback the release
+        # before reads the switch as set here. Settings → Notifications'
+        # preferences PUT does not write it. This release reads the preference.
         row.enabled, row.send_at, row.time_zone = (
             payload.enabled,
             payload.send_at,

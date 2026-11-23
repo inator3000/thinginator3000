@@ -18,9 +18,10 @@ Four new tables (backend-kit's notifications mixins), gone with their account:
 
 One row written per account whose digest switch is on: the digest's push
 preference, which is the switch from now on. ``maintenance_digest_settings.
-enabled`` stays (still written), so the release before reads the same
-switch after a rollback. The downgrade drops the four tables; the switch is
-kept in that column.
+enabled`` stays. Only ``PUT /account/maintenance-digest`` still writes it;
+a choice made in Settings → Notifications is not copied there, so after a
+rollback the release before reads the switch as that route last set it.
+The downgrade drops the four tables and keeps that column.
 """
 
 from typing import Sequence, Union
