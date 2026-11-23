@@ -105,7 +105,7 @@ async def test_a_list_exports_every_page_with_the_columns_every_row_has(api_data
     )
     hulk = next(row for row in rows if row["Name"] == "Hulk")
     assert hulk["Label number"]
-    assert hulk["Path"] == "Будинок › Rack"
+    assert hulk["Place"] == "Будинок / Rack"
     assert hulk["Status"] == "Owned"
     assert hulk["Quantity"] == "2"
     assert (hulk["Price"], hulk["Total"], hulk["Currency"]) == ("100.50", "201.00", "EUR")
@@ -142,7 +142,7 @@ async def test_the_tables_columns_come_in_its_order_with_class_fields_and_units(
         "Server · RAM (GB)",
         "Maker",
         "Server · Board",
-        "Path",
+        "Place",
         "Status",
         "Quantity",
         "Price",
@@ -153,6 +153,23 @@ async def test_the_tables_columns_come_in_its_order_with_class_fields_and_units(
     ]
     (hulk,) = _rows(raw)
     assert (hulk["Server · RAM (GB)"], hulk["Maker"]) == ("128", "Supermicro")
+
+
+async def test_a_place_in_ascii_names_is_a_pure_ascii_cell_under_place(api_database) -> None:
+    alice = await member(api_database, "alice")
+    garage = await alice.thing("Garage", is_place=True)
+    shelf = await alice.thing("Shelf 2", is_place=True, parent_id=garage["id"])
+    await alice.thing("Drill", parent_id=shelf["id"])
+
+    status, _headers, raw = await _csv_get(alice, columns=["name", "place"])
+
+    assert status == 200
+    assert raw.startswith(BOM)
+    header = next(csv.reader(io.StringIO(raw[len(BOM) :].decode())))
+    assert header[:3] == ["Label number", "Name", "Place"]
+    drill = next(row for row in _rows(raw) if row["Name"] == "Drill")
+    assert drill["Place"] == "Garage / Shelf 2"
+    assert drill["Place"].isascii()
 
 
 async def test_a_cell_a_spreadsheet_would_run_starts_with_an_apostrophe(api_database) -> None:
@@ -187,7 +204,7 @@ async def test_a_place_exports_everything_inside_with_what_it_cost(api_database)
     rows = _rows(raw)
     things = [row for row in rows if not row["Name"].startswith("Total")]
     assert sorted(row["Name"] for row in things) == ["Hulk", "Rack", "Wish", "Кабель"]
-    assert {row["Path"] for row in things} == {"Будинок", "Будинок › Rack"}
+    assert {row["Place"] for row in things} == {"Будинок", "Будинок / Rack"}
     # Per currency, the owned ones only (Wish is wanted), price times quantity.
     totals = [(row["Name"], row["Total"], row["Currency"]) for row in rows[len(things) :]]
     assert totals == [("Total owned (1)", "201.00", "EUR"), ("Total owned (1)", "60.00", "UAH")]

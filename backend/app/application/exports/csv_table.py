@@ -3,7 +3,7 @@
 UTF-8 with a byte order mark, so Excel reads Cyrillic names as they are;
 RFC 4180 quoting with CRLF line ends; a cell a spreadsheet would run as a
 formula (``=``, ``+``, ``-``, ``@``) starts with an apostrophe instead. Each
-row carries its label number, path, status, quantity, price with its total
+row carries its label number, place, status, quantity, price with its total
 and currency, purchase date and warranty end whether the table shows them or
 not; the table's other columns (class, maker, a class field…) as it shows
 them. Rows come a page at a time, so a table of any size is sent as read.
@@ -27,7 +27,9 @@ from app.contracts.things import ThingStatus
 BOM = "﻿"
 # At most this many table columns, as the table itself shows.
 MAX_COLUMNS = 40
-PATH_SEPARATOR = " › "
+# ASCII, so a place reads the same in any spreadsheet and any encoding it
+# guesses; the app itself shows "›".
+PATH_SEPARATOR = " / "
 
 STATUS_LABELS = {
     ThingStatus.OWNED.value: "Owned",
@@ -40,7 +42,7 @@ STATUS_LABELS = {
 _BUILTIN_HEADERS: dict[str, tuple[str, ...]] = {
     "name": ("Name",),
     "class": ("Class",),
-    "place": ("Path",),
+    "place": ("Place",),
     "status": ("Status",),
     "quantity": ("Quantity",),
     "maker": ("Maker",),

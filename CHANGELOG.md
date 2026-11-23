@@ -489,7 +489,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
 - **CSV for a spreadsheet.** Export CSV in the Things page's list menu (every
   Thing the search finds), Export → Export CSV in the selection bar (the picked) and ⋮ → Export inside as
   CSV on a place (everything inside, with a total per currency of what the
-  owned ones cost) download the table's columns plus label number, path,
+  owned ones cost) download the table's columns plus label number, place
+  (`Place`, its places joined by an ASCII ` / `),
   status, quantity, price, total, currency, purchase date and warranty end:
   UTF-8 with a BOM for Excel, RFC 4180, formulas defused (`GET`/`POST
   /things.csv`).

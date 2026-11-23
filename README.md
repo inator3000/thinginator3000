@@ -407,7 +407,8 @@ currency of what the owned ones cost (`GET /api/things.csv?within=<id>&totals=tr
 `status`, `quantity`, `maker`, `model`, `serial`, `price`, `bought`, `warranty`,
 `added`, or a class field as the search names it, `server.ram`; at most 40,
 422 `thing.columns_invalid` otherwise); the app sends the ones the table shows.
-Every row starts with its label number and also has its path, status, quantity,
+Every row starts with its label number and also has its place (`Place`, the
+places above it joined by an ASCII ` / `: `House / Rack`), status, quantity,
 price with its total (price × quantity) and currency, purchase date and
 warranty end; one of those the workspace hides only when asked for. A class
 field's header names its class and unit (`Server · RAM (GB)`). Dates are ISO
