@@ -73,8 +73,9 @@ setup link is ever written to the logs.
 
 Everything else is in Settings → Admin (admins only): the accounts (make or
 remove an admin, reset a password with a one-time link, disable or enable),
-the registration mode (invite only, open, closed), who may create invites,
-and their default lifetime. Invites read `THING-XXXX-XXXX-XXXX` and are
+the registration mode (invite only, open, closed) and who may create invites.
+An invite lasts `INVITE_TTL_DAYS` days (7 when unset; set in the
+environment, not in Settings). Invites read `THING-XXXX-XXXX-XXXX` and are
 stored only as hashes: a code is shown once, when it is made.
 
 The default `docker-compose.yml` is runtime-only; source builds explicitly add

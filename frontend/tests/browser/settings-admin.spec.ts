@@ -62,8 +62,6 @@ const users = [
 const adminSettings = {
   registration_mode: 'invite',
   invite_creators: 'admins',
-  invite_default_expires_in: '7d',
-  invite_max_expires_in: '30d',
 }
 const hashedInvite = {
   id: '019f71aa-0000-7000-8000-0000000000c1',
@@ -108,7 +106,7 @@ async function openAt(path: string, { admin }: { admin: boolean }) {
     if (url.pathname === '/api/admin/settings') return Response.json(adminSettings)
     if (url.pathname === '/api/invites') return Response.json([hashedInvite])
     if (url.pathname === '/api/invites/settings') {
-      return Response.json({ can_create: admin, default_expires_in: '7d', max_expires_in: '30d' })
+      return Response.json({ can_create: admin })
     }
     if (url.pathname === '/api/tokens') return Response.json([])
     return new Response(null, { status: 404 })
@@ -165,7 +163,6 @@ describe('Settings → Instance', () => {
     expect(selects.map((select) => select.selectedOptions[0]?.textContent?.trim())).toEqual([
       'Invite only',
       'Admins only',
-      '7 days',
     ])
   })
 

@@ -572,8 +572,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   password (a one-time link, 24 hours, at `/reset-password`), disable (signed
   out everywhere, its API tokens deleted, no sign-in) or enable. The
   registration mode (invite only, open, closed), who may create invites
-  (admins only unless an admin chose everyone) and a new invite's default
-  lifetime (30 days unless changed). An install that already had accounts makes its oldest account
+  (admins only unless an admin chose everyone). A new invite lasts
+  `INVITE_TTL_DAYS` days, set in the environment (7 when unset). An install that already had accounts makes its oldest account
   the admin when it migrates (only if none was one).
 - **Settings is a dialog over the page** you are on (`/settings/<section>`, a
   link to any screen of it works, Escape or × goes back to the page; on a
@@ -779,9 +779,8 @@ token alone with its account (`username`), `via`, `token_name`,
   `POST /admin/users/{id}/disable|enable|password-reset`, `PATCH
   /admin/users/{id} {is_admin}`, `GET`/`PATCH /admin/settings`. Invites:
   `GET /invites` lists `code: null` with `id` and `hint` (the last four
-  characters); `POST /invites` answers the code once; `DELETE
-  /invites/by-id/{id}`; `GET /invites/settings` (`can_create`, the default and
-  longest lifetime). A disabled account's sign-in answers 403
+  characters); `POST /invites {note}` answers the code once; `DELETE
+  /invites/by-id/{id}`; `GET /invites/settings` (`can_create`). A disabled account's sign-in answers 403
   `account_disabled`.
 - Workspaces (signed-in sessions only; an API token gets 401): `POST
   /workspaces`; `GET`/`PATCH`/`DELETE /workspaces/{id}` (the detail with

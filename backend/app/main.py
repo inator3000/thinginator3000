@@ -132,8 +132,6 @@ auth = create_auth_bundle(
     get_current_workspace=get_jwt_workspace,
     # Invites read THING-XXXX-XXXX-XXXX and are stored only hashed.
     invite_code_prefix="THING",
-    # The lifetime Settings → Invites preselected before admins could set it.
-    invite_default_expires_in="30d",
     # The instance admin's accounts and settings (/admin). Thinginator deletes
     # no accounts (no delete_user_fn); each account row says so in its words
     # (app/application/accounts/rules.py), after the kit's own flags.
