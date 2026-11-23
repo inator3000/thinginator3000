@@ -38,6 +38,11 @@ const problem = computed(() =>
 // A Thing read lands under the camera on a phone: brought into view, above
 // the bottom bar (its scroll margin), when it is not already; again once it
 // is looked up, as what is inside it makes it taller.
+// A camera problem is told in the card, as tall as its words and steps,
+// not in the scanner's frame (the camera's height, its problem drawn over
+// it): the scanner stays, hidden, and Try again starts it again.
+const scanner = useTemplateRef<InstanceType<typeof CodeScanner>>('scanner')
+const retry = () => void scanner.value?.start()
 const resultCard = useTemplateRef<InstanceType<typeof ScanResult>>('resultCard')
 watch([result, () => result.value?.state], async ([now]) => {
   if (!now) return
@@ -56,7 +61,7 @@ const ago = (at: number) => {
 <template>
   <PageShell>
     <PageHeader title="Scan" description="A label’s QR code or its number opens its thing." />
-    <div class="t-scan" :class="{ 't-scan--none': problem === 'none' }">
+    <div class="t-scan">
       <div class="t-scan__side">
         <ScanResult
           v-if="result"
@@ -120,7 +125,12 @@ const ago = (at: number) => {
           </template>
         </CardHeader>
         <CardContent>
+          <div v-if="problem" class="t-scan__trouble">
+            <CameraTrouble :problem="problem" :retry="retry" :row="problem === 'none'" />
+          </div>
           <CodeScanner
+            v-show="!problem"
+            ref="scanner"
             class="t-scan__camera"
             :active="!scan.leaving.value"
             storage-key="thinginator.scan.camera"
@@ -130,11 +140,6 @@ const ago = (at: number) => {
           >
             <template #overlay>
               <ScanArCards :cards="cards" @open="(entry) => scan.go(entry.code)" />
-            </template>
-            <template #problem="{ problem: now, retry }">
-              <div class="t-scan__trouble">
-                <CameraTrouble :problem="now" :retry="retry" :row="now === 'none'" />
-              </div>
             </template>
           </CodeScanner>
           <p v-if="!problem" class="t-scan__hint">
@@ -165,20 +170,8 @@ const ago = (at: number) => {
 .t-scan__camera {
   height: min(62dvh, 560px);
 }
-/* No camera: the camera card is the problem's one line, not the scanner's
-   240px frame. The kit has no compact problem state yet (ui-kit #326). */
-.t-scan--none .t-scan__camera {
-  height: auto;
-}
-.t-scan--none .t-scan__camera :deep(.ik-scanner__frame) {
-  min-height: 0;
-}
 .t-scan__trouble {
-  display: grid;
-  place-items: center;
-  height: 100%;
-  padding: 24px;
-  overflow: auto;
+  padding: 8px 0;
 }
 .t-scan__typed {
   display: flex;

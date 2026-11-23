@@ -264,8 +264,9 @@ describe('Scan renders each of its states', () => {
       // What it says, every step and Try again can be seen: none is cut off
       // in a frame of the camera's height.
       unclipped(trouble.querySelector<HTMLElement>('.t-trouble__title')!)
+      // This browser's steps; the other browsers' are behind a disclosure.
       const steps = [
-        ...trouble.querySelectorAll<HTMLElement>('.t-trouble__browser + .t-trouble__steps li'),
+        ...trouble.querySelectorAll<HTMLElement>('.t-trouble__copy > .t-trouble__steps li'),
       ]
       expect(steps.length).toBeGreaterThan(0)
       for (const step of steps) unclipped(step)
@@ -281,8 +282,12 @@ describe('Scan renders each of its states', () => {
       expect(trouble.textContent).toContain('No camera on this device')
       unclipped(trouble.querySelector<HTMLElement>('.t-trouble__title')!)
       unclipped(trouble.querySelector<HTMLElement>('.t-trouble__text')!)
+      // The card is the problem's line, not a camera's frame (the scanner's
+      // height on this screen) with a line in it.
       const card = document.querySelector<HTMLElement>('.t-scan__camera-card')!
-      expect(card.getBoundingClientRect().height).toBeLessThan(260)
+      const frame =
+        width > 900 ? Math.min(0.62 * innerHeight, 560) : Math.min(0.52 * innerHeight, 440)
+      expect(card.getBoundingClientRect().height).toBeLessThan(frame)
     })
 
     it(`a typed number's result at ${width}: its Thing, place and what is inside`, async () => {

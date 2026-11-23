@@ -354,6 +354,21 @@ describe('Scan without a camera', () => {
     await vi.waitFor(() => expect(where(router)).toBe('/a/000-042'))
   })
 
+  it('Try again, once the camera is allowed, brings the camera back and reads codes', async () => {
+    api.thingByAsset.mockResolvedValue(box())
+    api.listThings.mockResolvedValue(inside())
+    camera = async () => {
+      throw new DOMException('no', 'NotAllowedError')
+    }
+    await open()
+    await vi.waitFor(() => expect(document.querySelector('.t-trouble')).not.toBeNull())
+    camera = async () => fakeStream()
+    button(document.querySelector('.t-trouble')!, 'Try again').click()
+    await vi.waitFor(() => expect(document.querySelector('.t-trouble')).toBeNull())
+    inView = ['000042']
+    await vi.waitFor(() => expect(scanned()?.textContent).toContain('Box of cables'))
+  })
+
   it('a page that is not HTTPS says so, and text typed is searched for', async () => {
     Object.defineProperty(window, 'isSecureContext', { configurable: true, value: false })
     const router = await open()

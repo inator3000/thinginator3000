@@ -81,6 +81,6 @@ export const PROBLEM_TEXT: Record<CameraProblem, string> = {
   none: 'Type the number printed under the code, or open Scan on your phone.',
   busy: 'Another app or tab is using it. Close that, then try again.',
   insecure: 'Open this page over https:// to scan.',
-  unsupported: 'Type the label number below instead.',
+  unsupported: 'Type the label number instead.',
   failed: 'Try again, or type the label number instead.',
 }
