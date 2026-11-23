@@ -4,16 +4,19 @@ import {
   Button,
   Card,
   CardContent,
+  CardEmpty,
   CardHeader,
+  CardRows,
   Icon,
   PageHeader,
   PageShell,
+  Row,
   SegmentedPicker,
   TextInput,
+  ToneChip,
 } from '@inator/ui-kit/v2'
 import { CodeScanner } from '@inator/ui-kit/codes'
 import '@inator/ui-kit/codes.css'
-import { useRouter } from 'vue-router'
 import CameraTrouble from './scan/CameraTrouble.vue'
 import ScanArCards from './scan/ScanArCards.vue'
 import ScanResult from './scan/ScanResult.vue'
@@ -28,7 +31,6 @@ import { type Mode, useScan } from './scan/useScan'
 // right card shrinks to a line and a drawing; the left one does the work. On
 // a phone the camera comes first, the number and recents under it.
 const scan = useScan()
-const router = useRouter()
 const { mode, camera, result, typed, cards, recents } = scan
 const problem = computed(() =>
   camera.value === 'starting' || camera.value === 'live' ? null : camera.value,
@@ -54,12 +56,12 @@ const ago = (at: number) => {
 <template>
   <PageShell>
     <PageHeader title="Scan" description="A label’s QR code or its number opens its thing." />
-    <div class="v2" :class="{ 'v2--none': problem === 'none' }">
-      <div class="v2__side">
+    <div class="t-scan" :class="{ 't-scan--none': problem === 'none' }">
+      <div class="t-scan__side">
         <ScanResult
           v-if="result"
           ref="resultCard"
-          class="v2__result"
+          class="t-scan__result"
           :entry="result"
           @open="scan.go(result.code)"
           @again="scan.clearResult()"
@@ -69,7 +71,7 @@ const ago = (at: number) => {
             <template #icon><Icon name="search" /></template>
           </CardHeader>
           <CardContent>
-            <form class="v2__typed" @submit.prevent="scan.submitTyped">
+            <form class="t-scan__typed" @submit.prevent="scan.submitTyped">
               <TextInput
                 v-model="typed"
                 mono
@@ -79,31 +81,31 @@ const ago = (at: number) => {
               />
               <Button type="submit" variant="primary" :disabled="!typed.trim()">Find</Button>
             </form>
-            <p class="v2__hint"
+            <p class="t-scan__hint"
               >The number under the code: 000-042, 42, or a Homebox label’s link.</p
             >
           </CardContent>
         </Card>
         <Card>
           <CardHeader title="Recent scans" :aside="recents.length ? String(recents.length) : ''" />
-          <CardContent padding="compact">
-            <ul v-if="recents.length" class="v2__recent">
-              <li v-for="one in recents" :key="one.to">
-                <button type="button" class="v2__recent-row" @click="router.push(one.to)">
-                  <span class="v2__chip">{{ one.label || '—' }}</span>
-                  <span class="v2__recent-text">
-                    <span class="v2__recent-name">{{ one.name }}</span>
-                    <span class="v2__recent-where">{{ one.where || 'No place' }}</span>
-                  </span>
-                  <span class="v2__recent-at">{{ ago(one.at) }}</span>
-                </button>
-              </li>
-            </ul>
-            <p v-else class="v2__empty">The things you scan here show up here, newest first.</p>
-          </CardContent>
+          <CardRows v-if="recents.length">
+            <Row v-for="one in recents" :key="one.to" :to="one.to">
+              <template #leading>
+                <ToneChip>{{ one.label || '—' }}</ToneChip>
+              </template>
+              <span class="t-line">{{ one.name }}</span>
+              <span class="t-line t-dim t-scan__where">{{ one.where || 'No place' }}</span>
+              <template #trailing>
+                <span class="t-dim t-scan__at">{{ ago(one.at) }}</span>
+              </template>
+            </Row>
+          </CardRows>
+          <CardEmpty v-else :interactive="false"
+            >The things you scan here show up here, newest first.</CardEmpty
+          >
         </Card>
       </div>
-      <Card class="v2__camera-card">
+      <Card class="t-scan__camera-card">
         <CardHeader title="Camera">
           <template #icon><Icon name="camera" /></template>
           <template #aside>
@@ -119,8 +121,7 @@ const ago = (at: number) => {
         </CardHeader>
         <CardContent>
           <CodeScanner
-            class="v2__camera"
-            :class="{ 'v2__camera--problem': problem }"
+            class="t-scan__camera"
             :active="!scan.leaving.value"
             storage-key="thinginator.scan.camera"
             @code="scan.onCode"
@@ -131,12 +132,12 @@ const ago = (at: number) => {
               <ScanArCards :cards="cards" @open="(entry) => scan.go(entry.code)" />
             </template>
             <template #problem="{ problem: now, retry }">
-              <div class="v2__trouble">
+              <div class="t-scan__trouble">
                 <CameraTrouble :problem="now" :retry="retry" :row="now === 'none'" />
               </div>
             </template>
           </CodeScanner>
-          <p v-if="!problem" class="v2__hint">
+          <p v-if="!problem" class="t-scan__hint">
             {{
               mode === 'open'
                 ? 'Hold a label’s code in the square to see its thing.'
@@ -150,127 +151,70 @@ const ago = (at: number) => {
 </template>
 
 <style scoped>
-.v2 {
+.t-scan {
   width: 100%;
   display: grid;
   grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
   align-items: start;
   gap: 16px;
 }
-.v2__side {
+.t-scan__side {
   display: grid;
   gap: 16px;
 }
-.v2__camera {
+.t-scan__camera {
   height: min(62dvh, 560px);
 }
-.v2__camera--problem :deep(.ik-scanner__frame) {
-  background: var(--color-surface-inset);
-  color: var(--color-text);
-}
-.v2--none .v2__camera {
+/* No camera: the camera card is the problem's one line, not the scanner's
+   240px frame. The kit has no compact problem state yet (ui-kit #326). */
+.t-scan--none .t-scan__camera {
   height: auto;
 }
-.v2--none .v2__camera :deep(.ik-scanner__frame) {
+.t-scan--none .t-scan__camera :deep(.ik-scanner__frame) {
   min-height: 0;
 }
-.v2__trouble {
+.t-scan__trouble {
   display: grid;
   place-items: center;
   height: 100%;
   padding: 24px;
   overflow: auto;
 }
-.v2__typed {
+.t-scan__typed {
   display: flex;
   gap: 8px;
 }
-.v2__typed > :first-child {
+.t-scan__typed > :first-child {
   flex: 1 1 auto;
   min-width: 0;
 }
 /* Find keeps its word: the field gives way, not the button. */
-.v2__typed > :last-child {
+.t-scan__typed > :last-child {
   flex: none;
 }
-.v2__typed :deep(input) {
-  font-size: 18px;
-  letter-spacing: 0.04em;
-}
-.v2__hint,
-.v2__empty {
+.t-scan__hint {
   margin: 10px 0 0;
   color: var(--color-text-muted);
   font-size: 13px;
 }
-.v2__empty {
-  margin: 4px 8px 8px;
-}
-.v2__recent {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.v2__recent-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 8px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.v2__recent-row:hover {
-  background: var(--color-surface-inset);
-}
-.v2__chip {
-  flex: none;
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: var(--color-surface-inset);
-  font-family: var(--inator-font-mono, ui-monospace, monospace);
+.t-scan__where,
+.t-scan__at {
   font-size: 12px;
-  font-weight: 700;
 }
-.v2__recent-text {
-  display: grid;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.v2__recent-name,
-.v2__recent-where {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.t-scan__at {
   white-space: nowrap;
 }
-.v2__recent-name {
-  font-size: 14px;
-}
-.v2__recent-where,
-.v2__recent-at {
-  color: var(--color-text-dim);
-  font-size: 12px;
-}
-.v2__recent-at {
-  flex: none;
-}
 @media (max-width: 900px) {
-  .v2 {
+  .t-scan {
     grid-template-columns: minmax(0, 1fr);
   }
-  .v2__camera-card {
+  .t-scan__camera-card {
     order: -1;
   }
-  .v2__camera {
+  .t-scan__camera {
     height: min(52dvh, 440px);
   }
-  .v2__result {
+  .t-scan__result {
     scroll-margin-bottom: 96px;
   }
 }

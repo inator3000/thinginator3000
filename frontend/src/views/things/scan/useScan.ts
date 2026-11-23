@@ -10,7 +10,9 @@ import { readScannedCode, type ScannedCode } from '../../../lib/thingCodes'
 // The Scan page's state: the mode (Open / What's inside), the camera's state
 // as the page sees it, the look-ups behind the AR cards, the typed number,
 // and the last result. A read code (or a typed number) shows its Thing as a
-// result first; Open on it goes there. Recent results are kept on the device.
+// result first; Open on it goes there. The Things shown so are the recent
+// scans, newest first, kept on the device for each workspace (as the Things
+// table's columns are): a Thing's id means nothing in another one.
 
 export type Mode = 'open' | 'look'
 export type CameraState = 'starting' | 'live' | CameraProblem
@@ -58,8 +60,9 @@ export function useScan() {
     void router.push(code.to)
   }
 
-  // Look-ups, one per code, kept for the visit.
+  // Look-ups, one per code, kept for the visit; `settled` once answered.
   const lookups = reactive(new Map<string, Lookup>())
+  const settled = new Map<string, Promise<void>>()
   function lookup(value: string): Lookup {
     const known = lookups.get(value)
     if (known) return known
@@ -69,7 +72,7 @@ export function useScan() {
     if (code.kind === 'search') entry.state = 'text'
     else if (code.workspace && code.workspace !== String(workspaceStore.activeWorkspaceId ?? '')) {
       entry.state = 'elsewhere'
-    } else void fill(entry, code)
+    } else settled.set(value, fill(entry, code))
     return entry
   }
   async function fill(entry: Lookup, code: Exclude<ScannedCode, { kind: 'search' }>) {
@@ -88,7 +91,6 @@ export function useScan() {
         entry.insideTotal = 0
       }
       entry.state = 'found'
-      remember(entry)
     } catch (error) {
       entry.state = isNotFoundFailure(error) ? 'missing' : 'failed'
     }
@@ -100,6 +102,7 @@ export function useScan() {
     const entry = lookup(value)
     if (entry.state === 'text') return go(entry.code)
     result.value = entry
+    void (settled.get(value) ?? Promise.resolve()).then(() => remember(entry))
   }
   function clearResult() {
     result.value = null
@@ -133,18 +136,22 @@ export function useScan() {
     mode.value === 'look' ? inView.value.map((one) => ({ ...one, lookup: lookup(one.value) })) : [],
   )
 
-  const recents = ref<Recent[]>(readRecents())
+  // A workspace switch leaves the page (lib/workspaces.ts), so the one it
+  // opens in is the one it stays in.
+  const workspace = () => String(workspaceStore.activeWorkspaceId ?? '')
+  const recents = ref<Recent[]>(readRecents(workspace()))
   function remember(entry: Lookup) {
     if (!entry.thing) return
+    const where = workspace()
     const one: Recent = {
       label: entry.thing.asset_label ?? '',
       name: entry.thing.name,
       where: placeOf(entry.thing),
-      to: `/things/${entry.thing.id}`,
+      to: `/things/${entry.thing.id}${where ? `?workspace=${encodeURIComponent(where)}` : ''}`,
       at: Date.now(),
     }
     recents.value = [one, ...recents.value.filter((old) => old.to !== one.to)].slice(0, 5)
-    write(RECENT_KEY, JSON.stringify(recents.value))
+    write(recentKey(where), JSON.stringify(recents.value))
   }
 
   return {
@@ -215,9 +222,10 @@ function write(key: string, value: string) {
     // Kept for this visit only.
   }
 }
-function readRecents(): Recent[] {
+const recentKey = (workspace: string) => `${RECENT_KEY}:${workspace}`
+function readRecents(workspace: string): Recent[] {
   try {
-    const list = JSON.parse(read(RECENT_KEY) ?? '[]')
+    const list = JSON.parse(read(recentKey(workspace)) ?? '[]')
     return Array.isArray(list) ? list.slice(0, 5) : []
   } catch {
     return []

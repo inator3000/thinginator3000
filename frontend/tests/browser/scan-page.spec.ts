@@ -204,7 +204,7 @@ describe('Scan shows its controls whole', () => {
       const options = [...picker.querySelectorAll<HTMLElement>('[role="radio"]')]
       expect(options.map((one) => one.textContent?.trim())).toEqual(['Open', 'What’s inside'])
       for (const option of options) whole(option, picker)
-      whole(picker, picker.closest<HTMLElement>('.v2__camera-card')!)
+      whole(picker, picker.closest<HTMLElement>('.t-scan__camera-card')!)
       expect(picker.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
     })
 
@@ -249,7 +249,7 @@ describe('Scan renders each of its states', () => {
       await open('none', width)
       const trouble = document.querySelector<HTMLElement>('.t-trouble')!
       expect(trouble.textContent).toContain('No camera on this device')
-      const card = document.querySelector<HTMLElement>('.v2__camera-card')!
+      const card = document.querySelector<HTMLElement>('.t-scan__camera-card')!
       expect(card.getBoundingClientRect().height).toBeLessThan(260)
     })
 

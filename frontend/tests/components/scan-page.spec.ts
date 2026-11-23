@@ -3,7 +3,8 @@
 // a label number shows its Thing, which Open opens; anything else is
 // searched for; What's inside puts a card with the Thing and what is in it
 // over its code; without a camera a number typed does what a code would.
-// The Things scanned are listed under Recent scans, kept on the device.
+// The Things shown are listed under Recent scans, newest first, kept on the
+// device for each workspace.
 import { ApiError } from '@inator/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -55,7 +56,10 @@ const fakeStream = () => ({
 beforeEach(() => {
   setActivePinia(createPinia())
   workspaceStore.sync({
-    workspaces: [{ id: '7', name: 'Home', kind: 'personal', role: 'owner' }],
+    workspaces: [
+      { id: '7', name: 'Home', kind: 'personal', role: 'owner' },
+      { id: '8', name: 'Office', kind: 'shared', role: 'member' },
+    ],
     default_workspace_id: '7',
   } as never)
   inView = []
@@ -122,6 +126,23 @@ const lookInside = () =>
       one.textContent?.includes('What’s inside'),
     ) as HTMLElement
   ).click()
+async function typeAndFind(text: string) {
+  const input = document.querySelector<HTMLInputElement>(
+    'input[aria-label="Label number or text"]',
+  )!
+  input.value = text
+  input.dispatchEvent(new Event('input'))
+  await flushPromises()
+  input.form!.requestSubmit()
+  await flushPromises()
+}
+const recentCard = () =>
+  [...document.querySelectorAll<HTMLElement>('section, .ik-card, [class*="card"]')].find(
+    (one) => one.querySelector('h2, h3')?.textContent?.trim() === 'Recent scans',
+  )
+const recentRows = () => [...(recentCard()?.querySelectorAll<HTMLAnchorElement>('a[href]') ?? [])]
+const recentNames = () =>
+  recentRows().map((row) => row.querySelector('.t-line')?.textContent?.trim())
 const box = () => ({
   ...thing('Box of cables'),
   asset_label: '000-042',
@@ -176,7 +197,7 @@ describe('Scan, showing what a code leads to', () => {
     expect(scanned()!.textContent).toContain('000-077')
   })
 
-  it('Scan another puts the result away; the Thing stays under Recent scans, on this device', async () => {
+  it('Scan another puts the result away; the Thing stays under Recent scans, which opens it', async () => {
     api.thingByAsset.mockResolvedValue(box())
     api.listThings.mockResolvedValue(inside())
     const router = await open()
@@ -185,14 +206,53 @@ describe('Scan, showing what a code leads to', () => {
     button(scanned()!, 'Scan another').click()
     await flushPromises()
     expect(scanned()).toBeNull()
-    const recent = document.querySelector<HTMLElement>('.v2__recent')!
-    expect(recent.textContent).toContain('Box of cables')
-    expect(recent.textContent).toContain('000-042')
-    expect(JSON.parse(localStorage.getItem('thinginator.scan.recent')!)[0].name).toBe(
-      'Box of cables',
-    )
-    recent.querySelector('button')!.click()
-    await vi.waitFor(() => expect(where(router)).toBe(`/things/${box().id}`))
+    expect(recentNames()).toEqual(['Box of cables'])
+    const row = recentRows()[0]!
+    expect(row.textContent).toContain('000-042')
+    expect(row.getAttribute('href')).toBe(`/things/${box().id}?workspace=7`)
+    row.click()
+    await vi.waitFor(() => expect(where(router)).toBe(`/things/${box().id}?workspace=7`))
+  })
+
+  it('a Thing scanned again comes first again', async () => {
+    api.thingByAsset.mockImplementation(async (number: string) => ({
+      ...thing(`Box ${number}`),
+      asset_label: `000-0${number}`,
+    }))
+    await open()
+    for (const number of ['41', '42', '41']) {
+      await typeAndFind(number)
+      await vi.waitFor(() => expect(scanned()?.textContent).toContain(`Box ${number}`))
+      button(scanned()!, 'Scan another').click()
+      await flushPromises()
+    }
+    expect(recentNames()).toEqual(['Box 41', 'Box 42'])
+  })
+
+  it('a code passing the camera in What’s inside is not a scan', async () => {
+    api.thingByAsset.mockResolvedValue(box())
+    api.listThings.mockResolvedValue(inside())
+    await open()
+    lookInside()
+    inView = ['000042']
+    await vi.waitFor(() => expect(document.querySelector('.t-ar')?.textContent).toContain('HDMI'))
+    expect(recentNames()).toEqual([])
+  })
+
+  it('each workspace has its own recent scans', async () => {
+    api.thingByAsset.mockResolvedValue(box())
+    api.listThings.mockResolvedValue(inside())
+    await open()
+    await typeAndFind('42')
+    await vi.waitFor(() => expect(recentNames()).toEqual(['Box of cables']))
+    wrapper!.unmount()
+    workspaceStore.setActiveWorkspace('8')
+    await open()
+    expect(recentNames()).toEqual([])
+    wrapper!.unmount()
+    workspaceStore.setActiveWorkspace('7')
+    await open()
+    expect(recentNames()).toEqual(['Box of cables'])
   })
 })
 
@@ -231,17 +291,6 @@ describe('Scan, What’s inside', () => {
 })
 
 describe('Scan without a camera', () => {
-  async function typeAndFind(text: string) {
-    const input = document.querySelector<HTMLInputElement>(
-      'input[aria-label="Label number or text"]',
-    )!
-    input.value = text
-    input.dispatchEvent(new Event('input'))
-    await flushPromises()
-    input.form!.requestSubmit()
-    await flushPromises()
-  }
-
   it('a refused camera says how to allow it, and a number typed finds its Thing', async () => {
     api.thingByAsset.mockResolvedValue(box())
     api.listThings.mockResolvedValue(inside())
