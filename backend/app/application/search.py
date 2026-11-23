@@ -5,9 +5,9 @@ Things and places go through ``queries.list_things``, the query behind
 workspace filter, the same order, and what is typed laid over the
 workspace's default search as the Things page lays it (a typed term about a
 key takes the place of the default's terms about it). When neither the text
-nor the default lets gone Things through, they come last in a group of
-their own, Gone. Lists and classes are few per workspace and matched by name
-here. Nothing is stored.
+nor the default lets the Things of a status through (wanted, gone), they
+come last in a group of their own per status: Wanted, then Gone. Lists and
+classes are few per workspace and matched by name here. Nothing is stored.
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ from app.application.thing_query.syntax import (
 )
 from app.application.things import queries as thing_queries
 from app.contracts.things import SortDirection, ThingSort
-from db.models import DEFAULT_SEARCH, Workspace
+from db.models import DEFAULT_SEARCH, THING_STATUSES, Workspace
 
 # How many Things are read to pick the best few by title: the query sorts by
 # name, the dialog wants the closest names first.
@@ -148,34 +148,37 @@ def with_default_search(base: str, typed: str, catalog: Catalog) -> str:
     return " ".join(part for part in (*_default_kept(base, typed, catalog), typed.strip()) if part)
 
 
-def _names_gone(node: Condition, catalog: Catalog) -> bool | None:
-    """For a status term with values: whether ``gone`` is among them. None
-    for any other term (another key, ``status:any``, ``status:*``)."""
+def _names_status(node: Condition, status: str, catalog: Catalog) -> bool | None:
+    """For a status term with values: whether ``status`` is among them
+    (``status:owned|wanted``). None for any other term (another key,
+    ``status:any``, ``status:*``)."""
 
     if term_key(node, catalog) != "status" or node.op not in (":", "=") or node.value is None:
         return None
-    return "gone" in node.value.casefold()
+    return status in {value.strip().casefold() for value in node.value.split("|")}
 
 
-def _leaves_gone_out(node: Node, catalog: Catalog) -> bool:
-    """Whether a term is sure to find no gone Thing: ``status:owned``,
-    ``-status:gone``, an OR of such, an AND holding one. A term about
-    anything else may find gone ones."""
+def _leaves_out(node: Node, status: str, catalog: Catalog) -> bool:
+    """Whether a term is sure to find no Thing of ``status`` (gone):
+    ``status:owned``, ``-status:gone``, an OR of such, an AND holding one.
+    A term about anything else may find them."""
 
     if isinstance(node, Condition):
-        return _names_gone(node, catalog) is False
+        return _names_status(node, status, catalog) is False
     if isinstance(node, Not):
-        return isinstance(node.item, Condition) and _names_gone(node.item, catalog) is True
+        return (
+            isinstance(node.item, Condition) and _names_status(node.item, status, catalog) is True
+        )
     if isinstance(node, Any):
-        return all(_leaves_gone_out(item, catalog) for item in node.items)
+        return all(_leaves_out(item, status, catalog) for item in node.items)
     if isinstance(node, All):
-        return any(_leaves_gone_out(item, catalog) for item in node.items)
+        return any(_leaves_out(item, status, catalog) for item in node.items)
     return False
 
 
-def _hides_gone(base: str, typed: str, catalog: Catalog) -> bool:
-    """Whether ``typed`` over ``base`` leaves gone Things out: it names no
-    status, and a status term of the default does."""
+def _hides(status: str, base: str, typed: str, catalog: Catalog) -> bool:
+    """Whether ``typed`` over ``base`` leaves the Things of ``status`` out:
+    it names no status, and a status term of the default does."""
 
     if "status" in _keys_about(typed, catalog):
         return False
@@ -186,7 +189,7 @@ def _hides_gone(base: str, typed: str, catalog: Catalog) -> bool:
             node = parse(term)
         except QueryError:
             continue
-        if node is not None and _leaves_gone_out(node, catalog):
+        if node is not None and _leaves_out(node, status, catalog):
             return True
     return False
 
@@ -205,11 +208,12 @@ async def _default_search(context: OperationContext, db: AsyncSession) -> str:
 
 
 class _ThingsLike:
-    """Things, places or gone Things. ``also`` is laid over the text as if
-    typed after it (``is:place``, ``status:gone``); ``unless_said`` too,
-    while the text says nothing about its key (Gone's ``is:any``: gone
-    places come too, the default's ``-is:place`` let go of, unless the text
-    has an ``is:`` of its own)."""
+    """Things, places, or the Things of one status the default search
+    leaves out (``status``: Wanted, Gone). ``also`` is laid over the text as
+    if typed after it (``is:place``, ``status:gone``); ``unless_said`` too,
+    while the text says nothing about its key (a status group's ``is:any``:
+    its places come too, the default's ``-is:place`` let go of, unless the
+    text has an ``is:`` of its own)."""
 
     roles = None
 
@@ -222,7 +226,7 @@ class _ThingsLike:
         icon: str,
         also: str = "",
         unless_said: str = "",
-        gone: bool = False,
+        status: str | None = None,
     ) -> None:
         self.key = key
         self.label = label
@@ -230,7 +234,7 @@ class _ThingsLike:
         self._icon = icon
         self._also = also
         self._unless_said = unless_said
-        self._gone = gone
+        self._status = status
 
     async def _page(self, q: str, context: OperationContext, db: AsyncSession) -> dict:
         return await thing_queries.list_things(
@@ -282,13 +286,13 @@ class _ThingsLike:
         self, request: SearchRequest, *, context: OperationContext, db: AsyncSession
     ) -> SearchResult | None:
         catalog = await load_catalog(db, context.workspace_id)
-        if self._gone and "status" in _keys_about(request.text, catalog):
+        if self._status and "status" in _keys_about(request.text, catalog):
             # The text asks for a status of its own: no group of their own.
             return None
         base = await _default_search(context, db)
         page, used, typed, notice = await self._found(base, request.text, catalog, context, db)
-        if self._gone and not _hides_gone(used, request.text, catalog):
-            # The default search (the one used) lets gone Things through:
+        if self._status and not _hides(self._status, used, request.text, catalog):
+            # The default search (the one used) lets these Things through:
             # they are among the others already.
             return None
         hits = [self._hit(item, request.text) for item in page["items"]]
@@ -310,8 +314,8 @@ class _ThingsLike:
         if score == 0.0:
             # Found by another field (a serial, a class field) or by keys.
             score = 0.2
-        if self._gone:
-            # A gone Thing never leads as the dialog's top hit.
+        if self._status:
+            # A Thing the default search leaves out never leads as the top hit.
             score *= 0.9
         return SearchHit(
             id=str(item["id"]),
@@ -405,15 +409,19 @@ registry = SearchRegistry(
         _ThingsLike(key="places", label="Places", is_place=True, icon="storage", also="is:place"),
         ListsProvider(),
         ClassesProvider(),
-        # Last: what the default search hides, when the text names no status.
-        _ThingsLike(
-            key="gone",
-            label="Gone",
-            is_place=None,
-            icon="inventory",
-            also="status:gone",
-            unless_said="is:any",
-            gone=True,
+        # Last, one group per status the default search leaves out (the
+        # built-in one: Wanted, then Gone), while the text names no status.
+        *(
+            _ThingsLike(
+                key=status,
+                label=status.capitalize(),
+                is_place=None,
+                icon="inventory",
+                also=f"status:{status}",
+                unless_said="is:any",
+                status=status,
+            )
+            for status in THING_STATUSES
         ),
     ]
 )

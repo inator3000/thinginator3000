@@ -59,6 +59,7 @@ async def test_groups_answer_in_order_and_things_rank_the_whole_name_first(api_d
         "places",
         "lists",
         "classes",
+        "wanted",
         "gone",
     ]
     things = _groups(body)["things"]
@@ -112,6 +113,66 @@ async def test_gone_things_come_last_in_their_own_group_while_no_status_is_named
     assert "SSD old" not in _titles(plain["things"])
     # A gone Thing named exactly is no top hit: the dialog leads with score 1 only.
     assert exact["gone"]["hits"][0]["score"] < 1.0
+
+
+async def _kingsmith(someone: Member) -> None:
+    await someone.thing("KingSmith treadmill")
+    await someone.thing("KingSmith WalkingPad R3", status="wanted")
+
+
+async def test_wanted_things_the_default_leaves_out_come_in_wanted_before_gone(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    await _seed(alice)
+    await _kingsmith(alice)
+    await alice.thing("KingSmith old belt", status="gone")
+
+    body = await alice.ok("GET", "/api/search", q="kingsm")
+    groups = _groups(body)
+    keys = [group["key"] for group in body["groups"]]
+
+    assert _titles(groups["things"]) == ["KingSmith treadmill"]
+    assert _titles(groups["wanted"]) == ["KingSmith WalkingPad R3"]
+    assert groups["wanted"]["label"] == "Wanted"
+    assert groups["wanted"]["more_url"] == "/things?default=1&q=kingsm%20status%3Awanted%20is%3Aany"
+    assert _titles(groups["gone"]) == ["KingSmith old belt"]
+    assert keys.index("things") < keys.index("wanted") < keys.index("gone")
+    assert keys[-1] == "gone", "Gone still comes last"
+
+
+@pytest.mark.parametrize("status", ["status:wanted", "status:any"])
+async def test_a_status_typed_gives_no_status_groups(api_database, status) -> None:
+    alice = await member(api_database, "alice")
+    await _kingsmith(alice)
+
+    groups = _groups(await alice.ok("GET", "/api/search", q=f"kingsm {status}"))
+
+    assert "wanted" not in groups and "gone" not in groups and "owned" not in groups
+    expected = {
+        "status:wanted": ["KingSmith WalkingPad R3"],
+        "status:any": ["KingSmith WalkingPad R3", "KingSmith treadmill"],
+    }[status]
+    assert sorted(_titles(groups["things"])) == expected
+
+
+async def test_any_status_the_default_leaves_out_gets_its_group_in_the_fixed_order(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    await _kingsmith(alice)
+    await alice.thing("KingSmith old belt", status="gone")
+    await _set_default(alice, "status:wanted")
+
+    body = await alice.ok("GET", "/api/search", q="kingsm")
+    groups = _groups(body)
+    keys = [group["key"] for group in body["groups"]]
+
+    assert _titles(groups["things"]) == ["KingSmith WalkingPad R3"]
+    assert _titles(groups["owned"]) == ["KingSmith treadmill"]
+    assert groups["owned"]["label"] == "Owned"
+    assert "wanted" not in groups, "the default lets wanted ones through: they are Things"
+    assert keys.index("owned") < keys.index("gone") == len(keys) - 1
 
 
 @pytest.mark.parametrize("status", ["status:gone", "status:any", "status:owned"])

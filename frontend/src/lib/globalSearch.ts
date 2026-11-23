@@ -80,7 +80,7 @@ const savedSearches: GlobalSearchSource = {
 }
 
 // The "/" dialog's sources: the backend's providers (app/application/search.py),
-// in its order (Gone last), with the Things language's hints; the saved
+// in its order (Wanted, then Gone last), with the Things language's hints; the saved
 // searches on the empty field; then the menu's pages, without a request, off
 // the empty field in All and matched by a text's plain words (`class:server
 // set` finds Settings).
