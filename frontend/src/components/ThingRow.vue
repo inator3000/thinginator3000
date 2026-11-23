@@ -107,10 +107,9 @@ function activate(event: MouseEvent) {
       />
     </template>
     <span class="t-line" :class="gone ? 't-muted' : 't-strong'">{{ thing.name }}</span>
-    <span
-      v-if="away || showsPath || metaText || flag || thing.asset_label || quantityText"
-      class="t-meta"
-    >
+    <!-- Always there, empty for a Thing with nothing to say (one directly in
+         the page that lists it): every row of a list is as tall as the rest. -->
+    <span class="t-meta t-row__meta">
       <ToneChip v-if="away" :tone="thing.status === 'wanted' ? 'warning' : 'neutral'" compact>
         {{ STATUS_LABELS[thing.status].toLowerCase() }}
       </ToneChip>
@@ -141,6 +140,11 @@ function activate(event: MouseEvent) {
 </template>
 
 <style scoped>
+/* The second line as tall as a compact chip on it (wanted, a flag), so a row
+   with words, a chip or nothing there is the same height. */
+.t-row__meta {
+  min-height: 20px;
+}
 /* As on a tile: the list's own word on the Thing, in the body text colour
    and upright, apart from the meta above it. */
 .t-row__note {

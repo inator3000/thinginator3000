@@ -156,6 +156,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   Thing lives and nothing else, never its maker or model; a Thing with no
   place leaves it empty, and a card keeps the line's height so a grid of
   cards stays even. A row says more than one of a Thing as «×2» beside it.
+  On a Thing's page its Inside card and class slots leave the place out (the
+  page says it), and every row of a list is as tall as the rest, whether its
+  second line has words, a chip or nothing.
 - **Selecting on the Things page** (owners and editors): Select in the
   toolbar, a shift-click or a long press on a phone turns rows, cards or the
   table's names into picks, a shift-click picks a run; Done or Esc leaves.
