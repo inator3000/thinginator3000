@@ -6,6 +6,8 @@ import {
   Card,
   CardContent,
   firstQueryValue,
+  FormGrid,
+  FormStack,
   Icon,
   InlineNotice,
   Loading,
@@ -169,14 +171,17 @@ function back() {
     <div class="t-labels">
       <Card>
         <CardContent padding="compact">
-          <div class="t-labels__bar">
-            <Select v-model="formatId" :options="formatOptions" aria-label="Label stock" />
-            <label class="t-labels__path">
-              <Toggle v-model="showPath" aria-label="Where it lives" />
-              Where it lives
-            </label>
-          </div>
-          <div class="t-labels__workspace"><IncludeWorkspaceField v-model="include" /></div>
+          <FormStack>
+            <div class="t-labels__bar">
+              <Select v-model="formatId" :options="formatOptions" aria-label="Label stock" />
+              <label class="t-labels__path">
+                <Toggle v-model="showPath" aria-label="Where it lives" />
+                Where it lives
+              </label>
+            </div>
+            <!-- Half the card, near the stock picker above; the whole width on a phone. -->
+            <FormGrid><IncludeWorkspaceField v-model="include" /></FormGrid>
+          </FormStack>
         </CardContent>
       </Card>
       <Loading v-if="state === 'loading'" label="Loading the labels…" />
@@ -211,10 +216,6 @@ function back() {
 .t-labels__bar > :first-child {
   flex: 0 1 420px;
   min-width: 0;
-}
-.t-labels__workspace {
-  max-width: 560px;
-  margin-top: 10px;
 }
 .t-labels__path {
   display: flex;

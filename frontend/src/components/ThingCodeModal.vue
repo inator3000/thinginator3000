@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { Button, Icon, Modal, ModalFooter } from '@inator/ui-kit/v2'
+import { Button, FormStack, Icon, Modal, ModalFooter } from '@inator/ui-kit/v2'
 import { QrCode, qrPng, qrSvg } from '@inator/ui-kit/codes'
 import '@inator/ui-kit/codes.css'
 import { downloadBlob } from '@inator/ui-kit/runtime'
@@ -39,13 +39,15 @@ function print() {
 
 <template>
   <Modal v-model:show="show" title="QR code" :subtitle="thing.name" size="narrow">
-    <div class="t-code">
-      <div class="t-code__qr"><QrCode :value="url" :label="`QR code of ${thing.name}`" /></div>
-      <div v-if="thing.asset_label" class="t-code__number">{{ thing.asset_label }}</div>
-      <div class="t-code__url">{{ url }}</div>
-      <p class="t-code__hint">The code holds only the link; it opens after sign-in.</p>
-      <div class="t-code__workspace"><IncludeWorkspaceField v-model="include" /></div>
-    </div>
+    <FormStack>
+      <div class="t-code">
+        <div class="t-code__qr"><QrCode :value="url" :label="`QR code of ${thing.name}`" /></div>
+        <div v-if="thing.asset_label" class="t-code__number">{{ thing.asset_label }}</div>
+        <div class="t-code__url">{{ url }}</div>
+        <p class="t-code__hint">The code holds only the link; it opens after sign-in.</p>
+      </div>
+      <IncludeWorkspaceField v-model="include" />
+    </FormStack>
     <template #footer>
       <ModalFooter>
         <Button @click="png">
@@ -88,11 +90,6 @@ function print() {
   text-overflow: ellipsis;
   white-space: nowrap;
   user-select: all;
-}
-.t-code__workspace {
-  justify-self: stretch;
-  padding-top: 6px;
-  border-top: 1px solid var(--color-border);
 }
 .t-code__hint {
   margin: 0;
