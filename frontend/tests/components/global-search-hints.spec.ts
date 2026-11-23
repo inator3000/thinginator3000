@@ -29,7 +29,14 @@ const routes = vi.hoisted(
 )
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
-  return { ...real, searchRequest: vi.fn(async (route: string) => routes[route]) }
+  return {
+    ...real,
+    searchRequest: vi.fn(async (route: string) => {
+      const answer = routes[route]
+      if (answer instanceof Error) throw answer
+      return answer
+    }),
+  }
 })
 
 import { searchSources, thingColours, thingHints } from '../../src/lib/globalSearch'
@@ -105,6 +112,8 @@ describe('the plain words of a query', () => {
     expect(queryWords('class:server nas')).toBe('nas')
     expect(queryWords('status:owned -nas "big box" ssd')).toBe('big box ssd')
     expect(queryWords('class:server')).toBe('')
+    expect(queryWords('-(nas) ssd')).toBe('ssd')
+    expect(queryWords('(nas OR box) -(old used) ssd')).toBe('nas box ssd')
     expect(queryWords('Monitor 27"')).toBe('Monitor 27"')
   })
 })
@@ -154,5 +163,27 @@ describe("the field in the Things box's colours", () => {
       [':', 't-q-op'],
       ['any', 't-q-value'],
     ])
+  })
+})
+
+describe('a workspace read that fails', () => {
+  it("still offers the keys, and the other reads' values", async () => {
+    const classes = routes['/classes']
+    routes['/classes'] = new Error('classes are down')
+    try {
+      // The saved searches read the workspace again, as each opening of the dialog does.
+      expect((await saved().search('', context())).map((group) => group.label)).toEqual([
+        'Saved searches',
+      ])
+      expect((await thingHints('cla', at('cla'))).completions?.[0]?.label).toBe('class:')
+      expect((await thingHints('tag:', at('tag:'))).completions?.map((one) => one.label)).toEqual([
+        'lab',
+        'loaned',
+        'any',
+      ])
+    } finally {
+      routes['/classes'] = classes
+      await saved().search('', context())
+    }
   })
 })

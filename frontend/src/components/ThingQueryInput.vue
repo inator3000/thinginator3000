@@ -27,6 +27,8 @@ import {
   highlightTokens,
   suggestions,
 } from '../lib/thingQuery'
+// Its pieces' colours, shared with the / dialog's painted field: they come with each user.
+import '../styles/query-colors.css'
 
 const props = withDefaults(
   defineProps<{
@@ -517,7 +519,7 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
   display: inline-block;
 }
 
-/* The colours of the pieces (`.t-q-<kind>`) are in styles/query-colors.css: the / dialog paints with them too. */
+/* The colours of the pieces (`.t-q-<kind>`) are in styles/query-colors.css, imported above: the / dialog paints with them too. */
 
 .t-query__field--wrong .ik-control {
   border-color: var(--color-danger, var(--color-error, var(--ik-tone-danger-fallback)));

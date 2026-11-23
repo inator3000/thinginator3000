@@ -16,6 +16,8 @@ import {
   startingKeys,
   suggestions,
 } from './thingQuery'
+// The Things box's colours for the painted field (`thingColours`), with the dialog that uses them.
+import '../styles/query-colors.css'
 
 // The scopes the Things language is typed in: All, Things and Places.
 const THINGS_SCOPES = new Set<string | null>([null, 'things', 'places'])
@@ -28,9 +30,10 @@ let reading: Promise<{ vocabulary: QueryVocabulary; saved: ThingList[] }> | null
 function readWorkspace() {
   const read = <T>(route: string) => searchRequest<T>(route, {})
   reading = Promise.all([
-    read<{ items: ThingClass[] }>('/classes'),
-    read<Tag[]>('/things/tags'),
-    read<{ items: PlaceNode[] }>('/places/tree'),
+    // Each read on its own: one failing leaves the others, and the keys are offered anyway.
+    read<{ items: ThingClass[] }>('/classes').catch(() => ({ items: [] as ThingClass[] })),
+    read<Tag[]>('/things/tags').catch(() => [] as Tag[]),
+    read<{ items: PlaceNode[] }>('/places/tree').catch(() => ({ items: [] as PlaceNode[] })),
     read<{ items: ThingList[] }>('/lists').catch(() => null),
     read<{ items: BuiltinClass[] }>('/classes/builtin').catch(() => null),
   ]).then(([classes, tags, tree, lists, builtins]) => ({

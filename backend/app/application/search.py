@@ -290,6 +290,13 @@ class _ThingsLike:
             # The text asks for a status of its own: no group of their own.
             return None
         base = await _default_search(context, db)
+        if self._status and not any(
+            _hides(self._status, default, request.text, catalog)
+            for default in dict.fromkeys((base, DEFAULT_SEARCH))
+        ):
+            # Neither the workspace's default nor the built-in one (its
+            # fallback) leaves these out: no group, and nothing to read.
+            return None
         page, used, typed, notice = await self._found(base, request.text, catalog, context, db)
         if self._status and not _hides(self._status, used, request.text, catalog):
             # The default search (the one used) lets these Things through:

@@ -16,6 +16,7 @@ import pytest
 from inator_backend_kit.context import OperationContext
 from inator_backend_kit.search_testing import search_isolation_problems
 
+from app.application import search
 from app.application.search import registry
 from tests.test_workspaces_api import personal_id
 from tests.things_support import Member, member
@@ -139,6 +140,27 @@ async def test_wanted_things_the_default_leaves_out_come_in_wanted_before_gone(
     assert _titles(groups["gone"]) == ["KingSmith old belt"]
     assert keys.index("things") < keys.index("wanted") < keys.index("gone")
     assert keys[-1] == "gone", "Gone still comes last"
+
+
+async def test_a_status_group_the_default_lets_through_reads_nothing(
+    api_database, monkeypatch
+) -> None:
+    alice = await member(api_database, "alice")
+    await _kingsmith(alice)
+    real = search.thing_queries.list_things
+    asked: list[str] = []
+
+    async def counting(**kwargs):
+        asked.append(kwargs["q"])
+        return await real(**kwargs)
+
+    monkeypatch.setattr(search.thing_queries, "list_things", counting)
+
+    groups = _groups(await alice.ok("GET", "/api/search", q="kingsm"))
+
+    assert "owned" not in groups
+    assert len(asked) == 4, f"things, places, wanted and gone only: {asked}"
+    assert not any("status:owned is:any" in q for q in asked)
 
 
 @pytest.mark.parametrize("status", ["status:wanted", "status:any"])
@@ -320,12 +342,14 @@ async def test_a_query_with_terms_still_finds_lists_and_classes_by_its_plain_wor
     nas = _groups(await alice.ok("GET", "/api/search", q="class:server nas"))
     servers = _groups(await alice.ok("GET", "/api/search", q="is:place serv"))
     left_out = _groups(await alice.ok("GET", "/api/search", q="status:owned -nas ssd"))
+    group_out = _groups(await alice.ok("GET", "/api/search", q="-(nas) ssd"))
     terms_only = _groups(await alice.ok("GET", "/api/search", q="class:server"))
 
     assert _titles(nas["lists"]) == ["NAS"]
     assert _titles(servers["lists"]) == ["Servers"]
     assert _titles(servers["classes"]) == ["Server"]
     assert _titles(left_out["lists"]) == ["SSD upgrades"], "a word left out with - is no word"
+    assert _titles(group_out["lists"]) == ["SSD upgrades"], "nor is a group left out with -"
     assert sorted(_titles(left_out["things"])) == ["SSD", "Spare SSD"]
     assert "lists" not in terms_only and "classes" not in terms_only, "no plain words: no name"
     assert _titles(terms_only["things"]) == ["hulk"]

@@ -258,23 +258,32 @@ function keyTokens(
 }
 
 /** The plain words of a query, what a name is matched by (`class:server nas`
- * is `nas`): its words and phrases, not its terms, and not a word left out
- * with `-`. A query the language can't read is all words. */
+ * is `nas`): its words and phrases, not its terms, and not what `-` leaves
+ * out, a word or a group (`-(nas) ssd` is `ssd`), as the backend's
+ * `plain_words`. A query the language can't read is all words. */
 export function queryWords(text: string): string {
   const tokens = tokenize(text).filter((token) => token.kind !== 'space')
   if (tokens.some((token) => token.kind === 'error')) return text.trim()
   const words: string[] = []
-  tokens.forEach((token, index) => {
-    if (token.kind !== 'text' && token.kind !== 'phrase') return
+  // A `-` right before the token at `index`.
+  const negated = (index: number) => {
     const before = tokens[index - 1]
-    if (
-      before &&
+    const token = tokens[index] as QueryToken
+    return (
+      !!before &&
       before.kind === 'logic' &&
       before.end === token.start &&
       text[before.start] === '-'
     )
-      return
+  }
+  // For each open group: whether `-` leaves it out.
+  const groups: boolean[] = []
+  tokens.forEach((token, index) => {
     const piece = text.slice(token.start, token.end)
+    if (token.kind === 'logic' && piece === '(') groups.push(negated(index))
+    if (token.kind === 'logic' && piece === ')') groups.pop()
+    if (token.kind !== 'text' && token.kind !== 'phrase') return
+    if (groups.some(Boolean) || negated(index)) return
     words.push(token.kind === 'phrase' ? piece.slice(1, -1).replace(/\\(.)/gu, '$1') : piece)
   })
   return words.join(' ')

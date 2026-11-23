@@ -6,7 +6,6 @@ import { router } from './router'
 import App from './App.vue'
 import './styles/tailwind.css'
 import './styles/modals.css'
-import './styles/query-colors.css'
 
 createApp(App).use(createPinia()).use(router).mount('#app')
 // Ctrl+S / ⌘S never saves the page from inside a dialog, one with no Save included.
