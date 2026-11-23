@@ -98,12 +98,14 @@ export function useScan() {
 
   // The last code read in Open (or typed): its Thing, until Scan another.
   const result = ref<Lookup | null>(null)
+  let lastShownAt = 0
   function show(value: string) {
     const entry = lookup(value)
     if (entry.state === 'text') return go(entry.code)
     result.value = entry
     // Stamped now: a slow look-up answering later keeps its place in the order.
-    const at = Date.now()
+    // Each showing is later than the one before, even within one millisecond.
+    const at = (lastShownAt = Math.max(Date.now(), lastShownAt + 1))
     void (settled.get(value) ?? Promise.resolve()).then(() => remember(entry, at))
   }
   function clearResult() {
