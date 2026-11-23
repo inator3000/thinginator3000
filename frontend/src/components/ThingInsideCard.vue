@@ -98,6 +98,7 @@ const goneText = computed(() => (showGone.value ? 'Hide gone' : `Show ${props.go
         v-for="child in children"
         :key="child.id"
         :thing="child"
+        :within="thing.id"
         :figure="figure(child)"
         :draggable="edit"
       />
@@ -108,6 +109,7 @@ const goneText = computed(() => (showGone.value ? 'Hide gone' : `Show ${props.go
           v-for="child in children"
           :key="child.id"
           :thing="child"
+          :within="thing.id"
           :figure="figure(child)"
           :draggable="edit"
         />

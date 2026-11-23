@@ -4,13 +4,15 @@ import { useRouter } from 'vue-router'
 import { Icon, Row, ToneChip } from '@inator/ui-kit/v2'
 import type { ThingSummary } from '../api/contracts'
 import { useThingDrag } from '../lib/thingDrag'
-import { insideText, STATUS_LABELS } from '../lib/things'
+import { insideText, pathBelow, STATUS_LABELS } from '../lib/things'
 import ThingThumb from './ThingThumb.vue'
 import ThingPath from './ThingPath.vue'
 
 const props = withDefaults(
   defineProps<{
     thing: ThingSummary
+    /** The Thing whose own page lists it: the line says only where it lives below that one. */
+    within?: string
     last?: boolean
     /** A warning chip on the second line ("not a Memory module"). */
     flag?: string
@@ -43,6 +45,7 @@ const props = withDefaults(
     link?: boolean
   }>(),
   {
+    within: undefined,
     last: false,
     flag: '',
     figure: '',
@@ -69,8 +72,10 @@ const away = computed(() => props.thing.status !== 'owned')
 // Wanted is a wishlist: its chip says so, and only what is gone fades.
 const gone = computed(() => props.thing.status === 'gone')
 // The second line says where it lives, and only that: a Thing with no place
-// has none, never its maker in place of it. The sorted-by value comes first.
-const showsPath = computed(() => !props.sorted && props.thing.path.length > 0)
+// has none, never its maker in place of it. The sorted-by value comes first;
+// on the page of the place it is in, that place goes without saying.
+const path = computed(() => pathBelow(props.thing.path, props.within))
+const showsPath = computed(() => !props.sorted && path.value.length > 0)
 const metaText = computed(() => props.sorted)
 // How many, as its own mark on the line, as a tile has it on its frame.
 const quantityText = computed(() => (props.thing.quantity > 1 ? `×${props.thing.quantity}` : ''))
@@ -116,7 +121,7 @@ function activate(event: MouseEvent) {
       <span v-if="quantityText" class="t-mono t-dim" :title="`Quantity: ${thing.quantity}`">{{
         quantityText
       }}</span>
-      <ThingPath v-if="showsPath" :path="thing.path" />
+      <ThingPath v-if="showsPath" :path="path" />
       <span v-else-if="metaText" class="t-line">{{ metaText }}</span>
     </span>
     <span v-if="note" class="t-row__note" :title="note">{{ note }}</span>

@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ThingSummary } from '../api/contracts'
 import { useThingDrag } from '../lib/thingDrag'
-import { insideText } from '../lib/things'
+import { insideText, pathBelow } from '../lib/things'
 import { Icon, useAuthedImage } from '@inator/ui-kit/v2'
 import { images } from '../lib/files'
 import ThingPath from './ThingPath.vue'
@@ -12,6 +12,8 @@ import ThingTileFace from './ThingTileFace.vue'
 const props = withDefaults(
   defineProps<{
     thing: ThingSummary
+    /** The Thing whose own page lists it: the line says only where it lives below that one. */
+    within?: string
     /** Top-left badge; defaults to wanted/gone or how many are inside. */
     badge?: string
     /** On the second line, in place of where it lives: what the list is sorted by. */
@@ -33,6 +35,7 @@ const props = withDefaults(
     pickable?: boolean
   }>(),
   {
+    within: undefined,
     badge: '',
     figure: '',
     note: '',
@@ -83,7 +86,9 @@ const faceBadge = computed(() =>
 const cover = useAuthedImage(images, () => props.thing.cover?.thumbnail_url)
 // The line under the name is where it lives, and only that: a Thing with no
 // place has nothing there, never its maker in place of it. The line stays,
-// empty, so a tile with no place is as tall as the ones beside it.
+// empty, so a tile with no place is as tall as the ones beside it. On the
+// page of the place it is in, that place goes without saying.
+const path = computed(() => pathBelow(props.thing.path, props.within))
 </script>
 
 <template>
@@ -121,7 +126,7 @@ const cover = useAuthedImage(images, () => props.thing.cover?.thumbnail_url)
       </template>
       <template #meta>
         <span v-if="figure" class="t-mono t-tile__meta" :title="figure">{{ figure }}</span>
-        <ThingPath v-else-if="thing.path.length" :path="thing.path" class="t-tile__meta" />
+        <ThingPath v-else-if="path.length" :path="path" class="t-tile__meta" />
         <span v-else class="t-tile__meta" />
       </template>
     </ThingTileFace>

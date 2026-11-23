@@ -117,6 +117,13 @@ export function pathText(path: readonly ThingRef[]): string {
   return path.map((step) => step.name).join(' › ')
 }
 
+/** Where a Thing lives below `within`, the Thing whose own page lists it:
+    nothing for one directly in it, the whole path for one not in it at all. */
+export function pathBelow(path: readonly ThingRef[], within?: string): readonly ThingRef[] {
+  const at = within ? path.findIndex((step) => step.id === within) : -1
+  return at < 0 ? path : path.slice(at + 1)
+}
+
 type PlaceTreeNode = Pick<PlaceNode, 'id' | 'name' | 'parent_id'>
 
 /** A place picker's options, in the tree's order, each labelled with its path (`Garage › Rack`). */
