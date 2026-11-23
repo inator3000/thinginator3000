@@ -1,6 +1,7 @@
 // On a phone the app's sections are a tab bar at the foot: Dashboard, Things,
 // Lists and Maintenance are tabs, and More holds Classes with the account,
-// Settings and Sign out. On a desktop the sidebar still lists all five.
+// Settings and Sign out; Things' selection bar stands over the tabs, not on
+// them. On a desktop the sidebar still lists all five.
 // In Chromium, with the kit's stylesheet; the API is answered here.
 import '@inator/ui-kit/style/core.css'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -18,6 +19,8 @@ const mocks = vi.hoisted(() => {
 
 import App from '../../src/App.vue'
 import { setTokensFromResponse, type User } from '../../src/api/client'
+import type { ThingListItem } from '../../src/api/contracts'
+import ThingsSelectionBar from '../../src/components/ThingsSelectionBar.vue'
 import { useAuthStore } from '../../src/stores/auth'
 
 const home = {
@@ -36,7 +39,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function openAt(path: string): Promise<Router> {
+async function openAt(path: string, selecting = false): Promise<Router> {
   mocks.fetcher.mockImplementation(async () => new Response(null, { status: 404 }))
   setActivePinia(createPinia())
   useAuthStore().applyUser({
@@ -50,7 +53,16 @@ async function openAt(path: string): Promise<Router> {
     default_workspace_id: home.id,
   } as unknown as User)
   setTokensFromResponse({ access_token: 'this-tab-access-token' })
-  const pageView = { render: () => h('p', { id: 'the-page' }, 'a page') }
+  // Selecting: Things' selection bar up, one thing picked.
+  const picked = [{ id: 't1', name: 'Drill' } as unknown as ThingListItem]
+  const pageView = {
+    render: () => [
+      h('p', { id: 'the-page' }, 'a page'),
+      selecting
+        ? h(ThingsSelectionBar, { picked, allPicked: false, loadedOf: '', columns: [] })
+        : null,
+    ],
+  }
   const router = createRouter({
     history: createMemoryHistory(),
     routes: ['/', '/things', '/lists', '/maintenance', '/classes', '/settings/:rest(.*)*'].map(
@@ -111,6 +123,25 @@ describe('on a phone (390px)', () => {
     await flushPromises()
     await new Promise((resolve) => setTimeout(resolve, 400))
     expect(router.currentRoute.value.path).toBe('/classes')
+  })
+
+  it('keeps every tab in reach while Things has a selection bar up', async () => {
+    await page.viewport(390, 844)
+    await openAt('/things', true)
+    const selection = document.querySelector('.ik-selection-bar')?.getBoundingClientRect()
+    const nav = [...document.querySelectorAll('nav')].find(
+      (one) => shown(one) && one.getBoundingClientRect().top > innerHeight - 150,
+    )
+    expect(selection).toBeDefined()
+    expect(nav).toBeDefined()
+    expect(selection?.bottom).toBeLessThanOrEqual(nav?.getBoundingClientRect().top ?? 0)
+    const reachable = [...(nav?.querySelectorAll<HTMLElement>('a, button') ?? [])].map((tab) => {
+      const box = tab.getBoundingClientRect()
+      return tab.contains(
+        document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2),
+      )
+    })
+    expect(reachable).toEqual([true, true, true, true, true])
   })
 })
 
