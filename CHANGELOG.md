@@ -544,7 +544,13 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   default hides gone Things (`status:owned`, `-status:gone`), gone Things and
   places come last in their own Gone group unless the text names a `status:`.
   Arrows and Enter open a result, "See all" hands the text to the Things
-  page, and the last picks show while the field is empty.
+  page. The empty field shows the last picks, the saved searches and the
+  language's keys (`class:`, `tag:`, `place:`, `status:`, `is:`, `sort:`);
+  the pages are under Pages, or found by name. As you type, it suggests keys
+  (`cla` → `class:`) and the workspace's classes, tags and places after
+  `class:`, `tag:` and `place:`; Tab or Enter on one puts it in the field.
+  Lists, classes and pages are matched by a query's plain words, so
+  `class:server nas` still finds a list called NAS.
 - **Accounts and workspaces:** the first account registers with
   `BOOTSTRAP_CODE` and is the admin (README «Setup»); everyone else by
   invite unless an admin opens or closes registration. Invites read

@@ -110,6 +110,16 @@ const SECTION_NAMES: Record<string, string> = {
   purchase: 'Purchase & warranty',
 }
 
+/** The keys the empty search offers to start from, as `key:` and what each searches. */
+export function startingKeys(): QuerySuggestion[] {
+  return ['class', 'tag', 'place', 'status', 'is', 'sort'].map((key) => ({
+    label: `${key}:`,
+    detail: QUERY_KEYS.find((one) => one.key === key)?.detail ?? '',
+    text: `${key}:`,
+    caret: key.length + 1,
+  }))
+}
+
 /** The built-in field `section.field` names (`purchase.price`, `details.maker`), if it names one. */
 function sectionField(section: string, field: string) {
   const fields = SECTION_FIELDS[section]
@@ -245,6 +255,29 @@ function keyTokens(
     push('dot', start + first.length, start + first.length + 1)
     push('key', start + first.length + 1, start + first.length + 1 + (match[3] as string).length)
   }
+}
+
+/** The plain words of a query, what a name is matched by (`class:server nas`
+ * is `nas`): its words and phrases, not its terms, and not a word left out
+ * with `-`. A query the language can't read is all words. */
+export function queryWords(text: string): string {
+  const tokens = tokenize(text).filter((token) => token.kind !== 'space')
+  if (tokens.some((token) => token.kind === 'error')) return text.trim()
+  const words: string[] = []
+  tokens.forEach((token, index) => {
+    if (token.kind !== 'text' && token.kind !== 'phrase') return
+    const before = tokens[index - 1]
+    if (
+      before &&
+      before.kind === 'logic' &&
+      before.end === token.start &&
+      text[before.start] === '-'
+    )
+      return
+    const piece = text.slice(token.start, token.end)
+    words.push(token.kind === 'phrase' ? piece.slice(1, -1).replace(/\\(.)/gu, '$1') : piece)
+  })
+  return words.join(' ')
 }
 
 /** The server counts a span in code points; a string index counts UTF-16 units. */
