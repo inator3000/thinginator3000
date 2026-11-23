@@ -20,13 +20,15 @@ const router = useRouter()
 const auth = useAuthStore()
 
 const isPublic = computed(() => !!route.meta.public)
-// Lists join the menu with their page.
+// Lists join the menu with their page. On a phone the four marked ones are
+// the tab bar's tabs; Classes, the account, Settings and Sign out are in More.
+const tab = { phoneTab: true }
 const nav = [
-  menuItem('Dashboard', '/', navIcons.dashboard),
-  menuItem('Things', '/things', navIcons.inventory),
-  menuItem('Lists', '/lists', navIcons.lists),
+  menuItem('Dashboard', '/', navIcons.dashboard, tab),
+  menuItem('Things', '/things', navIcons.inventory, tab),
+  menuItem('Lists', '/lists', navIcons.lists, tab),
   // Its badge: how many entries are overdue.
-  menuItem('Maintenance', '/maintenance', navIcons.tasks, { badge: maintenanceBadge }),
+  menuItem('Maintenance', '/maintenance', navIcons.tasks, { badge: maintenanceBadge, ...tab }),
   menuItem('Classes', '/classes', navIcons.categories),
 ]
 const bottomNav = [
@@ -75,6 +77,9 @@ const brandColors = { primary: '#ff7a1a', primaryHover: '#ff9a4d', primaryPresse
     @select-workspace="selectWorkspace"
     brand-name="Thing"
     :brand-colors="brandColors"
+    phone-tabs
+    phone-tabs-more="always"
+    phone-tabs-style="floating"
   >
     <template #public><router-view /></template>
     <InlineNotice v-if="auth.sessionError" class="app-session-notice" tone="warning">
