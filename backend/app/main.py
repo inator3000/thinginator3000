@@ -119,8 +119,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await workers.stop()
         if sender is not None:
             await sender.aclose()
-        if ntfy_sender is not None:
-            await ntfy_sender.aclose()
+        await ntfy_sender.aclose()
         await dispose_database()
 
 

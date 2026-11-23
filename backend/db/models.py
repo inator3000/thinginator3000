@@ -1376,6 +1376,7 @@ class NotificationPreference(NotificationPreferenceMixin, Base):
 
 
 class NotificationSettings(NotificationSettingsMixin, Base):
-    """An account's quiet hours, on its zone's clock."""
+    """An account's quiet hours, on its zone's clock, and its own ntfy topic
+    URL and access token (plain text, never answered: no keyring here)."""
 
     __tablename__ = "notification_settings"

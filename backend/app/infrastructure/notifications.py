@@ -1,6 +1,6 @@
 """This server's notifications: Thinginator's events on its tables, and the
 channels it delivers (the inbox always; Web Push when its VAPID keys are
-set; ntfy when ``NTFY_URL`` is)."""
+set; ntfy always, to each account's own topic once it sets one)."""
 
 from __future__ import annotations
 
@@ -33,8 +33,7 @@ def notifier() -> Notifier:
     channels = [Channel.INBOX]
     if push.vapid() is not None:
         channels.append(Channel.PUSH)
-    if ntfy.sender() is not None:
-        channels.append(Channel.NTFY)
+    channels.append(Channel.NTFY)
     return Notifier(EVENTS, TABLES, available=tuple(channels))
 
 

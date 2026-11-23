@@ -54,6 +54,7 @@ const sections = computed<SettingsDialogSection[]>(() => [
       'digest',
       'maintenance',
       'time zone',
+      'ntfy',
     ],
   },
   settingsSections.tokens,

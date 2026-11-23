@@ -12,7 +12,9 @@ Four new tables (backend-kit's notifications mixins), gone with their account:
   retried by the delivery worker;
 - ``notification_preferences``: an account's choice of one event on one
   channel (no row: the event's default);
-- ``notification_settings``: an account's quiet hours and their zone.
+- ``notification_settings``: an account's quiet hours and their zone, and its
+  own ntfy topic URL and access token (none: no ntfy for that account). The
+  token is never answered by any route.
 
 One row written per account whose digest switch is on: the digest's push
 preference, which is the switch from now on. ``maintenance_digest_settings.
@@ -137,6 +139,8 @@ def upgrade() -> None:
         sa.Column("quiet_from", sa.Time(), nullable=True),
         sa.Column("quiet_to", sa.Time(), nullable=True),
         sa.Column("time_zone", sa.String(length=64), server_default="Europe/Kyiv", nullable=False),
+        sa.Column("ntfy_url", sa.String(length=512), nullable=True),
+        sa.Column("ntfy_token", sa.Text(), nullable=True),
         sa.Column(
             "updated_at",
             sa.DateTime(timezone=True),
@@ -146,6 +150,10 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "(quiet_from IS NULL) = (quiet_to IS NULL)",
             name="ck_notification_settings_quiet_pair",
+        ),
+        sa.CheckConstraint(
+            "ntfy_token IS NULL OR ntfy_url IS NOT NULL",
+            name="ck_notification_settings_ntfy_token_url",
         ),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("user_id"),
