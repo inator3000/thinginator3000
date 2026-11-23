@@ -229,6 +229,27 @@ describe('Scan, showing what a code leads to', () => {
     expect(recentNames()).toEqual(['Box 41', 'Box 42'])
   })
 
+  it('a slow look-up keeps its place: the list is in the order the Things were shown', async () => {
+    let answerSlow = () => {}
+    api.thingByAsset.mockImplementation((number: string) => {
+      const one = { ...thing(`Box ${number}`), asset_label: `000-0${number}` }
+      return number === '41'
+        ? new Promise((resolve) => {
+            answerSlow = () => resolve(one)
+          })
+        : Promise.resolve(one)
+    })
+    await open()
+    await typeAndFind('42')
+    await vi.waitFor(() => expect(recentNames()).toEqual(['Box 42']))
+    // 41 is shown and still looking up when 42, known already, is shown again.
+    await typeAndFind('41')
+    await typeAndFind('42')
+    await vi.waitFor(() => expect(recentNames()).toEqual(['Box 42']))
+    answerSlow()
+    await vi.waitFor(() => expect(recentNames()).toEqual(['Box 42', 'Box 41']))
+  })
+
   it('a code passing the camera in What’s inside is not a scan', async () => {
     api.thingByAsset.mockResolvedValue(box())
     api.listThings.mockResolvedValue(inside())

@@ -31,7 +31,7 @@ const insideLine = computed(() => {
       <template #icon><Icon name="success" /></template>
     </CardHeader>
     <CardContent>
-      <p v-if="entry.state === 'found'" class="t-result__inside">{{ insideLine }}</p>
+      <p v-if="entry.state === 'found'" class="t-meta t-result__inside">{{ insideLine }}</p>
       <div class="t-result__actions">
         <Button @click="emit('again')">Scan another</Button>
         <Button variant="primary" :disabled="entry.state === 'loading'" @click="emit('open')">
@@ -46,10 +46,6 @@ const insideLine = computed(() => {
 <style scoped>
 .t-result__inside {
   margin: 0 0 12px;
-  color: var(--color-text-muted);
-  font-size: 13.5px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
 }
 .t-result__actions {
   display: flex;

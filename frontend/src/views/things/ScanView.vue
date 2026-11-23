@@ -94,9 +94,9 @@ const ago = (at: number) => {
                 <ToneChip>{{ one.label || '—' }}</ToneChip>
               </template>
               <span class="t-line">{{ one.name }}</span>
-              <span class="t-line t-dim t-scan__where">{{ one.where || 'No place' }}</span>
+              <span class="t-meta"><span class="t-line">{{ one.where || 'No place' }}</span></span>
               <template #trailing>
-                <span class="t-dim t-scan__at">{{ ago(one.at) }}</span>
+                <span class="t-meta t-scan__at">{{ ago(one.at) }}</span>
               </template>
             </Row>
           </CardRows>
@@ -197,10 +197,6 @@ const ago = (at: number) => {
   color: var(--color-text-muted);
   font-size: 13px;
 }
-.t-scan__where,
-.t-scan__at {
-  font-size: 12px;
-}
 .t-scan__at {
   white-space: nowrap;
 }
@@ -214,8 +210,10 @@ const ago = (at: number) => {
   .t-scan__camera {
     height: min(52dvh, 440px);
   }
+  /* Clear of the phone's floating tab bar, by the reach the kit measures
+     and publishes (0 with the keyboard open), and a little air. */
   .t-scan__result {
-    scroll-margin-bottom: 96px;
+    scroll-margin-bottom: calc(var(--ik-app-tabs-height, 0px) + 12px);
   }
 }
 </style>

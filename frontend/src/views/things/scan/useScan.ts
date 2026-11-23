@@ -102,7 +102,9 @@ export function useScan() {
     const entry = lookup(value)
     if (entry.state === 'text') return go(entry.code)
     result.value = entry
-    void (settled.get(value) ?? Promise.resolve()).then(() => remember(entry))
+    // Stamped now: a slow look-up answering later keeps its place in the order.
+    const at = Date.now()
+    void (settled.get(value) ?? Promise.resolve()).then(() => remember(entry, at))
   }
   function clearResult() {
     result.value = null
@@ -140,7 +142,7 @@ export function useScan() {
   // opens in is the one it stays in.
   const workspace = () => String(workspaceStore.activeWorkspaceId ?? '')
   const recents = ref<Recent[]>(readRecents(workspace()))
-  function remember(entry: Lookup) {
+  function remember(entry: Lookup, at: number) {
     if (!entry.thing) return
     const where = workspace()
     const one: Recent = {
@@ -148,9 +150,13 @@ export function useScan() {
       name: entry.thing.name,
       where: placeOf(entry.thing),
       to: `/things/${entry.thing.id}${where ? `?workspace=${encodeURIComponent(where)}` : ''}`,
-      at: Date.now(),
+      at,
     }
-    recents.value = [one, ...recents.value.filter((old) => old.to !== one.to)].slice(0, 5)
+    // Newest first by when each was shown; a later showing of it wins.
+    if (recents.value.some((old) => old.to === one.to && old.at > at)) return
+    recents.value = [one, ...recents.value.filter((old) => old.to !== one.to)]
+      .sort((a, b) => b.at - a.at)
+      .slice(0, 5)
     write(recentKey(where), JSON.stringify(recents.value))
   }
 

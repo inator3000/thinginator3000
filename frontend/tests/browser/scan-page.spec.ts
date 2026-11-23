@@ -269,9 +269,17 @@ describe('Scan renders each of its states', () => {
   }
 })
 
-const BOTTOM_BAR = 96
+// The floating tab bar's reach, as the kit's AppTabBar publishes it on the
+// root; the shell is not mounted here. Taller than any phone's, so a margin
+// of a fixed size would not clear it.
+const TAB_BAR = 140
 
 describe('Scan on a phone', () => {
+  beforeEach(() =>
+    document.documentElement.style.setProperty('--ik-app-tabs-height', `${TAB_BAR}px`),
+  )
+  afterEach(() => document.documentElement.style.removeProperty('--ik-app-tabs-height'))
+
   it('a code the camera reads brings its Thing into view, Open too, once it is looked up', async () => {
     // What a 390 × 844 phone shows of a page under Chrome's address bar and
     // the system's bars.
@@ -296,9 +304,9 @@ describe('Scan on a phone', () => {
         (one) => one.textContent?.trim() === 'Open',
       )!
       expect(result.getBoundingClientRect().top).toBeGreaterThanOrEqual(0)
-      // Above the app's bottom bar, which covers a phone's last 96 px.
+      // Above the app's floating tab bar, by the reach the kit publishes.
       expect(openButton.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-        window.innerHeight - BOTTOM_BAR,
+        window.innerHeight - TAB_BAR,
       )
     })
   })
