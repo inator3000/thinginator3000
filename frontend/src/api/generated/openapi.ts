@@ -2717,10 +2717,6 @@ export interface components {
              * @enum {string}
              */
             invite_creators: "admins" | "all";
-            /** Invite Default Expires In */
-            invite_default_expires_in: string;
-            /** Invite Max Expires In */
-            invite_max_expires_in: string | null;
             /**
              * Registration Mode
              * @enum {string}
@@ -2731,8 +2727,6 @@ export interface components {
         AdminSettingsPatch: {
             /** Invite Creators */
             invite_creators?: ("admins" | "all") | null;
-            /** Invite Default Expires In */
-            invite_default_expires_in?: string | null;
             /** Registration Mode */
             registration_mode?: ("invite" | "open" | "closed") | null;
         };
@@ -4251,10 +4245,6 @@ export interface components {
         InviteSettingsOut: {
             /** Can Create */
             can_create: boolean;
-            /** Default Expires In */
-            default_expires_in: string;
-            /** Max Expires In */
-            max_expires_in: string | null;
         };
         /** LayoutCardIn */
         LayoutCardIn: {
@@ -6470,8 +6460,6 @@ export interface components {
         };
         /** _GenerateInviteIn */
         _GenerateInviteIn: {
-            /** Expiresin */
-            expiresIn?: string | null;
             /** Note */
             note?: string | null;
         };
@@ -15745,17 +15733,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HashedInviteOut"];
-                };
-            };
-            /** @description expires_in is not a lifetime this server accepts for an invite */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: string;
-                    };
                 };
             };
             /** @description The access token is missing, invalid or expired, or its session has ended */

@@ -12,21 +12,6 @@
             "title": "Invite Creators",
             "type": "string"
           },
-          "invite_default_expires_in": {
-            "title": "Invite Default Expires In",
-            "type": "string"
-          },
-          "invite_max_expires_in": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Invite Max Expires In"
-          },
           "registration_mode": {
             "enum": [
               "invite",
@@ -39,9 +24,7 @@
         },
         "required": [
           "registration_mode",
-          "invite_creators",
-          "invite_default_expires_in",
-          "invite_max_expires_in"
+          "invite_creators"
         ],
         "title": "AdminSettingsOut",
         "type": "object"
@@ -63,18 +46,6 @@
               }
             ],
             "title": "Invite Creators"
-          },
-          "invite_default_expires_in": {
-            "anyOf": [
-              {
-                "maxLength": 16,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Invite Default Expires In"
           },
           "registration_mode": {
             "anyOf": [
@@ -4292,27 +4263,10 @@
           "can_create": {
             "title": "Can Create",
             "type": "boolean"
-          },
-          "default_expires_in": {
-            "title": "Default Expires In",
-            "type": "string"
-          },
-          "max_expires_in": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Expires In"
           }
         },
         "required": [
-          "can_create",
-          "default_expires_in",
-          "max_expires_in"
+          "can_create"
         ],
         "title": "InviteSettingsOut",
         "type": "object"
@@ -11301,18 +11255,8 @@
         "type": "object"
       },
       "_GenerateInviteIn": {
+        "additionalProperties": false,
         "properties": {
-          "expiresIn": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expiresin"
-          },
           "note": {
             "anyOf": [
               {
@@ -37391,24 +37335,6 @@
               }
             },
             "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "detail": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "detail"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "expires_in is not a lifetime this server accepts for an invite"
           },
           "401": {
             "content": {
