@@ -354,6 +354,26 @@ describe('Scan without a camera', () => {
     await vi.waitFor(() => expect(where(router)).toBe('/a/000-042'))
   })
 
+  it('a camera refused while Scan is open is told in an alert that was there already', async () => {
+    let refuse = () => {}
+    camera = () =>
+      new Promise((_, reject) => {
+        refuse = () => reject(new DOMException('no', 'NotAllowedError'))
+      })
+    await open()
+    // Live regions announce what changes in them, not what comes in with them.
+    const alerts = [...document.querySelectorAll('[role="alert"]')]
+    refuse()
+    await vi.waitFor(() =>
+      expect(document.querySelector('.t-trouble')?.textContent).toContain(
+        'Camera access is blocked',
+      ),
+    )
+    const told = document.querySelector('.t-trouble')!.closest('[role="alert"]')
+    expect(told).not.toBeNull()
+    expect(alerts).toContain(told)
+  })
+
   it('Try again, once the camera is allowed, brings the camera back and reads codes', async () => {
     api.thingByAsset.mockResolvedValue(box())
     api.listThings.mockResolvedValue(inside())

@@ -35,14 +35,16 @@ const { mode, camera, result, typed, cards, recents } = scan
 const problem = computed(() =>
   camera.value === 'starting' || camera.value === 'live' ? null : camera.value,
 )
+// A camera problem is told in the card, as tall as its words and steps,
+// not in the scanner's frame (the camera's height, its problem drawn over
+// it): the scanner stays, hidden, and Try again starts it again. The alert
+// that tells it is always there, so a screen reader announces it as it
+// comes, as the scanner's own alert was.
+const scanner = useTemplateRef<InstanceType<typeof CodeScanner>>('scanner')
+const retry = () => void scanner.value?.start()
 // A Thing read lands under the camera on a phone: brought into view, above
 // the bottom bar (its scroll margin), when it is not already; again once it
 // is looked up, as what is inside it makes it taller.
-// A camera problem is told in the card, as tall as its words and steps,
-// not in the scanner's frame (the camera's height, its problem drawn over
-// it): the scanner stays, hidden, and Try again starts it again.
-const scanner = useTemplateRef<InstanceType<typeof CodeScanner>>('scanner')
-const retry = () => void scanner.value?.start()
 const resultCard = useTemplateRef<InstanceType<typeof ScanResult>>('resultCard')
 watch([result, () => result.value?.state], async ([now]) => {
   if (!now) return
@@ -125,8 +127,10 @@ const ago = (at: number) => {
           </template>
         </CardHeader>
         <CardContent>
-          <div v-if="problem" class="t-scan__trouble">
-            <CameraTrouble :problem="problem" :retry="retry" :row="problem === 'none'" />
+          <div role="alert">
+            <div v-if="problem" class="t-scan__trouble">
+              <CameraTrouble :problem="problem" :retry="retry" :row="problem === 'none'" />
+            </div>
           </div>
           <CodeScanner
             v-show="!problem"

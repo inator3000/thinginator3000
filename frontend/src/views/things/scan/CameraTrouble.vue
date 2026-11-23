@@ -23,7 +23,7 @@ const canRetry = computed(
 </script>
 
 <template>
-  <div class="t-trouble" :class="{ 't-trouble--row': row }" role="status">
+  <div class="t-trouble" :class="{ 't-trouble--row': row }">
     <ScanArt :kind="problem === 'none' ? 'none' : 'blocked'" :size="row ? 88 : 112" />
     <div class="t-trouble__copy">
       <h2 class="t-trouble__title">{{ PROBLEM_TITLE[problem] }}</h2>
