@@ -20,7 +20,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@inator/ui-kit": "1.92.2",
+    "@inator/ui-kit": "1.92.3",
     "jsqr": "^1.4.0",
     "lean-qr": "^2.7.4",
     "pinia": "^4.1.0",
