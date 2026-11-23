@@ -40,6 +40,9 @@ async def signed_in() -> AsyncIterator[tuple[str, str]]:
         await connection.run_sync(Base.metadata.create_all)
     async with get_session()() as db:
         invite = await admins_invite(db)
+    # Its own peer: the kit limits registrations per client, and other tests
+    # register from the default one.
+    host = f"account-{uuid4().hex[:6]}"
     status, registered, _cookies = await app_request(
         "POST",
         "/api/auth/register",
@@ -48,6 +51,7 @@ async def signed_in() -> AsyncIterator[tuple[str, str]]:
             "password": "account-routes-password",
             "invite_code": invite,
         },
+        client_host=host,
     )
     assert status == 200, registered
     access = registered["access_token"]
@@ -56,6 +60,7 @@ async def signed_in() -> AsyncIterator[tuple[str, str]]:
         "/api/tokens",
         payload={"name": "a script", "expiresIn": "90d"},
         headers={"authorization": f"Bearer {access}"},
+        client_host=host,
     )
     assert status == 200, minted
     yield access, minted["plaintext"]
