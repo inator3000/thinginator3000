@@ -13,6 +13,7 @@ const scaled = (scale: number) => ({
   name: `chromium@${scale}`,
   include: [
     'tests/browser/maintenance-state-layout.spec.ts',
+    'tests/browser/scan-page.spec.ts',
     'tests/browser/things-query-box.spec.ts',
     'tests/browser/things-table-lead.spec.ts',
   ],
