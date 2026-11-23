@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlsplit
+from uuid import UUID
 
 import pytest
 from inator_backend_kit.notifications import Channel, DeliveryWorker, Notifier
@@ -18,6 +19,7 @@ from inator_backend_kit.notifications import Channel, DeliveryWorker, Notifier
 from app.application.maintenance import digest
 from app.application.maintenance.notices import EVENTS
 from app.infrastructure.notifications import TABLES
+from tests.test_workspaces_api import joined
 from tests.things_support import member
 
 pytestmark = pytest.mark.asyncio
@@ -128,3 +130,70 @@ async def test_one_account_never_reads_or_marks_anothers_notifications(api_datab
     status, _body, _ = await alice.call("POST", f"{INBOX}/{mine['id']}/read")
     assert status == 204
     assert (await alice.ok("GET", f"{INBOX}/unread-count")) == {"unread": 0}
+
+
+async def test_leaving_a_workspace_takes_its_notifications_from_the_leaver_only(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    space = (await alice.ok("POST", "/api/workspaces", {"name": "Workshop"}))["id"]
+    await joined(alice, bob, space, "editor")
+    alice_id = UUID((await alice.ok("GET", "/api/auth/me"))["id"])
+    bob_id = UUID((await bob.ok("GET", "/api/auth/me"))["id"])
+    notifier = _notifier()
+    async with api_database.session_factory() as db, db.begin():
+        for person in (alice_id, bob_id):
+            await notifier.notify(
+                db,
+                user_id=person,
+                event="maintenance.due",
+                title="Oil · Lathe",
+                dedupe_key="due:lathe",
+                workspace_id=UUID(space),
+                now=NOW,
+            )
+            await notifier.notify(
+                db,
+                user_id=person,
+                event="maintenance.due",
+                title="Oil · Car",
+                dedupe_key="due:car",
+                now=NOW,
+            )
+
+    await bob.ok("DELETE", f"/api/workspaces/{space}/members/{bob_id}")
+
+    assert [item["title"] for item in (await bob.ok("GET", INBOX))["items"]] == ["Oil · Car"]
+    assert sorted(item["title"] for item in (await alice.ok("GET", INBOX))["items"]) == [
+        "Oil · Car",
+        "Oil · Lathe",
+    ]
+
+
+class FakeNtfy:
+    """The ntfy server's half: what it was asked to publish."""
+
+    def __init__(self) -> None:
+        self.published: list[dict] = []
+
+    async def send(self, user_id, title, body="", **options):
+        self.published.append({"user": user_id, "title": title, "body": body, **options})
+        return type("Result", (), {"status": "sent", "error": None})()
+
+
+async def test_an_account_that_ticks_ntfy_gets_its_due_entries_there(api_database) -> None:
+    alice = await member(api_database, "alice")
+    car = await alice.thing("Car")
+    await _due(alice, car, "Oil", "2026-11-17")
+    await alice.ok("PUT", f"{INBOX}/preferences", {"events": {"maintenance.due": {"ntfy": True}}})
+    notifier = Notifier(EVENTS, TABLES, available=(Channel.INBOX, Channel.NTFY))
+    ntfy = FakeNtfy()
+
+    await digest.run_digest(api_database.session_factory, notifier, now=lambda: NOW)
+    await DeliveryWorker(notifier, api_database.session_factory, ntfy=ntfy).run_once(NOW)
+
+    [published] = ntfy.published
+    assert (published["title"], published["body"]) == ("Oil · Car", "Due today")
+    assert urlsplit(published["url"]).path == f"/things/{car['id']}"
+    assert str(published["user"]) == (await alice.ok("GET", "/api/auth/me"))["id"]
