@@ -1,6 +1,6 @@
 """``GET /api/search``: the shell's "/" dialog, over the providers of
 ``app.application.search``. Read like ``GET /things``: every member of the
-workspace, an API token for its workspaces with read scope."""
+workspace, an API token with the ``all`` scope."""
 
 from __future__ import annotations
 

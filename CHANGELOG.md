@@ -534,8 +534,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   one search over Things, places, lists, classes and the menu's pages, on
   every page, the Things page included; "Search /" sits in the sidebar and a
   magnifier in the phone bar. It takes the Things search language
-  (`class:server ram>=64`) over the workspace's default search; gone Things
-  come last in their own Gone group unless the text names a `status:`.
+  (`class:server ram>=64`) over the workspace's default search; while the
+  default hides gone Things (`status:owned`, `-status:gone`), gone Things and
+  places come last in their own Gone group unless the text names a `status:`.
   Arrows and Enter open a result, "See all" hands the text to the Things
   page, and the last picks show while the field is empty.
 - **Accounts and workspaces:** the first account registers with

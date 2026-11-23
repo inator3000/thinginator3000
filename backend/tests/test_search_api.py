@@ -108,7 +108,7 @@ async def test_gone_things_come_last_in_their_own_group_while_no_status_is_named
     assert _titles(plain["gone"]) == ["SSD old"]
     assert plain["gone"]["label"] == "Gone"
     assert plain["gone"]["hits"][0]["url"] == f"/things/{seed['sold']['id']}"
-    assert plain["gone"]["more_url"] == "/things?default=1&q=ssd%20status%3Agone"
+    assert plain["gone"]["more_url"] == "/things?default=1&q=ssd%20status%3Agone%20is%3Aany"
     assert "SSD old" not in _titles(plain["things"])
     # A gone Thing named exactly is no top hit: the dialog leads with score 1 only.
     assert exact["gone"]["hits"][0]["score"] < 1.0
@@ -150,6 +150,65 @@ async def test_things_and_places_search_over_the_workspaces_default_search(
     assert _titles(wanted["gone"]) == ["SSD old"], "status:wanted leaves gone ones out"
     assert sorted(_titles(everything["things"])) == ["SSD", "SSD old", "SSD wish", "Spare SSD"]
     assert "gone" not in everything, "gone ones are among the Things already"
+
+
+@pytest.mark.parametrize("default", ["status:owned OR class:server", "(status:any class:server)"])
+async def test_a_default_that_lets_some_gone_ones_through_shows_none_twice(
+    api_database, default
+) -> None:
+    alice = await member(api_database, "alice")
+    seed = await _seed(alice)
+    await alice.thing("SSD box", class_ids=[seed["server"]["id"]], status="gone")
+    await _set_default(alice, default)
+
+    groups = _groups(await alice.ok("GET", "/api/search", q="ssd"))
+
+    assert "SSD box" in _titles(groups["things"])
+    assert "gone" not in groups
+
+
+@pytest.mark.parametrize(
+    ("default", "typed"),
+    [
+        ("maker:hp", "details.manufacturer:dell"),
+        ("purchase.shop:amazon", "purchase.vendor:ebay"),
+    ],
+)
+async def test_a_term_typed_under_another_name_takes_the_default_terms_place(
+    api_database, default, typed
+) -> None:
+    alice = await member(api_database, "alice")
+    await alice.thing("SSD hp", manufacturer="HP", vendor="Amazon")
+    await alice.thing("SSD dell", manufacturer="Dell", vendor="eBay")
+    await _set_default(alice, default)
+
+    groups = _groups(await alice.ok("GET", "/api/search", q=f"ssd {typed}"))
+
+    assert _titles(groups["things"]) == ["SSD dell"]
+
+
+async def test_a_default_hiding_gone_ones_by_a_negated_status_still_offers_them_in_gone(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    await _seed(alice)
+    await _set_default(alice, "-status:gone")
+
+    groups = _groups(await alice.ok("GET", "/api/search", q="ssd"))
+
+    assert "SSD old" not in _titles(groups["things"])
+    assert _titles(groups["gone"]) == ["SSD old"]
+
+
+async def test_gone_places_come_in_gone_too(api_database) -> None:
+    alice = await member(api_database, "alice")
+    await _seed(alice)
+    await alice.thing("SSD drawer", is_place=True, status="gone")
+
+    groups = _groups(await alice.ok("GET", "/api/search", q="ssd"))
+
+    assert sorted(_titles(groups["gone"])) == ["SSD drawer", "SSD old"]
+    assert "SSD drawer" not in _titles(groups["places"])
 
 
 async def test_a_default_the_workspace_can_no_longer_read_gives_way_to_the_built_in(

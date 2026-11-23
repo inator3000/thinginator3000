@@ -30,7 +30,9 @@ from app.application import errors
 from app.application.classes import queries as class_queries
 from app.application.lists import commands as list_commands
 from app.application.settings.commands import default_search
-from app.application.thing_query.syntax import All, Any, Condition, Node, QueryError, parse, walk
+from app.application.thing_query import Catalog, load_catalog
+from app.application.thing_query.compiler import keys_of, term_key
+from app.application.thing_query.syntax import All, Any, Condition, Node, Not, QueryError, parse
 from app.application.things import queries as thing_queries
 from app.contracts.things import SortDirection, ThingSort
 from db.models import DEFAULT_SEARCH, Workspace
@@ -48,24 +50,16 @@ def _quoted(text: str) -> str:
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-# One key under two names, as the Things page reads them (``thingQuery.ts``).
-_SAME_KEY = {"manufacturer": "maker", "qty": "quantity"}
-
-
-def _keys_about(text: str) -> set[str]:
-    """The keys the terms of ``text`` are about, however deep; none for a
-    text the language can't read (it is searched as plain words)."""
+def _keys_about(text: str, catalog: Catalog) -> set[str]:
+    """The keys the terms of ``text`` are about, however deep and under
+    whichever name (``maker`` is ``details.manufacturer``); none for a text
+    the language can't read (it is searched as plain words)."""
 
     try:
         node = parse(text)
     except QueryError:
         return set()
-    keys: set[str] = set()
-    for item in walk(node) if node is not None else ():
-        if isinstance(item, Condition):
-            parts = [part.casefold() for part in item.key]
-            keys.add(_SAME_KEY.get(parts[0], parts[0]) if len(parts) == 1 else ".".join(parts))
-    return keys
+    return keys_of(node, catalog) if node is not None else set()
 
 
 def _side_by_side(text: str) -> list[str]:
@@ -107,51 +101,61 @@ def _side_by_side(text: str) -> list[str]:
     return terms
 
 
-def _default_kept(base: str, typed: str) -> list[str]:
+def _default_kept(base: str, typed: str, catalog: Catalog) -> list[str]:
     """The default search's terms that ``typed`` leaves in place."""
 
-    said = _keys_about(typed)
-    return [term for term in _side_by_side(base) if not (_keys_about(term) & said)]
+    said = _keys_about(typed, catalog)
+    return [term for term in _side_by_side(base) if not (_keys_about(term, catalog) & said)]
 
 
-def with_default_search(base: str, typed: str) -> str:
+def with_default_search(base: str, typed: str, catalog: Catalog) -> str:
     """What the Things page sends for ``typed`` over the default search
     ``base`` (``withDefaultSearch``): ``status:wanted`` in place of
     ``status:owned``, ``is:place`` of ``-is:place``, ``status:any`` drops it;
     the default's other terms stay, first."""
 
-    return " ".join(part for part in (*_default_kept(base, typed), typed.strip()) if part)
+    return " ".join(part for part in (*_default_kept(base, typed, catalog), typed.strip()) if part)
 
 
-def _leaves_gone_out(node: Node) -> bool:
-    """Whether a status term is sure to find no gone Thing: ``status:owned``,
-    an OR of such, an AND holding one."""
+def _names_gone(node: Condition, catalog: Catalog) -> bool | None:
+    """For a status term with values: whether ``gone`` is among them. None
+    for any other term (another key, ``status:any``, ``status:*``)."""
+
+    if term_key(node, catalog) != "status" or node.op not in (":", "=") or node.value is None:
+        return None
+    return "gone" in node.value.casefold()
+
+
+def _leaves_gone_out(node: Node, catalog: Catalog) -> bool:
+    """Whether a term is sure to find no gone Thing: ``status:owned``,
+    ``-status:gone``, an OR of such, an AND holding one. A term about
+    anything else may find gone ones."""
 
     if isinstance(node, Condition):
-        return (
-            node.op in (":", "=") and node.value is not None and "gone" not in node.value.casefold()
-        )
+        return _names_gone(node, catalog) is False
+    if isinstance(node, Not):
+        return isinstance(node.item, Condition) and _names_gone(node.item, catalog) is True
     if isinstance(node, Any):
-        return all(_leaves_gone_out(item) for item in node.items)
+        return all(_leaves_gone_out(item, catalog) for item in node.items)
     if isinstance(node, All):
-        return any(_leaves_gone_out(item) for item in node.items)
+        return any(_leaves_gone_out(item, catalog) for item in node.items)
     return False
 
 
-def _hides_gone(base: str, typed: str) -> bool:
+def _hides_gone(base: str, typed: str, catalog: Catalog) -> bool:
     """Whether ``typed`` over ``base`` leaves gone Things out: it names no
     status, and a status term of the default does."""
 
-    if "status" in _keys_about(typed):
+    if "status" in _keys_about(typed, catalog):
         return False
-    for term in _default_kept(base, typed):
-        if "status" not in _keys_about(term):
+    for term in _default_kept(base, typed, catalog):
+        if "status" not in _keys_about(term, catalog):
             continue
         try:
             node = parse(term)
         except QueryError:
             continue
-        if node is not None and _leaves_gone_out(node):
+        if node is not None and _leaves_gone_out(node, catalog):
             return True
     return False
 
@@ -171,19 +175,27 @@ async def _default_search(context: OperationContext, db: AsyncSession) -> str:
 
 class _ThingsLike:
     """Things, places or gone Things. ``also`` is laid over the text as if
-    typed after it (``is:place``, ``status:gone``)."""
+    typed after it (``is:place``; ``status:gone is:any``, so gone places
+    come too, the default's ``-is:place`` let go of)."""
 
     roles = None
 
     def __init__(
-        self, *, key: str, label: str, is_place: bool | None, icon: str, also: str = ""
+        self,
+        *,
+        key: str,
+        label: str,
+        is_place: bool | None,
+        icon: str,
+        also: str = "",
+        gone: bool = False,
     ) -> None:
         self.key = key
         self.label = label
         self._is_place = is_place
         self._icon = icon
         self._also = also
-        self._gone = also == "status:gone"
+        self._gone = gone
 
     async def _page(self, q: str, context: OperationContext, db: AsyncSession) -> dict:
         return await thing_queries.list_things(
@@ -203,7 +215,7 @@ class _ThingsLike:
         )
 
     async def _found(
-        self, base: str, text: str, context: OperationContext, db: AsyncSession
+        self, base: str, text: str, catalog: Catalog, context: OperationContext, db: AsyncSession
     ) -> tuple[dict, str, str, str | None]:
         """The page for ``text`` over ``base``: as typed, else as plain text;
         a default the workspace can no longer search by (a class it names was
@@ -214,7 +226,9 @@ class _ThingsLike:
             for words, notice in ((text, None), (_quoted(text), _PLAIN)):
                 typed = " ".join(part for part in (words, self._also) if part)
                 try:
-                    page = await self._page(with_default_search(default, typed), context, db)
+                    page = await self._page(
+                        with_default_search(default, typed, catalog), context, db
+                    )
                 except InvalidInputError as error:
                     if error.code != errors.QUERY_INVALID:
                         raise
@@ -227,12 +241,13 @@ class _ThingsLike:
     async def search(
         self, request: SearchRequest, *, context: OperationContext, db: AsyncSession
     ) -> SearchResult | None:
-        if self._gone and "status" in _keys_about(request.text):
+        catalog = await load_catalog(db, context.workspace_id)
+        if self._gone and "status" in _keys_about(request.text, catalog):
             # The text asks for a status of its own: no group of their own.
             return None
         base = await _default_search(context, db)
-        page, used, typed, notice = await self._found(base, request.text, context, db)
-        if self._gone and not _hides_gone(used, request.text):
+        page, used, typed, notice = await self._found(base, request.text, catalog, context, db)
+        if self._gone and not _hides_gone(used, request.text, catalog):
             # The default search (the one used) lets gone Things through:
             # they are among the others already.
             return None
@@ -344,6 +359,13 @@ registry = SearchRegistry(
         ListsProvider(),
         ClassesProvider(),
         # Last: what the default search hides, when the text names no status.
-        _ThingsLike(key="gone", label="Gone", is_place=None, icon="inventory", also="status:gone"),
+        _ThingsLike(
+            key="gone",
+            label="Gone",
+            is_place=None,
+            icon="inventory",
+            also="status:gone is:any",
+            gone=True,
+        ),
     ]
 )
