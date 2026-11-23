@@ -281,12 +281,14 @@ it('the name is not underlined at rest, and is under a mouse and with keyboard f
   const link = document.querySelector<HTMLAnchorElement>('tbody a.t-table__name')!
   const text = link.querySelector<HTMLElement>('.t-table__name-text')!
   const line = () => getComputedStyle(text).textDecorationLine
+  const hovers = matchMedia('(hover: hover) and (pointer: fine)').matches
   // At rest: the page's real mouse is wherever the spec before this one left
-  // it, which can be over the first row's name.
-  await userEvent.unhover(link)
+  // it, which can be over the first row's name. Not moved on a touch screen,
+  // where the next file's taps would leave its buttons :active.
+  if (hovers) await userEvent.unhover(link)
   expect(line()).toBe('none')
   // A mouse over it, where a pointer hovers (not a touch screen).
-  if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+  if (hovers) {
     await userEvent.hover(link)
     expect(line()).toBe('underline')
     await userEvent.unhover(link)
