@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, useTemplateRef, watch } from 'vue'
 import {
   Button,
   Card,
@@ -33,6 +33,14 @@ const { mode, camera, result, typed, cards, recents } = scan
 const problem = computed(() =>
   camera.value === 'starting' || camera.value === 'live' ? null : camera.value,
 )
+// A Thing read lands under the camera on a phone: brought into view, above
+// the bottom bar (its scroll margin), when it is not already.
+const resultCard = useTemplateRef<InstanceType<typeof ScanResult>>('resultCard')
+watch(result, async (now) => {
+  if (!now) return
+  await nextTick()
+  ;(resultCard.value?.$el as HTMLElement | undefined)?.scrollIntoView({ block: 'nearest' })
+})
 const ago = (at: number) => {
   const minutes = Math.round((Date.now() - at) / 60000)
   if (minutes < 1) return 'just now'
@@ -49,6 +57,8 @@ const ago = (at: number) => {
       <div class="v2__side">
         <ScanResult
           v-if="result"
+          ref="resultCard"
+          class="v2__result"
           :entry="result"
           @open="scan.go(result.code)"
           @again="scan.clearResult()"
@@ -100,6 +110,7 @@ const ago = (at: number) => {
               :model-value="mode"
               :options="scan.tabs"
               size="small"
+              fit="content"
               aria-label="What a code does"
               @update:model-value="(value: Mode) => scan.setMode(value)"
             />
@@ -127,7 +138,7 @@ const ago = (at: number) => {
           <p v-if="!problem" class="v2__hint">
             {{
               mode === 'open'
-                ? 'Hold a label’s code in the square: its thing shows at the left.'
+                ? 'Hold a label’s code in the square to see its thing.'
                 : 'Point at a box’s code: a card shows what is inside it.'
             }}
           </p>
@@ -176,6 +187,10 @@ const ago = (at: number) => {
 .v2__typed > :first-child {
   flex: 1 1 auto;
   min-width: 0;
+}
+/* Find keeps its word: the field gives way, not the button. */
+.v2__typed > :last-child {
+  flex: none;
 }
 .v2__typed :deep(input) {
   font-size: 18px;
@@ -253,6 +268,9 @@ const ago = (at: number) => {
   }
   .v2__camera {
     height: min(52dvh, 440px);
+  }
+  .v2__result {
+    scroll-margin-bottom: 96px;
   }
 }
 </style>
