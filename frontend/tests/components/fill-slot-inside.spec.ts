@@ -8,11 +8,17 @@ import { defineComponent, h, ref } from 'vue'
 
 const MEMORY = { id: 'c-memory', name: 'Memory module' }
 
-function candidate(id: string, name: string, classes: { id: string; name: string }[] = []) {
+function candidate(
+  id: string,
+  name: string,
+  classes: { id: string; name: string }[] = [],
+  quantity = 1,
+) {
   return {
     thing: {
       id,
       name,
+      quantity,
       path: [{ id: 't-server', name: 'eva-02', is_place: false }],
       slot_field_id: null,
       classes,
@@ -142,5 +148,26 @@ describe('what is inside already, in the fill-slot sheet', () => {
       { group: 'accepted', names: [] },
       { group: 'others', names: [] },
     ])
+  })
+
+  it('installs one of a Thing of several: the rest stay where they are, and it says so', async () => {
+    api.slotCandidates.mockResolvedValue({
+      ...found,
+      inside: [candidate('t-dimms', 'Spare DIMMs', [MEMORY], 3)],
+      accepted: [{ ...candidate('t-box', 'Boxed DIMMs', [MEMORY], 4), will_move: true }],
+    })
+    await open()
+
+    rowNamed('Spare DIMMs').click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('One of the 3 goes into RAM; 2 stay')
+    rowNamed('Boxed DIMMs').click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('One of the 4 goes into RAM; 3 stay in eva-02')
+    rowNamed('Install into eva-02').click()
+    await flushPromises()
+
+    expect(api.moveThing).toHaveBeenCalledWith('t-box', 't-server', 'f-ram', 1)
+    expect(show.value).toBe(false)
   })
 })

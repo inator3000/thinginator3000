@@ -460,3 +460,97 @@ describe("the Add form's Where it lives", () => {
     expect(wrapper?.findComponent(Modal).props('show')).toBe(false)
   })
 })
+
+// Some of a Thing of several can go: the Move dialog asks how many, all of
+// them unless changed. Fewer than all splits it on the server; all is the
+// plain move. A Thing of one is asked nothing.
+describe('Move, how many', () => {
+  function openMove(quantity: number) {
+    const show = ref(true)
+    const moved: unknown[] = []
+    const thing = { id: 'cells', name: 'Батарейки', parent_id: GARAGE, quantity } as never
+    mountIn(() =>
+      h(MoveModal, {
+        thing,
+        show: show.value,
+        'onUpdate:show': (value: boolean) => {
+          show.value = value
+        },
+        onMoved: (value: unknown) => moved.push(value),
+      }),
+    )
+    return { show, moved }
+  }
+  const howMany = () =>
+    document.body.querySelector<HTMLInputElement>('[data-testid="move-how-many"] input')
+  async function count(value: string) {
+    const input = howMany()
+    if (!input) throw new Error('no How many')
+    input.value = value
+    input.dispatchEvent(new Event('input'))
+    input.dispatchEvent(new Event('change'))
+    await flushPromises()
+  }
+
+  it('asks nothing of a Thing of one', async () => {
+    api.moveThing.mockResolvedValue({ id: 'cells', parent_id: ROOM })
+    openMove(1)
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('How many')
+    expect(howMany()).toBeNull()
+
+    await choose('Кімната')
+
+    expect(api.moveThing).toHaveBeenCalledWith('cells', ROOM)
+  })
+
+  it('asks how many of several, all of them to start with, and moves them all as before', async () => {
+    api.moveThing.mockResolvedValue({ id: 'cells', parent_id: ROOM, quantity: 5 })
+    const { show } = openMove(5)
+    await flushPromises()
+    expect(document.body.textContent).toContain('How many')
+    expect(howMany()?.value).toBe('5')
+    expect(document.body.textContent).toContain('of 5')
+
+    await choose('Кімната')
+
+    expect(api.moveThing).toHaveBeenCalledWith('cells', ROOM)
+    expect(show.value).toBe(false)
+  })
+
+  it('moves only that many when fewer are asked for, and hands on the Thing they went into', async () => {
+    const split = { id: 'cells-2', parent_id: ROOM, quantity: 2 }
+    api.moveThing.mockResolvedValue(split)
+    const { show, moved } = openMove(5)
+    await flushPromises()
+
+    await count('2')
+    expect(document.body.textContent).toContain('3 stay')
+    await choose('Кімната')
+
+    expect(api.moveThing).toHaveBeenCalledWith('cells', ROOM, null, 2)
+    expect(moved).toEqual([split])
+    expect(show.value).toBe(false)
+  })
+
+  it('keeps the count within 1 and how many there are', async () => {
+    api.moveThing.mockResolvedValue({ id: 'cells-2', parent_id: ROOM })
+    openMove(5)
+    await flushPromises()
+
+    await count('0')
+    await choose('Кімната')
+    expect(api.moveThing).toHaveBeenLastCalledWith('cells', ROOM, null, 1)
+  })
+
+  it('starts at all of them again when opened again', async () => {
+    const { show } = openMove(5)
+    await flushPromises()
+    await count('2')
+    show.value = false
+    await flushPromises()
+    show.value = true
+    await flushPromises()
+    expect(howMany()?.value).toBe('5')
+  })
+})

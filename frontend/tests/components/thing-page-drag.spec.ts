@@ -143,13 +143,13 @@ afterEach(() => {
   localStorage.clear()
 })
 
-async function open(view: 'rows' | 'cards' = 'rows') {
+async function open(view: 'rows' | 'cards' = 'rows', loose = crucial) {
   api.getThing.mockResolvedValue(server)
   // Inside lists the loose Thing; the count of gone ones is none.
   api.listThings.mockImplementation(async (params: { status?: string[] }) =>
     params.status?.includes('gone')
       ? empty
-      : { items: [crucial], next_cursor: null, has_more: false, total: 1 },
+      : { items: [loose], next_cursor: null, has_more: false, total: 1 },
   )
   api.thingEvents.mockResolvedValue(empty)
   api.photos.mockResolvedValue({ items: [], limit: 20 })
@@ -254,6 +254,18 @@ describe('dragging on the Thing page', () => {
     expect(api.moveThing).toHaveBeenCalledWith(CRUCIAL, SERVER, RAM)
     expect(api.setSlot).not.toHaveBeenCalled()
     expect(api.getThing.mock.calls.length).toBeGreaterThan(loads)
+  })
+
+  it('puts one of a Thing of several into the slot; the rest stay inside', async () => {
+    await open('rows', { ...crucial, quantity: 3 })
+    await enterEditMode()
+
+    dragStart(row('Crucial'))
+    await flushPromises()
+    drop(ramSlot().element)
+    await flushPromises()
+
+    expect(api.moveThing).toHaveBeenCalledWith(CRUCIAL, SERVER, RAM, 1)
   })
 
   it('takes a Thing out of its slot when its row is dropped on the Inside card', async () => {
