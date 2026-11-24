@@ -151,6 +151,35 @@ describe('Settings → Notifications', () => {
     expect(JSON.parse(body)).toEqual({ ntfy: { url: topic?.value } })
   })
 
+  it('is where the notification panel’s gear leads, the panel closed behind it', async () => {
+    let router: Awaited<ReturnType<typeof openSettings>>['router']
+    ;({ wrapper, router } = await openSettings('/'))
+    document.body.querySelector<HTMLButtonElement>('.ik-notification-bell__button')?.click()
+    await flushPromises()
+    const gear = document.body.querySelector<HTMLButtonElement>(
+      '.ik-notification-bell__panel button[aria-label="Settings"]',
+    )
+    expect(gear).not.toBeNull()
+    gear?.click()
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/settings/notifications')
+    expect(document.body.querySelector('.ik-notification-bell__panel')).toBeNull()
+    expect(document.body.querySelector('dialog[open]')?.textContent).toContain('Maintenance due')
+  })
+
+  it('says in the empty panel what will show up there: maintenance', async () => {
+    ;({ wrapper } = await openSettings('/'))
+    document.body.querySelector<HTMLButtonElement>('.ik-notification-bell__button')?.click()
+    await flushPromises()
+    document.body
+      .querySelector<HTMLButtonElement>('.ik-notification-bell__panel [role="tab"]:last-child')
+      ?.click()
+    await flushPromises()
+    expect(document.body.querySelector('.ik-notification-bell__panel')?.textContent).toContain(
+      'Maintenance coming due and overdue shows up here.',
+    )
+  })
+
   for (const query of ['notifications', 'digest', 'push', 'time zone', 'ntfy']) {
     it(`is found by “${query}”`, async () => {
       ;({ wrapper } = await openSettings('/settings/account'))

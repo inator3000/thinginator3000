@@ -472,8 +472,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   sends only with `WEB_PUSH_VAPID_PRIVATE_KEY` and `WEB_PUSH_VAPID_SUBJECT`
   set; without them there are no push routes and the digest says this
   server sends no notifications (migration `0029_maintenance_digest`).
-- **Notifications.** A bell in the top bar opens the account's inbox
-  (`/api/notifications`). Settings → Notifications picks, per event
+- **Notifications.** A bell beside Search at the top of the sidebar (in the
+  top bar on a phone) opens the account's inbox (`/api/notifications`):
+  Unread (the default) and All, Mark all as read, and a gear to Settings →
+  Notifications; on a phone it is a sheet. Settings → Notifications picks, per event
   (maintenance due, overdue, the daily digest) and channel (in the app,
   push, ntfy), what is sent. ntfy is each account's own: a topic URL
   (`https://ntfy.sh/<topic>` or a server of one's own; Generate fills a
