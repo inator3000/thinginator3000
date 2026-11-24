@@ -14,7 +14,7 @@ import {
   splitEntries,
 } from '../../src/lib/maintenance'
 import { nextOn, type RepeatRule, repeatText } from '../../src/lib/recurrence'
-import { describeEvent } from '../../src/lib/things'
+import { describeEvent } from '../../src/lib/thingEvents'
 
 type Vector = RepeatRule & {
   name: string

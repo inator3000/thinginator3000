@@ -15,7 +15,7 @@ import {
   slotGroups,
   slotPreview,
 } from '../../src/lib/classes'
-import { describeEvent } from '../../src/lib/things'
+import { describeEvent } from '../../src/lib/thingEvents'
 
 function slotField(name: string, slot: Partial<NonNullable<ThingField['slot']>>): ThingField {
   return {

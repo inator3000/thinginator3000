@@ -25,7 +25,7 @@ vi.mock('../../src/api/client', async (original) => {
 import ImportFlow from '../../src/components/ImportFlow.vue'
 import ImportModal from '../../src/components/ImportModal.vue'
 import { ID, emptyResult, job } from './import-job'
-import { describeEvent } from '../../src/lib/things'
+import { describeEvent } from '../../src/lib/thingEvents'
 
 let wrapper: ReturnType<typeof mount> | undefined
 beforeEach(() => {

@@ -11,7 +11,8 @@ import {
   patchPayload,
 } from '../../src/lib/thingForm'
 import { currencyChoices, formatMoney, lineTotal } from '../../src/lib/currency'
-import { describeEvent, thingSubtitle, warrantyState } from '../../src/lib/things'
+import { describeEvent } from '../../src/lib/thingEvents'
+import { thingSubtitle, warrantyState } from '../../src/lib/things'
 
 const monitor: Thing = {
   id: '019f0000-0000-7000-8000-000000000001',

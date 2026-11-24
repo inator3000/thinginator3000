@@ -2,7 +2,7 @@
 import { type Component, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { CardAction, Icon, icons, useMediaQuery } from '@inator/ui-kit/v2'
-import type { EventKind, TitlePart } from '../lib/things'
+import type { EventKind, TitlePart } from '../lib/thingEvents'
 import '../styles/things.css'
 
 defineProps<{

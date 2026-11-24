@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ThingEvent } from '../../src/api/contracts'
 import { provideEditMode } from '../../src/lib/editMode'
 import { historyRows } from '../../src/lib/history'
-import { describeEvent } from '../../src/lib/things'
+import { describeEvent } from '../../src/lib/thingEvents'
 
 const LAMP = '019f0000-0000-7000-8000-0000000000b1'
 const SAVE_A = '019f0000-0000-7000-8000-00000000aaaa'

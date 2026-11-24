@@ -32,7 +32,7 @@ import StatusNoteModal from '../../src/components/StatusNoteModal.vue'
 import ThingFormModal from '../../src/components/ThingFormModal.vue'
 import ThingHeader from '../../src/components/ThingHeader.vue'
 import ThingTimeline from '../../src/components/ThingTimeline.vue'
-import { describeEvent } from '../../src/lib/things'
+import { describeEvent } from '../../src/lib/thingEvents'
 import ThingView from '../../src/views/things/ThingView.vue'
 
 const LAMP = '019f0000-0000-7000-8000-0000000000c1'

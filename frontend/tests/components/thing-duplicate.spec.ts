@@ -68,7 +68,7 @@ vi.mock('../../src/api/client', async (original) => {
 
 import ThingFormModal from '../../src/components/ThingFormModal.vue'
 import ThingHeader from '../../src/components/ThingHeader.vue'
-import { describeEvent } from '../../src/lib/things'
+import { describeEvent } from '../../src/lib/thingEvents'
 import ThingView from '../../src/views/things/ThingView.vue'
 
 const empty = { items: [], next_cursor: null, has_more: false, total: 0 }

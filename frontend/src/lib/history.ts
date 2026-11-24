@@ -6,7 +6,7 @@ import {
   fieldEditLines,
   isEdit,
   isFieldEdit,
-} from './things'
+} from './thingEvents'
 
 /** A row of the History card: one entry, or the field edits of one save. */
 type HistoryRow = EventView & {

@@ -1,0 +1,559 @@
+import { localDateKey } from '@inator/ui-kit/v2'
+import type { ThingEvent, ThingStatus } from '../api/contracts'
+import { assetLabel } from './assetIds'
+import { formatMoney } from './currency'
+import { type RepeatUnit, repeatText } from './recurrence'
+import { DOCUMENT_KIND_LABELS, formatDate, STATUS_LABELS } from './things'
+
+// What a Thing's History says about each entry. Only its History reads it,
+// so it loads with the Thing page, not with the app.
+
+export type EventKind =
+  | 'created'
+  | 'edited'
+  | 'moved'
+  | 'status'
+  | 'removed'
+  | 'slot'
+  | 'photo'
+  | 'document'
+  | 'maintenance'
+
+/** A piece of an entry's title; one with `to` is a link to that page. */
+export type TitlePart = { text: string; to?: string }
+
+/** `note`: what the user wrote about it ("Sold on OLX"), on a line of its own.
+ * `parts`: the title in pieces, when one of them links somewhere. */
+export type EventView = {
+  kind: EventKind
+  title: string
+  meta: string
+  note?: string
+  parts?: TitlePart[]
+}
+
+/** One field's line of a field edit, with the field it is about. */
+export type FieldLine = EventView & { field: string }
+
+const FIELD_LABELS: Record<string, string> = {
+  name: 'name',
+  asset_id: 'asset ID',
+  notes: 'notes',
+  tags: 'tags',
+  is_place: 'place',
+  quantity: 'quantity',
+  manufacturer: 'manufacturer',
+  model: 'model',
+  serial_number: 'serial number',
+  purchased_at: 'purchase date',
+  price: 'price',
+  currency: 'currency',
+  vendor: 'shop',
+  link: 'link',
+  warranty_until: 'warranty',
+}
+
+type Ref = { id: string; name: string } | null | undefined
+
+const MAINTENANCE_FIELDS: Record<string, string> = {
+  title: 'name',
+  cost: 'cost',
+  currency: 'currency',
+  scheduled_on: 'planned day',
+  done_on: 'done day',
+  notes: 'notes',
+}
+
+function entryTitle(payload: Record<string, unknown>): string {
+  return (payload.maintenance as { title?: string } | null)?.title ?? 'an entry'
+}
+
+// A series' rule as Edit repeat names it.
+const SERIES_FIELDS: Record<string, string> = {
+  every: 'how often',
+  unit: 'how often',
+  anchor: 'counted from',
+  next: 'next one',
+}
+
+function seriesTitle(payload: Record<string, unknown>): string {
+  return (payload.series as { title?: string } | null)?.title ?? 'an entry'
+}
+
+/** `next 17 Feb 2027`: the entry a Mark done or a Skip planned. */
+function nextText(payload: Record<string, unknown>): string {
+  const next = payload.next as { scheduled_on?: string } | null | undefined
+  return next?.scheduled_on ? `next ${formatDate(next.scheduled_on)}` : ''
+}
+
+function name(ref: Ref, fallback: string): string {
+  return ref?.name ?? fallback
+}
+
+/** A slot as the Thing in it sees it; `parent` only in entries written since it was recorded. */
+type SlotRef = { id: string; name: string; class?: Ref; parent?: Ref } | null | undefined
+
+/** «RAM of Gaming PC»; «RAM» in an entry from before the parent was recorded. */
+function slotText(slot: NonNullable<SlotRef>): string {
+  return slot.parent ? `${slot.name} of ${slot.parent.name}` : slot.name
+}
+
+function value(field: string, raw: unknown): string {
+  if (raw === null || raw === undefined || raw === '') return 'none'
+  if (field === 'purchased_at' || field === 'warranty_until') return formatDate(String(raw))
+  if (field === 'is_place') return raw ? 'yes' : 'no'
+  if (field === 'asset_id') return assetLabel(Number(raw))
+  return String(raw)
+}
+
+function childrenDecision(payload: Record<string, unknown>): string {
+  const moved = Number(payload.moved_children ?? 0)
+  const deleted = Number(payload.deleted_descendants ?? 0)
+  if (payload.children === 'move_to_parent') return `${moved} inside moved up`
+  if (payload.children === 'delete_subtree') return `${deleted} inside deleted with it`
+  return ''
+}
+
+/** Empty for a history entry: nothing, or only spaces. */
+function blank(raw: unknown): boolean {
+  return raw === null || raw === undefined || (typeof raw === 'string' && raw.trim() === '')
+}
+
+/**
+ * One field's change: «Set manufacturer: DELONGHI» from nothing, «Cleared
+ * manufacturer (was DELONGHI)» to nothing, else «Changed manufacturer» with
+ * the old and the new value.
+ */
+function changeLine(
+  label: string,
+  from: unknown,
+  to: unknown,
+  shown: (raw: unknown) => string,
+): FieldLine {
+  const line = { kind: 'edited' as const, field: label }
+  if (blank(to)) {
+    const title = blank(from) ? `Cleared ${label}` : `Cleared ${label} (was ${shown(from)})`
+    return { ...line, title, meta: '' }
+  }
+  if (blank(from)) return { ...line, title: `Set ${label}: ${shown(to)}`, meta: '' }
+  return { ...line, title: `Changed ${label}`, meta: `${shown(from)} → ${shown(to)}` }
+}
+
+/** Whether a history entry is a field edit, which History groups by save. */
+export function isFieldEdit(event: Pick<ThingEvent, 'event_type'>): boolean {
+  return event.event_type === 'updated' || event.event_type === 'fields_changed'
+}
+
+// The photos' and documents' bookkeeping: what the Photos and Documents cards
+// show already, an edit of the Thing like a field's.
+const FILE_EVENTS: ReadonlySet<string> = new Set([
+  'photo_added',
+  'photo_removed',
+  'cover_changed',
+  'document_added',
+  'document_updated',
+  'document_removed',
+])
+
+/** Whether a history entry is an edit: a field edit or a photo's or document's
+ * entry. History shows edits only in edit mode, and counts them outside it. */
+export function isEdit(event: Pick<ThingEvent, 'event_type'>): boolean {
+  return isFieldEdit(event) || FILE_EVENTS.has(event.event_type)
+}
+
+/**
+ * A field edit's line per field it changed, the Thing's own (`updated`) or a
+ * class's (`fields_changed`); null for any other entry.
+ */
+export function fieldEditLines(
+  event: Pick<ThingEvent, 'event_type' | 'payload'>,
+): FieldLine[] | null {
+  const payload = event.payload as Record<string, unknown>
+  if (event.event_type === 'fields_changed') {
+    const changes = (payload.changes as { field: string; from: unknown; to: unknown }[]) ?? []
+    return changes.map((change) => changeLine(change.field, change.from, change.to, String))
+  }
+  if (event.event_type !== 'updated') return null
+  const fields = (payload.fields as string[] | undefined) ?? []
+  const changes = (payload.changes as Record<string, { from: unknown; to: unknown }>) ?? {}
+  const tags = payload.tags as { added?: string[]; removed?: string[] } | undefined
+  return fields.map((field) => {
+    const label = FIELD_LABELS[field] ?? field
+    const change = changes[field]
+    if (change) return changeLine(label, change.from, change.to, (raw) => value(field, raw))
+    if (field === 'tags' && tags) {
+      const parts = [
+        ...(tags.added ?? []).map((tag) => `+${tag}`),
+        ...(tags.removed ?? []).map((tag) => `−${tag}`),
+      ]
+      return { kind: 'edited', field: label, title: 'Changed tags', meta: parts.join(' ') }
+    }
+    return { kind: 'edited', field: label, title: `Changed ${label}`, meta: '' }
+  })
+}
+
+/** Field edits as one row: the field's own line when it is one, else how many and which. */
+export function editView(lines: FieldLine[]): EventView {
+  const [only] = lines
+  if (lines.length === 1 && only) return { kind: only.kind, title: only.title, meta: only.meta }
+  if (!lines.length) return { kind: 'edited', title: 'Edited', meta: '' }
+  return {
+    kind: 'edited',
+    title: `Edited ${lines.length} fields`,
+    meta: lines.map((line) => line.field).join(', '),
+  }
+}
+
+/** When a row with a UUIDv7 id was written: the id's first 48 bits are its
+ * Unix time in milliseconds, set by the server as it writes the row. A
+ * history replayed by an import of a Thinginator export was written again
+ * then, so there it is not the day of anything the row says. */
+function writtenAt(id: string): Date | null {
+  const hex = id.replace(/-/g, '')
+  if (!/^[0-9a-f]{32}$/i.test(hex) || hex[12] !== '7') return null
+  return new Date(Number.parseInt(hex.slice(0, 12), 16))
+}
+
+function dayOf(value: unknown): Date | null {
+  if (typeof value !== 'string') return null
+  const at = new Date(value)
+  return Number.isNaN(at.getTime()) ? null : at
+}
+
+type DescribedEvent = Pick<ThingEvent, 'event_type' | 'payload'> &
+  Partial<Pick<ThingEvent, 'id' | 'linkable_thing_ids'>>
+type DescribeOptions = {
+  /** The entries' ids hold the time each was first written: no import of an
+   * export has replayed this history. Without that, an id says nothing. */
+  idsAreWriteTimes?: boolean
+}
+
+/** A history row: what happened, in a title and one detail line. */
+export function describeEvent(event: DescribedEvent, options: DescribeOptions = {}): EventView {
+  try {
+    return describeKnownEvent(event, options)
+  } catch {
+    // An imported history entry may hold anything: the rest of the page still reads.
+    return { kind: 'edited', title: 'Changed', meta: '' }
+  }
+}
+
+function describeKnownEvent(
+  event: DescribedEvent,
+  { idsAreWriteTimes = false }: DescribeOptions,
+): EventView {
+  const payload = event.payload as Record<string, unknown>
+  const linkable = new Set(event.linkable_thing_ids ?? [])
+  switch (event.event_type) {
+    case 'imported': {
+      const was = typeof payload.from_asset_id === 'number' ? assetLabel(payload.from_asset_id) : ''
+      return {
+        kind: 'created',
+        title: 'Imported from an export',
+        meta: was ? `was ${was} there` : '',
+      }
+    }
+    case 'created': {
+      const parent = payload.parent as Ref
+      const slot = payload.slot as Ref
+      const where = parent ? `in ${parent.name}` : ''
+      const asset = typeof payload.asset_id === 'number' ? assetLabel(payload.asset_id) : ''
+      if (payload.source === 'homebox') {
+        // The entry stands on the day Homebox made the item; the day it came
+        // here is in the payload. An import made before the payload had it
+        // wrote the entry that day, so the id holds it, unless an import of
+        // an export has written the history again since.
+        const imported =
+          dayOf(payload.imported_at) ?? (idsAreWriteTimes && event.id ? writtenAt(event.id) : null)
+        return {
+          kind: 'created',
+          title: asset ? `Created in Homebox as ${asset}` : 'Created in Homebox',
+          meta: [imported && `Imported ${formatDate(localDateKey(imported))}`, where]
+            .filter(Boolean)
+            .join(' · '),
+        }
+      }
+      return {
+        kind: 'created',
+        title: asset ? `Added as ${asset}` : 'Added',
+        meta: slot ? `${where} · into ${slot.name}` : where,
+      }
+    }
+    case 'duplicated': {
+      const from = payload.from as Ref
+      const parent = payload.parent as Ref
+      const asset = typeof payload.asset_id === 'number' ? assetLabel(payload.asset_id) : ''
+      return {
+        kind: 'created',
+        title: `Duplicated from ${name(from, 'another thing')}`,
+        meta: [asset && `as ${asset}`, parent && `in ${parent.name}`].filter(Boolean).join(' · '),
+      }
+    }
+    case 'split_into':
+    case 'split_from': {
+      // Some of it moved, split off into a new Thing: each names the other,
+      // a link to its page while it is still there.
+      const other = payload.thing as Ref
+      const count = Number(payload.count)
+      const lead = `Split ${count} ${event.event_type === 'split_into' ? 'into' : 'from'} `
+      const asset = typeof payload.asset_id === 'number' ? assetLabel(payload.asset_id) : ''
+      const slot = payload.slot as Ref
+      let meta: string[]
+      if (event.event_type === 'split_into') {
+        const to = payload.to as Ref
+        const quantity = payload.quantity as { from?: number; to?: number } | undefined
+        meta = [
+          asset,
+          to ? `to ${to.name}` : 'to the top level',
+          slot ? `into ${slot.name}` : '',
+          quantity ? `${quantity.to} left of ${quantity.from}` : '',
+        ]
+      } else {
+        const parent = payload.parent as Ref
+        meta = [
+          asset && `as ${asset}`,
+          parent ? `in ${parent.name}` : '',
+          slot ? `into ${slot.name}` : '',
+        ]
+      }
+      const otherName = name(other, 'another thing')
+      return {
+        kind: 'moved',
+        title: `${lead}${otherName}`,
+        meta: meta.filter(Boolean).join(' · '),
+        ...(other && linkable.has(other.id)
+          ? { parts: [{ text: lead }, { text: otherName, to: `/things/${other.id}` }] }
+          : {}),
+      }
+    }
+    case 'moved': {
+      const from = payload.from as Ref
+      const to = payload.to as Ref
+      const title = to ? `Moved to ${to.name}` : 'Moved to the top level'
+      const slot = payload.slot as { from?: Ref; to?: Ref } | undefined
+      const meta = [
+        payload.reason === 'parent_deleted'
+          ? `${name(from, 'its place')} was deleted`
+          : from
+            ? `from ${from.name}`
+            : 'from the top level',
+        slot?.to ? `into ${slot.to.name}` : slot?.from ? `out of ${slot.from.name}` : '',
+      ]
+      return { kind: 'moved', title, meta: meta.filter(Boolean).join(' · ') }
+    }
+    case 'status_changed': {
+      const to = String(payload.to) as ThingStatus
+      const from = String(payload.from) as ThingStatus
+      const note = typeof payload.note === 'string' ? payload.note.trim() : ''
+      return {
+        kind: 'status',
+        title: `Marked ${(STATUS_LABELS[to] ?? to).toLowerCase()}`,
+        meta: `was ${(STATUS_LABELS[from] ?? from).toLowerCase()}`,
+        ...(note ? { note } : {}),
+      }
+    }
+    case 'updated':
+    case 'fields_changed':
+      return editView(fieldEditLines(event) ?? [])
+    case 'child_deleted':
+      return {
+        kind: 'removed',
+        title: `Deleted ${name(payload.child as Ref, 'a thing')}`,
+        meta: childrenDecision(payload),
+      }
+    case 'deleted':
+      return { kind: 'removed', title: 'Deleted', meta: childrenDecision(payload) }
+    case 'class_applied':
+      return { kind: 'edited', title: `Is now a ${name(payload.class as Ref, 'class')}`, meta: '' }
+    case 'class_removed': {
+      const dropped = Number(payload.dropped_values ?? 0)
+      const cleared = Number(payload.cleared_slots ?? 0)
+      const parts = [
+        payload.reason === 'class_deleted' ? 'the class was deleted' : '',
+        dropped ? `${dropped} ${dropped === 1 ? 'value' : 'values'} dropped` : '',
+        cleared ? `${cleared} out of its slots` : '',
+      ]
+      return {
+        kind: 'removed',
+        title: `No longer a ${name(payload.class as Ref, 'class')}`,
+        meta: parts.filter(Boolean).join(' · '),
+      }
+    }
+    case 'builtin_added':
+      return {
+        kind: 'edited',
+        title: `Added ${payload.name ?? 'a built-in class'}`,
+        meta: payload.reason === 'values_set' ? 'a value was set in it' : '',
+      }
+    case 'builtin_removed': {
+      const dropped = Number(payload.dropped_values ?? 0)
+      const changes = (payload.changes as Record<string, unknown> | undefined) ?? {}
+      const parts = [
+        dropped ? `${dropped} ${dropped === 1 ? 'value' : 'values'} cleared` : '',
+        'quantity' in changes ? 'quantity back to 1' : '',
+      ]
+      return {
+        kind: 'removed',
+        title: `Removed ${payload.name ?? 'a built-in class'}`,
+        meta: parts.filter(Boolean).join(' · '),
+      }
+    }
+    case 'class_fields_removed': {
+      const dropped = (payload.dropped_values as string[] | undefined) ?? []
+      return {
+        kind: 'removed',
+        title: `${name(payload.class as Ref, 'Class')} fields removed`,
+        meta: dropped.length ? `dropped ${dropped.join(', ')}` : '',
+      }
+    }
+    case 'slot_filled':
+      return {
+        kind: 'slot',
+        title: `Installed ${name(payload.child as Ref, 'a thing')}`,
+        meta: name(payload.field as Ref, ''),
+      }
+    case 'slot_cleared':
+      return {
+        kind: 'slot',
+        title: `Took out ${name(payload.child as Ref, 'a thing')}`,
+        meta: `from ${name(payload.field as Ref, 'a slot')}`,
+      }
+    case 'slot_changed': {
+      const to = payload.to as SlotRef
+      const from = payload.from as SlotRef
+      const why: Record<string, string> = {
+        class_removed: 'its class was removed',
+        field_removed: 'the slot was deleted',
+      }
+      // «was GPU» unless the old slot is of another Thing than the new one.
+      const was =
+        to && from && (from.parent && from.parent.id !== to.parent?.id ? slotText(from) : from.name)
+      const slot = to ?? from
+      const lead = to ? 'Fills' : 'Out of'
+      // The Thing the slot is of links to its page while it is still there.
+      const parent = slot?.parent && linkable.has(slot.parent.id) ? slot.parent : null
+      return {
+        kind: 'slot',
+        title: slot ? `${lead} ${slotText(slot)}` : 'Out of its slot',
+        meta: why[String(payload.reason)] ?? (was ? `was ${was}` : ''),
+        ...(slot && parent
+          ? {
+              parts: [
+                { text: `${lead} ${slot.name} of ` },
+                { text: parent.name, to: `/things/${parent.id}` },
+              ],
+            }
+          : {}),
+      }
+    }
+    case 'slots_overridden': {
+      const to = payload.to as { min: number; max: number | null } | null
+      const field = name(payload.field as Ref, 'slot')
+      return {
+        kind: 'edited',
+        title: to ? `Set ${field} slots for this thing` : `${field} slots back to the class`,
+        meta: to ? `${to.min} required · ${to.max === null ? 'no limit' : `max ${to.max}`}` : '',
+      }
+    }
+    case 'photo_added':
+      return {
+        kind: 'photo',
+        title: payload.cover ? 'Photo added as the cover' : 'Photo added',
+        meta: name(payload.photo as Ref, ''),
+      }
+    case 'photo_removed':
+      return { kind: 'removed', title: 'Photo removed', meta: name(payload.photo as Ref, '') }
+    case 'cover_changed':
+      return { kind: 'photo', title: 'Cover changed', meta: name(payload.to as Ref, '') }
+    case 'document_added': {
+      const kind = payload.kind ? DOCUMENT_KIND_LABELS[String(payload.kind)] : ''
+      return {
+        kind: 'document',
+        title: kind ? `${kind} added` : 'Document added',
+        meta: name(payload.document as Ref, ''),
+      }
+    }
+    case 'document_updated':
+      return {
+        kind: 'document',
+        title: 'Document changed',
+        meta: name(payload.document as Ref, ''),
+      }
+    case 'document_removed':
+      return { kind: 'removed', title: 'Document removed', meta: name(payload.document as Ref, '') }
+    case 'maintenance': {
+      // Imported from Homebox, on the day it was done (or planned for).
+      const cost = formatMoney(payload.cost as string | null, payload.currency as string | null)
+      const parts = [payload.description as string | null, cost && `cost ${cost}`]
+      return {
+        kind: 'maintenance',
+        title: `${payload.scheduled ? 'Planned maintenance' : 'Maintenance'}: ${payload.name}`,
+        meta: parts.filter(Boolean).join(', '),
+      }
+    }
+    case 'maintenance_added': {
+      const done = payload.done_on as string | null
+      const day = done ?? (payload.scheduled_on as string | null)
+      const cost = formatMoney(payload.cost as string | null, payload.currency as string | null)
+      return {
+        kind: 'maintenance',
+        title: `${done ? 'Maintenance logged' : 'Maintenance planned'}: ${entryTitle(payload)}`,
+        meta: [day && (done ? `done ${formatDate(day)}` : `for ${formatDate(day)}`), cost]
+          .filter(Boolean)
+          .join(' · '),
+      }
+    }
+    case 'maintenance_done': {
+      const changes = (payload.changes ?? {}) as Record<string, { to: unknown }>
+      const done = changes.done_on?.to as string | undefined
+      return {
+        kind: 'maintenance',
+        title: `Maintenance done: ${entryTitle(payload)}`,
+        meta: [done && formatDate(done), nextText(payload)].filter(Boolean).join(' · '),
+      }
+    }
+    case 'maintenance_skipped':
+      return {
+        kind: 'maintenance',
+        title: `Maintenance skipped: ${entryTitle(payload)}`,
+        meta: [payload.skipped_on && formatDate(payload.skipped_on as string), nextText(payload)]
+          .filter(Boolean)
+          .join(' · '),
+      }
+    case 'maintenance_series_added':
+      return {
+        kind: 'maintenance',
+        title: `Maintenance repeats: ${seriesTitle(payload)}`,
+        meta: repeatText({
+          every: Number(payload.every),
+          unit: payload.unit as RepeatUnit,
+        }),
+      }
+    case 'maintenance_series_updated':
+      return {
+        kind: 'maintenance',
+        title: `Repeat changed: ${seriesTitle(payload)}`,
+        meta: [
+          ...new Set(
+            ((payload.fields ?? []) as string[]).map(
+              (field) => SERIES_FIELDS[field] ?? MAINTENANCE_FIELDS[field] ?? field,
+            ),
+          ),
+        ].join(', '),
+      }
+    case 'maintenance_series_removed':
+      return { kind: 'removed', title: 'Stopped repeating', meta: seriesTitle(payload) }
+    case 'maintenance_updated':
+      return {
+        kind: 'maintenance',
+        title: `Maintenance changed: ${entryTitle(payload)}`,
+        meta: ((payload.fields ?? []) as string[])
+          .map((field) => MAINTENANCE_FIELDS[field] ?? field)
+          .join(', '),
+      }
+    case 'maintenance_removed':
+      return { kind: 'removed', title: 'Maintenance removed', meta: entryTitle(payload) }
+    default:
+      return { kind: 'edited', title: event.event_type, meta: '' }
+  }
+}

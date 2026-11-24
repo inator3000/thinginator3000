@@ -13,7 +13,7 @@ import {
   maintenanceDraft,
   spentText,
 } from '../../src/lib/maintenance'
-import { describeEvent } from '../../src/lib/things'
+import { describeEvent } from '../../src/lib/thingEvents'
 
 const TODAY = new Date(2026, 10, 2, 15, 30)
 
