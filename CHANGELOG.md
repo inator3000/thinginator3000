@@ -137,11 +137,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   while the search box is empty, unless a list opened there was changed,
   and Custom search for any other search), and the page is saved
   as one ("Save as list…") or into the one picked ("Update"). A list's
-  columns are its own: opening one leaves the columns chosen for the Things
-  page as they were, and they come back once it is left (All things, its
-  search cleared, the menu's Things, Back); a column changed while it is
-  open changes the list, as an edited search does, until "Update" saves it
-  there. One opened from the Lists page is applied before the
+  view and columns are its own: opening one leaves the view and columns
+  chosen for the Things page as they were, and they come back once it is
+  left (All things, its search cleared, the menu's Things, Back); a view or
+  column changed while it is open changes the list, as an edited search
+  does, until "Update" saves it there. One opened from the Lists page is applied before the
   page asks for a Thing, so the list never shows every Thing first. The
   browser tab names the dynamic list shown ("<list> - Thinginator3000"), and
   says Things while the lists load or none is shown. A *static* list holds Things put in by hand (from its

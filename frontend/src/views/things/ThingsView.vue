@@ -119,7 +119,7 @@ import '../../styles/things.css'
 
 const route = useRoute()
 const router = useRouter()
-const view = useThingView({ tree: true })
+const { view, showOwn: showOwnView } = useThingView({ tree: true, inSearch: () => inSearch.value })
 const figure = (thing: ThingListItem) => sortFigure(shownSort.value.key, thing)
 // A sort no figure shows (a class field, Added, Maker): its value, named, on the second line.
 const line = (thing: ThingListItem) =>
@@ -127,9 +127,9 @@ const line = (thing: ThingListItem) =>
 // A saved search opened on the page (chosen in the list switcher, or
 // `?list=`; one the page merely matches is not), until it is left: All
 // things, its search cleared, or an address from outside (the menu's Things,
-// Back). While one is, the table's columns are its own, and a change of them
-// is a change of it, saved by its Update; the page's own come back once it is
-// left. `plain`: whether it searches for everything itself.
+// Back). While one is, the view and the table's columns are its own, and a
+// change of them is a change of it, saved by its Update; the page's own come
+// back once it is left. `plain`: whether it searches for everything itself.
 const opened = ref<{ plain: boolean } | null>(null)
 const inSearch = computed(() => opened.value !== null && (opened.value.plain || !plainPage.value))
 const {
@@ -141,6 +141,7 @@ function leaveSearch() {
   if (opened.value === null) return
   opened.value = null
   showOwnColumns()
+  showOwnView()
 }
 // The workspace's classes (the search's names, the table's field columns) and
 // the built-in fields its pages leave out (not offered as columns).

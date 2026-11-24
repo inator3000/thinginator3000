@@ -48,15 +48,21 @@ function queryView(value: LocationQuery[string] | undefined): ThingView | null {
  * (a shared link opens as it was sent, and so does Back) but not remembered:
  * only a choice made on the page is. The first view is the default and stays
  * out of the address.
+ *
+ * While a saved search is open (`inSearch`) the view is the search's: set, it
+ * is shown, never remembered as the page's own; `showOwn` puts the page's own
+ * back once the search is left.
  */
 export function useThingView({
   table = true,
   tree = false,
   thingPage = false,
+  inSearch = () => false,
 }: {
   table?: boolean
   tree?: boolean
   thingPage?: boolean
+  inSearch?: () => boolean
 } = {}) {
   const route = useRoute()
   const router = useRouter()
@@ -75,6 +81,10 @@ export function useThingView({
   const view = computed<ThingView>({
     get: () => shownView(asked.value ?? stored.value, { table, tree }),
     set: (next) => {
+      if (inSearch()) {
+        asked.value = next
+        return
+      }
       stored.value = next
       asked.value = null
     },
@@ -85,7 +95,11 @@ export function useThingView({
       void router.replace({ query: { ...route.query, view: shown } })
     }
   })
-  return view
+  // Once the search is left: the page's own again, in the address too.
+  function showOwn() {
+    asked.value = null
+  }
+  return { view, showOwn }
 }
 
 export type ThingSortField = 'name' | 'added' | 'bought' | 'price' | 'warranty'
