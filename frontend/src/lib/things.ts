@@ -248,6 +248,22 @@ function name(ref: Ref, fallback: string): string {
   return ref?.name ?? fallback
 }
 
+/** A slot as the Thing in it sees it; `parent` only in entries written since it was recorded. */
+type SlotRef = { id: string; name: string; class?: Ref; parent?: Ref } | null | undefined
+
+/** What a slot is of: the Thing it was a slot of, else, in an older entry, its class. */
+function slotOwner(slot: NonNullable<SlotRef>): { key: string; text: string } | null {
+  if (slot.parent) return { key: `thing:${slot.parent.id}`, text: slot.parent.name }
+  if (slot.class) return { key: `class:${slot.class.id}`, text: `its ${slot.class.name}` }
+  return null
+}
+
+/** «RAM of Gaming PC», or «RAM of its Computer» in an entry from before the parent was recorded. */
+function slotText(slot: NonNullable<SlotRef>): string {
+  const owner = slotOwner(slot)
+  return owner ? `${slot.name} of ${owner.text}` : slot.name
+}
+
 function value(field: string, raw: unknown): string {
   if (raw === null || raw === undefined || raw === '') return 'none'
   if (field === 'purchased_at' || field === 'warranty_until') return formatDate(String(raw))
@@ -530,16 +546,19 @@ function describeKnownEvent(
         meta: `from ${name(payload.field as Ref, 'a slot')}`,
       }
     case 'slot_changed': {
-      const to = payload.to as Ref
-      const from = payload.from as Ref
+      const to = payload.to as SlotRef
+      const from = payload.from as SlotRef
       const why: Record<string, string> = {
         class_removed: 'its class was removed',
         field_removed: 'the slot was deleted',
       }
+      // «was GPU» when the old slot is of the same Thing (or class) as the new one.
+      const was =
+        to && from && (slotOwner(from)?.key === slotOwner(to)?.key ? from.name : slotText(from))
       return {
         kind: 'slot',
-        title: to ? `Fills ${to.name}` : `Out of ${name(from, 'its slot')}`,
-        meta: why[String(payload.reason)] ?? (to && from ? `was ${from.name}` : ''),
+        title: to ? `Fills ${slotText(to)}` : `Out of ${from ? slotText(from) : 'its slot'}`,
+        meta: why[String(payload.reason)] ?? (was ? `was ${was}` : ''),
       }
     }
     case 'slots_overridden': {

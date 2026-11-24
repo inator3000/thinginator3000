@@ -203,4 +203,50 @@ describe("a Thing's class block", () => {
       'in eva-02 · into RAM',
     )
   })
+
+  it("says what a Thing's slot is of: the Thing in new entries, the class in older ones", () => {
+    const computer = { id: 'k', name: 'Computer' }
+    const pc = { id: 'p', name: 'Gaming PC' }
+    const slot = (id: string, name: string, parent?: typeof pc) => ({
+      id,
+      name,
+      class: computer,
+      ...(parent ? { parent } : {}),
+    })
+    const changed = (from: unknown, to: unknown, reason?: string) =>
+      describeEvent({ event_type: 'slot_changed', payload: { from, to, reason } })
+
+    // Written with the parent.
+    expect(changed(null, slot('r', 'RAM', pc))).toMatchObject({
+      kind: 'slot',
+      title: 'Fills RAM of Gaming PC',
+      meta: '',
+    })
+    expect(changed(slot('r', 'RAM', pc), null).title).toBe('Out of RAM of Gaming PC')
+    expect(changed(slot('r', 'RAM', pc), null, 'class_removed')).toMatchObject({
+      title: 'Out of RAM of Gaming PC',
+      meta: 'its class was removed',
+    })
+    // The same Thing on both sides: the old slot stays short.
+    expect(changed(slot('g', 'GPU', pc), slot('r', 'RAM', pc))).toMatchObject({
+      title: 'Fills RAM of Gaming PC',
+      meta: 'was GPU',
+    })
+    // A slot of another Thing is said in full.
+    const other = slot('g', 'GPU', { id: 'q', name: 'Old PC' })
+    expect(changed(other, slot('r', 'RAM', pc)).meta).toBe('was GPU of Old PC')
+
+    // Older entries hold no parent: the class, as the header's chip says it.
+    expect(changed(null, slot('r', 'RAM')).title).toBe('Fills RAM of its Computer')
+    expect(changed(slot('r', 'RAM'), null, 'field_removed')).toMatchObject({
+      title: 'Out of RAM of its Computer',
+      meta: 'the slot was deleted',
+    })
+    expect(changed(slot('g', 'GPU'), slot('r', 'RAM')).meta).toBe('was GPU')
+    const server = { id: 'g', name: 'Bay', class: { id: 's', name: 'Server' } }
+    expect(changed(server, slot('r', 'RAM')).meta).toBe('was Bay of its Server')
+    // Nothing to say it of: the slot's name alone.
+    expect(changed(null, { id: 'r', name: 'RAM' }).title).toBe('Fills RAM')
+    expect(changed(null, null).title).toBe('Out of its slot')
+  })
 })

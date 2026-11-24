@@ -41,6 +41,12 @@ def field_ref(cls: ThingClass, item: ClassField) -> dict:
     return {"id": item.id, "name": item.name, "class": class_ref(cls)}
 
 
+def slot_ref(cls: ThingClass, item: ClassField, parent: Thing | None) -> dict:
+    """A slot as the Thing in it sees it: the field, and the Thing it is a slot of."""
+
+    return {**field_ref(cls, item), "parent": ref(parent)}
+
+
 def _summary(
     thing: Thing,
     path: list[Thing],

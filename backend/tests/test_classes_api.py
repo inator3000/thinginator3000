@@ -771,3 +771,57 @@ async def test_a_max_below_what_a_thing_holds_is_refused(api_database) -> None:
     await alice.edit_class_ok(
         f"/api/classes/{c['server']['id']}", {"name": "Server", "fields": fields}
     )
+
+
+async def test_a_things_slot_entries_name_the_thing_the_slot_is_of(api_database) -> None:
+    # History reads «Fills RAM of eva-02»: every way a Thing goes into or out
+    # of a slot records the Thing the slot is of, beside the slot's class.
+    alice = await member(api_database, "alice")
+    c = await _classes(alice)
+    f = c["f"]
+    server = await alice.thing("eva-02", class_ids=[c["server"]["id"]])
+    holder = {"id": server["id"], "name": "eva-02", "is_place": False}
+    dimm = await alice.thing("Kingston", parent_id=server["id"], class_ids=[c["memory"]["id"]])
+    gpu = await alice.thing("RTX", parent_id=server["id"], slot_field_id=f["GPU"]["id"])
+
+    async def latest(thing: dict) -> dict:
+        entry = (await _events(alice, thing["id"]))[0]
+        assert entry["event_type"] == "slot_changed"
+        return entry["payload"]
+
+    def of(payload: dict, side: str) -> tuple:
+        slot = payload[side]
+        return slot["name"], slot["class"]["name"], slot["parent"]
+
+    # A move within the parent fills a slot, then switches it.
+    await alice.ok(
+        "POST",
+        f"/api/things/{dimm['id']}/move",
+        {"parent_id": server["id"], "slot_field_id": f["RAM"]["id"]},
+    )
+    filled = await latest(dimm)
+    assert filled["from"] is None and of(filled, "to") == ("RAM", "Server", holder)
+    await alice.ok("PUT", f"/api/things/{dimm['id']}/slot", {"slot_field_id": f["GPU"]["id"]})
+    switched = await latest(dimm)
+    assert of(switched, "from") == ("RAM", "Server", holder)
+    assert of(switched, "to") == ("GPU", "Server", holder)
+    await alice.ok("PUT", f"/api/things/{dimm['id']}/slot", {"slot_field_id": None})
+    emptied = await latest(dimm)
+    assert of(emptied, "from") == ("GPU", "Server", holder) and emptied["to"] is None
+
+    # The slot's field deleted from the class.
+    kept = [{"id": f[name]["id"], "name": name, "type": "item"} for name in ("CPU", "RAM", "PSU")]
+    serial = {"id": f["Serial"]["id"], "name": "Serial", "type": "text", "required": True}
+    await alice.edit_class_ok(
+        f"/api/classes/{c['server']['id']}", {"name": "Server", "fields": [serial, *kept]}
+    )
+    dropped = await latest(gpu)
+    assert dropped["reason"] == "field_removed"
+    assert of(dropped, "from") == ("GPU", "Server", holder)
+
+    # The slot's class removed from the Thing.
+    await alice.ok("PUT", f"/api/things/{dimm['id']}/slot", {"slot_field_id": f["RAM"]["id"]})
+    await alice.ok("DELETE", f"/api/things/{server['id']}/classes/{c['server']['id']}")
+    unlinked = await latest(dimm)
+    assert unlinked["reason"] == "class_removed"
+    assert of(unlinked, "from") == ("RAM", "Server", holder)

@@ -56,12 +56,11 @@ async def check_room(
 def slot_events(
     workspace_id: UUID,
     child: Thing,
-    parent_id: UUID | None,
+    parent: Thing,
     before: tuple[ThingClass, ClassField] | None,
     after: tuple[ThingClass, ClassField] | None,
-    old_parent_id: UUID | None = None,
 ) -> list:
-    """History of a Thing leaving one slot and/or filling another."""
+    """History of a Thing leaving one slot of ``parent`` and/or filling another."""
 
     rows = [
         event(
@@ -69,8 +68,8 @@ def slot_events(
             child.id,
             "slot_changed",
             {
-                "from": presenters.field_ref(*before) if before else None,
-                "to": presenters.field_ref(*after) if after else None,
+                "from": presenters.slot_ref(*before, parent) if before else None,
+                "to": presenters.slot_ref(*after, parent) if after else None,
             },
         )
     ]
@@ -78,7 +77,7 @@ def slot_events(
         rows.append(
             event(
                 workspace_id,
-                old_parent_id or parent_id,
+                parent.id,
                 "slot_cleared",
                 {"field": presenters.field_ref(*before), "child": presenters.ref(child)},
             )
@@ -87,7 +86,7 @@ def slot_events(
         rows.append(
             event(
                 workspace_id,
-                parent_id,
+                parent.id,
                 "slot_filled",
                 {"field": presenters.field_ref(*after), "child": presenters.ref(child)},
             )
@@ -121,7 +120,9 @@ async def set_slot(
             if slot_field_id is not None:
                 after = await check_room(db, workspace_id, thing.parent_id, slot_field_id, thing)
             thing.slot_field_id = slot_field_id
-            db.add_all(slot_events(workspace_id, thing, thing.parent_id, before, after))
+            # In a slot or going into one: it has a parent (``check_room``).
+            parent = await db.get(Thing, thing.parent_id)
+            db.add_all(slot_events(workspace_id, thing, parent, before, after))
             thing.updated_at = utc_now()
             await db.flush()
         result = await reloaded_thing(db, workspace_id, thing.id)
@@ -203,6 +204,17 @@ async def clear_slots_of_fields(
             )
         ).scalars()
     )
+    parents = {
+        parent.id: parent
+        for parent in (
+            await db.execute(
+                select(Thing).where(
+                    Thing.workspace_id == workspace_id,
+                    Thing.id.in_({child.parent_id for child in children}),
+                )
+            )
+        ).scalars()
+    }
     for child in children:
         cls, item = by_id[child.slot_field_id]
         db.add(
@@ -210,7 +222,11 @@ async def clear_slots_of_fields(
                 workspace_id,
                 child.id,
                 "slot_changed",
-                {"from": presenters.field_ref(cls, item), "to": None, "reason": reason},
+                {
+                    "from": presenters.slot_ref(cls, item, parents.get(child.parent_id)),
+                    "to": None,
+                    "reason": reason,
+                },
             )
         )
         child.slot_field_id = None

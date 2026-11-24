@@ -375,7 +375,8 @@ async def move_thing(
             # of the one it is in, as for any other move.
             old_slot = await slots.current_slot(db, workspace_id, thing)
             thing.slot_field_id = payload.slot_field_id
-            db.add_all(slots.slot_events(workspace_id, thing, thing.parent_id, old_slot, new_slot))
+            parent = await db.get(Thing, thing.parent_id)
+            db.add_all(slots.slot_events(workspace_id, thing, parent, old_slot, new_slot))
             thing.updated_at = utc_now()
             await db.flush()
         # Validated before the commit: a projection that fails rolls the change back.

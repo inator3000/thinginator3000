@@ -93,6 +93,7 @@ async def unlink_class(
             )
         ).scalars()
     )
+    parent = await db.get(Thing, thing_id) if cleared else None
     for child in cleared:
         db.add(
             event(
@@ -100,7 +101,7 @@ async def unlink_class(
                 child.id,
                 "slot_changed",
                 {
-                    "from": presenters.field_ref(cls, fields_by_id[child.slot_field_id]),
+                    "from": presenters.slot_ref(cls, fields_by_id[child.slot_field_id], parent),
                     "to": None,
                     "reason": "class_removed",
                 },
