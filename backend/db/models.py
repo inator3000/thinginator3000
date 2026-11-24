@@ -53,6 +53,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
+from app.secret_storage import EncryptedText
 from db.base import Base
 
 
@@ -1377,6 +1378,8 @@ class NotificationPreference(NotificationPreferenceMixin, Base):
 
 class NotificationSettings(NotificationSettingsMixin, Base):
     """An account's quiet hours, on its zone's clock, and its own ntfy topic
-    URL and access token (plain text, never answered: no keyring here)."""
+    URL and access token (encrypted with the keyring, never answered)."""
 
     __tablename__ = "notification_settings"
+    # The purpose is part of every stored envelope (0037_encrypted_ntfy_tokens).
+    __ntfy_token_type__ = EncryptedText("notification_settings.ntfy_token")

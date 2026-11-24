@@ -85,7 +85,8 @@ LABEL org.opencontainers.image.version="${APP_VERSION}" \
 USER root
 WORKDIR /app/backend
 RUN echo "${APP_VERSION}" > /app/VERSION \
- && chmod 0444 /app/VERSION
+ && chmod 0444 /app/VERSION \
+ && install -d -o 10001 -g 10001 -m 0700 /app/data-secrets
 COPY --link=true --from=backend-base /app/backend/.venv /app/backend/.venv
 COPY --link=true backend/app/ app/
 COPY --link=true backend/db/ db/
@@ -94,6 +95,7 @@ COPY --link=true \
     backend/scripts/entrypoint.py \
     backend/scripts/files_reconcile.py \
     backend/scripts/runtime_launcher.py \
+    backend/scripts/secret_storage.py \
     scripts/
 COPY --link=true backend/alembic.ini ./
 COPY --link=true --from=backend-test /tmp/backend-checks-passed /tmp/backend-checks-passed
@@ -104,6 +106,8 @@ EXPOSE 8000
 # way). Compose starts the launcher as root to hand it to 10001:10001; every
 # command, the migrations included, then runs as 10001:10001 without
 # capabilities. Without Compose's root start the launcher only verifies that.
+# /app/data-secrets holds the keyring of the encrypted columns: a fresh named
+# volume there takes this directory's owner (10001) and mode (0700).
 USER 10001:10001
 ENTRYPOINT ["/usr/local/bin/python", "-I", "-S", "/app/backend/scripts/runtime_launcher.py"]
 CMD ["/app/backend/.venv/bin/python", "-m", "scripts.entrypoint", "--host", "0.0.0.0", "--port", "8000"]

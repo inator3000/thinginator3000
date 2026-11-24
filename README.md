@@ -279,6 +279,47 @@ restoring: discard that import on the import page (or
 Unrecognised entries are never deleted. The check is not scheduled anywhere;
 it is an operator's tool.
 
+### Encrypted secrets
+
+Each account's ntfy access token is stored encrypted (AES-256-GCM, backend-kit's
+envelope, prefix `thinginator:enc:v1:`), never in clear. The key is a keyring
+file, `DATA_ENCRYPTION_KEYRING_FILE` (`/app/data-secrets/keyring.json`), which
+`docker-compose.yml` keeps in the named volume `data-encryption-keys`. The
+migration step creates it on the first start of a database that has never
+stored an encrypted token, and migration `0037_encrypted_ntfy_tokens`
+encrypts the tokens stored before it. From then on the database needs that
+file: a start with a missing or another installation's keyring refuses and
+says to restore the original instead of making a new key.
+
+**Back the keyring up apart from the database**, once: a database backup
+without it cannot be read back (the tokens are lost, nothing else is). For
+example:
+
+```bash
+docker compose cp app:/app/data-secrets/keyring.json ./keyring-backup.json
+```
+
+`python -m scripts.secret_storage verify` (inside the container) checks every
+stored token against the keyring, read-only; `add-key --offline` and
+`reencrypt --offline` rotate the key with the app stopped.
+
+### ntfy on your own network
+
+Topic URLs reach public addresses only, over https. For a self-hosted ntfy on
+a private network, name the network in `.env`:
+
+```dotenv
+NTFY_ALLOWED_NETWORKS=192.168.1.0/24
+# optional: refused even inside it
+# NTFY_BLOCKED_NETWORKS=192.168.1.1/32
+```
+
+Plain http is accepted only to an IP address inside a listed network
+(`http://192.168.1.20/things`); a name needs https. Loopback is reachable only
+when `127.0.0.0/8` or `::1` is listed, cloud metadata addresses never, and
+IPv4-mapped or NAT64 IPv6 addresses count as the IPv4 address they carry. An
+invalid entry stops the start with a message naming the variable.
+
 ## Import from Homebox
 
 Settings → General → Contents → Import → Homebox export (.zip) takes

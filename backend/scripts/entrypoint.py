@@ -8,6 +8,7 @@ from functools import cache
 from pathlib import Path
 
 import sqlalchemy as sa
+from alembic.script import ScriptDirectory
 from inator_backend_kit import (
     AlembicMigrationRuntime,
     MetadataSchemaContract,
@@ -19,6 +20,8 @@ from inator_backend_kit import (
 )
 
 from app.config import DATABASE_URL
+from app.secret_storage import get_keyring
+from scripts.secret_storage import ensure_database_keyring
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 ALEMBIC_INI = BACKEND_ROOT / "alembic.ini"
@@ -50,6 +53,20 @@ def _validate_preflight(
         raise RuntimeError("Non-empty database is missing the Alembic revision table")
 
 
+class ThinginatorMigrationRuntime(AlembicMigrationRuntime):
+    """Provision the keyring only under the database's migration lock."""
+
+    def _acquire_migration_lock(self, connection: sa.Connection) -> None:
+        super()._acquire_migration_lock(connection)
+        ensure_database_keyring(connection, ScriptDirectory.from_config(self.alembic_config()))
+
+    def _make_transaction_read_only(self, connection: sa.Connection) -> None:
+        super()._make_transaction_read_only(connection)
+        # The database stays read-only; only the keyring's volume may change.
+        # Read the revision after taking the lock an upgrade holds.
+        self._acquire_migration_lock(connection)
+
+
 def create_migration_runtime(
     database_url: str | None = None,
     *,
@@ -57,7 +74,7 @@ def create_migration_runtime(
 ) -> AlembicMigrationRuntime:
     """Build the shared runtime with Thinginator-owned schema validators."""
 
-    return AlembicMigrationRuntime(
+    return ThinginatorMigrationRuntime(
         MigrationRuntimeConfig.from_env(
             app_namespace="thinginator3000",
             database_url=database_url or DATABASE_URL,
@@ -71,7 +88,14 @@ def create_migration_runtime(
 
 # The kit's uvicorn wrapper bounds the graceful shutdown, so a stop always
 # reaches the lifespan's pool disposal inside Docker's stop timeout.
-start_application = app_starter("app.main:app")
+_serve_api = app_starter("app.main:app")
+
+
+def start_application(host: str, port: int) -> None:
+    # A missing or unreadable keyring stops the start, not the first request
+    # that stores or reads an ntfy token.
+    get_keyring()
+    _serve_api(host, port)
 
 
 def main(

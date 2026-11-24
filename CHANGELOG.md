@@ -483,6 +483,17 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   saved and before each send. Deliveries go through a retried outbox.
   Migration `0036_notifications` adds the four notification tables; an
   account whose digest was on keeps it as the digest's push preference.
+- **ntfy on a private network, tokens encrypted.** `NTFY_ALLOWED_NETWORKS`
+  (CIDRs) lets topic URLs reach a self-hosted ntfy on a LAN, plain http only
+  to an IP address inside it; `NTFY_BLOCKED_NETWORKS` refuses networks
+  whatever else says. Loopback only when listed, cloud metadata never;
+  IPv4-mapped and NAT64 addresses are judged by their IPv4 address; a bad
+  entry stops the start. Each account's ntfy token is now
+  stored encrypted with a keyring file the migration step creates
+  (`DATA_ENCRYPTION_KEYRING_FILE`, Compose volume `data-encryption-keys`);
+  migration `0037_encrypted_ntfy_tokens` encrypts the tokens stored before
+  it. **Back up the keyring apart from the database** (README "Encrypted
+  secrets").
 - **History** of what happened to each Thing: created, changed (which
   fields), moved, status, classes and slots, files, maintenance added, done,
   changed or removed, imports. Any member who can edit can delete an entry.

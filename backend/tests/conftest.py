@@ -10,6 +10,10 @@ os.environ.setdefault("BROWSER_SESSION_PUBLIC_ORIGIN", "https://app.example.test
 os.environ.setdefault("THING_STARTER_CLASSES", "0")
 # The app's file store; each test that writes files gets its own (``file_store``).
 os.environ.setdefault("THING_FILES_DIR", tempfile.mkdtemp(prefix="thing-files-tests-"))
+# Each test process encrypts with a keyring of its own, never a deployment's.
+os.environ["DATA_ENCRYPTION_KEYRING_FILE"] = os.path.join(
+    tempfile.mkdtemp(prefix="thing-keyring-tests-"), "keyring.json"
+)
 
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
@@ -17,8 +21,10 @@ from pathlib import Path
 import pytest
 import pytest_asyncio
 from inator_backend_kit import AsyncSessionBundle
+from inator_backend_kit.secret_storage import initialize_keyring_file
 from sqlalchemy import make_url
 
+from app.secret_storage import STORAGE_FORMAT
 from db.session import get_engine
 from tests.databases import (
     database_bundle,
@@ -29,6 +35,7 @@ from tests.databases import (
 pytest_plugins = ["inator_backend_kit.testing"]
 
 refuse_non_scratch_database(os.environ["DATABASE_URL"])
+initialize_keyring_file(Path(os.environ["DATA_ENCRYPTION_KEYRING_FILE"]), STORAGE_FORMAT)
 store_sqlite_timestamps_like_postgresql()
 
 

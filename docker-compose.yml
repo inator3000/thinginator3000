@@ -1,6 +1,11 @@
 x-runtime: &runtime
   image: ${APP_IMAGE:-gitea.misaka.ai/inator3000/thinginator3000:latest}
   env_file: .env
+  # The keyring of the encrypted columns (each account's ntfy token): created
+  # by the migration step, then needed by every start. Back it up apart from
+  # the database; a database dump without it cannot be read back.
+  volumes:
+    - data-encryption-keys:/app/data-secrets
   read_only: true
   tmpfs:
     # Every command runs as 10001:10001 after the launcher (the API after its
@@ -38,8 +43,10 @@ services:
     # back it up with the database. THING_FILES_HOST_DIR moves it.
     volumes:
       - ${THING_FILES_HOST_DIR:-./thing-files}:/app/thing-files
+      - data-encryption-keys:/app/data-secrets
     environment:
       THING_FILES_DIR: /app/thing-files
+      DATA_ENCRYPTION_KEYRING_FILE: /app/data-secrets/keyring.json
       # Existing self-hosted installs keep one-command pull/up upgrades. The
       # managed ci-kit deployment explicitly exports AUTO_MIGRATE=0.
       AUTO_MIGRATE: ${AUTO_MIGRATE:-1}
@@ -71,6 +78,7 @@ services:
       - migration
     environment:
       AUTO_MIGRATE: "0"
+      DATA_ENCRYPTION_KEYRING_FILE: /app/data-secrets/keyring.json
     command:
       - /app/backend/.venv/bin/python
       - -m
@@ -84,9 +92,13 @@ services:
       - migration
     environment:
       AUTO_MIGRATE: "0"
+      DATA_ENCRYPTION_KEYRING_FILE: /app/data-secrets/keyring.json
     command:
       - /app/backend/.venv/bin/python
       - -m
       - scripts.entrypoint
       - --migrate-only
     restart: "no"
+
+volumes:
+  data-encryption-keys:
