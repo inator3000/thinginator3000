@@ -519,7 +519,8 @@ async def delete_event(
 ) -> None:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        await get_owned_thing(db, workspace_id, thing_id)
+        # Under the Thing's lock, as a quantity press carrying its newest entry on is.
+        await get_owned_thing(db, workspace_id, thing_id, for_update=True)
         mine = (ThingEvent.workspace_id == workspace_id, ThingEvent.thing_id == thing_id)
         save_id = await db.scalar(
             select(ThingEvent.save_id).where(ThingEvent.id == event_id, *mine)
