@@ -173,7 +173,8 @@ def view_from_search(the_list: ThingList) -> None:
     except thing_query.QueryError:
         return
     if layout is not None:
-        the_list.view = ViewMode(layout)
+        # The tree is the first view, which a list keeps as ``rows``.
+        the_list.view = ViewMode.ROWS if layout == "tree" else ViewMode(layout)
 
 
 async def _check_search(db: AsyncSession, workspace_id: UUID, q: str) -> None:

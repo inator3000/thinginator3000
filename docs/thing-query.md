@@ -186,12 +186,16 @@ Thing itself.
 ## How the list shows: `layout:`
 
 A `layout:` term says how the Things page shows what the rest of the query
-finds: `layout:rows` (on the Things page the tree, its rows), `layout:cards`
-or `layout:table`, any case. It finds every Thing itself.
+finds, by the words of its view switcher: `layout:tree`, `layout:cards` or
+`layout:table`, any case. A list with no tree (a list's own page, its public
+link) shows `layout:tree` as rows. It finds every Thing itself.
 
 - It stands on its own at the top of the query, as `sort:` does: in `( )`,
   beside `OR` or after `-` it is refused, and so is any other value
-  (`layout: takes rows, cards or table, not "grid"`) or operator
+  (`layout: takes tree, cards or table, not "grid"`; `layout:rows`, which
+  the term took before it was named as the switcher names the view, too:
+  migration `0038_layout_tree_term` wrote every stored one as
+  `layout:tree`) or operator
   (`layout=table`, `layout:*`). The last one written counts;
   `layout:any` lets go of those before it.
 - On the Things page the search is the one truth for the view, as for the
@@ -215,7 +219,8 @@ or `layout:table`, any case. It finds every Thing itself.
   keeps a list's `view` to its search's term, whatever `view` is sent or
   imported beside it, so the Lists page and the public link show the list
   as the Things page does.
-- An older address's `?view=table` (`?view=tree`: `layout:rows`) opens as
+- An older address's `?view=table` (`?view=tree` or `?view=rows`:
+  `layout:tree`) opens as
   the term in the search, unless the search names its own; the address
   then says it in `q`.
 - A list with no table (a Thing's Inside) shows rows for `table`; a Thing's

@@ -401,11 +401,14 @@ describe('layout:', () => {
     expect(queryLayout('(layout:cards)')).toBeNull()
     expect(queryLayout('-layout:cards')).toBeNull()
     expect(queryLayout('layout:grid')).toBeNull()
+    // The tree by the switcher's word; rows is no layout.
+    expect(queryLayout('lamp layout:tree')).toBe('tree')
+    expect(queryLayout('lamp layout:rows')).toBeNull()
   })
 
   it('is written in place of the terms there were, and taken out', () => {
     expect(withQueryLayout('lamp layout:cards tag:x', 'table')).toBe('lamp layout:table tag:x')
-    expect(withQueryLayout('lamp', 'rows')).toBe('lamp layout:rows')
+    expect(withQueryLayout('lamp', 'tree')).toBe('lamp layout:tree')
     expect(withQueryLayout('layout:cards lamp layout:table', null)).toBe('lamp')
   })
 
@@ -413,12 +416,13 @@ describe('layout:', () => {
     expect(withoutLayout('lamp layout:table sort:name')).toBe('lamp sort:name')
     expect(withoutLayout('layout:any')).toBe('')
     expect(withoutLayout('lamp layout:grid')).toBeNull()
+    expect(withoutLayout('lamp layout:rows')).toBeNull()
     expect(withoutLayout('lamp layout="table"')).toBeNull()
   })
 
   it('is offered with its values, and is no filter of the default search', () => {
     expect(offered('lay‸').map((item) => item.then)).toEqual(['layout:‸'])
-    expect(offered('layout:‸').map((item) => item.label)).toEqual(['rows', 'cards', 'table', 'any'])
+    expect(offered('layout:‸').map((item) => item.label)).toEqual(['tree', 'cards', 'table', 'any'])
     expect(offered('layout:c‸').map((item) => item.then)).toEqual(['layout:cards ‸'])
     expect(offered('-layout:‸')).toEqual([])
     expect(defaultFilters('status:owned layout:cards', 'lamp')).toEqual([

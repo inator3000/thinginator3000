@@ -145,7 +145,7 @@ it('the view switcher writes the layout: term into the search, and a typed term 
   expect(typed()).toBe('hulk layout:cards')
   expect(viewShown()).toEqual(['Cards'])
 
-  await type('hulk layout:rows')
+  await type('hulk layout:tree')
   expect(viewShown()).toEqual(['Tree'])
   await type('hulk layout:table')
   expect(viewShown()).toEqual(['Table'])
@@ -159,9 +159,9 @@ it('a view picked finds the same Things: nothing more is asked of the server', a
   await pick('Tree')
   expect(api.listThings.mock.calls.length).toBe(asked)
   // What it finds changed: asked again, with the term.
-  await type('hulk lamp layout:rows')
+  await type('hulk lamp layout:tree')
   expect(api.listThings.mock.calls.length).toBe(asked + 1)
-  expect(lastQuery()).toMatchObject({ q: 'hulk lamp layout:rows' })
+  expect(lastQuery()).toMatchObject({ q: 'hulk lamp layout:tree' })
 })
 
 it('the default search may hold a layout; a typed one takes its place, and picking its view takes the typed one out', async () => {
@@ -184,6 +184,11 @@ it('the default search may hold a layout; a typed one takes its place, and picki
   await pick('Cards')
   expect(typed()).toBe('')
   expect(viewShown()).toEqual(['Cards'])
+
+  // The tree is written by its word, as the switcher says it.
+  await pick('Tree')
+  expect(typed()).toBe('layout:tree')
+  expect(viewShown()).toEqual(['Tree'])
 })
 
 it("an older address's ?view= opens as the term in the search", async () => {
@@ -196,7 +201,7 @@ it("an older address's ?view= opens as the term in the search", async () => {
   // One reached on the page, too; the tree is the Things page's rows.
   await router.push('/things?view=tree&q=hulk')
   await settle()
-  expect(typed()).toBe('hulk layout:rows')
+  expect(typed()).toBe('hulk layout:tree')
   expect(viewShown()).toEqual(['Tree'])
 })
 

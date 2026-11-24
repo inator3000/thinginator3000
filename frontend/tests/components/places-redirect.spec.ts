@@ -47,5 +47,9 @@ it('opens /places as the Things tree with all places', async () => {
   await router.push('/places')
   await flushPromises()
   expect(router.currentRoute.value.path).toBe('/things')
-  expect(router.currentRoute.value.query).toEqual({ view: 'tree', places: 'all' })
+  expect(router.currentRoute.value.query).toEqual({
+    q: 'layout:tree',
+    default: '1',
+    places: 'all',
+  })
 })

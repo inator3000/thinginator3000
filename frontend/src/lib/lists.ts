@@ -15,6 +15,7 @@ import {
   shownView,
   type ThingSortDirection,
   type ThingView,
+  viewLayout,
 } from './view'
 
 /** What the Things page shows, as a dynamic list keeps it. */
@@ -95,7 +96,7 @@ function withLayout(state: ThingsState, saved: ThingList['view']): ThingsState {
   const layout = queryLayout(state.q)
   return layout
     ? { ...state, view: layoutView(layout) }
-    : { ...state, q: withQueryLayout(state.q, saved) }
+    : { ...state, q: withQueryLayout(state.q, viewLayout(saved)) }
 }
 
 /** A sort key as a list's body keeps it: `manual`, or a sort with its field and direction. */
@@ -163,17 +164,13 @@ export function byName<T extends { name: string }>(lists: readonly T[]): T[] {
   return [...lists].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
 }
 
-const VIEW_WORDS: Record<ThingList['view'], string> = {
-  rows: 'rows',
-  cards: 'cards',
-  table: 'table',
-}
-
 /** A list's line on the Lists page: how many it holds, or what it searches for.
- * Its view is said once, by its word: a `layout:` term in its search (the
- * server keeps `view` to it) is left out of the search shown. */
+ * Its view is said once, by its `layout:` word: a term in its search (the
+ * server keeps `view` to it) is left out of the search shown and said so;
+ * the first view (rows; a saved search's tree) goes unsaid unless named. */
 export function listSummary(list: ThingList): string {
-  const shown = list.view === 'rows' ? [] : [VIEW_WORDS[list.view]]
+  const named = list.kind === 'dynamic' && queryLayout(list.q) !== null
+  const shown = list.view === 'rows' && !named ? [] : [viewLayout(list.view)]
   if (list.kind === 'static') {
     const count = list.item_count ?? 0
     return [`${count} ${count === 1 ? 'thing' : 'things'}`, ...shown].join(' · ')

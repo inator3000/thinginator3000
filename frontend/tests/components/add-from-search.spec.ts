@@ -268,6 +268,51 @@ describe('Add thing from a search', () => {
     expect(await addNamed('Ladder', 'Add thing')).toMatchObject({ parent_id: 'p-garage' })
   })
 
+  // in: and parent: name any Thing, by a part of its name (:) or the whole (=):
+  // Add looks it up as name: or name= does, and goes there when one answers.
+  const named = (things: { id: string; name: string; is_place: boolean; path: unknown[] }[]) =>
+    api.listThings.mockImplementation(async (query?: { q?: string }) =>
+      query?.q?.startsWith('name')
+        ? { items: things as never[], next_cursor: null, has_more: false }
+        : { items: [], next_cursor: null, has_more: false },
+    )
+
+  it('an in: that one Thing alone answers, place or not, is where it goes', async () => {
+    named([
+      {
+        id: 't-pc',
+        name: 'Gaming PC',
+        is_place: false,
+        path: [{ id: 'p-desk', name: 'Desk', is_place: true }],
+      },
+    ])
+    await openThings('/things?q=in%3A%22gaming%20pc%22')
+    await openAdd()
+    expect(api.listThings).toHaveBeenCalledWith(
+      expect.objectContaining({ q: 'name:"gaming pc"', limit: 2 }),
+    )
+    expect(dialog()?.textContent).toContain('Gaming PC')
+    expect(await addNamed('RAM stick', 'Add thing')).toMatchObject({ parent_id: 't-pc' })
+  })
+
+  it('a parent= that one Thing alone answers is where it goes', async () => {
+    named([{ id: 'p-rack', name: 'Rack', is_place: true, path: [] }])
+    await openThings('/things?q=parent%3Drack')
+    await openAdd()
+    expect(api.listThings).toHaveBeenCalledWith(expect.objectContaining({ q: 'name=rack' }))
+    expect(await addNamed('Switch', 'Add thing')).toMatchObject({ parent_id: 'p-rack' })
+  })
+
+  it('an in: that two Things answer leaves the place open', async () => {
+    named([
+      { id: 't-1', name: 'Shelf', is_place: true, path: [] },
+      { id: 't-2', name: 'Shelf 2', is_place: true, path: [] },
+    ])
+    await openThings('/things?q=in%3Ashelf')
+    await openAdd()
+    expect((await addNamed('Box', 'Add thing')).parent_id ?? null).toBeNull()
+  })
+
   it('leaves out what the search leaves open: two places of the name, an unknown tag, two classes', async () => {
     api.placeTree.mockResolvedValue({
       items: [

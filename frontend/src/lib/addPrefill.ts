@@ -2,10 +2,11 @@
 // the page shows pins down, so a Thing added from a search of wanted things
 // is wanted, and one added from a tag's, a class's or a place's search is
 // found by it. Only what the search names one of: a status, an existing tag,
-// a class, a place; anything it leaves open the dialog leaves as it is.
-import type { PlaceNode, ThingRef, ThingStatus } from '../api/contracts'
+// a class, a place (or the one Thing its `in:` or `parent:` names); anything
+// it leaves open the dialog leaves as it is.
+import type { PlaceNode, ThingListItem, ThingRef, ThingStatus } from '../api/contracts'
 import type { ThingDraft } from './thingForm'
-import { queryTerm, refName } from './thingQuery'
+import { queryTerm, refName, withQueryTerm } from './thingQuery'
 
 export interface AddPrefill {
   /** The draft's start values: its status, its one tag. */
@@ -27,6 +28,9 @@ export interface PrefillChoices {
   places: readonly Pick<PlaceNode, 'id' | 'name' | 'parent_id'>[]
   /** The place the page searches within by its id (the Place filter), if any. */
   within: string
+  /** The one Thing the query's `in:` or `parent:` names (`holderSearch`), as
+   * the page looked it up: its path from the top, it last; empty for none. */
+  holder?: ThingRef[]
 }
 
 const key = (name: string) => name.trim().toLowerCase()
@@ -50,16 +54,44 @@ function classOf(query: string, choices: PrefillChoices): string[] {
 }
 
 // The Place filter's place, else the query's `place=` (its whole name) or
-// `place:` (a part of it) when one place alone answers it.
+// `place:` (a part of it) when one place alone answers it, else the one
+// Thing its `in:` or `parent:` names.
 function placeOf(query: string, choices: PrefillChoices): ThingRef[] {
   if (choices.within) return pathTo(choices.within, choices.places)
   const term = queryTerm(query, 'place')
   const value = key(term?.value ?? '')
-  if (!term || !value) return []
+  if (!term) return choices.holder ?? []
+  if (!value) return []
   const found = choices.places.filter((one) =>
     term.op === '=' ? key(one.name) === value : key(one.name).includes(value),
   )
   return found.length === 1 ? pathTo((found[0] as { id: string }).id, choices.places) : []
+}
+
+/** What finds the Thing the query's one `in:` or `parent:` term names, for
+ * the page to look up when Add opens: `name:` for a part of the name, `name=`
+ * for the whole of it, as the server reads those two terms. Null where there
+ * is nothing to look up: no such term (or both, or one naming several, `a|b`
+ * or `*`), or a place the Place filter or a `place` term already says. A
+ * Thing goes there only when exactly one Thing answers. */
+export function holderSearch(query: string, within: string): string | null {
+  if (within || queryTerm(query, 'place')) return null
+  const terms = ['in', 'parent'].map((name) => queryTerm(query, name))
+  const named = terms.filter((term) => term !== null)
+  const [term] = named
+  if (named.length !== 1 || !term || !term.value.trim()) return null
+  if (term.op !== ':' && term.op !== '=') return null
+  return withQueryTerm('', 'name', term.value, term.op)
+}
+
+/** A Thing's path from the top, it last, as the dialog's place takes it. */
+export function holderPath(
+  thing: Pick<ThingListItem, 'id' | 'name' | 'is_place' | 'path'>,
+): ThingRef[] {
+  return [
+    ...thing.path.map((step) => ({ id: step.id, name: step.name, is_place: step.is_place })),
+    { id: thing.id, name: thing.name, is_place: thing.is_place },
+  ]
 }
 
 function pathTo(id: string, places: PrefillChoices['places']): ThingRef[] {

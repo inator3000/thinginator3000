@@ -1,7 +1,8 @@
 """``layout:`` in the query: how the Things page shows what the rest finds.
 It finds every Thing, stands on its own at the top of the query as
-``sort:`` does, names one of rows, cards and table, and ``layout:any`` lets
-go of it; a default search and a dynamic list may hold one.
+``sort:`` does, names one of tree, cards and table (as the Things page's
+switcher says them), and ``layout:any`` lets go of it; a default search and a
+dynamic list may hold one.
 
 Every test runs on a SQLite file and, with ``INATOR_TEST_POSTGRES_URL``, on
 its own PostgreSQL database.
@@ -30,7 +31,7 @@ async def test_a_layout_finds_what_the_rest_of_the_query_finds(api_database) -> 
     await alice.thing("Lamp")
 
     everything = await _names(alice, "")
-    for q in ["layout:table", "LAYOUT:Cards", "layout:rows", "layout:table layout:any"]:
+    for q in ["layout:table", "LAYOUT:Cards", "layout:tree", "layout:table layout:any"]:
         assert await _names(alice, q) == everything, q
     assert await _names(alice, "tag:tools layout:cards") == ["Drill", "Saw"]
     assert await _names(alice, "layout:table tag:tools sort:name:desc") == ["Drill", "Saw"]
@@ -39,8 +40,10 @@ async def test_a_layout_finds_what_the_rest_of_the_query_finds(api_database) -> 
 @pytest.mark.parametrize(
     ("q", "message", "pointed"),
     [
-        ("layout:grid", 'layout: takes rows, cards or table, not "grid"', "grid"),
-        ('layout:"any"', 'layout: takes rows, cards or table, not "any"', '"any"'),
+        ("layout:grid", 'layout: takes tree, cards or table, not "grid"', "grid"),
+        ('layout:"any"', 'layout: takes tree, cards or table, not "any"', '"any"'),
+        # The Things page calls its first view the tree, and so does the term: no other word.
+        ("layout:rows", 'layout: takes tree, cards or table, not "rows"', "rows"),
         ("layout=table", "layout takes :, as in layout:table", "layout=table"),
         ("layout:*", "layout takes :, as in layout:table", "layout:*"),
         ("!layout", "layout takes :, as in layout:table", "!layout"),
@@ -126,6 +129,11 @@ async def test_a_lists_view_is_its_searchs_layout_whatever_view_is_sent_beside_i
         {"q": "tag:tools layout:table layout:any", "view": "rows"},
     )
     assert let_go["view"] == "rows"
+    tree = await alice.ok(
+        "PATCH", f"/api/lists/{made['id']}", {"q": "tag:tools layout:tree", "view": "table"}
+    )
+    # The tree is the Things page's rows: a list keeps it as its first view, ``rows``.
+    assert tree["view"] == "rows"
     plain = await alice.ok("PATCH", f"/api/lists/{made['id']}", {"q": "tag:tools", "view": "cards"})
     assert plain["view"] == "cards"
     listed = (await alice.ok("GET", "/api/lists"))["items"]

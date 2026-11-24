@@ -153,7 +153,8 @@ describe('the built-in formats', () => {
       }),
     ])
     const link = card('places')?.querySelector<HTMLAnchorElement>('a[aria-label="Open Places"]')
-    expect(link?.getAttribute('href')).toBe('/things?view=tree&places=all')
+    // By the search term, over the default search, not an older ?view=.
+    expect(link?.getAttribute('href')).toBe('/things?q=layout:tree&default=1&places=all')
   })
 
   it('says what each thing of Needs attention misses, and how many miss something', async () => {

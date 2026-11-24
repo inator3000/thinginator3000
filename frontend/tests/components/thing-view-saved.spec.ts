@@ -15,6 +15,8 @@ describe('a saved view of the Things page', () => {
   it('saved as rows opens as the tree, and reads as the one shown', () => {
     const state = stateOf(saved)
     expect(state.view).toBe('tree')
+    // Written into its search as the term the switcher writes for the tree.
+    expect(state.q).toMatch(/ layout:tree$/)
     expect(showsList(state, saved)).toBe(true)
   })
 

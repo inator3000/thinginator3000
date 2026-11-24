@@ -50,9 +50,14 @@ export function useStoredThingsView() {
   return useStoredChoice<ThingView>(THINGS_VIEW_KEY, THING_VIEWS, 'rows')
 }
 
-/** A `layout:` term's view on the Things page: its rows are the tree. */
+/** A `layout:` term's view on the Things page. */
 export function layoutView(layout: Layout): ThingView {
   return shownView(layout, { tree: true })
+}
+
+/** A view as a `layout:` term says it: rows, the first view, are the tree. */
+export function viewLayout(view: ThingView): Layout {
+  return view === 'rows' ? 'tree' : view
 }
 
 /**
@@ -62,7 +67,7 @@ export function layoutView(layout: Layout): ThingView {
  */
 export function askedLayout(asked: LocationQuery): Layout | null {
   const view = queryView(asked.view)
-  return view ? savedView(view) : null
+  return view ? viewLayout(view) : null
 }
 
 /**

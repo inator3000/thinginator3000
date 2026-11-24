@@ -88,7 +88,7 @@ import {
   withQuerySorts,
   withQueryTerm,
 } from '../../lib/thingQuery'
-import { addPrefill } from '../../lib/addPrefill'
+import { addPrefill, holderPath, holderSearch } from '../../lib/addPrefill'
 import { type ThingsState, withFilters } from '../../lib/lists'
 import {
   type ClassColumns,
@@ -116,13 +116,13 @@ import {
   layoutView,
   naturalDirection,
   offeredSorts,
-  savedView,
   type SortModel,
   shownView,
   sortFigure,
   type ThingSortDirection,
   type ThingView,
   useStoredThingsView,
+  viewLayout,
 } from '../../lib/view'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
@@ -150,7 +150,7 @@ const inSearch = computed(() => opened.value !== null && (opened.value.plain || 
 const storedView = useStoredThingsView()
 const searchLayout = computed(() => queryLayout(sentQuery.value))
 const baseLayout = computed<Layout>(
-  () => (overDefault.value ? queryLayout(baseSearch.value) : null) ?? savedView(storedView.value),
+  () => (overDefault.value ? queryLayout(baseSearch.value) : null) ?? viewLayout(storedView.value),
 )
 const view = computed<ThingView>({
   get: () =>
@@ -158,7 +158,7 @@ const view = computed<ThingView>({
       ? layoutView(searchLayout.value)
       : shownView(storedView.value, { tree: true }),
   set: (next) => {
-    const layout = savedView(next)
+    const layout = viewLayout(next)
     const typed = withQueryLayout(query.value, layout === baseLayout.value ? null : layout)
     if (!inSearch.value) storedView.value = next
     query.value = typed
@@ -719,9 +719,24 @@ function toggleAllPlaces() {
 }
 // One Add dialog: a Thing, or one inside a place (the tree's Add inside).
 const addParent = ref<ThingRef | null>(null)
-function addThing(parent: ThingRef | null = null) {
+// The Thing the search's `in:` or `parent:` names, looked up as Add opens.
+const addHolder = ref<ThingRef[]>([])
+async function addThing(parent: ThingRef | null = null) {
   addParent.value = parent
+  addHolder.value = parent ? [] : await lookUpHolder()
   adding.value = true
+}
+async function lookUpHolder(): Promise<ThingRef[]> {
+  const q = holderSearch(sentQuery.value, place.value)
+  if (!q) return []
+  try {
+    const { items } = await api.listThings({ q, limit: 2 })
+    const [one] = items
+    return items.length === 1 && one ? holderPath(one) : []
+  } catch {
+    // Not found out: the dialog starts with no place, as it always could.
+    return []
+  }
 }
 // It starts as the search shown pins it: wanted under `status:wanted`, with
 // the search's one tag, class and place (a dynamic list's search included).
@@ -732,6 +747,7 @@ const addStart = computed(() =>
     classes: classList.value,
     places: placeNodes.value,
     within: place.value,
+    holder: addHolder.value,
   }),
 )
 function treePress(event: MouseEvent | KeyboardEvent, thing: ThingListItem) {

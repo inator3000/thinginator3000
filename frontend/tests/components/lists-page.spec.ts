@@ -112,6 +112,20 @@ describe('the Lists page', () => {
     )
   })
 
+  it('says the tree by its word where the search names it, and leaves the first view unsaid', async () => {
+    api.lists.mockResolvedValue({
+      items: [
+        { ...SEARCH, q: 'class:server layout:tree', view: 'rows' },
+        { ...SEARCH, id: 'l9', name: 'Plain', q: 'class:server', view: 'rows' },
+      ],
+    })
+    await open()
+    expect(row('Big servers')?.querySelector('.t-meta .t-line')?.textContent).toBe(
+      'class:server owned · tree',
+    )
+    expect(row('Plain')?.querySelector('.t-meta .t-line')?.textContent).toBe('class:server owned')
+  })
+
   it('opens a static list on its page and a saved search on Things', async () => {
     await open()
     row('Wishlist')?.querySelector<HTMLElement>('.ik-row__main')?.click()

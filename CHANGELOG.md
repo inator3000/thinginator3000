@@ -32,10 +32,14 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   `has:photo`, `has:children`, `maintenance:due` and `maintenance:overdue`
   (as Maintenance due counts them, from the UTC day where the card counts
   from the reader's; `maintenance:*` any planned),
-  `layout:rows|cards|table` (how the Things page shows them: the view
-  switcher writes it in the search, a default search or saved search may
-  hold one, an older `?view=` opens as it; the view last picked shows where
-  nothing names one),
+  `layout:tree|cards|table` (how the Things page shows them, by the view
+  switcher's words: the switcher writes it in the search, a default search
+  or saved search may hold one, an older `?view=` opens as it; the view last
+  picked shows where nothing names one; a list with no tree shows
+  `layout:tree` as rows). `layout:rows`, which the term took for a while, is
+  refused now; migration `0038_layout_tree_term` rewrites it as
+  `layout:tree` in every stored search (default searches, dynamic lists,
+  dashboard cards and tiles),
   `server.motherboard:asus`,
   `gpu.vram>=12`, `!server.motherboard` (empty), `server.gpu:*` (a filled
   slot), `OR`, parentheses, `-` to leave out, `"quoted text"`; spaces and
@@ -229,7 +233,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   row ("Office › Rack", "Show each level" in its menu unfolds it), and what is
   inside each opened a level at a time. "All places" in the results' head
   (`places=all`) shows every place, the empty ones too; the old Places page
-  (`/places`) opens there. A place's menu adds a Thing inside it. A view saved
+  (`/places`) and the dashboard's Places card open there, with
+  `layout:tree` in the search. A place's menu adds a Thing inside it. A view saved
   as rows opens as the tree; a list's own page and its public link keep rows.
   "N inside" counts what the Thing's Inside lists, gone Things left out.
 - **Dashboard:** how many Things (places are counted as places, not as
@@ -597,10 +602,12 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   dialog starts with what the search shown, the default search in it, pins
   down: `status:wanted` makes the new Thing wanted (its button then says
   "Add wanted"), `status:gone` gone; a search's one `tag:` that names an
-  existing tag, one `class:` and one place (the Place filter, or a
-  `place=`/`place:` only one place answers) come along too, all still
-  changeable. A search that leaves them open (`status:owned|wanted`, two
-  places of one name) starts as before: owned, nowhere.
+  existing tag, one `class:` and one place (the Place filter, a
+  `place=`/`place:` only one place answers, or else an `in:`/`parent:` only
+  one Thing answers, place or not, looked up as Add opens) come along too,
+  all still changeable. A search that leaves them open
+  (`status:owned|wanted`, two places or Things of one name) starts as
+  before: owned, nowhere.
 - **Ctrl+S / ⌘S saves** where a form has a Save (a Thing being edited, the
   dashboard's card, chart, group and JSON dialogs, maintenance edits, a
   document, slot limits, a list's note and name, a class, a built-in

@@ -48,7 +48,7 @@ const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'notes', detail: 'Notes have the text' },
   { key: 'asset', detail: 'Asset id, whole: asset:000-123, !asset' },
   { key: 'sort', detail: 'Order: sort:price:desc, sort:class.field' },
-  { key: 'layout', detail: 'How the list shows: layout:rows, layout:cards, layout:table' },
+  { key: 'layout', detail: 'How the list shows: layout:tree, layout:cards, layout:table' },
 ]
 
 /** What `sort:` orders by besides class fields, as the server reads it
@@ -141,11 +141,12 @@ const HAS_VALUES = [
   ['photo', 'At least one photo'],
   ['children', 'Something directly inside'],
 ] as const
-/** What `layout:` takes, as the server reads it (`thing_query/layout.py`). */
-const LAYOUTS = ['rows', 'cards', 'table'] as const
+/** What `layout:` takes, as the server reads it (`thing_query/layout.py`):
+ * the Things page's views by the switcher's words. */
+const LAYOUTS = ['tree', 'cards', 'table'] as const
 export type Layout = (typeof LAYOUTS)[number]
 const LAYOUT_VALUES = [
-  ['rows', 'Rows (on the Things page, the tree)'],
+  ['tree', 'The tree (rows where a list has none)'],
   ['cards', 'Cards'],
   ['table', 'A table'],
 ] as const

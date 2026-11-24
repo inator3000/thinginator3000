@@ -1,7 +1,8 @@
 """``layout:`` terms: how a list shows the Things a query finds.
 
-``layout:rows``, ``layout:cards`` or ``layout:table``; the last one written
-counts, ``layout:any`` lets go of those before it, as ``key:any`` does of any
+``layout:tree``, ``layout:cards`` or ``layout:table``, as the Things page's
+switcher names its views (a list without a tree, a Thing's Inside or a list's
+own page, shows the tree's Things as rows); the last one written counts, ``layout:any`` lets go of those before it, as ``key:any`` does of any
 key. Like ``sort:`` it finds every Thing and stands on its own at the top of
 the query: not in ``( )`` (the parser refuses that), beside ``OR`` or after
 ``-``. The server only checks it: the page that lists the Things shows them so.
@@ -18,7 +19,7 @@ from app.application.thing_query.syntax import (
     walk,
 )
 
-LAYOUTS = ("rows", "cards", "table")
+LAYOUTS = ("tree", "cards", "table")
 
 
 def is_layout(node: Node) -> bool:
@@ -26,7 +27,7 @@ def is_layout(node: Node) -> bool:
 
 
 def layout_of(node: Node | None) -> str | None:
-    """The layout ``node`` asks for (``rows``, ``cards``, ``table``), ``None``
+    """The layout ``node`` asks for (``tree``, ``cards``, ``table``), ``None``
     for none (or one let go of with ``layout:any``). Raises ``QueryError`` for
     one out of place or naming no layout."""
 

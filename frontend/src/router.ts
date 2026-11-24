@@ -88,7 +88,10 @@ export const router = createRouter({
       meta: { title: 'List', requiresAuth: true },
     },
     // The places are the Things page's tree now, every place shown.
-    { path: '/places', redirect: { path: '/things', query: { view: 'tree', places: 'all' } } },
+    {
+      path: '/places',
+      redirect: { path: '/things', query: { q: 'layout:tree', default: '1', places: 'all' } },
+    },
     {
       path: '/maintenance',
       component: () => import('./views/maintenance/MaintenanceView.vue'),
