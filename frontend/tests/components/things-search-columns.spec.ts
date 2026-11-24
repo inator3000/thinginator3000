@@ -1,9 +1,11 @@
-// A saved search (a dynamic list) shows the table in its own columns, and
-// they stay its own: opening one never changes the columns chosen for the
-// Things page, which come back when the search is left (All things, the
-// menu's Things, Back). A column changed while a search is open is a change
-// of that search, as an edited query is: the switcher calls the page a Custom
-// search and offers to update the search, which saves the columns into it.
+// A saved search (a dynamic list) opened in the switcher or from the Lists
+// page shows the table in its own columns, and they stay its own: opening one
+// never changes the columns chosen for the Things page, which come back when
+// the search is left (All things, its search cleared, the menu's Things,
+// Back). A column changed while a search is open is a change of that search,
+// as an edited query is: the switcher calls the page a Custom search and
+// offers to update the search, which saves the columns into it. A list the
+// page only happens to match is not opened.
 import { ConfirmHost } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
@@ -257,4 +259,66 @@ it('Update saves the columns changed in a saved search into it', async () => {
   await choose('All things')
   await choose('Lab gear')
   expect(headers()).toEqual(['Name', 'Serial', 'Added', 'Maker'])
+})
+
+it("a list the page only matches is not opened: a column picked there is the page's own, remembered", async () => {
+  // Saved with an empty search and the page's own columns: the plain page shows exactly it.
+  api.lists.mockResolvedValue({
+    items: [{ ...SEARCH, id: 'v2', name: 'Everything', q: '', columns: OWN.split(',') }],
+  })
+  await open('/things?q=')
+  expect(switcher()?.textContent?.trim()).toBe('Everything')
+
+  await addColumn('Status')
+  expect(switcher()?.textContent?.trim()).toBe('All things')
+  expect(localStorage.getItem(STORE)).toBe(`${OWN},status`)
+})
+
+it("a saved search's own search cleared from the box leaves it: the page's columns come back, a pick is remembered", async () => {
+  await open('/things')
+  await choose('Lab gear')
+  const input = document.querySelector<HTMLInputElement>('input[aria-label="Search things"]')
+  input!.value = ''
+  input!.dispatchEvent(new Event('input'))
+  await settle()
+
+  expect(switcher()?.textContent?.trim()).toBe('All things')
+  expect(headers()).toEqual(['Name', 'Maker', 'Model'])
+  await addColumn('Status')
+  expect(localStorage.getItem(STORE)).toBe(`${OWN},status`)
+})
+
+it('a saved search with an empty search, opened and its columns changed, is a Custom search until All things', async () => {
+  api.lists.mockResolvedValue({ items: [{ ...SEARCH, q: '' }] })
+  await open('/things')
+  await choose('Lab gear')
+  expect(headers()).toEqual(['Name', 'Serial', 'Added'])
+
+  await addColumn('Maker')
+  expect(switcher()?.textContent?.trim()).toBe('Custom search')
+  expect(await offered('Update “Lab gear”')).toBe(true)
+  expect(localStorage.getItem(STORE)).toBe(OWN)
+
+  await choose('All things')
+  expect(switcher()?.textContent?.trim()).toBe('All things')
+  expect(headers()).toEqual(['Name', 'Maker', 'Model'])
+  expect(localStorage.getItem(STORE)).toBe(OWN)
+})
+
+it("a saved search with an empty search is left by the menu's Things too: a pick after it is remembered", async () => {
+  api.lists.mockResolvedValue({ items: [{ ...SEARCH, q: '' }] })
+  await open('/things')
+  await choose('Lab gear')
+  // The address says the list's state: its empty search, not the page's default one.
+  expect(router.currentRoute.value.query).toMatchObject({
+    q: '',
+    view: 'table',
+    cols: 'name,serial,added',
+  })
+  await router.push('/things')
+  await settle()
+
+  expect(headers()).toEqual(['Name', 'Maker', 'Model'])
+  await addColumn('Status')
+  expect(localStorage.getItem(STORE)).toBe(`${OWN},status`)
 })
