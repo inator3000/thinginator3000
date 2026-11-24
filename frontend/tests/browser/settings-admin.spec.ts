@@ -153,7 +153,6 @@ describe('Settings → Instance', () => {
     expect(groupLabels()).toEqual(['Account', 'Workspace', 'Instance'])
     expect(navLabels().slice(-2)).toEqual(['Users', 'Registration'])
     const table = dialog()!.querySelector('.ik-settings-users table')
-    // Active accounts first: the disabled one is under its own filter.
     expect(table?.textContent).toContain('misaka')
     expect(requested).toContain('/api/admin/users')
 
@@ -163,6 +162,53 @@ describe('Settings → Instance', () => {
     expect(selects.map((select) => select.selectedOptions[0]?.textContent?.trim())).toEqual([
       'Invite only',
       'Admins only',
+    ])
+  })
+
+  it('Users: All / Admins / Disabled, a Role column, and each ⋮ holds every action, the refused ones off with their reason', async () => {
+    await page.viewport(1280, 800)
+    await openAt('/settings/users', { admin: true })
+
+    const filters = [...dialog()!.querySelectorAll('.ik-settings-users .ik-segments__option')].map(
+      (one) => one.getAttribute('aria-label'),
+    )
+    expect(filters).toEqual(['All, 2', 'Admins, 1', 'Disabled, 1'])
+    const heads = [...dialog()!.querySelectorAll('.ik-settings-users thead th')].map((one) =>
+      one.textContent?.trim(),
+    )
+    expect(heads.slice(0, 2)).toEqual(['Name', 'Role'])
+
+    const menuOf = async (id: string) => {
+      const trigger = document.querySelector<HTMLElement>(
+        `[data-row-id="${id}"] .ik-action-menu__trigger`,
+      )!
+      trigger.click()
+      await settle()
+      const items = [
+        ...document.querySelectorAll(`[data-row-id="${id}"] .ik-action-menu [role="menuitem"]`),
+      ]
+      // [label, null when it can be chosen, else the reason shown under it]
+      const rows = items.map((item) => {
+        const reason = item.querySelector('.ik-action-menu__reason')?.textContent?.trim()
+        const label = item.querySelector('.ik-action-menu__label')?.textContent?.trim() ?? ''
+        const off = item.matches(':disabled')
+        return [reason ? label.slice(0, -reason.length) : label, off ? (reason ?? 'off') : null]
+      })
+      trigger.click()
+      await settle()
+      return rows
+    }
+    // Your own row: the server's reasons, and no reset code even though the row allows one.
+    expect(await menuOf(users[0].id)).toEqual([
+      ['Remove admin', 'That’s you: another admin can do this'],
+      ['Reset password', 'Your own password: change it under Account → Change password'],
+      ['Disable', 'That’s you: another admin can do this'],
+    ])
+    // A disabled account: what the server allows is on, its reset code off with the reason.
+    expect(await menuOf(users[1].id)).toEqual([
+      ['Make admin', null],
+      ['Reset password', 'Enable the account first'],
+      ['Enable', null],
     ])
   })
 
