@@ -141,9 +141,17 @@ async function fill(field: HTMLInputElement | null | undefined, value: string) {
   await flushPromises()
 }
 
+// A row by its label as it is read out: what is aria-hidden (an avatar's letter) is not part of it.
+function spoken(element: Element | null): string {
+  if (!element) return ''
+  const copy = element.cloneNode(true) as Element
+  for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove()
+  return copy.textContent?.trim() ?? ''
+}
+
 function row(label: string): HTMLElement {
   const found = [...document.body.querySelectorAll<HTMLElement>('.ik-settings-row')].find((one) =>
-    one.querySelector('.ik-settings-row__label')?.textContent?.trim().startsWith(label),
+    spoken(one.querySelector('.ik-settings-row__label')).startsWith(label),
   )
   if (!found) throw new Error(`no ${label} row`)
   return found
@@ -613,6 +621,14 @@ describe('a workspace’s member invites', () => {
     expect(await create?.json()).toEqual({ role: 'editor', expires_in_days: 7, note: null })
     const link = dialog().querySelector<HTMLInputElement>('input[aria-label="Invite link"]')
     expect(link?.value).toBe(`${window.location.origin}/join/code-123`)
+  })
+
+  it('shows each pending invite as someone invited: a circle with the note’s first letter and Pending, no avatar', async () => {
+    await open()
+    const invite = row('for rei')
+    expect(invite.querySelector('.ik-avatar')).toBeNull()
+    expect(invite.querySelector('[aria-hidden="true"]')?.textContent?.trim()).toBe('F')
+    expect(invite.textContent).toContain('Pending')
   })
 
   it('lists the pending invites and revokes one', async () => {

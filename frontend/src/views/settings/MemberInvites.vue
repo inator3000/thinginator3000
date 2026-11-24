@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import {
+  AccountIdentity,
   Button,
   InlineNotice,
   Loading,
@@ -19,6 +20,8 @@ import { ROLE_LABELS } from '../../lib/workspaces'
 
 // Settings → Workspace → Member invites, for the workspace's owners: the
 // links that let an account here join it, each used once, and a new one.
+// Each is a pending person (`AccountIdentity` state pending): a dashed
+// circle with the note's first letter and a Pending chip.
 // (Settings → Account → Invites are the codes that make an account.)
 const props = defineProps<{ id: string; name: string }>()
 const toast = useToast()
@@ -84,6 +87,12 @@ const inviting = ref(false)
       :key="invite.id"
       :label="invite.note || `${ROLE_LABELS[invite.role]} invite`"
     >
+      <template #label>
+        <AccountIdentity
+          :name="invite.note || `${ROLE_LABELS[invite.role]} invite`"
+          state="pending"
+        />
+      </template>
       <template #meta>
         {{ ROLE_LABELS[invite.role].toLowerCase() }}
         · made {{ agoText(invite.created_at) }}
