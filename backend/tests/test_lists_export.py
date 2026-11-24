@@ -408,3 +408,22 @@ async def test_a_list_naming_a_class_no_thing_carries_still_reads_after_the_trip
     assert (status, found.get("items")) == (200, []), found
     classes = {row["name"]: row for row in (await bob.ok("GET", "/api/classes"))["items"]}
     assert [item["name"] for item in classes["Unused"]["fields"]] == ["Size"]
+
+
+async def test_an_imported_lists_view_is_its_searchs_layout(api_database, storage) -> None:
+    bob = await member(api_database, "bob")
+    lists = {
+        "lists": [
+            {"name": "Tools", "kind": "dynamic", "q": "tag:tools layout:table", "view": "cards"},
+            {"name": "Plain", "kind": "dynamic", "q": "tag:tools", "view": "cards"},
+        ]
+    }
+
+    await import_own(api_database, bob, _with_lists(own_zip([]), lists))
+
+    imported = await _lists(bob)
+    assert (imported["Tools"]["q"], imported["Tools"]["view"]) == (
+        "tag:tools layout:table",
+        "table",
+    )
+    assert imported["Plain"]["view"] == "cards"

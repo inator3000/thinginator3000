@@ -169,7 +169,9 @@ const VIEW_WORDS: Record<ThingList['view'], string> = {
   table: 'table',
 }
 
-/** A list's line on the Lists page: how many it holds, or what it searches for. */
+/** A list's line on the Lists page: how many it holds, or what it searches for.
+ * Its view is said once, by its word: a `layout:` term in its search (the
+ * server keeps `view` to it) is left out of the search shown. */
 export function listSummary(list: ThingList): string {
   const shown = list.view === 'rows' ? [] : [VIEW_WORDS[list.view]]
   if (list.kind === 'static') {
@@ -177,7 +179,7 @@ export function listSummary(list: ThingList): string {
     return [`${count} ${count === 1 ? 'thing' : 'things'}`, ...shown].join(' · ')
   }
   const found = [
-    list.q.trim(),
+    withQueryLayout(list.q, null).trim(),
     list.status ?? '',
     list.tag ? `#${list.tag}` : '',
     list.place_id ? 'in a place' : '',

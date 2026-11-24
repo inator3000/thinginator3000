@@ -103,3 +103,30 @@ async def test_a_list_saved_some_other_way_with_a_layout_out_of_place_is_refused
         == 'The search of the list "Tools": layout: stands on its own: not in ( ), beside OR or after -'
     )
     assert at == "tools"
+
+
+async def test_a_lists_view_is_its_searchs_layout_whatever_view_is_sent_beside_it(
+    api_database,
+) -> None:
+    alice = await member(api_database, "layout-list-view")
+    # The Lists page and the public link read ``view``, the Things page the term:
+    # the two must not say different views.
+    made = await alice.ok(
+        "POST", "/api/lists", {"name": "Tools", "q": "tag:tools layout:cards", "view": "rows"}
+    )
+    assert made["view"] == "cards"
+
+    kept = await alice.ok("PATCH", f"/api/lists/{made['id']}", {"view": "table"})
+    assert kept["view"] == "cards"
+    moved = await alice.ok("PATCH", f"/api/lists/{made['id']}", {"q": "tag:tools layout:table"})
+    assert moved["view"] == "table"
+    let_go = await alice.ok(
+        "PATCH",
+        f"/api/lists/{made['id']}",
+        {"q": "tag:tools layout:table layout:any", "view": "rows"},
+    )
+    assert let_go["view"] == "rows"
+    plain = await alice.ok("PATCH", f"/api/lists/{made['id']}", {"q": "tag:tools", "view": "cards"})
+    assert plain["view"] == "cards"
+    listed = (await alice.ok("GET", "/api/lists"))["items"]
+    assert [(item["name"], item["view"]) for item in listed] == [("Tools", "cards")]

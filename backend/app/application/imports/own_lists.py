@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.application.imports.own_commit import ClassPlan, numbered
 from app.application.imports.own_export import SOURCE, OwnExport, OwnList
 from app.application.imports.run_state import ImportJob, RunProgress
-from app.application.lists.commands import MAX_LISTS
+from app.application.lists.commands import MAX_LISTS, view_from_search
 from app.application.thing_query.catalog import ref_key
 from app.application.thing_query.syntax import Condition, QueryError, Span, parse, walk
 from app.contracts.lists import NAME_MAX_LENGTH, QUERY_MAX_LENGTH
@@ -169,6 +169,7 @@ def _wanted(
     for key in ("status", "tag", "view", "sort", "direction"):
         setattr(row, key, getattr(spec, key))
     row.q, too_long = _renamed_query(spec.q, renamed, fields)
+    view_from_search(row)
     row.columns = [_renamed_path(column, renamed, fields) for column in spec.columns]
     row.sort_field = _renamed_path(spec.sort_field, renamed, fields)
     if too_long:

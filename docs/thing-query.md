@@ -211,7 +211,10 @@ or `layout:table`, any case. It finds every Thing itself.
   `layout:` (or whose search names none) opens with the view saved beside
   it written in as the term (`tag:lab layout:table`), and Update saves the
   view the page shows. A list the page only matches is the same search
-  with the same view shown, whether or not the view is a term.
+  with the same view shown, whether or not the view is a term. The server
+  keeps a list's `view` to its search's term, whatever `view` is sent or
+  imported beside it, so the Lists page and the public link show the list
+  as the Things page does.
 - An older address's `?view=table` (`?view=tree`: `layout:rows`) opens as
   the term in the search, unless the search names its own; the address
   then says it in `q`.

@@ -42,6 +42,7 @@ from app.contracts.lists import (
     ReservationMode,
     ThingListRefOut,
     ThingListsOut,
+    ViewMode,
 )
 from app.contracts.things import SortDirection, ThingSort
 from app.ports.persistence import UnitOfWorkFactory
@@ -161,6 +162,20 @@ def _check_no_list_term(q: str) -> None:
             )
 
 
+def view_from_search(the_list: ThingList) -> None:
+    """A search's ``layout:`` term is its list's view: a ``view`` written beside
+    one that says another gives way to it, so the Things page, the Lists page
+    and the public link all show the list as its search says. A search that
+    does not read, or names no layout, leaves the view as sent."""
+
+    try:
+        layout = thing_query.layout_of(thing_query.parse(the_list.q))
+    except thing_query.QueryError:
+        return
+    if layout is not None:
+        the_list.view = ViewMode(layout)
+
+
 async def _check_search(db: AsyncSession, workspace_id: UUID, q: str) -> None:
     """A search sent to be saved reads, as the list's page will read it: its
     terms and its own sort. Naming a class or field the workspace has none of
@@ -246,6 +261,7 @@ async def create_list(
             setattr(the_list, name, getattr(payload, name))
         _check_kind(the_list)
         await _check_search(db, workspace_id, the_list.q)
+        view_from_search(the_list)
         await _place_exists(db, workspace_id, payload.place_id)
         db.add(the_list)
         await _flush(db)
@@ -287,6 +303,8 @@ async def update_list(
         _check_kind(the_list)
         if the_list.q != saved_q:
             await _check_search(db, workspace_id, the_list.q)
+        if "q" in sent or "view" in sent:
+            view_from_search(the_list)
         if "place_id" in sent:
             await _place_exists(db, workspace_id, payload.place_id)
         await _flush(db)

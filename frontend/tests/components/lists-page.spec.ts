@@ -89,6 +89,29 @@ describe('the Lists page', () => {
     expect(row('Big servers')?.textContent).toContain('class:server owned · table')
   })
 
+  it('says a view its search names by layout: once, by its word', async () => {
+    api.lists.mockResolvedValue({
+      items: [
+        { ...SEARCH, q: 'class:server layout:table sort:name', view: 'table' },
+        {
+          ...SEARCH,
+          id: 'l9',
+          name: 'Every thing',
+          q: 'layout:cards',
+          status: null,
+          view: 'cards',
+        },
+      ],
+    })
+    await open()
+    expect(row('Big servers')?.querySelector('.t-meta .t-line')?.textContent).toBe(
+      'class:server sort:name owned · table',
+    )
+    expect(row('Every thing')?.querySelector('.t-meta .t-line')?.textContent).toBe(
+      'All things · cards',
+    )
+  })
+
   it('opens a static list on its page and a saved search on Things', async () => {
     await open()
     row('Wishlist')?.querySelector<HTMLElement>('.ik-row__main')?.click()
