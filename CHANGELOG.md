@@ -636,7 +636,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   + / −) and removes it; it is kept as a 256 px WebP without the file's
   metadata and shows, always round, in Settings → Account, the account menu
   and on Members (`PUT`/`DELETE /api/auth/avatar`, migration
-  `0035_user_avatars`). Workspaces keep their rounded square.
+  `0035_user_avatars`). Workspaces keep their rounded square. Members
+  and Settings → Users show each person the same way: the round avatar (the
+  initials without a picture), the name, "you", and a disabled account
+  greyed with a Disabled mark; a pending member invite is a dashed circle
+  with the note's first letter, marked Pending.
 - **Settings → Admin** (admins only): every account with when it joined and
   was last seen; make or remove an admin (another admin's role, not one's
   own; the last one stays), reset a
