@@ -147,6 +147,28 @@ describe('Add thing from a search', () => {
     expect(checkedStatus()).toBe('Wanted')
   })
 
+  it.each([
+    ['nothing typed', '/things'],
+    ['words typed over it', '/things?q=deck&default=1'],
+    ['a tag typed over it', '/things?q=tag%3Agames&default=1'],
+  ])(
+    'adds a wanted Thing on the plain Things page of a workspace whose default search is status:wanted -is:place (%s)',
+    async (_, path) => {
+      settings.default_search = 'status:wanted -is:place'
+      await openThings(path)
+      await openAdd()
+      expect(checkedStatus()).toBe('Wanted')
+      expect(await addNamed('Steam Deck', 'Add wanted')).toMatchObject({ status: 'wanted' })
+    },
+  )
+
+  it('a status typed over a wanted default search is the one Add starts with', async () => {
+    settings.default_search = 'status:wanted -is:place'
+    await openThings('/things?q=status%3Aowned%7Cwanted&default=1')
+    await openAdd()
+    expect(checkedStatus()).toBe('Owned')
+  })
+
   it("follows a dynamic list's search", async () => {
     api.lists.mockResolvedValue({
       items: [
