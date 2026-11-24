@@ -36,10 +36,18 @@ import { useSaveShortcut } from '../lib/saveShortcut'
 // switches; with none saved the menu holds All things alone. Static lists,
 // picked by hand, open on their own page and are not here. Last, for owners
 // and editors, Export CSV: what the page finds, for a spreadsheet (`export`),
-// while it finds something (`exportable`).
+// while it finds something (`exportable`). A list opened here (`open`, chosen
+// or `?list=`) and changed is a Custom search, even with an empty search box,
+// until All things leaves it.
 const props = withDefaults(
-  defineProps<{ state: ThingsState; canEdit: boolean; plain: boolean; exportable?: boolean }>(),
-  { exportable: false },
+  defineProps<{
+    state: ThingsState
+    canEdit: boolean
+    plain: boolean
+    open?: boolean
+    exportable?: boolean
+  }>(),
+  { open: false, exportable: false },
 )
 // `settled`: the lists have come (or could not), and the list `?list=` asks
 // for, if there is one, is applied.
@@ -55,13 +63,14 @@ const confirmAction = useConfirmAction()
 const route = useRoute()
 const views = ref<ThingList[]>([])
 const lit = computed(() => views.value.find((view) => showsList(props.state, view)) ?? null)
-const title = computed(() => lit.value?.name ?? (props.plain ? 'All things' : 'Custom search'))
+// The page's own: a plain page no list is open on.
+const own = computed(() => props.plain && !props.open)
+const title = computed(() => lit.value?.name ?? (own.value ? 'All things' : 'Custom search'))
 // The tab names the list shown, as a list's own page does; until the lists
 // have come, and with none shown, it says the page's own Things.
 useNamedTitle(() => lit.value?.name)
 // The list picked last; once the page differs from it, "Update" saves the page into it.
-// The page's too: while one is picked, the table's columns are the list's.
-const picked = defineModel<string | null>('picked', { default: null })
+const picked = ref<string | null>(null)
 const changed = computed(() => {
   const view = views.value.find((one) => one.id === picked.value)
   return view && !lit.value ? view : null
@@ -108,7 +117,7 @@ const EXPORT = ':export-csv'
 const menu = computed<ActionMenuOption[]>(() => {
   const shown = lit.value
   const lists: ActionMenuOption[] = [
-    { key: ALL, label: 'All things', checked: props.plain && !shown },
+    { key: ALL, label: 'All things', checked: own.value && !shown },
     ...views.value.map((view) => ({
       key: view.id,
       label: view.name,
@@ -139,7 +148,7 @@ const menu = computed<ActionMenuOption[]>(() => {
 function select(key: string | number) {
   const shown = lit.value
   // All things checked already (the default search may apply): the page stays as it is.
-  if (key === ALL && props.plain && !shown) picked.value = null
+  if (key === ALL && own.value && !shown) picked.value = null
   else if (key === ALL) reset()
   else if (key === SAVE) openName('save')
   else if (key === EXPORT && props.exportable) emit('export')

@@ -124,19 +124,23 @@ const figure = (thing: ThingListItem) => sortFigure(shownSort.value.key, thing)
 // A sort no figure shows (a class field, Added, Maker): its value, named, on the second line.
 const line = (thing: ThingListItem) =>
   figure(thing) ? '' : sortLine(thing, shownSort.value.key, fieldInfo.value)
-// The saved search open on the page (the list switcher's pick), until it is
-// left: All things, or an address from outside (the menu's Things, Back).
-// While one is, the table's columns are its own, and a change of them is a
-// change of it, saved by its Update; the page's own come back once it is left.
-const openList = ref<string | null>(null)
+// A saved search opened on the page (chosen in the list switcher, or
+// `?list=`; one the page merely matches is not), until it is left: All
+// things, its search cleared, or an address from outside (the menu's Things,
+// Back). While one is, the table's columns are its own, and a change of them
+// is a change of it, saved by its Update; the page's own come back once it is
+// left. `plain`: whether it searches for everything itself.
+const opened = ref<{ plain: boolean } | null>(null)
+const inSearch = computed(() => opened.value !== null && (opened.value.plain || !plainPage.value))
 const {
   columns,
   query: columnsQuery,
   showOwn: showOwnColumns,
-} = useThingColumns(() => openList.value !== null)
-function pickList(id: string | null) {
-  openList.value = id
-  if (id === null) showOwnColumns()
+} = useThingColumns(() => inSearch.value)
+function leaveSearch() {
+  if (opened.value === null) return
+  opened.value = null
+  showOwnColumns()
 }
 // The workspace's classes (the search's names, the table's field columns) and
 // the built-in fields its pages leave out (not offered as columns).
@@ -760,7 +764,7 @@ watch(
     const q = next.slice(1)
     if (over === overDefault.value && q === query.value.trim()) return
     // Not the search's own state: the address says the columns too (`useThingColumns`).
-    openList.value = null
+    opened.value = null
     overDefault.value = over
     query.value = q
   },
@@ -838,17 +842,26 @@ const pageState = computed<ThingsState>(() => ({
 }))
 // All things: nothing in the search box and no place, the default search or none.
 const plainPage = computed(() => !query.value.trim() && !place.value)
+// The opened search's own cleared from the box: the page's own columns again.
+watch(inSearch, (now) => {
+  if (!now) leaveSearch()
+})
 // A list's query is searched by alone, as All things' empty one.
 function applyState(next: ThingsState) {
+  opened.value = { plain: !next.q.trim() && !UUID.test(next.place) }
+  // First: the columns' own replace of the address (`useThingColumns`) then
+  // goes before the page's whole one, which off the default search is at
+  // once, and does not undo it.
+  columns.value = next.columns
   overDefault.value = false
   query.value = next.q
   place.value = UUID.test(next.place) ? next.place : ''
   view.value = next.view
-  columns.value = next.columns
   // Its sort is in its query (`stateOf`).
 }
-// All things: the list's search and place go; its columns already have (`pickList`).
+// All things: the list's search, place and columns go.
 function resetPage() {
+  leaveSearch()
   overDefault.value = false
   query.value = ''
   place.value = ''
@@ -1020,13 +1033,12 @@ onMounted(() => {
       <Card class="t-results">
         <div class="t-results__head">
           <ListSwitcher
-            :picked="openList"
             :state="pageState"
             :can-edit="canEdit"
             :plain="plainPage"
+            :open="inSearch"
             :exportable="!!found.length && !refused && !csvBusy"
             @export="exportCsv"
-            @update:picked="pickList"
             @apply="applyState"
             @reset="resetPage"
             @settled="listSettled"
