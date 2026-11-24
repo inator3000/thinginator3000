@@ -104,3 +104,19 @@ async def test_what_is_not_a_photo_sets_no_picture(api_database) -> None:
     status, body = await set_avatar(alice, b"<svg xmlns='http://www.w3.org/2000/svg'/>")
     assert (status, body["detail"]["code"]) == (422, "avatar.unsupported_type")
     assert (await me(alice))["avatar"] is None
+
+
+async def test_the_admin_users_list_shows_each_account_s_picture(api_database) -> None:
+    alice = await member(api_database, "alice")
+    boss = await member(api_database, "boss")
+    url = (await set_avatar(alice, image_bytes(fmt="JPEG", size=(120, 120))))[1]["avatar"]
+    async with api_database.session_factory() as db:
+        boss_name = (await me(boss))["username"]
+        await db.execute(update(User).where(User.username == boss_name).values(is_admin=True))
+        await db.commit()
+
+    rows = {row["username"]: row["avatar"] for row in await boss.ok("GET", "/api/admin/users")}
+    assert rows[(await me(alice))["username"]] == url
+    assert rows[boss_name] is None
+    # The admin shares no workspace with alice and still sees the picture.
+    assert (await download(boss.token, boss.host, url))[0] == 200
