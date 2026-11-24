@@ -24,6 +24,7 @@ from app.application.imports.own_export import SOURCE, OwnExport, OwnList
 from app.application.imports.run_state import ImportJob, RunProgress
 from app.application.lists.commands import MAX_LISTS, view_from_search
 from app.application.thing_query.catalog import ref_key
+from app.application.thing_query.layout import tree_for_rows
 from app.application.thing_query.syntax import Condition, QueryError, Span, parse, walk
 from app.contracts.lists import NAME_MAX_LENGTH, QUERY_MAX_LENGTH
 from db.models import ListItem, Thing, ThingList, name_key
@@ -168,7 +169,9 @@ def _wanted(
     row = ThingList(kind=spec.kind, name=spec.name, description=spec.description)
     for key in ("status", "tag", "view", "sort", "direction"):
         setattr(row, key, getattr(spec, key))
-    row.q, too_long = _renamed_query(spec.q, renamed, fields)
+    # An export from before layout:tree says the tree as layout:rows.
+    q = tree_for_rows(spec.q)
+    row.q, too_long = _renamed_query(q, renamed, fields)
     view_from_search(row)
     row.columns = [_renamed_path(column, renamed, fields) for column in spec.columns]
     row.sort_field = _renamed_path(spec.sort_field, renamed, fields)
@@ -178,7 +181,7 @@ def _wanted(
             f"{spec.name}: its search names a class that came under another name, "
             "and is too long to rename: it may find this workspace's own class",
         )
-    elif (row.q, row.columns, row.sort_field) != (spec.q, spec.columns, spec.sort_field):
+    elif (row.q, row.columns, row.sort_field) != (q, spec.columns, spec.sort_field):
         progress.warn(
             "list_class_renamed",
             f"{spec.name}: a class it names came under another name, and it names that one",

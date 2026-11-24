@@ -15,6 +15,7 @@ from app.application.thing_query.syntax import (
     Condition,
     Node,
     QueryError,
+    parse,
     placed_alone,
     walk,
 )
@@ -59,4 +60,33 @@ def layout_of(node: Node | None) -> str | None:
     return out
 
 
-__all__ = ["LAYOUTS", "is_layout", "layout_of"]
+def tree_for_rows(text: str) -> str:
+    """``text`` with each ``layout:rows`` written ``layout:tree``: the word the
+    term took before it was named as the switcher names the view. Migration
+    0038 rewrote the stored ones; an export made before it brings them in
+    again. As it was when it cannot be read."""
+
+    try:
+        node = parse(text)
+    except QueryError:
+        return text
+    spans = (
+        [
+            item.value_span
+            for item in walk(node)
+            if is_layout(item)
+            and isinstance(item, Condition)
+            and item.op == ":"
+            and item.value is not None
+            and item.value.strip().casefold() == "rows"
+            and item.value_span is not None
+        ]
+        if node is not None
+        else []
+    )
+    for span in sorted(spans, key=lambda one: one.start, reverse=True):
+        text = f"{text[: span.start]}tree{text[span.end :]}"
+    return text
+
+
+__all__ = ["LAYOUTS", "is_layout", "layout_of", "tree_for_rows"]

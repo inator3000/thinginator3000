@@ -39,7 +39,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   `layout:tree` as rows). `layout:rows`, which the term took for a while, is
   refused now; migration `0038_layout_tree_term` rewrites it as
   `layout:tree` in every stored search (default searches, dynamic lists,
-  dashboard cards and tiles),
+  dashboard cards and tiles), and an own export made before it imports its
+  lists' `layout:rows` as `layout:tree`,
   `server.motherboard:asus`,
   `gpu.vram>=12`, `!server.motherboard` (empty), `server.gpu:*` (a filled
   slot), `OR`, parentheses, `-` to leave out, `"quoted text"`; spaces and

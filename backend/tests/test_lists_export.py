@@ -427,3 +427,30 @@ async def test_an_imported_lists_view_is_its_searchs_layout(api_database, storag
         "table",
     )
     assert imported["Plain"]["view"] == "cards"
+
+
+async def test_an_export_from_before_layout_tree_brings_its_layout_rows_as_layout_tree(
+    api_database, storage
+) -> None:
+    # An export made while the term was layout:rows, restored after 0038 rewrote
+    # the stored ones: its lists read as they did, and nothing is said of it.
+    bob = await member(api_database, "bob")
+    await bob.thing("Drill", tags=["tools"])
+    lists = {
+        "lists": [
+            {
+                "name": "Tools",
+                "kind": "dynamic",
+                "q": 'tag:tools LAYOUT:Rows name:"layout:rows"',
+                "view": "cards",
+            },
+        ]
+    }
+
+    done = await import_own(api_database, bob, _with_lists(own_zip([]), lists))
+
+    tools = (await _lists(bob))["Tools"]
+    assert (tools["q"], tools["view"]) == ('tag:tools LAYOUT:tree name:"layout:rows"', "rows")
+    assert [item["code"] for item in done["result"]["warnings"]] == []
+    status, body, _ = await bob.call("GET", "/api/things", q="list:tools")
+    assert status == 200, body

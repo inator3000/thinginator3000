@@ -313,6 +313,16 @@ describe('Add thing from a search', () => {
     expect((await addNamed('Box', 'Add thing')).parent_id ?? null).toBeNull()
   })
 
+  it('an in: beside a parent: says no one Thing: nothing is looked up, the place left open', async () => {
+    named([{ id: 'p-garage', name: 'Garage', is_place: true, path: [] }])
+    await openThings('/things?q=in%3Agarage%20parent%3Ashelf')
+    await openAdd()
+    expect(api.listThings).not.toHaveBeenCalledWith(
+      expect.objectContaining({ q: expect.stringMatching(/^name/) }),
+    )
+    expect((await addNamed('Box', 'Add thing')).parent_id ?? null).toBeNull()
+  })
+
   it('leaves out what the search leaves open: two places of the name, an unknown tag, two classes', async () => {
     api.placeTree.mockResolvedValue({
       items: [
