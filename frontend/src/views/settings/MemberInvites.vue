@@ -10,6 +10,7 @@ import {
   SettingsHeadParts,
   SettingsRow,
   requestFailureMessage,
+  useConfirmAction,
   useToast,
 } from '@inator/ui-kit/v2'
 import { api } from '../../api/client'
@@ -49,8 +50,17 @@ watch(
 )
 
 const busy = ref<string | null>(null)
+const confirmAction = useConfirmAction()
 
 async function revoke(invite: WorkspaceInvite) {
+  // A revoked link cannot be brought back: a new invite is a new link.
+  const yes = await confirmAction({
+    title: 'Revoke this invite?',
+    content: 'Its link stops working. You can invite them again with a new one.',
+    confirmLabel: 'Revoke invite',
+    tone: 'danger',
+  })
+  if (!yes) return
   busy.value = invite.id
   try {
     await api.revokeWorkspaceInvite(props.id, invite.id)
@@ -93,7 +103,13 @@ const inviting = ref(false)
         · made {{ agoText(invite.created_at) }}
         · expires {{ formatDate(invite.expires_at) }}
       </template>
-      <Button size="small" variant="quiet" :loading="busy === invite.id" @click="revoke(invite)">
+      <Button
+        size="small"
+        variant="quiet"
+        tone="danger"
+        :loading="busy === invite.id"
+        @click="revoke(invite)"
+      >
         Revoke
       </Button>
     </SettingsRow>

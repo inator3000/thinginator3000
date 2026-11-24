@@ -30,7 +30,7 @@ async function copy(what: 'code' | 'link') {
     </span>
     <span class="p-code__actions">
       <Button size="small" @click="copy('code')">Copy code</Button>
-      <Button size="small" @click="copy('link')">Copy link</Button>
+      <Button size="small" variant="quiet" @click="copy('link')">Copy link</Button>
     </span>
     <span v-if="copied" class="p-code__copied" role="status">
       {{

@@ -376,6 +376,7 @@ async function save() {
             <Button
               size="small"
               variant="quiet"
+              tone="danger"
               icon-only
               :disabled="tiles.length === 1"
               :aria-label="`Remove ${tile.label.trim() || `tile ${index + 1}`}`"

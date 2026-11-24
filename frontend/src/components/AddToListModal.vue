@@ -138,6 +138,7 @@ async function createAndAdd() {
               <Button
                 size="small"
                 variant="quiet"
+                tone="danger"
                 :loading="busy === list.id"
                 :aria-label="`Take it out of ${list.name}`"
                 @click="remove(list)"

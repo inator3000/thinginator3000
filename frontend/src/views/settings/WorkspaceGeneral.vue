@@ -436,7 +436,14 @@ function openDelete() {
           <SettingsRow label="In this workspace">
             <template #meta>{{ summary }}</template>
             <Button v-if="owner" size="small" @click="importing = true">Import</Button>
-            <Button v-if="canExport" size="small" @click="exporting = true">Export</Button>
+            <!-- One framed action in the row: Import when it is offered, else Export. -->
+            <Button
+              v-if="canExport"
+              size="small"
+              :variant="owner ? 'quiet' : 'soft'"
+              @click="exporting = true"
+              >Export</Button
+            >
           </SettingsRow>
         </SettingsGroup>
       </template>
@@ -444,6 +451,7 @@ function openDelete() {
         <SettingsRow label="Delete workspace" :description="deleteReason">
           <Button
             size="small"
+            variant="quiet"
             tone="danger"
             :disabled="!!detail.delete_blocked"
             @click="openDelete"
