@@ -632,9 +632,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   once, when it is made. Shared workspaces, password change, and API
   tokens for scripts.
 - **Account pictures.** Settings → Account uploads a picture (up to
-  10 MiB), crops it square and removes it; it is kept as a 256 px WebP
-  without the file's metadata and shows in the account menu and on Members
-  (`PUT`/`DELETE /api/auth/avatar`, migration `0035_user_avatars`).
+  10 MiB), crops it square (drag the square or a corner, or the arrows and
+  + / −) and removes it; it is kept as a 256 px WebP without the file's
+  metadata and shows, always round, in Settings → Account, the account menu
+  and on Members (`PUT`/`DELETE /api/auth/avatar`, migration
+  `0035_user_avatars`). Workspaces keep their rounded square.
 - **Settings → Admin** (admins only): every account with when it joined and
   was last seen; make or remove an admin (another admin's role, not one's
   own; the last one stays), reset a
