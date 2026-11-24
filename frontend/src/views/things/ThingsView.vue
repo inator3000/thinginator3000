@@ -84,6 +84,7 @@ import {
   withQuerySorts,
   withQueryTerm,
 } from '../../lib/thingQuery'
+import { addPrefill } from '../../lib/addPrefill'
 import { type ThingsState, withFilters } from '../../lib/lists'
 import {
   type ClassColumns,
@@ -681,6 +682,16 @@ function addThing(parent: ThingRef | null = null) {
   addParent.value = parent
   adding.value = true
 }
+// It starts as the search shown pins it: wanted under `status:wanted`, with
+// the search's one tag, class and place (a dynamic list's search included).
+const addStart = computed(() =>
+  addPrefill(sentQuery.value, {
+    classes: classList.value,
+    tags: tagOptions.value.map((option) => option.value).filter(Boolean),
+    places: placeNodes.value,
+    within: place.value,
+  }),
+)
 function treePress(event: MouseEvent | KeyboardEvent, thing: ThingListItem) {
   if (event instanceof MouseEvent) onRow(event, thing)
   else onRowKey(thing)
@@ -1251,6 +1262,9 @@ onMounted(() => {
     <ThingFormModal
       v-model:show="adding"
       :parent="addParent"
+      :initial="addStart.initial"
+      :initial-place="addStart.place"
+      :initial-classes="addStart.classIds"
       @saved="added"
       @added-another="imported"
       @imported="imported"

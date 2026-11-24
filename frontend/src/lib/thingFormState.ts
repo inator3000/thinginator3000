@@ -39,6 +39,10 @@ export type ThingFormSource = {
   parent: ThingRef | null
   /** Start values for a new Thing. */
   initial: Partial<ThingDraft>
+  /** Where a new Thing starts out, still changeable: the place's path, the place last. */
+  initialPlace?: ThingRef[]
+  /** The classes a new Thing starts with. */
+  initialClasses?: string[]
 }
 
 export function useThingFormState(
@@ -224,9 +228,14 @@ export function useThingFormState(
       // The workspace's currency arriving late is not a change of the user's.
       if (untouched) opened.value = snapshot()
     })
-    parentId.value = thing ? thing.parent_id : (source.parent?.id ?? null)
-    parentPath.value = []
-    classIds.value = thing ? thing.applied_classes.map((applied) => applied.id) : []
+    const startPlace = thing || source.parent ? [] : (source.initialPlace ?? [])
+    parentId.value = thing
+      ? thing.parent_id
+      : (source.parent?.id ?? startPlace[startPlace.length - 1]?.id ?? null)
+    parentPath.value = [...startPlace]
+    classIds.value = thing
+      ? thing.applied_classes.map((applied) => applied.id)
+      : [...(source.initialClasses ?? [])]
     builtinFields.value = {
       details: thing?.builtin_fields.details ?? [],
       purchase: thing?.builtin_fields.purchase ?? [],

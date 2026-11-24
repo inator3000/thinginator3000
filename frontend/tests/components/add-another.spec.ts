@@ -183,7 +183,8 @@ describe('"Add and add another"', () => {
     // The next one goes to the same place, with the same class and status.
     await type('Name', 'HDMI cable')
     await type('Price', '12')
-    await click('Add thing')
+    // Wanted, the button says so.
+    await click('Add wanted')
     expect(api.createThing).toHaveBeenCalledTimes(2)
     const next = api.createThing.mock.calls[1]?.[0] as Record<string, unknown>
     expect(next).toMatchObject({

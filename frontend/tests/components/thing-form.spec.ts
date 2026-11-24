@@ -556,10 +556,10 @@ describe('the form sections', () => {
     return groups
   }
 
-  it('reads like the Thing page cards: the identity fields first, untitled', async () => {
+  it('reads like the Thing page cards: the status, then the identity fields, untitled', async () => {
     await openForm()
     expect(sections()).toEqual({
-      '': ['Name', 'Asset ID', 'Where it lives', 'Classes', 'Status', 'Photos'],
+      '': ['Status', 'Name', 'Asset ID', 'Where it lives', 'Classes', 'Photos'],
       Details: ['Manufacturer', 'Model', 'Serial number', 'Quantity'],
       'Purchase & warranty': ['Bought on', 'Shop', 'Link', 'Price', 'Currency', 'Warranty until'],
       'Notes & tags': ['Notes', 'Tags'],

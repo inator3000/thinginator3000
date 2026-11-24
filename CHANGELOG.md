@@ -549,6 +549,15 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   per-Thing fields start empty, the focus goes back to Name, and a line
   links to the Thing just added. Not on a label's page. The owner's Add
   thing dialog is wider (680px) to hold Import, Cancel and both add buttons.
+- **Add thing starts as the search reads.** Status is the Thing form's
+  first row. On the Things page (a dynamic list included) the Add thing
+  dialog starts with what the search shown, the default search in it, pins
+  down: `status:wanted` makes the new Thing wanted (its button then says
+  "Add wanted"), `status:gone` gone; a search's one `tag:` that names an
+  existing tag, one `class:` and one place (the Place filter, or a
+  `place=`/`place:` only one place answers) come along too, all still
+  changeable. A search that leaves them open (`status:owned|wanted`, two
+  places of one name) starts as before: owned, nowhere.
 - **Ctrl+S / ⌘S saves** where a form has a Save (a Thing being edited, the
   dashboard's card, chart, group and JSON dialogs, maintenance edits, a
   document, slot limits, a list's note and name, a class, a built-in

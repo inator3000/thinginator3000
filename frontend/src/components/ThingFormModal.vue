@@ -38,10 +38,21 @@ const props = withDefaults(
     parent?: ThingRef | null
     /** Start values for a new Thing (the dashboard's quick add passes the name). */
     initial?: Partial<ThingDraft>
+    /** Where a new Thing starts out, still changeable: the place's path, the place last. */
+    initialPlace?: ThingRef[]
+    /** The classes a new Thing starts with. */
+    initialClasses?: string[]
     /** A card's pencil: open at this field's section and focus the field. */
     focus?: ThingFormFocus | null
   }>(),
-  { thing: null, parent: null, initial: () => ({}), focus: null },
+  {
+    thing: null,
+    parent: null,
+    initial: () => ({}),
+    initialPlace: () => [],
+    initialClasses: () => [],
+    focus: null,
+  },
 )
 const show = defineModel<boolean>('show', { required: true })
 const emit = defineEmits<{
@@ -150,6 +161,25 @@ async function openDocuments() {
 
 const form = useTemplateRef<HTMLFormElement>('form')
 const { flashing, focusField } = useFormFocus(form, () => props.focus, show)
+// Status comes first, over Name, and the dialog gives the first control the
+// focus; Name is still what is typed first, so it takes the focus back,
+// unless a card's pencil asked for a field or the user already moved on.
+const statusField = useTemplateRef<HTMLElement>('statusField')
+function focusName() {
+  if (props.focus || !show.value) return
+  const active = document.activeElement
+  if (form.value?.contains(active) && !statusField.value?.contains(active)) return
+  form.value
+    ?.querySelector<HTMLElement>('[data-focus="name"] input')
+    ?.focus({ preventScroll: true })
+}
+watch(form, (element) => {
+  if (element && show.value) setTimeout(focusName, 0)
+})
+function opened() {
+  focusField()
+  focusName()
+}
 
 // Many things at once come from a file. Only owners import, and they get
 // "Import from a file" wherever this dialog adds a Thing (Things, the
@@ -205,6 +235,12 @@ const canAddAnother = computed(() => !editing.value && !props.initial.asset)
 // right need a wider card to keep Import apart; on a phone the sheet stacks them.
 const footerWide = computed(() => canImport.value && canAddAnother.value)
 
+// A wanted Thing is added as one: the button says so, so a wish list's
+// next entry is not added as owned unnoticed.
+const addLabel = computed(() =>
+  editing.value ? 'Save' : draft.value.status === 'wanted' ? 'Add wanted' : 'Add thing',
+)
+
 // Ctrl+S / ⌘S saves an edit as Save does, and adds as Add thing does: a
 // press with nothing typed shows what is missing, as the click does.
 const saveButton = useTemplateRef('saveButton')
@@ -215,7 +251,7 @@ const saveKeys = useSaveShortcut(
     save: () => submit(),
     within: () => saveButton.value,
   },
-  () => (editing.value ? 'Save' : 'Add thing'),
+  () => addLabel.value,
 )
 </script>
 
@@ -226,7 +262,7 @@ const saveKeys = useSaveShortcut(
     :size="footerWide ? 'medium' : 'compact'"
     :busy="saving"
     :dirty="dirty"
-    @after-enter="focusField"
+    @after-enter="opened"
     @after-leave="leaving = false"
   >
     <template #default="{ requestClose }">
@@ -243,6 +279,25 @@ const saveKeys = useSaveShortcut(
             >.
           </InlineNotice>
           <FormStack>
+            <!-- First, over Name: owned, wanted or gone is what a new Thing is
+                 most easily left wrong about. -->
+            <div ref="statusField">
+              <Field label="Status" group>
+                <SegmentedPicker
+                  v-model="draft.status"
+                  :options="statusOptions"
+                  aria-label="Status"
+                />
+              </Field>
+            </div>
+            <Field v-if="statusChanged" label="Why?" optional>
+              <TextInput
+                v-model="draft.status_note"
+                :placeholder="statusNotePlaceholder(draft.status)"
+                :maxlength="STATUS_NOTE_MAX"
+                aria-label="Why the status changes"
+              />
+            </Field>
             <div class="t-form__name">
               <Field label="Name" :error="errors.name" data-focus="name">
                 <TextInput
@@ -272,21 +327,6 @@ const saveKeys = useSaveShortcut(
                 filterable
                 placeholder="Server, Phone, Display…"
                 @update:model-value="pickClasses"
-              />
-            </Field>
-            <Field label="Status" group>
-              <SegmentedPicker
-                v-model="draft.status"
-                :options="statusOptions"
-                aria-label="Status"
-              />
-            </Field>
-            <Field v-if="statusChanged" label="Why?" optional>
-              <TextInput
-                v-model="draft.status_note"
-                :placeholder="statusNotePlaceholder(draft.status)"
-                :maxlength="STATUS_NOTE_MAX"
-                aria-label="Why the status changes"
               />
             </Field>
             <ToggleField
@@ -416,7 +456,7 @@ const saveKeys = useSaveShortcut(
           v-bind="saveKeys"
           @click="submit()"
           >{{
-            editing ? 'Save' : 'Add thing'
+            addLabel
           }}</Button
         >
       </ModalFooter>
