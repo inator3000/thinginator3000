@@ -27,11 +27,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from app.application.classes import state as class_state
+from app.application.maintenance import due as due_rules
 from app.application.thing_query import Condition, Query, walk
 from app.application.thing_query.compiler import term_key
 from app.application.things import presenters, tree
 from app.application.things.queries import (
-    MAINTENANCE_AHEAD_DAYS,
     THING_ORDERS,
     order_by,
     query_order,
@@ -166,9 +166,8 @@ async def _inside(db, workspace_id: UUID, rows: list[dict]) -> None:
 async def _due(db, workspace_id: UUID, in_list, top_n: int, things: int, today: date) -> dict:
     planned = (
         ThingMaintenance.workspace_id == workspace_id,
-        ThingMaintenance.done_on.is_(None),
-        ThingMaintenance.skipped_on.is_(None),
-        ThingMaintenance.scheduled_on <= today + timedelta(days=MAINTENANCE_AHEAD_DAYS),
+        *due_rules.OPEN,
+        due_rules.due_by(today),
         in_list,
     )
     joined = select(ThingMaintenance, Thing).join(
@@ -176,9 +175,12 @@ async def _due(db, workspace_id: UUID, in_list, top_n: int, things: int, today: 
         (Thing.id == ThingMaintenance.thing_id)
         & (Thing.workspace_id == ThingMaintenance.workspace_id),
     )
-    due_rows = joined.where(*planned).subquery()
     due, overdue = (
-        await db.execute(select(func.count(), func.count().filter(due_rows.c.scheduled_on < today)))
+        await db.execute(
+            joined.where(*planned).with_only_columns(
+                func.count(), func.count().filter(due_rules.overdue_on(today))
+            )
+        )
     ).one()
     found = list(
         await db.execute(

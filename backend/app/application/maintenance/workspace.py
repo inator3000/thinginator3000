@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application.errors import thing_not_found
+from app.application.maintenance import due as due_rules
 from app.application.maintenance.queries import entry_out, series_out, spent_lines
 from app.application.settings.commands import default_currency
 from app.application.things import presenters, tree
@@ -51,7 +52,7 @@ def reader_today(today: date | None) -> date:
     )
 
 
-_OPEN = (ThingMaintenance.done_on.is_(None), ThingMaintenance.skipped_on.is_(None))
+_OPEN = due_rules.OPEN
 
 
 def _joined(workspace_id: UUID):
@@ -89,7 +90,7 @@ async def list_workspace(
         statement = statement.where(*_OPEN, Thing.status == ThingStatus.OWNED.value)
         unfiltered = statement
         if due == "overdue":
-            statement = statement.where(ThingMaintenance.scheduled_on < day)
+            statement = statement.where(due_rules.overdue_on(day))
         elif due != "all":
             ahead = day + timedelta(days=int(due))
             statement = statement.where(ThingMaintenance.scheduled_on <= ahead)
@@ -172,7 +173,7 @@ async def list_workspace(
         matching, overdue = (
             await db.execute(
                 statement.with_only_columns(
-                    func.count(), func.count().filter(ThingMaintenance.scheduled_on < day)
+                    func.count(), func.count().filter(due_rules.overdue_on(day))
                 )
             )
         ).one()
@@ -273,14 +274,13 @@ async def summary(workspace: OperationContext, db: AsyncSession, today: date | N
 
     day = reader_today(today)
     base = _joined(workspace.workspace_id).where(*_OPEN, Thing.status == ThingStatus.OWNED.value)
-    rows = base.with_only_columns(ThingMaintenance.scheduled_on).subquery()
     overdue, due_soon = (
         await db.execute(
-            select(
-                func.count().filter(rows.c.scheduled_on < day),
+            base.with_only_columns(
+                func.count().filter(due_rules.overdue_on(day)),
                 func.count().filter(
-                    rows.c.scheduled_on >= day,
-                    rows.c.scheduled_on <= day + timedelta(days=DUE_SOON_DAYS),
+                    ThingMaintenance.scheduled_on >= day,
+                    ThingMaintenance.scheduled_on <= day + timedelta(days=DUE_SOON_DAYS),
                 ),
             )
         )

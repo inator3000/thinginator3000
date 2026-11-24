@@ -27,6 +27,7 @@ from app.application.errors import (
     thing_not_found,
 )
 from app.application.files import presenters as files
+from app.application.maintenance import due as due_rules
 from app.application.settings.commands import default_currency
 from app.application.things import columns, presenters, tree, value
 from app.contracts.things import SortDirection, ThingOut, ThingSort, ThingStatus
@@ -144,7 +145,6 @@ DEFAULT_DIRECTIONS = {
 EVENT_CURSOR = BindableCursorCodec(
     namespace="thinginator.thing-events", sort="created_desc", key_types=(datetime, UUID)
 )
-MAINTENANCE_AHEAD_DAYS = 30
 MAINTENANCE_DUE_SHOWN = 8
 # Two rows of the dashboard's tiles at five a row; the page shows whole rows of them.
 RECENTLY_ADDED_SHOWN = 10
@@ -919,9 +919,8 @@ async def dashboard(
     )
     due_filter = (
         ThingMaintenance.workspace_id == workspace_id,
-        ThingMaintenance.done_on.is_(None),
-        ThingMaintenance.skipped_on.is_(None),
-        ThingMaintenance.scheduled_on <= today + timedelta(days=MAINTENANCE_AHEAD_DAYS),
+        *due_rules.OPEN,
+        due_rules.due_by(today),
         Thing.status == ThingStatus.OWNED.value,
     )
     due_from = select(ThingMaintenance, Thing).join(
@@ -929,9 +928,12 @@ async def dashboard(
         (Thing.id == ThingMaintenance.thing_id)
         & (Thing.workspace_id == ThingMaintenance.workspace_id),
     )
-    due_rows = due_from.where(*due_filter).subquery()
     due_count, overdue_count = (
-        await db.execute(select(func.count(), func.count().filter(due_rows.c.scheduled_on < today)))
+        await db.execute(
+            due_from.where(*due_filter).with_only_columns(
+                func.count(), func.count().filter(due_rules.overdue_on(today))
+            )
+        )
     ).one()
     due = list(
         await db.execute(
