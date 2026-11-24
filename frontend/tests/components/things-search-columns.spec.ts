@@ -5,7 +5,8 @@
 // Back). A column changed while a search is open is a change of that search,
 // as an edited query is: the switcher calls the page a Custom search and
 // offers to update the search, which saves the columns into it. A list the
-// page only happens to match is not opened.
+// page only happens to match is not opened. Its view (Tree, Cards, Table) is
+// its own the same way.
 import { ConfirmHost } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
@@ -303,6 +304,77 @@ it('a saved search with an empty search, opened and its columns changed, is a Cu
   expect(switcher()?.textContent?.trim()).toBe('All things')
   expect(headers()).toEqual(['Name', 'Maker', 'Model'])
   expect(localStorage.getItem(STORE)).toBe(OWN)
+})
+
+/** The Tree / Cards / Table segment named `name`. */
+async function pickView(name: string) {
+  const segment = [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+    (node) => node.getAttribute('aria-label') === name || node.textContent?.trim() === name,
+  )
+  expect(segment, name).toBeDefined()
+  segment?.click()
+  await settle()
+}
+const viewShown = () =>
+  [...document.querySelectorAll<HTMLElement>('[role="radio"][aria-checked="true"]')].map(
+    (node) => node.getAttribute('aria-label') ?? node.textContent?.trim(),
+  )
+
+for (const [way, leave] of ways) {
+  it(`a saved search shows its own view; left by ${way}, the Things page's comes back, still remembered`, async () => {
+    localStorage.setItem('thinginator.view', 'cards')
+    await open('/things')
+    expect(viewShown()).toEqual(['Cards'])
+
+    await choose('Lab gear')
+    expect(viewShown()).toEqual(['Table'])
+    expect(localStorage.getItem('thinginator.view')).toBe('cards')
+
+    await leave()
+    expect({ shown: viewShown(), remembered: localStorage.getItem('thinginator.view') }).toEqual({
+      shown: ['Cards'],
+      remembered: 'cards',
+    })
+  })
+}
+
+it('a saved search opened from the Lists page leaves the view chosen here as it was, after Back', async () => {
+  localStorage.setItem('thinginator.view', 'cards')
+  await open('/things')
+  await router.push('/lists')
+  await settle()
+  await router.push('/things?list=v1')
+  await settle()
+  expect(viewShown()).toEqual(['Table'])
+  expect(localStorage.getItem('thinginator.view')).toBe('cards')
+
+  router.back()
+  await settle()
+  router.back()
+  await settle()
+  expect(router.currentRoute.value.path).toBe('/things')
+  expect({ shown: viewShown(), remembered: localStorage.getItem('thinginator.view') }).toEqual({
+    shown: ['Cards'],
+    remembered: 'cards',
+  })
+})
+
+it("a view picked in a saved search changes the search, not the Things page's view", async () => {
+  localStorage.setItem('thinginator.view', 'rows')
+  await open('/things')
+  await choose('Lab gear')
+
+  await pickView('Cards')
+  expect(viewShown()).toEqual(['Cards'])
+  expect(switcher()?.textContent?.trim()).toBe('Custom search')
+  expect(await offered('Update “Lab gear”')).toBe(true)
+  expect(localStorage.getItem('thinginator.view')).toBe('rows')
+
+  await choose('All things')
+  expect(viewShown()).toEqual(['Tree'])
+  // Out of the search, a view picked is the page's own again, and remembered.
+  await pickView('Cards')
+  expect(localStorage.getItem('thinginator.view')).toBe('cards')
 })
 
 it("a saved search with an empty search is left by the menu's Things too: a pick after it is remembered", async () => {
