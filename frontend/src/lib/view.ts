@@ -78,14 +78,19 @@ export function useThingView({
     },
   )
   const first: ThingView = tree ? 'tree' : 'rows'
+  // The view set while a saved search is open (its own, from `applyState`, or
+  // one picked there): kept apart from the address's, which leaves the first
+  // view out, so picking that one there holds too. Read only in a search.
+  const searched = ref<ThingView | null>(null)
   const view = computed<ThingView>({
-    get: () => shownView(asked.value ?? stored.value, { table, tree }),
+    get: () =>
+      shownView(asked.value ?? (inSearch() ? searched.value : null) ?? stored.value, {
+        table,
+        tree,
+      }),
     set: (next) => {
-      if (inSearch()) {
-        asked.value = next
-        return
-      }
-      stored.value = next
+      if (inSearch()) searched.value = next
+      else stored.value = next
       asked.value = null
     },
   })

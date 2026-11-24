@@ -119,7 +119,6 @@ import '../../styles/things.css'
 
 const route = useRoute()
 const router = useRouter()
-const { view, showOwn: showOwnView } = useThingView({ tree: true, inSearch: () => inSearch.value })
 const figure = (thing: ThingListItem) => sortFigure(shownSort.value.key, thing)
 // A sort no figure shows (a class field, Added, Maker): its value, named, on the second line.
 const line = (thing: ThingListItem) =>
@@ -132,6 +131,7 @@ const line = (thing: ThingListItem) =>
 // back once it is left. `plain`: whether it searches for everything itself.
 const opened = ref<{ plain: boolean } | null>(null)
 const inSearch = computed(() => opened.value !== null && (opened.value.plain || !plainPage.value))
+const { view, showOwn: showOwnView } = useThingView({ tree: true, inSearch: () => inSearch.value })
 const {
   columns,
   query: columnsQuery,
