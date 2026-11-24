@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { linkedText } from '../lib/linkedText'
+import '../styles/things.css'
 
 // Plain text that keeps its lines, its http(s) addresses links that open in a
 // new tab and vouch for nothing (`nofollow`). Text, never HTML.
@@ -16,7 +17,7 @@ const parts = computed(() => linkedText(props.text))
         :href="part.href"
         target="_blank"
         rel="noopener noreferrer nofollow"
-        class="t-linked__link"
+        class="t-text-link"
         >{{
           part.text
         }}</a
@@ -33,17 +34,5 @@ const parts = computed(() => linkedText(props.text))
   line-height: 1.45;
   white-space: pre-line;
   overflow-wrap: anywhere;
-}
-.t-linked__link {
-  color: var(--color-brand);
-  text-decoration: none;
-}
-.t-linked__link:hover {
-  text-decoration: underline;
-}
-.t-linked__link:focus-visible {
-  border-radius: 3px;
-  outline: 2px solid var(--color-brand);
-  outline-offset: 2px;
 }
 </style>

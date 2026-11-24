@@ -11,6 +11,19 @@
 .t-ok {
   color: var(--thing-ok);
 }
+/* A link inside running text (notes, a History title): brand colour, underlined on hover. */
+.t-text-link {
+  color: var(--color-brand);
+  text-decoration: none;
+}
+.t-text-link:hover {
+  text-decoration: underline;
+}
+.t-text-link:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
 .t-mono {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-variant-numeric: tabular-nums;

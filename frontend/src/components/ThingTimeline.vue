@@ -3,6 +3,7 @@ import { type Component, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { CardAction, Icon, icons, useMediaQuery } from '@inator/ui-kit/v2'
 import type { EventKind, TitlePart } from '../lib/things'
+import '../styles/things.css'
 
 defineProps<{
   events: {
@@ -77,7 +78,7 @@ const eventIcons: Record<EventKind, Component> = {
         </button>
         <span v-else-if="event.parts" class="t-timeline__title"
           ><template v-for="(part, index) in event.parts" :key="index"
-            ><RouterLink v-if="part.to" :to="part.to" class="t-timeline__link">{{
+            ><RouterLink v-if="part.to" :to="part.to" class="t-text-link">{{
               part.text
             }}</RouterLink><template v-else>{{ part.text }}</template></template
           ></span
@@ -185,19 +186,6 @@ const eventIcons: Record<EventKind, Component> = {
   line-height: 1.3;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-}
-/* A Thing named in the title, a link as LinkedText's are. */
-.t-timeline__link {
-  color: var(--color-brand);
-  text-decoration: none;
-}
-.t-timeline__link:hover {
-  text-decoration: underline;
-}
-.t-timeline__link:focus-visible {
-  border-radius: 3px;
-  outline: 2px solid var(--color-brand);
-  outline-offset: 2px;
 }
 .t-timeline__meta {
   margin-top: 1px;
