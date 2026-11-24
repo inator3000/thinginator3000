@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { type LocationQuery, useRoute, useRouter } from 'vue-router'
 import type { ThingSortKey, ThingSummary } from '../api/contracts'
 import { lineTotal } from './currency'
+import type { Layout } from './thingQuery'
 import { formatDate, thingTotal } from './things'
 
 export type ThingView = 'rows' | 'tree' | 'cards' | 'table'
@@ -23,7 +24,11 @@ export function savedView(view: ThingView): Exclude<ThingView, 'tree'> {
   return view === 'tree' ? 'rows' : view
 }
 
-/** Where the Things page (and its saved lists' state) remembers its view. */
+/**
+ * Where the Things page remembers the view picked there: what it shows while
+ * its search names no layout (`layout:`). The search says the view, as it
+ * says the sort (`ThingsView`).
+ */
 const THINGS_VIEW_KEY = 'thinginator.view'
 /**
  * Where a Thing's page remembers the view of its Inside and slots: one for
@@ -40,35 +45,37 @@ function queryView(value: LocationQuery[string] | undefined): ThingView | null {
   return isOneOf(THING_VIEWS, asked) ? (asked as ThingView) : null
 }
 
+/** The Things page's remembered view (rows, the tree; cards; the table). */
+export function useStoredThingsView() {
+  return useStoredChoice<ThingView>(THINGS_VIEW_KEY, THING_VIEWS, 'rows')
+}
+
+/** A `layout:` term's view on the Things page: its rows are the tree. */
+export function layoutView(layout: Layout): ThingView {
+  return shownView(layout, { tree: true })
+}
+
 /**
- * The view of a list of Things (rows or, on the Things page, the tree; cards;
- * the Things page's table), remembered between visits: the Things page's
- * under one key, a Thing's page's (`thingPage`) under its own, so a choice
+ * The layout an older address asked the Things page for (`?view=table`,
+ * `?view=tree`), for the page to write into its query; null for none, or a
+ * stale or hand-edited one.
+ */
+export function askedLayout(asked: LocationQuery): Layout | null {
+  const view = queryView(asked.view)
+  return view ? savedView(view) : null
+}
+
+/**
+ * The view of a Thing's Inside and slots (rows; cards), remembered between
+ * visits, one for every Thing and apart from the Things page's, so a choice
  * made on one never changes the other. `?view=cards` in the address is shown
  * (a shared link opens as it was sent, and so does Back) but not remembered:
- * only a choice made on the page is. The first view is the default and stays
- * out of the address.
- *
- * While a saved search is open (`inSearch`) the view is the search's: set, it
- * is shown, never remembered as the page's own; `showOwn` puts the page's own
- * back once the search is left.
+ * only a choice made on the page is. Rows, the first, stays out of the address.
  */
-export function useThingView({
-  table = true,
-  tree = false,
-  thingPage = false,
-  inSearch = () => false,
-}: {
-  table?: boolean
-  tree?: boolean
-  thingPage?: boolean
-  inSearch?: () => boolean
-} = {}) {
+export function useThingView() {
   const route = useRoute()
   const router = useRouter()
-  const stored = thingPage
-    ? useStoredChoice<ThingView>(THING_PAGE_VIEW.key, THING_PAGE_VIEW.views, 'rows')
-    : useStoredChoice<ThingView>(THINGS_VIEW_KEY, THING_VIEWS, 'rows')
+  const stored = useStoredChoice<ThingView>(THING_PAGE_VIEW.key, THING_PAGE_VIEW.views, 'rows')
   // What the address asks for, until a choice is made here.
   const asked = ref<ThingView | null>(queryView(route.query.view))
   watch(
@@ -77,34 +84,20 @@ export function useThingView({
       asked.value = queryView(value)
     },
   )
-  const first: ThingView = tree ? 'tree' : 'rows'
-  // The view set while a saved search is open (its own, from `applyState`, or
-  // one picked there): kept apart from the address's, which leaves the first
-  // view out, so picking that one there holds too. Read only in a search.
-  const searched = ref<ThingView | null>(null)
   const view = computed<ThingView>({
-    get: () =>
-      shownView(asked.value ?? (inSearch() ? searched.value : null) ?? stored.value, {
-        table,
-        tree,
-      }),
+    get: () => shownView(asked.value ?? stored.value, { table: false }),
     set: (next) => {
-      if (inSearch()) searched.value = next
-      else stored.value = next
+      stored.value = next
       asked.value = null
     },
   })
   watch(view, (next) => {
-    const shown = next === first ? undefined : next
+    const shown = next === 'rows' ? undefined : next
     if (route.query.view !== shown) {
       void router.replace({ query: { ...route.query, view: shown } })
     }
   })
-  // Once the search is left: the page's own again, in the address too.
-  function showOwn() {
-    asked.value = null
-  }
-  return { view, showOwn }
+  return { view }
 }
 
 export type ThingSortField = 'name' | 'added' | 'bought' | 'price' | 'warranty'

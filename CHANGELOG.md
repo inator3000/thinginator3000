@@ -32,6 +32,10 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   `has:photo`, `has:children`, `maintenance:due` and `maintenance:overdue`
   (as Maintenance due counts them, from the UTC day where the card counts
   from the reader's; `maintenance:*` any planned),
+  `layout:rows|cards|table` (how the Things page shows them: the view
+  switcher writes it in the search, a default search or saved search may
+  hold one, an older `?view=` opens as it; the view last picked shows where
+  nothing names one),
   `server.motherboard:asus`,
   `gpu.vram>=12`, `!server.motherboard` (empty), `server.gpu:*` (a filled
   slot), `OR`, parentheses, `-` to leave out, `"quoted text"`; spaces and

@@ -140,7 +140,7 @@ the default's filters hides of it ("3 Wanted or Gone · Show them", "1 place
 · Show it", and "Search without defaults" when there are several), counted
 without that filter (terms on one key are one filter, as `key:any` drops
 them all); a link puts its `key:any` terms into the box (`-is:place`
-is dropped by `is:any`). A `sort:` term filters nothing and gets no link. Saved searches, dynamic lists and links with a query of their
+is dropped by `is:any`). A `sort:` or `layout:` term filters nothing and gets no link. Saved searches, dynamic lists and links with a query of their
 own (`?q=`) search by that query alone.
 
 ## Sorting: `sort:`
@@ -182,6 +182,42 @@ Thing itself.
   or `sort:any` drops it. A dynamic list keeps it in its query; one saved
   sorted by a class field before `sort:` (`sort=field`) opens with that
   sort in its search. A static list keeps its own order: it has no query.
+
+## How the list shows: `layout:`
+
+A `layout:` term says how the Things page shows what the rest of the query
+finds: `layout:rows` (on the Things page the tree, its rows), `layout:cards`
+or `layout:table`, any case. It finds every Thing itself.
+
+- It stands on its own at the top of the query, as `sort:` does: in `( )`,
+  beside `OR` or after `-` it is refused, and so is any other value
+  (`layout: takes rows, cards or table, not "grid"`) or operator
+  (`layout=table`, `layout:*`). The last one written counts;
+  `layout:any` lets go of those before it.
+- On the Things page the search is the one truth for the view, as for the
+  sort: the view switcher (Tree, Cards, Table) shows the layout of what is
+  searched (the default search's while what is typed names none) and writes
+  the typed `layout:` term, in place of the one there was. Picking the view
+  the page has with nothing typed takes the typed term out. A typed term,
+  or a pick, changes how the list shows, not what it finds: the page asks
+  the server nothing for it.
+- Where nothing names a layout, the page shows the view last picked there
+  (remembered in the browser, as before): the box emptied, a link or a
+  default search without one. A pick outside a saved search is remembered
+  so; one in a saved search changes that search alone.
+- The default search may hold one (`status:owned layout:cards`); a typed
+  term replaces it, as for any key.
+- A dynamic list keeps its view as the term in its search: one saved before
+  `layout:` (or whose search names none) opens with the view saved beside
+  it written in as the term (`tag:lab layout:table`), and Update saves the
+  view the page shows. A list the page only matches is the same search
+  with the same view shown, whether or not the view is a term.
+- An older address's `?view=table` (`?view=tree`: `layout:rows`) opens as
+  the term in the search, unless the search names its own; the address
+  then says it in `q`.
+- A list with no table (a Thing's Inside) shows rows for `table`; a Thing's
+  page keeps its own Rows / Cards choice, apart from the Things page's.
+  The table's columns are not in the query (Columns, `?cols=`).
 
 ## Class fields
 

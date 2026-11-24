@@ -143,7 +143,9 @@ function above() {
     title: '.ik-page-header',
     head: '.t-results__head',
     lists: '.t-results__head [aria-haspopup="menu"]',
-    search: 'input[aria-label="Search things"]',
+    // The field's frame: a view picked writes its layout: term into the box,
+    // whose clear button then takes room inside the frame, not beside it.
+    search: '.t-query__input',
     sort: 'button[aria-label^="Sort by"]',
     toggle: '[aria-label="Tree, cards or table"]',
     toolbar: '.ik-filter-toolbar',

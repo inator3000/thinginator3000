@@ -388,8 +388,8 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
           <dl>
             <dt>class:server</dt>
             <dd
-              >of a class (also status: tag: place: list: name: in: parent: is: has:
-              maintenance:)</dd
+              >of a class (also status: tag: place: list: name: in: parent: is: has: maintenance:
+              layout:)</dd
             >
             <dt>server.board:asus</dt>
             <dd>field has it; = is exactly</dd>

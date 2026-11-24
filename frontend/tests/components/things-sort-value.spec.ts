@@ -262,7 +262,9 @@ describe('the table sorted by a class field', () => {
     // Not one of the chosen columns: not remembered, not in the address.
     expect(localStorage.getItem('thinginator.columns:w1') ?? '').not.toContain('cpu.cores')
     expect(router.currentRoute.value.query.cols).toBeUndefined()
-    await typeSearch('')
+    // The old address's view is a layout: term in the search now: kept, the sort taken out.
+    expect(router.currentRoute.value.query.q).toContain('layout:table')
+    await typeSearch('layout:table')
     expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty'])
   })
 
@@ -300,7 +302,9 @@ describe('the table sorted when a Thing was added', () => {
     expect(header('Added')?.getAttribute('aria-sort')).toBe('descending')
     expect(firstRowCells().slice(0, 2)).toEqual(['ryzen', '1 Jan 2026'])
     expect(router.currentRoute.value.query.cols).toBeUndefined()
-    await typeSearch('')
+    // The old address's view is a layout: term in the search now: kept, the sort taken out.
+    expect(router.currentRoute.value.query.q).toContain('layout:table')
+    await typeSearch('layout:table')
     expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty'])
   })
 })
@@ -321,7 +325,7 @@ describe('the table sorted by several terms', () => {
     await open('/things?view=table&cols=name,status&q=sort:cpu.cores:desc sort:added sort:name')
     header('Added')?.querySelector('button')?.click()
     await settle()
-    expect(router.currentRoute.value.query.q).toBe('sort:added:desc sort:name')
+    expect(router.currentRoute.value.query.q).toBe('sort:added:desc sort:name layout:table')
     expect(headers()).toEqual(['Name', 'Added', 'Status'])
     expect(header('Added')?.getAttribute('aria-sort')).toBe('descending')
     expect(header('Name')?.classList.contains('ik-data-table__head--then')).toBe(true)

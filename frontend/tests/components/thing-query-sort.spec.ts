@@ -153,28 +153,39 @@ describe('a dynamic list saved sorted by a class field', () => {
 
   it('reads as its search sorting by that field, the page sorted by that term', () => {
     const state = stateOf(saved)
+    // Its view saved beside it is a layout: term in it too, last.
     expect(state).toMatchObject({
-      q: 'class:server sort:server.ram:desc',
+      q: 'class:server sort:server.ram:desc layout:table',
       sort: 'server.ram',
       direction: 'desc',
     })
     expect(showsList(state, saved)).toBe(true)
     // Saved again, the sort is in its search.
     expect(listInput('Big servers', state)).toMatchObject({
-      q: 'class:server sort:server.ram:desc',
+      q: 'class:server sort:server.ram:desc layout:table',
+      view: 'table',
     })
   })
 
   it('a menu sort saved beside the search reads as a term in it too; names A to Z as none', () => {
     const priced = { ...saved, sort: 'price', sort_field: null, direction: 'desc' } as ThingList
-    expect(stateOf(priced)).toMatchObject({ q: 'class:server sort:price:desc', sort: 'price' })
+    expect(stateOf(priced)).toMatchObject({
+      q: 'class:server sort:price:desc layout:table',
+      sort: 'price',
+    })
     expect(showsList(stateOf(priced), priced)).toBe(true)
     const named = { ...saved, sort: 'name', sort_field: null, direction: 'asc' } as ThingList
-    expect(stateOf(named)).toMatchObject({ q: 'class:server', sort: 'name', direction: 'asc' })
+    expect(stateOf(named)).toMatchObject({
+      q: 'class:server layout:table',
+      sort: 'name',
+      direction: 'asc',
+    })
   })
 
   it("keeps its search's own sort where it has one", () => {
-    expect(stateOf({ ...saved, q: 'class:server sort:name' }).q).toBe('class:server sort:name')
+    expect(stateOf({ ...saved, q: 'class:server sort:name' }).q).toBe(
+      'class:server sort:name layout:table',
+    )
   })
 
   it('a static list keeps its field sort: it has no search', () => {

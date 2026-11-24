@@ -1,9 +1,16 @@
 import type { ListInput, ListPatch, ThingList } from '../api/contracts'
-import { querySorts, withQuerySort, withQueryTerm } from './thingQuery'
+import {
+  queryLayout,
+  querySorts,
+  withQueryLayout,
+  withQuerySort,
+  withQueryTerm,
+} from './thingQuery'
 import { DEFAULT_COLUMNS } from './thingTable'
 import {
   apiSort,
   askedSort,
+  layoutView,
   savedView,
   shownView,
   type ThingSortDirection,
@@ -62,19 +69,33 @@ export function stateOf(list: ThingList): ThingsState {
     direction,
   }
   if (list.kind !== 'dynamic') return state
-  // A search's sort is its first `sort:` term; one saved beside it, from
-  // before `sort:`, reads as a term in it (unless it says its own).
-  const first = querySorts(q)[0]
+  return withLayout(withSortTerm(state, direction), list.view)
+}
+
+/** A search's sort is its first `sort:` term; one saved beside it, from
+ * before `sort:`, reads as a term in it (unless it says its own). */
+function withSortTerm(state: ThingsState, direction: ThingSortDirection): ThingsState {
+  const first = querySorts(state.q)[0]
   if (first) return { ...state, sort: first.key, direction: first.direction }
   const kept = askedSort({ sort: state.sort, direction })
   return kept
     ? {
         ...state,
-        q: withQuerySort(q, kept.key, kept.direction),
+        q: withQuerySort(state.q, kept.key, kept.direction),
         sort: kept.key,
         direction: kept.direction,
       }
     : { ...state, sort: 'name', direction: 'asc' }
+}
+
+/** A search's view is its `layout:` term; one saved beside it (by a list
+ * saved before the term, or whose search names none) reads as a term in it,
+ * last, so the list opens as it was saved. */
+function withLayout(state: ThingsState, saved: ThingList['view']): ThingsState {
+  const layout = queryLayout(state.q)
+  return layout
+    ? { ...state, view: layoutView(layout) }
+    : { ...state, q: withQueryLayout(state.q, saved) }
 }
 
 /** A sort key as a list's body keeps it: `manual`, or a sort with its field and direction. */
@@ -104,15 +125,15 @@ export function listInput(name: string, state: ThingsState): ListInput {
 
 /**
  * Whether the page shows what dynamic `list` saved: the same search (spaces
- * at its ends aside), filters, view and sort, and in a table the same
- * columns in the same order (rows and cards show no columns, so they do not
- * count there).
+ * at its ends and its `layout:` terms aside: the view shown is what counts),
+ * filters, view and sort, and in a table the same columns in the same order
+ * (rows and cards show no columns, so they do not count there).
  */
 export function showsList(state: ThingsState, list: ThingList): boolean {
   if (list.kind !== 'dynamic') return false
   const saved = stateOf(list)
   if (
-    state.q.trim() !== saved.q.trim() ||
+    withQueryLayout(state.q, null) !== withQueryLayout(saved.q, null) ||
     state.place !== saved.place ||
     state.view !== saved.view ||
     state.sort !== saved.sort ||

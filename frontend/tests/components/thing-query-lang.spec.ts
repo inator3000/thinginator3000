@@ -4,7 +4,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   codePointIndex,
+  defaultFilters,
   queryClass,
+  queryLayout,
   queryPlaces,
   queryTerm,
   queryProblem,
@@ -13,8 +15,10 @@ import {
   withDefaultSearch,
   withQueryAny,
   withQueryClass,
+  withQueryLayout,
   withQueryPlaces,
   withQueryTerm,
+  withoutLayout,
 } from '../../src/lib/thingQuery'
 
 /** The query's pieces as `kind:text`, spaces left out. */
@@ -384,5 +388,41 @@ describe('the default search', () => {
   it('a filter cleared over it writes key:any in place of the typed term', () => {
     expect(withQueryAny('lamp status:wanted', 'status')).toBe('lamp status:any')
     expect(withQueryAny('', 'is')).toBe('is:any')
+  })
+})
+
+describe('layout:', () => {
+  it('reads the last top-level term, as the server does; layout:any lets go of those before it', () => {
+    expect(queryLayout('lamp layout:cards')).toBe('cards')
+    expect(queryLayout('layout:cards tag:x LAYOUT:Table')).toBe('table')
+    expect(queryLayout('layout:cards layout:any')).toBeNull()
+    expect(queryLayout('lamp')).toBeNull()
+    // Out of place or naming no layout, it is the server's to refuse: none here.
+    expect(queryLayout('(layout:cards)')).toBeNull()
+    expect(queryLayout('-layout:cards')).toBeNull()
+    expect(queryLayout('layout:grid')).toBeNull()
+  })
+
+  it('is written in place of the terms there were, and taken out', () => {
+    expect(withQueryLayout('lamp layout:cards tag:x', 'table')).toBe('lamp layout:table tag:x')
+    expect(withQueryLayout('lamp', 'rows')).toBe('lamp layout:rows')
+    expect(withQueryLayout('layout:cards lamp layout:table', null)).toBe('lamp')
+  })
+
+  it('finds every Thing: what a query finds is the same without it, unless one names no layout', () => {
+    expect(withoutLayout('lamp layout:table sort:name')).toBe('lamp sort:name')
+    expect(withoutLayout('layout:any')).toBe('')
+    expect(withoutLayout('lamp layout:grid')).toBeNull()
+    expect(withoutLayout('lamp layout="table"')).toBeNull()
+  })
+
+  it('is offered with its values, and is no filter of the default search', () => {
+    expect(offered('lay‸').map((item) => item.then)).toEqual(['layout:‸'])
+    expect(offered('layout:‸').map((item) => item.label)).toEqual(['rows', 'cards', 'table', 'any'])
+    expect(offered('layout:c‸').map((item) => item.then)).toEqual(['layout:cards ‸'])
+    expect(offered('-layout:‸')).toEqual([])
+    expect(defaultFilters('status:owned layout:cards', 'lamp')).toEqual([
+      { terms: ['status:owned'], keys: ['status'] },
+    ])
   })
 })

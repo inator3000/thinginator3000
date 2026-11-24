@@ -48,6 +48,7 @@ const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'notes', detail: 'Notes have the text' },
   { key: 'asset', detail: 'Asset id, whole: asset:000-123, !asset' },
   { key: 'sort', detail: 'Order: sort:price:desc, sort:class.field' },
+  { key: 'layout', detail: 'How the list shows: layout:rows, layout:cards, layout:table' },
 ]
 
 /** What `sort:` orders by besides class fields, as the server reads it
@@ -139,6 +140,14 @@ const IS_VALUES = [
 const HAS_VALUES = [
   ['photo', 'At least one photo'],
   ['children', 'Something directly inside'],
+] as const
+/** What `layout:` takes, as the server reads it (`thing_query/layout.py`). */
+const LAYOUTS = ['rows', 'cards', 'table'] as const
+export type Layout = (typeof LAYOUTS)[number]
+const LAYOUT_VALUES = [
+  ['rows', 'Rows (on the Things page, the tree)'],
+  ['cards', 'Cards'],
+  ['table', 'A table'],
 ] as const
 const MAINTENANCE_VALUES = [
   ['due', 'Planned within 30 days, or overdue'],
@@ -541,6 +550,8 @@ export function suggestions(
     if (key === 'is') return offer(IS_VALUES)
     if (key === 'has') return offer(HAS_VALUES)
     if (key === 'maintenance') return offer(MAINTENANCE_VALUES)
+    // Like sort:, it stands alone: not after -.
+    if (key === 'layout') return negated || op !== ':' ? [] : offer(LAYOUT_VALUES)
     if (QUERY_KEYS.some((known) => known.key === key) || KEY_ALIASES.has(key)) return anyOffer
     return []
   }
@@ -883,7 +894,7 @@ export function defaultFilters(
   const out: DefaultFilter[] = []
   for (const term of defaultTermsKept(base, typed, vocabulary)) {
     const keys = [...keysAbout(term, vocabulary)]
-    if (!keys.length || keys.includes('sort')) continue
+    if (!keys.length || keys.includes('sort') || keys.includes('layout')) continue
     const sharing = out.filter((one) => one.keys.some((key) => keys.includes(key)))
     const merged = {
       terms: [...sharing.flatMap((one) => one.terms), term],
@@ -892,6 +903,38 @@ export function defaultFilters(
     out.splice(0, out.length, ...out.filter((one) => !sharing.includes(one)), merged)
   }
   return out
+}
+
+/** The layout the query's top-level `layout:` terms ask for, as the server
+ * reads them: the last one, `layout:any` letting go of those before it; null
+ * for none (or one the server refuses). */
+export function queryLayout(text: string): Layout | null {
+  let out: Layout | null = null
+  for (const term of topTerms(text, 'layout')) {
+    if (term.op !== ':') continue
+    const raw = unquote(term.raw).toLowerCase()
+    if (raw === 'any' && !term.raw.startsWith('"')) out = null
+    else if ((LAYOUTS as readonly string[]).includes(raw)) out = raw as Layout
+  }
+  return out
+}
+
+/** What the query finds, without its top-level `layout:` terms, which find
+ * every Thing: null where one names no layout (the server refuses it). */
+export function withoutLayout(text: string): string | null {
+  const named = topTerms(text, 'layout').every(
+    (term) =>
+      term.op === ':' &&
+      ['any', ...LAYOUTS].includes(term.raw.toLowerCase()) &&
+      !term.raw.startsWith('"'),
+  )
+  return named ? withQueryTerm(text, 'layout', null) : null
+}
+
+/** The query with its top-level `layout:` terms replaced by one for `layout`
+ * (where the first stood, else at the end), or taken out for null. */
+export function withQueryLayout(text: string, layout: Layout | null): string {
+  return withQueryTerm(text, 'layout', layout)
 }
 
 /** What `count` Things the default's `terms` hide are: `status:owned` (or

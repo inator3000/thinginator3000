@@ -60,13 +60,16 @@ import ViewToggle from '../../components/ViewToggle.vue'
 import { hiddenColumns } from '../../lib/builtin'
 import { saveCsv } from '../../lib/csvExport'
 import {
+  type Layout,
   type PlacesShown,
   type QueryProblem,
   type QuerySort,
   type QueryVocabulary,
   keysAbout,
   queryClass,
+  queryLayout,
   querySorts,
+  withoutLayout,
   queryPlaces,
   queryProblem,
   queryTerm,
@@ -79,6 +82,7 @@ import {
   withDefaultSearch,
   withQueryAny,
   withQueryClass,
+  withQueryLayout,
   withQueryPlaces,
   withQuerySort,
   withQuerySorts,
@@ -107,13 +111,18 @@ import {
 } from '../../lib/thingTable'
 import { placePathOptions } from '../../lib/things'
 import {
+  askedLayout,
   askedSort,
+  layoutView,
   naturalDirection,
   offeredSorts,
+  savedView,
   type SortModel,
+  shownView,
   sortFigure,
   type ThingSortDirection,
-  useThingView,
+  type ThingView,
+  useStoredThingsView,
 } from '../../lib/view'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
@@ -132,7 +141,29 @@ const line = (thing: ThingListItem) =>
 // back once it is left. `plain`: whether it searches for everything itself.
 const opened = ref<{ plain: boolean } | null>(null)
 const inSearch = computed(() => opened.value !== null && (opened.value.plain || !plainPage.value))
-const { view, showOwn: showOwnView } = useThingView({ tree: true, inSearch: () => inSearch.value })
+// The query sent is the one truth for the view too, as for the sort: the
+// view switcher shows its last top-level `layout:` term (the default
+// search's while what is typed says none) and writes the typed one. Picking
+// the view the page has with nothing typed takes the typed term out. A
+// search that names no layout shows the view last picked here, remembered
+// between visits; one picked in a saved search is that search's alone.
+const storedView = useStoredThingsView()
+const searchLayout = computed(() => queryLayout(sentQuery.value))
+const baseLayout = computed<Layout>(
+  () => (overDefault.value ? queryLayout(baseSearch.value) : null) ?? savedView(storedView.value),
+)
+const view = computed<ThingView>({
+  get: () =>
+    searchLayout.value
+      ? layoutView(searchLayout.value)
+      : shownView(storedView.value, { tree: true }),
+  set: (next) => {
+    const layout = savedView(next)
+    const typed = withQueryLayout(query.value, layout === baseLayout.value ? null : layout)
+    if (!inSearch.value) storedView.value = next
+    query.value = typed
+  },
+})
 const {
   columns,
   query: columnsQuery,
@@ -142,7 +173,6 @@ function leaveSearch() {
   if (opened.value === null) return
   opened.value = null
   showOwnColumns()
-  showOwnView()
 }
 // The workspace's classes (the search's names, the table's field columns) and
 // the built-in fields its pages leave out (not offered as columns).
@@ -296,7 +326,16 @@ const sortAsked = askedSort(route.query)
 if (sortAsked && !querySorts(query.value).length) {
   query.value = withQuerySort(query.value, sortAsked.key, sortAsked.direction)
 }
-if (route.query.sort !== undefined || route.query.direction !== undefined) {
+// And one from before `layout:` (`?view=table`) the same way.
+const layoutAsked = askedLayout(route.query)
+if (layoutAsked && !queryLayout(query.value)) {
+  query.value = withQueryLayout(query.value, layoutAsked)
+}
+if (
+  route.query.sort !== undefined ||
+  route.query.direction !== undefined ||
+  route.query.view !== undefined
+) {
   const q = query.value.trim()
   void router.replace({
     query: {
@@ -306,6 +345,7 @@ if (route.query.sort !== undefined || route.query.direction !== undefined) {
       default: overDefault.value && (q || route.query.place) ? '1' : undefined,
       sort: undefined,
       direction: undefined,
+      view: undefined,
     },
   })
 }
@@ -492,7 +532,7 @@ function resetFilters() {
   query.value = withQueryPlaces(withQueryTerm(next, 'is', null), '')
 }
 
-const filtered = computed(() => !!(query.value.trim() || place.value))
+const filtered = computed(() => !!(withQueryLayout(query.value, null) || place.value))
 const workspaceEmpty = ref(false)
 
 // A search over the default that finds nothing: what the default's filters
@@ -559,6 +599,7 @@ const pager = useCursorPager<ThingListItem>({
     // The first request already carries the workspace's own default search.
     if (overDefault.value) await settings.load()
     const typed = query.value.trim()
+    if (!cursor) loadedFinds = finds(query.value)
     let q = sentQuery.value
     // A class's own columns need the classes: a first page under `class:`
     // waits for them, so that it asks for those columns itself.
@@ -759,8 +800,17 @@ async function loadChoices() {
 }
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined
-watch(query, () => {
+// What the typed query finds, as the list was last loaded by it: a change of
+// its `layout:` terms alone changes how the list shows, not what it finds,
+// and asks nothing of the server (unless it refused the query).
+const finds = (q: string) => withoutLayout(q) ?? q
+let loadedFinds: string | null = null
+watch(query, (next) => {
   clearTimeout(searchTimer)
+  if (finds(next) === loadedFinds && !sentProblem.value) {
+    if (!holding.value && router.currentRoute.value.path === '/things') replaceAddress()
+    return
+  }
   searchTimer = setTimeout(reload, 250)
 })
 // Typed and tapped a row at once: the search must not land on the next page.
@@ -780,6 +830,17 @@ watch(
     opened.value = null
     overDefault.value = over
     query.value = q
+  },
+)
+// An older address's `?view=` reached on this page: its term in the box, as on arrival.
+watch(
+  () => route.query.view,
+  () => {
+    const asked = askedLayout(route.query)
+    if (route.path !== '/things' || !asked) return
+    const next = withQueryLayout(query.value, asked)
+    if (next !== query.value) query.value = next
+    else replaceAddress()
   },
 )
 // The default search saved in Settings (a dialog over this page) applies at once.
@@ -834,9 +895,10 @@ function replaceAddress() {
       // In the query now, where an older link had them.
       sort: undefined,
       direction: undefined,
+      // In the query now (`layout:`), where an older link had it.
+      view: undefined,
       // Said here too: a list changes these at once, and each replace
       // starts from the address as it was before any of them.
-      view: view.value === 'tree' ? undefined : view.value,
       cols: columnsQuery.value,
       // A list opened from the Lists page is applied once; the address then says its state.
       list: undefined,
@@ -854,23 +916,23 @@ const pageState = computed<ThingsState>(() => ({
   direction: shownSort.value.direction,
 }))
 // All things: nothing in the search box and no place, the default search or none.
-const plainPage = computed(() => !query.value.trim() && !place.value)
+// A `layout:` term finds every Thing: the page with one alone is All things too.
+const plainPage = computed(() => !withQueryLayout(query.value, null) && !place.value)
 // The opened search's own cleared from the box: the page's own columns again.
 watch(inSearch, (now) => {
   if (!now) leaveSearch()
 })
 // A list's query is searched by alone, as All things' empty one.
 function applyState(next: ThingsState) {
-  opened.value = { plain: !next.q.trim() && !UUID.test(next.place) }
+  opened.value = { plain: !withQueryLayout(next.q, null) && !UUID.test(next.place) }
   // First: the columns' own replace of the address (`useThingColumns`) then
   // goes before the page's whole one, which off the default search is at
   // once, and does not undo it.
   columns.value = next.columns
   overDefault.value = false
+  // Its sort and its view are in its query (`stateOf`).
   query.value = next.q
   place.value = UUID.test(next.place) ? next.place : ''
-  view.value = next.view
-  // Its sort is in its query (`stateOf`).
 }
 // All things: the list's search, place and columns go.
 function resetPage() {

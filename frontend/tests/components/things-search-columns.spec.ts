@@ -403,12 +403,13 @@ it("a saved search with an empty search is left by the menu's Things too: a pick
   api.lists.mockResolvedValue({ items: [{ ...SEARCH, q: '' }] })
   await open('/things')
   await choose('Lab gear')
-  // The address says the list's state: its empty search, not the page's default one.
+  // The address says the list's state: its search, its view a term in it
+  // (not the page's default search), and its columns.
   expect(router.currentRoute.value.query).toMatchObject({
-    q: '',
-    view: 'table',
+    q: 'layout:table',
     cols: 'name,serial,added',
   })
+  expect(router.currentRoute.value.query.view).toBeUndefined()
   await router.push('/things')
   await settle()
 

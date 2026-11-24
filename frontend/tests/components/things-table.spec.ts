@@ -255,17 +255,22 @@ describe('the Things table', () => {
     header('RAM')?.querySelector('button')?.click()
     await new Promise((resolve) => setTimeout(resolve, 300))
     await flushPromises()
-    expect(lastQuery()).toMatchObject({ q: 'status:owned -is:place sort:server.ram' })
+    // The address's old ?view=table is a layout: term in the search now.
+    expect(lastQuery()).toMatchObject({
+      q: 'status:owned -is:place layout:table sort:server.ram',
+    })
     expect(lastQuery()).not.toHaveProperty('sort_field')
     expect(router.currentRoute.value.query).toMatchObject({
-      view: 'table',
       cols: 'name,server.ram',
-      q: 'sort:server.ram',
+      q: 'layout:table sort:server.ram',
     })
+    expect(router.currentRoute.value.query.view).toBeUndefined()
     header('RAM')?.querySelector('button')?.click()
     await new Promise((resolve) => setTimeout(resolve, 300))
     await flushPromises()
-    expect(lastQuery()).toMatchObject({ q: 'status:owned -is:place sort:server.ram:desc' })
+    expect(lastQuery()).toMatchObject({
+      q: 'status:owned -is:place layout:table sort:server.ram:desc',
+    })
     expect(header('RAM')?.getAttribute('aria-sort')).toBe('descending')
     // The menu's Sort shows the field's sort as Custom; Name's header, the order with nothing typed, takes the term out.
     expect(
@@ -274,7 +279,7 @@ describe('the Things table', () => {
     header('Name')?.querySelector('button')?.click()
     await new Promise((resolve) => setTimeout(resolve, 300))
     await flushPromises()
-    expect(lastQuery()).toMatchObject({ q: 'status:owned -is:place', sort: 'name' })
+    expect(lastQuery()).toMatchObject({ q: 'status:owned -is:place layout:table', sort: 'name' })
   })
 
   it('opens a link as it was sent: query, view, columns and a field sort', async () => {
@@ -282,18 +287,18 @@ describe('the Things table', () => {
       '/things?q=gpu&view=table&cols=name,status,server.motherboard&sort=server.motherboard&direction=desc',
     )
     expect(headers()).toEqual(['Name', 'Status', 'Motherboard'])
-    // From before sort:, the field's sort is a term in the search now.
+    // From before sort: and layout:, the field's sort and the view are terms in the search now.
     expect(lastQuery()).toMatchObject({
-      q: 'gpu sort:server.motherboard:desc',
+      q: 'gpu sort:server.motherboard:desc layout:table',
       fields: ['server.motherboard'],
     })
     expect(lastQuery()).not.toHaveProperty('sort_field')
     expect(router.currentRoute.value.query).toMatchObject({
-      q: 'gpu sort:server.motherboard:desc',
-      view: 'table',
+      q: 'gpu sort:server.motherboard:desc layout:table',
       cols: 'name,status,server.motherboard',
     })
     expect(router.currentRoute.value.query.sort).toBeUndefined()
+    expect(router.currentRoute.value.query.view).toBeUndefined()
   })
 
   it('the Columns picker offers the value fields grouped by class, not a slot, and a column added lands in the address', async () => {
@@ -425,7 +430,9 @@ describe('saved views', () => {
     const asked = api.listThings.mock.calls.map((call) => call[0]?.q)
     expect(asked.length).toBeGreaterThan(0)
     // Saved sorted by a class field before sort:, it sorts by a term in its search.
-    expect(asked.every((q) => q === 'class:server status:owned sort:server.ram:desc')).toBe(true)
+    expect(
+      asked.every((q) => q === 'class:server status:owned sort:server.ram:desc layout:table'),
+    ).toBe(true)
   })
 
   it('a list picked over the default search searches by its own query; All things by none', async () => {
@@ -433,7 +440,9 @@ describe('saved views', () => {
     await open('/things')
     expect(lastQuery()).toMatchObject({ q: 'status:owned -is:place' })
     await choose('Big servers')
-    expect(lastQuery()).toMatchObject({ q: 'class:server status:owned sort:server.ram:desc' })
+    expect(lastQuery()).toMatchObject({
+      q: 'class:server status:owned sort:server.ram:desc layout:table',
+    })
     expect(document.querySelector('.t-default-search')).toBeNull()
     await choose('All things')
     expect(lastQuery()?.q).toBeUndefined()
@@ -455,12 +464,13 @@ describe('saved views', () => {
     expect(lists()).toEqual(['All things', 'Big servers'])
     // A list saved with a status beside its search shows it in the search.
     expect(lastQuery()).toMatchObject({
-      q: 'class:server status:owned sort:server.ram:desc',
+      q: 'class:server status:owned sort:server.ram:desc layout:table',
       sort: 'name',
       direction: 'asc',
     })
     expect(router.currentRoute.value.query.list).toBeUndefined()
-    expect(router.currentRoute.value.query.view).toBe('table')
+    // Its view is the search's layout: term, said with it.
+    expect(router.currentRoute.value.query.view).toBeUndefined()
   })
 
   it('a list chosen applies its view and is checked while the page shows it; Save as list waits for a change', async () => {
@@ -474,15 +484,14 @@ describe('saved views', () => {
     expect(headers()).toEqual(['Name', 'RAM', 'Motherboard'])
     // A view saved with a status beside its search shows it in the search.
     expect(lastQuery()).toMatchObject({
-      q: 'class:server status:owned sort:server.ram:desc',
+      q: 'class:server status:owned sort:server.ram:desc layout:table',
       sort: 'name',
       fields: ['server.ram', 'server.motherboard'],
     })
     expect(offers('Save as list')).toBe(false)
     // A view applied by its link is lit the same.
     expect(router.currentRoute.value.query).toMatchObject({
-      view: 'table',
-      q: 'class:server status:owned sort:server.ram:desc',
+      q: 'class:server status:owned sort:server.ram:desc layout:table',
     })
   })
 
@@ -550,8 +559,8 @@ describe('saved views', () => {
     expect(api.createList).toHaveBeenCalledWith({
       kind: 'dynamic',
       name: 'By RAM',
-      // The status the view had beside its search is saved in it now, the field's sort too.
-      q: 'class:server status:owned sort:server.ram',
+      // The status the view had beside its search is saved in it now, the field's sort and its view too.
+      q: 'class:server status:owned sort:server.ram layout:table',
       status: null,
       place_id: null,
       tag: null,
@@ -683,7 +692,7 @@ describe('saved views', () => {
     expect(offers('Update “Big servers”')).toBe(true)
     expect(offers('Save as list')).toBe(true)
     // Typed back to the list's own search, the list is shown again.
-    await typeSearch('class:server status:owned sort:server.ram:desc')
+    await typeSearch('class:server status:owned sort:server.ram:desc layout:table')
     expect(switcher()?.textContent?.trim()).toBe('Big servers')
     expect(shown()).toBe('Big servers')
   })
