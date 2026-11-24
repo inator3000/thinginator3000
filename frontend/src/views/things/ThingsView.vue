@@ -686,8 +686,9 @@ function addThing(parent: ThingRef | null = null) {
 // the search's one tag, class and place (a dynamic list's search included).
 const addStart = computed(() =>
   addPrefill(sentQuery.value, {
+    status: status.value,
+    tag: tag.value,
     classes: classList.value,
-    tags: tagOptions.value.map((option) => option.value).filter(Boolean),
     places: placeNodes.value,
     within: place.value,
   }),

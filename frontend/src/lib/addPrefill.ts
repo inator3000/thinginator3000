@@ -17,29 +17,27 @@ export interface AddPrefill {
 }
 
 export interface PrefillChoices {
+  /** The status the page's Status filter reads from the query; '' for none. */
+  status: ThingStatus | ''
+  /** The tag the page's Tag filter reads from the query, as the workspace spells it; '' for none. */
+  tag: string
   /** The workspace's classes. */
   classes: readonly { id: string; name: string }[]
-  /** The workspace's tags, by name. */
-  tags: readonly string[]
   /** The workspace's places. */
   places: readonly Pick<PlaceNode, 'id' | 'name' | 'parent_id'>[]
   /** The place the page searches within by its id (the Place filter), if any. */
   within: string
 }
 
-const STATUSES: readonly string[] = ['owned', 'wanted', 'gone']
 const key = (name: string) => name.trim().toLowerCase()
 
-/** What `query` (as the page sends it, the default search in it) pins down for a new Thing. */
+/** What `query` (as the page sends it, the default search in it) pins down
+ * for a new Thing. Its status and tag are the page's filters' own reading of
+ * it, so the dialog never starts other than the filters say. */
 export function addPrefill(query: string, choices: PrefillChoices): AddPrefill {
   const initial: Partial<ThingDraft> = {}
-  // `status:wanted`; `status:owned|wanted`, `-status:gone` or none leave the form's own.
-  const status = key(queryTerm(query, 'status')?.value ?? '')
-  if (STATUSES.includes(status)) initial.status = status as ThingStatus
-  // A tag matches its whole name in any case: the tag as the workspace spells it.
-  const tag = queryTerm(query, 'tag')
-  const tagName = tag && choices.tags.filter((name) => key(name) === key(tag.value))
-  if (tagName?.length === 1) initial.tags = [tagName[0] as string]
+  if (choices.status) initial.status = choices.status
+  if (choices.tag) initial.tags = [choices.tag]
   return { initial, classIds: classOf(query, choices), place: placeOf(query, choices) }
 }
 
