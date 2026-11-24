@@ -30,7 +30,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   name), `parent:rack` (directly inside; `!parent` the top level),
   `is:incomplete` (what Needs attention counts; its header opens it),
   `has:photo`, `has:children`, `maintenance:due` and `maintenance:overdue`
-  (as Maintenance due counts them; `maintenance:*` any planned),
+  (as Maintenance due counts them, from the UTC day where the card counts
+  from the reader's; `maintenance:*` any planned),
   `server.motherboard:asus`,
   `gpu.vram>=12`, `!server.motherboard` (empty), `server.gpu:*` (a filled
   slot), `OR`, parentheses, `-` to leave out, `"quoted text"`; spaces and

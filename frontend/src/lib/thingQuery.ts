@@ -535,8 +535,9 @@ export function suggestions(
     if (key === 'tag') return offer(vocabulary.tags, 'Tag')
     if (key === 'place') return offer(vocabulary.places, 'Place')
     if (key === 'list') return offer(vocabulary.lists ?? [], 'List')
-    if (key === 'in') return offer(vocabulary.places, 'Anywhere inside it')
-    if (key === 'parent') return offer(vocabulary.places, 'Directly inside it')
+    // Any Thing's name is taken; the places' are the names the page knows.
+    if (key === 'in') return offer(vocabulary.places, 'A place: anywhere inside it')
+    if (key === 'parent') return offer(vocabulary.places, 'A place: directly inside it')
     if (key === 'is') return offer(IS_VALUES)
     if (key === 'has') return offer(HAS_VALUES)
     if (key === 'maintenance') return offer(MAINTENANCE_VALUES)

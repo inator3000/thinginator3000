@@ -60,9 +60,12 @@ Place filter writes `place=`; `in:` is typed. Neither finds the Thing named
 itself.
 
 Maintenance is planned while nobody has done or skipped it; one with no
-day is planned but never due. Today is the UTC day, as for a relative date
-(the Maintenance page counts from the reader's own day, which is at most a
-day off). `maintenance:` says nothing of the Thing's status: Maintenance due
+day is planned but never due. Today is the UTC day, as for a relative date;
+the Maintenance due card and the Maintenance page count from the reader's
+own day, at most a day off, so near midnight an entry planned for that day
+can be overdue on the card and not yet under `maintenance:overdue` (or the
+other way round). The suggestions offer the places' names after `in:` and
+`parent:`; any Thing's name is taken. `maintenance:` says nothing of the Thing's status: Maintenance due
 and the Maintenance page count owned Things only, as `status:owned
 maintenance:due` does.
 

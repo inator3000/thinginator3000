@@ -217,8 +217,9 @@ describe('suggestions', () => {
     expect(offered('maintenance:due|o‸').map((item) => item.then)).toEqual([
       'maintenance:due|overdue ‸',
     ])
-    // A Thing's name: the places are the names the page knows.
+    // A Thing's name: the places are the names the page knows, and say so.
     expect(offered('in:r‸').map((item) => item.then)).toEqual(['in:"Rack 2" ‸'])
+    expect(suggestions('in:r', 4, vocabulary)[0]?.detail).toBe('A place: anywhere inside it')
     expect(offered('parent:g‸').map((item) => item.then)).toEqual(['parent:Garage ‸'])
   })
 })
