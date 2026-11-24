@@ -28,6 +28,8 @@ const toast = useToast()
 
 const invites = ref<WorkspaceInvite[] | null>(null)
 const loadError = ref('')
+// Who a pending invite is: its note, else the role it gives. The row's label and the person shown read it.
+const inviteName = (invite: WorkspaceInvite) => invite.note || `${ROLE_LABELS[invite.role]} invite`
 
 async function load() {
   loadError.value = ''
@@ -82,16 +84,9 @@ const inviting = ref(false)
     <template #empty>No pending invites. A new one is a link you send.</template>
   </SettingsGroup>
   <SettingsGroup v-else title="Pending" :count="invites.length">
-    <SettingsRow
-      v-for="invite in invites"
-      :key="invite.id"
-      :label="invite.note || `${ROLE_LABELS[invite.role]} invite`"
-    >
+    <SettingsRow v-for="invite in invites" :key="invite.id" :label="inviteName(invite)">
       <template #label>
-        <AccountIdentity
-          :name="invite.note || `${ROLE_LABELS[invite.role]} invite`"
-          state="pending"
-        />
+        <AccountIdentity :name="inviteName(invite)" state="pending" />
       </template>
       <template #meta>
         {{ ROLE_LABELS[invite.role].toLowerCase() }}
