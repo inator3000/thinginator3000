@@ -86,6 +86,15 @@ describe('Add to list', () => {
     expect(rowOf('Wishlist')?.textContent).toContain('Add')
   })
 
+  it('shows taking it out of a list as a quiet red button, putting it in as a framed one', async () => {
+    await open()
+    const remove = rowOf('Gifts')?.querySelector<HTMLElement>('[aria-label="Take it out of Gifts"]')
+    const add = rowOf('Wishlist')?.querySelector<HTMLElement>('[aria-label="Add to Wishlist"]')
+    expect(remove?.classList.contains('ik-button--quiet')).toBe(true)
+    expect(remove?.classList.contains('ik-button--danger')).toBe(true)
+    expect(add?.classList.contains('ik-button--soft')).toBe(true)
+  })
+
   it('puts it in a list with the note written, and the page learns it', async () => {
     await open()
     await typeInto('Note', ' the 50mm one ')

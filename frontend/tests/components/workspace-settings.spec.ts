@@ -149,6 +149,13 @@ function spoken(element: Element | null): string {
   return copy.textContent?.trim() ?? ''
 }
 
+/** "variant tone" of a rendered kit Button (`ik-button--{variant}`, `ik-button--{tone}`). */
+function look(found: HTMLElement): string {
+  const of = (names: string[]) =>
+    names.find((name) => found.classList.contains(`ik-button--${name}`))
+  return `${of(['primary', 'soft', 'quiet'])} ${of(['neutral', 'danger'])}`
+}
+
 function row(label: string): HTMLElement {
   const found = [...document.body.querySelectorAll<HTMLElement>('.ik-settings-row')].find((one) =>
     spoken(one.querySelector('.ik-settings-row__label')).startsWith(label),
@@ -305,6 +312,17 @@ describe('a workspace’s General page', () => {
     const contents = row('In this workspace')
     expect(button('Export', contents).disabled).toBe(false)
     expect(contents.textContent).not.toContain('Import')
+    // Alone in its row, the export is the row's framed action.
+    expect(look(button('Export', contents))).toBe('soft neutral')
+  })
+
+  it('frames one action in a row and puts leaving and deleting as quiet red buttons', async () => {
+    await open(detail())
+    const contents = row('In this workspace')
+    expect(look(button('Import', contents))).toBe('soft neutral')
+    expect(look(button('Export', contents))).toBe('quiet neutral')
+    expect(look(button('Leave workspace'))).toBe('quiet danger')
+    expect(look(button('Delete workspace'))).toBe('quiet danger')
   })
 
   it('sets how early a warranty ends soon and how long an ended one stays, for its owner', async () => {
@@ -596,11 +614,11 @@ describe('a workspace’s member invites', () => {
     })
     const memory = router()
     await memory.push('/settings/member-invites')
-    wrapper = mount(MemberInvites, {
-      props: { id: office.id, name: 'Office' },
-      attachTo: document.body,
-      global: { plugins: [memory] },
+    // Revoke asks through the confirm host, as AppScaffold holds it.
+    const host = defineComponent({
+      setup: () => () => [h(MemberInvites, { id: office.id, name: 'Office' }), h(ConfirmHost)],
     })
+    wrapper = mount(host, { attachTo: document.body, global: { plugins: [memory] } })
     await flushPromises()
   }
 
@@ -637,13 +655,28 @@ describe('a workspace’s member invites', () => {
         Response.json({ ok: true }),
     })
     expect(row('for rei').textContent).toContain('viewer')
-    button('Revoke', row('for rei')).click()
-    await flushPromises()
-    expect(
+    const revoke = button('Revoke', row('for rei'))
+    expect(look(revoke)).toBe('quiet danger')
+    const deletes = () =>
       sent()
         .filter((request) => request.method === 'DELETE')
-        .map(path),
-    ).toEqual([`/api/workspaces/${office.id}/invites/${pending.id}`])
+        .map(path)
+
+    // A revoked link cannot be brought back, so it asks first.
+    revoke.click()
+    await vi.waitFor(() => expect(dialog().textContent).toContain('Revoke this invite?'))
+    button('Cancel', dialog()).click()
+    await vi.waitFor(() => expect(document.body.querySelector('dialog[open]')).toBeNull())
+    await flushPromises()
+    expect(deletes()).toEqual([])
+
+    button('Revoke', row('for rei')).click()
+    await vi.waitFor(() => dialog())
+    button('Revoke invite', dialog()).click()
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(deletes()).toEqual([`/api/workspaces/${office.id}/invites/${pending.id}`]),
+    )
     expect(mocks.success).toHaveBeenCalledWith('Invite revoked')
   })
 })
