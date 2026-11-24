@@ -26,7 +26,12 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   match. The search is also a query language, read by the server
   ([`docs/thing-query.md`](docs/thing-query.md)): `class:server`,
   `status:owned|wanted`, `tag:x`, `place:garage`, `is:place` (the places;
-  `-is:place` the rest), `server.motherboard:asus`,
+  `-is:place` the rest), `in:"Gaming PC"` (anywhere inside any Thing of that
+  name), `parent:rack` (directly inside; `!parent` the top level),
+  `is:incomplete` (what Needs attention counts; its header opens it),
+  `has:photo`, `has:children`, `maintenance:due` and `maintenance:overdue`
+  (as Maintenance due counts them; `maintenance:*` any planned),
+  `server.motherboard:asus`,
   `gpu.vram>=12`, `!server.motherboard` (empty), `server.gpu:*` (a filled
   slot), `OR`, parentheses, `-` to leave out, `"quoted text"`; spaces and
   punctuation in a class or field name are written `_` (`node_js_box.size_in`).

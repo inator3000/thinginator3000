@@ -24,7 +24,16 @@ field says ROG. Quote a phrase to match it as one piece: `"rack 2"`.
 | `place:garage` | Things anywhere inside a place whose name has "garage"; `place=garage` for the whole name |
 | `!place`, `place:*` | Things at the top level, inside nothing (`is:place !place`: the top-level places); Things inside something |
 | `list:"Wish list"`, `list=gifts` | The Things of the list of that name, whole, any case: a static list's items, or what a dynamic list's search and filters find now; `-list:gifts` the rest |
+| `in:"Gaming PC"`, `in=rack` | Things anywhere inside a Thing whose name has the text (`=`: is the whole name), place or not, however deep (below) |
+| `parent:rack`, `parent="rack 2"` | Things directly inside a Thing of that name (one level, not deeper) |
+| `!parent`, `parent:*` | At the top level, inside nothing; inside something (the same as `!place` and `place:*`) |
 | `is:place`, `-is:place` | The places themselves; every Thing that is not a place |
+| `is:incomplete`, `-is:incomplete` | Things a class of theirs asks for what they lack: a required field left empty, or a slot with fewer Things in it than its minimum (what the dashboard's Needs attention counts); the rest |
+| `has:photo`, `-has:photo` | Things with at least one photo (a document is no photo); without one |
+| `has:children`, `-has:children` | Things with something directly inside them (in a slot or not); with nothing inside |
+| `maintenance:due` | Things with maintenance planned for a day at most 30 days from today, or one already passed (what Maintenance due and the Maintenance page's "30 days" count) |
+| `maintenance:overdue` | Things with maintenance planned for a day that has passed |
+| `maintenance:*`, `!maintenance` | Things with any maintenance planned (a day or none), with none |
 | `name:rack`, `name="rack 2"` | Name has the text, name is the text |
 | `maker:`, `model:`, `serial:`, `shop:`, `link:`, `notes:` | The same for those fields; `maker:*` filled, `!maker` empty |
 | `currency:eur`, `currency=EUR` | The price's currency, the whole ISO 4217 code (`currency:eu` is refused); `!currency` none |
@@ -40,7 +49,29 @@ field says ROG. Quote a phrase to match it as one piece: `"rack 2"`.
 | `price:100..500`, `bought:2025-01..2025-06`, `gpu.vram:8..16` | Between the two, both ends counted (a year or month at either end is all of its days); after `:` or `=` only |
 | `price>1000eur`, `price<500usd`, `price:100..500eur` | In that currency alone (any case); without one, the amount in any currency |
 
-`class`, `status` and `tag` also take `a|b|c`.
+`class`, `status`, `tag`, `is`, `has` and `maintenance` also take `a|b|c`
+(`is:place|incomplete`: either).
+
+`in:` and `place:` both find what is inside, however deep; `place:` starts
+only from places, `in:` from any Thing: `in:"Gaming PC"` finds the
+motherboard and the RAM on it, which `place:"Gaming PC"` does not (a PC is
+no place). Where the Thing named is a place, the two find the same. The
+Place filter writes `place=`; `in:` is typed. Neither finds the Thing named
+itself.
+
+Maintenance is planned while nobody has done or skipped it; one with no
+day is planned but never due. Today is the UTC day, as for a relative date
+(the Maintenance page counts from the reader's own day, which is at most a
+day off). `maintenance:` says nothing of the Thing's status: Maintenance due
+and the Maintenance page count owned Things only, as `status:owned
+maintenance:due` does.
+
+`is:incomplete` is the dashboard's Needs attention: its count is what
+`status:owned is:incomplete` finds (the card's own search with
+`is:incomplete`, which its header opens). `is:` is one key, so in the
+search box a typed `is:incomplete` takes the place of the default search's
+`-is:place`, as `is:place` does: write `is:incomplete -is:place` to keep the
+places out.
 
 A price is the amount as entered, for one of the Thing (`sort:price`
 orders by the total of its quantity). A plain amount compares in any

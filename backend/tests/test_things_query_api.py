@@ -345,7 +345,7 @@ async def test_is_place_finds_places_and_minus_is_place_the_rest(api_database) -
     assert await _names(alice, "-is:place") == ["Drill", "Lamp"]
     # What the Things page opens with.
     assert await _names(alice, "status:owned -is:place") == ["Drill"]
-    assert await _invalid(alice, "is:box") == ('is: takes place, not "box"', "box")
+    assert await _invalid(alice, "is:box") == ('is: takes place or incomplete, not "box"', "box")
 
 
 async def test_a_query_never_reaches_another_workspace(api_database) -> None:

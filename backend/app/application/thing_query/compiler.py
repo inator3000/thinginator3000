@@ -26,6 +26,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import aliased
 
+from app.application.classes.state import needs_attention_clause
+from app.application.maintenance import due as due_rules
 from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef, ListRef, ref_key
 from app.application.thing_query.sections import PRICE, TOP_LEVEL, Column, column_key, resolve
 from app.application.thing_query.sorting import sort_terms
@@ -50,6 +52,7 @@ from db.models import (
     Thing,
     ThingClassLink,
     ThingFieldValue,
+    ThingFile,
     ThingTag,
     name_key,
 )
@@ -85,6 +88,14 @@ KEYS = {
     "asset": "asset",
     # A list's Things, by its name: ``list:"Wish list"``.
     "list": "list",
+    # Anywhere inside a Thing of that name, any Thing: ``in:"Gaming PC"``.
+    "in": "in",
+    # Directly inside: ``parent:rack``; ``!parent`` at the top level.
+    "parent": "parent",
+    # ``has:photo``, ``has:children``.
+    "has": "has",
+    # ``maintenance:due``, ``maintenance:overdue``, ``maintenance:*``.
+    "maintenance": "maintenance",
     # Orders what the rest finds (``sorting.py``); finds every Thing.
     "sort": "sort",
 }
@@ -335,6 +346,14 @@ class _Compiler:
             return self.tag(node)
         if about == "place":
             return self.place(node)
+        if about == "in":
+            return self.inside(node)
+        if about == "parent":
+            return self.parent(node)
+        if about == "has":
+            return self.has(node)
+        if about == "maintenance":
+            return self.maintenance(node)
         if about == "list":
             return self.of_list(node)
         if about == "is":
@@ -438,14 +457,112 @@ class _Compiler:
             ).where(Tag.name_key.in_(keys))
         )
 
-    def kind(self, node: Condition) -> ColumnElement[bool]:
-        """``is:place``: the Thing is a place (``-is:place``: it is not)."""
+    def _named(self, node: Condition, choices: dict[str, str]) -> list[str]:
+        """The values of ``key:a|b`` among ``choices`` (value: what it is), in order."""
 
-        self._ops(node, (":", "="), "is")
+        self._ops(node, (":", "="), node.key[0].casefold())
+        out = []
         for value, span in self._choices(node):
-            if value.strip().casefold() != "place":
-                raise _fail(f'is: takes place, not "{value}"', span)
-        return Thing.is_place.is_(True)
+            word = value.strip().casefold()
+            if word not in choices:
+                shown = " or ".join(choices)
+                raise _fail(f'{node.key[0].casefold()}: takes {shown}, not "{value}"', span)
+            out.append(word)
+        return out
+
+    def kind(self, node: Condition) -> ColumnElement[bool]:
+        """``is:place``: the Thing is a place (``-is:place``: it is not);
+        ``is:incomplete``: a class it has asks for what it lacks, as the
+        dashboard's Needs attention counts it."""
+
+        found = {
+            "place": Thing.is_place.is_(True),
+            "incomplete": needs_attention_clause(self.workspace_id),
+        }
+        return or_(*(found[word] for word in self._named(node, {"place": "", "incomplete": ""})))
+
+    def has(self, node: Condition) -> ColumnElement[bool]:
+        """``has:photo``: at least one photo; ``has:children``: something
+        directly inside it."""
+
+        child = aliased(Thing)
+        found = {
+            "photo": Thing.id.in_(
+                select(ThingFile.thing_id).where(
+                    ThingFile.workspace_id == self.workspace_id, ThingFile.role == "photo"
+                )
+            ),
+            "children": Thing.id.in_(
+                select(child.parent_id).where(
+                    child.workspace_id == self.workspace_id, child.parent_id.is_not(None)
+                )
+            ),
+        }
+        return or_(*(found[word] for word in self._named(node, {"photo": "", "children": ""})))
+
+    def maintenance(self, node: Condition) -> ColumnElement[bool]:
+        """``maintenance:due``: an open entry due within the next
+        ``due_rules.AHEAD_DAYS`` days or overdue; ``maintenance:overdue``: one
+        whose day has passed; ``maintenance:*`` any open entry, ``!maintenance``
+        none. Today is the UTC day, as for a relative date."""
+
+        self._ops(node, (":", "=", "filled", "empty"), "maintenance")
+        if node.op in ("filled", "empty"):
+            planned = due_rules.thing_has_open(self.workspace_id)
+            return planned if node.op == "filled" else not_(planned)
+        today = self.now.date()
+        found = {
+            "due": due_rules.thing_has_open(self.workspace_id, due_rules.due_by(today)),
+            "overdue": due_rules.thing_has_open(self.workspace_id, due_rules.overdue_on(today)),
+        }
+        return or_(*(found[word] for word in self._named(node, {"due": "", "overdue": ""})))
+
+    def _named_things(self, node: Condition) -> ColumnElement[bool]:
+        """A Thing's name has (``:``) or is (``=``) the term's value."""
+
+        value = name_key(node.value or "")
+        if node.op == ":":
+            return Thing.name_key.like(like_pattern(value), escape="\\")
+        return Thing.name_key == value
+
+    def inside(self, node: Condition) -> ColumnElement[bool]:
+        """``in:"Gaming PC"``: anywhere inside a Thing whose name has (``:``)
+        or is (``=``) the value, place or not, however deep."""
+
+        if node.op in ("filled", "empty"):
+            raise _fail(
+                "in takes a name, as in in:rack; for Things inside anything, parent:*", node.span
+            )
+        self._ops(node, (":", "="), "in")
+        return self._below(
+            select(Thing.id.label("id")).where(
+                Thing.workspace_id == self.workspace_id, self._named_things(node)
+            )
+        )
+
+    def parent(self, node: Condition) -> ColumnElement[bool]:
+        """``parent:rack``: directly inside a Thing whose name has (``:``) or
+        is (``=``) the value; ``parent:*`` inside something, ``!parent`` at
+        the top level."""
+
+        self._ops(node, (":", "=", "filled", "empty"), "parent")
+        if node.op in ("filled", "empty"):
+            inside = Thing.parent_id.is_not(None)
+            return inside if node.op == "filled" else not_(inside)
+        holder = aliased(Thing)
+        value = name_key(node.value or "")
+        named = (
+            holder.name_key.like(like_pattern(value), escape="\\")
+            if node.op == ":"
+            else holder.name_key == value
+        )
+        # A Thing at the top level is in no Thing: false, not NULL, under ``-`` too.
+        return and_(
+            Thing.parent_id.is_not(None),
+            Thing.parent_id.in_(
+                select(holder.id).where(holder.workspace_id == self.workspace_id, named)
+            ),
+        )
 
     def place(self, node: Condition) -> ColumnElement[bool]:
         """Anywhere inside a place whose name has (``:``) or is (``=``) the
@@ -456,15 +573,11 @@ class _Compiler:
         if node.op in ("filled", "empty"):
             inside = Thing.parent_id.is_not(None)
             return inside if node.op == "filled" else not_(inside)
-        value = name_key(node.value or "")
-        named = (
-            Thing.name_key.like(like_pattern(value), escape="\\")
-            if node.op == ":"
-            else Thing.name_key == value
-        )
         return self._below(
             select(Thing.id.label("id")).where(
-                Thing.workspace_id == self.workspace_id, Thing.is_place.is_(True), named
+                Thing.workspace_id == self.workspace_id,
+                Thing.is_place.is_(True),
+                self._named_things(node),
             )
         )
 
