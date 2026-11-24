@@ -23,37 +23,62 @@ export function savedView(view: ThingView): Exclude<ThingView, 'tree'> {
   return view === 'tree' ? 'rows' : view
 }
 
+/** Where the Things page (and its saved lists' state) remembers its view. */
+const THINGS_VIEW_KEY = 'thinginator.view'
 /**
- * The view of every Things list (rows or, on the Things page, the tree; cards;
- * the Things page's table): remembered between visits, and `?view=cards` in
- * the address (a shared link opens as it was sent). The first of them is the
- * default and stays out of the address.
+ * Where a Thing's page remembers the view of its Inside and slots: one for
+ * every Thing, apart from the Things page's, which offers a table and a tree
+ * that a Thing's page shows as rows.
+ */
+const THING_PAGE_VIEW = {
+  key: 'thinginator.thing.view',
+  views: ['rows', 'cards'] as const satisfies readonly ThingView[],
+}
+
+function queryView(value: LocationQuery[string] | undefined): ThingView | null {
+  const asked = firstQueryValue(value)
+  return isOneOf(THING_VIEWS, asked) ? (asked as ThingView) : null
+}
+
+/**
+ * The view of a list of Things (rows or, on the Things page, the tree; cards;
+ * the Things page's table), remembered between visits: the Things page's
+ * under one key, a Thing's page's (`thingPage`) under its own, so a choice
+ * made on one never changes the other. `?view=cards` in the address is shown
+ * (a shared link opens as it was sent, and so does Back) but not remembered:
+ * only a choice made on the page is. The first view is the default and stays
+ * out of the address.
  */
 export function useThingView({
   table = true,
   tree = false,
+  thingPage = false,
 }: {
   table?: boolean
   tree?: boolean
+  thingPage?: boolean
 } = {}) {
   const route = useRoute()
   const router = useRouter()
-  const stored = useStoredChoice<ThingView>('thinginator.view', THING_VIEWS, 'rows')
-  const fromQuery = () => {
-    const value = route.query.view
-    if (isOneOf(THING_VIEWS, typeof value === 'string' ? value : null)) {
-      stored.value = value as ThingView
-    }
-  }
-  fromQuery()
+  const stored = thingPage
+    ? useStoredChoice<ThingView>(THING_PAGE_VIEW.key, THING_PAGE_VIEW.views, 'rows')
+    : useStoredChoice<ThingView>(THINGS_VIEW_KEY, THING_VIEWS, 'rows')
+  // What the address asks for, until a choice is made here.
+  const asked = ref<ThingView | null>(queryView(route.query.view))
+  watch(
+    () => route.query.view,
+    (value) => {
+      asked.value = queryView(value)
+    },
+  )
   const first: ThingView = tree ? 'tree' : 'rows'
   const view = computed<ThingView>({
-    get: () => shownView(stored.value, { table, tree }),
+    get: () => shownView(asked.value ?? stored.value, { table, tree }),
     set: (next) => {
       stored.value = next
+      asked.value = null
     },
   })
-  watch(() => route.query.view, fromQuery)
   watch(view, (next) => {
     const shown = next === first ? undefined : next
     if (route.query.view !== shown) {
