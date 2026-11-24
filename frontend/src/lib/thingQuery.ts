@@ -25,8 +25,12 @@ const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'status', detail: 'owned, wanted or gone' },
   { key: 'tag', detail: 'Things with a tag' },
   { key: 'place', detail: 'Anywhere inside a place; !place: at the top level' },
+  { key: 'in', detail: 'Anywhere inside a thing: in:"Gaming PC"' },
+  { key: 'parent', detail: 'Directly inside: parent:rack; !parent: at the top level' },
   { key: 'list', detail: 'The things of a list: list:"Wish list"' },
-  { key: 'is', detail: 'is:place: the places; -is:place: the rest' },
+  { key: 'is', detail: 'is:place: the places; is:incomplete: a class misses something' },
+  { key: 'has', detail: 'has:photo, has:children' },
+  { key: 'maintenance', detail: 'maintenance:due (30 days), :overdue; !maintenance' },
   { key: 'name', detail: 'Name has the text' },
   { key: 'maker', detail: 'Manufacturer has the text' },
   { key: 'model', detail: 'Model has the text' },
@@ -128,6 +132,18 @@ function sectionField(section: string, field: string) {
   return fields.find((item) => item.name === name)
 }
 const STATUSES = ['owned', 'wanted', 'gone'] as const
+const IS_VALUES = [
+  ['place', 'Places'],
+  ['incomplete', 'A class misses a required field or a slot'],
+] as const
+const HAS_VALUES = [
+  ['photo', 'At least one photo'],
+  ['children', 'Something directly inside'],
+] as const
+const MAINTENANCE_VALUES = [
+  ['due', 'Planned within 30 days, or overdue'],
+  ['overdue', 'Planned for a day that has passed'],
+] as const
 
 // As the server: a name has a letter, and only letters, digits, _ and -.
 const NAME = String.raw`(?=[\p{L}\p{M}\p{N}_-]*[\p{L}\p{M}])[\p{L}\p{M}\p{N}_][\p{L}\p{M}\p{N}_-]*`
@@ -485,12 +501,16 @@ export function suggestions(
       op === ':' && !negated && bar < 0 && 'any'.startsWith(valuePrefix) && valuePrefix !== 'any'
         ? [replace(`${lead}any`, 'any', 'No filter on this key', ' ')]
         : []
-    const offer = (values: string[], detail: string) => [
+    // Each value with one detail for all, or its own (`[value, detail]`).
+    const offer = (values: readonly (string | readonly [string, string])[], detail = '') => [
       ...values
-        .filter((candidate) => candidate.toLowerCase().startsWith(valuePrefix))
-        .filter((candidate) => candidate.toLowerCase() !== valuePrefix)
+        .map((one) => (typeof one === 'string' ? ([one, detail] as const) : one))
+        .filter(([candidate]) => candidate.toLowerCase().startsWith(valuePrefix))
+        .filter(([candidate]) => candidate.toLowerCase() !== valuePrefix)
         .slice(0, limit - anyOffer.length)
-        .map((candidate) => replace(`${lead}${queryValue(candidate)}`, candidate, detail, ' ')),
+        .map(([candidate, said]) =>
+          replace(`${lead}${queryValue(candidate)}`, candidate, said, ' '),
+        ),
       ...anyOffer,
     ]
     if (field !== undefined) {
@@ -515,7 +535,11 @@ export function suggestions(
     if (key === 'tag') return offer(vocabulary.tags, 'Tag')
     if (key === 'place') return offer(vocabulary.places, 'Place')
     if (key === 'list') return offer(vocabulary.lists ?? [], 'List')
-    if (key === 'is') return offer(['place'], 'Places')
+    if (key === 'in') return offer(vocabulary.places, 'Anywhere inside it')
+    if (key === 'parent') return offer(vocabulary.places, 'Directly inside it')
+    if (key === 'is') return offer(IS_VALUES)
+    if (key === 'has') return offer(HAS_VALUES)
+    if (key === 'maintenance') return offer(MAINTENANCE_VALUES)
     if (QUERY_KEYS.some((known) => known.key === key) || KEY_ALIASES.has(key)) return anyOffer
     return []
   }

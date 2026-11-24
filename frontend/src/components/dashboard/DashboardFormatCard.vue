@@ -141,7 +141,8 @@ const empty = computed(() => {
 })
 // The header's way on: Maintenance due to the Maintenance page (its
 // overdue ones when some are), Classes to the classes, the others to their
-// search on the Things page; a workspace without a class may add one.
+// search on the Things page (Needs attention to the Things it counts); a
+// workspace without a class may add one.
 const action = computed(() => {
   if (props.format === 'classes' && !props.result.class_count) {
     return props.canEdit && live.value ? 'new-class' : null
@@ -161,8 +162,9 @@ const action = computed(() => {
       to: { path: '/things', query: { view: 'tree', places: 'all' } },
     }
   }
-  // Warranties ending opens its search in the workspace's window it lists.
-  const window = props.result.window
+  // Warranties ending opens its search in the workspace's window it lists,
+  // Needs attention with is:incomplete: what it counts.
+  const window = props.format === 'missing' ? 'is:incomplete' : props.result.window
   return {
     label: `Open ${props.title}`,
     to: thingsLink(window ? `${props.query} ${window}`.trim() : props.query),

@@ -173,6 +173,16 @@ describe('the built-in formats', () => {
     expect(shown).toContain('Bolt · CPU missing')
   })
 
+  it('opens Needs attention as the search of what it counts: its own with is:incomplete', async () => {
+    await open([builtin('needs_attention', false, { things: 3, has_classes: true })])
+    const link = card('needs_attention')?.querySelector<HTMLAnchorElement>(
+      'a[aria-label="Open Needs attention"]',
+    )
+    const href = new URL(link?.getAttribute('href') ?? '', 'http://x')
+    expect(href.pathname).toBe('/things')
+    expect(href.searchParams.get('q')).toBe('status:owned is:incomplete')
+  })
+
   it('tells an empty Needs attention apart from a workspace without classes', async () => {
     await open([builtin('needs_attention', false, { has_classes: true })])
     expect(text(card('needs_attention'))).toContain(

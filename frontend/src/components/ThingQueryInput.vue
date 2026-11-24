@@ -387,7 +387,10 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
           <p>Words find a name, maker, model, serial or field value. Space: all of them.</p>
           <dl>
             <dt>class:server</dt>
-            <dd>of a class (also status: tag: place: list: name:)</dd>
+            <dd
+              >of a class (also status: tag: place: list: name: in: parent: is: has:
+              maintenance:)</dd
+            >
             <dt>server.board:asus</dt>
             <dd>field has it; = is exactly</dd>
             <dt>gpu.vram&gt;=12</dt>
@@ -407,11 +410,9 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
             <dt>shop:aliexpress</dt>
             <dd> also link: notes: currency:eur asset:000-123 qty&gt;1 changed:2026-11; !shop </dd>
             <dt>status:any</dt>
-            <dd>no filter on a key, any key (is:any, tag:any…); key:"any" is the word</dd>
-            <dt>a OR b, ( )</dt>
-            <dd>either; group with parentheses</dd>
-            <dt>-tag:old</dt>
-            <dd>leave out; "rack 2" in quotes</dd>
+            <dd>no filter on a key (is:any, tag:any…); key:"any" is the word</dd>
+            <dt>a OR b, ( ), -a</dt>
+            <dd>either; group; leave out; "rack 2" in quotes</dd>
             <dt>sort:server.ram:desc</dt>
             <dd>
               order by a field or by name, added, bought, price, asset…; :desc largest first; more

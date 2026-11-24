@@ -198,6 +198,29 @@ describe('suggestions', () => {
     expect(offered('-list:g‸').map((item) => item.then)).toEqual(['-list:Gifts ‸'])
     expect(offered('sort:cha‸').map((item) => item.then)).toContain('sort:changed‸')
   })
+
+  it('offers in:, parent:, has: and maintenance:, and the values each takes', () => {
+    expect(offered('in‸').map((item) => item.then)).toEqual(['in:‸'])
+    expect(offered('pa‸').map((item) => item.then)).toEqual(['parent:‸'])
+    expect(offered('ha‸').map((item) => item.then)).toEqual(['has:‸'])
+    expect(offered('main‸').map((item) => item.then)).toEqual(['maintenance:‸'])
+    expect(offered('is:‸').map((item) => item.then)).toEqual([
+      'is:place ‸',
+      'is:incomplete ‸',
+      'is:any ‸',
+    ])
+    expect(offered('-is:inc‸').map((item) => item.then)).toEqual(['-is:incomplete ‸'])
+    expect(offered('is:incomplete‸')).toEqual([])
+    expect(offered('has:‸').map((item) => item.label)).toEqual(['photo', 'children', 'any'])
+    expect(offered('-has:c‸').map((item) => item.then)).toEqual(['-has:children ‸'])
+    expect(offered('maintenance:‸').map((item) => item.label)).toEqual(['due', 'overdue', 'any'])
+    expect(offered('maintenance:due|o‸').map((item) => item.then)).toEqual([
+      'maintenance:due|overdue ‸',
+    ])
+    // A Thing's name: the places are the names the page knows.
+    expect(offered('in:r‸').map((item) => item.then)).toEqual(['in:"Rack 2" ‸'])
+    expect(offered('parent:g‸').map((item) => item.then)).toEqual(['parent:Garage ‸'])
+  })
 })
 
 describe('the server says where', () => {
