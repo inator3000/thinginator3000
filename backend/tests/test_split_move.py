@@ -308,6 +308,50 @@ async def test_a_split_that_fails_leaves_no_copied_file_behind(api_database, fil
     assert sorted(path for path in file_store.root.rglob("*") if path.is_file()) == stored
 
 
+async def test_a_split_whose_commit_fails_removes_the_copies_it_stored(
+    api_database, file_store, monkeypatch
+) -> None:
+    # The copies are stored just before the COMMIT; one that fails (known not
+    # to have committed) takes them away again and leaves the Thing whole.
+    from app.transport.http import things as things_routes
+
+    alice = await member(api_database, "alice")
+    t = await _batteries(alice)
+    source = t["batteries"]
+    base = f"/api/things/{source['id']}"
+    await alice.upload(f"{base}/photos", image_bytes(), "p.png")
+    await alice.upload(f"{base}/documents", PDF, "manual.pdf")
+    stored = sorted(path for path in file_store.root.rglob("*") if path.is_file())
+    real_factory = things_routes.mutation_uow_factory
+
+    class FailingCommit(Exception):
+        pass
+
+    def failing_factory(db):
+        factory = real_factory(db)
+
+        def make():
+            uow = factory()
+
+            async def commit():
+                raise FailingCommit
+
+            uow.commit = commit
+            return uow
+
+        return make
+
+    monkeypatch.setattr(things_routes, "mutation_uow_factory", failing_factory)
+    with pytest.raises(FailingCommit):
+        await alice.call("POST", f"{base}/move", {"parent_id": t["office"]["id"], "quantity": 2})
+    monkeypatch.undo()
+
+    assert sorted(path for path in file_store.root.rglob("*") if path.is_file()) == stored
+    rest = await alice.ok("GET", base)
+    assert rest["quantity"] == 5 and rest["photos_count"] == 1
+    assert (await alice.ok("GET", f"/api/things/{t['office']['id']}"))["children_count"] == 0
+
+
 async def _server(alice) -> tuple[dict, str]:
     server = await alice.ok(
         "POST",
@@ -377,6 +421,30 @@ async def test_a_stack_already_inside_fills_the_slot_with_one_and_stays_loose(
     assert rest["slot_field_id"] is None
     box_now = await alice.ok("GET", f"/api/things/{box['id']}")
     assert box_now["children_count"] == 2
+
+
+async def test_a_split_into_the_slot_its_source_fills_needs_room_for_the_new_thing(
+    api_database,
+) -> None:
+    # The source counts in the slot already; the Thing split off is one more.
+    alice = await member(api_database, "alice")
+    server = await alice.ok(
+        "POST",
+        "/api/classes",
+        {"name": "Server", "fields": [{"name": "Fan", "type": "item", "max": 1}]},
+    )
+    fan = server["fields"][0]["id"]
+    box = await alice.thing("eva-02", class_ids=[server["id"]])
+    fans = await alice.thing("Noctua", parent_id=box["id"], slot_field_id=fan, quantity=3)
+
+    status, body, _ = await alice.call(
+        "POST",
+        f"/api/things/{fans['id']}/move",
+        {"parent_id": box["id"], "slot_field_id": fan, "quantity": 1},
+    )
+
+    assert status == 409 and body["detail"]["code"] == "thing.slot_full"
+    assert (await alice.ok("GET", f"/api/things/{fans['id']}"))["quantity"] == 3
 
 
 async def test_another_workspace_cannot_split_or_receive_a_split(api_database) -> None:
