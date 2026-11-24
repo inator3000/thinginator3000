@@ -416,8 +416,12 @@ export function chosenColumns(): string[] {
  * The table's columns: `?cols=name,class,server.ram` in the address (a
  * shared link opens as it was sent), else the last ones chosen here, else
  * Name, Class, Place, Status, Qty. The address leaves the default out.
+ *
+ * While a saved search is open (`inSearch`) the columns are the search's: a
+ * change of them is the address's and the search's, never remembered as the
+ * page's own; `showOwn` puts the page's own back once it is left.
  */
-export function useThingColumns() {
+export function useThingColumns(inSearch: () => boolean) {
   const route = useRoute()
   const router = useRouter()
   const columns = ref<string[]>(
@@ -434,10 +438,12 @@ export function useThingColumns() {
     const taken = next.join(',') === adopted
     adopted = null
     if (taken) return
-    try {
-      globalThis.localStorage?.setItem(storeKey(), next.join(','))
-    } catch {
-      // A browser that stores nothing keeps the columns for this visit.
+    if (!inSearch()) {
+      try {
+        globalThis.localStorage?.setItem(storeKey(), next.join(','))
+      } catch {
+        // A browser that stores nothing keeps the columns for this visit.
+      }
     }
     if (route.query.cols !== query.value) {
       void router.replace({ query: { ...route.query, cols: query.value } })
@@ -452,7 +458,12 @@ export function useThingColumns() {
       columns.value = parsed
     },
   )
-  return { columns, query }
+  // Once the search is left: the page's own again, in the address too.
+  function showOwn() {
+    const own = storedColumns() ?? [...DEFAULT_COLUMNS]
+    if (own.join(',') !== columns.value.join(',')) columns.value = own
+  }
+  return { columns, query, showOwn }
 }
 
 /** The key a workspace keeps a class's automatic columns under, and those it shows though the query fixes them. */

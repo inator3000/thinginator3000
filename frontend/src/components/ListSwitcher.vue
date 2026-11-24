@@ -60,7 +60,8 @@ const title = computed(() => lit.value?.name ?? (props.plain ? 'All things' : 'C
 // have come, and with none shown, it says the page's own Things.
 useNamedTitle(() => lit.value?.name)
 // The list picked last; once the page differs from it, "Update" saves the page into it.
-const picked = ref<string | null>(null)
+// The page's too: while one is picked, the table's columns are the list's.
+const picked = defineModel<string | null>('picked', { default: null })
 const changed = computed(() => {
   const view = views.value.find((one) => one.id === picked.value)
   return view && !lit.value ? view : null

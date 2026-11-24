@@ -135,7 +135,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   time; the switcher at the head of the Things results (beside the count)
   applies one, checked while the page shows exactly it (it reads All things
   while the search box is empty, Custom search for any other search), and the page is saved
-  as one ("Save as list…") or into the one picked ("Update"). One opened from the Lists page is applied before the
+  as one ("Save as list…") or into the one picked ("Update"). A list's
+  columns are its own: opening one leaves the columns chosen for the Things
+  page as they were, and they come back once it is left (All things, the
+  menu's Things, Back); a column changed while it is open changes the list,
+  as an edited search does, until "Update" saves it there. One opened from the Lists page is applied before the
   page asks for a Thing, so the list never shows every Thing first. The
   browser tab names the dynamic list shown ("<list> - Thinginator3000"), and
   says Things while the lists load or none is shown. A *static* list holds Things put in by hand (from its

@@ -124,7 +124,20 @@ const figure = (thing: ThingListItem) => sortFigure(shownSort.value.key, thing)
 // A sort no figure shows (a class field, Added, Maker): its value, named, on the second line.
 const line = (thing: ThingListItem) =>
   figure(thing) ? '' : sortLine(thing, shownSort.value.key, fieldInfo.value)
-const { columns, query: columnsQuery } = useThingColumns()
+// The saved search open on the page (the list switcher's pick), until it is
+// left: All things, or an address from outside (the menu's Things, Back).
+// While one is, the table's columns are its own, and a change of them is a
+// change of it, saved by its Update; the page's own come back once it is left.
+const openList = ref<string | null>(null)
+const {
+  columns,
+  query: columnsQuery,
+  showOwn: showOwnColumns,
+} = useThingColumns(() => openList.value !== null)
+function pickList(id: string | null) {
+  openList.value = id
+  if (id === null) showOwnColumns()
+}
 // The workspace's classes (the search's names, the table's field columns) and
 // the built-in fields its pages leave out (not offered as columns).
 const classList = ref<ThingClass[]>([])
@@ -746,6 +759,8 @@ watch(
     const over = next.startsWith('1')
     const q = next.slice(1)
     if (over === overDefault.value && q === query.value.trim()) return
+    // Not the search's own state: the address says the columns too (`useThingColumns`).
+    openList.value = null
     overDefault.value = over
     query.value = q
   },
@@ -832,14 +847,11 @@ function applyState(next: ThingsState) {
   columns.value = next.columns
   // Its sort is in its query (`stateOf`).
 }
+// All things: the list's search and place go; its columns already have (`pickList`).
 function resetPage() {
-  applyState({
-    ...pageState.value,
-    q: '',
-    place: '',
-    sort: 'name',
-    direction: 'asc',
-  })
+  overDefault.value = false
+  query.value = ''
+  place.value = ''
 }
 
 function added(thing: Thing) {
@@ -1008,11 +1020,13 @@ onMounted(() => {
       <Card class="t-results">
         <div class="t-results__head">
           <ListSwitcher
+            :picked="openList"
             :state="pageState"
             :can-edit="canEdit"
             :plain="plainPage"
             :exportable="!!found.length && !refused && !csvBusy"
             @export="exportCsv"
+            @update:picked="pickList"
             @apply="applyState"
             @reset="resetPage"
             @settled="listSettled"
