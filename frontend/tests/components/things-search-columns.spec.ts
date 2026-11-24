@@ -377,6 +377,28 @@ it("a view picked in a saved search changes the search, not the Things page's vi
   expect(localStorage.getItem('thinginator.view')).toBe('cards')
 })
 
+it('Tree picked in a saved search is shown, though the address leaves it out, and Update saves it as rows', async () => {
+  localStorage.setItem('thinginator.view', 'cards')
+  await open('/things')
+  await choose('Lab gear')
+
+  await pickView('Tree')
+  expect(viewShown()).toEqual(['Tree'])
+  expect(switcher()?.textContent?.trim()).toBe('Custom search')
+  expect(localStorage.getItem('thinginator.view')).toBe('cards')
+
+  api.updateList.mockImplementation(async (id, body) => ({ ...SEARCH, ...body, id }))
+  await choose('Update “Lab gear”')
+  expect(api.updateList).toHaveBeenCalledExactlyOnceWith(
+    'v1',
+    expect.objectContaining({ view: 'rows' }),
+  )
+  expect(viewShown()).toEqual(['Tree'])
+
+  await choose('All things')
+  expect(viewShown()).toEqual(['Cards'])
+})
+
 it("a saved search with an empty search is left by the menu's Things too: a pick after it is remembered", async () => {
   api.lists.mockResolvedValue({ items: [{ ...SEARCH, q: '' }] })
   await open('/things')
