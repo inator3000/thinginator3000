@@ -79,7 +79,7 @@ async def test_the_digest_is_off_until_the_account_turns_it_on(api_database) -> 
         "enabled": False,
         "send_at": "09:00:00",
         "time_zone": "Europe/Kyiv",
-        "push_available": False,
+        "push_available": True,
     }
     saved = await _on(alice, send_at="07:15", time_zone="America/New_York")
     assert (saved["enabled"], saved["send_at"], saved["time_zone"]) == (

@@ -31,7 +31,7 @@ from inator_backend_kit.notifications import (
 
 from app.application.maintenance import digest
 from app.application.maintenance.notices import EVENTS
-from app.infrastructure import ntfy
+from app.infrastructure import notifications
 from app.infrastructure.notifications import TABLES
 from app.secret_storage import ENVELOPE_PREFIX, get_keyring
 from tests.things_support import member
@@ -88,20 +88,20 @@ def ntfy_server() -> Iterator[_NtfyServer]:
 
 @pytest.fixture
 def app_sender(monkeypatch: pytest.MonkeyPatch) -> Iterator[object]:
-    """``app.infrastructure.ntfy.sender`` rebuilt from the environment a test sets."""
+    """``app.infrastructure.notifications.ntfy_sender`` rebuilt from the environment a test sets."""
 
     for name in ("NTFY_ALLOWED_NETWORKS", "NTFY_BLOCKED_NETWORKS", "NTFY_NAT64_NETWORKS"):
         monkeypatch.delenv(name, raising=False)
-    ntfy.sender.cache_clear()
+    notifications.ntfy_sender.cache_clear()
 
     def build(**environ: str) -> NtfySender:
         for name, value in environ.items():
             monkeypatch.setenv(name, value)
-        ntfy.sender.cache_clear()
-        return ntfy.sender()
+        notifications.ntfy_sender.cache_clear()
+        return notifications.ntfy_sender()
 
     yield build
-    ntfy.sender.cache_clear()
+    notifications.ntfy_sender.cache_clear()
 
 
 async def _stored_token(database) -> str | None:

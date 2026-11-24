@@ -297,7 +297,15 @@ example:
 
 ```bash
 docker compose cp app:/app/data-secrets/keyring.json ./keyring-backup.json
+docker compose cp app:/app/data-secrets/web-push-vapid.key ./web-push-vapid-backup.key
 ```
+
+The same volume holds the Web Push key, `web-push-vapid.key`, which the API's
+first start creates once (backend-kit's `ensure_vapid_key_file`). Every
+device's notifications are bound to it: a lost key makes each device turn
+notifications on again. `WEB_PUSH_VAPID_PRIVATE_KEY` and
+`WEB_PUSH_VAPID_SUBJECT` override it; the subject defaults to
+`BROWSER_SESSION_PUBLIC_ORIGIN`.
 
 `python -m scripts.secret_storage verify` (inside the container) checks every
 stored token against the keyring, read-only; `add-key --offline` and

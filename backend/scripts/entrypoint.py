@@ -18,6 +18,7 @@ from inator_backend_kit import (
     app_starter,
     run_migration_entrypoint,
 )
+from inator_backend_kit.push import ensure_vapid_key_file
 
 from app.config import DATABASE_URL
 from app.secret_storage import get_keyring
@@ -95,6 +96,8 @@ def start_application(host: str, port: int) -> None:
     # A missing or unreadable keyring stops the start, not the first request
     # that stores or reads an ntfy token.
     get_keyring()
+    # The Web Push key lives next to the keyring: made once, kept for good.
+    ensure_vapid_key_file()
     _serve_api(host, port)
 
 

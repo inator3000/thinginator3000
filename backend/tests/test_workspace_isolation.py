@@ -148,6 +148,14 @@ NO_ID_ROUTES = {
     "PUT /api/notifications/preferences": (
         "the caller's own events, channels, quiet hours and ntfy topic (backend-kit): no id"
     ),
+    **{
+        route: "the caller's own browsers (backend-kit's push routes): an endpoint, no workspace row"
+        for route in (
+            "POST /api/push/subscribe",
+            "POST /api/push/unsubscribe",
+            "POST /api/push/test",
+        )
+    },
     "POST /api/notifications/ntfy/test": (
         "a test message to the caller's own saved ntfy topic (backend-kit): no id, no body"
     ),

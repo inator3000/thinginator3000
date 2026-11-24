@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import config
 from app.application.classes import starter
-from app.infrastructure import push
+from app.infrastructure import notifications
 from app.ports.files import FileLimits
 from app.ports.imports import ImportLimits
 from app.ports.persistence import UnitOfWorkFactory
@@ -116,9 +116,10 @@ get_settings_context = make_workspace_operation_dependency(
 
 
 def get_push_available() -> bool:
-    """Whether this server sends Web Push at all (its VAPID keys are set)."""
+    """Whether this server sends Web Push at all: always, with the
+    installation's key (kept for clients that still ask)."""
 
-    return push.vapid() is not None
+    return notifications.installation().push is not None
 
 
 def mutation_uow_factory(db: AsyncSession) -> UnitOfWorkFactory:

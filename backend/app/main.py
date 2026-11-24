@@ -25,7 +25,7 @@ from app import config
 from app.application.accounts.rules import account_row
 from app.application.imports import runner as import_runner
 from app.application.maintenance import digest as maintenance_digest
-from app.infrastructure import notifications, ntfy, push
+from app.infrastructure import notifications
 from app.infrastructure.file_store import get_file_store
 from app.infrastructure.import_archives import get_import_archives
 from app.transport.dependencies import (
@@ -54,8 +54,6 @@ from db.session import dispose_database, get_session
 
 # Seconds between two looks for a queued import while none waits.
 IMPORT_POLL_SECONDS = 2.0
-# Seconds between two looks for queued pushes.
-NOTIFICATION_DELIVERY_SECONDS = 10.0
 workers = SupervisedWorkers()
 
 
@@ -82,18 +80,12 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         get_file_store().ensure_root()
     except OSError:
         pass
-    jobs = {"imports": import_worker}
-    notifier = notifications.notifier()
+    wired = notifications.installation()
+    # The kit's notification-delivery (every 10 s) and notification-prune (daily).
+    jobs = {"imports": import_worker, **wired.periodic_jobs()}
 
     async def store_notices() -> None:
-        await maintenance_digest.run_digest(get_session(), notifier)
-
-    async def deliver_notifications() -> None:
-        await notifications.delivery_worker().run_once()
-
-    async def prune_notifications() -> None:
-        async with get_session()() as db, db.begin():
-            await notifier.prune(db)
+        await maintenance_digest.run_digest(get_session(), wired.notifier)
 
     jobs["maintenance-digest"] = PeriodicJob(
         "maintenance-digest",
@@ -101,25 +93,13 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         maintenance_digest.DIGEST_INTERVAL_SECONDS,
         initial_delay_seconds=30.0,
     )
-    jobs["notification-delivery"] = PeriodicJob(
-        "notification-delivery",
-        deliver_notifications,
-        NOTIFICATION_DELIVERY_SECONDS,
-        initial_delay_seconds=10.0,
-    )
-    jobs["notification-prune"] = PeriodicJob(
-        "notification-prune", prune_notifications, 86_400.0, initial_delay_seconds=600.0
-    )
-    sender = push.sender()
-    ntfy_sender = ntfy.sender()
     await workers.start(jobs)
     try:
         yield
     finally:
         await workers.stop()
-        if sender is not None:
-            await sender.aclose()
-        await ntfy_sender.aclose()
+        # Closes the push and ntfy senders' clients.
+        await wired.aclose()
         await dispose_database()
 
 

@@ -485,10 +485,13 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   something overdue or due today, "2 overdue, 1 due today", which opens the
   Maintenance page; each day's replaces the one before, and a restart or a
   second replica never sends a day's twice. Settings → Account also turns
-  notifications on for the device (backend-kit's `/push` routes). The server
-  sends only with `WEB_PUSH_VAPID_PRIVATE_KEY` and `WEB_PUSH_VAPID_SUBJECT`
-  set; without them there are no push routes and the digest says this
-  server sends no notifications (migration `0029_maintenance_digest`).
+  notifications on for the device (backend-kit's `/push` routes). Web Push
+  is always on: the API's first start creates the installation's key,
+  `/app/data-secrets/web-push-vapid.key` on the `data-encryption-keys`
+  volume beside the keyring (backend-kit 2.5.0); **back it up with the
+  keyring**, since a new key makes every device subscribe again.
+  `WEB_PUSH_VAPID_PRIVATE_KEY` / `WEB_PUSH_VAPID_SUBJECT` still override
+  it (migration `0029_maintenance_digest`).
 - **Notifications.** A bell beside Search at the top of the sidebar (in the
   top bar on a phone) opens the account's inbox (`/api/notifications`):
   Unread (the default) and All, Mark all as read, and a gear to Settings →
