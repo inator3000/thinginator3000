@@ -7920,7 +7920,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: account_disabled */
+            /** @description Application error: account_disabled, own_password_reset */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7929,7 +7929,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "account_disabled";
+                            code: "account_disabled" | "own_password_reset";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

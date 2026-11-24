@@ -622,8 +622,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
 - **Settings → Admin** (admins only): every account with when it joined and
   was last seen; make or remove an admin (another admin's role, not one's
   own; the last one stays), reset a
-  password (a one-time link, 24 hours, at `/reset-password`), disable (signed
-  out everywhere, its API tokens deleted, no sign-in) or enable. The
+  password (a one-time link, 24 hours, at `/reset-password`; not one's own,
+  which changes under Account → Change password, so an admin cannot lock
+  themselves out with a lost link), disable (signed out everywhere, its API
+  tokens deleted, no sign-in; not one's own) or enable. The
   registration mode (invite only, open, closed), who may create invites
   (admins only unless an admin chose everyone). A new invite lasts
   `INVITE_TTL_DAYS` days, set in the environment (7 when unset). An install that already had accounts makes its oldest account
@@ -829,7 +831,8 @@ token alone with its account (`username`), `via`, `token_name`,
   public `GET /auth/registration` (`{mode: invite|open|closed|bootstrap,
   invite_code_prefix}`) and `POST /auth/password-reset {code, new_password}`.
 - Admin (admins only, else 403 `admin_required`): `GET /admin/users`,
-  `POST /admin/users/{id}/disable|enable|password-reset`, `PATCH
+  `POST /admin/users/{id}/disable|enable|password-reset` (one's own reset
+  code: 409 `own_password_reset`), `PATCH
   /admin/users/{id} {is_admin}`, `GET`/`PATCH /admin/settings`. Invites:
   `GET /invites` lists `code: null` with `id` and `hint` (the last four
   characters); `POST /invites {note}` answers the code once; `DELETE
