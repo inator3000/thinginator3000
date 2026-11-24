@@ -397,7 +397,9 @@ class ThingTag(WorkspaceOwnedMixin, Base):
 
 class ThingEvent(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
     """History of a Thing, written in the transaction of the change. Nothing
-    rewrites an entry; the owner may delete one (the delete leaves no entry).
+    rewrites an entry but a run of quantity presses, which carries its newest
+    entry on (``history.carry_quantity``); the owner may delete one (the
+    delete leaves no entry).
 
     ``thing_id`` has no foreign key on purpose: a deleted Thing's last events
     (and the decision taken for what it held) stay in the workspace's history.

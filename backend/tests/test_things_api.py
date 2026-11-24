@@ -437,8 +437,9 @@ async def test_dashboard_counts_and_flags(api_database) -> None:
 async def test_events_page_newest_first(api_database) -> None:
     alice = await member(api_database, "alice")
     lamp = await alice.thing("Lamp")
-    for quantity in range(2, 7):
-        await alice.ok("PATCH", f"/api/things/{lamp['id']}", {"quantity": quantity})
+    # Renames: quantity steps would join into one entry.
+    for number in range(2, 7):
+        await alice.ok("PATCH", f"/api/things/{lamp['id']}", {"name": f"Lamp {number}"})
 
     seen, cursor = [], None
     while True:
@@ -448,7 +449,9 @@ async def test_events_page_newest_first(api_database) -> None:
         if not page["has_more"]:
             break
     assert [event["event_type"] for event in seen] == ["updated"] * 5 + ["created"]
-    assert [event["payload"]["changes"]["quantity"]["to"] for event in seen[:5]] == [6, 5, 4, 3, 2]
+    assert [event["payload"]["changes"]["name"]["to"] for event in seen[:5]] == [
+        f"Lamp {number}" for number in (6, 5, 4, 3, 2)
+    ]
     assert all(event["created_by_id"] for event in seen)
 
 

@@ -26,7 +26,7 @@ from app.application.things import (
     tree,
 )
 from app.application.things.field_values import write_values
-from app.application.things.history import event
+from app.application.things.history import carry_quantity, event
 from app.application.things.queries import get_owned_thing, reloaded_thing
 from app.application.things.tags import tag_ids_for
 from app.contracts.things import (
@@ -250,7 +250,17 @@ async def update_thing(
 
         # The field edits of this save, the Thing's own and its classes', read as one.
         save_id = uuid7()
-        if changes or notes_changed or tag_change:
+        # The quantity alone, as − and + save it: a run of presses is one entry.
+        stepped = (
+            set(changes) == {"quantity"}
+            and not (notes_changed or tag_change or status_change or shown or field_values)
+            and class_ids is None
+            and thing.details_shown
+        )
+        carried = stepped and await carry_quantity(
+            db, workspace_id, thing.id, workspace.actor_id, changes["quantity"]["to"]
+        )
+        if (changes or notes_changed or tag_change) and not carried:
             fields = [
                 *changes,
                 *(["notes"] if notes_changed else []),

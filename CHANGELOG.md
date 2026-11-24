@@ -514,7 +514,13 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   opens to a line per field («Set maker: DELONGHI», «Cleared maker (was
   DELONGHI)»). Entries written by one save share `save_id` on
   `GET /things/{id}/events` (migration `0015_event_saves`; older entries have
-  none and stay one entry each), and an export keeps them together.
+  none and stay one entry each), and an export keeps them together. A run of
+  quantity presses (− and + in edit mode, or any client sending `quantity`
+  alone) is one entry from the count before the first to the last («1 → 6»):
+  a `PATCH` within 2 minutes of the same person's quantity entry, with
+  nothing else recorded for the Thing since, carries that entry on (its
+  `created_at` moves to the newest press) and removes it when the count is
+  back where it began.
 - **Export.** ⋮ → Export on a Thing (with what it holds, or alone) or
   Settings → General → Contents → Export (the whole workspace) downloads a ZIP with details, classes,
   tags, photos, documents, maintenance and history, carrying no ids, users
