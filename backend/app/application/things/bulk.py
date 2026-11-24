@@ -53,7 +53,12 @@ async def run(
 
         async def one(thing_id: UUID) -> BulkOutcome:
             await commands.move_thing(
-                thing_id=thing_id, payload=move, workspace=workspace, db=db, uow_factory=uow_factory
+                thing_id=thing_id,
+                payload=move,
+                workspace=workspace,
+                db=db,
+                uow_factory=uow_factory,
+                store=store,
             )
             return BulkOutcome.DONE
 

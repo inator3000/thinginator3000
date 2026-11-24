@@ -2368,7 +2368,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Move Thing */
+        /**
+         * Move Thing
+         * @description Moves the Thing, or with a ``quantity`` below its own some of it: then
+         *     the answer is the new Thing those went into (see ``ThingMoveIn``).
+         */
         post: operations["move_thing_api_things__thing_id__move_post"];
         delete?: never;
         options?: never;
@@ -5915,10 +5919,18 @@ export interface components {
          * ThingMoveIn
          * @description The new parent; ``null`` moves the Thing to the top level. A move leaves
          *     the Thing's slot unless ``slot_field_id`` names one of the new parent's.
+         *
+         *     ``quantity``: how many of it go. Left out, or all of them, the Thing itself
+         *     moves. Fewer splits it: a new Thing of that many (the same in every field,
+         *     with copies of its photos and documents and the next free asset id) goes
+         *     there, and the Thing stays where it is with the rest. More than the Thing
+         *     has now is a 409 ``thing.move_quantity`` naming how many it has.
          */
         ThingMoveIn: {
             /** Parent Id */
             parent_id: string | null;
+            /** Quantity */
+            quantity?: number | null;
             /** Slot Field Id */
             slot_field_id?: string | null;
         };
@@ -26633,7 +26645,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: thing.move_cycle, thing.slot_full */
+            /** @description Application error: thing.move_cycle, thing.move_quantity, thing.slot_full */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26642,7 +26654,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "thing.move_cycle" | "thing.slot_full";
+                            code: "thing.move_cycle" | "thing.move_quantity" | "thing.slot_full";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

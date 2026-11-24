@@ -457,6 +457,43 @@ function describeKnownEvent(
         meta: [asset && `as ${asset}`, parent && `in ${parent.name}`].filter(Boolean).join(' · '),
       }
     }
+    case 'split_into':
+    case 'split_from': {
+      // Some of it moved, split off into a new Thing: each names the other,
+      // a link to its page while it is still there.
+      const other = payload.thing as Ref
+      const count = Number(payload.count)
+      const lead = `Split ${count} ${event.event_type === 'split_into' ? 'into' : 'from'} `
+      const asset = typeof payload.asset_id === 'number' ? assetLabel(payload.asset_id) : ''
+      const slot = payload.slot as Ref
+      let meta: string[]
+      if (event.event_type === 'split_into') {
+        const to = payload.to as Ref
+        const quantity = payload.quantity as { from?: number; to?: number } | undefined
+        meta = [
+          asset,
+          to ? `to ${to.name}` : 'to the top level',
+          slot ? `into ${slot.name}` : '',
+          quantity ? `${quantity.to} left of ${quantity.from}` : '',
+        ]
+      } else {
+        const parent = payload.parent as Ref
+        meta = [
+          asset && `as ${asset}`,
+          parent ? `in ${parent.name}` : '',
+          slot ? `into ${slot.name}` : '',
+        ]
+      }
+      const otherName = name(other, 'another thing')
+      return {
+        kind: 'moved',
+        title: `${lead}${otherName}`,
+        meta: meta.filter(Boolean).join(' · '),
+        ...(other && linkable.has(other.id)
+          ? { parts: [{ text: lead }, { text: otherName, to: `/things/${other.id}` }] }
+          : {}),
+      }
+    }
     case 'moved': {
       const from = payload.from as Ref
       const to = payload.to as Ref

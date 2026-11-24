@@ -234,10 +234,20 @@ export const api = {
   createThing: (data: ThingInput) => request<Thing>('/things', { method: 'POST', json: data }),
   updateThing: (id: string, data: ThingPatch) =>
     request<Thing>(path`/things/${id}`, { method: 'PATCH', json: data }),
-  moveThing: (id: string, parentId: string | null, slotFieldId: string | null = null) =>
+  /**
+   * `quantity`: how many of it go, when fewer than all; the server splits
+   * that many off into a new Thing there and answers with it. Left out, the
+   * Thing itself moves.
+   */
+  moveThing: (
+    id: string,
+    parentId: string | null,
+    slotFieldId: string | null = null,
+    quantity?: number,
+  ) =>
     request<Thing>(path`/things/${id}/move`, {
       method: 'POST',
-      json: { parent_id: parentId, slot_field_id: slotFieldId },
+      json: { parent_id: parentId, slot_field_id: slotFieldId, quantity },
     }),
   duplicateThing: (id: string) => request<Thing>(path`/things/${id}/duplicate`, { method: 'POST' }),
   /** `expectedDescendants`: how many Things the confirm said go with it; another number now is a 409. */

@@ -95,7 +95,17 @@ def copy_name(name: str) -> str:
     return (name[:cut].rstrip() + COPY_SUFFIX).lstrip()
 
 
-async def _copy_rows(db: AsyncSession, workspace_id: UUID, source_id: UUID, copy_id: UUID) -> None:
+def copied_columns(source: Thing) -> dict:
+    """The columns a copy of ``source`` takes from it: all but its own."""
+
+    return {
+        column.key: getattr(source, column.key)
+        for column in Thing.__table__.columns
+        if column.key not in _OWN_COLUMNS
+    }
+
+
+async def copy_rows(db: AsyncSession, workspace_id: UUID, source_id: UUID, copy_id: UUID) -> None:
     for model in _COPIED_ROWS:
         # The mapped attributes, not the table's columns: the workspace scope
         # filters what they read, and the audit guard accepts the copy's
@@ -129,21 +139,16 @@ async def duplicate_thing(
             if source.parent_id is None
             else await get_owned_thing(db, workspace_id, source.parent_id)
         )
-        copied = {
-            column.key: getattr(source, column.key)
-            for column in Thing.__table__.columns
-            if column.key not in _OWN_COLUMNS
-        }
         copy = Thing(
             workspace_id=workspace_id,
             parent_id=source.parent_id,
             asset_id=await asset_ids.next_free(db, workspace_id),
             name=copy_name(source.name),
-            **copied,
+            **copied_columns(source),
         )
         db.add(copy)
         await db.flush()
-        await _copy_rows(db, workspace_id, source.id, copy.id)
+        await copy_rows(db, workspace_id, source.id, copy.id)
         db.add(
             event(
                 workspace_id,

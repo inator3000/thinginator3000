@@ -200,7 +200,14 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   documents and history. ⋮ → Duplicate makes a copy beside it, «<name> (copy)»,
   with the next label number and everything recorded about it (details, purchase
   and warranty, notes, tags, classes and their values), but not its photos,
-  documents, maintenance, what is inside, its slot or its history. Saving any of
+  documents, maintenance, what is inside, its slot or its history. Move of a
+  Thing of several asks How many (all of them to start with): fewer than all
+  splits it, a new Thing of that many going there with the next label number,
+  everything recorded about it and copies of its photos and documents, while the
+  rest stay; History on each says "Split 3 into / from …", a link to the other
+  (`quantity` on `POST /things/{id}/move`; more than it has now is a 409
+  `thing.move_quantity`). Filling a slot from a Thing of several takes one of
+  them; moving many at once from the selection bar still moves whole Things. Saving any of
   it keeps the page where it is, and an answer that arrives after you moved on
   to another Thing or class stays out of it. "Inside" and the Things in a
   class's slots sort like the Things list (name, added, price, warranty; each

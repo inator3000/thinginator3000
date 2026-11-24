@@ -15,6 +15,7 @@ from inator_backend_kit.errors import (
 THING_NOT_FOUND = "thing.not_found"
 PARENT_NOT_FOUND = "thing.parent_not_found"
 MOVE_CYCLE = "thing.move_cycle"
+MOVE_QUANTITY = "thing.move_quantity"
 HAS_CHILDREN = "thing.has_children"
 SUBTREE_CHANGED = "thing.subtree_changed"
 FILTER_CONFLICT = "thing.filter_conflict"
@@ -44,6 +45,16 @@ def event_not_found() -> NotFoundError:
 def move_cycle() -> ConflictError:
     return ConflictError(
         MOVE_CYCLE, "A thing cannot be moved into itself or into a thing inside it"
+    )
+
+
+def move_quantity(quantity: int) -> ConflictError:
+    # Counted against the quantity read under the tree lock: a split of the
+    # same Thing that landed first leaves fewer than the second one saw.
+    return ConflictError(
+        MOVE_QUANTITY,
+        f"There are {quantity} of this thing now: move at most that many",
+        params={"quantity": quantity},
     )
 
 

@@ -320,22 +320,36 @@ async def detail(db: AsyncSession, workspace_id: UUID, thing: Thing) -> dict:
     }
 
 
-def slot_parent_ids(event: ThingEvent) -> set[UUID]:
-    """The Things a ``slot_changed`` entry names a slot of (``from``/``to``
-    ``parent``); none for other entries and for those written before the parent
-    was recorded. An imported entry may hold anything: what is no id is skipped."""
+def _ref_id(value: object) -> UUID | None:
+    """The id of a reference an entry holds; ``None`` for anything else (an
+    imported entry may hold anything)."""
 
-    if event.event_type != "slot_changed" or not isinstance(event.payload, dict):
+    try:
+        return UUID(str(value["id"]))  # type: ignore[index]
+    except TypeError, KeyError, ValueError:
+        return None
+
+
+def linked_thing_ids(event: ThingEvent) -> set[UUID]:
+    """The Things an entry names that History links to: the Thing a
+    ``slot_changed`` entry's slot is of (``from``/``to`` ``parent``; none in
+    entries written before the parent was recorded), and the other half of a
+    split (``split_into``/``split_from`` ``thing``)."""
+
+    payload = event.payload
+    if not isinstance(payload, dict):
         return set()
-    ids = set()
-    for side in ("from", "to"):
-        slot = event.payload.get(side)
-        parent = slot.get("parent") if isinstance(slot, dict) else None
-        try:
-            ids.add(UUID(str(parent["id"])))
-        except TypeError, KeyError, ValueError:
-            continue
-    return ids
+    if event.event_type == "slot_changed":
+        refs = [
+            slot.get("parent")
+            for slot in (payload.get("from"), payload.get("to"))
+            if isinstance(slot, dict)
+        ]
+    elif event.event_type in ("split_into", "split_from"):
+        refs = [payload.get("thing")]
+    else:
+        return set()
+    return {thing_id for ref in refs if (thing_id := _ref_id(ref)) is not None}
 
 
 def event_out(event: ThingEvent, present: Collection[UUID] = ()) -> dict:
@@ -349,7 +363,7 @@ def event_out(event: ThingEvent, present: Collection[UUID] = ()) -> dict:
         "save_id": event.save_id,
         "created_by_id": event.created_by_id,
         "created_at": event.created_at,
-        "linkable_thing_ids": sorted(slot_parent_ids(event) & set(present), key=str),
+        "linkable_thing_ids": sorted(linked_thing_ids(event) & set(present), key=str),
     }
 
 

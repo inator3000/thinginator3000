@@ -17,7 +17,6 @@ from inator_backend_kit import DiskSpaceGuard
 from sqlalchemy import make_url
 
 from app.infrastructure.file_store import DiskFileStore, get_file_store
-
 from tests.databases import database_bundle
 from tests.files_support import PDF, image_bytes
 from tests.things_support import member
@@ -177,7 +176,7 @@ async def test_moving_all_of_them_is_the_plain_move(api_database) -> None:
     )
     assert moved["id"] == source["id"] and moved["quantity"] == 5
     assert moved["parent_id"] == t["office"]["id"]
-    assert [event["event_type"] for event in await _events(alice, source["id"])][0] == "moved"
+    assert (await _events(alice, source["id"]))[0]["event_type"] == "moved"
 
     one = await alice.ok(
         "POST",

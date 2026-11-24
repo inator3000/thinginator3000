@@ -8953,7 +8953,7 @@
       },
       "ThingMoveIn": {
         "additionalProperties": false,
-        "description": "The new parent; ``null`` moves the Thing to the top level. A move leaves\nthe Thing's slot unless ``slot_field_id`` names one of the new parent's.",
+        "description": "The new parent; ``null`` moves the Thing to the top level. A move leaves\nthe Thing's slot unless ``slot_field_id`` names one of the new parent's.\n\n``quantity``: how many of it go. Left out, or all of them, the Thing itself\nmoves. Fewer splits it: a new Thing of that many (the same in every field,\nwith copies of its photos and documents and the next free asset id) goes\nthere, and the Thing stays where it is with the rest. More than the Thing\nhas now is a 409 ``thing.move_quantity`` naming how many it has.",
         "properties": {
           "parent_id": {
             "anyOf": [
@@ -8966,6 +8966,19 @@
               }
             ],
             "title": "Parent Id"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
           },
           "slot_field_id": {
             "anyOf": [
@@ -68369,6 +68382,7 @@
     },
     "/api/things/{thing_id}/move": {
       "post": {
+        "description": "Moves the Thing, or with a ``quantity`` below its own some of it: then\nthe answer is the new Thing those went into (see ``ThingMoveIn``).",
         "operationId": "move_thing_api_things__thing_id__move_post",
         "parameters": [
           {
@@ -68723,6 +68737,7 @@
                         "code": {
                           "enum": [
                             "thing.move_cycle",
+                            "thing.move_quantity",
                             "thing.slot_full"
                           ],
                           "type": "string"
@@ -68767,7 +68782,7 @@
                 }
               }
             },
-            "description": "Application error: thing.move_cycle, thing.slot_full"
+            "description": "Application error: thing.move_cycle, thing.move_quantity, thing.slot_full"
           },
           "413": {
             "content": {

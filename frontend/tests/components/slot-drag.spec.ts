@@ -333,7 +333,7 @@ describe('a row as a drag source', () => {
     return { event, dataTransfer }
   }
 
-  it('carries the thing, its slot and its classes once the list says it can be dragged', async () => {
+  it('carries the thing, its slot, its classes and how many once the list says it can be dragged', async () => {
     const drag = mountWithDrag(() =>
       h(ThingRow, { thing: child('Kingston', 3, RAM), draggable: true }),
     )
@@ -344,6 +344,8 @@ describe('a row as a drag source', () => {
       name: 'Kingston',
       slotFieldId: RAM,
       classIds: [MEMORY.id],
+      // A drop on a slot takes one of several.
+      quantity: 1,
     })
     expect(dataTransfer.setData).toHaveBeenCalledWith(THING_DRAG_TYPE, child('Kingston', 3).id)
     expect(dataTransfer.effectAllowed).toBe('move')

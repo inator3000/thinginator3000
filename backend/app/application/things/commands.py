@@ -4,6 +4,7 @@ from uuid import UUID
 
 from inator_backend_kit import uuid7, workspace_owned_row_or_error
 from inator_backend_kit.context import OperationContext
+from inator_backend_kit.file_storage import CommitCheck
 from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,10 +13,11 @@ from app.application.errors import (
     event_not_found,
     has_children,
     move_cycle,
+    move_quantity,
     parent_not_found,
     subtree_changed,
 )
-from app.application.files.cleanup import file_ids_of, remove_stored
+from app.application.files.cleanup import file_ids_of, remove_stored, remove_unless_committed
 from app.application.settings.commands import default_currency
 from app.application.things import (
     asset_ids,
@@ -23,6 +25,7 @@ from app.application.things import (
     class_links,
     presenters,
     slots,
+    split,
     tree,
 )
 from app.application.things.field_values import write_values
@@ -328,11 +331,47 @@ async def move_thing(
     workspace: OperationContext,
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
+    store: FileStore,
 ) -> ThingOut:
+    """Moves the Thing; with a ``quantity`` below its own, splits that many
+    off into a new Thing there (``split``) and answers with that one."""
+
     workspace_id = workspace.workspace_id
+    new_id = uuid7()
+    copies = split.FileCopies(store, workspace_id)
+
+    async def new_thing_exists(fresh: AsyncSession) -> bool:
+        found = await fresh.scalar(
+            select(Thing.id).where(Thing.workspace_id == workspace_id, Thing.id == new_id)
+        )
+        return found is not None
+
+    # A fresh session: the request's may be the one whose commit broke.
+    check = CommitCheck(lambda: AsyncSession(db.bind), new_thing_exists)
+    try:
+        return await _move(thing_id, payload, workspace_id, db, uow_factory, new_id, copies, check)
+    except BaseException:
+        if copies.ids:
+            await remove_unless_committed(check, copies.remove)
+        raise
+
+
+async def _move(
+    thing_id: UUID,
+    payload: ThingMoveIn,
+    workspace_id: UUID,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+    new_id: UUID,
+    copies: split.FileCopies,
+    check: CommitCheck,
+) -> ThingOut:
     async with uow_factory() as uow:
         await tree.lock_tree(db, workspace_id)
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+        # Counted under the lock: a split that landed first left fewer.
+        if payload.quantity is not None and payload.quantity > thing.quantity:
+            raise move_quantity(thing.quantity)
         new_parent = None
         if payload.parent_id is not None:
             new_parent = await owned_parent(db, workspace_id, payload.parent_id)
@@ -341,11 +380,30 @@ async def move_thing(
             ):
                 raise move_cycle()
         new_slot = None
+        splitting = payload.quantity is not None and payload.quantity < thing.quantity
         if payload.slot_field_id is not None:
             new_slot = await slots.check_room(
-                db, workspace_id, payload.parent_id, payload.slot_field_id, thing
+                db,
+                workspace_id,
+                payload.parent_id,
+                payload.slot_field_id,
+                # A split's new Thing is not in any slot yet.
+                None if splitting else thing,
             )
-        if thing.parent_id != payload.parent_id:
+        result_id = thing.id
+        if splitting:
+            moved = await split.split_off(
+                db,
+                workspace_id,
+                thing,
+                payload.quantity,
+                new_id=new_id,
+                parent=new_parent,
+                slot=new_slot,
+                copies=copies,
+            )
+            result_id = moved.id
+        elif thing.parent_id != payload.parent_id:
             old_parent = (
                 await db.get(Thing, thing.parent_id) if thing.parent_id is not None else None
             )
@@ -390,7 +448,9 @@ async def move_thing(
             thing.updated_at = utc_now()
             await db.flush()
         # Validated before the commit: a projection that fails rolls the change back.
-        result = await reloaded_thing(db, workspace_id, thing.id)
+        result = await reloaded_thing(db, workspace_id, result_id)
+        if copies.ids:
+            await check.capture(db)
         await uow.commit()
         return result
 

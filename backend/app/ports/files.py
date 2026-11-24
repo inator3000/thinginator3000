@@ -46,5 +46,11 @@ class FileStore(Protocol):
     def remove(self, workspace_id: UUID, file_id: UUID) -> None:
         """Remove every variant; a missing one is already gone."""
 
+    def copy(self, workspace_id: UUID, source_id: UUID, target_id: UUID) -> bool:
+        """Store the variants ``source_id`` has under ``target_id`` too, as a
+        file of its own: removing either leaves the other. ``False`` (and
+        nothing stored) when the source's original is not there; on a
+        failure none of the target's variants stays behind."""
+
 
 __all__ = ["FileLimits", "FileStore", "StoredObject", "Variant"]

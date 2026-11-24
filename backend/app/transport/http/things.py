@@ -365,6 +365,7 @@ async def duplicate_thing(
         errors.THING_NOT_FOUND,
         errors.PARENT_NOT_FOUND,
         errors.MOVE_CYCLE,
+        errors.MOVE_QUANTITY,
         errors.SLOT_NOT_IN_CLASS,
         errors.SLOT_FULL,
     ),
@@ -374,13 +375,18 @@ async def move_thing(
     payload: ThingMoveIn,
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
+    store: FileStore = Depends(get_file_store),
 ):
+    """Moves the Thing, or with a ``quantity`` below its own some of it: then
+    the answer is the new Thing those went into (see ``ThingMoveIn``)."""
+
     return await commands.move_thing(
         thing_id=thing_id,
         payload=payload,
         workspace=workspace,
         db=db,
         uow_factory=mutation_uow_factory(db),
+        store=store,
     )
 
 

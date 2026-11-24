@@ -14,6 +14,8 @@ export type DraggedThing = {
   name: string
   /** The slot it is in now, if any. */
   slotFieldId: string | null
+  /** Of several, one goes into a slot it is dropped on. */
+  quantity: number
   classIds: string[]
 }
 
@@ -100,6 +102,7 @@ export function provideThingDrag(): ThingDrag {
         id: thing.id,
         name: thing.name,
         slotFieldId: thing.slot_field_id,
+        quantity: thing.quantity,
         classIds: thing.classes.map((cls) => cls.id),
       }
       scroller = scrollerOf(event.target as Element | null)

@@ -310,10 +310,17 @@ class ThingPatch(_ThingFields):
 
 class ThingMoveIn(StrictRequestModel):
     """The new parent; ``null`` moves the Thing to the top level. A move leaves
-    the Thing's slot unless ``slot_field_id`` names one of the new parent's."""
+    the Thing's slot unless ``slot_field_id`` names one of the new parent's.
+
+    ``quantity``: how many of it go. Left out, or all of them, the Thing itself
+    moves. Fewer splits it: a new Thing of that many (the same in every field,
+    with copies of its photos and documents and the next free asset id) goes
+    there, and the Thing stays where it is with the rest. More than the Thing
+    has now is a 409 ``thing.move_quantity`` naming how many it has."""
 
     parent_id: UUID | None
     slot_field_id: UUID | None = None
+    quantity: Quantity | None = None
 
 
 class ThingSlotIn(StrictRequestModel):
@@ -603,9 +610,10 @@ class ThingEventOut(StrictResponseModel):
     save_id: UUID | None
     created_by_id: UUID | None
     created_at: datetime
-    # Of the Things the entry names a slot of (a ``slot_changed`` entry's
-    # ``from``/``to`` ``parent``), those still in the workspace: History links
-    # these and leaves a deleted one plain text.
+    # Of the Things the entry links to (a ``slot_changed`` entry's ``from``/``to``
+    # ``parent``, the other half of a ``split_into``/``split_from``), those
+    # still in the workspace: History links these and leaves a deleted one
+    # plain text.
     linkable_thing_ids: list[UUID]
 
 

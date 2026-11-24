@@ -268,11 +268,13 @@ function openFill(block: AppliedClass, field: ThingField & { slot: SlotState }) 
 }
 
 // Dropped on a slot, a Thing of the page goes into it (it is inside already,
-// so only the slot changes); dropped on Inside, it leaves its slot.
+// so only the slot changes), or one of it when it is several (split off, the
+// rest stay loose); dropped on Inside, it leaves its slot.
 async function dropIntoSlot(field: ThingField & { slot: SlotState }, dragged: DraggedThing) {
   if (!thing.value) return
   try {
-    await api.moveThing(dragged.id, thing.value.id, field.id)
+    if (dragged.quantity > 1) await api.moveThing(dragged.id, thing.value.id, field.id, 1)
+    else await api.moveThing(dragged.id, thing.value.id, field.id)
   } catch (error) {
     toast.error(saveFailureMessage(error, `${dragged.name} could not go into ${field.name}`))
     return

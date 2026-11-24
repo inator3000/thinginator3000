@@ -80,9 +80,17 @@ const offClassWarning = computed(() => {
 })
 const moveWarning = computed(() => {
   const candidate = picked.value
-  if (!candidate?.will_move) return ''
-  const from = pathText(candidate.thing.path) || 'where it is'
-  return `It moves out of ${from}.`
+  if (!candidate) return ''
+  const from = pathText(candidate.thing.path)
+  // Of a Thing of several, one goes into the slot (split off on the server).
+  const quantity = candidate.thing.quantity ?? 1
+  if (quantity > 1) {
+    const rest = quantity - 1
+    const where = candidate.will_move && from ? ` in ${from}` : ' where they are'
+    return `One of the ${quantity} goes into ${props.field?.name}; ${rest} stay${where}.`
+  }
+  if (!candidate.will_move) return ''
+  return `It moves out of ${from || 'where it is'}.`
 })
 
 async function search() {
@@ -185,7 +193,10 @@ async function install() {
         failure.value = 'Pick a thing first'
         return
       }
-      await api.moveThing(picked.value.thing.id, props.thing.id, props.field.id)
+      const { thing: candidate } = picked.value
+      if ((candidate.quantity ?? 1) > 1)
+        await api.moveThing(candidate.id, props.thing.id, props.field.id, 1)
+      else await api.moveThing(candidate.id, props.thing.id, props.field.id)
     } else {
       if (!name.value.trim()) {
         void revealInvalid(newForm.value?.$el as HTMLElement | undefined)

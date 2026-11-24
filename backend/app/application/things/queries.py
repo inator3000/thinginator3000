@@ -662,9 +662,9 @@ async def list_events(
     if has_more and items:
         last = items[-1]
         next_cursor = EVENT_CURSOR.encode(last.created_at, UUID(str(last.id)), query=query)
-    # The Things the page's entries name a slot of that are still here: one
-    # lookup for the page, so History links those and names the rest.
-    named = set().union(*(presenters.slot_parent_ids(event) for event in items))
+    # The Things the page's entries link to (``linked_thing_ids``) that are
+    # still here: one lookup for the page, so History links those and names the rest.
+    named = set().union(*(presenters.linked_thing_ids(event) for event in items))
     present = (
         set(
             (
