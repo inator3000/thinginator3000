@@ -11,8 +11,10 @@ self-hosted ntfy (backend-kit's ``ntfy_policy_from_env``):
   (``127.0.0.0/8``, ``::1``); cloud metadata endpoints never.
 - ``NTFY_BLOCKED_NETWORKS``: refused whatever else says.
 
-The sender is built once at start-up (the lifespan in ``app.main``), so a
-bad entry stops the start with a message naming the variable."""
+The sender is built once, when ``transport/http/notifications.py`` is
+imported (its router config takes ``sender()``); the lifespan and the delivery
+worker get the cached one. A bad entry therefore stops the start with a
+message naming the variable."""
 
 from __future__ import annotations
 

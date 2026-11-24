@@ -13,6 +13,11 @@ checks where each database stands and drops the databases afterwards:
   Every table it created before that must roll back with it, which the runner
   checks by comparing the revision and the whole schema before and after.
   With the conflict gone, a retry reaches the head with the fresh schema.
+- ``ntfy_tokens``: an ntfy token stored in clear before
+  ``0037_encrypted_ntfy_tokens`` is readable in the files of
+  ``notification_settings``; after the deploy's migration no copy of it is
+  left there, old row versions included. SQL and a dump see live rows only; a
+  physical backup, a replica or a volume snapshot copies the files.
 
 Then the suite's PostgreSQL leg runs.
 """
@@ -39,6 +44,7 @@ from inator_backend_kit import (
     SameSchemaAs,
     SchemaSignature,
     Step,
+    Upgrade,
     describe_schema_difference,
     release_gate_harness,
 )
@@ -52,6 +58,10 @@ MIGRATE_ONLY = ("--migrate-only",)
 MIGRATION_ENVIRONMENT = {"AUTO_MIGRATE": "0", "MIGRATION_CONNECT_ATTEMPTS": "1"}
 # The initial migration creates api_tokens last of all its tables.
 CONFLICT = 'relation "api_tokens" already exists'
+# The release before each account's ntfy token is encrypted, and a token
+# no other byte sequence in the fixture matches.
+BEFORE_NTFY_ENCRYPTION = "0036_notifications"
+SEEDED_NTFY_TOKEN = "tk_release_gate_plaintext_7f3c9e1a5b2d4806"
 
 
 def _execute(gate: PostgresReleaseGate, statement: str) -> Callable[[str], None]:
@@ -65,6 +75,69 @@ def _execute(gate: PostgresReleaseGate, statement: str) -> Callable[[str], None]
             connection.close()
 
     return execute
+
+
+def _seed_plaintext_ntfy_token(gate: PostgresReleaseGate) -> Callable[[str], None]:
+    return _execute(
+        gate,
+        "WITH account AS ("
+        " INSERT INTO users (id, username, password_hash, locale, is_admin)"
+        " VALUES (gen_random_uuid(), 'ntfy-gate', 'x', 'en', false) RETURNING id)"
+        " INSERT INTO notification_settings (user_id, ntfy_url, ntfy_token)"
+        f" SELECT id, 'https://ntfy.sh/things', '{SEEDED_NTFY_TOKEN}' FROM account",
+    )
+
+
+def _ntfy_files_hold_seeded_token(gate: PostgresReleaseGate, database: str) -> bool:
+    """Whether the seeded token can be read in the files of
+    ``notification_settings``, its TOAST table or their indexes."""
+
+    needle = SEEDED_NTFY_TOKEN.encode()
+    connection = psycopg2.connect(gate.harness.dsn(database))
+    connection.autocommit = True
+    try:
+        with connection.cursor() as cursor:
+            # The gate's role is the server's superuser, which may read them.
+            cursor.execute("CHECKPOINT")
+            cursor.execute(
+                """SELECT pg_relation_filepath(relation.oid)
+                   FROM pg_class AS settings
+                   JOIN pg_class AS relation
+                     ON relation.oid = settings.oid
+                     OR relation.oid = settings.reltoastrelid
+                     OR relation.oid IN (
+                            SELECT indexrelid FROM pg_index
+                            WHERE indrelid IN (settings.oid, settings.reltoastrelid)
+                        )
+                   WHERE settings.oid = 'notification_settings'::regclass"""
+            )
+            for (path,) in cursor.fetchall():
+                # A fixture this small fits the first segment of each file.
+                cursor.execute("SELECT pg_read_binary_file(%s)", (path,))
+                if needle in bytes(cursor.fetchone()[0]):
+                    return True
+    finally:
+        connection.close()
+    return False
+
+
+def _require_ntfy_files(gate: PostgresReleaseGate, *, readable: bool) -> Step:
+    def check(database: str) -> None:
+        if _ntfy_files_hold_seeded_token(gate, database) != readable:
+            raise RuntimeError(
+                "the files of notification_settings hold no seeded token before 0037"
+                if readable
+                else "an ntfy token is still readable in the files of notification_settings"
+                " after 0037"
+            )
+
+    return Step(
+        "the seeded ntfy token is readable in the files of notification_settings"
+        if readable
+        else "no copy of the ntfy token is left in the files of notification_settings,"
+        " old row versions included",
+        check,
+    )
 
 
 def _verify_head_schema(gate: PostgresReleaseGate) -> Callable[[str], None]:
@@ -139,6 +212,17 @@ def _scenarios(
                 SameSchemaAs("fresh"),
             ),
         ),
+        ReleaseScenario(
+            "ntfy_tokens",
+            (
+                Upgrade(BEFORE_NTFY_ENCRYPTION),
+                Step("store an ntfy token in clear", _seed_plaintext_ntfy_token(gate)),
+                _require_ntfy_files(gate, readable=True),
+                RunEntrypoint(MIGRATE_ONLY, environment=environment),
+                AssertRevision("head"),
+                _require_ntfy_files(gate, readable=False),
+            ),
+        ),
     )
 
 
@@ -167,7 +251,7 @@ def release_gate(environ: Mapping[str, str]) -> PostgresReleaseGate:
     harness = release_gate_harness(
         backend_root=BACKEND_ROOT,
         namespace="thing",
-        purposes=("fresh", "rollback"),
+        purposes=("fresh", "rollback", "ntfy_tokens"),
         connection_factory=psycopg2.connect,
         environ=environ,
     )
