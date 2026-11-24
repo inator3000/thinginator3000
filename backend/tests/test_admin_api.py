@@ -154,13 +154,13 @@ async def test_each_account_row_says_what_the_admin_may_do_to_it(api_database) -
     assert (me["can_disable"], me["can_change_admin"], me["can_reset_password"]) == (
         False,
         False,
-        True,
+        False,
     )
     assert me["reasons"] == {
         "disable": own,
         "delete": no_deletion,
         "change_admin": own,
-        "reset_password": None,
+        "reset_password": "Your own password: change it under Account → Change password",
     }
     assert (them["can_disable"], them["can_change_admin"], them["can_reset_password"]) == (
         True,
@@ -187,6 +187,12 @@ async def test_each_account_row_says_what_the_admin_may_do_to_it(api_database) -
     for method, path in (("POST", f"/api/admin/users/{me['id']}/disable"),):
         status, body = await _as(admin, method, path)
         assert (status, body["detail"]["code"]) == (409, "own_account")
+    # No reset code for oneself (a lost one could lock the admin out); for others, one.
+    status, body = await _as(admin, "POST", f"/api/admin/users/{me['id']}/password-reset")
+    assert (status, body["detail"]["code"]) == (409, "own_password_reset"), body
+    assert "Account → Change password" in body["detail"]["message"]
+    status, body = await _as(admin, "POST", f"/api/admin/users/{them['id']}/password-reset")
+    assert status == 200 and body["code"], body
 
 
 async def test_an_invite_reads_thing_and_is_shown_once(api_database) -> None:
