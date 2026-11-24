@@ -1,0 +1,78 @@
+"""``layout:`` in the query: how the Things page shows what the rest finds.
+It finds every Thing, stands on its own at the top of the query as
+``sort:`` does, names one of rows, cards and table, and ``layout:any`` lets
+go of it; a default search and a dynamic list may hold one.
+
+Every test runs on a SQLite file and, with ``INATOR_TEST_POSTGRES_URL``, on
+its own PostgreSQL database.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from tests.test_default_search import _set
+from tests.test_things_query_api import _invalid, _names
+from tests.test_workspaces_api import personal_id
+from tests.things_support import member
+
+pytestmark = pytest.mark.asyncio
+
+
+async def test_a_layout_finds_what_the_rest_of_the_query_finds(api_database) -> None:
+    alice = await member(api_database, "layout-finds")
+    await alice.thing("Drill", tags=["tools"])
+    await alice.thing("Saw", tags=["tools"])
+    await alice.thing("Lamp")
+
+    everything = await _names(alice, "")
+    for q in ["layout:table", "LAYOUT:Cards", "layout:rows", "layout:table layout:any"]:
+        assert await _names(alice, q) == everything, q
+    assert await _names(alice, "tag:tools layout:cards") == ["Drill", "Saw"]
+    assert await _names(alice, "layout:table tag:tools sort:name:desc") == ["Drill", "Saw"]
+
+
+@pytest.mark.parametrize(
+    ("q", "message", "pointed"),
+    [
+        ("layout:grid", 'layout: takes rows, cards or table, not "grid"', "grid"),
+        ('layout:"any"', 'layout: takes rows, cards or table, not "any"', '"any"'),
+        ("layout=table", "layout takes :, as in layout:table", "layout=table"),
+        ("layout:*", "layout takes :, as in layout:table", "layout:*"),
+        ("!layout", "layout takes :, as in layout:table", "!layout"),
+        ("tag:a OR layout:table", "layout: stands on its own", "layout:table"),
+        ("-layout:table", "layout: stands on its own", "layout:table"),
+        ("tag:b (tag:a layout:cards)", "layout: stands on its own", "layout:cards"),
+        ("(layout:cards)", "layout: stands on its own", "layout:cards"),
+        ("-layout:any", "layout:any is no filter on layout", "-layout:any"),
+    ],
+)
+async def test_a_layout_that_names_none_or_stands_out_of_place_is_a_422(
+    api_database, q, message, pointed
+) -> None:
+    alice = await member(api_database, "layout-wrong")
+
+    said, at = await _invalid(alice, q)
+
+    assert said.startswith(message), said
+    assert at == pointed
+
+
+async def test_a_default_search_and_a_dynamic_list_may_hold_a_layout(api_database) -> None:
+    alice = await member(api_database, "layout-saved")
+    await alice.thing("Drill", tags=["tools"])
+    space = await personal_id(alice)
+
+    kept, body, _ = await _set(alice, space, "status:owned layout:table")
+    refused, wrong, _ = await _set(alice, space, "status:owned layout:grid")
+    assert kept == 200, body
+    assert refused == 422 and wrong["detail"]["code"] == "thing.query_invalid"
+
+    status, saved, _ = await alice.call(
+        "POST", "/api/lists", {"name": "Tools", "q": "tag:tools layout:cards", "view": "cards"}
+    )
+    assert status == 201, saved
+    assert saved["q"] == "tag:tools layout:cards"
+    assert await _names(alice, "list:tools") == ["Drill"]
+    status, body, _ = await alice.call("POST", "/api/lists", {"name": "Bad", "q": "layout:list"})
+    assert status == 422 and body["detail"]["code"] == "thing.query_invalid"

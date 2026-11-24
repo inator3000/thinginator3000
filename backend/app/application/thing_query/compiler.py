@@ -29,6 +29,7 @@ from sqlalchemy.orm import aliased
 from app.application.classes.state import needs_attention_clause
 from app.application.maintenance import due as due_rules
 from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef, ListRef, ref_key
+from app.application.thing_query.layout import layout_of
 from app.application.thing_query.sections import PRICE, TOP_LEVEL, Column, column_key, resolve
 from app.application.thing_query.sorting import sort_terms
 from app.application.thing_query.syntax import (
@@ -98,6 +99,8 @@ KEYS = {
     "maintenance": "maintenance",
     # Orders what the rest finds (``sorting.py``); finds every Thing.
     "sort": "sort",
+    # How a list shows what the rest finds (``layout.py``); finds every Thing.
+    "layout": "layout",
 }
 # The text columns free text reads.
 _COLUMNS = {
@@ -336,7 +339,7 @@ class _Compiler:
                 "to search for this text, put it in quotes",
                 node.key_spans[0],
             )
-        if node.op == "any" or about == "sort":
+        if node.op == "any" or about in ("sort", "layout"):
             return true()
         if about == "class":
             return self.of_class(node)
@@ -636,8 +639,9 @@ class _Compiler:
                 )
             )
         try:
-            # As its own view reads it: a wrong sort: is wrong here too.
+            # As its own view reads it: a wrong sort: or layout: is wrong here too.
             sort_terms(the_list.node, self.catalog)
+            layout_of(the_list.node)
             terms = [true() if the_list.node is None else self.node(the_list.node)]
         except QueryError as error:
             # Its span is in the list's search; the term naming it is what reads wrong here.
@@ -919,8 +923,10 @@ def compile_query(node: Node | None, catalog: Catalog, workspace_id: UUID) -> Co
 
     if node is None:
         return true()
-    # Its sort is read where the Things are ordered; a wrong one is wrong here too.
+    # Its sort is read where the Things are ordered, its layout where they
+    # show; a wrong one is wrong here too.
     sort_terms(node, catalog)
+    layout_of(node)
     return _Compiler(catalog, workspace_id).node(node)
 
 

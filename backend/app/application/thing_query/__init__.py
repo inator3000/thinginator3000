@@ -36,6 +36,7 @@ from app.application.thing_query.catalog import (
     stored_currencies,
 )
 from app.application.thing_query.compiler import KEYS, compile_query
+from app.application.thing_query.layout import layout_of
 from app.application.thing_query.sorting import SORT_KEYS, SortTerm, names_fields, sort_terms
 from app.application.thing_query.syntax import (
     MAX_DEPTH,
@@ -212,6 +213,7 @@ __all__ = [
     "compile_query",
     "condition",
     "find_path",
+    "layout_of",
     "load_catalog",
     "load_lists",
     "named_lists",

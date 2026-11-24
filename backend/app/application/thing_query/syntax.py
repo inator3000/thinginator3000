@@ -39,8 +39,18 @@ _KEYED = re.compile(rf"({_NAME}(?:\.{_NAME})?)(!=|>=|<=|:|=|<|>)", re.UNICODE)
 _KEY = re.compile(rf"{_NAME}(?:\.{_NAME})?", re.UNICODE)
 # Where a bare word ends.
 _STOP = frozenset('()"')
-# ``sort:`` orders the whole query (``sorting.py``): it is no term of a part of it.
-SORT_PLACE = "sort: stands on its own: not in ( ), beside OR or after -"
+# ``sort:`` orders the whole query (``sorting.py``) and ``layout:`` says how it
+# shows (``layout.py``): neither is a term of a part of it.
+ALONE = ("sort", "layout")
+
+
+def placed_alone(key: str) -> str:
+    """What a query is told of a ``sort:`` or ``layout:`` term out of place."""
+
+    return f"{key}: stands on its own: not in ( ), beside OR or after -"
+
+
+SORT_PLACE = placed_alone("sort")
 
 
 class QueryError(Exception):
@@ -277,15 +287,17 @@ class _Parser:
             node = self._all()
             if self._peek() != ")":
                 raise QueryError("This ( is never closed", start, start + 1)
-            # A group returns what it holds, so its sort would read as the
-            # query's own when the group is the whole query: none is taken.
+            # A group returns what it holds, so its sort (or layout) would read
+            # as the query's own when the group is the whole query: none is taken.
             for item in walk(node):
                 if (
                     isinstance(item, Condition)
                     and len(item.key) == 1
-                    and item.key[0].casefold() == "sort"
+                    and item.key[0].casefold() in ALONE
                 ):
-                    raise QueryError(SORT_PLACE, item.span.start, item.span.end)
+                    raise QueryError(
+                        placed_alone(item.key[0].casefold()), item.span.start, item.span.end
+                    )
             self.pos += 1
             self.depth -= 1
             return node
