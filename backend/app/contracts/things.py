@@ -603,6 +603,10 @@ class ThingEventOut(StrictResponseModel):
     save_id: UUID | None
     created_by_id: UUID | None
     created_at: datetime
+    # Of the Things the entry names a slot of (a ``slot_changed`` entry's
+    # ``from``/``to`` ``parent``), those still in the workspace: History links
+    # these and leaves a deleted one plain text.
+    linkable_thing_ids: list[UUID]
 
 
 class ThingEventPageOut(StrictResponseModel):

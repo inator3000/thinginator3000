@@ -189,8 +189,18 @@ export type EventKind =
   | 'document'
   | 'maintenance'
 
-/** `note`: what the user wrote about it ("Sold on OLX"), on a line of its own. */
-export type EventView = { kind: EventKind; title: string; meta: string; note?: string }
+/** A piece of an entry's title; one with `to` is a link to that page. */
+export type TitlePart = { text: string; to?: string }
+
+/** `note`: what the user wrote about it ("Sold on OLX"), on a line of its own.
+ * `parts`: the title in pieces, when one of them links somewhere. */
+export type EventView = {
+  kind: EventKind
+  title: string
+  meta: string
+  note?: string
+  parts?: TitlePart[]
+}
 
 /** One field's line of a field edit, with the field it is about. */
 export type FieldLine = EventView & { field: string }
@@ -251,17 +261,9 @@ function name(ref: Ref, fallback: string): string {
 /** A slot as the Thing in it sees it; `parent` only in entries written since it was recorded. */
 type SlotRef = { id: string; name: string; class?: Ref; parent?: Ref } | null | undefined
 
-/** What a slot is of: the Thing it was a slot of, else, in an older entry, its class. */
-function slotOwner(slot: NonNullable<SlotRef>): { key: string; text: string } | null {
-  if (slot.parent) return { key: `thing:${slot.parent.id}`, text: slot.parent.name }
-  if (slot.class) return { key: `class:${slot.class.id}`, text: `its ${slot.class.name}` }
-  return null
-}
-
-/** «RAM of Gaming PC», or «RAM of its Computer» in an entry from before the parent was recorded. */
+/** «RAM of Gaming PC»; «RAM» in an entry from before the parent was recorded. */
 function slotText(slot: NonNullable<SlotRef>): string {
-  const owner = slotOwner(slot)
-  return owner ? `${slot.name} of ${owner.text}` : slot.name
+  return slot.parent ? `${slot.name} of ${slot.parent.name}` : slot.name
 }
 
 function value(field: string, raw: unknown): string {
@@ -386,7 +388,8 @@ function dayOf(value: unknown): Date | null {
   return Number.isNaN(at.getTime()) ? null : at
 }
 
-type DescribedEvent = Pick<ThingEvent, 'event_type' | 'payload'> & { id?: string }
+type DescribedEvent = Pick<ThingEvent, 'event_type' | 'payload'> &
+  Partial<Pick<ThingEvent, 'id' | 'linkable_thing_ids'>>
 type DescribeOptions = {
   /** The entries' ids hold the time each was first written: no import of an
    * export has replayed this history. Without that, an id says nothing. */
@@ -408,6 +411,7 @@ function describeKnownEvent(
   { idsAreWriteTimes = false }: DescribeOptions,
 ): EventView {
   const payload = event.payload as Record<string, unknown>
+  const linkable = new Set(event.linkable_thing_ids ?? [])
   switch (event.event_type) {
     case 'imported': {
       const was = typeof payload.from_asset_id === 'number' ? assetLabel(payload.from_asset_id) : ''
@@ -552,13 +556,25 @@ function describeKnownEvent(
         class_removed: 'its class was removed',
         field_removed: 'the slot was deleted',
       }
-      // «was GPU» when the old slot is of the same Thing (or class) as the new one.
+      // «was GPU» unless the old slot is of another Thing than the new one.
       const was =
-        to && from && (slotOwner(from)?.key === slotOwner(to)?.key ? from.name : slotText(from))
+        to && from && (from.parent && from.parent.id !== to.parent?.id ? slotText(from) : from.name)
+      const slot = to ?? from
+      const lead = to ? 'Fills' : 'Out of'
+      // The Thing the slot is of links to its page while it is still there.
+      const parent = slot?.parent && linkable.has(slot.parent.id) ? slot.parent : null
       return {
         kind: 'slot',
-        title: to ? `Fills ${slotText(to)}` : `Out of ${from ? slotText(from) : 'its slot'}`,
+        title: slot ? `${lead} ${slotText(slot)}` : 'Out of its slot',
         meta: why[String(payload.reason)] ?? (was ? `was ${was}` : ''),
+        ...(slot && parent
+          ? {
+              parts: [
+                { text: `${lead} ${slot.name} of ` },
+                { text: parent.name, to: `/things/${parent.id}` },
+              ],
+            }
+          : {}),
       }
     }
     case 'slots_overridden': {

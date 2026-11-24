@@ -5726,6 +5726,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Linkable Thing Ids */
+            linkable_thing_ids: string[];
             /** Payload */
             payload: {
                 [key: string]: unknown;

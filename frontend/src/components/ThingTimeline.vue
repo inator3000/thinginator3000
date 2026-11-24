@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { type Component, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import { CardAction, Icon, icons, useMediaQuery } from '@inator/ui-kit/v2'
-import type { EventKind } from '../lib/things'
+import type { EventKind, TitlePart } from '../lib/things'
 
 defineProps<{
   events: {
@@ -10,6 +11,8 @@ defineProps<{
     title: string
     meta: string
     note?: string
+    /** The title in pieces, when one links to a page ("Fills RAM of [Gaming PC]"). */
+    parts?: TitlePart[]
     when: string
     /** A line per field, under the entry once it is opened. */
     lines?: { title: string; meta: string }[]
@@ -72,6 +75,13 @@ const eventIcons: Record<EventKind, Component> = {
           <span class="t-timeline__title">{{ event.title }}</span>
           <Icon class="t-timeline__chevron" :size="14" aria-hidden="true"><icons.expand /></Icon>
         </button>
+        <span v-else-if="event.parts" class="t-timeline__title"
+          ><template v-for="(part, index) in event.parts" :key="index"
+            ><RouterLink v-if="part.to" :to="part.to" class="t-timeline__link">{{
+              part.text
+            }}</RouterLink><template v-else>{{ part.text }}</template></template
+          ></span
+        >
         <span v-else class="t-timeline__title">{{ event.title }}</span>
         <span v-if="event.meta" class="t-timeline__meta">{{ event.meta }}</span>
         <span v-if="event.note" class="t-timeline__note">{{ event.note }}</span>
@@ -175,6 +185,19 @@ const eventIcons: Record<EventKind, Component> = {
   line-height: 1.3;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+/* A Thing named in the title, a link as LinkedText's are. */
+.t-timeline__link {
+  color: var(--color-brand);
+  text-decoration: none;
+}
+.t-timeline__link:hover {
+  text-decoration: underline;
+}
+.t-timeline__link:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
 }
 .t-timeline__meta {
   margin-top: 1px;

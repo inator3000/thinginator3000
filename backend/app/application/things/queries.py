@@ -662,8 +662,22 @@ async def list_events(
     if has_more and items:
         last = items[-1]
         next_cursor = EVENT_CURSOR.encode(last.created_at, UUID(str(last.id)), query=query)
+    # The Things the page's entries name a slot of that are still here: one
+    # lookup for the page, so History links those and names the rest.
+    named = set().union(*(presenters.slot_parent_ids(event) for event in items))
+    present = (
+        set(
+            (
+                await db.execute(
+                    select(Thing.id).where(Thing.workspace_id == workspace_id, Thing.id.in_(named))
+                )
+            ).scalars()
+        )
+        if named
+        else set()
+    )
     return {
-        "items": [presenters.event_out(event) for event in items],
+        "items": [presenters.event_out(event, present) for event in items],
         "next_cursor": next_cursor,
         "has_more": has_more,
     }

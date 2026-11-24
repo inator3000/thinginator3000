@@ -204,7 +204,7 @@ describe("a Thing's class block", () => {
     )
   })
 
-  it("says what a Thing's slot is of: the Thing in new entries, the class in older ones", () => {
+  it("says what a Thing's slot is of in new entries, and older ones as they read", () => {
     const computer = { id: 'k', name: 'Computer' }
     const pc = { id: 'p', name: 'Gaming PC' }
     const slot = (id: string, name: string, parent?: typeof pc) => ({
@@ -236,17 +236,42 @@ describe("a Thing's class block", () => {
     const other = slot('g', 'GPU', { id: 'q', name: 'Old PC' })
     expect(changed(other, slot('r', 'RAM', pc)).meta).toBe('was GPU of Old PC')
 
-    // Older entries hold no parent: the class, as the header's chip says it.
-    expect(changed(null, slot('r', 'RAM')).title).toBe('Fills RAM of its Computer')
+    // Older entries hold no parent: they read as they always did, the class unsaid.
+    expect(changed(null, slot('r', 'RAM'))).toMatchObject({ title: 'Fills RAM', meta: '' })
     expect(changed(slot('r', 'RAM'), null, 'field_removed')).toMatchObject({
-      title: 'Out of RAM of its Computer',
+      title: 'Out of RAM',
       meta: 'the slot was deleted',
     })
     expect(changed(slot('g', 'GPU'), slot('r', 'RAM')).meta).toBe('was GPU')
-    const server = { id: 'g', name: 'Bay', class: { id: 's', name: 'Server' } }
-    expect(changed(server, slot('r', 'RAM')).meta).toBe('was Bay of its Server')
-    // Nothing to say it of: the slot's name alone.
+    const bay = { id: 'g', name: 'Bay', class: { id: 's', name: 'Server' } }
+    expect(changed(bay, slot('r', 'RAM')).meta).toBe('was Bay')
     expect(changed(null, { id: 'r', name: 'RAM' }).title).toBe('Fills RAM')
     expect(changed(null, null).title).toBe('Out of its slot')
+  })
+
+  it('links the Thing a slot is of while it is still there', () => {
+    const pc = { id: 'p', name: 'Gaming PC' }
+    const ram = { id: 'r', name: 'RAM', parent: pc }
+    const entry = (from: unknown, to: unknown, linkable: string[]) =>
+      describeEvent({
+        event_type: 'slot_changed',
+        payload: { from, to },
+        linkable_thing_ids: linkable,
+      })
+
+    expect(entry(null, ram, ['p'])).toMatchObject({
+      title: 'Fills RAM of Gaming PC',
+      parts: [{ text: 'Fills RAM of ' }, { text: 'Gaming PC', to: '/things/p' }],
+    })
+    expect(entry(ram, null, ['p']).parts).toEqual([
+      { text: 'Out of RAM of ' },
+      { text: 'Gaming PC', to: '/things/p' },
+    ])
+    // Deleted since (or never in this workspace): its name, and no link.
+    const gone = entry(null, ram, [])
+    expect(gone.title).toBe('Fills RAM of Gaming PC')
+    expect(gone.parts).toBeUndefined()
+    // An older entry names no Thing to link.
+    expect(entry(null, { id: 'r', name: 'RAM' }, ['p']).parts).toBeUndefined()
   })
 })

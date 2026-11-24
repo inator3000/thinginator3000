@@ -825,3 +825,34 @@ async def test_a_things_slot_entries_name_the_thing_the_slot_is_of(api_database)
     unlinked = await latest(dimm)
     assert unlinked["reason"] == "class_removed"
     assert of(unlinked, "from") == ("RAM", "Server", holder)
+
+
+async def test_history_says_which_slot_parents_are_still_there(api_database) -> None:
+    # History links «RAM of eva-02» to eva-02 only while eva-02 is in the
+    # workspace: each entry of the page says which of the Things it names a slot
+    # of are still there, so the page needs no request of its own per row.
+    alice = await member(api_database, "alice")
+    c = await _classes(alice)
+    gpu = c["f"]["GPU"]["id"]
+    rack = await alice.thing("Rack")
+    kept = await alice.thing("eva-01", parent_id=rack["id"], class_ids=[c["server"]["id"]])
+    gone = await alice.thing("eva-02", parent_id=rack["id"], class_ids=[c["server"]["id"]])
+    stays = await alice.thing("RTX 4090", parent_id=kept["id"])
+    leaves = await alice.thing("RTX 3090", parent_id=gone["id"])
+    for card in (stays, leaves):
+        await alice.ok("PUT", f"/api/things/{card['id']}/slot", {"slot_field_id": gpu})
+    await alice.ok("DELETE", f"/api/things/{gone['id']}", children="move_to_parent")
+
+    def linkable(events: list[dict]) -> dict[str, list[str]]:
+        return {e["event_type"]: e["linkable_thing_ids"] for e in events}
+
+    assert linkable(await _events(alice, stays["id"])) == {
+        "slot_changed": [kept["id"]],
+        "created": [],
+    }
+    # Its slot's Thing deleted: named in the entry, linked no more.
+    left = await _events(alice, leaves["id"])
+    assert left[-1]["event_type"] == "created"
+    slot_entry = next(e for e in left if e["event_type"] == "slot_changed")
+    assert slot_entry["payload"]["to"]["parent"]["id"] == gone["id"]
+    assert all(e["linkable_thing_ids"] == [] for e in left)

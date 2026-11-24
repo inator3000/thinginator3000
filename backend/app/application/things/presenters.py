@@ -320,7 +320,27 @@ async def detail(db: AsyncSession, workspace_id: UUID, thing: Thing) -> dict:
     }
 
 
-def event_out(event: ThingEvent) -> dict:
+def slot_parent_ids(event: ThingEvent) -> set[UUID]:
+    """The Things a ``slot_changed`` entry names a slot of (``from``/``to``
+    ``parent``); none for other entries and for those written before the parent
+    was recorded. An imported entry may hold anything: what is no id is skipped."""
+
+    if event.event_type != "slot_changed" or not isinstance(event.payload, dict):
+        return set()
+    ids = set()
+    for side in ("from", "to"):
+        slot = event.payload.get(side)
+        parent = slot.get("parent") if isinstance(slot, dict) else None
+        try:
+            ids.add(UUID(str(parent["id"])))
+        except TypeError, KeyError, ValueError:
+            continue
+    return ids
+
+
+def event_out(event: ThingEvent, present: Collection[UUID] = ()) -> dict:
+    """``present``: the Things still in the workspace, of those the page's entries name."""
+
     return {
         "id": event.id,
         "thing_id": event.thing_id,
@@ -329,6 +349,7 @@ def event_out(event: ThingEvent) -> dict:
         "save_id": event.save_id,
         "created_by_id": event.created_by_id,
         "created_at": event.created_at,
+        "linkable_thing_ids": sorted(slot_parent_ids(event) & set(present), key=str),
     }
 
 

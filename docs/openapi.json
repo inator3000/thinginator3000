@@ -8250,6 +8250,14 @@
             "title": "Id",
             "type": "string"
           },
+          "linkable_thing_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Linkable Thing Ids",
+            "type": "array"
+          },
           "payload": {
             "additionalProperties": true,
             "title": "Payload",
@@ -8280,7 +8288,8 @@
           "payload",
           "save_id",
           "created_by_id",
-          "created_at"
+          "created_at",
+          "linkable_thing_ids"
         ],
         "title": "ThingEventOut",
         "type": "object"
