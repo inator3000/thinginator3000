@@ -9,8 +9,12 @@ its own PostgreSQL database.
 
 from __future__ import annotations
 
-import pytest
+from uuid import UUID
 
+import pytest
+from sqlalchemy import update
+
+from db.models import ThingList
 from tests.test_default_search import _set
 from tests.test_things_query_api import _invalid, _names
 from tests.test_workspaces_api import personal_id
@@ -76,3 +80,26 @@ async def test_a_default_search_and_a_dynamic_list_may_hold_a_layout(api_databas
     assert await _names(alice, "list:tools") == ["Drill"]
     status, body, _ = await alice.call("POST", "/api/lists", {"name": "Bad", "q": "layout:list"})
     assert status == 422 and body["detail"]["code"] == "thing.query_invalid"
+
+
+async def test_a_list_saved_some_other_way_with_a_layout_out_of_place_is_refused_where_named(
+    api_database,
+) -> None:
+    alice = await member(api_database, "layout-list-elsewhere")
+    await alice.thing("Drill", tags=["tools"])
+    tools = await alice.ok("POST", "/api/lists", {"name": "Tools", "q": "tag:tools"})
+    # An import, or a row from before layout:, may hold one its own view refuses.
+    async with api_database.session_factory() as db:
+        await db.execute(
+            update(ThingList)
+            .where(ThingList.id == UUID(tools["id"]))
+            .values(q="tag:tools OR layout:table")
+        )
+        await db.commit()
+
+    message, at = await _invalid(alice, "list:tools")
+    assert (
+        message
+        == 'The search of the list "Tools": layout: stands on its own: not in ( ), beside OR or after -'
+    )
+    assert at == "tools"
