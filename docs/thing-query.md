@@ -57,17 +57,17 @@ only from places, `in:` from any Thing: `in:"Gaming PC"` finds the
 motherboard and the RAM on it, which `place:"Gaming PC"` does not (a PC is
 no place). Where the Thing named is a place, the two find the same. The
 Place filter writes `place=`; `in:` is typed. Neither finds the Thing named
-itself.
+itself. The suggestions offer the places' names after `in:` and `parent:`;
+any Thing's name is taken.
 
 Maintenance is planned while nobody has done or skipped it; one with no
 day is planned but never due. Today is the UTC day, as for a relative date;
 the Maintenance due card and the Maintenance page count from the reader's
-own day, at most a day off, so near midnight an entry planned for that day
-can be overdue on the card and not yet under `maintenance:overdue` (or the
-other way round). The suggestions offer the places' names after `in:` and
-`parent:`; any Thing's name is taken. `maintenance:` says nothing of the Thing's status: Maintenance due
-and the Maintenance page count owned Things only, as `status:owned
-maintenance:due` does.
+own day, so for the hours the reader's day and the UTC day differ an entry
+planned for that day can be overdue on the card and not yet under
+`maintenance:overdue` (or the other way round). `maintenance:` says nothing
+of the Thing's status: Maintenance due and the Maintenance page count owned
+Things only, as `status:owned maintenance:due` does.
 
 `is:incomplete` is the dashboard's Needs attention: its count is what
 `status:owned is:incomplete` finds (the card's own search with
