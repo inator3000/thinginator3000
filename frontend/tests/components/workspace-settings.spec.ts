@@ -5,7 +5,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 const mocks = vi.hoisted(() => {
@@ -572,6 +572,103 @@ describe('a workspace’s General page', () => {
     expect(removals()).toEqual([])
   })
 
+  describe('its picture', () => {
+    const picture = `/api/workspaces/${office.id}/avatar/abcdef0123456789`
+    const pictureRoutes = (after: string | null, role = 'owner') => ({
+      [`GET ${picture}`]: () => new Response(new Blob(['webp'], { type: 'image/webp' })),
+      [`PUT /api/workspaces/${office.id}/avatar`]: () => Response.json({ avatar: picture }),
+      [`DELETE /api/workspaces/${office.id}/avatar`]: () => new Response(null, { status: 204 }),
+      'GET /api/auth/me': () => Response.json(user([home, { ...office, role, avatar: after }])),
+    })
+    const pictureRequests = () =>
+      sent().filter((request) => path(request) === `/api/workspaces/${office.id}/avatar`)
+
+    beforeEach(() => {
+      vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:picture')
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    })
+
+    it('lets its owner upload one, cropped in a rounded square, to this workspace', async () => {
+      await open(detail(), pictureRoutes(picture))
+      expect(row('Picture').querySelector('.ik-avatar--rounded')?.textContent).toBe('OF')
+      const input = row('Picture').querySelector<HTMLInputElement>('input[type="file"]')
+      const file = new File([new Uint8Array(2048)], 'logo.jpg', { type: 'image/jpeg' })
+      Object.defineProperty(input, 'files', { value: [file], configurable: true })
+      input?.dispatchEvent(new Event('change'))
+      await flushPromises()
+      const image = dialog().querySelector('img')
+      Object.defineProperty(image, 'naturalWidth', { value: 300 })
+      Object.defineProperty(image, 'naturalHeight', { value: 200 })
+      image?.dispatchEvent(new Event('load'))
+      await flushPromises()
+      expect(dialog().querySelector('.ik-avatar-crop--workspace')).toBeInstanceOf(HTMLElement)
+      button('Save picture', dialog()).click()
+      await vi.waitFor(() => expect(mocks.success).toHaveBeenCalledWith('Picture saved'))
+      expect(pictureRequests().map((request) => request.method)).toEqual(['PUT'])
+      // The switcher and the block read it from /auth/me again.
+      expect(sent().some((request) => path(request) === '/api/auth/me')).toBe(true)
+    })
+
+    it('lets an editor remove it', async () => {
+      useAuthStore().applyUser(user([home, { ...office, role: 'editor', avatar: picture }]))
+      await open(detail({ role: 'editor' }), pictureRoutes(null, 'editor'))
+      await vi.waitFor(() =>
+        expect(row('Picture').querySelector('.ik-avatar img')).toBeInstanceOf(HTMLImageElement),
+      )
+      button('Remove', row('Picture')).click()
+      await vi.waitFor(() => expect(mocks.success).toHaveBeenCalledWith('Picture removed'))
+      expect(pictureRequests().map((request) => request.method)).toEqual(['DELETE'])
+    })
+
+    it('removes the picture of the workspace on show after the page moves to another', async () => {
+      const homePicture = `/api/workspaces/${home.id}/avatar/0123456789abcdef`
+      useAuthStore().applyUser(
+        user([
+          { ...home, avatar: homePicture },
+          { ...office, avatar: picture },
+        ]),
+      )
+      answer({
+        [`GET /api/workspaces/${office.id}`]: () => Response.json(detail()),
+        [`GET /api/workspaces/${home.id}`]: () =>
+          Response.json(detail({ id: home.id, name: 'Home', kind: 'personal' })),
+        [`DELETE /api/workspaces/${home.id}/avatar`]: () => new Response(null, { status: 204 }),
+        'GET /api/auth/me': () => Response.json(user([home, office])),
+      })
+      const shown = ref(office.id)
+      const host = defineComponent({
+        setup: () => () => [h(WorkspaceGeneral, { id: shown.value }), h(ConfirmHost)],
+      })
+      const memory = router()
+      await memory.push('/settings/general')
+      wrapper = mount(host, { attachTo: document.body, global: { plugins: [memory] } })
+      await flushPromises()
+      shown.value = home.id
+      await vi.waitFor(() => expect(row('Picture').textContent).toContain('Picture'))
+      await vi.waitFor(() => expect(document.body.textContent).toContain('How Home is set up'))
+      button('Remove', row('Picture')).click()
+      await vi.waitFor(() => expect(mocks.success).toHaveBeenCalledWith('Picture removed'))
+      expect(
+        sent()
+          .filter((request) => request.method === 'DELETE')
+          .map(path),
+      ).toEqual([`/api/workspaces/${home.id}/avatar`])
+    })
+
+    it('shows a viewer the picture with no way to change it, and why', async () => {
+      useAuthStore().applyUser(user([home, { ...office, role: 'viewer', avatar: picture }]))
+      await open(
+        detail({ role: 'viewer', leave_blocked: null, delete_blocked: 'not_owner' }),
+        pictureRoutes(picture, 'viewer'),
+      )
+      await vi.waitFor(() =>
+        expect(row('Picture').querySelector('.ik-avatar img')).toBeInstanceOf(HTMLImageElement),
+      )
+      expect(row('Picture').textContent).toContain('The workspace’s owners and editors change it.')
+      expect(row('Picture').querySelector('button, input[type="file"]')).toBeNull()
+    })
+  })
+
   it('shows a viewer the workspace without the owner’s controls', async () => {
     await open(
       detail({
@@ -604,7 +701,7 @@ describe('a workspace’s General page', () => {
       ),
     }))
     expect(groups).toEqual([
-      { title: 'Office', rows: ['Name', 'Default currency'] },
+      { title: 'Office', rows: ['Picture', 'Name', 'Default currency'] },
       {
         title: 'Warranties',
         rows: ['Warranty ends soon', 'Keep ended warranties on the dashboard'],

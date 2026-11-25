@@ -8,9 +8,13 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 // The API client binds the fetch it finds when it loads: Settings' pages ask the
-// server too, and nothing here answers them.
-vi.hoisted(() => {
-  globalThis.fetch = async () => new Response(null, { status: 404 })
+// server too, and nothing here answers them unless a test says what (`network`).
+const network = vi.hoisted(() => {
+  const state = {
+    answer: async (_input: unknown): Promise<Response> => new Response(null, { status: 404 }),
+  }
+  globalThis.fetch = async (input: unknown) => state.answer(input)
+  return state
 })
 import { createMemoryHistory, createRouter, onBeforeRouteLeave } from 'vue-router'
 import { installModalRoutes, modalRoute } from '@inator/ui-kit/v2'
@@ -27,7 +31,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-type Workspace = { id: string; name: string; role: string }
+type Workspace = { id: string; name: string; role: string; avatar?: string | null }
 
 function signIn(workspaces: Workspace[] = []) {
   setActivePinia(createPinia())
@@ -297,6 +301,40 @@ describe('the app frame', () => {
       // The page stays under the dialog.
       expect(document.body.textContent).toContain('page')
       expect(dialog()?.querySelector('[aria-current="page"]')?.textContent).toContain('General')
+    })
+
+    it('shows a workspace’s picture on the block, in the menu and in the Settings switcher', async () => {
+      const picture = `/api/workspaces/${home.id}/avatar/abcdef0123456789`
+      const blobs = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:home-picture')
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+      const quiet = network.answer
+      network.answer = async (input) => {
+        const url = new URL(input instanceof Request ? input.url : String(input), 'https://x.test')
+        return url.pathname === picture
+          ? new Response(new Blob(['webp'], { type: 'image/webp' }))
+          : new Response(null, { status: 404 })
+      }
+      try {
+        await openAt('/settings/general', [{ ...home, avatar: picture }, office])
+        await vi.waitFor(() => expect(blobs).toHaveBeenCalled())
+        await flushPromises()
+        const shown = (scope: Element | null | undefined) =>
+          scope?.querySelector('.ik-avatar img')?.getAttribute('src') ?? null
+        expect(shown(block()?.querySelector('.ik-app-account__badge'))).toBe('blob:home-picture')
+        const switcher = dialog()?.querySelector(
+          '.ik-settings-dialog__switcher .ik-action-menu__trigger',
+        )
+        expect(shown(switcher)).toBe('blob:home-picture')
+        block()?.click()
+        await flushPromises()
+        const radios = items().filter((item) => item.getAttribute('role') === 'menuitemradio')
+        const byName = (name: string) => radios.find((item) => item.textContent?.includes(name))
+        expect(shown(byName('Home'))).toBe('blob:home-picture')
+        // Office has none: its initial stands.
+        expect(shown(byName('Office'))).toBeNull()
+      } finally {
+        network.answer = quiet
+      }
     })
 
     it('opens the New workspace dialog from the Settings switcher', async () => {

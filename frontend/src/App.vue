@@ -52,8 +52,13 @@ const search = searchSources([...nav, bottomNav[0]!])
 const account = computed(() =>
   auth.user ? { name: auth.user.username, avatar: auth.user.avatar } : undefined,
 )
+// Each with its picture (backend-kit workspace avatars), the initial without one.
 const workspaces = computed(() =>
-  (auth.user?.workspaces ?? []).map((one) => ({ id: String(one.id), name: one.name })),
+  (auth.user?.workspaces ?? []).map((one) => ({
+    id: String(one.id),
+    name: one.name,
+    avatar: one.avatar ?? null,
+  })),
 )
 // Under the workspaces in the account menu. No "…": the menu's words name the place.
 // Managed in Settings → Workspace, whose switcher also makes a new one.

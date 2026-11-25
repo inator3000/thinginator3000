@@ -17,7 +17,14 @@ from app.infrastructure import notifications
 from app.ports.files import FileLimits
 from app.ports.imports import ImportLimits
 from app.ports.persistence import UnitOfWorkFactory
-from db.models import ApiToken, BrowserSession, User, Workspace, WorkspaceMembership
+from db.models import (
+    ApiToken,
+    BrowserSession,
+    User,
+    Workspace,
+    WorkspaceAvatar,
+    WorkspaceMembership,
+)
 from db.session import get_session
 
 _deps = create_backend_dependencies(
@@ -36,6 +43,9 @@ _workspace_dependencies = create_workspace_dependency_bundle(
     workspace_model=Workspace,
     membership_model=WorkspaceMembership,
     dependencies=_deps,
+    # Each workspace on /auth/me and GET /workspaces with its picture's URL
+    # (``avatar``, backend-kit ``workspace_avatars``), null without one.
+    workspace_avatar_model=WorkspaceAvatar,
     # A new personal workspace is "<name>'s workspace" (backend-kit 1.12's
     # default), so a switcher shared with others tells them apart. An existing
     # one keeps its name.

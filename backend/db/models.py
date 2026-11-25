@@ -28,6 +28,7 @@ from inator_backend_kit.notifications import (
 from inator_backend_kit.oidc import UUIDv7OidcIdentityMixin
 from inator_backend_kit.preferences import UUIDv7UserPreferencesMixin
 from inator_backend_kit.push import UUIDv7PushSubscriptionMixin
+from inator_backend_kit.workspace_avatars import WorkspaceAvatarMixin
 from sqlalchemy import (
     JSON,
     BigInteger,
@@ -96,6 +97,14 @@ class UserPreferences(UUIDv7UserPreferencesMixin, Base):
     until its first change, gone with it."""
 
     __tablename__ = "user_preferences"
+
+
+class WorkspaceAvatar(WorkspaceAvatarMixin, Base):
+    """The workspace's picture (backend-kit ``workspace_avatars``): a 256 px
+    WebP the server re-encoded, one row per workspace, gone with it. Its
+    owners and editors set it; every member sees it."""
+
+    __tablename__ = "workspace_avatars"
 
 
 class BrowserSession(UUIDv7BrowserSessionMixin, Base):

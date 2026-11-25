@@ -11,11 +11,13 @@ import {
   SettingsGroup,
   SettingsRow,
   requestFailureMessage,
+  useAvatarUpload,
   useMediaQuery,
   useToast,
+  workspaceAvatarPath,
 } from '@inator/ui-kit/v2'
 import { isApiError } from '@inator/ui-kit/api'
-import { api } from '../../api/client'
+import { api, transport } from '../../api/client'
 import type { WorkspaceDetail } from '../../api/contracts'
 import DeleteWorkspaceModal from '../../components/DeleteWorkspaceModal.vue'
 import ExportModal from '../../components/ExportModal.vue'
@@ -33,7 +35,7 @@ import { useAuthStore } from '../../stores/auth'
 import { useSettingsStore } from '../../stores/settings'
 
 // Settings → Workspace → General for the workspace in use: the kit's page
-// (its name, leaving it) with Thinginator's default currency after the name,
+// (its picture, its name, leaving it) with Thinginator's default currency after the name,
 // then a frame each for the warranty windows, the default search, and what is
 // in it with its import (owners) and export (owners and editors), and a delete
 // that asks for the name typed. Owners change it; the others see it.
@@ -55,6 +57,27 @@ const owner = computed(() => detail.value?.role === 'owner')
 const canExport = computed(() => detail.value?.role === 'owner' || detail.value?.role === 'editor')
 const summary = computed(() => (detail.value ? contentsSummary(detail.value.contents) : ''))
 const workspace = computed(() => ({ id: props.id, name: detail.value?.name ?? '' }))
+
+// Its picture (backend-kit workspace avatars): owners and editors set and
+// remove it, the server crops and re-encodes it; the switcher, the account
+// block and this row read it from /auth/me again. A viewer sees it.
+const canChangePicture = computed(
+  () => detail.value?.role === 'owner' || detail.value?.role === 'editor',
+)
+const pictureUrl = computed(
+  () => auth.user?.workspaces.find((one) => String(one.id) === props.id)?.avatar ?? null,
+)
+// The route is read at each request: the page stays mounted when the
+// workspace on show changes.
+const picture = useAvatarUpload({
+  api: transport,
+  path: () => workspaceAvatarPath(props.id),
+  onChange: () => void auth.refreshMe(),
+})
+
+function pictureChanged(url: string | null) {
+  toast.success(url ? 'Picture saved' : 'Picture removed')
+}
 
 async function load() {
   loading.value = true
@@ -351,8 +374,16 @@ function openDelete() {
       :leave="leave"
       :can-rename="owner"
       :can-leave="!detail.leave_blocked"
-      :reasons="{ rename: 'The workspace’s owners rename it.', leave: leaveReason }"
+      :reasons="{
+        rename: 'The workspace’s owners rename it.',
+        leave: leaveReason,
+        avatar: 'The workspace’s owners and editors change it.',
+      }"
       :leave-consequences="leaveConsequences"
+      :avatar="picture"
+      :avatar-url="pictureUrl"
+      :can-change-avatar="canChangePicture"
+      @avatar-changed="pictureChanged"
     >
       <template #rows>
         <SettingsRow

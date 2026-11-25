@@ -58,6 +58,11 @@ GLOBAL_TABLES = {
         "the maintenance digest job's own bookkeeping, across workspaces outside any request; "
         "no route reads or writes it"
     ),
+    "workspace_avatars": (
+        "workspace management: the workspace's own picture (backend-kit workspace_avatars), "
+        "keyed by workspace_id, read for every workspace of the caller on /auth/me; every route "
+        "by workspace_id checks the caller's membership (and role, to change it) first"
+    ),
     "notifications": (
         "an account's inbox across its workspaces (backend-kit's notifications routes filter by "
         "the caller's account, another account's id is a 404); workspace_id only says where its "
@@ -123,6 +128,21 @@ SSO_ROUTES = {
 AVATAR_ROUTES = {
     "GET /api/avatars/{user_id}/{version}": (
         "an account's picture, not a workspace row; test_avatars_api covers who may see it"
+    ),
+}
+
+
+# A workspace's picture (backend-kit workspace_avatars): a route by
+# workspace_id that refuses a non-member before anything else.
+# test_workspace_avatars_api holds both refusals.
+WORKSPACE_AVATAR_ROUTES = {
+    "PUT /api/workspaces/{workspace_id}/avatar": (
+        "a multipart upload the runner cannot send; test_workspace_avatars_api: another "
+        "workspace's id is 404 workspace_not_found before the upload is read"
+    ),
+    "GET /api/workspaces/{workspace_id}/avatar/{version}": (
+        "the version is the picture's digest, which the runner cannot know; "
+        "test_workspace_avatars_api: a non-member is 404 avatar.not_found"
     ),
 }
 
@@ -764,6 +784,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     **NO_ID_ROUTES,
                     **SSO_ROUTES,
                     **AVATAR_ROUTES,
+                    **WORKSPACE_AVATAR_ROUTES,
                     **{
                         route: (
                             "an invite code is the capability to join its workspace, by "
@@ -968,6 +989,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 *NO_ID_ROUTES,
                 *SSO_ROUTES,
                 *AVATAR_ROUTES,
+                *WORKSPACE_AVATAR_ROUTES,
             }
             # The runner proves something only if it reached the routes.
             assert len(report.probed) >= 18, report.probed

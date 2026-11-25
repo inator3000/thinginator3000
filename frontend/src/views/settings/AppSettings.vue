@@ -35,8 +35,13 @@ const router = useRouter()
 const toast = useToast()
 const origin = window.location.origin
 
+// Each with its picture (backend-kit workspace avatars), the initial without one.
 const workspaces = computed(() =>
-  (auth.user?.workspaces ?? []).map((one) => ({ id: String(one.id), name: one.name })),
+  (auth.user?.workspaces ?? []).map((one) => ({
+    id: String(one.id),
+    name: one.name,
+    avatar: one.avatar ?? null,
+  })),
 )
 const activeId = computed(() => String(auth.activeWorkspaceId ?? ''))
 const active = computed(() =>

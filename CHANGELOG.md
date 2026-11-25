@@ -740,6 +740,13 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   initials without a picture), the name, "you", and a disabled account
   greyed with a Disabled mark; a pending member invite shows an envelope
   where the avatar would be, under the Pending group's title (UI kit 2.14.0).
+- **Workspace pictures.** Settings → Workspace → General has a Picture row:
+  a workspace's owners and editors upload one (cropped square, re-encoded,
+  metadata gone), change or remove it; a viewer sees it and why they can't
+  change it. It stands in place of the initials on the account block, in its
+  menu and in the Settings switcher, for every member (`PUT`/`DELETE
+  /api/workspaces/{id}/avatar`, `avatar` on each workspace of `/auth/me` and
+  `GET /api/workspaces`, migration `0042_workspace_avatars`).
 - **Lists by keyboard.** Every list moves the same way: the arrows,
   Home/End, and one Tab stop per list (UI kit 2.10.0).
 - **Date and time preferences.** Settings → Account → Preferences picks the
