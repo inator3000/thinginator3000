@@ -38,11 +38,30 @@ class ThingBulkMoveIn(StrictRequestModel):
 
 
 class ThingBulkStatusIn(StrictRequestModel):
-    """Every Thing to one status, as ``PATCH /things/{id}`` sets it."""
+    """Every Thing to one status, as ``PATCH /things/{id}`` sets it. ``inside``:
+    what each holds, at any depth, takes it too, in that Thing's transaction
+    (``PATCH``'s ``status_inside``); ``POST /things:inside`` counts them."""
 
     action: Literal["status"]
     ids: BulkIds
     status: ThingStatus
+    inside: bool = False
+
+
+class ThingsInsideIn(StrictRequestModel):
+    """The Things a status change names (``POST /things:inside``)."""
+
+    ids: BulkIds
+    status: ThingStatus
+
+
+class ThingsInsideOut(StrictResponseModel):
+    """How many Things inside those named, at any depth, are not ``status`` yet:
+    what marking them with ``status_inside`` / ``inside`` changes besides them.
+    One named is not counted as inside another named one; an id the workspace
+    does not have holds nothing."""
+
+    count: int
 
 
 class ThingBulkDeleteIn(StrictRequestModel):

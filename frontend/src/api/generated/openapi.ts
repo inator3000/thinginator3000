@@ -2691,6 +2691,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/things:inside": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count Inside
+         * @description How many Things inside those named (at any depth, not named themselves)
+         *     are not ``status`` yet: what "Also mark the N things inside" counts before
+         *     ``PATCH /things/{id}`` with ``status_inside`` or a bulk status with
+         *     ``inside``. A POST, as a status change is asked by those who may make it
+         *     (owners and editors); an id the workspace does not have holds nothing.
+         */
+        post: operations["count_inside_api_things_inside_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tokens": {
         parameters: {
             query?: never;
@@ -5789,7 +5813,9 @@ export interface components {
         };
         /**
          * ThingBulkStatusIn
-         * @description Every Thing to one status, as ``PATCH /things/{id}`` sets it.
+         * @description Every Thing to one status, as ``PATCH /things/{id}`` sets it. ``inside``:
+         *     what each holds, at any depth, takes it too, in that Thing's transaction
+         *     (``PATCH``'s ``status_inside``); ``POST /things:inside`` counts them.
          */
         ThingBulkStatusIn: {
             /**
@@ -5799,6 +5825,11 @@ export interface components {
             action: "status";
             /** Ids */
             ids: string[];
+            /**
+             * Inside
+             * @default false
+             */
+            inside?: boolean;
             status: components["schemas"]["ThingStatus"];
         };
         /** ThingChildrenOut */
@@ -6226,6 +6257,11 @@ export interface components {
             /** Serial Number */
             serial_number?: string | null;
             status?: components["schemas"]["ThingStatus"] | null;
+            /**
+             * Status Inside
+             * @default false
+             */
+            status_inside?: boolean;
             /** Status Note */
             status_note?: string | null;
             /** Tags */
@@ -6384,6 +6420,26 @@ export interface components {
             hide_outside_names?: boolean;
             /** Ids */
             ids: string[];
+        };
+        /**
+         * ThingsInsideIn
+         * @description The Things a status change names (``POST /things:inside``).
+         */
+        ThingsInsideIn: {
+            /** Ids */
+            ids: string[];
+            status: components["schemas"]["ThingStatus"];
+        };
+        /**
+         * ThingsInsideOut
+         * @description How many Things inside those named, at any depth, are not ``status`` yet:
+         *     what marking them with ``status_inside`` / ``inside`` changes besides them.
+         *     One named is not counted as inside another named one; an id the workspace
+         *     does not have holds nothing.
+         */
+        ThingsInsideOut: {
+            /** Count */
+            count: number;
         };
         /**
          * TileIn
@@ -29169,6 +29225,169 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "database_busy" | "export.busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    count_inside_api_things_inside_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThingsInsideIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThingsInsideOut"];
+                };
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_read_only" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The workspace does not exist or the user is not a member of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body was not received in time */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body is larger than 1048576 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_too_large";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

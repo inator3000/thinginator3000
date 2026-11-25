@@ -962,3 +962,22 @@ async def dashboard(
         ],
         "paid_by_currency": value.currency_lines(paid, default),
     }
+
+
+async def inside_count(
+    ids: list[UUID], status: ThingStatus, workspace: OperationContext, db: AsyncSession
+) -> int:
+    """How many Things inside ``ids``, at any depth and not named themselves,
+    are not ``status`` yet (``POST /things:inside``)."""
+
+    walk = tree.descendants_cte(workspace.workspace_id, ids)
+    return (
+        await db.execute(
+            select(func.count()).where(
+                Thing.workspace_id == workspace.workspace_id,
+                Thing.id.in_(select(walk.c.id)),
+                Thing.id.not_in(ids),
+                Thing.status != status,
+            )
+        )
+    ).scalar_one()

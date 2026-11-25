@@ -270,6 +270,10 @@ class ThingPatch(_ThingFields):
     # Why ``status`` changes; written on the ``status_changed`` history entry,
     # left out when the status stays as it is.
     status_note: OptionalStatusNote = None
+    # With ``status``: every Thing inside this one, at any depth, takes it too in
+    # this save, each with its own ``status_changed`` entry (the note and the
+    # ``container`` it went with). One that has it already stays as it is.
+    status_inside: bool = False
     quantity: Quantity | None = None
     tags: ThingTags | None = None
     # ``null`` takes the number off the Thing.
@@ -305,6 +309,8 @@ class ThingPatch(_ThingFields):
             raise ValueError("a class cannot be both removed and added")
         if self.status_note is not None and self.status is None:
             raise ValueError("a status note needs the status it explains")
+        if self.status_inside and self.status is None:
+            raise ValueError("status_inside needs the status the things inside take")
         return self
 
 

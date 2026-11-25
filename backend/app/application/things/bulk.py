@@ -65,7 +65,9 @@ async def run(
         return summed(await each(payload.ids, one))
 
     if isinstance(payload, ThingBulkStatusIn):
-        patch = ThingPatch.model_validate({"status": payload.status})
+        patch = ThingPatch.model_validate(
+            {"status": payload.status, "status_inside": payload.inside}
+        )
 
         async def one(thing_id: UUID) -> BulkOutcome:
             await commands.update_thing(

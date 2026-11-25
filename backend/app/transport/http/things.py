@@ -20,7 +20,7 @@ from app.application.things import (
     queries,
     shops,
 )
-from app.contracts.bulk import BulkOut, ThingBulkIn
+from app.contracts.bulk import BulkOut, ThingBulkIn, ThingsInsideIn, ThingsInsideOut
 from app.contracts.history import HistoryKind, ThingEventPageOut
 from app.contracts.query_text import QueryText
 from app.contracts.things import (
@@ -205,6 +205,23 @@ async def bulk_things(
         db=db,
         uow_factory=mutation_uow_factory(db),
         store=store,
+    )
+
+
+@router.post("/things:inside", response_model=ThingsInsideOut)
+async def count_inside(
+    payload: ThingsInsideIn,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """How many Things inside those named (at any depth, not named themselves)
+    are not ``status`` yet: what "Also mark the N things inside" counts before
+    ``PATCH /things/{id}`` with ``status_inside`` or a bulk status with
+    ``inside``. A POST, as a status change is asked by those who may make it
+    (owners and editors); an id the workspace does not have holds nothing."""
+
+    return ThingsInsideOut(
+        count=await queries.inside_count(payload.ids, payload.status, workspace, db)
     )
 
 

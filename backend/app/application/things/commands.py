@@ -195,6 +195,7 @@ async def update_thing(
         tags = patch.pop("tags", None)
         status = patch.pop("status", None)
         status_note = patch.pop("status_note", None)
+        status_inside = patch.pop("status_inside", False)
         shown = {
             flag: patch.pop(flag) for flag in ("details_shown", "purchase_shown") if flag in patch
         }
@@ -206,9 +207,15 @@ async def update_thing(
             else (remove_class_ids or [], add_class_ids or [])
         )
         field_values = patch.pop("field_values", None)
-        if patch.get("asset_id") is not None or class_ids is not None or field_values is not None:
+        if (
+            patch.get("asset_id") is not None
+            or class_ids is not None
+            or field_values is not None
+            or status_inside
+        ):
             # Asset ids are handed out, and the classes' edits and deletes check
-            # the Things that carry them, under this lock.
+            # the Things that carry them, under this lock; what is inside a
+            # Thing stays inside it while its status spreads.
             await tree.lock_tree(db, workspace_id)
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
         if patch.get("asset_id") is not None:
@@ -275,6 +282,9 @@ async def update_thing(
             db.add(event(workspace_id, thing.id, "updated", payload_out, save_id))
         if status_change:
             db.add(event(workspace_id, thing.id, "status_changed", status_change))
+        marked_inside = 0
+        if status_inside:
+            marked_inside = await _mark_inside(db, workspace_id, thing, status, status_note)
         # A value written into a hidden built-in class shows it again.
         revealed = builtin.reveal_written(
             workspace_id, thing, {field: patch[field] for field in changes}
@@ -312,6 +322,7 @@ async def update_thing(
             or notes_changed
             or tag_change
             or status_change
+            or marked_inside
             or revealed
             or blocks
             or classes_changed
@@ -323,6 +334,46 @@ async def update_thing(
         result = await reloaded_thing(db, workspace_id, thing.id)
         await uow.commit()
         return result
+
+
+async def _mark_inside(
+    db: AsyncSession,
+    workspace_id: UUID,
+    container: Thing,
+    status: str,
+    note: str | None,
+) -> int:
+    """Every Thing inside ``container``, at any depth, that is not ``status``
+    yet takes it, each with its own entry naming the container (and the note
+    that explains it). Under the tree lock, in the caller's transaction."""
+
+    walk = tree.descendants_cte(workspace_id, [container.id])
+    inside = (
+        (
+            await db.execute(
+                select(Thing)
+                .where(
+                    Thing.workspace_id == workspace_id,
+                    Thing.id.in_(select(walk.c.id)),
+                    Thing.status != status,
+                )
+                .order_by(Thing.id)
+                .with_for_update()
+            )
+        )
+        .scalars()
+        .all()
+    )
+    went_with = presenters.ref(container)
+    now = utc_now()
+    for thing in inside:
+        change: dict = {"from": thing.status, "to": status, "container": went_with}
+        if note is not None:
+            change["note"] = note
+        thing.status = status
+        thing.updated_at = now
+        db.add(event(workspace_id, thing.id, "status_changed", change))
+    return len(inside)
 
 
 async def move_thing(
