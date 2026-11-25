@@ -2554,7 +2554,7 @@
             "items": {
               "$ref": "#/components/schemas/ClassFileClassIn"
             },
-            "maxItems": 200,
+            "maxItems": 500,
             "title": "Classes",
             "type": "array"
           },
@@ -2680,6 +2680,11 @@
           "things_count": {
             "title": "Things Count",
             "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
           }
         },
         "required": [
@@ -2689,7 +2694,8 @@
           "existing_name",
           "things_count",
           "keep_both_name",
-          "replace_drops"
+          "replace_drops",
+          "updated_at"
         ],
         "title": "ClassImportConflictOut",
         "type": "object"
@@ -2708,9 +2714,9 @@
           },
           "resolutions": {
             "additionalProperties": {
-              "$ref": "#/components/schemas/ClassConflict"
+              "$ref": "#/components/schemas/ClassResolutionIn"
             },
-            "maxProperties": 200,
+            "maxProperties": 500,
             "propertyNames": {
               "maxLength": 360,
               "minLength": 1
@@ -2960,6 +2966,26 @@
           "name"
         ],
         "title": "ClassRefOut",
+        "type": "object"
+      },
+      "ClassResolutionIn": {
+        "additionalProperties": false,
+        "description": "What to do with a conflict, and the workspace's class as the preview\nshowed it (its ``updated_at``): a class changed since is not replaced,\nskipped or kept beside the file's (409 ``class.stale``), since the person\nchose for the class they were shown.",
+        "properties": {
+          "choice": {
+            "$ref": "#/components/schemas/ClassConflict"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "choice",
+          "updated_at"
+        ],
+        "title": "ClassResolutionIn",
         "type": "object"
       },
       "ClassUpdateIn": {
@@ -23019,6 +23045,7 @@
                 "format": "uuid",
                 "type": "string"
               },
+              "maxItems": 500,
               "title": "Class Id",
               "type": "array"
             }
@@ -23386,7 +23413,7 @@
     },
     "/api/classes/import": {
       "post": {
-        "description": "Import a classes file in one transaction: new classes are added, each\nconflict resolved as ``resolutions`` says. Replace saves the class as the\neditor does (a field the file leaves out is deleted with its values, in\nthe Things' history); nothing is saved if any part is refused.",
+        "description": "Import a classes file in one transaction: new classes are added, each\nconflict resolved as ``resolutions`` says, for the class the preview\nshowed (its ``updated_at``; one changed since is a 409 ``class.stale``). Replace saves the class as the\neditor does (a field the file leaves out is deleted with its values, in\nthe Things' history); nothing is saved if any part is refused.",
         "operationId": "import_classes_api_classes_import_post",
         "parameters": [
           {
@@ -23731,6 +23758,7 @@
                             "class.field_type_in_use",
                             "class.import_unresolved",
                             "class.name_taken",
+                            "class.stale",
                             "thing.slot_max_below_count"
                           ],
                           "type": "string"
@@ -23775,7 +23803,7 @@
                 }
               }
             },
-            "description": "Application error: class.field_type_in_use, class.import_unresolved, class.name_taken, thing.slot_max_below_count"
+            "description": "Application error: class.field_type_in_use, class.import_unresolved, class.name_taken, class.stale, thing.slot_max_below_count"
           },
           "413": {
             "content": {

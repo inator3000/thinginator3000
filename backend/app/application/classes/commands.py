@@ -87,7 +87,7 @@ async def _accepted_classes_exist(
         raise errors.accepts_class_not_found()
 
 
-def _instant(value: datetime | None) -> datetime | None:
+def instant(value: datetime | None) -> datetime | None:
     # SQLite hands back naive datetimes; they were written in UTC.
     if value is not None and value.tzinfo is None:
         return value.replace(tzinfo=UTC)
@@ -99,7 +99,7 @@ def check_unchanged(updated_at: datetime | None, read: datetime | None) -> None:
     editor read: it would put back the fields as they were, deleting one
     added meanwhile with its values. The caller holds the tree lock."""
 
-    if _instant(updated_at) != _instant(read):
+    if instant(updated_at) != instant(read):
         raise errors.class_stale()
 
 

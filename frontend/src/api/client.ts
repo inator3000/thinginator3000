@@ -7,7 +7,7 @@ import type {
   BuiltinBlock,
   BuiltinClass,
   BuiltinClassInput,
-  ClassConflictChoice,
+  ClassResolution,
   ClassFile,
   ClassImported,
   ClassImportPreview,
@@ -502,10 +502,13 @@ export const api = {
       method: 'POST',
       json: { file },
     }),
-  /** One transaction; 409 `class.import_unresolved` when a conflict has no choice. */
+  /**
+   * One transaction; 409 `class.import_unresolved` when a conflict has no
+   * choice, `class.stale` when its class changed since the preview.
+   */
   importClasses: (
     file: unknown,
-    resolutions: Record<string, ClassConflictChoice>,
+    resolutions: Record<string, ClassResolution>,
     builtinOrder: boolean,
   ) =>
     request<ClassImported>('/classes/import', {

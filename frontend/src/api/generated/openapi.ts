@@ -585,7 +585,8 @@ export interface paths {
         /**
          * Import Classes
          * @description Import a classes file in one transaction: new classes are added, each
-         *     conflict resolved as ``resolutions`` says. Replace saves the class as the
+         *     conflict resolved as ``resolutions`` says, for the class the preview
+         *     showed (its ``updated_at``; one changed since is a 409 ``class.stale``). Replace saves the class as the
          *     editor does (a field the file leaves out is deleted with its values, in
          *     the Things' history); nothing is saved if any part is refused.
          */
@@ -3980,6 +3981,11 @@ export interface components {
             replace_drops: string[];
             /** Things Count */
             things_count: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /**
          * ClassImportIn
@@ -3996,7 +4002,7 @@ export interface components {
             file: components["schemas"]["ClassFileIn"];
             /** Resolutions */
             resolutions?: {
-                [key: string]: components["schemas"]["ClassConflict"];
+                [key: string]: components["schemas"]["ClassResolutionIn"];
             };
         };
         /** ClassImportNewOut */
@@ -4082,6 +4088,21 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /**
+         * ClassResolutionIn
+         * @description What to do with a conflict, and the workspace's class as the preview
+         *     showed it (its ``updated_at``): a class changed since is not replaced,
+         *     skipped or kept beside the file's (409 ``class.stale``), since the person
+         *     chose for the class they were shown.
+         */
+        ClassResolutionIn: {
+            choice: components["schemas"]["ClassConflict"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /**
          * ClassUpdateIn
@@ -11475,7 +11496,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: class.field_type_in_use, class.import_unresolved, class.name_taken, thing.slot_max_below_count */
+            /** @description Application error: class.field_type_in_use, class.import_unresolved, class.name_taken, class.stale, thing.slot_max_below_count */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11484,7 +11505,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "class.field_type_in_use" | "class.import_unresolved" | "class.name_taken" | "thing.slot_max_below_count";
+                            code: "class.field_type_in_use" | "class.import_unresolved" | "class.name_taken" | "class.stale" | "thing.slot_max_below_count";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

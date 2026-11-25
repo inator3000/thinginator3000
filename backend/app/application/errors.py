@@ -174,6 +174,8 @@ DEFAULT_CLASS_NOT_FOUND = "settings.default_class_not_found"
 CLASS_FILE_OUTSIDE = "class.file_reference_outside"
 CLASS_FILE_REFERENCE = "class.file_reference_invalid"
 CLASS_IMPORT_UNRESOLVED = "class.import_unresolved"
+CLASS_EXPORT_TOO_MANY = "class.export_too_many"
+CLASS_FILE_TOO_MANY = "class.file_too_many"
 
 
 def class_not_found() -> NotFoundError:
@@ -310,6 +312,32 @@ def class_file_reference(field: str, reference: str, reason: str) -> InvalidInpu
         CLASS_FILE_REFERENCE,
         f"{field} follows {reference}: {reason}",
         params={"field": field, "reference": reference, "reason": reason},
+    )
+
+
+def class_import_changed(names: list[str]) -> ConflictError:
+    # A class of a conflict saved after the preview: the choice was for the one shown.
+    return ConflictError(
+        CLASS_STALE,
+        "These classes changed after the preview: look at the preview again",
+        params={"classes": ", ".join(names)},
+    )
+
+
+def class_export_too_many(count: int, most: int) -> InvalidInputError:
+    return InvalidInputError(
+        CLASS_EXPORT_TOO_MANY,
+        f"These are {count} classes, and a file holds at most {most}: "
+        "select fewer classes and export them in parts",
+        params={"count": count, "most": most},
+    )
+
+
+def class_file_too_many(count: int, most: int) -> InvalidInputError:
+    return InvalidInputError(
+        CLASS_FILE_TOO_MANY,
+        f"The file has {count} classes, and an import takes at most {most}: split it in parts",
+        params={"count": count, "most": most},
     )
 
 

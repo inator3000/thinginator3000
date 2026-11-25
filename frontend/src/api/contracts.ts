@@ -151,6 +151,7 @@ export type ClassFileInput = Component<'ClassFileIn'>
 export type ClassImportPreview = Component<'ClassImportPreviewOut'>
 export type ClassImportConflict = Component<'ClassImportConflictOut'>
 export type ClassConflictChoice = Component<'ClassConflict'>
+export type ClassResolution = Component<'ClassResolutionIn'>
 export type ClassImported = Component<'ClassImportedOut'>
 export type BuiltinClassInput = Component<'BuiltinClassIn'>
 export type BuiltinFieldInput = Component<'BuiltinFieldIn'>

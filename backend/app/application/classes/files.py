@@ -30,6 +30,7 @@ from app.application.classes import commands, follow, queries, state
 from app.application.thing_query.sections import reserved_section
 from app.application.things import builtin, tree
 from app.contracts.class_files import (
+    CLASS_FILE_MAX_CLASSES,
     ClassConflict,
     ClassFileBuiltinIn,
     ClassFileBuiltinOut,
@@ -53,6 +54,8 @@ from db.models import ClassField, ThingClass, utc_now
 # The search's built-in sections: ``purchase.price`` is no class's field.
 SECTIONS = {spec.key: spec for spec in builtin_fields.BLOCK_SPECS}
 NAME_MAX = 120
+# The most classes a file holds, written and read alike.
+MAX_CLASSES = CLASS_FILE_MAX_CLASSES
 
 
 async def _custom_classes(db: AsyncSession, workspace_id: UUID) -> list[ThingClass]:
@@ -166,14 +169,18 @@ async def export_classes(
             row = rows.get(spec.key)
             if row is None or not row.field_order:
                 continue
-            names = {str(item.id): ref_key(item.name) for item in row.fields}
+            custom_keys = {str(item.id): ref_key(item.name) for item in row.fields}
             columns = {item.column: item.key for item in spec.fields}
-            order = builtin_fields.order_of(spec, list(names), row.field_order)
+            order = builtin_fields.order_of(spec, list(custom_keys), row.field_order)
             orders.append(
                 ClassFileBuiltinOut(
-                    block=spec.key, order=[columns.get(entry) or names[entry] for entry in order]
+                    block=spec.key,
+                    order=[columns.get(entry) or custom_keys[entry] for entry in order],
                 )
             )
+    if len(out) > MAX_CLASSES:
+        # Import would refuse the file.
+        raise errors.class_export_too_many(len(out), MAX_CLASSES)
     return ClassFileOut(classes=out, builtin=orders or None)
 
 
@@ -262,6 +269,8 @@ class _Plan:
 
 
 async def _plan(db: AsyncSession, workspace_id: UUID, file: ClassFileIn) -> _Plan:
+    if len(file.classes) > MAX_CLASSES:
+        raise errors.class_file_too_many(len(file.classes), MAX_CLASSES)
     _check_file(file)
     existing = {ref_key(cls.name): cls for cls in await _custom_classes(db, workspace_id)}
     for cls in file.classes:
@@ -323,6 +332,7 @@ async def preview_import(
                 things_count=counts[mine.id],
                 keep_both_name=plan.keep_both_names[cls.key],
                 replace_drops=[item.name for item in mine.fields if ref_key(item.name) not in keys],
+                updated_at=commands.instant(mine.updated_at),
             )
         )
     return ClassImportPreviewOut(
@@ -369,11 +379,24 @@ async def import_classes(
         unresolved = [cls.name for cls in plan.conflicts if cls.key not in payload.resolutions]
         if unresolved:
             raise errors.class_import_unresolved(unresolved)
+        # Each choice was made for the class the preview showed.
+        changed = [
+            cls.name
+            for cls in plan.conflicts
+            if commands.instant(plan.existing[cls.key].updated_at)
+            != commands.instant(payload.resolutions[cls.key].updated_at)
+        ]
+        if changed:
+            raise errors.class_import_changed(changed)
 
         targets: dict[str, _Target] = {}
         new: list[ThingClass] = []
         for source in file.classes:
-            how = payload.resolutions[source.key].value if source.key in plan.existing else "create"
+            how = (
+                payload.resolutions[source.key].choice.value
+                if source.key in plan.existing
+                else "create"
+            )
             if how in ("create", ClassConflict.KEEP_BOTH.value):
                 name = plan.keep_both_names.get(source.key, source.name)
                 cls = ThingClass(

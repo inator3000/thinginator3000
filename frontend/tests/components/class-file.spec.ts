@@ -293,6 +293,7 @@ describe('Classes → Import', () => {
           things_count: 2,
           keep_both_name: 'Server 2',
           replace_drops: ['Old'],
+          updated_at: '2026-11-20T10:00:00Z',
         },
       ],
       builtin: [],
@@ -323,10 +324,71 @@ describe('Classes → Import', () => {
     button('Import', dialog() ?? document).click()
     await flushPromises()
 
-    expect(api.importClasses).toHaveBeenCalledWith(sent, { server: 'keep_both' }, true)
+    // The choice goes with the class as the preview showed it.
+    expect(api.importClasses).toHaveBeenCalledWith(
+      sent,
+      { server: { choice: 'keep_both', updated_at: '2026-11-20T10:00:00Z' } },
+      true,
+    )
     expect(dialog()).toBeNull()
     expect(text(document.body)).toContain('Classes imported: 2 created')
     expect(api.classes).toHaveBeenCalled()
+  })
+
+  it('looks again when a class changed after the preview, keeping the choices made', async () => {
+    await open()
+    await paste(PASTED)
+    const conflict = (updatedAt: string, drops: string[]) => ({
+      create: [],
+      conflicts: [
+        {
+          key: 'server',
+          name: 'Server',
+          existing_id: SERVER.id,
+          existing_name: 'Server',
+          things_count: 2,
+          keep_both_name: 'Server 2',
+          replace_drops: drops,
+          updated_at: updatedAt,
+        },
+      ],
+      builtin: [],
+    })
+    api.previewClassImport.mockResolvedValueOnce(conflict('2026-11-20T10:00:00Z', ['Old']))
+    button('Preview', dialog() ?? document).click()
+    await flushPromises()
+    await choose('Server: what to do', 'replace')
+
+    api.importClasses.mockRejectedValueOnce(
+      new ApiError(
+        new Response(null, { status: 409 }),
+        'Conflict',
+        {
+          detail: {
+            code: 'class.stale',
+            message: 'These classes changed after the preview: look at the preview again',
+            params: { classes: 'Server' },
+          },
+        },
+        'POST',
+      ),
+    )
+    api.previewClassImport.mockResolvedValueOnce(
+      conflict('2026-11-25T12:00:00Z', ['Old', 'Serial']),
+    )
+    button('Import', dialog() ?? document).click()
+    await flushPromises()
+
+    expect(text(dialog())).toContain('These classes changed after the preview')
+    expect(text(dialog())).toContain('Replace deletes Old, Serial')
+    api.importClasses.mockResolvedValueOnce({ created: [], replaced: [], skipped: [], builtin: [] })
+    button('Import', dialog() ?? document).click()
+    await flushPromises()
+    expect(api.importClasses).toHaveBeenLastCalledWith(
+      expect.anything(),
+      { server: { choice: 'replace', updated_at: '2026-11-25T12:00:00Z' } },
+      true,
+    )
   })
 
   it('shows a file of another version as the problem, and asks the server nothing', async () => {

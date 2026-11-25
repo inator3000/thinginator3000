@@ -10,6 +10,7 @@ from app.application import errors
 from app.application.classes import commands, files, queries
 from app.application.things import builtin
 from app.contracts.class_files import (
+    CLASS_FILE_MAX_CLASSES,
     ClassFileOut,
     ClassImportedOut,
     ClassImportIn,
@@ -108,11 +109,12 @@ async def create_class(
     "/classes/export",
     response_model=ClassFileOut,
     response_model_exclude_none=True,
-    responses=error_responses(errors.CLASS_NOT_FOUND),
+    responses=error_responses(errors.CLASS_NOT_FOUND, errors.CLASS_EXPORT_TOO_MANY),
 )
 async def export_classes(
     class_id: list[UUID] = Query(
         default_factory=list,
+        max_length=CLASS_FILE_MAX_CLASSES,
         description=(
             "The classes to export (repeat it), with every class they refer to (a slot's "
             "accepted classes, the class of a field one follows). None: every custom class."
@@ -140,6 +142,7 @@ async def export_classes(
     responses=error_responses(
         errors.CLASS_FILE_OUTSIDE,
         errors.CLASS_FILE_REFERENCE,
+        errors.CLASS_FILE_TOO_MANY,
         errors.CLASS_NAME_RESERVED,
         errors.FIELD_SOURCE_INVALID,
     ),
@@ -163,6 +166,8 @@ async def preview_class_import(
         errors.CLASS_FILE_OUTSIDE,
         errors.CLASS_FILE_REFERENCE,
         errors.CLASS_IMPORT_UNRESOLVED,
+        errors.CLASS_STALE,
+        errors.CLASS_FILE_TOO_MANY,
         errors.CLASS_NAME_TAKEN,
         errors.CLASS_NAME_RESERVED,
         errors.CLASS_FIELD_TYPE_IN_USE,
@@ -177,7 +182,8 @@ async def import_classes(
     db: AsyncSession = Depends(get_db),
 ):
     """Import a classes file in one transaction: new classes are added, each
-    conflict resolved as ``resolutions`` says. Replace saves the class as the
+    conflict resolved as ``resolutions`` says, for the class the preview
+    showed (its ``updated_at``; one changed since is a 409 ``class.stale``). Replace saves the class as the
     editor does (a field the file leaves out is deleted with its values, in
     the Things' history); nothing is saved if any part is refused."""
 

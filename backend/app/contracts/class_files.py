@@ -13,6 +13,7 @@ version, and a server that does not read it says so instead of guessing.
 
 from __future__ import annotations
 
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
@@ -39,6 +40,9 @@ from app.contracts.things import BuiltinBlock
 
 CLASS_FILE_KIND = "classes"
 CLASS_FILE_VERSION = 1
+# The most classes a file holds: what Export writes and Import reads (a
+# workspace with more exports them in parts).
+CLASS_FILE_MAX_CLASSES = 500
 
 Key = Annotated[str, bounded_string(min_length=1, max_length=360, single_line=True)]
 # ``class.field``: a field of a class in the file, or of a built-in section
@@ -173,9 +177,9 @@ class ClassFileIn(StrictRequestModel):
 
     kind: Literal["classes"]
     version: Literal[1]
-    classes: Annotated[list[ClassFileClassIn], bounded_collection(max_length=200)] = Field(
-        default_factory=list
-    )
+    classes: Annotated[
+        list[ClassFileClassIn], bounded_collection(max_length=CLASS_FILE_MAX_CLASSES)
+    ] = Field(default_factory=list)
     builtin: Annotated[list[ClassFileBuiltinIn], bounded_collection(max_length=2)] = Field(
         default_factory=list
     )
@@ -255,15 +259,25 @@ class ClassImportPreviewIn(StrictRequestModel):
     file: ClassFileIn
 
 
+class ClassResolutionIn(StrictRequestModel):
+    """What to do with a conflict, and the workspace's class as the preview
+    showed it (its ``updated_at``): a class changed since is not replaced,
+    skipped or kept beside the file's (409 ``class.stale``), since the person
+    chose for the class they were shown."""
+
+    choice: ClassConflict
+    updated_at: datetime
+
+
 class ClassImportIn(StrictRequestModel):
     """``resolutions``: what to do with each class of the file whose key a
     class of the workspace has (``ClassImportPreviewOut.conflicts``), by key;
     every such class needs one."""
 
     file: ClassFileIn
-    resolutions: Annotated[dict[Key, ClassConflict], bounded_collection(max_length=200)] = Field(
-        default_factory=dict
-    )
+    resolutions: Annotated[
+        dict[Key, ClassResolutionIn], bounded_collection(max_length=CLASS_FILE_MAX_CLASSES)
+    ] = Field(default_factory=dict)
     # Set the built-in classes' field order the file has (``builtin``).
     builtin_order: bool = True
 
@@ -285,6 +299,8 @@ class ClassImportConflictOut(StrictResponseModel):
     # Replace deletes these fields of the workspace's class (the file has
     # none of their key), with the values Things hold in them.
     replace_drops: list[str]
+    # The class as the preview read it: the import sends it back with the choice.
+    updated_at: datetime
 
 
 class ClassImportBuiltinOut(StrictResponseModel):

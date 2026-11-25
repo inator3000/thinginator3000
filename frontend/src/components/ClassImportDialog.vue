@@ -2,12 +2,15 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import {
   Button,
+  CardRows,
   Checkbox,
   FormStack,
   InlineNotice,
   Loading,
   Modal,
   ModalFooter,
+  Row,
+  SectionHeader,
   SegmentedPicker,
   requestFailureMessage,
 } from '@inator/ui-kit/v2'
@@ -152,7 +155,13 @@ async function apply() {
   busy.value = true
   failure.value = ''
   try {
-    const done = await api.importClasses(sent.value, choices.value, builtinOrder.value)
+    const resolutions = Object.fromEntries(
+      preview.value.conflicts.map((one) => [
+        one.key,
+        { choice: choices.value[one.key] ?? 'skip', updated_at: one.updated_at },
+      ]),
+    )
+    const done = await api.importClasses(sent.value, resolutions, builtinOrder.value)
     emit('imported', done)
     // Imported: nothing left to lose by closing.
     text.value = ''
@@ -229,42 +238,44 @@ function things(count: number) {
     </FormStack>
     <FormStack v-else>
       <section v-if="preview.create.length" class="c-import__group" aria-label="New classes">
-        <h3 class="c-import__heading">
-          New <span class="t-mono t-muted">{{ preview.create.length }}</span>
-        </h3>
-        <p class="c-import__names">{{ preview.create.map((one) => one.name).join(', ') }}</p>
+        <SectionHeader title="New" :hint="String(preview.create.length)" size="sm" />
+        <CardRows>
+          <Row v-for="one in preview.create" :key="one.key" :interactive="false">
+            <span class="t-line t-strong">{{ one.name }}</span>
+          </Row>
+        </CardRows>
       </section>
       <section v-if="preview.conflicts.length" class="c-import__group" aria-label="Conflicts">
-        <h3 class="c-import__heading">
-          Already here <span class="t-mono t-muted">{{ preview.conflicts.length }}</span>
-        </h3>
-        <ul class="c-import__conflicts">
-          <li v-for="one in preview.conflicts" :key="one.key" class="c-import__conflict">
-            <div class="c-import__what">
-              <strong>{{ one.name }}</strong>
-              <span class="t-meta">
-                Yours: {{ one.existing_name }} · {{ things(one.things_count) }}
-              </span>
-              <span
-                v-if="choices[one.key] === 'replace' && one.replace_drops.length"
-                class="c-import__warn"
+        <SectionHeader title="Already here" :hint="String(preview.conflicts.length)" size="sm" />
+        <CardRows>
+          <Row v-for="one in preview.conflicts" :key="one.key" :interactive="false">
+            <span class="t-line t-strong">{{ one.name }}</span>
+            <span class="t-meta">
+              <span class="t-line"
+                >Yours: {{ one.existing_name }} · {{ things(one.things_count) }}</span
               >
-                Replace deletes {{ one.replace_drops.join(', ') }} and the values things hold in
-                {{ one.replace_drops.length === 1 ? 'it' : 'them' }}
-              </span>
-              <span v-else-if="choices[one.key] === 'keep_both'" class="t-meta">
-                Added as “{{ one.keep_both_name }}”
-              </span>
-            </div>
-            <SegmentedPicker
-              v-model="choices[one.key]"
-              :options="CHOICES"
-              size="small"
-              fit="content"
-              :aria-label="`${one.name}: what to do`"
-            />
-          </li>
-        </ul>
+            </span>
+            <span
+              v-if="choices[one.key] === 'replace' && one.replace_drops.length"
+              class="t-meta c-import__warn"
+            >
+              Replace deletes {{ one.replace_drops.join(', ') }} and the values things hold in
+              {{ one.replace_drops.length === 1 ? 'it' : 'them' }}
+            </span>
+            <span v-else-if="choices[one.key] === 'keep_both'" class="t-meta">
+              Added as “{{ one.keep_both_name }}”
+            </span>
+            <template #trailing>
+              <SegmentedPicker
+                v-model="choices[one.key]"
+                :options="CHOICES"
+                size="small"
+                fit="content"
+                :aria-label="`${one.name}: what to do`"
+              />
+            </template>
+          </Row>
+        </CardRows>
       </section>
       <Checkbox
         v-if="preview.builtin.length"
@@ -317,40 +328,9 @@ function things(count: number) {
 }
 .c-import__group {
   display: grid;
-  gap: 6px;
-}
-.c-import__heading {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-}
-.c-import__names {
-  margin: 0;
-}
-.c-import__conflicts {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.c-import__conflict {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-}
-.c-import__what {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
+  gap: 8px;
 }
 .c-import__warn {
   color: var(--color-danger);
-  font-size: 12px;
 }
 </style>
