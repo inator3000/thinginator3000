@@ -8,13 +8,23 @@ import {
   Icon,
   Modal,
   SelectionBar,
+  type SelectionScope,
   useConfirmAction,
   useToast,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
-import type { ThingClass, ThingList, ThingListItem, ThingRef, ThingStatus } from '../api/contracts'
+import type {
+  BulkSearchResult,
+  ThingClass,
+  ThingList,
+  ThingListItem,
+  ThingRef,
+  ThingSearch,
+  ThingStatus,
+} from '../api/contracts'
 import { BULK_MAX, type BulkReport, inTurns, reportText, reportTone } from '../lib/bulk'
+import { bySearch, thingsCount } from '../lib/bulkSearch'
 import { saveCsv } from '../lib/csvExport'
 import { useInsideCount } from '../lib/statusInside'
 import { STATUS_LABELS } from '../lib/things'
@@ -29,16 +39,31 @@ import StatusNoteModal from './StatusNoteModal.vue'
 // at once: Add to list, Add class, Move, Status, Export, Export CSV, Print labels, Delete. Each change
 // goes through a bulk route a Thing at a time; the toast says what came of
 // it, and `finish` hands the page the ids that failed, which stay picked.
+//
+// "Select all 312" (`scope` by search: more found than loaded) picks every
+// Thing the search finds, loaded or not, less those let go. Move, Status,
+// Add class and Delete then go to the server as the search
+// (`POST /things:bulk-search`), all together: it finds the search again as
+// it applies them, and when it finds another count now (a Thing added or
+// deleted meanwhile) nothing is changed and the bar asks again with that
+// count; a Thing refused fails it whole. Add to list, the exports and the
+// labels take the Things one by one, so they wait for Things picked so.
 // The exports change nothing: the picked stay picked. While an action runs
 // (`busy`, the page's too) nothing leaves selection: the page must be there
 // to take `finish` and load the list again.
 const props = withDefaults(
   defineProps<{
     picked: readonly ThingListItem[]
-    /** Every loaded Thing is picked. */
+    /** Every Thing Select all picks is picked. */
     allPicked: boolean
-    /** "8 loaded of 214" while the search finds more than is loaded (`useRowSelection`'s `loadedOf`). */
-    loadedOf: string
+    /** How many are picked, loaded or not (`useRowSelection`'s `count`); the picked ones without it. */
+    count?: number
+    /** How many Select all picks: "Select all 214" (`useRowSelection`'s `allCount`). */
+    allCount?: number | null
+    /** What an action goes by: the picked ids (without it), or the search less those let go. */
+    scope?: SelectionScope
+    /** The search the list was asked with: what an action by search sends. */
+    search?: ThingSearch | null
     /** The table's columns as it shows them: what Export CSV writes (left out: the table's default ones). */
     columns?: readonly string[]
     /** The bar's Select all / Clear; Scan's selection has nothing more to pick. */
@@ -46,13 +71,23 @@ const props = withDefaults(
     /** What the bar's ✕ says: Done, or Scan's "Clear the selection". */
     doneLabel?: string
   }>(),
-  { columns: undefined, pickAll: true, doneLabel: 'Done' },
+  {
+    count: undefined,
+    allCount: null,
+    scope: undefined,
+    search: null,
+    columns: undefined,
+    pickAll: true,
+    doneLabel: 'Done',
+  },
 )
 const emit = defineEmits<{
   pickAll: [on: boolean]
   done: []
   /** An action ran: these failed (picked still), the others changed. */
   finish: [failed: string[]]
+  /** The search finds another count now and the user did not go on: load the list again. */
+  stale: []
 }>()
 
 const toast = useToast()
@@ -65,7 +100,14 @@ const exporting = ref(false)
 const moving = ref(false)
 const failure = ref('')
 
-const count = computed(() => props.picked.length)
+const count = computed(() => props.count ?? props.picked.length)
+const searchScope = computed(() =>
+  props.scope?.kind === 'search' && props.search ? props.scope : null,
+)
+// Add to list, the exports and the labels go by ids: not for a whole search.
+const byIdsOnly = computed(() =>
+  searchScope.value ? 'Pick the things one by one for this' : undefined,
+)
 const ids = computed(() => props.picked.map((thing) => thing.id))
 const names = computed(() => new Map(props.picked.map((thing) => [thing.id, thing.name])))
 // Where they all are now: the place Move marks "here now", if they share one.
@@ -121,6 +163,17 @@ async function addClass(cls: ThingClass) {
   busy.value = true
   failure.value = ''
   try {
+    if (searchScope.value) {
+      const result = await actBySearch({ action: 'class', class_id: cls.id }, 'Give').catch(
+        inDialog(`“${cls.name}” could not be added`),
+      )
+      if (result) {
+        classing.value = false
+        const had = result.unchanged ? `; ${result.unchanged} had it already` : ''
+        done(`Gave ${thingsCount(result.done)} the class “${cls.name}”${had}`)
+      }
+      return
+    }
     const result = await inTurns(
       ids.value,
       (turn) => api.bulkThings({ action: 'class', ids: turn, class_id: cls.id }),
@@ -148,6 +201,16 @@ async function moveTo(parentId: string | null, path: ThingRef[]) {
   failure.value = ''
   const where = parentId === null ? ' to the top level' : ` to ${path[path.length - 1]?.name}`
   try {
+    if (searchScope.value) {
+      const result = await actBySearch({ action: 'move', parent_id: parentId }, 'Move').catch(
+        inDialog('They could not be moved'),
+      )
+      if (result) {
+        moving.value = false
+        done(`Moved ${thingsCount(result.done)}${where}`)
+      }
+      return
+    }
     const result = await inTurns(
       ids.value,
       (turn) => api.bulkThings({ action: 'move', ids: turn, parent_id: parentId }),
@@ -176,6 +239,16 @@ const statusTarget = ref<ThingStatus | null>(null)
 const askingStatus = ref(false)
 async function pickStatus(key: string | number) {
   const status = key as ThingStatus
+  if (searchScope.value) {
+    const label = STATUS_LABELS[status].toLowerCase()
+    const yes = await confirmAction({
+      title: `Mark ${thingsCount(count.value)} ${label}?`,
+      content: `Every thing the search finds${letGo()}, loaded or not.`,
+      confirmLabel: `Mark ${label}`,
+    })
+    if (!yes) return
+    return setStatus(status, false)
+  }
   const holding = props.picked.some((thing) => thing.children_count > 0)
   if (!holding || !(await inside.ask(ids.value, status))) return setStatus(status, false)
   statusTarget.value = status
@@ -187,8 +260,14 @@ async function confirmStatus(_note: string, alsoInside: boolean) {
   askingStatus.value = false
 }
 async function setStatus(status: ThingStatus, alsoInside: boolean) {
+  const label = STATUS_LABELS[status].toLowerCase()
   busy.value = true
   try {
+    if (searchScope.value) {
+      const result = await actBySearch({ action: 'status', status }, 'Mark').catch(said)
+      if (result) done(`Marked ${thingsCount(result.done)} ${label}`)
+      return
+    }
     const result = await inTurns(
       ids.value,
       (turn) =>
@@ -202,10 +281,83 @@ async function setStatus(status: ThingStatus, alsoInside: boolean) {
     )
     report(
       result,
-      reportText(result, 'Marked', names.value, {
-        where: ` ${STATUS_LABELS[status].toLowerCase()}`,
-      }),
+      reportText(result, 'Marked', names.value, { where: ` ${label}` }),
     )
+  } finally {
+    busy.value = false
+  }
+}
+
+// " but the 3 you let go": the Things left out of a whole search.
+function letGo(): string {
+  const left = searchScope.value?.excludeIds.length ?? 0
+  return left ? ` but the ${left} you let go` : ''
+}
+
+// An action by search. When the server finds another count now, nothing was
+// changed: the question says so and goes on with that count if the user
+// agrees; if not, the list loads again to show what is there now.
+async function actBySearch(
+  action:
+    | { action: 'move'; parent_id: string | null }
+    | { action: 'status'; status: ThingStatus }
+    | { action: 'class'; class_id: string }
+    | { action: 'delete'; children: 'move_to_parent' },
+  verb: string,
+): Promise<BulkSearchResult | null> {
+  const scope = searchScope.value
+  const search = props.search
+  if (!scope || !search) return null
+  const result = await bySearch(
+    (n) => api.bulkThingsBySearch({ ...action, search, exclude_ids: scope.excludeIds, count: n }),
+    scope.count,
+    (now) =>
+      confirmAction({
+        title: `The search finds ${thingsCount(now)} now`,
+        content: `Not ${scope.count}: things were added, changed or deleted meanwhile, and nothing was changed. ${verb} the ${thingsCount(now)} it finds now?`,
+        confirmLabel: `${verb} ${now}`,
+        tone: action.action === 'delete' ? 'danger' : undefined,
+      }),
+  )
+  if (!result) emit('stale')
+  return result
+}
+
+// A whole search done: said, selection ends, the list loads again.
+function done(text: string) {
+  toast.success(text)
+  emit('finish', [])
+}
+
+// A refusal of an action by search, said in its open dialog (nothing changed: it stays open).
+function inDialog(fallback: string) {
+  return (error: unknown): null => {
+    failure.value = requestFailureMessage(error, fallback)
+    return null
+  }
+}
+
+// A refusal of an action by search with no dialog of its own to say it in.
+function said(error: unknown): null {
+  toast.error(requestFailureMessage(error, 'Nothing was changed'))
+  return null
+}
+
+async function removeBySearch() {
+  const yes = await confirmAction({
+    title: `Delete ${thingsCount(count.value)}?`,
+    content: `Every thing the search finds${letGo()}, loaded or not, disappears from your things. What they hold moves up to where they are. To keep one in its history instead, mark it gone.`,
+    confirmLabel: 'Delete',
+    tone: 'danger',
+  })
+  if (!yes) return
+  busy.value = true
+  try {
+    const result = await actBySearch(
+      { action: 'delete', children: 'move_to_parent' },
+      'Delete',
+    ).catch(said)
+    if (result) done(`Deleted ${thingsCount(result.done)}`)
   } finally {
     busy.value = false
   }
@@ -214,6 +366,7 @@ async function setStatus(status: ThingStatus, alsoInside: boolean) {
 // At most this many named in the question; the rest are counted.
 const NAMED = 5
 async function remove() {
+  if (searchScope.value) return removeBySearch()
   const picked = props.picked
   const shown = picked.slice(0, NAMED).map((thing) => `“${thing.name}”`)
   const rest = picked.length - shown.length
@@ -298,7 +451,7 @@ function openMove() {
   <SelectionBar
     :count="count"
     :all-picked="allPicked"
-    :loaded-of="loadedOf"
+    :all-count="allCount"
     :busy="busy"
     label="Selected things"
     :pick-all="pickAll"
@@ -307,7 +460,12 @@ function openMove() {
     @done="emit('done')"
   >
     <template #actions>
-      <Button size="small" :disabled="!count || busy" @click="openList">
+      <Button
+        size="small"
+        :disabled="!count || busy || !!byIdsOnly"
+        :title="byIdsOnly"
+        @click="openList"
+      >
         <template #icon><Icon name="lists" /></template>
         Add to list
       </Button>
@@ -336,12 +494,18 @@ function openMove() {
         aria-label="Export the selected things"
         size="small"
         align="start"
-        :disabled="!count || busy || csvBusy"
+        :disabled="!count || busy || csvBusy || !!byIdsOnly"
+        :title="byIdsOnly"
         @select="exportAs"
       >
         <template #icon><Icon name="download" /></template>
       </ActionMenu>
-      <Button size="small" :disabled="!count || busy" @click="printLabels">
+      <Button
+        size="small"
+        :disabled="!count || busy || !!byIdsOnly"
+        :title="byIdsOnly"
+        @click="printLabels"
+      >
         <template #icon><Icon name="scan" /></template>
         Print labels
       </Button>

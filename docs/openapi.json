@@ -981,6 +981,31 @@
         "title": "BulkResultOut",
         "type": "object"
       },
+      "BulkSearchOut": {
+        "additionalProperties": false,
+        "description": "All of them changed together: how many were found and changed\n(``done``), and how many needed nothing (``unchanged``, a class one\ncarried already).",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "done",
+          "unchanged"
+        ],
+        "title": "BulkSearchOut",
+        "type": "object"
+      },
       "CardAggregate": {
         "enum": [
           "count",
@@ -11072,6 +11097,293 @@
           "status"
         ],
         "title": "ThingPathStepOut",
+        "type": "object"
+      },
+      "ThingSearchClassIn": {
+        "additionalProperties": false,
+        "description": "Every Thing found given one more class; one that carries it is ``unchanged``.",
+        "properties": {
+          "action": {
+            "const": "class",
+            "title": "Action",
+            "type": "string"
+          },
+          "class_id": {
+            "format": "uuid",
+            "title": "Class Id",
+            "type": "string"
+          },
+          "count": {
+            "maximum": 5000.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "exclude_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Exclude Ids",
+            "type": "array"
+          },
+          "search": {
+            "$ref": "#/components/schemas/ThingSearchIn"
+          }
+        },
+        "required": [
+          "search",
+          "count",
+          "action",
+          "class_id"
+        ],
+        "title": "ThingSearchClassIn",
+        "type": "object"
+      },
+      "ThingSearchDeleteIn": {
+        "additionalProperties": false,
+        "description": "Every Thing found deleted; ``children`` for the ones that hold others.",
+        "properties": {
+          "action": {
+            "const": "delete",
+            "title": "Action",
+            "type": "string"
+          },
+          "children": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChildrenPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "count": {
+            "maximum": 5000.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "exclude_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Exclude Ids",
+            "type": "array"
+          },
+          "search": {
+            "$ref": "#/components/schemas/ThingSearchIn"
+          }
+        },
+        "required": [
+          "search",
+          "count",
+          "action"
+        ],
+        "title": "ThingSearchDeleteIn",
+        "type": "object"
+      },
+      "ThingSearchIn": {
+        "additionalProperties": false,
+        "description": "The Things the Things page's search and filters find, as ``GET /things``\nreads the same parameters: the search ``q`` (docs/thing-query.md), inside\n``parent_id`` (directly) or ``within`` (anywhere), at the top level, places\nor not, of these statuses, tagged ``tag``, of the class ``class_id``,\nfilling a slot or not. Its sort and its columns change nothing found, and\nare not asked.",
+        "properties": {
+          "class_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Id"
+          },
+          "is_place": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Place"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "q": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q"
+          },
+          "slotted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slotted"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ThingStatus"
+                },
+                "maxItems": 3,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          },
+          "top_level": {
+            "default": false,
+            "title": "Top Level",
+            "type": "boolean"
+          },
+          "within": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Within"
+          }
+        },
+        "title": "ThingSearchIn",
+        "type": "object"
+      },
+      "ThingSearchMoveIn": {
+        "additionalProperties": false,
+        "description": "Every Thing found into one parent (``null``: the top level).",
+        "properties": {
+          "action": {
+            "const": "move",
+            "title": "Action",
+            "type": "string"
+          },
+          "count": {
+            "maximum": 5000.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "exclude_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Exclude Ids",
+            "type": "array"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "search": {
+            "$ref": "#/components/schemas/ThingSearchIn"
+          }
+        },
+        "required": [
+          "search",
+          "count",
+          "action",
+          "parent_id"
+        ],
+        "title": "ThingSearchMoveIn",
+        "type": "object"
+      },
+      "ThingSearchStatusIn": {
+        "additionalProperties": false,
+        "description": "Every Thing found to one status.",
+        "properties": {
+          "action": {
+            "const": "status",
+            "title": "Action",
+            "type": "string"
+          },
+          "count": {
+            "maximum": 5000.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "exclude_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Exclude Ids",
+            "type": "array"
+          },
+          "search": {
+            "$ref": "#/components/schemas/ThingSearchIn"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ThingStatus"
+          }
+        },
+        "required": [
+          "search",
+          "count",
+          "action",
+          "status"
+        ],
+        "title": "ThingSearchStatusIn",
         "type": "object"
       },
       "ThingSlotIn": {
@@ -80299,6 +80611,567 @@
           }
         ],
         "summary": "Bulk Things",
+        "tags": [
+          "things"
+        ]
+      }
+    },
+    "/api/things:bulk-search": {
+      "post": {
+        "description": "One action over every Thing a search finds (\"Select all 312\"), all\ntogether: ``search`` as ``GET /things`` takes it, less ``exclude_ids``,\n``count`` of them as the page said. The search is found again as the\naction is applied; another count changes nothing (409\nthing.bulk_count_changed, ``params.count`` the count now). ``move``,\n``status``, ``delete`` (``children`` for those that hold others) and\n``class`` as ``POST /things:bulk`` does each Thing, but in one\ntransaction: a Thing refused (thing.move_cycle, thing.has_children, …)\nfails the action whole with that code, the Thing's name before its\nmessage, and nothing is changed. At most 5000 (400 thing.bulk_too_many).",
+        "operationId": "bulk_things_by_search_api_things_bulk_search_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "discriminator": {
+                  "mapping": {
+                    "class": "#/components/schemas/ThingSearchClassIn",
+                    "delete": "#/components/schemas/ThingSearchDeleteIn",
+                    "move": "#/components/schemas/ThingSearchMoveIn",
+                    "status": "#/components/schemas/ThingSearchStatusIn"
+                  },
+                  "propertyName": "action"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ThingSearchMoveIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ThingSearchStatusIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ThingSearchDeleteIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ThingSearchClassIn"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkSearchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "thing.bulk_too_many",
+                            "thing.filter_conflict",
+                            "workspace_id_invalid",
+                            "workspace_required"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Application error: thing.bulk_too_many, thing.filter_conflict; The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces (workspace_id_invalid, workspace_required)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "code": {
+                              "enum": [
+                                "api_token_workspace_missing"
+                              ],
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "params": {
+                              "additionalProperties": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "workspace_mismatch",
+                            "workspace_read_only",
+                            "workspace_role_invalid",
+                            "workspace_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "class.not_found",
+                            "thing.parent_not_found",
+                            "workspace_not_found"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Application error: class.not_found, thing.parent_not_found; The workspace does not exist or the user is not a member of it (workspace_not_found)"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "request_body_timeout"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The request body was not received in time"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "thing.bulk_count_changed",
+                            "thing.has_children",
+                            "thing.move_cycle"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Application error: thing.bulk_count_changed, thing.has_children, thing.move_cycle"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "request_body_too_large"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The request body is larger than 1048576 bytes"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "database_busy"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The database is busy; retry after the Retry-After delay",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Bulk Things By Search",
         "tags": [
           "things"
         ]

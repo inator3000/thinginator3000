@@ -44,6 +44,8 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.MOVE_QUANTITY: application_error_http_spec(ErrorKind.CONFLICT),
     errors.HAS_CHILDREN: application_error_http_spec(ErrorKind.CONFLICT),
     errors.SUBTREE_CHANGED: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.BULK_COUNT_CHANGED: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.BULK_TOO_MANY: application_error_http_spec(ErrorKind.INVALID_INPUT),
     errors.FILTER_CONFLICT: application_error_http_spec(ErrorKind.INVALID_INPUT),
     errors.SORT_CONFLICT: application_error_http_spec(ErrorKind.INVALID_INPUT),
     errors.QUERY_INVALID: _unprocessable(),

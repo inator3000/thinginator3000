@@ -31,6 +31,7 @@ import {
   Select,
   type SelectOption,
   useCursorPager,
+  useListKeys,
   useMediaQuery,
   useRowSelection,
   useSelectionMode,
@@ -45,9 +46,11 @@ import type {
   ThingClass,
   ThingListItem,
   ThingRef,
+  ThingSearch,
   ThingStatus,
 } from '../../api/contracts'
 import ListSwitcher from '../../components/ListSwitcher.vue'
+import { DEFAULT_SEARCH_SETTING } from '../../lib/settingsLinks'
 import ThingsSelectionBar from '../../components/ThingsSelectionBar.vue'
 import ThingsTable from '../../components/ThingsTable.vue'
 import ImportModal from '../../components/ImportModal.vue'
@@ -580,6 +583,9 @@ async function hiddenByDefault(
   return shown.length || wider ? { each: shown, all: wider } : null
 }
 
+// The search the list now shown was asked with ("Select all 312" acts by it).
+const listedSearch = ref<ThingSearch | null>(null)
+
 // After a bulk action the list comes again as long as it was (at most a
 // request's worth), so what failed is still there, picked.
 const PAGE = 50
@@ -639,6 +645,8 @@ const pager = useCursorPager<ThingListItem>({
         page = await ask()
       }
       sentProblem.value = null
+      // What an action over the whole search sends: the search as asked.
+      if (!cursor) listedSearch.value = { q: q || undefined, within: place.value || undefined }
       // Nothing owned outside the places on arrival: is there anything at
       // all? An empty workspace offers its first Thing and the import.
       workspaceEmpty.value =
@@ -678,11 +686,17 @@ const refused = computed(() => !!sentProblem.value)
 // Selection, as in the kit's settings lists: Select (or a shift-click, or a
 // long press on a phone) enters it; a click or Enter/Space then picks a
 // Thing, a shift-click the run since the last one; Done or Esc leaves it.
-// "All" is every Thing loaded: the page loads them 50 at a time. Owners and
-// editors only: a viewer changes nothing, lists included, so has no Select.
+// "Select all 312" is every Thing the search finds, loaded or not (the page
+// loads them 50 at a time): Move, Status, Add class and Delete go to the
+// server by the search, less the Things let go. A new search ends it. Owners
+// and editors only: a viewer changes nothing, lists included, so has no Select.
 const phone = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
 const found = computed(() => (refused.value ? [] : (items.value as ThingListItem[])))
-const sel = useRowSelection(found, found, () => canEdit, { total })
+const sel = useRowSelection(found, found, () => canEdit, {
+  total,
+  matchAll: true,
+  search: () => `${sentQuery.value}\n${place.value}`,
+})
 const { selecting, toggleSelecting, onRow, onRowKey, press, unpress } = useSelectionMode(
   sel,
   phone,
@@ -698,6 +712,13 @@ const treeOn = computed(() => view.value === 'tree')
 // match. In the address, so a link (the old /places) opens it so.
 const allPlaces = computed(() => firstQueryValue(route.query.places) === 'all')
 const thingTree = useTemplateRef<InstanceType<typeof ThingTree>>('thingTree')
+// The keys over the tiles as the grid lays them out: one in the Tab order,
+// the arrows by its columns, Home/End, Enter opens, Space picks while selecting.
+useListKeys(useTemplateRef<HTMLElement>('tilesGrid'), {
+  items: '.t-tile',
+  layout: 'grid',
+  selecting,
+})
 const openAllLabel = computed(() => (thingTree.value?.allOpen ? 'Close all' : 'Open all'))
 function toggleAllPlaces() {
   void router.replace({
@@ -763,8 +784,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 // A bulk action ran: what failed stays picked, the rest is let go of (all
 // done: selecting ends), and the list loads again as long as it was.
 function bulkFinished(failed: string[]) {
+  sel.pickAll(false)
   sel.picked.value = new Set(failed)
   if (!failed.length) selecting.value = false
+  refill = Math.min(200, Math.max(PAGE, items.value.length))
+  void pager.reset()
+}
+
+// The search finds another count than the bar said: the list as it is now.
+function reloadList() {
   refill = Math.min(200, Math.max(PAGE, items.value.length))
   void pager.reset()
 }
@@ -1135,7 +1163,7 @@ onMounted(() => {
                 ><template v-if="subtitle"> · </template
                 ><RouterLink
                   class="t-default-search"
-                  to="/settings/general"
+                  :to="DEFAULT_SEARCH_SETTING"
                   :title="defaultTitle"
                   :aria-label="`${defaultTitle}. Change it in Settings`"
                   ><span
@@ -1295,7 +1323,7 @@ onMounted(() => {
           @release="unpress"
         />
         <CardContent v-else-if="found.length" padding="even">
-          <div class="t-tiles">
+          <div ref="tilesGrid" class="t-tiles">
             <ThingTile
               v-for="thing in found"
               :key="thing.id"
@@ -1317,11 +1345,15 @@ onMounted(() => {
         v-model:busy="bulkBusy"
         :picked="sel.pickedItems.value"
         :all-picked="sel.allPicked.value"
-        :loaded-of="sel.loadedOf.value"
+        :count="sel.count.value"
+        :all-count="sel.allCount.value"
+        :scope="sel.scope.value"
+        :search="listedSearch"
         :columns="shown"
         @pick-all="sel.pickAll"
         @done="toggleSelecting"
         @finish="bulkFinished"
+        @stale="reloadList"
       />
     </div>
 

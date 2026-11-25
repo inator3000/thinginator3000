@@ -11,6 +11,7 @@ from inator_backend_kit import StrictRequestModel, StrictResponseModel, bounded_
 from pydantic import AfterValidator, Field
 
 from app.contracts.lists import ItemNote
+from app.contracts.query_text import QueryText
 from app.contracts.things import ChildrenPolicy, ThingStatus
 
 # As many as the Things page loads at a time, four times over.
@@ -88,6 +89,99 @@ ThingBulkIn = Annotated[
     ThingBulkMoveIn | ThingBulkStatusIn | ThingBulkDeleteIn | ThingBulkClassIn,
     Field(discriminator="action"),
 ]
+
+
+# How many Things one action by search may change, all together. More answers
+# 400 thing.bulk_too_many: pick fewer, or narrow the search.
+BULK_SEARCH_MAX = 5000
+# How many Things such an action may leave out of the search (``exclude_ids``).
+BULK_EXCLUDE_MAX = 1000
+
+
+def _once_excluded(ids: list[UUID]) -> list[UUID]:
+    if len(set(ids)) != len(ids):
+        raise ValueError("Each Thing is left out once")
+    return ids
+
+
+ExcludeIds = Annotated[
+    list[UUID], bounded_collection(max_length=BULK_EXCLUDE_MAX), AfterValidator(_once_excluded)
+]
+
+
+class ThingSearchIn(StrictRequestModel):
+    """The Things the Things page's search and filters find, as ``GET /things``
+    reads the same parameters: the search ``q`` (docs/thing-query.md), inside
+    ``parent_id`` (directly) or ``within`` (anywhere), at the top level, places
+    or not, of these statuses, tagged ``tag``, of the class ``class_id``,
+    filling a slot or not. Its sort and its columns change nothing found, and
+    are not asked."""
+
+    q: Annotated[QueryText, Field(max_length=2000)] | None = None
+    parent_id: UUID | None = None
+    top_level: bool = False
+    within: UUID | None = None
+    is_place: bool | None = None
+    status: Annotated[list[ThingStatus], bounded_collection(max_length=3)] | None = None
+    tag: Annotated[QueryText, Field(max_length=64)] | None = None
+    class_id: UUID | None = None
+    slotted: bool | None = None
+
+
+class _BySearch(StrictRequestModel):
+    # What the search finds, as the page shows it.
+    search: ThingSearchIn
+    # The Things picked out of it: the action leaves them as they are.
+    exclude_ids: ExcludeIds = Field(default_factory=list)
+    # How many the page said the action changes ("Move 312 things"), the
+    # search's total less those left out. The server finds them again as it
+    # applies the action; another count (the list changed meanwhile) changes
+    # nothing and answers 409 thing.bulk_count_changed with the new ``count``.
+    count: Annotated[int, Field(ge=1, le=BULK_SEARCH_MAX)]
+
+
+class ThingSearchMoveIn(_BySearch):
+    """Every Thing found into one parent (``null``: the top level)."""
+
+    action: Literal["move"]
+    parent_id: UUID | None
+
+
+class ThingSearchStatusIn(_BySearch):
+    """Every Thing found to one status."""
+
+    action: Literal["status"]
+    status: ThingStatus
+
+
+class ThingSearchDeleteIn(_BySearch):
+    """Every Thing found deleted; ``children`` for the ones that hold others."""
+
+    action: Literal["delete"]
+    children: ChildrenPolicy | None = None
+
+
+class ThingSearchClassIn(_BySearch):
+    """Every Thing found given one more class; one that carries it is ``unchanged``."""
+
+    action: Literal["class"]
+    class_id: UUID
+
+
+ThingSearchBulkIn = Annotated[
+    ThingSearchMoveIn | ThingSearchStatusIn | ThingSearchDeleteIn | ThingSearchClassIn,
+    Field(discriminator="action"),
+]
+
+
+class BulkSearchOut(StrictResponseModel):
+    """All of them changed together: how many were found and changed
+    (``done``), and how many needed nothing (``unchanged``, a class one
+    carried already)."""
+
+    count: int
+    done: int
+    unchanged: int
 
 
 class ThingsExportIn(StrictRequestModel):

@@ -2841,6 +2841,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/things:bulk-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk Things By Search
+         * @description One action over every Thing a search finds ("Select all 312"), all
+         *     together: ``search`` as ``GET /things`` takes it, less ``exclude_ids``,
+         *     ``count`` of them as the page said. The search is found again as the
+         *     action is applied; another count changes nothing (409
+         *     thing.bulk_count_changed, ``params.count`` the count now). ``move``,
+         *     ``status``, ``delete`` (``children`` for those that hold others) and
+         *     ``class`` as ``POST /things:bulk`` does each Thing, but in one
+         *     transaction: a Thing refused (thing.move_cycle, thing.has_children, …)
+         *     fails the action whole with that code, the Thing's name before its
+         *     message, and nothing is changed. At most 5000 (400 thing.bulk_too_many).
+         */
+        post: operations["bulk_things_by_search_api_things_bulk_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/things:export": {
         parameters: {
             query?: never;
@@ -3527,6 +3556,20 @@ export interface components {
             /** Message */
             message?: string | null;
             outcome: components["schemas"]["BulkOutcome"];
+        };
+        /**
+         * BulkSearchOut
+         * @description All of them changed together: how many were found and changed
+         *     (``done``), and how many needed nothing (``unchanged``, a class one
+         *     carried already).
+         */
+        BulkSearchOut: {
+            /** Count */
+            count: number;
+            /** Done */
+            done: number;
+            /** Unchanged */
+            unchanged: number;
         };
         /**
          * CardAggregate
@@ -6889,6 +6932,111 @@ export interface components {
             is_place: boolean;
             /** Name */
             name: string;
+            status: components["schemas"]["ThingStatus"];
+        };
+        /**
+         * ThingSearchClassIn
+         * @description Every Thing found given one more class; one that carries it is ``unchanged``.
+         */
+        ThingSearchClassIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "class";
+            /**
+             * Class Id
+             * Format: uuid
+             */
+            class_id: string;
+            /** Count */
+            count: number;
+            /** Exclude Ids */
+            exclude_ids?: string[];
+            search: components["schemas"]["ThingSearchIn"];
+        };
+        /**
+         * ThingSearchDeleteIn
+         * @description Every Thing found deleted; ``children`` for the ones that hold others.
+         */
+        ThingSearchDeleteIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "delete";
+            children?: components["schemas"]["ChildrenPolicy"] | null;
+            /** Count */
+            count: number;
+            /** Exclude Ids */
+            exclude_ids?: string[];
+            search: components["schemas"]["ThingSearchIn"];
+        };
+        /**
+         * ThingSearchIn
+         * @description The Things the Things page's search and filters find, as ``GET /things``
+         *     reads the same parameters: the search ``q`` (docs/thing-query.md), inside
+         *     ``parent_id`` (directly) or ``within`` (anywhere), at the top level, places
+         *     or not, of these statuses, tagged ``tag``, of the class ``class_id``,
+         *     filling a slot or not. Its sort and its columns change nothing found, and
+         *     are not asked.
+         */
+        ThingSearchIn: {
+            /** Class Id */
+            class_id?: string | null;
+            /** Is Place */
+            is_place?: boolean | null;
+            /** Parent Id */
+            parent_id?: string | null;
+            /** Q */
+            q?: string | null;
+            /** Slotted */
+            slotted?: boolean | null;
+            /** Status */
+            status?: components["schemas"]["ThingStatus"][] | null;
+            /** Tag */
+            tag?: string | null;
+            /**
+             * Top Level
+             * @default false
+             */
+            top_level?: boolean;
+            /** Within */
+            within?: string | null;
+        };
+        /**
+         * ThingSearchMoveIn
+         * @description Every Thing found into one parent (``null``: the top level).
+         */
+        ThingSearchMoveIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "move";
+            /** Count */
+            count: number;
+            /** Exclude Ids */
+            exclude_ids?: string[];
+            /** Parent Id */
+            parent_id: string | null;
+            search: components["schemas"]["ThingSearchIn"];
+        };
+        /**
+         * ThingSearchStatusIn
+         * @description Every Thing found to one status.
+         */
+        ThingSearchStatusIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "status";
+            /** Count */
+            count: number;
+            /** Exclude Ids */
+            exclude_ids?: string[];
+            search: components["schemas"]["ThingSearchIn"];
             status: components["schemas"]["ThingStatus"];
         };
         /**
@@ -30913,6 +31061,187 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body is larger than 1048576 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_too_large";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    bulk_things_by_search_api_things_bulk_search_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThingSearchMoveIn"] | components["schemas"]["ThingSearchStatusIn"] | components["schemas"]["ThingSearchDeleteIn"] | components["schemas"]["ThingSearchClassIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkSearchOut"];
+                };
+            };
+            /** @description Application error: thing.bulk_too_many, thing.filter_conflict; The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces (workspace_id_invalid, workspace_required) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "thing.bulk_too_many" | "thing.filter_conflict" | "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_read_only" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: class.not_found, thing.parent_not_found; The workspace does not exist or the user is not a member of it (workspace_not_found) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "class.not_found" | "thing.parent_not_found" | "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body was not received in time */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: thing.bulk_count_changed, thing.has_children, thing.move_cycle */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "thing.bulk_count_changed" | "thing.has_children" | "thing.move_cycle";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

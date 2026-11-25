@@ -204,8 +204,14 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
 - **Selecting on the Things page** (owners and editors): Select in the
   toolbar, a shift-click or a long press on a phone turns rows, cards or the
   table's names into picks, a shift-click picks a run; Done or Esc leaves.
-  "Select all" picks every Thing loaded and says "N loaded of M" while the
-  search finds more. A bar at the foot of the window puts them all in a
+  "Select all 312" picks every Thing the search finds, loaded or not; one
+  clicked then is let go of and left out. Move, Status, Add class and
+  Delete then change them all on the server, together: the search is found
+  again as it is applied, and when it finds another count than the bar said
+  (a Thing added or deleted meanwhile) nothing changes and the bar asks
+  again with the count now; one Thing refused (a move into itself) changes
+  none. Add to list, the exports and the labels take Things picked one by
+  one. A bar at the foot of the window puts them all in a
   static list (one picked, or a new one named there), gives them a class
   (one that has it already is said), moves them, sets their status,
   exports them in one ZIP (with what they hold, or without) or deletes them
@@ -213,6 +219,17 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   moves up). A toast says how it went Thing by Thing
   ("Moved 4 of 5 to Garage; 1 failed: “Rack”: …"), and what failed stays
   picked. A viewer has no Select.
+- **Keys over the lists.** The Things page's cards, table and rows, the
+  Lists page and a list's rows, cards and table are one Tab stop each: the
+  arrows move from Thing to Thing (on the cards by the columns the width
+  lays out, ↓ to the card under), Home and End to the ends, Enter opens,
+  Space picks while selecting; a ring shows where the keys are.
+- **Links to a setting.** `/settings/general#default-search` opens Settings
+  on General scrolled to the Default search, marked a moment, its field
+  focused; the Things page's "default search" (and "default search
+  unreadable") note links there. Settings' search finds a setting by its
+  name (Default currency, Warranty ends soon, Default search…) and links to
+  it.
 - **A Thing's page:** details, what is inside, where it lives (Move), purchase
   and warranty (its row reads "N days left", amber when it ends soon (30 days
   before its end unless the workspace says otherwise), "expired N
@@ -982,6 +999,18 @@ token alone with its account (`username`), `via`, `token_name`,
   `message`; one that fails changes nothing of the others. A list that is
   not there or not static, or a move's parent the workspace does not have
   (404 `thing.parent_not_found`), fails the whole request.
+- Bulk by search: `POST /things:bulk-search` (`{action, search,
+  exclude_ids, count}` with the action's own `parent_id`, `status`,
+  `class_id` or `children`; `search` as `GET /things` takes it: `q`,
+  `parent_id`, `top_level`, `within`, `is_place`, `status`, `tag`,
+  `class_id`, `slotted`). Every Thing the search finds but `exclude_ids`
+  (up to 1000), in one transaction under the workspace's tree lock: the
+  search is found again as it is applied, another `count` than found now
+  changes nothing (409 `thing.bulk_count_changed`, `params.count` the count
+  now), a Thing refused fails it whole with that Thing's code and its name
+  before the message, files of the Things deleted leave the disk after the
+  commit. At most 5000 (400 `thing.bulk_too_many`). Answers `{count, done,
+  unchanged}`.
 - Classes and slots: `/classes`, `/classes/builtin`, `/things/{id}/classes`,
   `/things/{id}/fields`, `/things/{id}/slot`, `/things/{id}/slots/{field_id}`
   (with `/candidates`), `/things/{id}/builtin/{details|purchase}`. `PUT

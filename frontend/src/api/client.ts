@@ -12,6 +12,7 @@ import type {
   ClassImported,
   ClassImportPreview,
   BulkResult,
+  BulkSearchResult,
   ChildrenPolicy,
   ClassDeleted,
   HistoryKind,
@@ -83,6 +84,7 @@ import type {
   ThingDeleted,
   ThingDocument,
   ThingBulkInput,
+  ThingSearchBulkInput,
   ThingEventPage,
   ThingImport,
   ThingInput,
@@ -289,6 +291,13 @@ export const api = {
       json: { thing_ids: thingIds },
     }),
   clearScanSession: () => request<void>('/scan-session', { method: 'DELETE' }),
+  /**
+   * One action over every Thing the search finds but `exclude_ids`, all
+   * together; 409 thing.bulk_count_changed (`params.count`) when it finds
+   * another `count` now, and nothing is changed.
+   */
+  bulkThingsBySearch: (data: ThingSearchBulkInput) =>
+    request<BulkSearchResult>('/things:bulk-search', { method: 'POST', json: data }),
   thingEvents: (
     id: string,
     query: { cursor?: string | null; limit?: number; kind?: HistoryKind },

@@ -97,6 +97,7 @@ const path = computed(() => pathBelow(props.thing.path, props.within))
     <ThingTileFace
       :as="picking ? 'button' : 'a'"
       v-bind="picking ? { type: 'button', 'aria-pressed': selected } : { href }"
+      :data-key="thing.id"
       :name="thing.name"
       :photo="cover"
       :status="thing.status"

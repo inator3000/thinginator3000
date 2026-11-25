@@ -412,6 +412,60 @@ async def filtered(
     return statement
 
 
+async def searched(
+    statement: Select,
+    db: AsyncSession,
+    workspace_id: UUID,
+    *,
+    q: str | None,
+    parent_id: UUID | None = None,
+    top_level: bool = False,
+    within: UUID | None = None,
+    is_place: bool | None = None,
+    statuses: list[str] | None = None,
+    tag: str | None = None,
+    class_id: UUID | None = None,
+    slotted: bool | None = None,
+) -> tuple[Select, thing_query.Query | None]:
+    """``statement`` (of ``Thing``) narrowed to what the Things page finds with
+    this search and these filters (``GET /things``), and the search as read
+    (its own sort terms for the list's order). The same Things for the page and
+    for an action over all it finds (``POST /things:bulk-search``). A search
+    that does not read answers 422 thing.query_invalid; ``parent_id`` with
+    ``top_level`` 400 thing.filter_conflict."""
+
+    if parent_id is not None and top_level:
+        raise filter_conflict()
+    try:
+        # Read once: the filter and the query's own sort share its parse and catalog.
+        query = await thing_query.read(db, workspace_id, q) if q else None
+        statement = await filtered(
+            statement, db, workspace_id, q=query, within=within, statuses=statuses, tag=tag
+        )
+    except thing_query.QueryError as error:
+        raise query_invalid(error.message, error.start, error.end) from None
+    if parent_id is not None:
+        statement = statement.where(Thing.parent_id == parent_id)
+    if top_level:
+        statement = statement.where(Thing.parent_id.is_(None))
+    if is_place is not None:
+        statement = statement.where(Thing.is_place == is_place)
+    if class_id is not None:
+        statement = statement.where(
+            Thing.id.in_(
+                select(ThingClassLink.thing_id).where(
+                    ThingClassLink.workspace_id == workspace_id,
+                    ThingClassLink.class_id == class_id,
+                )
+            )
+        )
+    if slotted is not None:
+        statement = statement.where(
+            Thing.slot_field_id.is_not(None) if slotted else Thing.slot_field_id.is_(None)
+        )
+    return statement, query
+
+
 async def list_things(
     *,
     q: str | None,
@@ -438,38 +492,28 @@ async def list_things(
     order = await thing_order(db, workspace_id, sort, direction, sort_field)
     field_paths = checked_fields(fields)
     statuses = sorted({item.value for item in status or ()})
+    statement, query = await searched(
+        select(Thing),
+        db,
+        workspace_id,
+        q=q,
+        parent_id=parent_id,
+        top_level=top_level,
+        within=within,
+        is_place=is_place,
+        statuses=statuses,
+        tag=tag,
+        class_id=class_id,
+        slotted=slotted,
+    )
+    # The query's own sort comes before the one asked beside it.
     try:
-        # Read once: the filter and the query's own sort share its parse and catalog.
-        query = await thing_query.read(db, workspace_id, q) if q else None
-        statement = await filtered(
-            select(Thing), db, workspace_id, q=query, within=within, statuses=statuses, tag=tag
-        )
         terms = query.sorts() if query else []
     except thing_query.QueryError as error:
         raise query_invalid(error.message, error.start, error.end) from None
-    # The query's own sort comes before the one asked beside it.
     if terms:
         assert query is not None
         order = query_order(terms, workspace_id, query.totals)
-    if parent_id is not None:
-        statement = statement.where(Thing.parent_id == parent_id)
-    if top_level:
-        statement = statement.where(Thing.parent_id.is_(None))
-    if is_place is not None:
-        statement = statement.where(Thing.is_place == is_place)
-    if class_id is not None:
-        statement = statement.where(
-            Thing.id.in_(
-                select(ThingClassLink.thing_id).where(
-                    ThingClassLink.workspace_id == workspace_id,
-                    ThingClassLink.class_id == class_id,
-                )
-            )
-        )
-    if slotted is not None:
-        statement = statement.where(
-            Thing.slot_field_id.is_not(None) if slotted else Thing.slot_field_id.is_(None)
-        )
 
     total = (
         await db.execute(select(func.count()).select_from(statement.order_by(None).subquery()))

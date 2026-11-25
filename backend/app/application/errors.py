@@ -5,6 +5,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from inator_backend_kit.errors import (
+    ApplicationError,
     ConflictError,
     ForbiddenError,
     InvalidInputError,
@@ -26,6 +27,8 @@ SORT_FIELD_INVALID = "thing.sort_field_invalid"
 FIELDS_INVALID = "thing.fields_invalid"
 CHILDREN_TOO_MANY = "thing.children_too_many"
 COLUMNS_INVALID = "thing.columns_invalid"
+BULK_COUNT_CHANGED = "thing.bulk_count_changed"
+BULK_TOO_MANY = "thing.bulk_too_many"
 
 
 def thing_not_found() -> NotFoundError:
@@ -65,6 +68,33 @@ def subtree_changed(descendants_count: int) -> ConflictError:
         "look again before deleting them",
         params={"descendants_count": descendants_count},
     )
+
+
+def bulk_count_changed(count: int, expected: int) -> ConflictError:
+    # ``count``: how many the search finds now, less those left out.
+    return ConflictError(
+        BULK_COUNT_CHANGED,
+        f"The search finds {count} {'thing' if count == 1 else 'things'} now, not {expected}: "
+        "nothing was changed, look again and confirm",
+        params={"count": count},
+    )
+
+
+def bulk_too_many(count: int, limit: int) -> InvalidInputError:
+    return InvalidInputError(
+        BULK_TOO_MANY,
+        f"The search finds {count} things; at most {limit} can be changed at once: "
+        "narrow the search",
+        params={"count": count, "limit": limit},
+    )
+
+
+def bulk_failed(name: str, error: ApplicationError) -> ApplicationError:
+    """One Thing's refusal, failing an action by search whole: its own code
+    and kind, its name before its message."""
+
+    failure = type(error)(error.code, f"“{name}”: {error.message}", params=error.params)
+    return failure
 
 
 def has_children(children_count: int) -> ConflictError:

@@ -14,13 +14,21 @@ from app.application import errors
 from app.application.things import (
     asset_ids,
     bulk,
+    bulk_search,
     commands,
     duplicate,
     history_feed,
     queries,
     shops,
 )
-from app.contracts.bulk import BulkOut, ThingBulkIn, ThingsInsideIn, ThingsInsideOut
+from app.contracts.bulk import (
+    BulkOut,
+    BulkSearchOut,
+    ThingBulkIn,
+    ThingSearchBulkIn,
+    ThingsInsideIn,
+    ThingsInsideOut,
+)
 from app.contracts.history import HistoryKind, ThingEventPageOut
 from app.contracts.query_text import QueryText
 from app.contracts.things import (
@@ -227,6 +235,46 @@ async def count_inside(
 
     return ThingsInsideOut(
         count=await queries.inside_count(payload.ids, payload.status, workspace, db)
+    )
+
+
+@router.post(
+    "/things:bulk-search",
+    response_model=BulkSearchOut,
+    responses=error_responses(
+        errors.PARENT_NOT_FOUND,
+        errors.CLASS_NOT_FOUND,
+        errors.BULK_COUNT_CHANGED,
+        errors.BULK_TOO_MANY,
+        errors.QUERY_INVALID,
+        errors.FILTER_CONFLICT,
+        errors.MOVE_CYCLE,
+        errors.HAS_CHILDREN,
+    ),
+)
+async def bulk_things_by_search(
+    payload: ThingSearchBulkIn,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+    store: FileStore = Depends(get_file_store),
+):
+    """One action over every Thing a search finds ("Select all 312"), all
+    together: ``search`` as ``GET /things`` takes it, less ``exclude_ids``,
+    ``count`` of them as the page said. The search is found again as the
+    action is applied; another count changes nothing (409
+    thing.bulk_count_changed, ``params.count`` the count now). ``move``,
+    ``status``, ``delete`` (``children`` for those that hold others) and
+    ``class`` as ``POST /things:bulk`` does each Thing, but in one
+    transaction: a Thing refused (thing.move_cycle, thing.has_children, …)
+    fails the action whole with that code, the Thing's name before its
+    message, and nothing is changed. At most 5000 (400 thing.bulk_too_many)."""
+
+    return await bulk_search.run(
+        payload=payload,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+        store=store,
     )
 
 

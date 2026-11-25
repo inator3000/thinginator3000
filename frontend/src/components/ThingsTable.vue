@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useSlots } from 'vue'
+import { computed, useSlots, useTemplateRef } from 'vue'
 import {
   ColumnPicker,
   type ColumnPickerOption,
@@ -7,6 +7,7 @@ import {
   DataTable,
   type DataTableSort,
   ToneChip,
+  useListKeys,
 } from '@inator/ui-kit/v2'
 import type { ThingListItem } from '../api/contracts'
 import {
@@ -99,8 +100,16 @@ const pickAttrs = (thing: ThingListItem) => ({
   },
 })
 const attrsOf = (thing: ThingListItem, index: number) => ({
+  'data-key': thing.id,
   ...props.rowAttrs?.(thing, index),
   ...(props.pickable ? pickAttrs(thing) : {}),
+})
+// The keys over the rows: their name (a link, or the pick box while
+// selecting) one Tab stop, ↑/↓, Home/End; Enter opens, Space picks.
+useListKeys(useTemplateRef<HTMLElement>('root'), {
+  items: '.t-table__name, .t-table__pick input',
+  keyOf: (item, index) => item.closest<HTMLElement>('tr')?.dataset.key ?? String(index),
+  selecting: () => !!props.picked,
 })
 // A shift-click picks a run; it does not select the text of the rows between.
 function noTextRun(event: MouseEvent) {
@@ -130,7 +139,7 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
 </script>
 
 <template>
-  <div class="t-table">
+  <div ref="root" class="t-table">
     <div v-if="columnPicker" class="t-table__bar">
       <ColumnPicker v-model="columns" :options="options" />
     </div>
@@ -141,7 +150,7 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
       :value="value"
       :sort="sort"
       :then-by="thenBy"
-      :row-attrs="rowAttrs || pickable ? attrsOf : undefined"
+      :row-attrs="attrsOf"
       aria-label="Things"
       @update:sort="emit('sort', $event)"
     >

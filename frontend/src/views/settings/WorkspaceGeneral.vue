@@ -387,6 +387,7 @@ function openDelete() {
     >
       <template #rows>
         <SettingsRow
+          anchor="default-currency"
           label="Default currency"
           :layout="wideLayout"
           :description="
@@ -407,6 +408,7 @@ function openDelete() {
       <template #groups>
         <SettingsGroup title="Warranties">
           <SettingsRow
+            anchor="warranty-soon"
             label="Warranty ends soon"
             :layout="owner ? wideLayout : 'inline'"
             :description="
@@ -444,6 +446,7 @@ function openDelete() {
             }}</span>
           </SettingsRow>
           <SettingsRow
+            anchor="warranty-ended"
             label="Keep ended warranties on the dashboard"
             :layout="owner ? wideLayout : 'inline'"
             :description="
@@ -481,6 +484,7 @@ function openDelete() {
         </SettingsGroup>
         <SettingsGroup title="Search">
           <SettingsRow
+            anchor="default-search"
             label="Default search"
             :layout="canSearchEdit ? 'stacked' : 'inline'"
             :description="
@@ -536,7 +540,7 @@ function openDelete() {
           </SettingsRow>
         </SettingsGroup>
         <SettingsGroup title="Contents">
-          <SettingsRow label="In this workspace">
+          <SettingsRow anchor="contents" label="In this workspace">
             <template #meta>{{ summary }}</template>
             <Button v-if="owner" size="small" @click="importing = true">Import</Button>
             <!-- One soft action in the row: Import when it is offered, else Export (quiet beside it). -->
@@ -551,7 +555,7 @@ function openDelete() {
         </SettingsGroup>
       </template>
       <template #danger>
-        <SettingsRow label="Delete workspace" :description="deleteReason">
+        <SettingsRow anchor="delete-workspace" label="Delete workspace" :description="deleteReason">
           <Button
             size="small"
             variant="quiet"

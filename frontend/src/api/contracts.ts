@@ -78,6 +78,11 @@ export type BulkResult = Component<'BulkOut'>
 export type ThingsInside = Component<'ThingsInsideOut'>
 export type ScanSession = Component<'ScanSessionOut'>
 export type ScanSessionAdd = Component<'ScanSessionAddOut'>
+/** One action over every Thing a search finds, less those let go ("Select all 312"). */
+export type ThingSearchBulkInput = JsonRequest<'/api/things:bulk-search', 'post'>
+/** The search an action by search goes by: what `GET /things` was asked. */
+export type ThingSearch = ThingSearchBulkInput['search']
+export type BulkSearchResult = Component<'BulkSearchOut'>
 export type ThingEvent = Component<'ThingEventOut'>
 /** History's filter: everything, the maintenance done and planned, or the Thing's own changes. */
 export type HistoryKind = NonNullable<

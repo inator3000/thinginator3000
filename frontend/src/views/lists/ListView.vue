@@ -24,6 +24,7 @@ import {
   TextInput,
   requestFailureMessage,
   useConfirmAction,
+  useListKeys,
   useMediaQuery,
   useReorder,
   useToast,
@@ -307,6 +308,8 @@ const rowOrder = useReorder({
   onMove: (from, to) => void move(from, to),
 })
 const tilesGrid = ref<HTMLElement | null>(null)
+// The keys over the tiles as the grid lays them out (the ⋮ on each keeps its own Tab stop).
+useListKeys(tilesGrid, { items: '.t-tile', layout: 'grid' })
 const tileOrder = useReorder({
   container: tilesGrid,
   enabled: reorderable,

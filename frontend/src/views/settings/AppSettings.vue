@@ -24,6 +24,7 @@ import { useAuthStore } from '../../stores/auth'
 import MemberInvites from './MemberInvites.vue'
 import NotificationSettings from './NotificationSettings.vue'
 import WorkspaceGeneral from './WorkspaceGeneral.vue'
+import { GENERAL_ANCHORS } from '../../lib/settingsLinks'
 import WorkspaceMembers from './WorkspaceMembers.vue'
 
 // Settings as a dialog over the page, each page one flat URL (/settings/<key>)
@@ -76,6 +77,8 @@ const sections = computed<SettingsDialogSection[]>(() => [
       'import',
       'export',
     ],
+    // Each a link to its row (`/settings/general#default-search`), found by name.
+    anchors: GENERAL_ANCHORS,
   },
   settingsSections.members,
   ...(owner.value
