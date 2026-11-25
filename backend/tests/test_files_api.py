@@ -249,6 +249,49 @@ async def test_documents_upload_rename_download_delete(api_database, file_store)
     ]
 
 
+SANDBOX_CSP = "default-src 'none'; sandbox"
+
+
+async def test_every_file_download_is_sandboxed_and_never_sniffed(api_database, file_store) -> None:
+    """A photo, its thumbnail and every kind of document come back as the type
+    their bytes proved, never markup, with ``nosniff`` and a CSP that sandboxes
+    them and loads nothing: opened in a tab of its own (the frontend's object
+    URL aside), none of them can run anything in the app's origin."""
+
+    alice = await member(api_database, "alice")
+    thing = await alice.thing("Router")
+    status, photo = await alice.upload(
+        f"/api/things/{thing['id']}/photos", image_bytes(fmt="PNG"), "router.png"
+    )
+    assert status == 201, photo
+    documents = f"/api/things/{thing['id']}/documents"
+    uploaded = []
+    for data, name in [
+        (PDF, "manual.pdf"),
+        (image_bytes(fmt="PNG"), "plate.png"),
+        (image_bytes(fmt="JPEG"), "receipt.jpg"),
+        (b"Password: admin\n", "notes.txt"),
+    ]:
+        status, document = await alice.upload(documents, data, name)
+        assert status == 201, document
+        uploaded.append(document["download_url"])
+
+    allowed = {
+        "application/pdf",
+        "image/png",
+        "image/jpeg",
+        "image/webp",
+        "text/plain; charset=utf-8",
+    }
+    for url in [photo["original_url"], photo["thumbnail_url"], *uploaded]:
+        status, headers, _ = await alice.download(url)
+        assert status == 200, url
+        assert headers["content-type"] in allowed, (url, headers["content-type"])
+        assert "svg" not in headers["content-type"] and "html" not in headers["content-type"]
+        assert headers["x-content-type-options"] == "nosniff", url
+        assert headers["content-security-policy"] == SANDBOX_CSP, url
+
+
 @pytest.mark.parametrize(
     ("route", "data", "name"),
     [
