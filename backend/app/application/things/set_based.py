@@ -9,9 +9,10 @@ writes them with one UPDATE / DELETE / INSERT, and writes the History rows
 (``ThingEvent``) with one INSERT, as the single route would have written them
 Thing by Thing: the statements sent do not grow with the set.
 
-The rules are the single routes'. A Thing one of them refuses is found
-before anything is written, and named (the first by name, as a loop in name
-order would have stopped at); the caller fails the whole action with it.
+The rules are the single routes', applied to the set as it is before the
+change, not one Thing after another: the result never depends on an order.
+A Thing one of them refuses is found before anything is written and named
+(the first by name); the caller fails the whole action with it.
 
 Callers hold the tree lock and run inside one unit of work. ``ids`` are the
 ids of Things of ``workspace``, resolved once by the caller (a set at most
@@ -278,7 +279,7 @@ async def delete_things(
     """``DELETE /things/{id}`` for each, the set as one:
 
     - no ``children``: refused (thing.has_children) when one of them holds
-      anything, as the single route refuses it;
+      anything, another of them too, as the single route refuses it;
     - ``move_to_parent``: a Thing one of them holds that is not deleted
       itself moves up to its nearest holder that stays (``moved``, reason
       ``parent_deleted``), out of its slot;
