@@ -166,7 +166,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   `list.order_stale` when the list changed meanwhile); it shows them as
   rows, cards or a table with a Note column, in that order or any Things
   sort (`GET /lists/{id}/items`, a viewer's other sort with `?sort=` saves
-  nothing). Deleting a Thing takes it out of every list. Saved views made
+  nothing). Taking a Thing out of a list asks first, from the list or from
+  "Add to list…": its note, its place and any reservations of it go with it.
+  Deleting a Thing takes it out of every list. Saved views made
   before became dynamic lists of the same name and state (migration
   `0021_lists`); `/saved-views` is gone. A card says more than one of a Thing as «×2» on its picture, however
   the list is sorted; its chips (status, quantity, label number) stand on a

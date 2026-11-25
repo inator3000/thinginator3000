@@ -305,7 +305,20 @@ describe('a static list', () => {
     expect(api.updateListItem).toHaveBeenCalledWith('l-wish', amp, 'used is fine')
     expect(notes()).toEqual(['the 50mm one', 'used is fine', 'carbon'])
 
+    // Taking it out asks first: its note and any reservations of it go for good.
     await pick('Tripod: list item actions', 'Remove from list')
+    expect(document.querySelector('dialog[open]')?.textContent).toContain(
+      'Take “Tripod” out of “Wishlist”?',
+    )
+    dialogButton('Cancel')?.click()
+    await settle()
+    expect(api.removeListItem).not.toHaveBeenCalled()
+    expect(names()).toEqual(['Lens', 'Amp', 'Tripod'])
+
+    await pick('Tripod: list item actions', 'Remove from list')
+    dialogButton('Take out')?.click()
+    await settle()
+    expect(api.removeListItem).toHaveBeenCalledTimes(1)
     expect(api.removeListItem).toHaveBeenCalledWith('l-wish', ITEMS[2]!.thing.id)
     expect(names()).toEqual(['Lens', 'Amp'])
   })

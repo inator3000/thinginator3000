@@ -188,3 +188,18 @@ export function listSummary(list: ThingList): string {
 export function publicListLink(path: string, origin = window.location.origin): string {
   return `${origin}${path}`
 }
+
+/**
+ * The question before a Thing is taken out of a static list. Taking it out
+ * cannot be undone: its note, its place and every visitor's reservation of it
+ * go with the list item, and adding it again puts it last without them.
+ */
+export function takeOutQuestion(thing: string, list: string) {
+  return {
+    title: `Take “${thing}” out of “${list}”?`,
+    content:
+      'Its note, its place in the list and any reservations of it go. Adding it again puts it last, without them.',
+    confirmLabel: 'Take out',
+    tone: 'danger' as const,
+  }
+}

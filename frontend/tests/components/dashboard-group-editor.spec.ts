@@ -144,8 +144,16 @@ describe('the group editor', () => {
     expect(api.previewDashboardGroup).toHaveBeenCalled()
     expect(text(dialog())).toContain('Preview')
 
+    // A tile's × is a row's destructive action: quiet and red, beside the quiet moves.
+    const removeGone = button('Remove Gone', dialog() ?? document)
+    expect(removeGone.classList.contains('ik-button--quiet')).toBe(true)
+    expect(removeGone.classList.contains('ik-button--danger')).toBe(true)
+    expect(
+      button('Move Gone up', dialog() ?? document).classList.contains('ik-button--danger'),
+    ).toBe(false)
+
     // Gone goes; Wanted moves to the top; Things is relabelled; a title is given.
-    button('Remove Gone', dialog() ?? document).click()
+    removeGone.click()
     await flushPromises()
     button('Move Wanted up', dialog() ?? document).click()
     await flushPromises()

@@ -13,10 +13,11 @@ import {
   Row,
   TextInput,
   requestFailureMessage,
+  useConfirmAction,
 } from '@inator/ui-kit/v2'
 import { api } from '../api/client'
 import type { ThingList, ThingListRef } from '../api/contracts'
-import { byName } from '../lib/lists'
+import { byName, takeOutQuestion } from '../lib/lists'
 
 // Puts the Thing in the workspace's static lists, or takes it out: each list
 // a row with Add, or Remove once it is in; a new list made here takes it at
@@ -34,6 +35,7 @@ const note = ref('')
 const busy = ref<string | null>(null)
 const newName = ref('')
 const holds = computed(() => new Set(holding.value.map((one) => one.id)))
+const confirmAction = useConfirmAction()
 
 watch(
   show,
@@ -75,6 +77,7 @@ async function add(list: ThingList) {
 
 async function remove(list: ThingList) {
   if (busy.value) return
+  if (!(await confirmAction(takeOutQuestion(props.thing.name, list.name)))) return
   busy.value = list.id
   failure.value = ''
   try {

@@ -2,6 +2,7 @@
 // each of them (never a saved search), Add with the note written, Remove
 // once it is in, and a new list made there takes it at once. The header
 // names the lists it is in, each a link to its page.
+import { ConfirmHost } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { defineComponent, h, ref } from 'vue'
@@ -32,7 +33,7 @@ const held = ref<ThingListRef[]>([])
 const Host = defineComponent({
   setup() {
     const show = ref(true)
-    return () =>
+    return () => [
       h(AddToListModal, {
         show: show.value,
         'onUpdate:show': (next: boolean) => {
@@ -43,7 +44,9 @@ const Host = defineComponent({
           held.value = next
         },
         thing: { id: LENS.id, name: LENS.name },
-      })
+      }),
+      h(ConfirmHost),
+    ]
   },
 })
 
@@ -54,6 +57,19 @@ async function open() {
   })
   wrapper = mount(Host, { global: { plugins: [router, createPinia()] }, attachTo: document.body })
   await settle()
+}
+
+/** A button of the open question titled `title` that reads `label`. */
+function answer(title: string, label: string) {
+  const question = [...document.querySelectorAll<HTMLElement>('dialog[open]')].find((one) =>
+    one.textContent?.includes(title),
+  )
+  expect(question, title).toBeDefined()
+  const found = [...(question?.querySelectorAll('button') ?? [])].find(
+    (one) => one.textContent?.trim() === label,
+  )
+  expect(found, label).toBeDefined()
+  found?.click()
 }
 
 const rowOf = (name: string) =>
@@ -103,11 +119,27 @@ describe('Add to list', () => {
     expect(api.addListItem).toHaveBeenCalledWith('l-wish', LENS.id, 'the 50mm one')
     expect(held.value.map((one) => one.name)).toEqual(['Gifts', 'Wishlist'])
     expect(rowOf('Wishlist')?.textContent).toContain('Remove')
+  })
 
-    rowOf('Gifts')?.querySelector<HTMLButtonElement>('[aria-label="Take it out of Gifts"]')?.click()
-    await flushPromises()
+  it('asks before taking it out of a list: its note and reservations do not come back', async () => {
+    await open()
+    const takeOut = () =>
+      rowOf('Gifts')?.querySelector<HTMLButtonElement>('[aria-label="Take it out of Gifts"]')
+
+    takeOut()?.click()
+    await settle()
+    answer('Take “Lens” out of “Gifts”?', 'Cancel')
+    await settle()
+    expect(api.removeListItem).not.toHaveBeenCalled()
+    expect(held.value.map((one) => one.name)).toEqual(['Gifts'])
+
+    takeOut()?.click()
+    await settle()
+    answer('Take “Lens” out of “Gifts”?', 'Take out')
+    await settle()
+    expect(api.removeListItem).toHaveBeenCalledTimes(1)
     expect(api.removeListItem).toHaveBeenCalledWith('l-gifts', LENS.id)
-    expect(held.value.map((one) => one.name)).toEqual(['Wishlist'])
+    expect(held.value.map((one) => one.name)).toEqual([])
   })
 
   it('makes a new static list and puts it in at once', async () => {

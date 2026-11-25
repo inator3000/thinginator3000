@@ -51,7 +51,7 @@ import ThingsTable from '../../components/ThingsTable.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
 import { hiddenColumns } from '../../lib/builtin'
-import { listPath, listSort, MANUAL, moved, stateOf } from '../../lib/lists'
+import { listPath, listSort, MANUAL, moved, stateOf, takeOutQuestion } from '../../lib/lists'
 import {
   classFieldColumns,
   DEFAULT_COLUMNS,
@@ -390,7 +390,10 @@ function itemAction(key: string | number, index: number) {
 }
 
 async function remove(item: ListItem) {
-  if (!list.value) return
+  const from = list.value
+  if (!from) return
+  if (!(await confirmAction(takeOutQuestion(item.thing.name, from.name)))) return
+  if (list.value?.id !== from.id) return
   try {
     await api.removeListItem(list.value.id, item.thing.id)
     items.value = items.value.filter((one) => one.thing.id !== item.thing.id)
