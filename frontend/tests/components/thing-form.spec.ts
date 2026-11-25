@@ -566,4 +566,150 @@ describe('the form sections', () => {
       'Notes & tags': ['Notes', 'Tags'],
     })
   })
+
+  // A workspace's own order (Classes → Details → Order), built-in and custom
+  // fields mixed: the form lays each block out in it, as the Thing page does.
+  const builtinField = (key: string, name: string, type = 'text') => ({
+    key,
+    name,
+    type,
+    hideable: key !== 'quantity' && key !== 'price',
+    hidden: false,
+    query_key: key,
+    aliases: [],
+  })
+  const customField = (id: string, name: string) => ({
+    id,
+    name,
+    type: 'text',
+    unit: null,
+    required: false,
+    min: 0,
+    max: null,
+    accepts_classes: [],
+    values_count: 0,
+    slotted_count: 0,
+  })
+  const ownOrder = {
+    details: ['manufacturer', 'f-firmware', 'quantity', 'model', 'serial_number'],
+    purchase: ['price', 'purchased_at', 'warranty_until', 'vendor', 'f-receipt', 'link'],
+  }
+
+  it('lays a new thing’s blocks out in the workspace’s order of their fields', async () => {
+    api.builtinClasses.mockResolvedValueOnce({
+      items: [
+        {
+          key: 'details',
+          name: 'Details',
+          things_count: 0,
+          updated_at: null,
+          fields: [
+            builtinField('quantity', 'Quantity', 'number'),
+            builtinField('manufacturer', 'Manufacturer'),
+            builtinField('model', 'Model'),
+            builtinField('serial_number', 'Serial number'),
+          ],
+          custom_fields: [customField('f-firmware', 'Firmware')],
+          order: ownOrder.details,
+        },
+        {
+          key: 'purchase',
+          name: 'Purchase & warranty',
+          things_count: 0,
+          updated_at: null,
+          fields: [
+            builtinField('purchased_at', 'Bought on', 'date'),
+            builtinField('warranty_until', 'Warranty until', 'date'),
+            builtinField('vendor', 'Shop'),
+            builtinField('link', 'Link', 'url'),
+            builtinField('price', 'Price', 'money'),
+          ],
+          custom_fields: [customField('f-receipt', 'Receipt no.')],
+          order: ownOrder.purchase,
+        },
+      ],
+    })
+    await openForm()
+    const found = sections()
+    expect(found.Details).toEqual([
+      'Manufacturer',
+      'Firmware',
+      'Quantity',
+      'Model',
+      'Serial number',
+    ])
+    expect(found['Purchase & warranty']).toEqual([
+      'Price',
+      'Currency',
+      'Bought on',
+      'Warranty until',
+      'Shop',
+      'Receipt no.',
+      'Link',
+    ])
+  })
+
+  it('lays an edited thing’s blocks out in the order it carries', async () => {
+    const value = (id: string, name: string, text: string) => ({
+      ...customField(id, name),
+      value: text,
+    })
+    await openForm({
+      id: 't-lamp',
+      parent_id: null,
+      name: 'Lamp',
+      is_place: false,
+      status: 'owned',
+      quantity: 1,
+      manufacturer: null,
+      model: null,
+      serial_number: null,
+      purchased_at: null,
+      price: null,
+      currency: null,
+      vendor: null,
+      link: null,
+      warranty_until: null,
+      tags: [],
+      notes: null,
+      path: [],
+      children_count: 0,
+      descendants_count: 0,
+      slot_field_id: null,
+      classes: [],
+      missing_required: [],
+      applied_classes: [],
+      details_shown: true,
+      purchase_shown: true,
+      hidden_fields: [],
+      builtin_fields: {
+        details: [value('f-firmware', 'Firmware', '1.2')],
+        purchase: [value('f-receipt', 'Receipt no.', 'R-7')],
+      },
+      builtin_order: {
+        details: ['serial_number', 'f-firmware', 'quantity', 'manufacturer', 'model'],
+        purchase: ['vendor', 'link', 'f-receipt', 'price', 'purchased_at', 'warranty_until'],
+      },
+      slot: null,
+      created_at: '2026-10-19T10:00:00Z',
+      updated_at: '2026-10-19T10:00:00Z',
+    })
+    const found = sections()
+    expect(found.Details).toEqual([
+      'Serial number',
+      'Firmware',
+      'Quantity',
+      'Manufacturer',
+      'Model',
+    ])
+    expect(found['Purchase & warranty']).toEqual([
+      'Shop',
+      'Link',
+      'Receipt no.',
+      'Price',
+      'Currency',
+      'Bought on',
+      'Warranty until',
+    ])
+  })
 })

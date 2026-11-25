@@ -174,10 +174,11 @@ const cleared = computed(() =>
             @update:model-value="setLink"
           />
         </Field>
-        <div
+        <!-- Price | Currency: the kit's grid inside the block's, across both its
+             columns (the spec's span 2), one under the other on a phone. -->
+        <FormGrid
           v-else-if="entry.field.column === 'price'"
-          class="t-form-row"
-          :class="`t-form-row--${entry.field.span}`"
+          :class="{ 't-form-wide': entry.field.span === 2 }"
         >
           <Field label="Price" optional :error="errors.price" data-focus="price">
             <TextInput v-model="draft.price" inputmode="decimal" placeholder="0.00" />
@@ -192,26 +193,16 @@ const cleared = computed(() =>
               @update:model-value="(value) => emit('currency', Array.isArray(value) ? null : value)"
             />
           </Field>
-        </div>
+        </FormGrid>
       </template>
     </FormGrid>
   </FormSection>
 </template>
 
 <style scoped>
-/* A field that takes both columns of the grid (the spec's span 2): its parts
-   side by side as the grid's own two columns, one under the other on a phone. */
-.t-form-row--2 {
+/* A field that takes both columns of the block's grid (the spec's span 2). */
+.t-form-wide {
   grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  min-width: 0;
-}
-@media (width <= 480px) {
-  .t-form-row--2 {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 .t-warranty-chips {
   display: flex;
