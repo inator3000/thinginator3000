@@ -272,6 +272,20 @@ def _file(*classes: dict) -> dict:
     return {"kind": "classes", "version": 1, "classes": list(classes)}
 
 
+async def _resolved(owner, file: dict, choice: str) -> dict:
+    """An import of ``file`` with ``choice`` for each conflict its preview shows,
+    each with the class's ``updated_at`` as the preview read it."""
+
+    preview = await owner.ok("POST", "/api/classes/import/preview", {"file": file})
+    return {
+        "file": file,
+        "resolutions": {
+            item["key"]: {"choice": choice, "updated_at": item["updated_at"]}
+            for item in preview["conflicts"]
+        },
+    }
+
+
 SERVER = {
     "key": "server",
     "name": "Server",
@@ -301,6 +315,7 @@ async def test_the_preview_names_each_conflict_and_what_its_choices_do(api_datab
             "things_count": 1,
             "keep_both_name": "Server 2",
             "replace_drops": ["Old"],
+            "updated_at": server["updated_at"],
         }
     ]
     # Without a choice for it, nothing is imported.
@@ -320,7 +335,7 @@ async def test_replace_keeps_values_of_fields_it_keeps_and_records_what_it_drops
     done = await alice.ok(
         "POST",
         "/api/classes/import",
-        {"file": _file(SERVER, WATCHER), "resolutions": {"server": "replace"}},
+        await _resolved(alice, _file(SERVER, WATCHER), "replace"),
     )
     assert ([i["name"] for i in done["created"]], [i["name"] for i in done["replaced"]]) == (
         ["Watcher"],
@@ -352,7 +367,7 @@ async def test_keep_both_adds_the_file_class_under_a_free_name(api_database) -> 
     done = await alice.ok(
         "POST",
         "/api/classes/import",
-        {"file": _file(SERVER, WATCHER), "resolutions": {"server": "keep_both"}},
+        await _resolved(alice, _file(SERVER, WATCHER), "keep_both"),
     )
     assert [i["name"] for i in done["created"]] == ["Server 3", "Watcher"]
     classes = {cls["name"]: cls for cls in (await alice.ok("GET", "/api/classes"))["items"]}
@@ -372,7 +387,7 @@ async def test_skip_leaves_the_workspace_class_and_the_file_refers_to_it(api_dat
     done = await alice.ok(
         "POST",
         "/api/classes/import",
-        {"file": _file(SERVER, WATCHER), "resolutions": {"server": "skip"}},
+        await _resolved(alice, _file(SERVER, WATCHER), "skip"),
     )
     assert (done["skipped"], [i["name"] for i in done["created"]]) == (["Server"], ["Watcher"])
     now = await alice.ok("GET", f"/api/classes/{server['id']}")
@@ -393,7 +408,7 @@ async def test_skip_leaves_the_workspace_class_and_the_file_refers_to_it(api_dat
     status, body, _ = await alice.call(
         "POST",
         "/api/classes/import",
-        {"file": _file(SERVER, looker), "resolutions": {"server": "skip"}},
+        await _resolved(alice, _file(SERVER, looker), "skip"),
     )
     assert (status, _code(body)) == (422, "class.file_reference_invalid")
     assert "Looker" not in [cls["name"] for cls in await _workspace_classes(alice)]
@@ -409,7 +424,7 @@ async def test_a_refused_replace_saves_none_of_the_import(api_database) -> None:
     status, body, _ = await alice.call(
         "POST",
         "/api/classes/import",
-        {"file": _file(retyped, {"name": "Lamp"}), "resolutions": {"server": "replace"}},
+        await _resolved(alice, _file(retyped, {"name": "Lamp"}), "replace"),
     )
     assert (status, _code(body)) == (409, "class.field_type_in_use")
     assert [cls["name"] for cls in await _workspace_classes(alice)] == ["Server"]
@@ -451,3 +466,74 @@ async def test_the_built_in_classes_field_order_goes_with_the_file_when_asked(
         if item["key"] == "details"
     )
     assert details["order"] == ["serial_number", "quantity", "manufacturer", "model"]
+
+
+async def test_replace_refuses_a_class_changed_since_the_preview(api_database) -> None:
+    """A field added after the preview would be deleted with its values, and
+    the person was never shown it: the import says the class changed."""
+
+    alice = await member(api_database, "alice")
+    server, thing = await _with_server(alice)
+    body = await _resolved(alice, _file(SERVER, WATCHER), "replace")
+
+    edited = await alice.edit_class_ok(
+        f"/api/classes/{server['id']}",
+        {
+            "name": "Server",
+            "fields": [
+                {"id": item["id"], "name": item["name"], "type": "text"}
+                for item in server["fields"]
+            ]
+            + [{"name": "Serial", "type": "text"}],
+        },
+    )
+    serial = edited["fields"][2]["id"]
+    await alice.ok(
+        "PUT",
+        f"/api/things/{thing['id']}/fields",
+        {"values": [{"field_id": serial, "value": "SN-1"}]},
+    )
+
+    status, reply, _ = await alice.call("POST", "/api/classes/import", body)
+    assert (status, _code(reply)) == (409, "class.stale")
+    after = await alice.ok("GET", f"/api/things/{thing['id']}")
+    block = next(item for item in after["applied_classes"] if item["id"] == server["id"])
+    assert {f["name"]: f["value"] for f in block["fields"]} == {
+        "CPU": "EPYC",
+        "Old": "x",
+        "Serial": "SN-1",
+    }
+    assert [cls["name"] for cls in await _workspace_classes(alice)] == ["Server"]
+
+    # Looked at again, the preview names Serial too, and Replace goes through.
+    again = await _resolved(alice, _file(SERVER, WATCHER), "replace")
+    preview = await alice.ok("POST", "/api/classes/import/preview", {"file": again["file"]})
+    assert preview["conflicts"][0]["replace_drops"] == ["Old", "Serial"]
+    await alice.ok("POST", "/api/classes/import", again)
+
+
+async def test_an_export_holds_no_more_classes_than_an_import_takes(
+    api_database, monkeypatch
+) -> None:
+    from app.application.classes import files
+
+    monkeypatch.setattr(files, "MAX_CLASSES", 3)
+    alice = await member(api_database, "alice")
+    made = [
+        await alice.ok("POST", "/api/classes", {"name": name, "fields": []})
+        for name in ("Alpha", "Bravo", "Charlie", "Delta")
+    ]
+
+    status, body, _ = await alice.call("GET", "/api/classes/export")
+    assert (status, _code(body)) == (422, "class.export_too_many")
+    assert "4" in body["detail"]["message"] and "3" in body["detail"]["message"]
+
+    chosen = "&".join(f"class_id={item['id']}" for item in made[:3])
+    three = await alice.ok("GET", f"/api/classes/export?{chosen}")
+    bob = await member(api_database, "bob")
+    done = await bob.ok("POST", "/api/classes/import", {"file": three})
+    assert [item["name"] for item in done["created"]] == ["Alpha", "Bravo", "Charlie"]
+
+    four = {**three, "classes": [*three["classes"], {"name": "Delta"}]}
+    status, body, _ = await bob.call("POST", "/api/classes/import/preview", {"file": four})
+    assert (status, _code(body)) == (422, "class.file_too_many")
