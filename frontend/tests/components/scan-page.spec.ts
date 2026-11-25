@@ -488,6 +488,9 @@ describe('Scan several', () => {
     ],
   })
 
+  // The clocks the selection's reads run on, moved by hand in the tests of them.
+  const TIMERS = ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] as const
+
   beforeEach(() => {
     api.thingByAsset.mockImplementation(async (number: string) => boxes(number))
     api.placeTree.mockResolvedValue({ items: [GARAGE] })
@@ -622,7 +625,7 @@ describe('Scan several', () => {
   })
 
   it('a Thing scanned on the account’s other device shows up while the page is in view', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    vi.useFakeTimers({ toFake: TIMERS })
     try {
       await open()
       several()
@@ -642,8 +645,65 @@ describe('Scan several', () => {
     }
   })
 
+  it('a slow read is not overtaken: a Thing that showed up does not vanish again', async () => {
+    vi.useFakeTimers({ toFake: TIMERS })
+    try {
+      await open()
+      several()
+      await typeAndFind('41')
+      await vi.waitFor(() => expect(picked()).toEqual(['Box 41']))
+      // The next read hangs on a slow network, answering what the server held
+      // when it was asked; meanwhile the phone adds Box 42.
+      let answer: () => void = () => {}
+      api.scanSession.mockImplementationOnce(() => {
+        const then = server.items.map((one) => ({ thing: one, added_at: '2026-11-25T10:00:00Z' }))
+        return new Promise((resolve) => {
+          answer = () => resolve({ items: then, expires_at: '2026-11-26T10:00:00Z' })
+        })
+      })
+      const seen: (string | undefined)[][] = []
+      vi.advanceTimersByTime(5000)
+      await flushPromises()
+      server.items = [boxes('42'), ...server.items]
+      for (let tick = 0; tick < 3; tick += 1) {
+        vi.advanceTimersByTime(5000)
+        await flushPromises()
+        seen.push(picked())
+      }
+      answer()
+      await flushPromises()
+      seen.push(picked())
+      vi.advanceTimersByTime(5000)
+      await flushPromises()
+      seen.push(picked())
+      expect(seen.at(-1)).toEqual(['Box 42', 'Box 41'])
+      const first = seen.findIndex((names) => names.includes('Box 42'))
+      for (const names of seen.slice(first)) expect(names).toContain('Box 42')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a selection that is full says how many it holds', async () => {
+    api.addToScanSession.mockRejectedValue(
+      new ApiError(
+        new Response(null, { status: 409 }),
+        'A scanned selection holds at most 150 Things',
+        { detail: { code: 'scan.item_limit', params: { most: 150 } } },
+        'POST',
+      ),
+    )
+    await open()
+    several()
+    await typeAndFind('41')
+    await vi.waitFor(() =>
+      expect(took()).toBe('“Box 41” is not added: the selection holds 150 things at most'),
+    )
+    expect(picked()).toEqual([])
+  })
+
   it('asks the server nothing while the page is out of view, and catches up on return', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    vi.useFakeTimers({ toFake: TIMERS })
     const visibility = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState')
     let state: DocumentVisibilityState = 'visible'
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })

@@ -16,9 +16,9 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import make_url
+from sqlalchemy import make_url, select
 
-from db.models import WorkspaceMembership
+from db.models import ScanSessionItem, WorkspaceMembership
 from tests.app_http import app_request
 from tests.databases import database_bundle
 from tests.things_support import Member, member
@@ -295,12 +295,15 @@ async def test_two_devices_scanning_at_once_lose_nothing_and_repeat_nothing(
     postgres_database: str,
 ) -> None:
     # PostgreSQL only: SQLite runs no concurrent writers in production. The
-    # phone and the computer start the list at the same moment and then add
-    # side by side, some Things on both.
+    # phone and the computer add side by side, some Things on both, to a
+    # session that is already going: each Thing once, each at a place of its
+    # own in the newest-first order (no two at the same position).
     url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
     async with database_bundle(url.render_as_string(hide_password=False)) as database:
         alice = await member(database, "scanrace")
         phone, pc = alice, _device(alice)
+        await _add(phone, await alice.thing("Seed"))
+        expected = ["Seed"]
         for round_number in range(5):
             things = [await alice.thing(f"R{round_number}-{n}") for n in range(6)]
             answers = await asyncio.gather(
@@ -314,7 +317,10 @@ async def test_two_devices_scanning_at_once_lose_nothing_and_repeat_nothing(
             # Each Thing added once, by one of the two.
             added = [body["added"] for _status, body, _ in answers]
             assert added.count(True) == len(things), added
+            expected += [thing["name"] for thing in things]
             session = await pc.ok("GET", SESSION)
-            assert sorted(_names(session)) == sorted(thing["name"] for thing in things)
-            status, _body, _ = await phone.call("DELETE", SESSION)
-            assert status == 204
+            assert sorted(_names(session)) == sorted(expected)
+            async with database.session_factory() as db:
+                positions = (await db.execute(select(ScanSessionItem.position))).scalars().all()
+            assert len(positions) == len(expected)
+            assert len(set(positions)) == len(positions), sorted(positions)
