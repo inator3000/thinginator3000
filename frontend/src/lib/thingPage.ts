@@ -157,14 +157,14 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
     void loader.load()
   }
 
-  /** Whether the status was changed; `note` says why, on its history entry; `inside`:
+  /** Whether the status was changed; `note` says why, on its history entry; `alsoInside`:
    * everything inside takes it too (`status_inside`). A failure is
    * shown only while `current()` holds: the question that asked is still the one open. */
   async function setStatus(
     status: ThingStatus,
     note = '',
     current: () => boolean = () => true,
-    inside = false,
+    alsoInside = false,
   ): Promise<boolean> {
     if (!thing.value) return false
     const id = thing.value.id
@@ -173,7 +173,7 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
       const updated = await api.updateThing(id, {
         status,
         ...(note ? { status_note: note } : {}),
-        ...(inside ? { status_inside: true } : {}),
+        ...(alsoInside ? { status_inside: true } : {}),
       })
       // The page may show another Thing by now.
       if (thingId.value !== id) return true
@@ -182,6 +182,8 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
       // status back: a new one supersedes it.
       void loader.load()
       void history.reset()
+      // What is inside changed as well: the Inside card (its first page re-counts the gone).
+      if (alsoInside) void inside.reset()
       return true
     } catch (error) {
       // Not on another Thing's page, nor under a question asked since.
