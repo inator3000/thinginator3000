@@ -5,6 +5,7 @@ import type {
   BuiltinFieldInput,
   Thing,
 } from '../api/contracts'
+import { blockFields, orderedBlock } from './builtinFields'
 import { type FieldDraft, fieldDrafts, fieldErrors } from './classes'
 import type { ThingDraft } from './thingForm'
 
@@ -16,32 +17,15 @@ export const BUILTIN_NAMES: Record<BuiltinBlock, string> = {
   purchase: 'Purchase & warranty',
 }
 
-/** Each one's own fields, as the Add class picker names them. */
-const BUILTIN_PARTS: Record<BuiltinBlock, readonly (readonly [string, string])[]> = {
-  details: [
-    ['manufacturer', 'manufacturer'],
-    ['model', 'model'],
-    ['serial_number', 'serial number'],
-    ['quantity', 'quantity'],
-  ],
-  purchase: [
-    ['purchased_at', 'bought on'],
-    ['price', 'price'],
-    ['vendor', 'shop'],
-    ['link', 'link'],
-    ['warranty_until', 'warranty'],
-  ],
-}
-
 /** What the Add class picker says one holds: the fields the workspace shows, its custom ones after. */
 export function builtinSummary(
   thing: Pick<Thing, 'hidden_fields' | 'builtin_fields'>,
   block: BuiltinBlock,
 ): string {
   const names = [
-    ...BUILTIN_PARTS[block]
-      .filter(([column]) => !thing.hidden_fields.includes(column))
-      .map(([, name]) => name),
+    ...blockFields(block)
+      .filter((field) => !thing.hidden_fields.includes(field.column))
+      .map((field) => field.name.toLowerCase()),
     ...thing.builtin_fields[block].map((field) => field.name),
   ].join(', ')
   return names.charAt(0).toUpperCase() + names.slice(1)
@@ -57,10 +41,10 @@ export function hiddenBuiltins(thing: Shown): BuiltinBlock[] {
 }
 
 /** The columns each one holds; the currency goes with the price. */
-const BLOCK_COLUMNS = {
-  details: ['manufacturer', 'model', 'serial_number', 'quantity'],
-  purchase: ['purchased_at', 'price', 'currency', 'vendor', 'link', 'warranty_until'],
-} as const satisfies Record<BuiltinBlock, readonly string[]>
+const blockColumns = (block: BuiltinBlock): string[] =>
+  blockFields(block).flatMap((field) =>
+    field.type === 'money' ? [field.column, 'currency'] : [field.column],
+  )
 
 /** `count values cleared`, or nothing for none. */
 export function clearedValues(count: number): string {
@@ -88,7 +72,7 @@ export function withoutBlocks<T extends object>(
   const out = { ...payload } as Record<string, unknown>
   for (const block of BUILTIN_BLOCKS) {
     if (!removed[block]) continue
-    for (const column of BLOCK_COLUMNS[block]) delete out[column]
+    for (const column of blockColumns(block)) delete out[column]
     out[`${block}_shown`] = false
   }
   return out as T & Partial<Shown>
@@ -113,18 +97,53 @@ export function purchaseShownOnCreate(
   )
 }
 
-/** A built-in class as its page edits it: the fields the workspace hides, and its custom fields. */
-export type BuiltinDraft = { hidden: string[]; fields: FieldDraft[] }
+/** A built-in class as its page edits it: the fields the workspace hides, its
+ * custom fields, and every field's place (`order`: built-in ones by column,
+ * custom ones by their draft's `key`). */
+export type BuiltinDraft = { hidden: string[]; fields: FieldDraft[]; order: string[] }
 
 export function builtinDraft(cls: BuiltinClass): BuiltinDraft {
+  const fields = fieldDrafts(cls.custom_fields)
+  const keyOf = new Map(fields.map((field) => [field.id, field.key]))
   return {
     hidden: cls.fields.filter((field) => field.hidden).map((field) => field.key),
-    fields: fieldDrafts(cls.custom_fields),
+    fields,
+    order: (cls.order ?? []).map((entry) => keyOf.get(entry) ?? entry),
   }
+}
+
+/** One place in the draft's order: a built-in field, or a custom field's draft. */
+export type DraftPlace =
+  | { kind: 'builtin'; key: string; name: string; type: string; hidden: boolean }
+  | { kind: 'custom'; key: string; field: FieldDraft }
+
+/** Every field of the draft in its order: one the order leaves out (a custom
+ * field just added) at the end, a built-in one at its default place. */
+export function draftPlaces(cls: BuiltinClass, draft: BuiltinDraft): DraftPlace[] {
+  const entries = orderedBlock(
+    cls.key,
+    draft.fields.map((field) => ({ ...field, id: field.key })),
+    draft.order,
+  )
+  return entries.map((entry) => {
+    if (entry.kind === 'custom') {
+      const field = draft.fields.find((one) => one.key === entry.field.key) as FieldDraft
+      return { kind: 'custom', key: field.key, field }
+    }
+    const own = cls.fields.find((field) => field.key === entry.field.column)
+    return {
+      kind: 'builtin',
+      key: entry.field.column,
+      name: entry.field.name,
+      type: entry.field.type,
+      hidden: draft.hidden.includes(entry.field.column) && !!own?.hideable,
+    }
+  })
 }
 
 /** The built-in fields first, as the class lists them; custom fields have no slots. */
 export function builtinPayload(cls: BuiltinClass, draft: BuiltinDraft): BuiltinClassInput {
+  const index = new Map(draft.fields.map((field, at) => [field.key, at]))
   return {
     // The block as the form read it: one changed meanwhile is not saved over.
     updated_at: cls.updated_at,
@@ -139,6 +158,10 @@ export function builtinPayload(cls: BuiltinClass, draft: BuiltinDraft): BuiltinC
         unit: field.type === 'number' ? field.unit.trim() || null : null,
         required: field.required,
       }),
+    ),
+    // Built-in fields by column, custom ones by their index in `fields`.
+    order: draftPlaces(cls, draft).map((place) =>
+      place.kind === 'builtin' ? place.key : (index.get(place.key) as number),
     ),
   }
 }

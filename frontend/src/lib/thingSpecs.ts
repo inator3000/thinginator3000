@@ -2,8 +2,9 @@
 // ones folded away, the purchase line, the warranty, what is inside and
 // the page menu. Pure, so each rule is tested without mounting the page.
 import type { ActionMenuOption } from '@inator/ui-kit/v2'
-import type { Thing, ThingField, ThingStatus } from '../api/contracts'
+import type { BuiltinBlock, Thing, ThingField, ThingStatus } from '../api/contracts'
 import { isHidden } from './builtin'
+import { orderedBlock } from './builtinFields'
 import { valueText } from './classes'
 import { formatMoney, lineTotal } from './currency'
 import type { ThingFormFocus } from './thingForm'
@@ -30,22 +31,59 @@ const customSpecs = (fields: ThingField[]): Spec[] =>
     link: field.type === 'url',
   }))
 
-/** The Details card's fields, filled or not: the shown built-in ones, then the custom ones. */
-export function detailSpecs(thing: Thing): Spec[] {
-  const columns: Spec[] = [
-    { label: 'Manufacturer', value: thing.manufacturer, focus: 'manufacturer' },
-    { label: 'Model', value: thing.model, focus: 'model' },
-    { label: 'Serial number', value: thing.serial_number, focus: 'serial_number' },
-    {
-      label: 'Quantity',
-      value: thing.quantity > 1 ? `×${thing.quantity}` : '1',
-      focus: 'quantity',
+/** Each built-in field's spec on the page, by its column. */
+const COLUMN_SPECS: Record<string, (thing: Thing) => Spec> = {
+  quantity: (thing) => ({
+    label: 'Quantity',
+    value: thing.quantity > 1 ? `×${thing.quantity}` : '1',
+    focus: 'quantity',
+  }),
+  manufacturer: (thing) => ({
+    label: 'Manufacturer',
+    value: thing.manufacturer,
+    focus: 'manufacturer',
+  }),
+  model: (thing) => ({ label: 'Model', value: thing.model, focus: 'model' }),
+  serial_number: (thing) => ({
+    label: 'Serial number',
+    value: thing.serial_number,
+    focus: 'serial_number',
+  }),
+  purchased_at: (thing) => ({
+    label: 'Bought',
+    value: formatDate(thing.purchased_at) || null,
+    focus: 'purchased_at',
+  }),
+  warranty_until: (thing) => ({
+    label: 'Warranty',
+    value: formatDate(thing.warranty_until) || null,
+    focus: 'warranty_until',
+  }),
+  vendor: (thing) => ({ label: 'Shop', value: thing.vendor, focus: 'vendor' }),
+  link: (thing) => ({ label: 'Link', value: thing.link ?? null, focus: 'link', link: true }),
+  price: (thing) => ({
+    label: 'Price',
+    value: formatMoney(thing.price, thing.currency) || null,
+    focus: 'price',
+  }),
+}
+
+/** A block's fields, filled or not, in the workspace's order (`builtin_order`):
+ * the shown built-in ones and the custom ones, mixed. */
+function blockSpecs(thing: Thing, block: BuiltinBlock): Spec[] {
+  return orderedBlock(block, thing.builtin_fields[block], thing.builtin_order?.[block]).flatMap(
+    (entry) => {
+      if (entry.kind === 'custom') return customSpecs([entry.field])
+      const column = entry.field.column
+      if (!(column in COLUMN_SPECS) || !columnShown(thing, column)) return []
+      return [(COLUMN_SPECS[column] as (thing: Thing) => Spec)(thing)]
     },
-  ]
-  return [
-    ...columns.filter((spec) => columnShown(thing, spec.focus)),
-    ...customSpecs(thing.builtin_fields.details),
-  ]
+  )
+}
+
+/** The Details card's fields, filled or not, in the workspace's order. */
+export function detailSpecs(thing: Thing): Spec[] {
+  return blockSpecs(thing, 'details')
 }
 
 /** A card's fields as the page shows them: in view mode the filled ones only;
@@ -63,13 +101,11 @@ export function shownSpecs<T extends Spec>(specs: readonly T[], edit: boolean): 
 }
 
 /** Where the Details card's pencil opens the form: its first field. */
-export function firstFocus(specs: readonly Spec[]): ThingFormFocus {
-  return specs[0]?.focus ?? 'quantity'
-}
-
-/** The Purchase & warranty card's custom fields. */
-function purchaseSpecs(thing: Thing): Spec[] {
-  return customSpecs(thing.builtin_fields.purchase)
+export function firstFocus(
+  specs: readonly Spec[],
+  fallback: ThingFormFocus = 'quantity',
+): ThingFormFocus {
+  return specs[0]?.focus ?? fallback
 }
 
 /** A price is what one piece cost: with more than one, the line total follows
@@ -84,21 +120,14 @@ export function lineTotalParts(thing: Thing): { times: string; total: string } |
   }
 }
 
-/** The Purchase & warranty card's fields, filled or not: the shown built-in ones, then the custom ones. */
+/** The Purchase & warranty card's fields, filled or not, in the workspace's order. */
 export function purchaseFields(thing: Thing): Spec[] {
-  const columns: Spec[] = [
-    { label: 'Bought', value: formatDate(thing.purchased_at) || null, focus: 'purchased_at' },
-    { label: 'Price', value: formatMoney(thing.price, thing.currency) || null, focus: 'price' },
-    { label: 'Shop', value: thing.vendor, focus: 'vendor' },
-    { label: 'Link', value: thing.link ?? null, focus: 'link', link: true },
-    { label: 'Warranty', value: formatDate(thing.warranty_until) || null, focus: 'warranty_until' },
-  ]
-  return [...columns.filter((spec) => columnShown(thing, spec.focus)), ...purchaseSpecs(thing)]
+  return blockSpecs(thing, 'purchase')
 }
 
 /** Where the purchase card's pencil opens the form. */
 export function purchaseFocusFor(thing: Thing): ThingFormFocus {
-  return columnShown(thing, 'purchased_at') ? 'purchased_at' : 'price'
+  return firstFocus(purchaseFields(thing), 'price')
 }
 
 /** The warranty line, if the workspace shows warranties and this one has an end. */

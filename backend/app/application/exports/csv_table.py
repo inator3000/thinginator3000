@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from app.application import thing_query
+from app.application.builtin_fields import every_field
 from app.application.errors import columns_invalid
 from app.application.things import columns as field_columns
 from app.application.things import value
@@ -56,14 +57,7 @@ _BUILTIN_HEADERS: dict[str, tuple[str, ...]] = {
 # Every row has these, after the columns asked for, unless the workspace
 # hides the built-in field one shows (and it was not asked for).
 _ALWAYS = ("place", "status", "quantity", "price", "bought", "warranty")
-_HIDDEN_WITH = {
-    "quantity": "quantity",
-    "maker": "manufacturer",
-    "model": "model",
-    "serial": "serial_number",
-    "bought": "purchased_at",
-    "warranty": "warranty_until",
-}
+_HIDDEN_WITH = {item.key: item.column for item in every_field()}
 DEFAULT_COLUMNS = ("name", "class", "place", "status", "quantity")
 
 _FORMULA_START = ("=", "+", "-", "@", "\t", "\r")

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { ComboBox, DateInput, Field, FormGrid, FormSection, TextInput } from '@inator/ui-kit/v2'
 import { clearedText } from '../lib/builtin'
+import { orderedBlock } from '../lib/builtinFields'
 import { api } from '../api/client'
 import { linkDomain, siteName } from '../lib/links'
 import type { CurrencyChoice } from '../lib/currency'
@@ -17,6 +18,8 @@ const props = defineProps<{
   values: Record<string, string>
   /** The workspace's custom fields of Purchase & warranty. */
   fields: BlockField[]
+  /** Its fields in the workspace's order, built-in by column, custom by id. */
+  order?: string[]
   /** Its custom fields' errors by field id. */
   fieldErrors: Record<string, string>
   shows: (column: string) => boolean
@@ -80,6 +83,12 @@ async function setLink(link: string) {
   if (shop && current()) fill(shop)
 }
 
+// The block's fields as the workspace orders them, built-in and custom mixed,
+// two to a row (one on a phone) in that order: by default Bought on | Warranty
+// until, Shop | Link, Price | Currency. The price takes a row of its own with
+// its currency (its `span` in the spec), so the two never part.
+const entries = computed(() => orderedBlock('purchase', props.fields, props.order))
+
 const cleared = computed(() =>
   clearedText(props.draft, 'purchase', filledCount(props.fields, props.values)),
 )
@@ -97,73 +106,113 @@ const cleared = computed(() =>
     @undo="emit('undo')"
   >
     <FormGrid>
-      <Field v-if="shows('purchased_at')" label="Bought on" optional data-focus="purchased_at">
-        <DateInput v-model="draft.purchased_at" clearable placeholder="Pick a date" />
-      </Field>
-      <Field v-if="shows('vendor')" label="Shop" optional data-focus="vendor">
-        <TextInput v-model="draft.vendor" maxlength="200" placeholder="Where you bought it" />
-      </Field>
-      <Field v-if="shows('link')" label="Link" optional :error="errors.link" data-focus="link">
-        <TextInput
-          :model-value="draft.link"
-          type="url"
-          inputmode="url"
-          maxlength="2000"
-          placeholder="https://… where you bought it online"
-          @update:model-value="setLink"
-        />
-      </Field>
-      <Field label="Price" optional :error="errors.price" data-focus="price">
-        <TextInput v-model="draft.price" inputmode="decimal" placeholder="0.00" />
-      </Field>
-      <Field label="Currency" :error="errors.currency">
-        <!-- Some 170 codes: a list to search through by code, symbol or name. -->
-        <ComboBox
-          :model-value="draft.currency"
-          :options="currencyChoices"
-          filterable
-          aria-label="Currency"
-          @update:model-value="(value) => emit('currency', Array.isArray(value) ? null : value)"
-        />
-      </Field>
-      <Field
-        v-if="shows('warranty_until')"
-        label="Warranty until"
-        optional
-        data-focus="warranty_until"
+      <template
+        v-for="entry in entries"
+        :key="entry.kind === 'custom' ? entry.field.id : entry.field.column"
       >
-        <DateInput v-model="draft.warranty_until" clearable placeholder="Pick a date" />
-        <span class="t-warranty-chips">
-          <!-- Neutral chips, not buttons in a frame: a quick pick beside the date.
-               The kit has no chip that is a control (its ToneChip is a label). -->
-          <button
-            v-for="choice in warranty.choices"
-            :key="choice.years"
-            type="button"
-            class="t-warranty-chip"
-            :aria-label="`${choice.label}: warranty for ${choice.years} ${choice.years === 1 ? 'year' : 'years'}`"
-            :aria-pressed="draft.warranty_until === choice.until"
-            @click="draft.warranty_until = choice.until"
-          >
-            {{ choice.label }}
-          </button>
-          <span v-if="warranty.fromToday" class="t-warranty-chips__hint">{{
-            shows('purchased_at') ? 'counted from today: no Bought on date' : 'counted from today'
-          }}</span>
-        </span>
-      </Field>
-      <ClassFieldInput
-        v-for="field in fields"
-        :key="field.id"
-        v-model="values[field.id]"
-        :field="field"
-        :error="fieldErrors[field.id]"
-      />
+        <ClassFieldInput
+          v-if="entry.kind === 'custom'"
+          v-model="values[entry.field.id]"
+          :field="entry.field"
+          :error="fieldErrors[entry.field.id]"
+        />
+        <Field
+          v-else-if="entry.field.column === 'purchased_at' && shows('purchased_at')"
+          label="Bought on"
+          optional
+          data-focus="purchased_at"
+        >
+          <DateInput v-model="draft.purchased_at" clearable placeholder="Pick a date" />
+        </Field>
+        <Field
+          v-else-if="entry.field.column === 'warranty_until' && shows('warranty_until')"
+          label="Warranty until"
+          optional
+          data-focus="warranty_until"
+        >
+          <DateInput v-model="draft.warranty_until" clearable placeholder="Pick a date" />
+          <span class="t-warranty-chips">
+            <!-- Neutral chips, not buttons in a frame: a quick pick beside the date.
+                 The kit has no chip that is a control (its ToneChip is a label). -->
+            <button
+              v-for="choice in warranty.choices"
+              :key="choice.years"
+              type="button"
+              class="t-warranty-chip"
+              :aria-label="`${choice.label}: warranty for ${choice.years} ${choice.years === 1 ? 'year' : 'years'}`"
+              :aria-pressed="draft.warranty_until === choice.until"
+              @click="draft.warranty_until = choice.until"
+            >
+              {{ choice.label }}
+            </button>
+            <span v-if="warranty.fromToday" class="t-warranty-chips__hint">{{
+              shows('purchased_at') ? 'counted from today: no Bought on date' : 'counted from today'
+            }}</span>
+          </span>
+        </Field>
+        <Field
+          v-else-if="entry.field.column === 'vendor' && shows('vendor')"
+          label="Shop"
+          optional
+          data-focus="vendor"
+        >
+          <TextInput v-model="draft.vendor" maxlength="200" placeholder="Where you bought it" />
+        </Field>
+        <Field
+          v-else-if="entry.field.column === 'link' && shows('link')"
+          label="Link"
+          optional
+          :error="errors.link"
+          data-focus="link"
+        >
+          <TextInput
+            :model-value="draft.link"
+            type="url"
+            inputmode="url"
+            maxlength="2000"
+            placeholder="https://… where you bought it online"
+            @update:model-value="setLink"
+          />
+        </Field>
+        <div
+          v-else-if="entry.field.column === 'price'"
+          class="t-form-row"
+          :class="`t-form-row--${entry.field.span}`"
+        >
+          <Field label="Price" optional :error="errors.price" data-focus="price">
+            <TextInput v-model="draft.price" inputmode="decimal" placeholder="0.00" />
+          </Field>
+          <Field label="Currency" :error="errors.currency">
+            <!-- Some 170 codes: a list to search through by code, symbol or name. -->
+            <ComboBox
+              :model-value="draft.currency"
+              :options="currencyChoices"
+              filterable
+              aria-label="Currency"
+              @update:model-value="(value) => emit('currency', Array.isArray(value) ? null : value)"
+            />
+          </Field>
+        </div>
+      </template>
     </FormGrid>
   </FormSection>
 </template>
 
 <style scoped>
+/* A field that takes both columns of the grid (the spec's span 2): its parts
+   side by side as the grid's own two columns, one under the other on a phone. */
+.t-form-row--2 {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+@media (width <= 480px) {
+  .t-form-row--2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .t-warranty-chips {
   display: flex;
   flex-wrap: wrap;

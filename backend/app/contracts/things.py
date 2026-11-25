@@ -452,6 +452,10 @@ class BuiltinFieldOut(StrictResponseModel):
     hideable: bool
     # Left out of the workspace's pages; the values stay.
     hidden: bool
+    # How the search, ``sort:`` and the table name it (``maker``), and the other
+    # names the search reads as that key (``manufacturer``).
+    query_key: str
+    aliases: list[str]
 
 
 class BuiltinClassOut(StrictResponseModel):
@@ -463,6 +467,9 @@ class BuiltinClassOut(StrictResponseModel):
     fields: list[BuiltinFieldOut]
     # Fields the workspace added, like a class's (text, number and url only).
     custom_fields: list[ClassFieldOut]
+    # Every field in the workspace's order, built-in and custom mixed: a
+    # built-in one by its ``key`` (``quantity``), a custom one by its ``id``.
+    order: list[str]
     # Things that show it.
     things_count: int
     # The workspace's last change to it (``null``: none yet); a save sends it back.
@@ -475,6 +482,14 @@ class BuiltinValuesOut(StrictResponseModel):
 
     details: list[ThingFieldOut]
     purchase: list[ThingFieldOut]
+
+
+class BuiltinOrderOut(StrictResponseModel):
+    """Each built-in class's fields in the workspace's order: a built-in one by
+    its column (``quantity``), a custom one by its id (``BuiltinClassOut.order``)."""
+
+    details: list[str]
+    purchase: list[str]
 
 
 class BuiltinClassesOut(StrictResponseModel):
@@ -535,6 +550,7 @@ class ThingOut(ThingSummaryOut):
     contents_value: ContentsValueOut
     applied_classes: list[AppliedClassOut]
     builtin_fields: BuiltinValuesOut
+    builtin_order: BuiltinOrderOut
     slot: ThingSlotRefOut | None
     photos_count: int
     documents_count: int

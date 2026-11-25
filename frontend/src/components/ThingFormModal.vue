@@ -91,6 +91,7 @@ const {
   classOptions,
   removed,
   builtinFields,
+  builtinOrder,
   shows,
   formClasses,
   kept,
@@ -381,6 +382,7 @@ const saveKeys = useSaveShortcut(
             :draft="draft"
             :values="fieldValues"
             :fields="builtinFields.details"
+            :order="builtinOrder.details"
             :shows="shows"
             :quantity-error="errors.quantity"
             :field-errors="fieldErrors"
@@ -411,6 +413,7 @@ const saveKeys = useSaveShortcut(
             :draft="draft"
             :values="fieldValues"
             :fields="builtinFields.purchase"
+            :order="builtinOrder.purchase"
             :shows="shows"
             :errors="errors"
             :field-errors="fieldErrors"

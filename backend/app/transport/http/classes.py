@@ -42,6 +42,7 @@ async def builtin_classes(
     responses=error_responses(
         errors.BUILTIN_FIELD_LOCKED,
         errors.BUILTIN_FIELD_NAME_TAKEN,
+        errors.BUILTIN_ORDER_INVALID,
         errors.CLASS_FIELD_UNKNOWN,
         errors.CLASS_FIELD_TYPE_IN_USE,
         errors.CLASS_STALE,

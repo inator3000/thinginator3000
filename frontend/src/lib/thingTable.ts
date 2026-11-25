@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { workspaceStore } from '../api/client'
 import type { BuiltinClass, ThingClass, ThingListItem } from '../api/contracts'
+import { everyBuiltinField } from './builtinFields'
 import { refName } from './thingQuery'
 import { formatDate, STATUS_LABELS, thingTotal } from './things'
 
@@ -20,18 +21,33 @@ interface BuiltinColumn {
   first?: 'asc' | 'desc'
 }
 
+// The built-in fields the table has a column for, by key, with its header
+// when it is shorter than the field's name; they stand in the spec's order
+// (`builtinFields`: Details' then Purchase & warranty's), each left out with
+// the field the workspace hides.
+const FIELD_COLUMNS: Record<string, Omit<BuiltinColumn, 'hiddenWith'>> = {
+  quantity: { label: 'Qty', align: 'end' },
+  maker: { label: 'Maker' },
+  model: { label: 'Model' },
+  serial: { label: 'Serial' },
+  bought: { label: 'Bought' },
+  warranty: { label: 'Warranty' },
+  price: { label: 'Price', align: 'end', first: 'desc' },
+}
+
 const BUILTIN_COLUMNS: Record<string, BuiltinColumn> = {
   name: { label: 'Name' },
   class: { label: 'Class' },
   place: { label: 'Place' },
   status: { label: 'Status' },
-  quantity: { label: 'Qty', align: 'end', hiddenWith: 'quantity' },
-  maker: { label: 'Maker', hiddenWith: 'manufacturer' },
-  model: { label: 'Model', hiddenWith: 'model' },
-  serial: { label: 'Serial', hiddenWith: 'serial_number' },
-  price: { label: 'Price', align: 'end', first: 'desc' },
-  bought: { label: 'Bought', hiddenWith: 'purchased_at' },
-  warranty: { label: 'Warranty', hiddenWith: 'warranty_until' },
+  ...Object.fromEntries(
+    everyBuiltinField()
+      .filter((field) => field.key in FIELD_COLUMNS)
+      .map((field) => [
+        field.key,
+        { ...FIELD_COLUMNS[field.key], ...(field.hideable ? { hiddenWith: field.column } : {}) },
+      ]),
+  ),
   added: { label: 'Added', first: 'desc' },
 }
 export const DEFAULT_COLUMNS: readonly string[] = ['name', 'class', 'place', 'status', 'quantity']

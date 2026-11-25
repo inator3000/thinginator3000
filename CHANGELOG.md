@@ -427,16 +427,25 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   it); the editor says the changes were not saved and shows the class as it
   is now. A built-in class's page works the same way, and an import that
   adds fields to a built-in class counts as such a change.
-- **Built-in classes.** Details (manufacturer, model, serial number,
-  quantity) and Purchase & warranty (bought on, price, shop, link, warranty)
-  work like classes (the link, `link` on a Thing, is where it was bought
+- **Built-in classes.** Details (quantity, manufacturer, model, serial
+  number) and Purchase & warranty (bought on, warranty until, shop, link,
+  price) work like classes (the link, `link` on a Thing, is where it was bought
   online: an `http(s)` address, as a link field takes; typed or pasted while
   Shop is empty, it fills Shop with the Shop this workspace's Things on that
   site name most often, else the site's own name, its registrable domain by
   the Public Suffix List without the suffix (`s.click.aliexpress.com` →
   Aliexpress, `rozetka.com.ua` → Rozetka), and never over a shop typed by
   hand, saved, or hidden): a Thing can drop either, and a workspace can hide their
-  fields (quantity and price stay) or add fields of its own. Under "Warranty
+  fields (quantity and price stay) or add fields of its own, and put its own
+  and the built-in fields in one order of its own (Classes → Details →
+  Order; Quantity first until it moves it), which every thing's page and
+  edit form follow. The edit form lays both out two to a row, one on a
+  phone, in that order: by default Purchase & warranty reads Bought on |
+  Warranty until, Shop | Link, Price | Currency. Each built-in field
+  declares the other names the search reads as its key (`manufacturer:` is
+  `maker:`, `serial_number:` is `serial:`, `vendor:` is `shop:`, `qty:` is
+  `quantity:`), in one spec the search, `sort:`, the table and the
+  suggestions read (docs/thing-query.md lists them). Under "Warranty
   until", +1y / +2y / +3y count calendar years from "Bought on" (29 February
   lands on 28 February), or from today without it.
 - **The Classes page.** One search finds classes by name, description and
@@ -895,6 +904,12 @@ token alone with its account (`username`), `via`, `token_name`,
   and take the `updated_at` the class was read with (`ClassOut`,
   `BuiltinClassOut`; a built-in class the workspace never changed has
   `null`): 409 `class.stale` when it changed since, and nothing is saved.
+  A built-in class's `order` lists its fields in the workspace's order
+  (built-in ones by column, custom ones by id; `PUT` takes custom ones by
+  their index in `fields`, 422 `class.builtin_order_invalid` unless it names
+  each once; left out, the order stays), its fields say their search
+  `query_key` and `aliases`, and a Thing carries `builtin_order`
+  (migration `0039_builtin_field_order`).
 - Files: `/things/{id}/photos` (order, cover, thumbnail, original) and
   `/things/{id}/documents`.
 - Maintenance: `GET`/`POST /things/{id}/maintenance` (planned first, then

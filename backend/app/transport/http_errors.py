@@ -99,6 +99,7 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.BUILTIN_NOT_SHOWN: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.BUILTIN_FIELD_LOCKED: _unprocessable(),
     errors.BUILTIN_FIELD_NAME_TAKEN: _unprocessable(),
+    errors.BUILTIN_ORDER_INVALID: _unprocessable(),
     errors.FIELD_NOT_APPLICABLE: _unprocessable(),
     errors.INVALID_NUMBER: _unprocessable(),
     errors.INVALID_URL: _unprocessable(),

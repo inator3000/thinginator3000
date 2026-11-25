@@ -115,6 +115,8 @@ export function useThingFormState(
   // The workspace's custom fields of each built-in class, after its own fields;
   // the values they hold now; the built-in fields its pages leave out.
   const builtinFields = ref<Record<BuiltinBlock, BlockField[]>>({ details: [], purchase: [] })
+  // Each block's fields in the workspace's order, built-in and custom mixed.
+  const builtinOrder = ref<Record<BuiltinBlock, string[]>>({ details: [], purchase: [] })
   const builtinStored = ref<Record<string, string>>({})
   const hiddenColumns = ref<string[]>([])
   const shows = (column: string) => !hiddenColumns.value.includes(column)
@@ -182,7 +184,10 @@ export function useThingFormState(
       tagOptions.value = tags.map((tag) => ({ label: tag.name, value: tag.name }))
       classes.value = classList.items
       if (builtins) {
-        for (const cls of builtins.items) builtinFields.value[cls.key] = cls.custom_fields
+        for (const cls of builtins.items) {
+          builtinFields.value[cls.key] = cls.custom_fields
+          builtinOrder.value[cls.key] = cls.order
+        }
         hiddenColumns.value = builtinHiddenColumns(builtins.items)
       }
     } catch {
@@ -239,6 +244,10 @@ export function useThingFormState(
     builtinFields.value = {
       details: thing?.builtin_fields.details ?? [],
       purchase: thing?.builtin_fields.purchase ?? [],
+    }
+    builtinOrder.value = {
+      details: thing?.builtin_order?.details ?? [],
+      purchase: thing?.builtin_order?.purchase ?? [],
     }
     builtinStored.value = storedBuiltinValues(thing)
     hiddenColumns.value = thing ? [...thing.hidden_fields] : []
@@ -391,6 +400,7 @@ export function useThingFormState(
     classOptions,
     removed,
     builtinFields,
+    builtinOrder,
     shows,
     formClasses,
     kept,

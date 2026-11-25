@@ -184,6 +184,7 @@ class BuiltinClassIn(StrictRequestModel):
     Quantity and price (with its currency) cannot be hidden. ``fields``: the
     custom fields Things showing the block fill, like a class's (``text``,
     ``number`` and ``url`` only: a built-in class has no slots).
+    ``order``: built-in and custom fields in one order (see the field).
     ``updated_at``: the block's as the editor read it (``BuiltinClassOut``;
     ``null`` while the workspace never changed it). A block saved meanwhile is
     not overwritten: 409 ``class.stale``."""
@@ -195,6 +196,11 @@ class BuiltinClassIn(StrictRequestModel):
     fields: Annotated[list[BuiltinFieldIn], bounded_collection(max_length=64)] = Field(
         default_factory=list
     )
+    # The block's fields in the order its pages and form show them, built-in
+    # and custom mixed: each column by its name (``quantity``) and each custom
+    # field by its index in ``fields`` (``0``), every one once. Left out, the
+    # fields kept keep their places and new ones go at the end.
+    order: Annotated[list[BuiltinColumn | int], bounded_collection(max_length=96)] | None = None
 
     @field_validator("fields")
     @classmethod

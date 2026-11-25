@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.application import thing_query
+from app.application import builtin_fields, thing_query
 from app.application.classes import state
 from app.application.files import presenters as files
 from app.application.settings.commands import default_currency
@@ -268,6 +268,21 @@ async def _builtin_fields(
     return out
 
 
+async def _builtin_order(db: AsyncSession, workspace_id: UUID) -> dict:
+    """Each built-in class's fields in the workspace's order (``builtin_fields.order_of``)."""
+
+    rows = await state.builtin_rows(db, workspace_id)
+    out = {}
+    for spec in builtin_fields.BLOCK_SPECS:
+        row = rows.get(spec.key)
+        out[spec.key] = builtin_fields.order_of(
+            spec,
+            [str(item.id) for item in row.fields] if row is not None else [],
+            row.field_order if row is not None else None,
+        )
+    return out
+
+
 async def _own_slot(db: AsyncSession, workspace_id: UUID, thing: Thing) -> dict | None:
     if thing.slot_field_id is None:
         return None
@@ -315,6 +330,7 @@ async def detail(db: AsyncSession, workspace_id: UUID, thing: Thing) -> dict:
         "contents_value": contents[thing.id],
         "applied_classes": await _applied_classes(db, workspace_id, thing, classes),
         "builtin_fields": await _builtin_fields(db, workspace_id, thing, classes),
+        "builtin_order": await _builtin_order(db, workspace_id),
         "slot": await _own_slot(db, workspace_id, thing),
         **await files.file_counts(db, workspace_id, thing.id),
     }

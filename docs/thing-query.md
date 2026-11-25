@@ -104,6 +104,25 @@ field's type.
 | `purchase.currency=eur`, `purchase.link:ikea` | `currency=eur`, `link:ikea` |
 | `details.firmware:1.2`, `purchase.order>5` | a field the workspace added, as a class field |
 
+Each built-in field's key and the other names the search reads as it, as
+the field declares them (`backend/app/application/builtin_fields.py`); the
+search, `sort:`, the table, the suggestions and this table all read them from
+there:
+
+<!-- builtin-fields:start (scripts/export_builtin_fields.py writes this table) -->
+| Field | Key | Also read as | `sort:` |
+| --- | --- | --- | --- |
+| Details → Quantity | `quantity:` | `qty:` | `sort:quantity` |
+| Details → Manufacturer | `maker:` | `manufacturer:` | `sort:maker` |
+| Details → Model | `model:` | — | `sort:model` |
+| Details → Serial number | `serial:` | `serial_number:` | `sort:serial` |
+| Purchase & warranty → Bought on | `bought:` | — | `sort:bought` |
+| Purchase & warranty → Warranty until | `warranty:` | — | `sort:warranty` |
+| Purchase & warranty → Shop | `shop:` | `vendor:` | `sort:shop` |
+| Purchase & warranty → Link | `link:` | — | — |
+| Purchase & warranty → Price | `price:` | — | `sort:price` |
+<!-- builtin-fields:end -->
+
 A term about a built-in field is the same key however it is written:
 `maker:any` lets go of `details.manufacturer:amd`. A field the workspace
 added to a block counts for a Thing that shows the block.

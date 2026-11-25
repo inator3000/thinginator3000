@@ -474,6 +474,11 @@ class ThingClass(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMix
     hidden_columns: Mapped[list] = mapped_column(
         json_type(), default=list, server_default=text("'[]'")
     )
+    # A built-in row's fields in the workspace's order: its columns by name,
+    # its custom fields by id (``builtin.field_order``); empty is the spec's order.
+    field_order: Mapped[list] = mapped_column(
+        json_type(), default=list, server_default=text("'[]'")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, server_default=func.now()
     )

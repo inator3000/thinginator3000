@@ -32,7 +32,9 @@ import {
   builtinDraft,
   builtinDraftErrors,
   builtinPayload,
+  draftPlaces,
 } from '../../lib/builtin'
+import BuiltinOrderCard from '../../components/BuiltinOrderCard.vue'
 import '../../styles/things.css'
 
 const route = useRoute()
@@ -41,7 +43,7 @@ const items = ref<BuiltinClass[]>([])
 const loading = ref(true)
 const failure = ref('')
 const saveFailure = ref('')
-const draft = ref<BuiltinDraft>({ hidden: [], fields: [] })
+const draft = ref<BuiltinDraft>({ hidden: [], fields: [], order: [] })
 const saved = ref('')
 const saving = ref(false)
 const touched = ref(false)
@@ -79,6 +81,9 @@ const dirty = computed(() => !!cls.value && payload() !== saved.value)
 const errors = computed(() =>
   touched.value && cls.value ? builtinDraftErrors(cls.value, draft.value) : {},
 )
+// Every field, built-in and custom, in the order the pages show them.
+const places = computed(() => (cls.value ? draftPlaces(cls.value, draft.value) : []))
+
 const removedInUse = computed(() => {
   const kept = new Set(draft.value.fields.map((field) => field.id))
   return (cls.value?.custom_fields ?? []).filter(
@@ -87,7 +92,7 @@ const removedInUse = computed(() => {
 })
 
 function reset() {
-  draft.value = cls.value ? builtinDraft(cls.value) : { hidden: [], fields: [] }
+  draft.value = cls.value ? builtinDraft(cls.value) : { hidden: [], fields: [], order: [] }
   saved.value = payload()
   touched.value = false
 }
@@ -247,12 +252,19 @@ useDiscardGuard({
             :errors="errors"
             :types="['text', 'number', 'url']"
             :stored="cls.custom_fields"
-            :empty="`Fields of your own, after the built-in ones: every thing that shows ${cls.name} gets them.`"
+            :empty="`Fields of your own, beside the built-in ones: every thing that shows ${cls.name} gets them.`"
             :readonly="!canEdit"
           />
         </div>
 
         <div class="t-stack">
+          <BuiltinOrderCard
+            :places="places"
+            :block-name="cls.name"
+            :readonly="!canEdit"
+            @update:order="(order) => (draft.order = order)"
+          />
+
           <InlineNotice tone="info">
             Built-in fields cannot be renamed, retyped or deleted. A hidden one leaves every thing's
             page, card and edit form; its values stay and come back when you show it again, and

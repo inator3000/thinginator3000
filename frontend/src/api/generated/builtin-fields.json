@@ -1,0 +1,114 @@
+{
+  "blocks": [
+    {
+      "key": "details",
+      "name": "Details",
+      "fields": [
+        {
+          "column": "quantity",
+          "name": "Quantity",
+          "type": "number",
+          "key": "quantity",
+          "aliases": [
+            "qty"
+          ],
+          "sortable": true,
+          "hideable": false,
+          "span": 1
+        },
+        {
+          "column": "manufacturer",
+          "name": "Manufacturer",
+          "type": "text",
+          "key": "maker",
+          "aliases": [
+            "manufacturer"
+          ],
+          "sortable": true,
+          "hideable": true,
+          "span": 1
+        },
+        {
+          "column": "model",
+          "name": "Model",
+          "type": "text",
+          "key": "model",
+          "aliases": [],
+          "sortable": true,
+          "hideable": true,
+          "span": 1
+        },
+        {
+          "column": "serial_number",
+          "name": "Serial number",
+          "type": "text",
+          "key": "serial",
+          "aliases": [
+            "serial_number"
+          ],
+          "sortable": true,
+          "hideable": true,
+          "span": 1
+        }
+      ]
+    },
+    {
+      "key": "purchase",
+      "name": "Purchase & warranty",
+      "fields": [
+        {
+          "column": "purchased_at",
+          "name": "Bought on",
+          "type": "date",
+          "key": "bought",
+          "aliases": [],
+          "sortable": true,
+          "hideable": true,
+          "span": 1
+        },
+        {
+          "column": "warranty_until",
+          "name": "Warranty until",
+          "type": "date",
+          "key": "warranty",
+          "aliases": [],
+          "sortable": true,
+          "hideable": true,
+          "span": 1
+        },
+        {
+          "column": "vendor",
+          "name": "Shop",
+          "type": "text",
+          "key": "shop",
+          "aliases": [
+            "vendor"
+          ],
+          "sortable": true,
+          "hideable": true,
+          "span": 1
+        },
+        {
+          "column": "link",
+          "name": "Link",
+          "type": "url",
+          "key": "link",
+          "aliases": [],
+          "sortable": false,
+          "hideable": true,
+          "span": 1
+        },
+        {
+          "column": "price",
+          "name": "Price",
+          "type": "money",
+          "key": "price",
+          "aliases": [],
+          "sortable": true,
+          "hideable": false,
+          "span": 2
+        }
+      ]
+    }
+  ]
+}

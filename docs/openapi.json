@@ -557,7 +557,7 @@
       },
       "BuiltinClassIn": {
         "additionalProperties": false,
-        "description": "A built-in class as the workspace has it; ``PUT`` replaces both lists.\n\n``hidden_fields``: its own fields (``serial_number``…) the workspace's\npages leave out; their values stay, and come back with the field.\nQuantity and price (with its currency) cannot be hidden. ``fields``: the\ncustom fields Things showing the block fill, like a class's (``text``,\n``number`` and ``url`` only: a built-in class has no slots).\n``updated_at``: the block's as the editor read it (``BuiltinClassOut``;\n``null`` while the workspace never changed it). A block saved meanwhile is\nnot overwritten: 409 ``class.stale``.",
+        "description": "A built-in class as the workspace has it; ``PUT`` replaces both lists.\n\n``hidden_fields``: its own fields (``serial_number``…) the workspace's\npages leave out; their values stay, and come back with the field.\nQuantity and price (with its currency) cannot be hidden. ``fields``: the\ncustom fields Things showing the block fill, like a class's (``text``,\n``number`` and ``url`` only: a built-in class has no slots).\n``order``: built-in and custom fields in one order (see the field).\n``updated_at``: the block's as the editor read it (``BuiltinClassOut``;\n``null`` while the workspace never changed it). A block saved meanwhile is\nnot overwritten: 409 ``class.stale``.",
         "properties": {
           "fields": {
             "items": {
@@ -576,6 +576,30 @@
             "maxItems": 16,
             "title": "Hidden Fields",
             "type": "array"
+          },
+          "order": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "maxLength": 32,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "maxItems": 96,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order"
           },
           "updated_at": {
             "anyOf": [
@@ -621,6 +645,13 @@
             "title": "Name",
             "type": "string"
           },
+          "order": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Order",
+            "type": "array"
+          },
           "things_count": {
             "title": "Things Count",
             "type": "integer"
@@ -643,6 +674,7 @@
           "name",
           "fields",
           "custom_fields",
+          "order",
           "things_count",
           "updated_at"
         ],
@@ -719,6 +751,13 @@
       "BuiltinFieldOut": {
         "additionalProperties": false,
         "properties": {
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Aliases",
+            "type": "array"
+          },
           "hidden": {
             "title": "Hidden",
             "type": "boolean"
@@ -735,6 +774,10 @@
             "title": "Name",
             "type": "string"
           },
+          "query_key": {
+            "title": "Query Key",
+            "type": "string"
+          },
           "type": {
             "title": "Type",
             "type": "string"
@@ -745,7 +788,9 @@
           "name",
           "type",
           "hideable",
-          "hidden"
+          "hidden",
+          "query_key",
+          "aliases"
         ],
         "title": "BuiltinFieldOut",
         "type": "object"
@@ -758,6 +803,32 @@
         ],
         "title": "BuiltinFieldType",
         "type": "string"
+      },
+      "BuiltinOrderOut": {
+        "additionalProperties": false,
+        "description": "Each built-in class's fields in the workspace's order: a built-in one by\nits column (``quantity``), a custom one by its id (``BuiltinClassOut.order``).",
+        "properties": {
+          "details": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Details",
+            "type": "array"
+          },
+          "purchase": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Purchase",
+            "type": "array"
+          }
+        },
+        "required": [
+          "details",
+          "purchase"
+        ],
+        "title": "BuiltinOrderOut",
+        "type": "object"
       },
       "BuiltinValuesOut": {
         "additionalProperties": false,
@@ -9172,6 +9243,9 @@
           "builtin_fields": {
             "$ref": "#/components/schemas/BuiltinValuesOut"
           },
+          "builtin_order": {
+            "$ref": "#/components/schemas/BuiltinOrderOut"
+          },
           "children_count": {
             "title": "Children Count",
             "type": "integer"
@@ -9461,6 +9535,7 @@
           "contents_value",
           "applied_classes",
           "builtin_fields",
+          "builtin_order",
           "slot",
           "photos_count",
           "documents_count"

@@ -3,6 +3,7 @@
 // (backend/app/application/thing_query); this only follows its rules for
 // words, keys and quotes closely enough to colour them, and the server's
 // 422 says where a query is wrong.
+import { aliasKeys, BUILTIN_SPEC } from './builtinFields'
 
 type TokenKind = 'space' | 'text' | 'phrase' | 'key' | 'dot' | 'op' | 'value' | 'logic' | 'error'
 
@@ -74,46 +75,54 @@ const SORT_WAYS: readonly [string, string][] = [
   ['desc', 'Largest, latest or Z first'],
   ['asc', 'Smallest, earliest or A first'],
 ]
-const KEY_ALIASES = new Set(['manufacturer'])
-/** A key under another name: one key with it, in a term and in a sort. */
-const SAME_KEY: Record<string, string> = { manufacturer: 'maker', qty: 'quantity' }
+/** A key under another name, as each built-in field declares it
+ * (`builtinFields`): one key with it, in a term and in a sort. */
+const SAME_KEY: Record<string, string> = aliasKeys()
+/** Aliases the suggestions leave out: the key itself is offered. */
+const KEY_ALIASES = new Set(
+  Object.keys(SAME_KEY).filter((alias) => !QUERY_KEYS.some(({ key }) => key === alias)),
+)
 
 /** The built-in classes' own fields, as the server names them
- * (`backend/app/application/thing_query/sections.py`): each with the key a
- * term about it is (`details.manufacturer` is `maker`) and its sort, if any. */
+ * (`backend/app/application/thing_query/sections.py`, from the same spec): each
+ * with the key a term about it is (`details.manufacturer` is `maker`) and its
+ * sort, if any. Purchase & warranty's price has its currency as a field too. */
 const SECTION_FIELDS: Record<
   string,
   { name: string; label: string; type: string; key?: string; sort?: string }[]
-> = {
-  details: [
-    { name: 'manufacturer', label: 'Manufacturer', type: 'text', key: 'maker', sort: 'maker' },
-    { name: 'model', label: 'Model', type: 'text', key: 'model', sort: 'model' },
-    { name: 'serial_number', label: 'Serial number', type: 'text', key: 'serial', sort: 'serial' },
-    { name: 'quantity', label: 'Quantity', type: 'number', key: 'quantity', sort: 'quantity' },
-  ],
-  purchase: [
-    { name: 'bought_on', label: 'Bought on', type: 'date', key: 'bought', sort: 'bought' },
-    { name: 'price', label: 'Price', type: 'number', key: 'price', sort: 'price' },
-    { name: 'currency', label: 'Currency', type: 'text', key: 'currency' },
-    { name: 'shop', label: 'Shop', type: 'text', key: 'shop', sort: 'shop' },
-    { name: 'link', label: 'Link', type: 'url', key: 'link' },
-    {
-      name: 'warranty_until',
-      label: 'Warranty until',
-      type: 'date',
-      key: 'warranty',
-      sort: 'warranty',
-    },
-  ],
-}
-const SECTION_SHORT: Record<string, Record<string, string>> = {
-  details: { maker: 'manufacturer', serial: 'serial_number' },
-  purchase: { bought: 'bought_on', vendor: 'shop', warranty: 'warranty_until' },
-}
-const SECTION_NAMES: Record<string, string> = {
-  details: 'Details',
-  purchase: 'Purchase & warranty',
-}
+> = Object.fromEntries(
+  BUILTIN_SPEC.map((block) => [
+    block.key,
+    block.fields.flatMap((field) => [
+      {
+        name: refName(field.name),
+        label: field.name,
+        type: field.type === 'money' ? 'number' : field.type,
+        key: field.key,
+        ...(field.sortable ? { sort: field.key } : {}),
+      },
+      ...(field.type === 'money'
+        ? [{ name: 'currency', label: 'Currency', type: 'text', key: 'currency' }]
+        : []),
+    ]),
+  ]),
+)
+/** Each section's fields under their other names: the key and the aliases. */
+const SECTION_SHORT: Record<string, Record<string, string>> = Object.fromEntries(
+  BUILTIN_SPEC.map((block) => [
+    block.key,
+    Object.fromEntries(
+      block.fields.flatMap((field) =>
+        [field.key, ...field.aliases]
+          .filter((name) => name !== refName(field.name))
+          .map((name) => [name, refName(field.name)]),
+      ),
+    ),
+  ]),
+)
+const SECTION_NAMES: Record<string, string> = Object.fromEntries(
+  BUILTIN_SPEC.map((block) => [block.key, block.name]),
+)
 
 /** The keys the empty search offers to start from, as `key:` and what each searches. */
 export function startingKeys(): QuerySuggestion[] {

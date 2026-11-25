@@ -23,7 +23,8 @@ from inator_backend_kit.context import OperationContext
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application import errors
+from app.application import builtin_fields, errors
+from app.application.builtin_fields import BuiltinField
 from app.application.classes import commands as class_commands
 from app.application.classes import queries as class_queries
 from app.application.classes import state as class_state
@@ -33,17 +34,7 @@ from app.application.things.queries import get_owned_thing, reloaded_thing
 from app.contracts.classes import BuiltinClassIn
 from app.contracts.things import BuiltinBlock, BuiltinClassesOut, BuiltinClassOut, ThingOut
 from app.ports.persistence import UnitOfWorkFactory
-from db.models import Thing, ThingClass, ThingFieldValue, utc_now
-
-
-@dataclass(frozen=True)
-class Field:
-    column: str
-    name: str
-    type: str
-    # Quantity and price (with its currency) drive totals and counts: a
-    # workspace cannot hide them.
-    hideable: bool = True
+from db.models import ClassField, Thing, ThingClass, ThingFieldValue, utc_now
 
 
 @dataclass(frozen=True)
@@ -51,7 +42,8 @@ class Block:
     key: BuiltinBlock
     name: str
     flag: str
-    fields: tuple[Field, ...]
+    # In the block's default order (``builtin_fields``).
+    fields: tuple[BuiltinField, ...]
     # The value each column goes back to when the block is removed.
     empty: dict
 
@@ -66,27 +58,16 @@ class Block:
 
 DETAILS = Block(
     key=BuiltinBlock.DETAILS,
-    name="Details",
+    name=builtin_fields.DETAILS.name,
     flag="details_shown",
-    fields=(
-        Field("manufacturer", "Manufacturer", "text"),
-        Field("model", "Model", "text"),
-        Field("serial_number", "Serial number", "text"),
-        Field("quantity", "Quantity", "number", hideable=False),
-    ),
+    fields=builtin_fields.DETAILS.fields,
     empty={"manufacturer": None, "model": None, "serial_number": None, "quantity": 1},
 )
 PURCHASE = Block(
     key=BuiltinBlock.PURCHASE,
-    name="Purchase & warranty",
+    name=builtin_fields.PURCHASE.name,
     flag="purchase_shown",
-    fields=(
-        Field("purchased_at", "Bought on", "date"),
-        Field("price", "Price", "money", hideable=False),
-        Field("vendor", "Shop", "text"),
-        Field("link", "Link", "url"),
-        Field("warranty_until", "Warranty until", "date"),
-    ),
+    fields=builtin_fields.PURCHASE.fields,
     # The currency belongs to the price: it is not a value of its own.
     empty={
         "purchased_at": None,
@@ -282,10 +263,13 @@ async def _present(db: AsyncSession, workspace_id: UUID) -> list[dict]:
                         "type": item.type,
                         "hideable": item.hideable,
                         "hidden": item.column in hidden,
+                        "query_key": item.key,
+                        "aliases": list(item.aliases),
                     }
                     for item in block.fields
                 ],
                 "custom_fields": custom.get(block.key.value, []),
+                "order": field_order(block, row),
                 "things_count": shown[block.key],
                 "updated_at": row.updated_at if row is not None else None,
             }
@@ -297,6 +281,31 @@ async def builtin_classes(workspace: OperationContext, db: AsyncSession) -> Buil
     """The built-in classes as the workspace has them, and how many of its Things show each."""
 
     return BuiltinClassesOut.model_validate({"items": await _present(db, workspace.workspace_id)})
+
+
+def field_order(block: Block, row: ThingClass | None) -> list[str]:
+    """The block's fields in the workspace's order (``builtin_fields.order_of``)."""
+
+    return builtin_fields.order_of(
+        builtin_fields.BLOCK_SPEC[block.key.value],
+        [str(item.id) for item in row.fields] if row is not None else [],
+        row.field_order if row is not None else None,
+    )
+
+
+def _check_order(block: Block, order: list[str | int], fields: int) -> None:
+    """``order`` names every column of the block and every custom field (by its
+    index in the request's ``fields``) once."""
+
+    columns = [item.column for item in block.fields]
+    named = [entry for entry in order if isinstance(entry, str)]
+    indexes = [entry for entry in order if isinstance(entry, int)]
+    if sorted(named) != sorted(columns) or sorted(indexes) != list(range(fields)):
+        raise errors.builtin_order_invalid([*columns, *range(fields)])
+
+
+def _stored_order(order: list[str | int], fields: list[ClassField]) -> list[str]:
+    return [entry if isinstance(entry, str) else str(fields[entry].id) for entry in order]
 
 
 def _check_hidden(block: Block, hidden: list[str]) -> list[str]:
@@ -348,6 +357,8 @@ async def update_builtin(
     workspace_id = workspace.workspace_id
     block = BLOCKS[block_key]
     hidden = _check_hidden(block, payload.hidden_fields)
+    if payload.order is not None:
+        _check_order(block, payload.order, len(payload.fields))
     # The Thing's own fields keep their names: a custom one cannot take one.
     taken = {item.name.casefold() for item in block.fields} | {"currency"}
     for spec in payload.fields:
@@ -364,6 +375,14 @@ async def update_builtin(
         )
         row.hidden_columns = hidden
         row.updated_at = utc_now()
+        await db.flush()
+        db.expire(row)
+        row = (await class_state.builtin_rows(db, workspace_id))[block.key.value]
+        if payload.order is not None:
+            row.field_order = _stored_order(payload.order, list(row.fields))
+        else:
+            # The fields kept keep their places; new ones go at the end.
+            row.field_order = field_order(block, row)
         await db.flush()
         db.expire(row)
         items = await _present(db, workspace_id)

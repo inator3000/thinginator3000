@@ -3126,6 +3126,7 @@ export interface components {
          *     Quantity and price (with its currency) cannot be hidden. ``fields``: the
          *     custom fields Things showing the block fill, like a class's (``text``,
          *     ``number`` and ``url`` only: a built-in class has no slots).
+         *     ``order``: built-in and custom fields in one order (see the field).
          *     ``updated_at``: the block's as the editor read it (``BuiltinClassOut``;
          *     ``null`` while the workspace never changed it). A block saved meanwhile is
          *     not overwritten: 409 ``class.stale``.
@@ -3135,6 +3136,8 @@ export interface components {
             fields?: components["schemas"]["BuiltinFieldIn"][];
             /** Hidden Fields */
             hidden_fields?: string[];
+            /** Order */
+            order?: (string | number)[] | null;
             /** Updated At */
             updated_at: string | null;
         };
@@ -3151,6 +3154,8 @@ export interface components {
             key: components["schemas"]["BuiltinBlock"];
             /** Name */
             name: string;
+            /** Order */
+            order: string[];
             /** Things Count */
             things_count: number;
             /** Updated At */
@@ -3181,6 +3186,8 @@ export interface components {
         };
         /** BuiltinFieldOut */
         BuiltinFieldOut: {
+            /** Aliases */
+            aliases: string[];
             /** Hidden */
             hidden: boolean;
             /** Hideable */
@@ -3189,6 +3196,8 @@ export interface components {
             key: string;
             /** Name */
             name: string;
+            /** Query Key */
+            query_key: string;
             /** Type */
             type: string;
         };
@@ -3197,6 +3206,17 @@ export interface components {
          * @enum {string}
          */
         BuiltinFieldType: "text" | "number" | "url";
+        /**
+         * BuiltinOrderOut
+         * @description Each built-in class's fields in the workspace's order: a built-in one by
+         *     its column (``quantity``), a custom one by its id (``BuiltinClassOut.order``).
+         */
+        BuiltinOrderOut: {
+            /** Details */
+            details: string[];
+            /** Purchase */
+            purchase: string[];
+        };
         /**
          * BuiltinValuesOut
          * @description A Thing's values of the custom fields of each built-in class, whether it
@@ -6063,6 +6083,7 @@ export interface components {
             /** Asset Label */
             asset_label: string | null;
             builtin_fields: components["schemas"]["BuiltinValuesOut"];
+            builtin_order: components["schemas"]["BuiltinOrderOut"];
             /** Children Count */
             children_count: number;
             /** Classes */

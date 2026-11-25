@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from app.application.builtin_fields import BLOCK_SPECS, BuiltinField
 from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef, ref_key
 from app.application.thing_query.syntax import NameNotFound, QueryError, Span
 
@@ -37,16 +38,25 @@ class Column:
     instant: bool = False
 
 
-MANUFACTURER = Column("manufacturer", "text", "manufacturer", "maker")
-MODEL = Column("model", "text", "model", "model")
-SERIAL = Column("serial_number", "text", "serial_number", "serial")
-QUANTITY = Column("quantity", "number", "quantity", "quantity", every=True)
-BOUGHT = Column("purchased_at", "date", "bought", "bought")
-PRICE = Column("price", "number", "price", "price")
+def _column(item: BuiltinField) -> Column:
+    return Column(
+        item.column,
+        # The search compares a price as a number and a link as text.
+        {"money": "number", "url": "text"}.get(item.type, item.type),
+        item.key,
+        item.key if item.sortable else None,
+        every=item.column == "quantity",
+    )
+
+
+# The built-in fields as the spec declares them (``builtin_fields``), by column.
+_COLUMNS = {item.column: _column(item) for block in BLOCK_SPECS for item in block.fields}
+QUANTITY = _COLUMNS["quantity"]
+BOUGHT = _COLUMNS["purchased_at"]
+PRICE = _COLUMNS["price"]
+WARRANTY = _COLUMNS["warranty_until"]
+# The currency belongs to the price: no field of its own in the spec.
 CURRENCY = Column("currency", "currency", "currency")
-SHOP = Column("vendor", "text", "shop", "shop")
-LINK = Column("link", "text", "link")
-WARRANTY = Column("warranty_until", "date", "warranty", "warranty")
 # Top-level keys only: no section shows them.
 ADDED = Column("created_at", "date", "added", "added", every=True, instant=True)
 CHANGED = Column("updated_at", "date", "changed", "changed", every=True, instant=True)
@@ -54,27 +64,24 @@ NOTES = Column("notes", "text", "notes")
 
 # By ``ref_key`` of the field's name on the page: no added field may take one.
 SECTIONS: dict[str, dict[str, Column]] = {
-    "details": {
-        "manufacturer": MANUFACTURER,
-        "model": MODEL,
-        "serial_number": SERIAL,
-        "quantity": QUANTITY,
-    },
-    "purchase": {
-        "bought_on": BOUGHT,
-        "price": PRICE,
-        "currency": CURRENCY,
-        "shop": SHOP,
-        "link": LINK,
-        "warranty_until": WARRANTY,
-    },
+    block.key: {
+        **{ref_key(item.name): _COLUMNS[item.column] for item in block.fields},
+        **({"currency": CURRENCY} if block.field("price") else {}),
+    }
+    for block in BLOCK_SPECS
 }
-# Their short names, the top-level keys': an added field of that name comes first.
+# Their other names, the key and the aliases each declares: an added field of
+# that name comes first.
 SHORT_NAMES: dict[str, dict[str, Column]] = {
-    "details": {"maker": MANUFACTURER, "serial": SERIAL},
-    "purchase": {"bought": BOUGHT, "vendor": SHOP, "warranty": WARRANTY},
+    block.key: {
+        name: _COLUMNS[item.column]
+        for item in block.fields
+        for name in (item.key, *item.aliases)
+        if name != ref_key(item.name)
+    }
+    for block in BLOCK_SPECS
 }
-SECTION_NAMES = {"details": "Details", "purchase": "Purchase & warranty"}
+SECTION_NAMES = {block.key: block.name for block in BLOCK_SPECS}
 
 
 def reserved_section(name: str) -> str | None:
@@ -84,21 +91,16 @@ def reserved_section(name: str) -> str | None:
     return SECTION_NAMES.get(ref_key(name))
 
 
-# The keys of one part that are a built-in field.
+# The keys of one part that are a built-in field: each one's key and aliases.
 TOP_LEVEL = {
-    "maker": MANUFACTURER,
-    "manufacturer": MANUFACTURER,
-    "model": MODEL,
-    "serial": SERIAL,
-    "price": PRICE,
-    "bought": BOUGHT,
-    "warranty": WARRANTY,
-    "shop": SHOP,
-    "qty": QUANTITY,
-    "quantity": QUANTITY,
+    **{
+        name: _COLUMNS[item.column]
+        for block in BLOCK_SPECS
+        for item in block.fields
+        for name in (item.key, *item.aliases)
+    },
     "added": ADDED,
     "changed": CHANGED,
-    "link": LINK,
     "currency": CURRENCY,
     "notes": NOTES,
 }

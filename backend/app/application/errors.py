@@ -167,6 +167,7 @@ SLOT_FULL = "thing.slot_full"
 SLOT_MAX_BELOW_COUNT = "thing.slot_max_below_count"
 BUILTIN_FIELD_LOCKED = "class.builtin_field_locked"
 BUILTIN_FIELD_NAME_TAKEN = "class.builtin_field_name_taken"
+BUILTIN_ORDER_INVALID = "class.builtin_order_invalid"
 
 
 def class_not_found() -> NotFoundError:
@@ -255,6 +256,14 @@ def builtin_field_name_taken(field: str) -> InvalidInputError:
         BUILTIN_FIELD_NAME_TAKEN,
         "A built-in field of this class already has this name",
         params={"field": field},
+    )
+
+
+def builtin_order_invalid(expected: list) -> InvalidInputError:
+    return InvalidInputError(
+        BUILTIN_ORDER_INVALID,
+        "The order must name each built-in field and each custom field once",
+        params={"expected": ", ".join(str(entry) for entry in expected)},
     )
 
 

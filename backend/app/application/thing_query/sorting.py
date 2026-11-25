@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from app.application.builtin_fields import alias_keys
 from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef
 from app.application.thing_query.sections import resolve
 from app.application.thing_query.syntax import (
@@ -44,7 +45,8 @@ SORT_KEYS = (
     "class",
     "place",
 )
-_ALIASES = {"manufacturer": "maker", "qty": "quantity"}
+# Each built-in field's aliases (``builtin_fields``): ``sort:manufacturer`` is ``sort:maker``.
+_ALIASES = alias_keys()
 DIRECTIONS = ("asc", "desc")
 
 
