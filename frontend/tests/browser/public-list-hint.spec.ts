@@ -1,9 +1,9 @@
 // The reserve hint on a list's public page is the top row of the card the
-// things are in: "Open a thing to reserve it" on the left and "Enter code" on
-// the right, a quiet button with the kit's thin frame (UI kit 2.17.0), or "My code" once this browser holds
-// reservations there. On a phone it stays one row, as high in both states,
-// and nothing on the page is wider than the screen. Run in Chromium, which
-// lays the row out for real.
+// things are in: "Open a thing to reserve it" on the left and "Enter code"
+// on the right, a quiet button with the kit's thin frame (UI kit 2.17.0), or
+// "My code" once this browser holds reservations there. On a phone it stays
+// one row, as high in both states, and nothing on the page is wider than the
+// screen. Run in Chromium, which lays the row out for real.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'

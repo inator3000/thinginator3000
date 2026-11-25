@@ -24,7 +24,7 @@ function look(label: string): string {
 }
 
 describe('the reservation code', () => {
-  it('frames Copy code alone; Copy link beside it is quiet', () => {
+  it('makes Copy code the soft one; Copy link beside it is quiet', () => {
     wrapper = mount(RecoveryCode, {
       props: { code: 'abcdefghjkmnpqrs', pageUrl: 'https://things.example.com/l/tok' },
       attachTo: document.body,
