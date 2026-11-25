@@ -241,12 +241,8 @@ async function pickStatus(key: string | number) {
   const status = key as ThingStatus
   const bySearch = searchScope.value
   if (bySearch && props.search) {
-    // What the whole search holds besides itself: asked as for picked ones.
-    if (await inside.askBySearch(props.search, bySearch.excludeIds, status)) {
-      statusTarget.value = status
-      askingStatus.value = true
-      return
-    }
+    // The whole search first (things not loaded and those let go are said),
+    // then what it holds besides itself, asked as for picked ones.
     const label = STATUS_LABELS[status].toLowerCase()
     const yes = await confirmAction({
       title: `Mark ${thingsCount(count.value)} ${label}?`,
@@ -254,7 +250,12 @@ async function pickStatus(key: string | number) {
       confirmLabel: `Mark ${label}`,
     })
     if (!yes) return
-    return setStatus(status, false)
+    if (!(await inside.askBySearch(props.search, bySearch.excludeIds, status))) {
+      return setStatus(status, false)
+    }
+    statusTarget.value = status
+    askingStatus.value = true
+    return
   }
   const holding = props.picked.some((thing) => thing.children_count > 0)
   if (!holding || !(await inside.ask(ids.value, status))) return setStatus(status, false)

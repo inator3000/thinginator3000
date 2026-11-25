@@ -36,6 +36,8 @@ from app.contracts.bulk import (
     ThingSearchIn,
     ThingSearchMoveIn,
     ThingSearchStatusIn,
+    ThingsInsideBySearchIn,
+    ThingsInsideIn,
 )
 from app.contracts.things import ChildrenPolicy
 from app.ports.files import FileStore
@@ -43,16 +45,25 @@ from app.ports.persistence import UnitOfWorkFactory
 from db.models import Thing
 
 
-async def found_ids(
-    search: ThingSearchIn, exclude_ids: list[UUID], workspace_id: UUID, db: AsyncSession
-) -> list[UUID]:
-    """The ids a search less ``exclude_ids`` finds, as an action by search
-    takes them; more than one may change is refused as the action is."""
+async def count_inside(
+    payload: ThingsInsideIn | ThingsInsideBySearchIn, workspace: OperationContext, db: AsyncSession
+) -> int:
+    """``POST /things:inside``: how many Things a status change with
+    ``inside`` marks besides those it names, by their ids or by the search
+    (less those let go, which stay as they are with what they hold, as the
+    action leaves them). A search finding more than an action may change is
+    refused as the action is."""
 
-    found = await _found(search, exclude_ids, workspace_id, db)
+    if isinstance(payload, ThingsInsideIn):
+        return await queries.inside_count(payload.ids, payload.status, workspace, db)
+    workspace_id = workspace.workspace_id
+    found = await _found(payload.search, payload.exclude_ids, workspace_id, db)
     if len(found) > BULK_SEARCH_MAX:
         raise errors.bulk_too_many(len(found), BULK_SEARCH_MAX)
-    return [thing_id for thing_id, _name in found]
+    ids = [thing_id for thing_id, _name in found]
+    return len(
+        await set_based.held(db, workspace_id, ids, payload.status.value, payload.exclude_ids)
+    )
 
 
 async def _found(
@@ -131,7 +142,12 @@ async def run(
             changed = await set_based.move(db, workspace, ids, parent)
         elif isinstance(payload, ThingSearchStatusIn):
             changed = await set_based.set_status(
-                db, workspace, ids, payload.status.value, inside=payload.inside
+                db,
+                workspace,
+                ids,
+                payload.status.value,
+                inside=payload.inside,
+                left_out=payload.exclude_ids,
             )
         elif isinstance(payload, ThingSearchClassIn):
             changed = await set_based.apply_class(db, workspace, ids, cls)

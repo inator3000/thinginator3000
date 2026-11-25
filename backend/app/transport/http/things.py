@@ -240,13 +240,7 @@ async def count_inside(
     With ``search`` (and ``exclude_ids``) instead of ``ids``: the Things that
     search finds, as ``POST /things:bulk-search`` takes them."""
 
-    if isinstance(payload, ThingsInsideBySearchIn):
-        named = await bulk_search.found_ids(
-            payload.search, payload.exclude_ids, workspace.workspace_id, db
-        )
-    else:
-        named = payload.ids
-    return ThingsInsideOut(count=await queries.inside_count(named, payload.status, workspace, db))
+    return ThingsInsideOut(count=await bulk_search.count_inside(payload, workspace, db))
 
 
 @router.post(

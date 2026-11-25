@@ -1016,8 +1016,9 @@ token alone with its account (`username`), `via`, `token_name`,
   with `move_to_parent`, what a deleted Thing held moves up to its nearest
   holder that stays. `status` takes `inside` as the by-ids bulk does: what
   they hold, at any depth, takes the status too, each naming the nearest
-  Thing found that holds it; `POST /things:inside` counts it with `{search,
-  exclude_ids, status}` instead of `ids`. Each Thing changed gets the History
+  Thing found that holds it, a Thing let go staying as it is with what it
+  holds; `POST /things:inside` counts it with `{search, exclude_ids,
+  status}` instead of `ids`. Each Thing changed gets the History
   entry the single route writes. The set changes as one, a few statements whatever its size:
   the tree lock is held under half a second at 5000. At most 5000 (400
   `thing.bulk_too_many`). Answers `{count, done, unchanged}`.
