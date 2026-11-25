@@ -23,6 +23,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
+import { useDateTimePreferences } from '@inator/ui-kit/v2'
 import { workspaceStore } from '../../src/api/client'
 import DashboardView from '../../src/views/dashboard/DashboardView.vue'
 import { builtin, cardsBody, dashboardsBody } from './dashboard-support'
@@ -185,6 +186,23 @@ it('counts overdue in the header on the same calendar as the chips', async () =>
 
   expect(text).toContain('1 overdue')
   expect(text).toContain('overdue 1 day')
+})
+
+it("asks for the day that is today on the account's zone's clock", async () => {
+  // 00:30 on 3 Nov in the browser (Kyiv), 22:30 on 2 Nov in the zone the account chose.
+  vi.setSystemTime(new Date(2026, 10, 3, 0, 30))
+  const { timeZone } = useDateTimePreferences()
+  timeZone.value = 'UTC'
+  try {
+    serve(() => board([]))
+    await pageText()
+    expect(api.dashboard).toHaveBeenCalledWith('2026-11-02')
+    expect(api.dashboardCards).toHaveBeenCalledWith(expect.anything(), {
+      query: { today: '2026-11-02' },
+    })
+  } finally {
+    timeZone.value = null
+  }
 })
 
 it('shows no card when nothing is due', async () => {

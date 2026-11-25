@@ -5,7 +5,9 @@
 // vitest.config.ts pins TZ=Europe/Kyiv (UTC+2 in November).
 import { useDateTimePreferences } from '@inator/ui-kit/v2'
 import { afterEach, expect, it } from 'vitest'
-import { addedText, formatDate, whenText } from '../../src/lib/things'
+import { rowWhen } from '../../src/lib/history'
+import { dayKey } from '../../src/lib/maintenance'
+import { addedText, agoText, daysUntil, formatDate, whenText } from '../../src/lib/things'
 
 const prefs = useDateTimePreferences()
 // Back to the specs' own (setup-date-preferences.ts).
@@ -60,4 +62,35 @@ it("calls a thing added today on the chosen zone's clock", () => {
   // 23:30 on the 18th in Kyiv is the 19th in Tokyo, as is noon UTC.
   prefs.timeZone.value = 'Asia/Tokyo'
   expect(addedText('2026-11-18T21:30:00Z', now)).toBe('Today')
+})
+
+it("counts a done entry's today and yesterday in History on the chosen zone's clock", () => {
+  const now = new Date('2026-11-19T12:00:00Z')
+  prefs.timeZone.value = 'UTC'
+  // Done on the 19th, logged at 22:30 UTC on the 18th: the 19th is today on both clocks.
+  expect(
+    rowWhen({ at: '2026-11-18T22:30:00Z', maintenance: { done_on: '2026-11-19' } as never }, now),
+  ).toBe('Today')
+  // 20:00 UTC on the 18th is already the 19th in Tokyo: an entry done on the 18th was yesterday.
+  prefs.timeZone.value = 'Asia/Tokyo'
+  const tokyoNow = new Date('2026-11-18T20:00:00Z')
+  expect(
+    rowWhen(
+      { at: '2026-11-18T19:00:00Z', maintenance: { done_on: '2026-11-18' } as never },
+      tokyoNow,
+    ),
+  ).toBe('Yesterday')
+})
+
+it("is today on the chosen zone's clock wherever the page counts days", () => {
+  // 00:30 on the 19th in Kyiv, still 22:30 on the 18th in UTC.
+  const now = new Date('2026-11-18T22:30:00Z')
+  prefs.timeZone.value = 'UTC'
+  // A done or skipped entry's day, Maintenance's and the dashboard's `today`.
+  expect(dayKey(now)).toBe('2026-11-18')
+  // Days left and how long ago, from that day.
+  expect(daysUntil('2026-11-19', now)).toBe(1)
+  expect(agoText('2026-11-17', now)).toBe('1d ago')
+  // A moment's day is the zone's too: 23:30 UTC on the 17th, the 18th in Kyiv.
+  expect(daysUntil('2026-11-17T23:30:00Z', now)).toBe(-1)
 })
