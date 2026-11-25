@@ -620,6 +620,15 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   next window starts (`quiet_hours.next_start`).
   Migration `0036_notifications` adds the four notification tables; an
   account whose digest was on keeps it as the digest's push preference.
+- **Push devices.** Send a test reaches the browser it was pressed in, not
+  every device of the account. Settings → Notifications lists the account's
+  devices (`GET /api/push/devices`): This device first, each with when it was
+  added and last sent to, Send a test to that device alone, Rename and Remove
+  (`PATCH`/`DELETE /api/push/devices/{id}`, `POST .../{id}/test`; all behind
+  the sign-in, 401 without it). A removed device stays off until it is turned
+  on there again. backend-kit 2.9.0; the device list is @inator/ui-kit's
+  (2.15.0 and later). Migration `0044_push_devices` adds the device name,
+  last sent and removed times to the push subscriptions.
 - **ntfy on a private network, tokens encrypted.** `NTFY_ALLOWED_NETWORKS`
   (CIDRs) lets topic URLs reach a self-hosted ntfy on a LAN, plain http only
   to an IP address inside it; `NTFY_BLOCKED_NETWORKS` refuses networks
