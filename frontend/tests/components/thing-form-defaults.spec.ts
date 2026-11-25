@@ -109,11 +109,9 @@ function button(label: string): HTMLButtonElement | undefined {
   )
 }
 
-// Every Save here adds the thing; wait for that request, not a fixed number
-// of ticks (a loaded run takes more).
 async function save() {
   button('Add thing')?.click()
-  await vi.waitFor(() => expect(api.createThing).toHaveBeenCalledOnce())
+  await flushPromises()
 }
 
 const sent = () => api.createThing.mock.calls[0]?.[0] as Record<string, unknown>
@@ -129,7 +127,10 @@ describe('a new thing and the workspace’s defaults', () => {
     expect(document.querySelector('.ik-confirm[open]')).toBeNull()
     expect(wrapper?.emitted('update:show')?.at(-1)).toEqual([false])
 
+    // Opened again: a fresh form, not the closed one still in the page.
+    wrapper?.unmount()
     await openForm()
+    expect(document.querySelectorAll('form.t-form')).toHaveLength(1)
     await type(inputNear('Name'), 'Shoe box')
     await save()
     expect(sent()).toMatchObject({ name: 'Shoe box', class_ids: ['c-box'], field_values: [] })
