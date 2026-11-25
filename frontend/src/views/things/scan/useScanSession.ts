@@ -12,9 +12,9 @@ import type { ScanSession, ThingListItem } from '../../../api/contracts'
 // slow answer is never overtaken by a later read), and at once when the page
 // comes back into view: a Thing scanned on the phone shows up on the
 // computer. Changes go one after another, each answered with the selection as
-// it is then; a read asked before a change began, or while one runs, is not
-// taken (it may not have it yet), nor one while the bar acts on the selection
-// (`holding`).
+// it is then; no read is asked while one runs, and one asked before a change
+// began is not taken (it may not have it yet), nor one while the bar acts on
+// the selection (`holding`).
 
 /** How often the selection is read again while it is in view. */
 const POLL_MS = 4000
@@ -33,7 +33,8 @@ export function useScanSession(active: () => boolean, holding: () => boolean) {
   }
 
   async function refresh() {
-    if (holding()) return
+    // Not asked while a change runs: the server may answer from before it.
+    if (holding() || running) return
     const before = begun
     try {
       const session = await api.scanSession()
