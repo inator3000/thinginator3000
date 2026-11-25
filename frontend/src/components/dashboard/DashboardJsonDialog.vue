@@ -385,7 +385,8 @@ async function readFile(event: Event) {
   // is, as YAML (its comments shown, though not imported), a problem
   // reading it said under it. A file that does not read is JSON when it is
   // named .json, or when YAML hands it to JSON's reader (it starts as JSON
-  // does), so its problem is said as JSON's; else it is YAML's.
+  // does), so its problem is said as JSON's; else, an empty file too, it is
+  // YAML's.
   const raw = await file.text()
   const json = codec.value.parseData(raw, 'json')
   if ('value' in json) {
@@ -393,7 +394,7 @@ async function readFile(event: Event) {
     text.value = codec.value.stringifyData(json.value, 'json')
   } else {
     const yaml = codec.value.parseData(raw, 'yaml')
-    const asJson = 'problem' in yaml && yaml.problem === json.problem
+    const asJson = 'problem' in yaml && yaml.problem !== '' && yaml.problem === json.problem
     format.value = /\.json$/i.test(file.name) || asJson ? 'json' : 'yaml'
     text.value = raw
   }

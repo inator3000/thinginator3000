@@ -1139,6 +1139,8 @@ describe('As YAML, JSON a switch away', () => {
     // The field is JSON, not YAML reading JSON: no YAML label, no note about comments.
     expect(dialog()?.querySelector('.cm-content[aria-label="Page as YAML"]')).toBeNull()
     expect(text(dialog())).not.toContain('Comments (#) are not kept')
+    // An empty file is nothing yet, not JSON: it opens as YAML.
+    await choose('Lab.dashboard.yaml', '', 'YAML')
     // YAML's own flow style starts with { too, and reads as YAML.
     await choose('Lab.dashboard.yaml', '{name: Lab, cards: []}\n', 'YAML')
     expect(text(dialog())).not.toMatch(/Not (JSON|YAML)/)
