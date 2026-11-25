@@ -174,12 +174,17 @@ describe('Mark as … from the page menu', () => {
     input!.value = 'Sold the lot'
     input!.dispatchEvent(new Event('input'))
     await flushPromises()
+    const insideLoads = () =>
+      api.listThings.mock.calls.filter(([query]) => query?.parent_id === BOX).length
+    const before = insideLoads()
     await click('Mark as gone')
     expect(api.updateThing).toHaveBeenCalledExactlyOnceWith(BOX, {
       status: 'gone',
       status_note: 'Sold the lot',
       status_inside: true,
     })
+    // What is inside changed too: the Inside card loads again (and its gone count).
+    expect(insideLoads()).toBeGreaterThan(before)
   })
 
   it('remembers nothing: asked again, it is unticked', async () => {
