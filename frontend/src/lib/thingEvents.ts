@@ -194,7 +194,6 @@ export function fieldEditLines(
   })
 }
 
-/** Field edits as one row: the field's own line when it is one, else how many and which. */
 // A class field's values written by the server, not typed: a class applied
 // or a block shown (their defaults, what their fields follow), the class
 // editor's "Fill empty things too" and Duplicate's "Copy values".
@@ -205,6 +204,7 @@ const FILLED_BECAUSE: Record<string, string> = {
   copied: 'copied from the field it duplicates',
 }
 
+/** Field edits as one row: the field's own line when it is one, else how many and which. */
 export function editView(lines: FieldLine[]): EventView {
   const [only] = lines
   if (lines.length === 1 && only) return { kind: only.kind, title: only.title, meta: only.meta }
