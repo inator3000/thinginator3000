@@ -392,7 +392,7 @@ class _Compiler:
         up to (``totals.py``), compared as a number; ``:*`` something to add
         up, ``!`` nothing."""
 
-        total = resolve_total(self.catalog, node.key, node.key_spans)
+        total = resolve_total(self.catalog, node.key, node.key_spans, node.summed)
         written = node.written
         if node.op == "any":
             return true()

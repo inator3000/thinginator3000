@@ -13,9 +13,10 @@ Grammar (``docs/thing-query.md`` explains it for users)::
                                         ``key:*`` has a value, ``key:any`` is no
                                         filter on the key (``key:"any"`` is the
                                         value "any")
-    key     := field | 'total(' field ')'
-                                        ``total(price)``: what the Thing and
-                                        everything inside it add up to
+    key     := field | 'sum(' field ')' | 'total(' field ')'
+                                        ``sum(price)``: what the Thing and
+                                        everything inside it add up to;
+                                        ``total(price)`` is the same key
     field   := name ('.' name)?         ``status``, ``server.motherboard``
     op      := ':' | '=' | '!=' | '<' | '<=' | '>' | '>='
 
@@ -40,12 +41,13 @@ COMPARISONS: tuple[str, ...] = ("!=", ">=", "<=", ":", "=", "<", ">")
 _NAME = r"(?=[\w-]*[^\W\d_])\w[\w-]*"
 _KEYED = re.compile(rf"({_NAME}(?:\.{_NAME})?)(!=|>=|<=|:|=|<|>)", re.UNICODE)
 _KEY = re.compile(rf"{_NAME}(?:\.{_NAME})?", re.UNICODE)
-# ``total(price)``, ``total(server.ram)``: a key whose word holds parentheses.
-# Only a whole field inside them makes one: ``total(ram OR cpu)`` stays a
-# word and a group.
-TOTAL = re.compile(rf"total\(({_NAME}(?:\.{_NAME})?)\)", re.UNICODE | re.IGNORECASE)
+# ``sum(price)``, ``total(server.ram)``: a key whose word holds parentheses
+# (``sum`` and ``total`` are one). Only a whole field inside them makes one:
+# ``sum(ram OR cpu)`` stays a word and a group.
+SUMS = ("sum", "total")
+TOTAL = re.compile(rf"(?:sum|total)\(({_NAME}(?:\.{_NAME})?)\)", re.UNICODE | re.IGNORECASE)
 _TOTAL_KEYED = re.compile(rf"{TOTAL.pattern}(!=|>=|<=|:|=|<|>)", re.UNICODE | re.IGNORECASE)
-# What may stand right before ``total(`` in its word: ``sort:total(price)``, ``!total(price)``.
+# What may stand right before ``sum(`` in its word: ``sort:sum(price)``, ``!sum(price)``.
 _BEFORE_TOTAL = frozenset(":=<>!")
 # Where a bare word ends.
 _STOP = frozenset('()"')
@@ -94,13 +96,19 @@ class Text:
     span: Span
 
 
+def summed_name(match: re.Match[str]) -> str:
+    """How a ``TOTAL`` match was written: ``sum`` or ``total``."""
+
+    return match.string[match.start() : match.start(1) - 1].casefold()
+
+
 @dataclass(frozen=True)
 class Condition:
     """``key op value``. ``key`` has one part (``status``) or two
     (``class``, ``field``); ``op`` is ``filled`` for ``key:*``, ``empty`` for
     ``!key`` and ``any`` for ``key:any`` (no filter on the key), which carry
-    no value. ``total``: the key was written ``total(key)``, what the Thing
-    and everything inside it add up to."""
+    no value. ``total``: the key was written ``sum(key)`` (or ``total(key)``,
+    ``summed`` says which), what the Thing and everything inside it add up to."""
 
     key: tuple[str, ...]
     op: Op
@@ -109,13 +117,14 @@ class Condition:
     key_spans: tuple[Span, ...]
     value_span: Span | None
     total: bool = False
+    summed: str = "sum"
 
     @property
     def written(self) -> str:
-        """The key as a person writes it (``server.ram``, ``total(price)``)."""
+        """The key as a person writes it (``server.ram``, ``sum(price)``)."""
 
         key = ".".join(self.key)
-        return f"total({key})" if self.total else key
+        return f"{self.summed}({key})" if self.total else key
 
 
 @dataclass(frozen=True)
@@ -203,14 +212,18 @@ class _Parser:
         return end
 
     def _total_end(self, start: int, at: int) -> int | None:
-        """Where ``total(field)`` ends, for the ``(`` at ``at`` of a word
-        from ``start`` that is one (``total(price)>1``, ``sort:total(price)``)."""
+        """Where ``sum(field)`` ends, for the ``(`` at ``at`` of a word
+        from ``start`` that is one (``sum(price)>1``, ``sort:total(price)``)."""
 
-        lead = at - len("total")
-        if lead < start or (lead > start and self.text[lead - 1] not in _BEFORE_TOTAL):
-            return None
-        match = TOTAL.match(self.text, lead)
-        return match.end() if match else None
+        for name in SUMS:
+            lead = at - len(name)
+            if lead < start or self.text[lead:at].casefold() != name:
+                continue
+            if lead > start and self.text[lead - 1] not in _BEFORE_TOTAL:
+                return None
+            match = TOTAL.match(self.text, lead)
+            return match.end() if match else None
+        return None
 
     def _quoted(self) -> tuple[str, Span]:
         start = self.pos
@@ -361,7 +374,16 @@ class _Parser:
             if total is not None:
                 key, key_spans = _key(total.group(1), total.start(1))
                 self.pos = end
-                return Condition(key, "empty", None, Span(start, end), key_spans, None, total=True)
+                return Condition(
+                    key,
+                    "empty",
+                    None,
+                    Span(start, end),
+                    key_spans,
+                    None,
+                    total=True,
+                    summed=summed_name(total),
+                )
             match = _KEY.fullmatch(self.text, start + 1, key_end)
             if match is None:
                 raise QueryError(
@@ -400,17 +422,18 @@ class _Parser:
         else:
             raise QueryError(f"Put a value after {match.group(0)}", start, value_start)
         span = Span(start, value_span.end)
+        summed = {"total": True, "summed": summed_name(total)} if total is not None else {}
         if value == "*" and value_span.end - value_span.start == 1:
             if op != ":":
                 raise QueryError("* (any value) goes after :, as in key:*", start, span.end)
-            return Condition(key, "filled", None, span, key_spans, None, total=total is not None)
+            return Condition(key, "filled", None, span, key_spans, None, **summed)
         if value_span.end - value_span.start == 3 and value.casefold() == "any":
             if op != ":":
                 raise QueryError(
                     "any (no filter on the key) goes after :, as in key:any", start, span.end
                 )
-            return Condition(key, "any", None, span, key_spans, None, total=total is not None)
-        return Condition(key, op, value, span, key_spans, value_span, total=total is not None)
+            return Condition(key, "any", None, span, key_spans, None, **summed)
+        return Condition(key, op, value, span, key_spans, value_span, **summed)
 
 
 def _key(raw: str, start: int) -> tuple[tuple[str, ...], tuple[Span, ...]]:

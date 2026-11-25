@@ -1,6 +1,7 @@
-// `total(...)` in the browser: what a Thing and everything inside it add up to
-// (docs/thing-query.md). Its colours, what the search box offers for it, a
-// sort by it read and written, and the table's "Price (incl. inside)" column.
+// `total(...)` in the browser, the other name of `sum(...)` (thing-query-sum.spec):
+// what a Thing and everything inside it add up to (docs/thing-query.md). Its
+// colours, what the search box offers for it, a sort by it read and written,
+// and the table's "Price (sum)" column.
 import { describe, expect, it } from 'vitest'
 import { formatMoney } from '../../src/lib/currency'
 import {
@@ -111,7 +112,7 @@ describe('total( ) offered', () => {
 describe('total( ) as a sort and a key', () => {
   it('reads and writes a sort by a total', () => {
     expect(querySorts('class:server sort:total(Server.RAM):desc')).toEqual([
-      { key: 'total(server.ram)', direction: 'desc' },
+      { key: 'sum(server.ram)', direction: 'desc' },
     ])
     expect(withQuerySort('class:server', 'total(price)', 'desc')).toBe(
       'class:server sort:total(price):desc',
@@ -119,7 +120,7 @@ describe('total( ) as a sort and a key', () => {
   })
 
   it('is a key of its own: a typed total( ) leaves the default search’s price term in place', () => {
-    expect([...keysAbout('total(price)>5 price>1')]).toEqual(['total(price)', 'price'])
+    expect([...keysAbout('total(price)>5 price>1')]).toEqual(['sum(price)', 'price'])
     expect(withDefaultSearch('status:owned price>1', 'total(price)>5')).toBe(
       'status:owned price>1 total(price)>5',
     )
@@ -145,11 +146,11 @@ const thing = (values: Record<string, string | null>) =>
   }) as never
 
 describe('the table’s total columns', () => {
-  it('offers Price (incl. inside) right after Price, and asks the server for its values', () => {
+  it('offers Price (sum) right after Price, and asks the server for its values', () => {
     const keys = pickerOptions(fields, []).map((one) => one.key)
     expect(keys.slice(keys.indexOf('price'), keys.indexOf('price') + 2)).toEqual([
       'price',
-      'total(price)',
+      'sum(price)',
     ])
     expect(fieldColumns(['name', 'total(price)', 'total(server.ram)', 'price'])).toEqual([
       'total(price)',
@@ -160,11 +161,11 @@ describe('the table’s total columns', () => {
   it('heads a total with its field and sorts it from the largest first', () => {
     const [, price, ram] = tableColumns(['name', 'total(price)', 'total(server.ram)'], fields)
     expect(price).toMatchObject({
-      label: 'Price (incl. inside)',
+      label: 'Price (sum)',
       align: 'end',
       firstDirection: 'desc',
     })
-    expect(ram).toMatchObject({ label: 'RAM (incl. inside)', align: 'end', firstDirection: 'desc' })
+    expect(ram).toMatchObject({ label: 'RAM (sum)', align: 'end', firstDirection: 'desc' })
   })
 
   it('shows each currency as money, never added together, and a number with its unit', () => {
@@ -185,7 +186,7 @@ describe('the table’s total columns', () => {
       ['total(price)', 'total(server.ram)'],
     )
     expect(sortLine(thing({ 'total(server.ram)': '128' }), 'total(server.ram)', fields)).toBe(
-      'RAM (incl. inside) · 128 GB',
+      'RAM (sum) · 128 GB',
     )
   })
 })

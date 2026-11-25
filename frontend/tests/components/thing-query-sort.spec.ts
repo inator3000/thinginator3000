@@ -65,11 +65,12 @@ describe('sort: in colour', () => {
 describe('sort: suggestions', () => {
   it('offers sort: among the keys, then its keys and the fields that have a value', () => {
     expect(offered('so‸')).toEqual(['sort:‸'])
-    expect(offered('sort:pr‸')).toEqual(['sort:price‸'])
+    expect(offered('sort:pr‸')).toEqual(['sort:price‸', 'sort:sum(price)‸'])
     expect(offered('sort:se‸')).toEqual([
       'sort:serial‸',
       'sort:server.ram‸',
       'sort:server.rack_unit‸',
+      'sort:sum(server.ram)‸',
     ])
     // A slot has no value to sort by.
     expect(offered('sort:server.b‸')).toEqual([])

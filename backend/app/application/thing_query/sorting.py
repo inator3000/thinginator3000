@@ -25,6 +25,7 @@ from app.application.thing_query.syntax import (
     Node,
     QueryError,
     Span,
+    summed_name,
     walk,
 )
 from app.application.thing_query.totals import Total, resolve_total
@@ -95,14 +96,14 @@ def _resolve(node: Condition, catalog: Catalog) -> SortTerm:
     key_span = span if quoted else Span(span.start, span.start + len(key))
     summed = TOTAL.fullmatch(key)
     if summed is not None:
-        # ``sort:total(server.ram)``: the field inside the parentheses.
+        # ``sort:sum(server.ram)``: the field inside the parentheses.
         at = key_span.start + summed.start(1) if not quoted else key_span.start
         parts = summed.group(1).split(".")
         spans, start = [], at
         for part in parts:
             spans.append(Span(start, start + len(part)))
             start += len(part) + 1
-        total = resolve_total(catalog, tuple(parts), tuple(spans))
+        total = resolve_total(catalog, tuple(parts), tuple(spans), summed_name(summed))
         return SortTerm(None, None, direction.casefold() == "desc", node.span, total)
     if "." in key:
         class_name, _, field_name = key.partition(".")

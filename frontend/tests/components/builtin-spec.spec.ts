@@ -56,7 +56,7 @@ describe('the Things table', () => {
       'warranty',
       'price',
       // Price's subtree total stands beside it (not a field of its own).
-      'total(price)',
+      'sum(price)',
       'added',
     ])
     // A field the workspace hides takes its column out.

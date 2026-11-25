@@ -2,6 +2,7 @@ import type { ListInput, ListPatch, ThingList } from '../api/contracts'
 import {
   queryLayout,
   querySorts,
+  sumKey,
   withQueryLayout,
   withQuerySort,
   withQueryTerm,
@@ -65,7 +66,8 @@ export function stateOf(list: ThingList): ThingsState {
     place: list.place_id ?? '',
     // Saved as rows, as every list keeps the first view; the Things page's is the tree.
     view: shownView(list.view, { tree: true }),
-    columns: list.columns.length ? [...list.columns] : [...DEFAULT_COLUMNS],
+    // A list saved with `total(price)` shows the one `sum(price)` column.
+    columns: list.columns.length ? [...new Set(list.columns.map(sumKey))] : [...DEFAULT_COLUMNS],
     sort: sortKey(list),
     direction,
   }

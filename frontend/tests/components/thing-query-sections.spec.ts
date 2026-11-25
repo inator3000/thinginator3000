@@ -32,7 +32,7 @@ describe('the built-in classes in suggestions', () => {
   it('offers details. and purchase. where a word starts, and price, bought and warranty', () => {
     expect(offered('det‸')).toEqual(['details.‸'])
     expect(offered('pur‸')).toEqual(['purchase.‸'])
-    expect(offered('pri‸')).toEqual(['price:‸'])
+    expect(offered('pri‸')).toEqual(['price:‸', 'sum(price)‸'])
     expect(offered('bo‸')).toEqual(['bought:‸'])
     expect(offered('war‸')).toEqual(['warranty:‸'])
   })
@@ -61,7 +61,10 @@ describe('the built-in classes in suggestions', () => {
   })
 
   it('offers the added fields to sort: by', () => {
-    expect(offered('sort:purchase.‸')).toEqual(['sort:purchase.order_no‸'])
+    expect(offered('sort:purchase.‸')).toEqual([
+      'sort:purchase.order_no‸',
+      'sort:sum(purchase.order_no)‸',
+    ])
     expect(offered('sort:purchase.price‸')).toEqual([
       'sort:purchase.price:desc ‸',
       'sort:purchase.price:asc ‸',
@@ -149,7 +152,7 @@ describe('shop: as maker: is', () => {
 
 describe('the other built-in fields as keys', () => {
   it('offers qty, quantity, added, link, currency, notes and asset as keys, and sort:asset', () => {
-    expect(offered('qt‸')).toEqual(['qty:‸'])
+    expect(offered('qt‸')).toEqual(['qty:‸', 'sum(qty)‸'])
     expect(offered('quan‸')).toEqual(['quantity:‸'])
     expect(offered('add‸')).toEqual(['added:‸'])
     expect(offered('lin‸')).toEqual(['link:‸'])

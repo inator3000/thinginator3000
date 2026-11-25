@@ -5,7 +5,7 @@ import { workspaceStore } from '../api/client'
 import type { BuiltinClass, ThingClass, ThingListItem } from '../api/contracts'
 import { everyBuiltinField } from './builtinFields'
 import { formatMoney } from './currency'
-import { refName } from './thingQuery'
+import { refName, sumKey } from './thingQuery'
 import { formatDate, STATUS_LABELS, thingTotal } from './things'
 
 /**
@@ -57,20 +57,21 @@ export const MAX_COLUMNS = 40
 /** A hand-picked list's `#` column: its own order, and the table's sort by it. */
 export const ORDER_COLUMN = '__order'
 const FIELD_PATH = /^[\p{L}\p{N}_-]{1,200}\.[\p{L}\p{N}_-]{1,200}$/u
-/** `total(price)`, `total(qty)`, `total(server.ram)`: what a Thing and everything inside it add up to. */
-const TOTAL_PATH = /^total\(([\p{L}\p{N}_-]{1,200}(?:\.[\p{L}\p{N}_-]{1,200})?)\)$/iu
-/** The totals of built-in fields, as columns the picker offers. */
+/** `sum(price)`, `sum(qty)`, `sum(server.ram)`: what a Thing and everything inside it add up to.
+ * `total(...)` is the same column, read as `sum(...)` (`sumKey`). */
+const TOTAL_PATH = /^(?:sum|total)\(([\p{L}\p{N}_-]{1,200}(?:\.[\p{L}\p{N}_-]{1,200})?)\)$/iu
+/** The sums of built-in fields, as columns the picker offers. */
 const BUILTIN_TOTALS: Record<string, BuiltinColumn> = {
-  'total(price)': { label: 'Price (incl. inside)', align: 'end', first: 'desc' },
-  'total(qty)': {
-    label: 'Qty (incl. inside)',
+  'sum(price)': { label: 'Price (sum)', align: 'end', first: 'desc' },
+  'sum(qty)': {
+    label: 'Qty (sum)',
     align: 'end',
     hiddenWith: 'quantity',
     first: 'desc',
   },
 }
 
-/** The field a `total(...)` column adds up (`price`, `server.ram`), or null for another column. */
+/** The field a `sum(...)` column adds up (`price`, `server.ram`), or null for another column. */
 function totalOf(key: string): string | null {
   return TOTAL_PATH.exec(key)?.[1]?.toLowerCase() ?? null
 }
@@ -82,17 +83,17 @@ function isFieldColumn(key: string): boolean {
 
 /** A built-in column, a built-in total among them. */
 function builtinColumn(key: string): BuiltinColumn | undefined {
-  return BUILTIN_COLUMNS[key] ?? BUILTIN_TOTALS[key.toLowerCase()]
+  return BUILTIN_COLUMNS[key] ?? BUILTIN_TOTALS[sumKey(key)]
 }
 
-/** A column's label: its own, a class field's, or `RAM (incl. inside)` for that field's total. */
+/** A column's label: its own, a class field's, or `RAM (sum)` for that field's sum. */
 function columnLabel(key: string, fields: ReadonlyMap<string, FieldInfo>): string | undefined {
   const builtin = builtinColumn(key)
   if (builtin) return builtin.label
   const summed = totalOf(key)
   if (summed) {
     const label = fields.get(summed)?.label
-    return label ? `${label} (incl. inside)` : undefined
+    return label ? `${label} (sum)` : undefined
   }
   return fields.get(key)?.label
 }
@@ -111,7 +112,7 @@ function parseColumns(text: string | null | undefined): string[] | null {
         .split(',')
         .map((key) => key.trim())
         .filter((key) => key in BUILTIN_COLUMNS || isFieldColumn(key))
-        .map((key) => (TOTAL_PATH.test(key) ? key.toLowerCase() : key)),
+        .map((key) => (TOTAL_PATH.test(key) ? sumKey(key) : key)),
     ),
   ].slice(0, MAX_COLUMNS)
   if (!keys.length) return null
@@ -164,10 +165,10 @@ export function pickerOptions(
   fields: ReadonlyMap<string, FieldInfo>,
   hidden: readonly string[],
 ): ColumnPickerOption[] {
-  // Price (incl. inside) right after Price.
+  // Price (sum) right after Price.
   const ordered = Object.entries(BUILTIN_COLUMNS).flatMap(([key, column]) =>
     key === 'price'
-      ? [[key, column] as const, ['total(price)', BUILTIN_TOTALS['total(price)']] as const]
+      ? [[key, column] as const, ['sum(price)', BUILTIN_TOTALS['sum(price)']] as const]
       : [[key, column] as const],
   )
   const builtin = ordered

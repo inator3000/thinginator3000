@@ -25,7 +25,15 @@ from app.application.imports.run_state import ImportJob, RunProgress
 from app.application.lists.commands import MAX_LISTS, view_from_search
 from app.application.thing_query.catalog import ref_key
 from app.application.thing_query.layout import tree_for_rows
-from app.application.thing_query.syntax import TOTAL, Condition, QueryError, Span, parse, walk
+from app.application.thing_query.syntax import (
+    TOTAL,
+    Condition,
+    QueryError,
+    Span,
+    parse,
+    summed_name,
+    walk,
+)
 from app.contracts.lists import NAME_MAX_LENGTH, QUERY_MAX_LENGTH
 from db.models import ListItem, Thing, ThingList, name_key
 
@@ -76,11 +84,11 @@ def _renamed_path(
     path: str | None, renamed: dict[str, str], fields: dict[str, frozenset[str]]
 ) -> str | None:
     """``server.ram`` as ``server_2.ram`` when the class came as ``Server (2)``;
-    ``total(server.ram)`` as ``total(server_2.ram)``."""
+    ``sum(server.ram)`` as ``sum(server_2.ram)`` (``total(...)`` as ``total(...)``)."""
 
     total = TOTAL.fullmatch(path or "")
     if total is not None:
-        return f"total({_renamed_path(total.group(1), renamed, fields)})"
+        return f"{summed_name(total)}({_renamed_path(total.group(1), renamed, fields)})"
     if path is None or "." not in path:
         return path
     class_name, _dot, field_name = path.partition(".")

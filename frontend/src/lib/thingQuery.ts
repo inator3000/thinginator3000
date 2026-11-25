@@ -48,7 +48,7 @@ const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'currency', detail: 'Price currency, the whole code: currency:eur' },
   { key: 'notes', detail: 'Notes have the text' },
   { key: 'asset', detail: 'Asset id, whole: asset:000-123, !asset' },
-  { key: 'sort', detail: 'Order: sort:price:desc, sort:class.field, sort:total(price)' },
+  { key: 'sort', detail: 'Order: sort:price:desc, sort:class.field, sort:sum(price)' },
   { key: 'layout', detail: 'How the list shows: layout:tree, layout:cards, layout:table' },
 ]
 
@@ -168,10 +168,17 @@ const MAINTENANCE_VALUES = [
 const NAME = String.raw`(?=[\p{L}\p{M}\p{N}_-]*[\p{L}\p{M}])[\p{L}\p{M}\p{N}_][\p{L}\p{M}\p{N}_-]*`
 const KEYED = new RegExp(`^(${NAME})(?:(\\.)(${NAME}))?(!=|>=|<=|:|=|<|>)`, 'u')
 const BANG_KEY = new RegExp(`^(${NAME})(?:(\\.)(${NAME}))?$`, 'u')
-// `total(price)`, `total(server.ram)`: a key whose word holds parentheses, as
-// the server reads it; only a whole field inside makes one (`total(ram OR cpu)`
-// stays a word and a group).
-const TOTAL = `total\\((?:${NAME})(?:\\.(?:${NAME}))?\\)`
+// `sum(price)`, `total(server.ram)`: a key whose word holds parentheses, as
+// the server reads it (`sum` and `total` are one); only a whole field inside
+// makes one (`sum(ram OR cpu)` stays a word and a group).
+const SUMS = ['sum', 'total'] as const
+const TOTAL = `(?:sum|total)\\((?:${NAME})(?:\\.(?:${NAME}))?\\)`
+/** `total(x)` and `sum(x)` (any case) as the one key `sum(x)`; another key as it is. */
+const SUM_KEY = new RegExp(`^(?:sum|total)\\(([^()\\s]+)\\)$`, 'iu')
+export function sumKey(key: string): string {
+  const inside = SUM_KEY.exec(key)?.[1]
+  return inside === undefined ? key : `sum(${inside.toLowerCase()})`
+}
 const TOTAL_AT = new RegExp(`^${TOTAL}`, 'iu')
 const TOTAL_KEYED = new RegExp(`^(${TOTAL})(!=|>=|<=|:|=|<|>)`, 'iu')
 const TOTAL_WHOLE = new RegExp(`^${TOTAL}$`, 'iu')
@@ -195,9 +202,11 @@ function wordEnd(text: string, start: number): number {
   return end
 }
 
-/** Where `total(field)` ends for the `(` at `at` of a word from `start` that is one, else -1. */
+/** Where `sum(field)` ends for the `(` at `at` of a word from `start` that is one, else -1. */
 function totalEnd(text: string, start: number, at: number): number {
-  const lead = at - 'total'.length
+  const name = SUMS.find((one) => text.slice(at - one.length, at).toLowerCase() === one)
+  if (name === undefined) return -1
+  const lead = at - name.length
   if (lead < start || (lead > start && !':=<>!'.includes(text[lead - 1] as string))) return -1
   const match = TOTAL_AT.exec(text.slice(lead))
   return match ? lead + match[0].length : -1
@@ -497,17 +506,18 @@ function queryValue(value: string): string {
 }
 
 /** Where the word the caret is in starts: back to a space or a parenthesis,
- * past those of a `total(...)` (`sort:total(pr‸`). */
+ * past those of a `sum(...)` (`sort:sum(pr‸`). */
 function wordStart(text: string, caret: number): number {
   let start = caret
   while (start > 0 && !isSpace(text[start - 1])) {
     const char = text[start - 1] as string
     if (char === '(' || char === ')') {
       const open = char === '(' ? start - 1 : text.lastIndexOf('(', start - 2)
-      const lead = open - 'total'.length
+      const name = SUMS.find((one) => text.slice(open - one.length, open).toLowerCase() === one)
+      const lead = open - (name?.length ?? 0)
       const inside = text.slice(open + 1, start - 1)
       const closes = char === '(' || !/[\s()]/u.test(inside)
-      if (lead < 0 || !closes || text.slice(lead, open).toLowerCase() !== 'total') break
+      if (name === undefined || lead < 0 || !closes) break
       start = lead
       continue
     }
@@ -516,7 +526,7 @@ function wordStart(text: string, caret: number): number {
   return start
 }
 
-/** What `total(` adds up: price, qty and the number fields, each `[inside, detail]`. */
+/** What `sum(` adds up: price, qty and the number fields, each `[inside, detail]`. */
 function totalFields(vocabulary: QueryVocabulary): [string, string][] {
   const fields = vocabulary.classes.flatMap((cls) =>
     KEY_NAME.test(refName(cls.name))
@@ -524,7 +534,7 @@ function totalFields(vocabulary: QueryVocabulary): [string, string][] {
           .filter((item) => item.type === 'number' && KEY_NAME.test(refName(item.name)))
           .map((item): [string, string] => [
             `${refName(cls.name)}.${refName(item.name)}`,
-            `${cls.name} · ${item.name}, everything inside added`,
+            `${cls.name} · ${item.name} incl. everything inside`,
           ])
       : [],
   )
@@ -533,12 +543,12 @@ function totalFields(vocabulary: QueryVocabulary): [string, string][] {
       .filter((item) => item.type === 'number' && KEY_NAME.test(refName(item.name)))
       .map((item): [string, string] => [
         `${section}.${refName(item.name)}`,
-        `${SECTION_NAMES[section] ?? section} · ${item.name}, everything inside added`,
+        `${SECTION_NAMES[section] ?? section} · ${item.name} incl. everything inside`,
       ]),
   )
   return [
-    ['price', 'Price × quantity of it and everything inside, per currency'],
-    ['qty', 'Pieces: it and everything inside'],
+    ['price', 'Price incl. everything inside: price × quantity, per currency'],
+    ['qty', 'Quantity incl. everything inside: the pieces'],
     ...fields,
     ...added,
   ]
@@ -605,15 +615,17 @@ export function suggestions(
   const classes = vocabulary.classes.map((item) => ({ ...item, ref: refName(item.name) }))
   const owners = fieldOwners(vocabulary)
 
-  // `total(‸`: what it adds up, the parenthesis closed (once, if one follows).
-  const summing = /^total\(([^()\s]*)$/iu.exec(word)
+  // `sum(‸` (or `total(‸`, as typed): what it adds up, the parenthesis closed
+  // (once, if one follows).
+  const summing = /^(sum|total)\(([^()\s]*)$/iu.exec(word)
   if (summing) {
     if (text[end] === ')') end += 1
-    const prefix = (summing[1] as string).toLowerCase()
+    const name = (summing[1] as string).toLowerCase()
+    const prefix = (summing[2] as string).toLowerCase()
     return totalFields(vocabulary)
       .filter(([inside]) => inside.startsWith(prefix) && inside !== prefix)
       .slice(0, limit)
-      .map(([inside, detail]) => replace(`total(${inside})`, `total(${inside})`, detail))
+      .map(([inside, detail]) => replace(`${name}(${inside})`, `${name}(${inside})`, detail))
   }
 
   const keyed = /^([^\s:<>=!.|]+)(?:\.([^\s:<>=!|]*))?(?:(!=|>=|<=|:|=|<|>)(.*))?$/u.exec(word)
@@ -708,14 +720,20 @@ export function suggestions(
     : QUERY_KEYS.filter(({ key }) => key.startsWith(lower) && !KEY_ALIASES.has(key)).map(
         ({ key, detail }) => replace(`${key}:`, `${key}:`, detail),
       )
-  if ('total('.startsWith(lower))
-    keys.push(
-      replace(
-        'total(',
-        'total(…)',
-        'It and everything inside added up: total(price)>1000, !total(price)',
-      ),
-    )
+  // A field's sum where its key is offered (`pri‸`: `price:`, `sum(price)`).
+  if (!bang)
+    for (const [inside, detail] of totalFields(vocabulary))
+      if (!inside.includes('.') && inside.startsWith(lower))
+        keys.push(replace(`sum(${inside})`, `sum(${inside})`, detail))
+  for (const name of SUMS)
+    if (`${name}(`.startsWith(lower))
+      keys.push(
+        replace(
+          `${name}(`,
+          `${name}(…)`,
+          `It and everything inside added up: ${name}(price)>1000, sort:${name}(price)`,
+        ),
+      )
   const ofClasses = owners
     .filter((item) => KEY_NAME.test(item.ref) && item.ref.startsWith(lower))
     .map((item) => replace(`${item.ref}.`, `${item.ref}.`, `Fields of ${item.name}`))
@@ -761,18 +779,31 @@ function sortOffers(
         detail: `${SECTION_NAMES[section] ?? section} · ${item.name}`,
       })),
   )
-  const totals = totalFields(vocabulary).map(([inside, detail]) => ({
-    key: `total(${inside})`,
+  // Each sum right after its field (`price`, `sum(price)`), the classes' after them all.
+  // A total( ) as typed is offered as typed.
+  const name = prefix.startsWith('t') ? 'total' : 'sum'
+  const sums = totalFields(vocabulary).map(([inside, detail]) => ({
+    key: `${name}(${inside})`,
     detail,
+    inside,
+    after: inside === 'qty' ? 'quantity' : inside,
   }))
-  const keys = [...SORT_KEYS, ...fields, ...added, ...totals]
+  const keys: { key: string; detail: string; inside?: string }[] = [
+    ...SORT_KEYS.flatMap((one) => [one, ...sums.filter((sum) => sum.after === one.key)]),
+    ...fields,
+    ...added,
+    ...sums.filter((sum) => !SORT_KEYS.some((one) => one.key === sum.after)),
+  ]
   if (keys.some((one) => one.key === prefix) || sortKey(prefix) !== prefix) return ways(value, '')
   const anyOffer = 'any'.startsWith(prefix)
     ? [replace(`${lead}any`, 'any', 'Lets go of the sorts before it', ' ')]
     : []
   return [
     ...keys
-      .filter((one) => one.key.startsWith(prefix))
+      // A sum by its field too: `sort:p‸` offers `sum(price)`.
+      .filter(
+        (one) => one.key.startsWith(prefix) || (prefix !== '' && !!one.inside?.startsWith(prefix)),
+      )
       .slice(0, limit - anyOffer.length)
       .map((one) => replace(`${lead}${one.key}`, one.key, one.detail)),
     ...anyOffer,
@@ -944,7 +975,7 @@ function keyAbout(
     // A built-in field is one key under each of its names (`purchase.vendor` is `purchase.shop`).
     return found ? (found.key ?? `${key}.${found.name}`) : `${key}.${field}`
   }
-  return SAME_KEY[key] ?? key
+  return SAME_KEY[key] ?? sumKey(key)
 }
 
 /** The keys the terms of `text` are about, however deep. */
@@ -1134,8 +1165,10 @@ export function querySorts(text: string, vocabulary?: QueryVocabulary): QuerySor
 }
 
 /** A sort key as the Sort menu knows it: `purchase.price` is `price`,
- * `details.manufacturer` and `manufacturer` are `maker`, `qty` is `quantity`. */
+ * `details.manufacturer` and `manufacturer` are `maker`, `qty` is `quantity`,
+ * `total(price)` is `sum(price)`. */
 function sortKey(key: string, vocabulary?: QueryVocabulary): string {
+  if (SUM_KEY.test(key)) return sumKey(key)
   const [section = '', field] = key.split('.')
   if (field === undefined) return SAME_KEY[key] ?? key
   return builtinField(section, field, vocabulary)?.sort ?? key
@@ -1198,7 +1231,7 @@ export function highlightTokens(text: string): QueryToken[] {
     const push = (kind: QueryToken['kind'], start: number, end: number) => {
       if (end > start) out.push({ kind, start, end })
     }
-    // `sort:total(server.ram)`: the total is one key.
+    // `sort:sum(server.ram)`: the sum is one key.
     if (TOTAL_WHOLE.test(text.slice(token.start, keyEnd))) push('key', token.start, keyEnd)
     else if (dot >= 0 && dot < keyEnd) {
       push('key', token.start, dot)

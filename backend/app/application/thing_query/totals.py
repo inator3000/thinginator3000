@@ -42,8 +42,8 @@ from app.application.thing_query.sections import PRICE, QUANTITY, TOP_LEVEL, res
 from app.application.thing_query.syntax import TOTAL, QueryError, Span
 from db.models import Thing, ThingFieldValue
 
-# A column of the Things table, ``GET /things?fields=total(price)``.
-TOTAL_PATH = re.compile(r"^total\([\w-]{1,200}(?:\.[\w-]{1,200})?\)$", re.IGNORECASE)
+# A column of the Things table, ``GET /things?fields=sum(price)`` (or ``total(price)``).
+TOTAL_PATH = re.compile(r"^(?:sum|total)\([\w-]{1,200}(?:\.[\w-]{1,200})?\)$", re.IGNORECASE)
 _KINDS = {"text": "a text field", "url": "a link field", "item": "a slot"}
 
 
@@ -61,22 +61,25 @@ class Total:
 
     @property
     def label(self) -> str:
-        """The column's header: "Price (incl. inside)"."""
+        """The column's header: "Price (sum)"."""
 
         if self.found is not None:
             cls, item = self.found
             name = f"{cls.name} · {item.name}"
-            return f"{name} ({item.unit}, incl. inside)" if item.unit else f"{name} (incl. inside)"
-        return "Price (incl. inside)" if self.what == "price" else "Qty (incl. inside)"
+            return f"{name} ({item.unit}, sum)" if item.unit else f"{name} (sum)"
+        return "Price (sum)" if self.what == "price" else "Qty (sum)"
 
 
-def resolve_total(catalog: Catalog, key: tuple[str, ...], spans: tuple[Span, ...]) -> Total:
-    """The total ``total(key)`` names. Raises ``QueryError`` for anything
-    that is no number, or a name the workspace does not have."""
+def resolve_total(
+    catalog: Catalog, key: tuple[str, ...], spans: tuple[Span, ...], summed: str = "sum"
+) -> Total:
+    """The total ``sum(key)`` names. Raises ``QueryError`` for anything
+    that is no number, or a name the workspace does not have; its message
+    names ``sum( )`` or ``total( )`` as the query wrote it (``summed``)."""
 
     whole = Span(spans[0].start, spans[-1].end)
     written = ".".join(key)
-    refused = f"total( ) adds up price, qty or a number field (class.field), not {written}"
+    refused = f"{summed}( ) adds up price, qty or a number field (class.field), not {written}"
     if len(key) == 1:
         column = TOP_LEVEL.get(key[0].casefold())
         if column is PRICE:
@@ -95,12 +98,12 @@ def resolve_total(catalog: Catalog, key: tuple[str, ...], spans: tuple[Span, ...
     cls, item = resolved.found
     if item.type != "number":
         kind = _KINDS.get(item.type, f"a {item.type} field")
-        raise _fail(f"total( ) adds up numbers: {cls.name}.{item.name} is {kind}", whole)
+        raise _fail(f"{summed}( ) adds up numbers: {cls.name}.{item.name} is {kind}", whole)
     return Total("field", (cls, item))
 
 
 def total_of_path(catalog: Catalog, path: str) -> Total | None:
-    """The total a column key names (``total(price)``, ``total(server.ram)``);
+    """The total a column key names (``sum(price)``, ``total(server.ram)``);
     ``None`` for one that names none."""
 
     match = TOTAL.fullmatch(path)

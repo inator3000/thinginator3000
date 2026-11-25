@@ -177,8 +177,8 @@ Thing itself.
   A built-in field sorts as its key (`sort:purchase.price` is
   `sort:price`, `sort:details.manufacturer` is `sort:maker`), one added to a
   built-in class as a class field (`sort:details.firmware`); the link and
-  the currency have no sort. `sort:total(price)` sorts by what a Thing and
-  everything inside it add up to (Totals, below).
+  the currency have no sort. `sort:sum(price)` sorts by what a Thing and
+  everything inside it add up to (Sums, below; `sort:total(price)` is the same).
 - Things without the value come last either way; equal ones by name, then
   in a fixed order, so pages hold together.
 - More `sort:` terms break ties in the order written:
@@ -276,27 +276,30 @@ the class of that very name.
 value". To keep the empty ones too (and Things of other classes), negate:
 `-server.motherboard=asus`.
 
-## Totals: `total(...)`
+## Sums: `sum(...)` (also `total(...)`)
 
-`total(price)` is what a Thing and everything inside it add up to: the
+`sum(price)` is what a Thing and everything inside it add up to: the
 Thing itself and every Thing below it, however deep, in a slot or not. It
-is a key like any number's, a sort and a table column.
+is a key like any number's, a sort and a table column. `total(price)` is
+the same key under its first name: searches, lists and links written with
+it keep working, and a term about one is a term about the other
+(`sum(price):any` lets go of `total(price)>1000`).
 
 | Query | Finds or does |
 | --- | --- |
-| `total(price)>2000`, `total(price):500..2000`, `total(price):>2000` | Things whose total compares so; every number operator and a range, as `price` takes them |
-| `total(price)>2000eur` | Compares the part priced in that currency alone (below) |
-| `total(price):*`, `!total(price)` | Something in it (itself included) has a price; nothing has |
-| `total(qty)>=10` (`total(quantity)`) | The pieces: its quantity and that of everything inside |
-| `total(server.ram)>=128`, `total(server.ram)>=128GB` | A number field, as `server.ram` takes it, unit and all |
-| `sort:total(price):desc`, `sort:total(server.ram)` | Sorts by the total; those with none come last both ways, as any sort's |
-| `-total(price)>2000`, `total(price):any` | Leaves out what it finds; no filter on it (it is a key of its own: `price:any` lets go of `price`, not of `total(price)`) |
+| `sum(price)>2000`, `sum(price):500..2000`, `sum(price):>2000` | Things whose total compares so; every number operator and a range, as `price` takes them |
+| `sum(price)>2000eur` | Compares the part priced in that currency alone (below) |
+| `sum(price):*`, `!sum(price)` | Something in it (itself included) has a price; nothing has |
+| `sum(qty)>=10` (`sum(quantity)`) | The pieces: its quantity and that of everything inside |
+| `sum(server.ram)>=128`, `sum(server.ram)>=128GB` | A number field, as `server.ram` takes it, unit and all |
+| `sort:sum(price):desc`, `sort:sum(server.ram)` | Sorts by the sum; those with none come last both ways, as any sort's |
+| `-sum(price)>2000`, `sum(price):any` | Leaves out what it finds; no filter on it (it is a key of its own: `price:any` lets go of `price`, not of `sum(price)`) |
 
 What counts:
 
 - **Every piece.** A price is what one of the Thing cost, so it counts times
   the Thing's quantity: four sticks of RAM at 50 add 200. A number field
-  counts the same way (two nodes of 32 GB add 64), and `total(qty)` counts
+  counts the same way (two nodes of 32 GB add 64), and `sum(qty)` counts
   pieces.
 - **The Thing's own status.** A Thing below counts when it has the status of
   the Thing totalled: an owned server's total is what it and its owned
@@ -305,37 +308,38 @@ What counts:
   with it.
 - **A number field** counts for the Things that have its class (a field
   added to Details or Purchase: that show the block) and a value. A Thing
-  with nothing to add up has no total: `!total(...)` finds it.
-- **Numbers only.** `total( )` adds up `price`, `qty` and number fields; any
-  other key, a text or link field and a slot are refused (`total( ) adds up
+  with nothing to add up has no total: `!sum(...)` finds it.
+- **Numbers only.** `sum( )` adds up `price`, `qty` and number fields; any
+  other key, a text or link field and a slot are refused, in the name written (`sum( ) adds up
   numbers: Server.Motherboard is a text field`). There is no `max( )` or
   `min( )`.
 - **Currencies are never added together**, nor converted. Where everything
   priced in a Thing's subtree is in one currency, that sum is its total.
   Where several are (a box in euros holding a cable bought in dollars), it
-  has no one total: no amount finds it (`total(price)>50`, in any currency
-  added up), it sorts after every total, and `total(price):*` still finds it.
+  has no one total: no amount finds it (`sum(price)>50`, in any currency
+  added up), it sorts after every total, and `sum(price):*` still finds it.
   A currency after the amount compares that currency's part alone:
-  `total(price)=107eur` finds the box by what is in euros,
-  `total(price)>20usd` by what is in dollars. A range is in one currency, as
+  `sum(price)=107eur` finds the box by what is in euros,
+  `sum(price)>20usd` by what is in dollars. A range is in one currency, as
   for `price`.
 
-`total(` only reads as one with a whole field inside and nothing between:
-`total(ram OR cpu)` is still the word "total" and a group. A total with
-nothing to compare it with is refused (`total(price) is compared, as in
-total(price)>1000, or sorted by: sort:total(price)`).
+`sum(` only reads as one with a whole field inside and nothing between:
+`sum(ram OR cpu)` is still the word "sum" and a group. A total with
+nothing to compare it with is refused (`sum(price) is compared, as in
+sum(price)>1000, or sorted by: sort:sum(price)`).
 
-In the table, **Price (incl. inside)** (Columns, right after Price) shows
-`total(price)`, each currency apart (`€1,760 + $30.50`); a sort by
-`total(server.ram)` brings in **RAM (incl. inside)** while it sorts, and the
-address can name any total as a column (`?cols=name,total(qty)`). Its
+In the table and on the cards, **Price (sum)** (Columns, right after Price) shows
+`sum(price)`, each currency apart (`€1,760 + $30.50`); a sort by
+`sum(server.ram)` brings in **RAM (sum)** while it sorts, and the
+address can name any sum as a column (`?cols=name,sum(qty)`; a link or a
+saved list with `total(qty)` opens with the same column). Its
 header sorts by the term, from the largest first. A CSV of the table has
-the column too, headed `Price (incl. inside)`, as `1760.00 EUR + 30.50 USD`.
+the column too, headed `Price (sum)`, as `1760.00 EUR + 30.50 USD`.
 
-The server reads every `total(...)` of a query, its filters and its sorts,
+The server reads every `sum(...)` of a query, its filters and its sorts,
 from one recursive walk of the workspace's tree (each Thing with itself and
 what is below it), summed per Thing and joined, not walked once per Thing;
-on 5,000 Things four levels deep a page sorted by `total(price)` comes in
+on 5,000 Things four levels deep a page sorted by `sum(price)` comes in
 about 40 ms on PostgreSQL. A table's total columns are read for the page's
 Things alone.
 
@@ -437,8 +441,8 @@ The Things table names its class-field columns the same way
 returns each Thing's value of that field, and `sort=field&sort_field=server.ram`
 (or `sort:server.ram` in the query, `thing_query.sort_terms(node, catalog)`)
 sorts by it (a number field as a number, text in any case, Things without a
-value last in both directions). `fields=total(price)` (or `total(qty)`,
-`total(server.ram)`) returns each Thing's total as text: `1760.00 EUR`, each
+value last in both directions). `fields=sum(price)` (or `sum(qty)`,
+`sum(server.ram)`; `total(...)` alike, each keyed as asked) returns each Thing's sum as text: `1760.00 EUR`, each
 currency apart as `107.00 EUR + 30.00 USD`, a number without trailing
 zeros; `null` with nothing to add up. A list ordered by a query's `sort:`
 terms is read with `query_order(terms, workspace_id, query.totals)` and
