@@ -271,6 +271,46 @@ async def test_a_request_by_search_is_checked_before_anything_is_found(api_datab
     assert (await alice.ok("GET", f"/api/things/{garage['id']}"))["status"] == "owned"
 
 
+async def test_another_workspaces_ids_reach_nothing_as_absent_ones(api_database) -> None:
+    alice = await member(api_database, "searchforeign")
+    bob = await member(api_database, "searchforeignbob")
+    lamp = await alice.thing("Lamp")
+    shed = await bob.thing("Shed", is_place=True)
+    rake = await bob.thing("Rake", parent_id=shed["id"])
+    bobs_class = await bob.ok("POST", "/api/classes", {"name": "Garden"})
+    # B's place as the search's place finds nothing in A: a count of 1 is refused with 0.
+    for search in ({"within": shed["id"]}, {"parent_id": shed["id"]}):
+        status, body, _ = await alice.call(
+            "POST", ROUTE, {"action": "status", "search": search, "count": 1, "status": "gone"}
+        )
+        assert status == 409 and body["detail"]["params"]["count"] == 0, (search, body)
+    # B's place as where they go, and B's class, as absent ones.
+    status, body, _ = await alice.call(
+        "POST", ROUTE, {"action": "move", "search": {}, "count": 1, "parent_id": shed["id"]}
+    )
+    assert status == 404 and body["detail"]["code"] == "thing.parent_not_found", body
+    status, body, _ = await alice.call(
+        "POST", ROUTE, {"action": "class", "search": {}, "count": 1, "class_id": bobs_class["id"]}
+    )
+    assert status == 404 and body["detail"]["code"] == "class.not_found", body
+    # B's Thing left out changes nothing of the count: A's one Thing is marked.
+    body = await alice.ok(
+        "POST",
+        ROUTE,
+        {
+            "action": "status",
+            "search": {},
+            "exclude_ids": [rake["id"]],
+            "count": 1,
+            "status": "gone",
+        },
+    )
+    assert body == {"count": 1, "done": 1, "unchanged": 0}
+    assert (await alice.ok("GET", f"/api/things/{lamp['id']}"))["status"] == "gone"
+    assert (await bob.ok("GET", f"/api/things/{rake['id']}"))["status"] == "owned"
+    assert (await bob.ok("GET", f"/api/things/{rake['id']}"))["parent_id"] == shed["id"]
+
+
 async def test_more_than_the_limit_is_refused_whole(api_database, monkeypatch) -> None:
     from app.application.things import bulk_search
 

@@ -850,6 +850,11 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         "ones do, so no refusal status for the probe to read; "
                         "test_status_inside counts B's box from another workspace"
                     ),
+                    "POST /api/things:bulk-search": (
+                        "B's place in the search finds nothing (409 with count 0), B's parent "
+                        "and class are absent ones (404), B's ids left out change nothing: "
+                        "test_bulk_search_api compares them with absent ones"
+                    ),
                     "GET /api/things/children": (
                         "answers 200 with a page per parent named, B's holding nothing as a "
                         "never-existing one does, as GET /api/things?parent_id does; asserted "
@@ -1000,6 +1005,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 "POST /api/lists/{list_id}/items:bulk",
                 "POST /api/things:inside",
                 "POST /api/scan-session/items:remove",
+                "POST /api/things:bulk-search",
                 "GET /api/things/children",
                 *NO_ID_ROUTES,
                 *SSO_ROUTES,
