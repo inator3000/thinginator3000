@@ -134,6 +134,15 @@ describe('saving on the Thing page', () => {
     expect(api.photos.mock.calls.length).toBe(photoLoads)
   })
 
+  it('reloads the photos when the form took some off or added some', async () => {
+    await open(DRILL)
+    const photoLoads = api.photos.mock.calls.length
+    editForm().vm.$emit('saved', { ...drill, name: 'Drill 18V' })
+    editForm().vm.$emit('photos-changed')
+    await flushPromises()
+    expect(api.photos.mock.calls.length).toBe(photoLoads + 1)
+  })
+
   it('keeps the saved Thing when the reload after it fails', async () => {
     await open(DRILL)
     api.getThing.mockRejectedValue(new Error('503 Service Unavailable'))

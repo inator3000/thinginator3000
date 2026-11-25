@@ -89,6 +89,8 @@ const camera = {
 
 let wrapper: ReturnType<typeof mount> | undefined
 const shown = ref(false)
+// How often the form told the page its photos changed.
+const photosChanged = ref(0)
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -106,6 +108,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   shown.value = false
+  photosChanged.value = 0
   wrapper?.unmount()
   wrapper = undefined
   await flushPromises()
@@ -123,6 +126,7 @@ async function openForm() {
           show: shown.value,
           thing: camera,
           'onUpdate:show': (value: boolean) => (shown.value = value),
+          onPhotosChanged: () => (photosChanged.value += 1),
         }),
         h(Toaster),
       ],
@@ -185,6 +189,21 @@ describe('the photos in the Edit form', () => {
     expect(api.updateThing.mock.invocationCallOrder[0]).toBeLessThan(
       api.deletePhoto.mock.invocationCallOrder[0]!,
     )
+    // The page's Photos card reloads: it shows what is left.
+    expect(photosChanged.value).toBe(1)
+  })
+
+  it('tells the page nothing about photos when none was taken off or added', async () => {
+    await openForm()
+    const name = [...document.body.querySelectorAll<HTMLElement>('.ik-field')]
+      .find((node) => node.textContent?.trim().startsWith('Name'))
+      ?.querySelector('input')
+    name!.value = 'Camera body'
+    name!.dispatchEvent(new Event('input'))
+    await flushPromises()
+    await save('Save')
+    expect(api.updateThing).toHaveBeenCalledOnce()
+    expect(photosChanged.value).toBe(0)
   })
 
   it('keeps a photo Undo brought back', async () => {
@@ -220,6 +239,7 @@ describe('the photos in the Edit form', () => {
     await save('Save')
     expect(api.updateThing).toHaveBeenCalledOnce()
     expect(api.uploadPhoto).toHaveBeenCalledExactlyOnceWith(THING, file)
+    expect(photosChanged.value).toBe(1)
   })
 
   it('says on a toast when a removed photo could not be deleted, the Thing saved', async () => {
