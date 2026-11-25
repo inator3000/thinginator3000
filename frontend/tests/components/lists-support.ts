@@ -56,6 +56,7 @@ export const thing = (name: string, fields: Record<string, string | null> = {}) 
   tags: [],
   path: [],
   children_count: 0,
+  inside_count: 0,
   slot_field_id: null,
   classes: [],
   missing_required: [],

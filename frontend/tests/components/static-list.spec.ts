@@ -75,11 +75,34 @@ async function open(path = '/lists/l-wish') {
   await flushPromises()
 }
 
+// The list's Things as drawn: the tree's top level (its first view), or
+// the cards' names.
 const names = () =>
-  [...document.querySelectorAll('.t-thing-row .t-line.t-strong, .t-thing-row .t-line.t-muted')]
+  [
+    ...document.querySelectorAll(
+      '[role="tree"] > [aria-level="1"] .t-tree__label, .t-thing-row .t-line.t-strong, .t-thing-row .t-line.t-muted',
+    ),
+  ]
     .map((one) => one.textContent?.trim())
     .filter((one) => one)
-const notes = () => [...document.querySelectorAll('.t-row__note')].map((one) => one.textContent)
+const notes = () =>
+  [...document.querySelectorAll('.t-tree__note, .t-row__note')].map((one) => one.textContent)
+const views = () =>
+  [...document.querySelectorAll('[role="radio"]')].map((one) => ({
+    name: one.getAttribute('aria-label') || one.textContent?.trim(),
+    on: one.getAttribute('aria-checked') === 'true',
+  }))
+const treeRows = () =>
+  [...document.querySelectorAll<HTMLElement>('[role="tree"] > [role="treeitem"]')].map(
+    (row) =>
+      `${row.getAttribute('aria-level')}:${row.querySelector('.t-tree__label')?.textContent?.trim()}`,
+  )
+const headers = () =>
+  [...document.querySelectorAll('.ik-data-table thead th')].map((th) => th.textContent?.trim())
+const column = (index: number) =>
+  [...document.querySelectorAll('.ik-data-table tbody tr')].map((tr) =>
+    tr.querySelectorAll('td')[index]?.textContent?.trim(),
+  )
 const byLabel = (label: string) =>
   document.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)
 const button = (label: string) =>
@@ -141,7 +164,7 @@ describe('a static list', () => {
   // dim line. A Thing with no place says nothing about it; one with a place
   // shows the path; the note is a line of its own, the whole of it in its title.
   for (const view of ['rows', 'cards'] as const)
-    it(`as ${view}, shows where a Thing lives only when it has a place, and its note apart`, async () => {
+    it(`as ${view === 'rows' ? 'the tree' : view}, shows where a Thing lives only when it has a place, and its note apart`, async () => {
       const long = 'A long note about this one that says a lot more than two lines of a card hold'
       const rack = [
         { id: '019f0000-0000-7000-8000-0000000000a1', name: 'Kitchen', is_place: true },
@@ -159,7 +182,7 @@ describe('a static list', () => {
       })
       await open()
       const [card, row] =
-        view === 'cards' ? ['.t-tile', '.t-tile__note'] : ['.t-thing-row', '.t-row__note']
+        view === 'cards' ? ['.t-tile', '.t-tile__note'] : ['[role="treeitem"]', '.t-tree__note']
       const shown = [...document.querySelectorAll<HTMLElement>(card)]
       expect(shown).toHaveLength(3)
       const [placed, bare, noted] = shown
@@ -346,7 +369,7 @@ describe('a static list', () => {
     const headers = [...document.querySelectorAll('.ik-data-table thead th')].map((th) =>
       th.textContent?.trim(),
     )
-    expect(headers).toEqual(['Name', 'Status', 'Note', 'Actions'])
+    expect(headers).toEqual(['#', 'Name', 'Status', 'Note', 'Actions'])
     const firstRow = [...document.querySelectorAll('.ik-data-table tbody tr')][0]
     expect(firstRow?.textContent).toContain('the 50mm one')
 
@@ -432,5 +455,103 @@ describe('a static list', () => {
     await open('/lists/l-search')
     expect(router.currentRoute.value.fullPath).toBe('/things?list=l-search')
     expect(api.listItems).not.toHaveBeenCalled()
+  })
+
+  it('offers Tree, Cards and Table, as the Things page does, and keeps the tree as the list’s first view', async () => {
+    await open()
+    expect(views()).toEqual([
+      { name: 'Tree', on: true },
+      { name: 'Cards', on: false },
+      { name: 'Table', on: false },
+    ])
+    ;(document.querySelectorAll<HTMLElement>('[role="radio"]')[1] as HTMLElement).click()
+    await flushPromises()
+    expect(api.updateList).toHaveBeenLastCalledWith('l-wish', { view: 'cards' })
+    ;(document.querySelectorAll<HTMLElement>('[role="radio"]')[0] as HTMLElement).click()
+    await flushPromises()
+    // Stored as every list and saved view stores the first view.
+    expect(api.updateList).toHaveBeenLastCalledWith('l-wish', { view: 'rows' })
+    expect(names()).toEqual(['Lens', 'Amp', 'Tripod'])
+  })
+
+  it('draws its Things as the tree’s top level in its own order, and opens one into what is inside it', async () => {
+    const amp = { ...item('Amp', 1), thing: { ...thing('Amp'), inside_count: 2 } }
+    api.listItems.mockResolvedValue({ items: [ITEMS[0], amp, ITEMS[2]], total: 3 })
+    api.listThings.mockResolvedValue({
+      items: [
+        { ...thing('Tube'), parent_id: amp.thing.id },
+        { ...thing('Fuse'), parent_id: amp.thing.id },
+      ],
+      total: 2,
+      next_cursor: null,
+      has_more: false,
+    })
+    await open()
+    expect(treeRows()).toEqual(['1:Lens', '1:Amp', '1:Tripod'])
+    expect(document.querySelector('[role="tree"]')?.getAttribute('aria-label')).toBe(
+      'Things in Wishlist',
+    )
+
+    const ampRow = document.querySelectorAll<HTMLElement>('[role="treeitem"]')[1] as HTMLElement
+    expect(ampRow.getAttribute('aria-expanded')).toBe('false')
+    ampRow.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    await flushPromises()
+    expect(api.listThings).toHaveBeenCalledWith(
+      expect.objectContaining({ parent_id: amp.thing.id }),
+    )
+    expect(treeRows()).toEqual(['1:Lens', '1:Amp', '2:Fuse', '2:Tube', '1:Tripod'])
+    // Its moves are the list's, on its top-level rows only.
+    expect(byLabel('Move Amp down')).not.toBeNull()
+    expect(byLabel('Move Tube down')).toBeNull()
+  })
+
+  it('shows a Thing of the list that is inside another one once, in its place in the list', async () => {
+    const bag = { ...item('Bag', 0), thing: { ...thing('Bag'), inside_count: 1 } }
+    const torch = { ...item('Torch', 1), thing: { ...thing('Torch'), parent_id: bag.thing.id } }
+    api.listItems.mockResolvedValue({ items: [bag, torch], total: 2 })
+    api.listThings.mockResolvedValue({
+      items: [torch.thing],
+      total: 1,
+      next_cursor: null,
+      has_more: false,
+    })
+    await open()
+    ;(document.querySelector<HTMLElement>('[role="treeitem"]') as HTMLElement).dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+    )
+    await flushPromises()
+    expect(treeRows()).toEqual(['1:Bag', '1:Torch'])
+  })
+
+  it('has the list’s own order as the table’s # column, and a press on it sorts by that order again', async () => {
+    api.getList.mockResolvedValue({
+      ...WISHLIST,
+      view: 'table',
+      columns: ['name'],
+      sort: 'name',
+      direction: 'asc',
+    })
+    // By name: Amp (2nd in the list), Lens (1st), Tripod (3rd).
+    api.listItems.mockResolvedValue({ items: [ITEMS[1], ITEMS[0], ITEMS[2]], total: 3 })
+    await open()
+    expect(headers()).toEqual(['#', 'Name', 'Note', 'Actions'])
+    expect(column(0)).toEqual(['2', '1', '3'])
+
+    api.listItems.mockResolvedValue({ items: ITEMS, total: 3 })
+    ;[...document.querySelectorAll<HTMLElement>('.ik-data-table thead th')]
+      .find((th) => th.textContent?.trim() === '#')
+      ?.querySelector('button')
+      ?.click()
+    await flushPromises()
+    expect(api.updateList).toHaveBeenLastCalledWith(
+      'l-wish',
+      expect.objectContaining({ sort: 'manual' }),
+    )
+    expect(api.listItems).toHaveBeenLastCalledWith('l-wish', { fields: [], sort: 'manual' })
+    expect(column(0)).toEqual(['1', '2', '3'])
+    expect(document.querySelector('.ik-data-table thead th[aria-sort]')?.textContent?.trim()).toBe(
+      '#',
+    )
+    expect(byLabel('Move Lens down')).not.toBeNull()
   })
 })
