@@ -137,7 +137,10 @@ describe('what the search box offers for sum( )', () => {
     }
     expect(at('sort:tow‸')).toEqual(['tower.ram', 'sum(tower.ram)'])
     expect(at('sort:t‸').filter((label) => label.includes('('))).toEqual(['sum(tower.ram)'])
+    expect(at('sort:to‸').filter((label) => label.includes('('))).toEqual(['sum(tower.ram)'])
     expect(at('sort:tot‸')).toEqual(['total(price)', 'total(qty)', 'total(tower.ram)'])
+    expect(at('sort:total(p‸')).toEqual(['total(price)'])
+    expect(at('sort:total(tow‸')).toEqual(['total(tower.ram)'])
   })
 
   it('offers sum(price) where the price key is offered', () => {
