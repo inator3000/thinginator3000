@@ -10,6 +10,7 @@ action is committed."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -20,7 +21,7 @@ import pytest
 from sqlalchemy import event, select
 from sqlalchemy.engine import Engine
 
-from db.models import ThingEvent
+from db.models import Thing, ThingEvent
 from tests.files_support import PDF
 from tests.things_support import member
 
@@ -763,3 +764,24 @@ async def test_a_thing_let_go_keeps_its_status_and_so_does_what_it_holds(api_dat
     }
     assert got == {"Old room": "gone", "Old crate": "owned", "Nails": "owned", "Rug": "gone"}
     assert [kind for kind, _ in await _history(api_database, nails["id"])] == ["created"]
+
+
+async def test_counting_what_a_search_holds_waits_for_no_lock(
+    api_database, api_database_url
+) -> None:
+    """The count only asks "Also mark the N things inside": a Thing held
+    locked by another change (a save in progress) does not hold it up."""
+
+    if not api_database_url.startswith("postgresql"):
+        pytest.skip("row locks are PostgreSQL's")
+    alice = await member(api_database, "searchinsidelock")
+    room = await alice.thing("Old room", is_place=True)
+    nails = await alice.thing("Nails", parent_id=room["id"])
+    async with api_database.session_factory() as other:
+        await other.execute(select(Thing.id).where(Thing.id == UUID(nails["id"])).with_for_update())
+        counted = await asyncio.wait_for(
+            alice.ok("POST", "/api/things:inside", {"search": {"q": "old"}, "status": "gone"}),
+            timeout=10,
+        )
+        await other.rollback()
+    assert counted == {"count": 1}
