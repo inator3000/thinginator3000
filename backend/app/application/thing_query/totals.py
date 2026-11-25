@@ -18,20 +18,19 @@ Only numbers add up: a text field, a slot or any other key is refused.
 One recursive walk (``Totals.closure``: each Thing with itself and every
 Thing below it) serves every ``total(...)`` of a statement, its filters and
 its sorts; each total is a ``GROUP BY`` over it, joined, never a subquery per
-row. The walk and its sums are one object per workspace (and total), named
-the same every time: every statement that reads them is the same SQL text,
-which the compiled-statement and prepared-statement caches keep, and two
-readers of one statement share them instead of naming two walks alike.
+row. The walk and its sums are named the same every time (``subtree``,
+``subtree_price``…), so a query sends the same SQL text on every request
+and the compiled-statement and prepared-statement caches keep it. A
+statement reads one ``Totals`` (``Query.totals``, shared by its filters and
+its sorts): two would name two walks alike.
 """
 
 from __future__ import annotations
 
 import re
-from collections import OrderedDict
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from decimal import Decimal
-from functools import partial
 from uuid import UUID
 
 from sqlalchemy import CTE, ColumnElement, Numeric, case, func, select
@@ -46,20 +45,6 @@ from db.models import Thing, ThingFieldValue
 # A column of the Things table, ``GET /things?fields=total(price)``.
 TOTAL_PATH = re.compile(r"^total\([\w-]{1,200}(?:\.[\w-]{1,200})?\)$", re.IGNORECASE)
 _KINDS = {"text": "a text field", "url": "a link field", "item": "a slot"}
-# The walks and sums of the workspaces lately read, by what they are.
-_SHARED_MAX = 512
-_shared: OrderedDict[tuple, CTE] = OrderedDict()
-
-
-def _shared_cte(key: tuple, build: Callable[[], CTE]) -> CTE:
-    found = _shared.get(key)
-    if found is None:
-        found = _shared[key] = build()
-        if len(_shared) > _SHARED_MAX:
-            _shared.popitem(last=False)
-    else:
-        _shared.move_to_end(key)
-    return found
 
 
 def _fail(message: str, span: Span) -> QueryError:
@@ -148,10 +133,7 @@ class Totals:
         every Thing below it, and the root's status."""
 
         if self._closure is None:
-            if self.roots is None:
-                self._closure = _shared_cte(("walk", self.workspace_id), self._walk)
-            else:
-                self._closure = self._walk()
+            self._closure = self._walk()
         return self._closure
 
     def _walk(self) -> CTE:
@@ -186,12 +168,7 @@ class Totals:
         cls_id, field_id = (total.found[0].id, total.found[1].id) if total.found else (None, None)
         key = (total.what, cls_id, field_id, currency)
         if key not in self._sums:
-            build = partial(self._sum, total, currency)
-            self._sums[key] = (
-                _shared_cte(("sums", self.workspace_id, *key), build)
-                if self.roots is None
-                else build()
-            )
+            self._sums[key] = self._sum(total, currency)
         return self._sums[key]
 
     def _sum(self, total: Total, currency: str | None) -> CTE:
