@@ -1,12 +1,11 @@
 // "Bought on" Today / Yesterday, on the calendar of the page's zone (the day
-// the date picker marks as today); "Warranty until" +1y /
-// +2y / +3y: calendar years from the day it was bought, or from today (and the
-// form says so) without one; none where the workspace leaves either out. The
-// chips are the kit's quick picks: a press fills the date, the chip holding
-// it shows pressed.
+// the date picker marks as today); "Warranty until" +1y / +2y / +3y: calendar
+// years from the day it was bought, or from today without one (with no line
+// about it); none where the workspace leaves either out. The chips are the
+// kit's quick picks: a press fills the date, the chip holding it shows pressed.
 import { flushPromises, mount } from '@vue/test-utils'
 import { useDateTimePreferences } from '@inator/ui-kit/v2'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { h, reactive } from 'vue'
 import ThingFormPurchase from '../../src/components/ThingFormPurchase.vue'
 import { emptyDraft } from '../../src/lib/thingForm'
@@ -123,16 +122,28 @@ describe('the chips in the form', () => {
     expect(chip(1)?.getAttribute('aria-pressed')).toBe('false')
   })
 
-  it('say they count from today without a purchase day, or where it is left out', async () => {
-    open(null)
-    expect(document.body.textContent).toContain('from today')
-    wrapper?.unmount()
+  // Without a purchase day the chips still count from today, but the form
+  // says nothing about it: a line under the chips stretched the form.
+  it('count from today without a purchase day, or where it is left out, and say nothing about it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 5, 15, 12, 0, 0))
+    try {
+      let draft = open(null)
+      chip(2)?.click()
+      await flushPromises()
+      expect(draft.warranty_until).toBe('2028-06-15')
+      expect(document.body.textContent).not.toContain('from today')
+      expect(document.body.textContent).not.toContain('Bought on date')
+      wrapper?.unmount()
 
-    const draft = open('2024-02-29', (column) => column !== 'purchased_at')
-    expect(document.body.textContent).toContain('from today')
-    chip(1)?.click()
-    await flushPromises()
-    expect(draft.warranty_until).toBe(warrantyChoices(null).choices[0]?.until)
+      draft = open('2024-02-29', (column) => column !== 'purchased_at')
+      chip(1)?.click()
+      await flushPromises()
+      expect(draft.warranty_until).toBe('2027-06-15')
+      expect(document.body.textContent).not.toContain('from today')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   const named = (word: string) =>
