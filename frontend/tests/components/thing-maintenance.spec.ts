@@ -1,11 +1,12 @@
 // The Maintenance card: planned entries carry how soon they are due, the
 // header says what was spent, "Mark done" opens the form on today's date, an
 // empty card is one "Add maintenance" row, and a delete asks once, in a dialog.
-// Scheduled and History are two tabs; a repeating entry can be skipped and
-// its series edited or stopped.
+// It plans: what was done stands in the Thing's History, not here. A
+// repeating entry can be skipped and its series edited or stopped.
 import { ConfirmHost } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { h, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MaintenanceEntry } from '../../src/api/contracts'
 import { pressSaveKey } from './save-key'
@@ -146,41 +147,20 @@ function button(label: string) {
   )
 }
 
-/** The card's tabs. */
-function tabList() {
-  return [...document.body.querySelectorAll<HTMLElement>('[role="tablist"] [role="tab"]')]
-}
-
-/** The tab with these words on it. */
-async function showTab(label: string) {
-  await press(tabList().find((node) => node.textContent?.trim().startsWith(label)))
-}
-
 it('shows how overdue a planned entry is and what was spent', async () => {
   await openCard()
   expect(document.body.textContent).toContain('₴1,500 spent')
   expect(document.body.textContent).toContain('overdue 3 days')
-  await showTab('History')
-  expect(document.body.textContent).toContain('Done 3 Feb 2026 · ₴1,500')
 })
 
-it('lists what is scheduled and what was done on two tabs', async () => {
+it('lists only what is planned: what was done is in History', async () => {
   await openCard()
-  expect(tabList().map((node) => node.getAttribute('aria-label'))).toEqual([
-    'Scheduled, 1',
-    'History, 1',
-  ])
   expect(titles()).toEqual(['Descale'])
-  await showTab('History')
-  expect(titles()).toEqual(['Чистка пальника'])
-  // The tab names the rows it shows.
-  const open = tabList().find((node) => node.getAttribute('aria-selected') === 'true')
-  const panel = document.getElementById(open?.getAttribute('aria-controls') ?? '')
-  expect(panel?.getAttribute('role')).toBe('tabpanel')
-  expect(panel?.textContent).toContain('Чистка пальника')
+  expect(document.body.querySelector('[role="tablist"]')).toBeNull()
+  expect(document.body.textContent).not.toContain('Чистка пальника')
 })
 
-it('opens on History when nothing is scheduled, its empty tab showing no 0', async () => {
+it('says nothing is planned when all was done, its spend beside the title', async () => {
   api.maintenance.mockResolvedValue({
     items: [burner],
     series: [],
@@ -188,11 +168,35 @@ it('opens on History when nothing is scheduled, its empty tab showing no 0', asy
     limit: 500,
   })
   await openCard()
-  expect(titles()).toEqual(['Чистка пальника'])
-  expect(tabList().map((node) => node.textContent?.trim())).toEqual(['Scheduled', 'History1'])
-  expect(tabList()[0]?.getAttribute('aria-label')).toBe('Scheduled, 0')
-  // The spend stays beside the title.
+  expect(titles()).toEqual([])
+  expect(document.body.textContent).not.toContain('Чистка пальника')
   expect(document.body.querySelector('.ik-card__header')?.textContent).toContain('₴1,500 spent')
+})
+
+it('shows a planned entry’s notes on one line under it', async () => {
+  api.maintenance.mockResolvedValue({
+    items: [{ ...descale, notes: 'Citric acid\nnot vinegar' }],
+    series: [],
+    spent: [],
+    limit: 500,
+  })
+  await openCard()
+  const note = document.body.querySelector('.ik-row .t-note-line')
+  expect(note?.textContent).toBe('Citric acid\nnot vinegar')
+  expect(note?.classList.contains('t-line')).toBe(true)
+})
+
+it('reads its entries again when History changed them', async () => {
+  const version = ref(0)
+  wrapper = mount(() => h(ThingMaintenance, { thingId: BOILER, version: version.value }), {
+    attachTo: document.body,
+    global: { stubs: { transition: false } },
+  })
+  await flushPromises()
+  expect(api.maintenance).toHaveBeenCalledTimes(1)
+  version.value += 1
+  await flushPromises()
+  expect(api.maintenance).toHaveBeenCalledTimes(2)
 })
 
 it('marks a planned entry done today', async () => {
@@ -213,13 +217,6 @@ it('marks a planned entry done today', async () => {
   expect(api.updateMaintenance).not.toHaveBeenCalled()
   // The list is read again.
   expect(api.maintenance).toHaveBeenCalledTimes(2)
-})
-
-it('offers no "Mark done" on an entry already done', async () => {
-  await openCard()
-  await showTab('History')
-  const labels = (await openMenu('Чистка пальника')).map((option) => option.textContent?.trim())
-  expect(labels).toEqual(['Edit', 'Delete'])
 })
 
 describe('a repeating entry', () => {
@@ -399,7 +396,6 @@ describe('a repeating entry', () => {
       limit: 500,
     })
     await openCard()
-    // Something waits on Scheduled, so the card opens there.
     expect(titles()).toEqual(['Oil change'])
     expect(document.body.textContent).toContain('Nothing planned')
     const labels = (await openMenu('Oil change')).map((option) => option.textContent?.trim())
@@ -430,8 +426,7 @@ describe('deleting an entry', () => {
 
     expect(api.deleteMaintenance).toHaveBeenCalledTimes(1)
     expect(api.deleteMaintenance).toHaveBeenCalledWith(BOILER, descale.id)
-    await showTab('History')
-    expect(titles()).toEqual(['Чистка пальника'])
+    expect(titles()).toEqual([])
   })
 
   it('deletes nothing on Cancel', async () => {
@@ -471,12 +466,14 @@ it('an empty card is one row that adds an entry', async () => {
   expect(document.body.textContent).toContain('Give it a name')
 })
 
-it('counts the entries when none has a cost spent, and adds none past the limit', async () => {
+it('counts what is planned when nothing has a cost spent, and adds none past the limit', async () => {
+  // The limit counts every entry, the done ones too.
   api.maintenance.mockResolvedValue({ items: [descale, burner], series: [], spent: [], limit: 2 })
   await openCard()
   const header = document.body.querySelector('.ik-card__header')
   expect(header?.textContent).toContain('Maintenance')
-  expect(header?.textContent).toContain('2')
+  expect(header?.textContent).toContain('1')
+  expect(header?.textContent).not.toContain('2')
   expect(header?.textContent).not.toContain('spent')
   const add = document.body.querySelector('button[aria-label="Add maintenance"]')
   expect(add?.hasAttribute('disabled')).toBe(true)

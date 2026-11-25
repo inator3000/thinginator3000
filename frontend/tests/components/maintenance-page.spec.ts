@@ -166,6 +166,25 @@ it('a row opens its Thing', async () => {
   expect(router.currentRoute.value.path).toBe(`/things/${CAR}`)
 })
 
+it('a row shows its notes on one line under the Thing and the day', async () => {
+  api.workspaceMaintenance.mockResolvedValue({
+    items: [{ ...oil, notes: 'Use 5W-30\nand a new filter' }],
+    next_cursor: null,
+    has_more: false,
+    spent: null,
+  })
+  await open('/maintenance')
+  const note = document.body.querySelector('.ik-row .t-note-line')
+  expect(note?.textContent).toBe('Use 5W-30\nand a new filter')
+  // One line, cut short: CSS folds the line break into a space.
+  expect(note?.classList.contains('t-line')).toBe(true)
+})
+
+it('a row without notes has no notes line', async () => {
+  await open('/maintenance')
+  expect(document.body.querySelector('.ik-row .t-note-line')).toBeNull()
+})
+
 it('Done marks the entry done on the reader’s day and reads the list again', async () => {
   await open('/maintenance')
   button('Done')?.click()
