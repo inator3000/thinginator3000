@@ -539,7 +539,7 @@ function openDelete() {
           <SettingsRow label="In this workspace">
             <template #meta>{{ summary }}</template>
             <Button v-if="owner" size="small" @click="importing = true">Import</Button>
-            <!-- One framed action in the row: Import when it is offered, else Export. -->
+            <!-- One soft action in the row: Import when it is offered, else Export (quiet beside it). -->
             <Button
               v-if="canExport"
               size="small"
