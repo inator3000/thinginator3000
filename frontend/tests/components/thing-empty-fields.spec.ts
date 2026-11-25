@@ -173,7 +173,7 @@ describe('the Details card', () => {
   it('shows every field in edit mode: the filled, the required empty, then the rest', async () => {
     await open(thing())
     const details = card('Details')!
-    expect(tiles(details)).toEqual(['Manufacturer', 'Quantity', 'Socket', 'Model', 'Serial number'])
+    expect(tiles(details)).toEqual(['Quantity', 'Manufacturer', 'Socket', 'Model', 'Serial number'])
     expect(required(details)).toEqual(['Socket'])
     expect(
       details.querySelector('button[aria-label="Socket: required, tap to set"]'),
@@ -184,14 +184,14 @@ describe('the Details card', () => {
 
   it('shows only the filled fields in view mode', async () => {
     await open(thing(), false)
-    expect(tiles(card('Details')!)).toEqual(['Manufacturer', 'Quantity'])
+    expect(tiles(card('Details')!)).toEqual(['Quantity', 'Manufacturer'])
     expect(text(card('Details')!)).not.toContain('tap to set')
   })
 
   it('keeps the fields in place when the mode switches', async () => {
     await open(thing())
     await setEdit(false)
-    expect(tiles(card('Details')!)).toEqual(['Manufacturer', 'Quantity'])
+    expect(tiles(card('Details')!)).toEqual(['Quantity', 'Manufacturer'])
     await setEdit(true)
     expect(tiles(card('Details')!)).toHaveLength(5)
   })
@@ -202,7 +202,7 @@ describe('the Purchase & warranty card', () => {
     await open(thing())
     const purchase = card('Purchase & warranty')!
     expect(text(purchase)).toMatch(
-      /Bought tap to set Price tap to set Shop tap to set Link tap to set Warranty tap to set/,
+      /Bought tap to set Warranty tap to set Shop tap to set Link tap to set Price tap to set/,
     )
     expect(purchase.querySelector('button[aria-label="Shop: tap to set"]')).not.toBeNull()
   })
@@ -218,7 +218,7 @@ describe('the Purchase & warranty card', () => {
     )
     const purchase = card('Purchase & warranty')!
     expect(text(purchase.querySelector('dl')!)).toMatch(
-      /^Price €25 Receipt required tap to set Bought tap to set Shop tap to set Link tap to set Warranty tap to set$/,
+      /^Price €25 Receipt required tap to set Bought tap to set Warranty tap to set Shop tap to set Link tap to set$/,
     )
   })
 

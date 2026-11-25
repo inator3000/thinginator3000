@@ -39,19 +39,19 @@ describe('the built-in classes in suggestions', () => {
 
   it('offers their own fields, then those the workspace added, numbers and dates without :', () => {
     expect(offered('details.‸')).toEqual([
+      'details.quantity‸',
       'details.manufacturer:‸',
       'details.model:‸',
       'details.serial_number:‸',
-      'details.quantity‸',
       'details.firmware:‸',
     ])
     expect(offered('purchase.‸')).toEqual([
       'purchase.bought_on‸',
-      'purchase.price‸',
-      'purchase.currency:‸',
+      'purchase.warranty_until‸',
       'purchase.shop:‸',
       'purchase.link:‸',
-      'purchase.warranty_until‸',
+      'purchase.price‸',
+      'purchase.currency:‸',
       'purchase.order_no‸',
     ])
     expect(offered('details.manufacturer:‸')).toEqual([

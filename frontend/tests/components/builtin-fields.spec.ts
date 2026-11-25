@@ -239,12 +239,12 @@ describe('the Thing page', () => {
 
   it('follows a price with its line total when there is more than one', async () => {
     await open(`/things/${CAMERA}`, { ...camera, quantity: 3 })
-    expect(card('Purchase & warranty')).toMatch(/Price\s*\$1,299 × 3 = \$3,897\s*Shop/)
+    expect(card('Purchase & warranty')).toMatch(/Price\s*\$1,299 × 3 = \$3,897/)
   })
 
   it("shows a single piece's price alone", async () => {
     await open(`/things/${CAMERA}`)
-    expect(card('Purchase & warranty')).toMatch(/Price\s*\$1,299\s*Shop/)
+    expect(card('Purchase & warranty')).toMatch(/Price\s*\$1,299(?! ×)/)
   })
 
   it('drops hidden maker and warranty from Details and the warranty badge', async () => {
@@ -354,6 +354,8 @@ describe('the built-in class page', () => {
         { id: 'f-firmware', name: 'Firmware', type: 'text', unit: null, required: false },
         { name: 'Colour', type: 'text', unit: null, required: false },
       ],
+      // The new field at the end of the block's order, the built-in ones Quantity first.
+      order: ['quantity', 'manufacturer', 'model', 'serial_number', 0, 1],
     })
   })
 
@@ -396,6 +398,7 @@ describe('the built-in class page', () => {
     expect(api.updateBuiltinClass).toHaveBeenCalledWith('details', {
       hidden_fields: [],
       fields: [],
+      order: ['quantity', 'manufacturer', 'model', 'serial_number'],
     })
   })
   it('sends the block as it read it, and on a change meanwhile shows it as it is now', async () => {

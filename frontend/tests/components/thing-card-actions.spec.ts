@@ -127,10 +127,10 @@ describe("a card's pencil", () => {
     await expectFocusOn(/^Bought on/)
   })
 
-  it('opens the edit form at the manufacturer from Details', async () => {
+  it('opens the edit form at the first field from Details, quantity by default', async () => {
     await openLamp()
     await press(byLabel('Edit details'))
-    await expectFocusOn(/^Manufacturer/)
+    await expectFocusOn(/^Quantity/)
   })
 
   it('opens the edit form at the notes', async () => {

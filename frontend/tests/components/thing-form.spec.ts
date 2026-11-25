@@ -560,8 +560,9 @@ describe('the form sections', () => {
     await openForm()
     expect(sections()).toEqual({
       '': ['Status', 'Name', 'Asset ID', 'Where it lives', 'Classes', 'Photos'],
-      Details: ['Manufacturer', 'Model', 'Serial number', 'Quantity'],
-      'Purchase & warranty': ['Bought on', 'Shop', 'Link', 'Price', 'Currency', 'Warranty until'],
+      Details: ['Quantity', 'Manufacturer', 'Model', 'Serial number'],
+      // Two to a row: Bought on | Warranty until, Shop | Link, Price | Currency.
+      'Purchase & warranty': ['Bought on', 'Warranty until', 'Shop', 'Link', 'Price', 'Currency'],
       'Notes & tags': ['Notes', 'Tags'],
     })
   })

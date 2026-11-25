@@ -81,9 +81,52 @@ describe('the Details card', () => {
       }),
     )
     expect(specs.map((spec) => [spec.label, spec.value])).toEqual([
-      ['Manufacturer', 'Makita'],
       ['Quantity', '×3'],
+      ['Manufacturer', 'Makita'],
       ['Voltage', '18 V'],
+    ])
+  })
+
+  it("lists built-in and custom fields in the workspace's order, Quantity first by default", () => {
+    const voltage = field('Voltage', '18 V')
+    const base = {
+      manufacturer: 'Makita',
+      model: 'DHP482',
+      builtin_fields: { details: [voltage], purchase: [] },
+    }
+    expect(detailSpecs(thing(base)).map((spec) => spec.label)).toEqual([
+      'Quantity',
+      'Manufacturer',
+      'Model',
+      'Serial number',
+      'Voltage',
+    ])
+    const ordered = thing({
+      ...base,
+      builtin_order: {
+        details: ['model', voltage.id, 'quantity', 'manufacturer', 'serial_number'],
+        purchase: [],
+      },
+    })
+    expect(detailSpecs(ordered).map((spec) => spec.label)).toEqual([
+      'Model',
+      'Voltage',
+      'Quantity',
+      'Manufacturer',
+      'Serial number',
+    ])
+    // An order that leaves fields out still lists them: a built-in one at its
+    // default place, a custom one at the end.
+    const older = thing({
+      ...base,
+      builtin_order: { details: ['serial_number', 'model'], purchase: [] },
+    })
+    expect(detailSpecs(older).map((spec) => spec.label)).toEqual([
+      'Quantity',
+      'Manufacturer',
+      'Serial number',
+      'Model',
+      'Voltage',
     ])
   })
 
@@ -98,13 +141,13 @@ describe('the Details card', () => {
       }),
     )
     expect(shownSpecs(specs, false).map((spec) => spec.label)).toEqual([
-      'Manufacturer',
       'Quantity',
+      'Manufacturer',
       'Fit',
     ])
     expect(shownSpecs(specs, true).map((spec) => spec.label)).toEqual([
-      'Manufacturer',
       'Quantity',
+      'Manufacturer',
       'Fit',
       'Size',
       'Model',
@@ -114,7 +157,15 @@ describe('the Details card', () => {
   })
 
   it("opens the form at the card's first field, quantity when it shows nothing else", () => {
-    expect(firstFocus(detailSpecs(thing({ hidden_fields: ['manufacturer'] })))).toBe('model')
+    expect(firstFocus(detailSpecs(thing()))).toBe('quantity')
+    const moved = thing({
+      builtin_order: {
+        details: ['manufacturer', 'model', 'quantity', 'serial_number'],
+        purchase: [],
+      },
+      hidden_fields: ['manufacturer'],
+    })
+    expect(firstFocus(detailSpecs(moved))).toBe('model')
     expect(firstFocus([])).toBe('quantity')
   })
 })
@@ -133,9 +184,9 @@ describe('the Purchase & warranty card', () => {
     )
     expect(fields.map((spec) => [spec.label, spec.value, spec.focus])).toEqual([
       ['Bought', '2 Mar 2024', 'purchased_at'],
-      ['Price', '$1,299', 'price'],
-      ['Link', 'https://example.com/p/1', 'link'],
       ['Warranty', null, 'warranty_until'],
+      ['Link', 'https://example.com/p/1', 'link'],
+      ['Price', '$1,299', 'price'],
       ['Receipt', 'R-17', expect.stringMatching(/^field:/)],
     ])
     // Nothing recorded: every field is empty, so view mode shows none of them.
@@ -149,9 +200,11 @@ describe('the Purchase & warranty card', () => {
     expect(shownSpecs(purchaseFields(thing()), false)).toEqual([])
   })
 
-  it('opens the form at the purchase date, or at the price when dates are hidden', () => {
+  it("opens the form at the card's first field, the price when it shows nothing else", () => {
     expect(purchaseFocusFor(thing())).toBe('purchased_at')
-    expect(purchaseFocusFor(thing({ hidden_fields: ['purchased_at'] }))).toBe('price')
+    expect(purchaseFocusFor(thing({ hidden_fields: ['purchased_at'] }))).toBe('warranty_until')
+    const bare = ['purchased_at', 'warranty_until', 'vendor', 'link']
+    expect(purchaseFocusFor(thing({ hidden_fields: bare }))).toBe('price')
   })
 
   it('follows a price for more than one piece with the line total', () => {

@@ -196,16 +196,16 @@ async def test_builtin_classes_list_their_fields_and_count_the_things_showing_th
     ]
     assert [(f["key"], f["type"]) for f in items[1]["fields"]] == [
         ("purchased_at", "date"),
-        ("price", "money"),
+        ("warranty_until", "date"),
         ("vendor", "text"),
         ("link", "url"),
-        ("warranty_until", "date"),
+        ("price", "money"),
     ]
     assert [f["name"] for f in items[0]["fields"]] == [
+        "Quantity",
         "Manufacturer",
         "Model",
         "Serial number",
-        "Quantity",
     ]
     # The user-made class list stays as it was.
     assert (await alice.ok("GET", "/api/classes"))["items"] == []
