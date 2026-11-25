@@ -611,11 +611,4 @@ async function restore(code: string, fromLink: boolean) {
 .p-card-bar > :last-child {
   flex: none;
 }
-/* Enter code / My code stays a borderless action in the card's top row:
-   the kit's quiet frame at rest (UI kit 2.17.0) is for a row's secondary
-   actions beside its main one. Its 1px border stays, transparent, so the
-   label still ends on the inset. */
-.p-card-bar > .ik-button {
-  border-color: transparent;
-}
 </style>
