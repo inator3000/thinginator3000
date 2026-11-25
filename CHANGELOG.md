@@ -524,7 +524,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   their cost and their whole notes: `GET /things/{id}/events` merges them in
   (`event_type` `maintenance_record`, the entry in `maintenance`), in the place
   of the history entry that recorded it done, held within the day it was done
-  (UTC; one logged for a past day stands at the end of that day), newest first
+  (UTC, from 14 hours before its midnight; one logged for a past day stands
+  at the end of that day, as does one logged west of UTC on its own day after
+  UTC midnight), newest first
   by `(created_at, id)` across both; `kind=maintenance` keeps the maintenance
   (done entries and the entries about maintenance) and `kind=changes` the rest,
   each with cursors of its own. "+ Log" writes something that happened

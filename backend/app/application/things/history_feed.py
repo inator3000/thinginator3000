@@ -11,8 +11,13 @@ moment it was stored.
 
 That moment is held within the day the entry was done, on the UTC clock and
 from 14 hours before it (the earliest time zone's midnight): an entry logged
-for a past day stands at the end of that day, one logged on its day at the
-moment it was logged. Its edits do not move it.
+for a past day stands at the end of that day (UTC), one logged on its day at
+the moment it was logged, in UTC and east of it. West of UTC an entry logged
+on its day after UTC midnight (a UTC-5 evening after 19:00) stands at the end
+of the UTC day, up to 12 hours early. The day ends at UTC midnight on purpose:
+the window cannot tell such an evening from the next morning further east,
+and "broke yesterday" logged this morning in Kyiv must stand with yesterday,
+not among this morning's entries. Its edits do not move it.
 
 Both kinds are ordered by ``(moment, id)``, newest first; a page's cursor is
 its last item's pair, and the next page is what comes strictly after it in
@@ -52,7 +57,7 @@ def _utc(moment: datetime) -> datetime:
 
 def held_within(moment: datetime, day: date) -> datetime:
     """``moment`` held within ``day``: from 14 hours before its UTC midnight
-    to the end of it."""
+    to the end of it (UTC, also for a day west of UTC; see the module)."""
 
     start = datetime.combine(day, time.min, UTC)
     end = start + timedelta(days=1) - timedelta(microseconds=1)

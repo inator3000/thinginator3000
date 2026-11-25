@@ -34,7 +34,9 @@ class ThingEventOut(StrictResponseModel):
     created_by_id: UUID | None
     # Where the entry stands in the feed. A done maintenance entry stands
     # where the history entry that recorded it done stood, held within the
-    # day it was done (UTC): one logged for a past day stands at its end.
+    # day it was done (UTC, from 14 hours before its midnight): one logged for
+    # a past day stands at its end, as does one logged west of UTC on its day
+    # after UTC midnight.
     created_at: datetime
     # Of the Things the entry links to (a ``slot_changed`` entry's ``from``/``to``
     # ``parent``, the other half of a ``split_into``/``split_from``), those
