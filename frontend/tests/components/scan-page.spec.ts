@@ -6,7 +6,10 @@
 // several gathers the Things scanned into a selection the bar acts on;
 // without a camera a number typed does what a code would. The Things found
 // are listed under Recent scans, newest first, kept on the device for each
-// workspace.
+// workspace. The mode is the page's first row and governs the camera and
+// Find a label alike. Scan several's selection is kept on the server (a
+// fake one here, `server`): there again after a reload, on another device,
+// and what another device scans shows up while the page is in view.
 import { ApiError } from '@inator/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -21,6 +24,17 @@ const api = vi.hoisted(() => ({
   bulkThings: vi.fn(),
   placeTree: vi.fn(),
   insideCount: vi.fn(),
+  scanSession: vi.fn(),
+  addToScanSession: vi.fn(),
+  removeFromScanSession: vi.fn(),
+  removeManyFromScanSession: vi.fn(),
+  clearScanSession: vi.fn(),
+}))
+// The account's Scan several on the server, as every device of it sees it:
+// newest first, each Thing once; `known` holds the Things it can find by id.
+const server = vi.hoisted(() => ({
+  items: [] as { id: string; name: string }[],
+  known: new Map<string, { id: string; name: string }>(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -70,6 +84,31 @@ beforeEach(() => {
   inView = []
   camera = async () => fakeStream()
   localStorage.clear()
+  server.items = []
+  server.known.clear()
+  const session = () => ({
+    items: server.items.map((one) => ({ thing: one, added_at: '2026-11-25T10:00:00Z' })),
+    expires_at: server.items.length ? '2026-11-26T10:00:00Z' : null,
+  })
+  api.scanSession.mockImplementation(async () => session())
+  api.addToScanSession.mockImplementation(async (id: string) => {
+    const added = !server.items.some((one) => one.id === id)
+    if (added) server.items = [server.known.get(id)!, ...server.items]
+    return { added, session: session() }
+  })
+  api.removeFromScanSession.mockImplementation(async (id: string) => {
+    if (!server.items.some((one) => one.id === id))
+      throw new ApiError(new Response(null, { status: 404 }), 'Not in it', {}, 'DELETE')
+    server.items = server.items.filter((one) => one.id !== id)
+    return session()
+  })
+  api.removeManyFromScanSession.mockImplementation(async (ids: string[]) => {
+    server.items = server.items.filter((one) => !ids.includes(one.id))
+    return session()
+  })
+  api.clearScanSession.mockImplementation(async () => {
+    server.items = []
+  })
   vi.stubGlobal('BarcodeDetector', FakeDetector)
   // happy-dom's page is not a secure context; the app's is (HTTPS).
   Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true })
@@ -406,7 +445,11 @@ describe('Scan several', () => {
     cover: null,
     children: [],
   }
-  const boxes = (number: string) => ({ ...thing(`Box ${number}`), asset_label: `000-0${number}` })
+  const boxes = (number: string) => {
+    const box = { ...thing(`Box ${number}`), asset_label: `000-0${number}` }
+    server.known.set(box.id, box)
+    return box
+  }
   const several = () =>
     (
       [...document.querySelectorAll('[role="radio"]')].find((one) =>
@@ -526,6 +569,8 @@ describe('Scan several', () => {
       parent_id: GARAGE.id,
     })
     expect(picked()).toEqual(['Box 41'])
+    // The other devices see the same: Box 42 is out of it there too.
+    expect(server.items.map((one) => one.name)).toEqual(['Box 41'])
   })
 
   it('Status sets theirs; all done, the selection is empty', async () => {
@@ -551,5 +596,143 @@ describe('Scan several', () => {
     })
     expect(picked()).toEqual([])
     expect(bar()).toBeNull()
+    expect(server.items).toEqual([])
+  })
+
+  it('is there again after a reload, and Remove and Clear reach the server', async () => {
+    await open()
+    several()
+    await typeAndFind('41')
+    await typeAndFind('42')
+    await vi.waitFor(() => expect(picked()).toEqual(['Box 42', 'Box 41']))
+    wrapper!.unmount()
+    wrapper = undefined
+    document.body.innerHTML = ''
+
+    await open()
+    await vi.waitFor(() => expect(picked()).toEqual(['Box 42', 'Box 41']))
+    expect(count()).toBe('2 selected')
+    selectionCard()!
+      .querySelector<HTMLButtonElement>('button[aria-label="Remove “Box 41” from the selection"]')!
+      .click()
+    await vi.waitFor(() => expect(server.items.map((one) => one.name)).toEqual(['Box 42']))
+    bar()!.querySelector<HTMLButtonElement>('button[aria-label="Clear the selection"]')!.click()
+    await vi.waitFor(() => expect(server.items).toEqual([]))
+    expect(picked()).toEqual([])
+  })
+
+  it('a Thing scanned on the account’s other device shows up while the page is in view', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      await open()
+      several()
+      await typeAndFind('41')
+      await vi.waitFor(() => expect(picked()).toEqual(['Box 41']))
+      // The phone adds Box 42; the computer shows it within a few seconds.
+      server.items = [boxes('42'), ...server.items]
+      vi.advanceTimersByTime(5000)
+      await vi.waitFor(() => expect(picked()).toEqual(['Box 42', 'Box 41']))
+      // Cleared on the phone: gone here too.
+      server.items = []
+      vi.advanceTimersByTime(5000)
+      await vi.waitFor(() => expect(picked()).toEqual([]))
+      expect(bar()).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('asks the server nothing while the page is out of view, and catches up on return', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const visibility = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState')
+    let state: DocumentVisibilityState = 'visible'
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+    try {
+      await open()
+      several()
+      await flushPromises()
+      state = 'hidden'
+      document.dispatchEvent(new Event('visibilitychange'))
+      await flushPromises()
+      const asked = api.scanSession.mock.calls.length
+      server.items = [boxes('43')]
+      vi.advanceTimersByTime(60_000)
+      await flushPromises()
+      expect(api.scanSession.mock.calls.length).toBe(asked)
+      expect(picked()).toEqual([])
+
+      state = 'visible'
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.waitFor(() => expect(picked()).toEqual(['Box 43']))
+    } finally {
+      Reflect.deleteProperty(document, 'visibilityState')
+      if (visibility) Object.defineProperty(Document.prototype, 'visibilityState', visibility)
+      vi.useRealTimers()
+    }
+  })
+
+  it('an action takes out what it was done to; what another device added meanwhile stays', async () => {
+    let finish: (value: unknown) => void = () => {}
+    api.bulkThings.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    await open()
+    several()
+    await typeAndFind('41')
+    await vi.waitFor(() => expect(picked()).toEqual(['Box 41']))
+    const trigger = [...bar()!.querySelectorAll<HTMLElement>('button')].find(
+      (one) => one.textContent?.trim() === 'Status',
+    )!
+    trigger.click()
+    await flushPromises()
+    const menu = document.getElementById(trigger.getAttribute('aria-controls') ?? '')
+    ;[...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
+      .find((one) => one.textContent?.trim() === 'Gone')!
+      .click()
+    await flushPromises()
+    // While it runs, the phone scans Box 44.
+    server.items = [boxes('44'), ...server.items]
+    finish(outcome([boxes('41').id]))
+    await settle()
+    expect(api.removeManyFromScanSession).toHaveBeenCalledExactlyOnceWith([boxes('41').id])
+    await vi.waitFor(() => expect(picked()).toEqual(['Box 44']))
+    expect(server.items.map((one) => one.name)).toEqual(['Box 44'])
+  })
+})
+
+describe('Scan’s mode, the page’s first row', () => {
+  const modes = () => document.querySelector<HTMLElement>('[aria-label="What a code does"]')!
+  const card = (title: string) =>
+    [...document.querySelectorAll<HTMLElement>('section, .ik-card, [class*="card"]')].find(
+      (one) => one.querySelector('h2, h3')?.textContent?.trim() === title,
+    )
+
+  it('stands above the camera and Find a label, in neither card, and governs both', async () => {
+    api.thingByAsset.mockResolvedValue(box())
+    server.known.set(box().id, box())
+    await open()
+    const picker = modes()
+    expect(picker.closest('.ik-card, [class*="card"]')).toBeNull()
+    for (const title of ['Camera', 'Find a label']) {
+      const below = card(title)!
+      expect(
+        picker.compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING,
+        title,
+      ).toBeTruthy()
+    }
+    expect(button(document, 'Find')).toBeTruthy()
+    ;(
+      [...picker.querySelectorAll('[role="radio"]')].find((one) =>
+        one.textContent?.includes('Scan several'),
+      ) as HTMLElement
+    ).click()
+    await flushPromises()
+    // Find a label now adds to the selection, as the camera does.
+    expect(button(document, 'Add')).toBeTruthy()
+    await typeAndFind('42')
+    await vi.waitFor(() => expect(api.addToScanSession).toHaveBeenCalledOnce())
   })
 })

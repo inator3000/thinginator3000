@@ -26,6 +26,8 @@ const api = vi.hoisted(() => ({
   getThing: vi.fn(),
   listThings: vi.fn(),
   insideCount: vi.fn(),
+  scanSession: vi.fn(),
+  addToScanSession: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -99,6 +101,19 @@ beforeEach(() => {
   localStorage.clear()
   inView = []
   vi.stubGlobal('BarcodeDetector', Detector)
+  // Scan several's selection, kept on the server: each Thing added once, newest first.
+  known.clear()
+  const held: unknown[] = []
+  const session = () => ({
+    items: held.map((one) => ({ thing: one, added_at: '2026-11-25T10:00:00Z' })),
+    expires_at: null,
+  })
+  api.scanSession.mockImplementation(async () => session())
+  api.addToScanSession.mockImplementation(async (id: string) => {
+    const one = known.get(id)
+    if (one && !held.includes(one)) held.unshift(one)
+    return { added: true, session: session() }
+  })
 })
 afterEach(async () => {
   wrapper?.unmount()
@@ -176,18 +191,23 @@ async function typeNumber(number: string) {
 
 // 41: a box of cables on a shelf, 27 things in it; 42: a serial for a name,
 // one word, longer than a phone is wide.
+const known = new Map<string, unknown>()
 function found() {
-  api.thingByAsset.mockImplementation(async (number: string) => ({
-    ...thing(
-      number === '41' ? 'Box of cables' : 'SN-REI:AB12CD34EF56GH78IJ90KL12MN34OP56QR78ST90UV12',
-    ),
-    asset_label: `000-0${number}`,
-    children_count: number === '41' ? 27 : 0,
-    path: [
-      { id: 'garage', name: 'Garage' },
-      { id: 'shelf', name: 'Shelf by the door' },
-    ],
-  }))
+  api.thingByAsset.mockImplementation(async (number: string) => {
+    const one = {
+      ...thing(
+        number === '41' ? 'Box of cables' : 'SN-REI:AB12CD34EF56GH78IJ90KL12MN34OP56QR78ST90UV12',
+      ),
+      asset_label: `000-0${number}`,
+      children_count: number === '41' ? 27 : 0,
+      path: [
+        { id: 'garage', name: 'Garage' },
+        { id: 'shelf', name: 'Shelf by the door' },
+      ],
+    }
+    if (!known.has(one.id)) known.set(one.id, one)
+    return known.get(one.id)
+  })
   api.listThings.mockResolvedValue({
     items: ['HDMI cable 2 m', 'USB-C charger 65 W'].map((name) => thing(name)),
     total: 27,
@@ -244,8 +264,20 @@ describe('Scan shows its controls whole', () => {
         width < 360 ? ['Open', 'Inside', 'Several'] : ['Open', 'What’s inside', 'Scan several'],
       )
       for (const option of options) whole(option, picker)
-      whole(picker, picker.closest<HTMLElement>('.t-scan__camera-card')!)
       expect(picker.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
+      // The page's first row, as wide as the page's content, its parts equal,
+      // above the camera and Find a label alike (on a phone the camera
+      // comes first, under it).
+      const page = document.querySelector<HTMLElement>('.t-scan')!.getBoundingClientRect()
+      const row = picker.getBoundingClientRect()
+      expect(Math.abs(row.left - page.left)).toBeLessThanOrEqual(1)
+      expect(Math.abs(row.right - page.right)).toBeLessThanOrEqual(1)
+      const widths = options.map((one) => one.getBoundingClientRect().width)
+      expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1)
+      for (const below of ['.t-scan__camera-card', '.t-scan__side']) {
+        const top = document.querySelector<HTMLElement>(below)!.getBoundingClientRect().top
+        expect(row.bottom, below).toBeLessThanOrEqual(top)
+      }
     })
 
     it(`the label field’s Find button at ${width}`, async () => {
