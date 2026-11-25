@@ -62,7 +62,15 @@ async function openAt(path: string, selecting = false): Promise<Router> {
     render: () => [
       h('p', { id: 'the-page' }, 'a page'),
       selecting
-        ? h(ThingsSelectionBar, { picked, allPicked: false, loadedOf: '', columns: [] })
+        ? h(ThingsSelectionBar, {
+            picked,
+            allPicked: false,
+            count: picked.length,
+            allCount: picked.length,
+            scope: { kind: 'ids', ids: picked.map((one) => one.id) },
+            search: null,
+            columns: [],
+          })
         : null,
     ],
   }

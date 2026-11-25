@@ -1,10 +1,14 @@
 // The Things page's selection mode: Select (or a shift-click) enters it, a
 // click then picks a Thing instead of opening it, a shift-click the run since
-// the last one, Esc or Done leaves it. "All" is every Thing loaded, said as
-// such while the search finds more. The bar at the foot puts them all in a
+// the last one, Esc or Done leaves it. "Select all 9" is every Thing the
+// search finds, loaded or not: Move, Status, Add class and Delete then go to
+// the server by the search, less the Things let go, with the count the bar
+// said; when the server finds another count now nothing changed, and the bar
+// asks again with that count. The bar at the foot puts them all in a
 // list, moves them, sets their status or deletes them, through the bulk
 // routes; the toast says how it went, Thing by Thing, and what failed stays
 // picked. A viewer has no Select.
+import { ApiError } from '@inator/ui-kit/api'
 import { ConfirmHost, clearToasts, Toaster } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
@@ -29,6 +33,7 @@ const api = vi.hoisted(() => ({
   createList: vi.fn(),
   addListItems: vi.fn(),
   bulkThings: vi.fn(),
+  bulkThingsBySearch: vi.fn(),
   exportThings: vi.fn(),
   exportPickedCsv: vi.fn(),
 }))
@@ -259,18 +264,127 @@ describe('selecting Things', () => {
     expect(row('drone')?.getAttribute('aria-selected')).toBe('false')
   })
 
-  it('all is every Thing loaded, and says so while the search finds more', async () => {
+  it('Select all names how many the whole search finds; a Thing let go is left out of it', async () => {
     api.listThings.mockResolvedValue(page(NAMES, 9))
     await open()
     await selecting()
-    expect(bar()?.textContent).toContain('4 loaded of 9')
-    click(button('Select all loaded', bar() ?? document))
+    expect(bar()?.textContent).not.toContain('loaded')
+    click(button('Select all 9', bar() ?? document))
     await flushPromises()
-    expect(count()).toBe('4 selected')
+    expect(count()).toBe('9 selected')
+    expect(row('cable')?.getAttribute('aria-selected')).toBe('true')
+    click(row('box'))
+    await flushPromises()
+    expect(count()).toBe('8 selected')
+    expect(row('box')?.getAttribute('aria-selected')).toBe('false')
+    // Add to list, the exports and the labels go Thing by Thing: not for a whole search.
+    expect(button('Add to list', bar() ?? document)?.disabled).toBe(true)
+    expect(button('Print labels', bar() ?? document)?.disabled).toBe(true)
+    expect(button('Move', bar() ?? document)?.disabled).toBe(false)
+    click(button('Select all 9', bar() ?? document))
+    await flushPromises()
     click(button('Clear', bar() ?? document))
     await flushPromises()
     expect(count()).toBe('0 selected')
     expect(button('Move', bar() ?? document)?.disabled).toBe(true)
+  })
+
+  it('Move over Select all goes to the server by the search, less the Thing let go, with the count said; selecting ends', async () => {
+    api.listThings.mockResolvedValue(page(NAMES, 9))
+    api.bulkThingsBySearch.mockResolvedValue({ count: 8, done: 8, unchanged: 0 })
+    await open()
+    const asked = api.listThings.mock.calls[0]?.[0] as { q?: string; within?: string }
+    await selecting()
+    click(button('Select all 9', bar() ?? document))
+    await flushPromises()
+    click(row('box'))
+    await flushPromises()
+    click(button('Move', bar() ?? document))
+    await settle()
+    expect(dialog()?.querySelector('h2')?.textContent).toBe('Move 8 things')
+    const garage = [...(dialog()?.querySelectorAll<HTMLElement>('.ik-row__main') ?? [])].find(
+      (one) => one.textContent?.includes('Garage'),
+    )
+    click(garage)
+    await settle()
+    expect(api.bulkThings).not.toHaveBeenCalled()
+    expect(api.bulkThingsBySearch).toHaveBeenCalledWith({
+      action: 'move',
+      parent_id: id('garage'),
+      search: { q: asked.q, within: asked.within },
+      exclude_ids: [id('box')],
+      count: 8,
+    })
+    expect(toasts()).toContain('Moved 8 things to Garage')
+    expect(bar()).toBeNull()
+  })
+
+  it('when the server finds another count now, nothing changed: it asks again with that count, or the list loads again', async () => {
+    api.listThings.mockResolvedValue(page(NAMES, 9))
+    const changed = (now: number) =>
+      new ApiError(
+        new Response(null, { status: 409 }),
+        'Conflict',
+        {
+          detail: {
+            code: 'thing.bulk_count_changed',
+            message: `The search finds ${now} things now, not 9`,
+            params: { count: now },
+          },
+        },
+        'POST',
+      )
+    api.bulkThingsBySearch
+      .mockRejectedValueOnce(changed(10))
+      .mockResolvedValueOnce({ count: 10, done: 10, unchanged: 0 })
+    await open()
+    await selecting()
+    click(button('Select all 9', bar() ?? document))
+    await flushPromises()
+    const status = async (label: string) => {
+      const trigger = button('Status', bar() ?? document)
+      click(trigger)
+      await flushPromises()
+      const menu = document.getElementById(trigger?.getAttribute('aria-controls') ?? '')
+      click(
+        [...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].find(
+          (one) => one.textContent?.trim() === label,
+        ),
+      )
+      await settle()
+    }
+    await status('Wanted')
+    // Things not loaded change too: asked first.
+    expect(dialog()?.querySelector('h2')?.textContent).toBe('Mark 9 things wanted?')
+    click(button('Mark wanted', dialog() ?? document))
+    await settle()
+    expect(dialog()?.querySelector('h2')?.textContent).toBe('The search finds 10 things now')
+    click(button('Mark 10', dialog() ?? document))
+    await settle()
+    expect(api.bulkThingsBySearch.mock.calls.map((call) => call[0].count)).toEqual([9, 10])
+    expect(api.bulkThingsBySearch.mock.calls[1][0]).toMatchObject({
+      action: 'status',
+      status: 'wanted',
+      exclude_ids: [],
+    })
+    expect(toasts()).toContain('Marked 10 things wanted')
+    expect(bar()).toBeNull()
+
+    // Said no: nothing more is sent, and the list loads again as it is now.
+    api.bulkThingsBySearch.mockReset()
+    api.bulkThingsBySearch.mockRejectedValueOnce(changed(7))
+    await selecting()
+    click(button('Select all 9', bar() ?? document))
+    await flushPromises()
+    await status('Gone')
+    click(button('Mark gone', dialog() ?? document))
+    await settle()
+    const loads = api.listThings.mock.calls.length
+    click(button('Cancel', dialog() ?? document))
+    await settle()
+    expect(api.bulkThingsBySearch).toHaveBeenCalledTimes(1)
+    expect(api.listThings.mock.calls.length).toBeGreaterThan(loads)
+    expect(bar()).not.toBeNull()
   })
 
   it('a viewer has no Select, and a shift-click opens the Thing', async () => {
@@ -393,7 +507,7 @@ describe('the selection bar', () => {
     await open()
     click(button('Select'))
     await flushPromises()
-    click(button('Select all', bar() ?? document))
+    click(button('Select all 201', bar() ?? document))
     await flushPromises()
     expect(count()).toBe('201 selected')
     const csv = await exportMenu('Export CSV')
@@ -580,7 +694,7 @@ describe('the selection bar', () => {
     api.listThings.mockResolvedValue(page(many))
     await open()
     await selecting()
-    click(button('Select all', bar() ?? document))
+    click(button('Select all 7', bar() ?? document))
     await flushPromises()
     click(button('Delete', bar() ?? document))
     await flushPromises()

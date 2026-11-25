@@ -558,7 +558,7 @@ describe('what the page opens on', () => {
     // The count says the default applies, its query a hover away, its setting a click.
     expect(view.text()).toContain('2 things · default search')
     expect(hint()?.title).toBe('Default search: status:owned -is:place')
-    expect(hint()?.getAttribute('href')).toBe('/settings/general')
+    expect(hint()?.getAttribute('href')).toBe('/settings/general#default-search')
   })
 
   it("a typed term about a key replaces the default's term on it; key:any drops it", async () => {

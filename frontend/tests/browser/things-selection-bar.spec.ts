@@ -133,10 +133,10 @@ for (const [width, height] of [
     await settle()
     const bar = document.querySelector<HTMLElement>('.ik-selection-bar')
     expect(bar).not.toBeNull()
-    button('Select all loaded', bar!)?.click()
+    button('Select all 312', bar!)?.click()
     await settle()
-    expect(bar!.textContent).toContain('30 selected')
-    expect(bar!.textContent).toContain('30 loaded of 312')
+    expect(bar!.textContent).toContain('312 selected')
+    expect(bar!.textContent).not.toContain('loaded')
 
     // At the foot of the window while the list goes on under it.
     const box = bar!.getBoundingClientRect()

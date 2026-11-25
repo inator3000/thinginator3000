@@ -22,7 +22,15 @@ it('opens the label page for the picked Things', async () => {
   await router.push('/things')
   const picked = [thing('Drill'), thing('Box'), thing('Saw')]
   wrapper = mount(ThingsSelectionBar, {
-    props: { picked: picked as never, allPicked: false, loadedOf: '' },
+    props: {
+      picked: picked as never,
+      allPicked: false,
+      count: picked.length,
+      allCount: picked.length,
+      scope: { kind: 'ids', ids: picked.map((one) => one.id) },
+      search: null,
+      columns: [],
+    },
     global: { plugins: [router, createPinia()] },
     attachTo: document.body,
   })

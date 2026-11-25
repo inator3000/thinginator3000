@@ -715,28 +715,46 @@ describe('a workspace’s General page', () => {
 })
 
 describe('the Settings search', () => {
-  /** The Settings nav's entries, by their names. */
-  const navEntries = () =>
-    [...document.body.querySelectorAll('dialog[open] nav li')].map(
+  // The nav's sections the search finds, and under General the settings it
+  // finds by name, each a link to its row (`/settings/general#…`).
+  const sections = () =>
+    [...document.body.querySelectorAll('dialog[open] nav [data-section]:not([data-anchor])')].map(
       (one) => one.textContent?.trim() ?? '',
     )
+  const settingLinks = () =>
+    [...document.body.querySelectorAll<HTMLAnchorElement>('dialog[open] nav a[data-anchor]')].map(
+      (one) => [one.textContent?.trim() ?? '', one.getAttribute('href')],
+    )
 
-  for (const query of [
-    'currency',
-    'warranty',
-    'warranties',
-    'default search',
-    'contents',
-    'import',
-  ]) {
-    it(`finds the workspace’s General page by “${query}”`, async () => {
+  for (const [query, found] of [
+    ['currency', [['Default currency', '/settings/general#default-currency']]],
+    [
+      'warranty',
+      [
+        ['Warranty ends soon', '/settings/general#warranty-soon'],
+        ['Keep ended warranties on the dashboard', '/settings/general#warranty-ended'],
+      ],
+    ],
+    [
+      'warranties',
+      [
+        ['Warranty ends soon', '/settings/general#warranty-soon'],
+        ['Keep ended warranties on the dashboard', '/settings/general#warranty-ended'],
+      ],
+    ],
+    ['default search', [['Default search', '/settings/general#default-search']]],
+    ['contents', [['Contents', '/settings/general#contents']]],
+    ['import', [['Contents', '/settings/general#contents']]],
+  ] as const) {
+    it(`finds the workspace’s General page by “${query}”, and the setting under it`, async () => {
       answer({ [`GET /api/workspaces/${office.id}`]: () => Response.json(detail()) })
       ;({ wrapper } = await openSettings('/settings/account'))
       const input = document.body.querySelector<HTMLInputElement>(
         'dialog[open] input[type="search"], dialog[open] input[aria-label="Search settings"]',
       )
       await fill(input, query)
-      expect(navEntries()).toEqual(['General'])
+      expect(sections()).toEqual(['General'])
+      expect(settingLinks()).toEqual(found)
     })
   }
 })

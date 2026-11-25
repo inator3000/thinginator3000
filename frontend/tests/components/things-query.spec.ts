@@ -325,7 +325,7 @@ describe('the search field', () => {
     const hint = document.body.querySelector<HTMLAnchorElement>('.t-default-search')
     expect(hint?.textContent?.trim()).toBe('default search unreadable')
     expect(hint?.title).toContain('There is no class "server"')
-    expect(hint?.getAttribute('href')).toBe('/settings/general')
+    expect(hint?.getAttribute('href')).toBe('/settings/general#default-search')
 
     // Typing goes on over the built-in one, with no second refusal first.
     api.listThings.mockClear()

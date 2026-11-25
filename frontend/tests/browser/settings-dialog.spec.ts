@@ -214,6 +214,35 @@ describe('Settings on a desktop', () => {
     expect(document.getElementById('the-page')).not.toBeNull()
   })
 
+  it('a link to a setting opens General on it, marked and focused; the search finds a setting by name', async () => {
+    await page.viewport(1280, 800)
+    const router = await openAt('/settings/general#default-search')
+    const field = () => document.querySelector<HTMLElement>('[aria-label="Default search"]')
+    for (let i = 0; i < 40 && document.activeElement !== field(); i += 1) await settle()
+    expect(document.activeElement).toBe(field())
+    const row = field()!.closest<HTMLElement>('[data-settings-anchor]')
+    expect(row?.dataset.settingsAnchor).toBe('default-search')
+    expect(row?.classList.contains('ik-settings-anchor--flash')).toBe(true)
+    const box = row!.getBoundingClientRect()
+    expect(box.top).toBeGreaterThanOrEqual(0)
+    expect(box.bottom).toBeLessThanOrEqual(window.innerHeight)
+
+    await router.push('/settings/account')
+    await settle()
+    const search = settings()!.querySelector<HTMLInputElement>('.ik-settings-dialog__search input')!
+    search.focus()
+    await userEvent.keyboard('warranty')
+    await settle()
+    expect(
+      [...settings()!.querySelectorAll<HTMLAnchorElement>('.ik-settings-dialog__row--anchor')].map(
+        (one) => [one.textContent?.trim(), one.getAttribute('href')],
+      ),
+    ).toEqual([
+      ['Warranty ends soon', '/settings/general#warranty-soon'],
+      ['Keep ended warranties on the dashboard', '/settings/general#warranty-ended'],
+    ])
+  })
+
   it('greys a member the server says may not be removed, with its reason', async () => {
     await page.viewport(1280, 800)
     await openAt('/settings/members')
