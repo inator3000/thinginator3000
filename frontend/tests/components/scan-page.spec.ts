@@ -418,9 +418,9 @@ describe('Scan several', () => {
       (one) => one.querySelector('h2, h3')?.textContent?.trim() === 'Selection',
     )
   const picked = () =>
-    [...(selectionCard()?.querySelectorAll<HTMLElement>('.t-line') ?? [])].map((one) =>
-      one.textContent?.trim(),
-    )
+    [...(selectionCard()?.querySelectorAll<HTMLElement>('.t-line') ?? [])]
+      .filter((one) => !one.closest('.t-meta'))
+      .map((one) => one.textContent?.trim())
   const took = () => document.querySelector('.t-scan__took')?.textContent?.trim()
   const bar = () => document.querySelector<HTMLElement>('.ik-selection-bar')
   const count = () => bar()?.querySelector('.ik-selection-bar__count strong')?.textContent?.trim()

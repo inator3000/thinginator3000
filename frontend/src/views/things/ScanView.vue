@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import {
   Button,
   Card,
@@ -14,24 +14,36 @@ import {
   SegmentedPicker,
   TextInput,
   ToneChip,
+  useMediaQuery,
 } from '@inator/ui-kit/v2'
 import { CodeScanner } from '@inator/ui-kit/codes'
 import '@inator/ui-kit/codes.css'
+import ThingsSelectionBar from '../../components/ThingsSelectionBar.vue'
 import CameraTrouble from './scan/CameraTrouble.vue'
 import ScanArCards from './scan/ScanArCards.vue'
 import ScanResult from './scan/ScanResult.vue'
-import { type Mode, useScan } from './scan/useScan'
+import { type Mode, placeOf, useScan } from './scan/useScan'
 
 // Scan, in two columns: at the left what works on any computer, the label
-// number and the recent scans (and a read code's Thing, Open to go to it);
-// at the right the camera in a card of its own, the mode in its header. Open
-// shows the Thing a code (or a typed number) leads to; What's inside leaves
-// the camera on and puts a card under each of our codes in view, the Thing's
-// name and what is directly inside it, a tap opening it. With no camera the
-// right card shrinks to a line and a drawing; the left one does the work. On
-// a phone the camera comes first, the number and recents under it.
+// number and the recent scans (and a read code that found no Thing, saying
+// why); at the right the camera in a card of its own, the mode in its header.
+// Open opens the Thing a code (or a typed number) leads to as soon as it is
+// found; What's inside leaves the camera on and puts a card under each of our
+// codes in view, the Thing's name and what is directly inside it, a tap
+// opening it; Scan several gathers the Things read into the Selection (in
+// place of the recent scans), each once, and the Things page's bar acts on
+// them all: Move, Status, Add to list, … With no camera the right card
+// shrinks to a line and a drawing; the left one does the work. On a phone
+// the camera comes first, the number and the lists under it.
 const scan = useScan()
-const { mode, camera, result, typed, cards, recents } = scan
+const { mode, camera, result, typed, cards, recents, selection, took } = scan
+const acting = ref(false)
+// Three modes beside "Camera" need a 360 phone's width; narrower (a 390
+// phone at Android's 130 % page zoom lays the page out 300 wide) they take
+// a row of their own under it, by their short names.
+const narrow = useMediaQuery('(max-width: 359px)')
+const SHORT: Record<Mode, string> = { open: 'Open', look: 'Inside', several: 'Several' }
+const shortTabs = scan.tabs.map((tab) => ({ ...tab, label: SHORT[tab.value] }))
 const problem = computed(() =>
   camera.value === 'starting' || camera.value === 'live' ? null : camera.value,
 )
@@ -66,7 +78,7 @@ const ago = (at: number) => {
     <div class="t-scan">
       <div class="t-scan__side">
         <ScanResult
-          v-if="result"
+          v-if="result && mode !== 'several'"
           ref="resultCard"
           class="t-scan__result"
           :entry="result"
@@ -86,14 +98,46 @@ const ago = (at: number) => {
                 aria-label="Label number or text"
                 autocomplete="off"
               />
-              <Button type="submit" variant="primary" :disabled="!typed.trim()">Find</Button>
+              <Button type="submit" variant="primary" :disabled="!typed.trim()">{{
+                mode === 'several' ? 'Add' : 'Find'
+              }}</Button>
             </form>
             <p class="t-scan__hint"
               >The number under the code: 000-042, 42, or a Homebox label’s link.</p
             >
           </CardContent>
         </Card>
-        <Card>
+        <Card v-if="mode === 'several'" class="t-scan__selection">
+          <CardHeader title="Selection" :aside="selection.length ? String(selection.length) : ''" />
+          <CardRows v-if="selection.length">
+            <Row v-for="one in selection" :key="one.id">
+              <template #leading>
+                <ToneChip>{{ one.asset_label || '—' }}</ToneChip>
+              </template>
+              <span class="t-line">{{ one.name }}</span>
+              <span class="t-meta"
+                ><span class="t-line">{{ placeOf(one) || 'No place' }}</span></span
+              >
+              <template #trailing>
+                <Button
+                  icon-only
+                  size="small"
+                  variant="quiet"
+                  :disabled="acting"
+                  :aria-label="`Remove “${one.name}” from the selection`"
+                  @click="scan.drop(one.id)"
+                >
+                  <template #icon><Icon name="close" /></template>
+                </Button>
+              </template>
+            </Row>
+          </CardRows>
+          <CardEmpty v-else :interactive="false"
+            >Scan labels one after another: each thing joins the selection once, and the bar then
+            moves them, sets their status or puts them in a list.</CardEmpty
+          >
+        </Card>
+        <Card v-else>
           <CardHeader title="Recent scans" :aside="recents.length ? String(recents.length) : ''" />
           <CardRows v-if="recents.length">
             <Row v-for="one in recents" :key="one.to" :to="one.to">
@@ -115,7 +159,7 @@ const ago = (at: number) => {
       <Card class="t-scan__camera-card">
         <CardHeader title="Camera">
           <template #icon><Icon name="camera" /></template>
-          <template #aside>
+          <template v-if="!narrow" #aside>
             <SegmentedPicker
               :model-value="mode"
               :options="scan.tabs"
@@ -127,6 +171,16 @@ const ago = (at: number) => {
           </template>
         </CardHeader>
         <CardContent>
+          <SegmentedPicker
+            v-if="narrow"
+            class="t-scan__modes"
+            :model-value="mode"
+            :options="shortTabs"
+            size="small"
+            fit="content"
+            aria-label="What a code does"
+            @update:model-value="(value: Mode) => scan.setMode(value)"
+          />
           <div role="alert">
             <div v-if="problem" class="t-scan__trouble">
               <CameraTrouble :problem="problem" :retry="retry" :row="problem === 'none'" />
@@ -149,13 +203,27 @@ const ago = (at: number) => {
           <p v-if="!problem" class="t-scan__hint">
             {{
               mode === 'open'
-                ? 'Hold a label’s code in the square to see its thing.'
-                : 'Point at a box’s code: a card shows what is inside it.'
+                ? 'Hold a label’s code in the square to open its thing.'
+                : mode === 'look'
+                  ? 'Point at a box’s code: a card shows what is inside it.'
+                  : 'Hold the labels’ codes in the square one after another.'
             }}
           </p>
+          <p v-if="mode === 'several'" class="t-scan__took" role="status">{{ took }}</p>
         </CardContent>
       </Card>
     </div>
+    <ThingsSelectionBar
+      v-if="mode === 'several' && selection.length"
+      v-model:busy="acting"
+      :picked="selection"
+      :all-picked="true"
+      loaded-of=""
+      :pick-all="false"
+      done-label="Clear the selection"
+      @done="scan.clearSelection()"
+      @finish="scan.acted"
+    />
   </PageShell>
 </template>
 
@@ -196,6 +264,16 @@ const ago = (at: number) => {
 }
 .t-scan__at {
   white-space: nowrap;
+}
+.t-scan__modes {
+  width: 100%;
+  margin-bottom: 12px;
+}
+.t-scan__took {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 1lh;
 }
 @media (max-width: 900px) {
   .t-scan {

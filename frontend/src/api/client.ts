@@ -648,7 +648,7 @@ export const api = {
   exportThingsCsv: (query: { q?: string; within?: string; columns: string[]; totals?: boolean }) =>
     request<Response>('/things.csv', { query, responseType: 'response' }),
   /** The Things picked, in their order, as `exportThingsCsv` writes them. */
-  exportPickedCsv: (ids: string[], columns: string[]) =>
+  exportPickedCsv: (ids: string[], columns?: string[]) =>
     request<Response>('/things.csv', {
       method: 'POST',
       json: { ids, columns },

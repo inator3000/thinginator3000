@@ -32,15 +32,22 @@ import StatusNoteModal from './StatusNoteModal.vue'
 // The exports change nothing: the picked stay picked. While an action runs
 // (`busy`, the page's too) nothing leaves selection: the page must be there
 // to take `finish` and load the list again.
-const props = defineProps<{
-  picked: readonly ThingListItem[]
-  /** Every loaded Thing is picked. */
-  allPicked: boolean
-  /** "8 loaded of 214" while the search finds more than is loaded (`useRowSelection`'s `loadedOf`). */
-  loadedOf: string
-  /** The table's columns as it shows them: what Export CSV writes. */
-  columns: readonly string[]
-}>()
+const props = withDefaults(
+  defineProps<{
+    picked: readonly ThingListItem[]
+    /** Every loaded Thing is picked. */
+    allPicked: boolean
+    /** "8 loaded of 214" while the search finds more than is loaded (`useRowSelection`'s `loadedOf`). */
+    loadedOf: string
+    /** The table's columns as it shows them: what Export CSV writes (left out: the table's default ones). */
+    columns?: readonly string[]
+    /** The bar's Select all / Clear; Scan's selection has nothing more to pick. */
+    pickAll?: boolean
+    /** What the bar's ✕ says: Done, or Scan's "Clear the selection". */
+    doneLabel?: string
+  }>(),
+  { columns: undefined, pickAll: true, doneLabel: 'Done' },
+)
 const emit = defineEmits<{
   pickAll: [on: boolean]
   done: []
@@ -254,7 +261,9 @@ function exportAs(key: string | number) {
 async function exportCsv() {
   csvBusy.value = true
   try {
-    await saveCsv(await api.exportPickedCsv(ids.value, [...props.columns]))
+    await saveCsv(
+      await api.exportPickedCsv(ids.value, props.columns ? [...props.columns] : undefined),
+    )
   } catch (error) {
     toast.error(requestFailureMessage(error, 'The CSV could not be made'))
   } finally {
@@ -292,6 +301,8 @@ function openMove() {
     :loaded-of="loadedOf"
     :busy="busy"
     label="Selected things"
+    :pick-all="pickAll"
+    :done-label="doneLabel"
     @pick-all="emit('pickAll', $event)"
     @done="emit('done')"
   >

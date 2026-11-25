@@ -7,14 +7,17 @@ import type { Thing, ThingListItem } from '../../../api/contracts'
 import { assetLabel } from '../../../lib/assetIds'
 import { readScannedCode, type ScannedCode } from '../../../lib/thingCodes'
 
-// The Scan page's state: the mode (Open / What's inside), the camera's state
-// as the page sees it, the look-ups behind the AR cards, the typed number,
-// and the last result. A read code (or a typed number) shows its Thing as a
-// result first; Open on it goes there. The Things shown so are the recent
-// scans, newest first, kept on the device for each workspace (as the Things
-// table's columns are): a Thing's id means nothing in another one.
+// The Scan page's state: the mode (Open / What's inside / Scan several), the
+// camera's state as the page sees it, the look-ups behind the AR cards, the
+// typed number, the last result and the selection. In Open a read code (or a
+// typed number) that finds its Thing opens it at once; one that finds none
+// stays as a result that says why. Scan several gathers each Thing found into
+// a selection, once, newest first, for the bar to act on; it is kept for the
+// visit. The Things found are the recent scans, newest first, kept on the
+// device for each workspace (as the Things table's columns are): a Thing's id
+// means nothing in another one.
 
-export type Mode = 'open' | 'look'
+export type Mode = 'open' | 'look' | 'several'
 export type CameraState = 'starting' | 'live' | CameraProblem
 
 export interface Lookup {
@@ -39,14 +42,18 @@ const RECENT_KEY = 'thinginator.scan.recent'
 export function useScan() {
   const router = useRouter()
 
-  const mode = ref<Mode>(read(MODE_KEY) === 'look' ? 'look' : 'open')
+  const kept = read(MODE_KEY)
+  const mode = ref<Mode>(kept === 'look' || kept === 'several' ? kept : 'open')
   function setMode(next: Mode) {
     mode.value = next
+    result.value = null
+    took.value = ''
     write(MODE_KEY, next)
   }
   const tabs = [
     { value: 'open' as const, label: 'Open' },
     { value: 'look' as const, label: 'What’s inside' },
+    { value: 'several' as const, label: 'Scan several' },
   ]
 
   const camera = ref<CameraState>('starting')
@@ -58,6 +65,10 @@ export function useScan() {
   function go(code: ScannedCode) {
     leaving.value = true
     void router.push(code.to)
+  }
+  function open(thing: Thing) {
+    leaving.value = true
+    void router.push(thingPage(thing))
   }
 
   // Look-ups, one per code, kept for the visit; `settled` once answered.
@@ -96,24 +107,33 @@ export function useScan() {
     }
   }
 
-  // The last code read in Open (or typed): its Thing, until Scan another.
-  const result = ref<Lookup | null>(null)
+  // Stamped when read: a slow look-up answering later keeps its place in the
+  // recent scans. Each is later than the one before, even within one millisecond.
   let lastShownAt = 0
+  const stamp = () => (lastShownAt = Math.max(Date.now(), lastShownAt + 1))
+
+  // The last code read in Open (or typed) while it is looked up, and one that
+  // found no Thing, until Scan another. One that finds its Thing opens it,
+  // unless a later code has taken its place meanwhile.
+  const result = ref<Lookup | null>(null)
   function show(value: string) {
     const entry = lookup(value)
     if (entry.state === 'text') return go(entry.code)
     result.value = entry
-    // Stamped now: a slow look-up answering later keeps its place in the order.
-    // Each showing is later than the one before, even within one millisecond.
-    const at = (lastShownAt = Math.max(Date.now(), lastShownAt + 1))
-    void (settled.get(value) ?? Promise.resolve()).then(() => remember(entry, at))
+    const at = stamp()
+    void (settled.get(value) ?? Promise.resolve()).then(() => {
+      remember(entry, at)
+      if (entry.thing && result.value === entry && !leaving.value && mode.value === 'open')
+        open(entry.thing)
+    })
   }
   function clearResult() {
     result.value = null
   }
   function onCode(value: string) {
     if (camera.value !== 'live') camera.value = 'live'
-    if (mode.value === 'open' && !leaving.value && result.value?.code !== lookup(value).code) {
+    if (mode.value === 'several') collect(value)
+    else if (mode.value === 'open' && !leaving.value && result.value?.code !== lookup(value).code) {
       show(value)
     }
   }
@@ -121,7 +141,56 @@ export function useScan() {
   const typed = ref('')
   function submitTyped() {
     const text = typed.value.trim()
-    if (text) show(text)
+    if (!text) return
+    if (mode.value === 'several') {
+      collect(text)
+      typed.value = ''
+    } else show(text)
+  }
+
+  // Scan several: each Thing a code finds joins the selection once, newest
+  // first; `took` says what came of the last code read.
+  const selection = ref<ThingListItem[]>([])
+  const took = ref('')
+  let reading = 0
+  function collect(value: string) {
+    const entry = lookup(value)
+    const mine = ++reading
+    const say = (text: string) => {
+      if (mine === reading) took.value = text
+    }
+    if (entry.state === 'text') return say(`“${cardTitle(entry)}” is not a label`)
+    if (entry.state === 'elsewhere') return say(`${cardTitle(entry)}: In another workspace`)
+    if (entry.state === 'loading') say(`${cardTitle(entry)}: Looking it up…`)
+    const at = stamp()
+    void (settled.get(value) ?? Promise.resolve()).then(() => {
+      const thing = entry.thing
+      if (!thing) {
+        return say(
+          `${cardTitle(entry)}: ${entry.state === 'missing' ? lookupLine(entry) : 'Could not be looked up'}`,
+        )
+      }
+      remember(entry, at)
+      if (selection.value.some((one) => one.id === thing.id))
+        return say(`“${thing.name}” is in the selection already`)
+      selection.value = [{ ...thing, fields: {} }, ...selection.value]
+      say(`Added “${thing.name}”`)
+    })
+  }
+  function drop(id: string) {
+    selection.value = selection.value.filter((one) => one.id !== id)
+  }
+  function clearSelection() {
+    selection.value = []
+    took.value = ''
+  }
+  /** A bar action ran: what failed stays selected, the rest leaves. What the
+   * codes found is looked up again from now on: it may have moved. */
+  function acted(failed: string[]) {
+    const kept = new Set(failed)
+    selection.value = selection.value.filter((one) => kept.has(one.id))
+    lookups.clear()
+    settled.clear()
   }
 
   // The codes in view, each kept a moment after it was last seen, so a card
@@ -143,6 +212,10 @@ export function useScan() {
   // A workspace switch leaves the page (lib/workspaces.ts), so the one it
   // opens in is the one it stays in.
   const workspace = () => String(workspaceStore.activeWorkspaceId ?? '')
+  const thingPage = (thing: Pick<Thing, 'id'>) => {
+    const where = workspace()
+    return `/things/${thing.id}${where ? `?workspace=${encodeURIComponent(where)}` : ''}`
+  }
   const recents = ref<Recent[]>(readRecents(workspace()))
   function remember(entry: Lookup, at: number) {
     if (!entry.thing) return
@@ -151,7 +224,7 @@ export function useScan() {
       label: entry.thing.asset_label ?? '',
       name: entry.thing.name,
       where: placeOf(entry.thing),
-      to: `/things/${entry.thing.id}${where ? `?workspace=${encodeURIComponent(where)}` : ''}`,
+      to: thingPage(entry.thing),
       at,
     }
     // Newest first by when each was shown; a later showing of it wins.
@@ -178,6 +251,11 @@ export function useScan() {
     onCodes,
     cards,
     recents,
+    selection,
+    took,
+    drop,
+    clearSelection,
+    acted,
   }
 }
 

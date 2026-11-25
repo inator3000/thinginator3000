@@ -1,9 +1,10 @@
 // Scan, in Chromium with the kit's stylesheet and the page's own, over a
 // camera the spec fakes for each state the page can be in: starting (a
 // camera that never answers), live (a canvas's stream), blocked (refused),
-// no camera, and a typed number's result. Every state shows what it says it
-// does, and nothing a user reads is cut: the camera card's Open / What's
-// inside toggle (cut on a 390 phone, Misaka) and the label field's Find
+// no camera, a typed number no Thing has, and Scan several's selection with
+// the bar over it. Every state shows what it says it does, and nothing a
+// user reads is cut: the camera card's Open / What's inside / Scan several
+// picker (cut on a 390 phone, Misaka) and the label field's Find
 // button (cut on a desktop, Misaka) show their whole text inside their own
 // box, on a desktop (1280) and on phones (390, 360). Chrome on Android zooms
 // pages by the system's font size (Settings › Accessibility › Page zoom):
@@ -12,6 +13,7 @@
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
+import { ApiError } from '@inator/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -23,6 +25,7 @@ const api = vi.hoisted(() => ({
   thingByAsset: vi.fn(),
   getThing: vi.fn(),
   listThings: vi.fn(),
+  insideCount: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -33,7 +36,7 @@ import { workspaceStore } from '../../src/api/client'
 import ScanView from '../../src/views/things/ScanView.vue'
 import { thing } from '../components/lists-support'
 
-type State = 'starting' | 'live' | 'blocked' | 'none' | 'result'
+type State = 'starting' | 'live' | 'blocked' | 'none' | 'result' | 'several'
 // 300: a 390 phone at Android's 130 % page zoom.
 const WIDTHS = [1280, 390, 360, 300] as const
 
@@ -134,47 +137,59 @@ async function open(state: State, width: number, height = width > 500 ? 900 : 84
     await vi.waitFor(() => expect(scanner()?.dataset.state).toBe('live'))
   } else if (state === 'blocked' || state === 'none') {
     await vi.waitFor(() => expect(scanner()?.dataset.state).toBe('problem'))
-  } else {
-    found()
-    const input = document.querySelector<HTMLInputElement>(
-      'input[aria-label="Label number or text"]',
-    )!
-    input.value = '42'
-    input.dispatchEvent(new Event('input'))
-    await flushPromises()
-    input.form!.requestSubmit()
+  } else if (state === 'result') {
+    api.thingByAsset.mockRejectedValue(
+      new ApiError(new Response(null, { status: 404 }), 'Thing not found', {}, 'GET'),
+    )
+    await typeNumber('42')
     await vi.waitFor(() =>
       expect(document.querySelector('[aria-label="Scanned"]')?.textContent).toContain(
-        'USB-C charger',
+        'No thing has this label yet',
       ),
     )
+  } else {
+    found()
+    // "Scan several", "Several" by its short name at 300.
+    const several = [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((one) =>
+      /several/i.test(one.textContent ?? ''),
+    )!
+    several.click()
+    await flushPromises()
+    for (const number of ['41', '42']) await typeNumber(number)
+    await vi.waitFor(() => expect(document.querySelector('.ik-selection-bar')).not.toBeNull())
   }
   await document.fonts.ready
   await settle()
   return router
 }
 
-// A box of cables on a shelf, 27 things in it; the first 6 are read.
+async function typeNumber(number: string) {
+  const input = document.querySelector<HTMLInputElement>(
+    'input[aria-label="Label number or text"]',
+  )!
+  input.value = number
+  input.dispatchEvent(new Event('input'))
+  await flushPromises()
+  input.form!.requestSubmit()
+  await flushPromises()
+}
+
+// 41: a box of cables on a shelf, 27 things in it; 42: a serial for a name,
+// one word, longer than a phone is wide.
 function found() {
-  api.thingByAsset.mockResolvedValue({
-    ...thing('Box of cables'),
-    asset_label: '000-042',
-    children_count: 27,
+  api.thingByAsset.mockImplementation(async (number: string) => ({
+    ...thing(
+      number === '41' ? 'Box of cables' : 'SN-REI:AB12CD34EF56GH78IJ90KL12MN34OP56QR78ST90UV12',
+    ),
+    asset_label: `000-0${number}`,
+    children_count: number === '41' ? 27 : 0,
     path: [
       { id: 'garage', name: 'Garage' },
       { id: 'shelf', name: 'Shelf by the door' },
     ],
-  })
+  }))
   api.listThings.mockResolvedValue({
-    items: [
-      // A serial for a name: one word, longer than a phone is wide.
-      'SN-REI:AB12CD34EF56GH78IJ90KL12MN34OP56QR78ST90UV12',
-      'HDMI cable 2 m',
-      'USB-C charger 65 W',
-      'DisplayPort cable',
-      'Ethernet patch cords (5)',
-      'Power strip, 6 sockets',
-    ].map((name) => thing(name)),
+    items: ['HDMI cable 2 m', 'USB-C charger 65 W'].map((name) => thing(name)),
     total: 27,
     has_more: true,
     next_cursor: 'c2',
@@ -220,11 +235,14 @@ function unclipped(element: HTMLElement) {
 
 describe('Scan shows its controls whole', () => {
   for (const width of WIDTHS) {
-    it(`the Open / What’s inside toggle at ${width}`, async () => {
+    it(`the Open / What’s inside / Scan several picker at ${width}`, async () => {
       await open('live', width)
       const picker = document.querySelector<HTMLElement>('[aria-label="What a code does"]')!
       const options = [...picker.querySelectorAll<HTMLElement>('[role="radio"]')]
-      expect(options.map((one) => one.textContent?.trim())).toEqual(['Open', 'What’s inside'])
+      // At 300 under the header, by their short names.
+      expect(options.map((one) => one.textContent?.trim())).toEqual(
+        width < 360 ? ['Open', 'Inside', 'Several'] : ['Open', 'What’s inside', 'Scan several'],
+      )
       for (const option of options) whole(option, picker)
       whole(picker, picker.closest<HTMLElement>('.t-scan__camera-card')!)
       expect(picker.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
@@ -290,15 +308,12 @@ describe('Scan renders each of its states', () => {
       expect(card.getBoundingClientRect().height).toBeLessThan(frame)
     })
 
-    it(`a typed number's result at ${width}: its Thing, place and what is inside`, async () => {
+    it(`a typed number no Thing has at ${width}: says so, Scan another and Open whole`, async () => {
       await open('result', width)
       const result = document.querySelector<HTMLElement>('[aria-label="Scanned"]')!
-      expect(result.textContent).toContain('Box of cables')
       expect(result.textContent).toContain('000-042')
-      expect(result.textContent).toContain('HDMI cable')
-      expect(result.textContent).toContain('Garage › Shelf by the door')
-      expect(result.textContent).toContain('27 inside')
       expect(api.thingByAsset).toHaveBeenCalledWith('42')
+      for (const button of result.querySelectorAll<HTMLElement>('button')) whole(button, result)
       // The card holds its lines, however long a name inside: nothing
       // scrolls in it and it stays in its column.
       expect(result.scrollWidth).toBeLessThanOrEqual(result.clientWidth)
@@ -306,6 +321,31 @@ describe('Scan renders each of its states', () => {
       const column = result.parentElement!.getBoundingClientRect()
       expect(box.width).toBeGreaterThan(0)
       expect(box.right).toBeLessThanOrEqual(column.right + 0.5)
+    })
+
+    it(`Scan several at ${width}: each Thing's row and Remove whole, the bar's actions in view`, async () => {
+      await open('several', width)
+      const card = document.querySelector<HTMLElement>('.t-scan__selection')!
+      expect(card.textContent).toContain('Box of cables')
+      const removes = [...card.querySelectorAll<HTMLElement>('button[aria-label^="Remove"]')]
+      expect(removes).toHaveLength(2)
+      for (const remove of removes) whole(remove, card)
+      // The long name breaks rather than widen the card past its column.
+      expect(card.getBoundingClientRect().right).toBeLessThanOrEqual(
+        card.parentElement!.getBoundingClientRect().right + 0.5,
+      )
+      const bar = document.querySelector<HTMLElement>('.ik-selection-bar')!
+      expect(bar.textContent).toContain('2 selected')
+      const move = [...bar.querySelectorAll<HTMLElement>('button')].find(
+        (one) => one.textContent?.trim() === 'Move',
+      )!
+      expect(move.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
+      // The page scrolls clear of the bar: the selection's last row can sit above it.
+      const page = document.scrollingElement!
+      page.scrollTop = page.scrollHeight
+      await settle()
+      const last = removes.at(-1)!.getBoundingClientRect()
+      expect(last.bottom).toBeLessThanOrEqual(bar.getBoundingClientRect().top + 0.5)
     })
   }
 })
@@ -321,22 +361,28 @@ describe('Scan on a phone', () => {
   )
   afterEach(() => document.documentElement.style.removeProperty('--ik-app-tabs-height'))
 
-  it('a code the camera reads brings its Thing into view, Open too, once it is looked up', async () => {
+  it('a code no Thing has brings its result into view, Scan another and Open too, once it is looked up', async () => {
     // What a 390 × 844 phone shows of a page under Chrome's address bar and
     // the system's bars.
     await open('live', 390, 700)
-    found()
     // The look-up answers after a moment, as over a network: the result is
-    // first a line (Looking it up…), then grows by what is inside.
-    const answer = api.thingByAsset.getMockImplementation()!
+    // first a line (Looking it up…), then says no Thing has the label.
     api.thingByAsset.mockImplementation(
-      (...args: unknown[]) =>
-        new Promise((resolve) => setTimeout(() => resolve(answer(...args)), 300)),
+      () =>
+        new Promise((_, reject) =>
+          setTimeout(
+            () =>
+              reject(
+                new ApiError(new Response(null, { status: 404 }), 'Thing not found', {}, 'GET'),
+              ),
+            300,
+          ),
+        ),
     )
     inView = ['000042']
     await vi.waitFor(() =>
       expect(document.querySelector('[aria-label="Scanned"]')?.textContent).toContain(
-        'USB-C charger',
+        'No thing has this label yet',
       ),
     )
     await vi.waitFor(() => {
