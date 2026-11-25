@@ -1,6 +1,6 @@
 // The dashboard's dialogs open with the focus inside them, on their first
 // control, so Tab and a screen reader start in the dialog: Add card, Edit
-// card, a group of tiles, a chart and Edit JSON, each opened a second time
+// card, a group of tiles, a chart and Edit as text, each opened a second time
 // as the page opens them (mounted all along, the form from the last time
 // swapped for a Loading while it reads again), and Mark done from
 // Maintenance due. They once opened with the focus on the page's `<body>`
@@ -82,7 +82,7 @@ const DIALOGS: [string, Component, Record<string, unknown>][] = [
   ['Edit card', DashboardCardDialog, { card: edited, dashboardId: 'home' }],
   ['Group of tiles', DashboardGroupDialog, { card: null, dashboardId: 'home' }],
   ['Chart', DashboardChartDialog, { card: null, dashboardId: 'home' }],
-  ['Edit JSON', DashboardJsonDialog, { page: home, canAddShared: true }],
+  ['Edit as text', DashboardJsonDialog, { page: home, canAddShared: true }],
 ]
 
 let wrapper: ReturnType<typeof mount> | undefined

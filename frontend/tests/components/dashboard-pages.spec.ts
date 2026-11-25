@@ -445,7 +445,7 @@ describe('Customize', () => {
     await flushPromises()
     const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(text)
     expect(items).toContain('Just for me')
-    expect(items).toContain('Import from JSON…')
+    expect(items).toContain('Import YAML or JSON…')
     expect(items).not.toContain('Shared with the workspace')
   })
 })

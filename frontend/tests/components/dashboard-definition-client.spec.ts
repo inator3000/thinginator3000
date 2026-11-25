@@ -1,4 +1,4 @@
-// What Edit JSON and Edit all pages send: the digest of what they read, not
+// What Edit as text and Edit all pages send: the digest of what they read, not
 // a copy, and nothing at all when the body is longer than the server takes.
 // A stub of `api` would not notice.
 import { afterEach, describe, expect, it, vi } from 'vitest'

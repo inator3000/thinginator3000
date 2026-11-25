@@ -1,7 +1,8 @@
-// Edit all pages as JSON on a phone (390) and a desktop (1280), in Chromium
+// Edit all pages as text on a phone (390) and a desktop (1280), in Chromium
 // with the kit's stylesheet and the page's own: the kit's code field loads
-// in the dialog, colours the JSON, folds a page's block from the gutter, and
-// scrolls inside itself, so a long search never widens the page.
+// in the dialog as YAML (JSON at the switch), colours it, folds a page's
+// block from the gutter, and scrolls inside itself, so a long search never
+// widens the page.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -99,7 +100,7 @@ function button(label: string) {
   return found
 }
 
-async function editAll() {
+async function editAll(format: 'yaml' | 'json' = 'yaml') {
   asRole('owner')
   api.dashboard.mockResolvedValue(board)
   api.places.mockResolvedValue({ items: [] })
@@ -126,13 +127,22 @@ async function editAll() {
   menu?.click()
   await flushPromises()
   const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-    (one) => one.textContent?.trim() === 'Edit all pages as JSON',
+    (one) => one.textContent?.trim() === 'Edit all pages as text',
   )
   item?.click()
-  await vi.waitFor(() => {
-    if (!document.querySelector('[aria-label="All pages as JSON"].cm-content'))
-      throw new Error('no editor yet')
-  })
+  const field = (name: string) =>
+    vi.waitFor(() => {
+      if (!document.querySelector(`[aria-label="All pages as ${name}"].cm-content`))
+        throw new Error('no editor yet')
+    })
+  await field('YAML')
+  if (format === 'json') {
+    const json = [
+      ...document.querySelectorAll<HTMLElement>('[aria-label="Text format"] [role="radio"]'),
+    ].find((one) => one.textContent?.trim() === 'JSON')
+    json?.click()
+    await field('JSON')
+  }
   // A member presses what they see once the dialog stands still; the field
   // may have been drawn while it grew, and must place presses as it is now.
   await transitionsEnded()
@@ -141,8 +151,11 @@ async function editAll() {
   // machine the field could still be plain, no arrow beside any line.
   await vi.waitFor(
     () => {
+      // A line that opens a block: `{` or `[` at its end in JSON; a key
+      // ending its line, or a list's item, in YAML.
+      const opens = format === 'json' ? /[[{]\s*$/ : /:\s*$|^\s*- /
       const blocks = [...document.querySelectorAll('.cm-line')].filter((line) =>
-        /[[{]\s*$/.test(line.textContent ?? ''),
+        opens.test(line.textContent ?? ''),
       ).length
       const arrows = [...document.querySelectorAll('.cm-foldGutter .cm-gutterElement')].filter(
         (one) => one.textContent === '⌄',
@@ -170,10 +183,41 @@ function colour(token: string) {
 describe.each([
   [390, 844],
   [1280, 900],
-])('Edit all pages as JSON at %i', (width, height) => {
-  it('colours the JSON and scrolls a long line inside the field, not the page', async () => {
+])('Edit all pages as text at %i', (width, height) => {
+  it('colours the YAML and scrolls a long line inside the field, not the page', async () => {
     await page.viewport(width, height)
     await editAll()
+    const colours = ['name', 'Home', '8', 'true'].map(colour)
+    expect(new Set(colours).size).toBe(4)
+    const scroller = document.querySelector('.cm-scroller') as HTMLElement
+    expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth)
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+    const field = (document.querySelector('.cm-editor') as HTMLElement).getBoundingClientRect()
+    expect(field.right).toBeLessThanOrEqual(window.innerWidth)
+  })
+
+  it('folds a page of the YAML from the gutter by its indentation', async () => {
+    await page.viewport(width, height)
+    await editAll()
+    expect(shown()).toContain('place:garage')
+    const lines = [...document.querySelectorAll<HTMLElement>('.cm-line')]
+    const opening = lines.find((line) => line.textContent?.includes('- id: garage')) as HTMLElement
+    const top = opening.getBoundingClientRect().top
+    const marker = [
+      ...document.querySelectorAll<HTMLElement>('.cm-foldGutter .cm-gutterElement'),
+    ].find((one) => Math.abs(one.getBoundingClientRect().top - top) < 2)
+    if (!marker) throw new Error('no fold marker')
+    await userEvent.click(marker)
+    await vi.waitFor(() => expect(document.querySelector('.cm-foldPlaceholder')).not.toBeNull())
+    expect(shown()).not.toContain('place:garage')
+    expect(shown()).toContain('name: Home')
+    await userEvent.click(document.querySelector('.cm-foldPlaceholder') as HTMLElement)
+    await vi.waitFor(() => expect(shown()).toContain('place:garage'))
+  })
+
+  it('colours the JSON at the switch and scrolls a long line inside the field', async () => {
+    await page.viewport(width, height)
+    await editAll('json')
     const colours = ['"name"', '"Home"', '8', 'true'].map(colour)
     expect(new Set(colours).size).toBe(4)
     const scroller = document.querySelector('.cm-scroller') as HTMLElement
@@ -183,9 +227,9 @@ describe.each([
     expect(field.right).toBeLessThanOrEqual(window.innerWidth)
   })
 
-  it('folds a page from the gutter and opens it again', async () => {
+  it('folds a page of the JSON from the gutter and opens it again', async () => {
     await page.viewport(width, height)
-    await editAll()
+    await editAll('json')
     expect(shown()).toContain('place:garage')
     // The marker on the line that opens the second page: `{` before "id": "garage".
     const lines = [...document.querySelectorAll<HTMLElement>('.cm-line')]

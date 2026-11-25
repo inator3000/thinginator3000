@@ -1,8 +1,9 @@
-// A page as JSON, from Customize: the open page's ⋮ has Edit JSON (its name
-// and cards saved at once, every problem the server finds named with its
-// card, nothing saved then) and Export (a .dashboard.json file); Add page has
-// Import from JSON… (a new page, shared or just for me). A viewer exports a
-// shared page and imports only for themselves.
+// A page as text, from Customize: the open page's ⋮ has Edit as text (YAML,
+// JSON a switch away; its name and cards saved at once, every problem the
+// server finds named with its card, nothing saved then) and Export (a
+// .dashboard.yaml file, or .json); Add page has Import YAML or JSON… (a new
+// page, shared or just for me). A viewer exports a shared page and imports
+// only for themselves. JSON pasted where YAML is edited reads as JSON.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -15,12 +16,13 @@ import { ConfirmHost, clearToasts, SegmentedPicker, Toaster } from '@inator/ui-k
 import type { DashboardCard, DashboardPage } from '../../src/api/contracts'
 import { builtin, cardsBody, countsGroup } from './dashboard-support'
 import { codeField, codeText, writeCode } from './code-field'
+import { parseData } from '@inator/ui-kit/data-format'
 import { pressSaveKey } from './save-key'
 import { asRole, type Role } from './workspace-role'
 
 // The cards are read as of the browser's calendar day.
 const TODAY = { query: { today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) } }
-// Edit JSON and Edit all pages read what Export reads, with what their Save
+// Edit as text and Edit all pages read what Export reads, with what their Save
 // names it by and the longest body it takes.
 const { api, readOf } = vi.hoisted(() => {
   const readOf = (definition: unknown) => ({ definition, digest: 'read-digest', maxBytes: 4e6 })
@@ -149,12 +151,21 @@ const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g
 const tabs = () => [...document.querySelectorAll<HTMLElement>('[role="tab"]')].map(text)
 const dialog = () =>
   document.querySelector<HTMLElement>('dialog[open], [role="dialog"]:not([hidden])')
+// The dialog's code field, as YAML or JSON (its label says which).
 const editor = () =>
   codeField(
-    text(dialog()).includes('Edit all pages as JSON') ? 'All pages as JSON' : 'Page as JSON',
+    `${text(dialog()).includes('Edit all pages as text') ? 'All pages' : 'Page'} as ${
+      dialog()?.querySelector('.cm-content[aria-label$="as JSON"]') ? 'JSON' : 'YAML'
+    }`,
     dialog() ?? document,
   )
 const shown = async () => codeText(await editor())
+/** The editor's text read as data (YAML, or JSON, which YAML reads). */
+const shownData = async () => {
+  const read = parseData(await shown(), 'yaml')
+  if (!('value' in read)) throw new Error(read.problem)
+  return read.value
+}
 
 function button(label: string, within: ParentNode = document) {
   const found = [...within.querySelectorAll<HTMLButtonElement>('button')].find(
@@ -193,12 +204,25 @@ async function write(value: string) {
 
 const primary = (label: string) => button(label, dialog() ?? document)
 
-describe('Edit JSON', () => {
-  it('shows the page as JSON and saves its name and cards at once', async () => {
+/** The editor's YAML ⇄ JSON switch moved to `format`, as a press on its segment. */
+async function switchTo(format: 'yaml' | 'json') {
+  await editor()
+  const segment = [
+    ...(dialog()?.querySelectorAll<HTMLElement>(
+      '[aria-label="Text format"] [role="radio"], [aria-label="Text format"] button',
+    ) ?? []),
+  ].find((one) => text(one) === format.toUpperCase())
+  if (!segment) throw new Error(`No ${format} in the switch`)
+  segment.click()
+  await flushPromises()
+}
+
+describe('Edit as text', () => {
+  it('shows the page as YAML and saves its name and cards at once', async () => {
     await open([HOME])
-    await pick('Home: page actions', 'Edit JSON')
+    await pick('Home: page actions', 'Edit as text')
     expect(api.dashboardDefinition).toHaveBeenCalledWith('home')
-    expect(JSON.parse(await shown())).toEqual(DEFINITION)
+    expect(await shownData()).toEqual(DEFINITION)
 
     const renamed = { ...HOME, name: 'Overview' }
     const query = { ...(DEFINITION.cards[1] as object), key: 'c1', id: 'c1', result: { things: 3 } }
@@ -221,7 +245,7 @@ describe('Edit JSON', () => {
 
   it('Ctrl+S in the editor saves the changed page as Save does, and nothing while unchanged', async () => {
     await open([HOME])
-    await pick('Home: page actions', 'Edit JSON')
+    await pick('Home: page actions', 'Edit as text')
     expect(await pressSaveKey((await editor()).contentDOM)).toBe(true)
     expect(api.saveDashboardDefinition).not.toHaveBeenCalled()
     api.saveDashboardDefinition.mockResolvedValue({
@@ -236,18 +260,19 @@ describe('Edit JSON', () => {
     expect(api.saveDashboardDefinition).toHaveBeenCalledWith('home', readOf(DEFINITION), edited)
   })
 
-  it('says where the text stops being JSON and sends nothing', async () => {
+  it('says where the text stops being JSON, switched to JSON, and sends nothing', async () => {
     await open([HOME])
-    await pick('Home: page actions', 'Edit JSON')
+    await pick('Home: page actions', 'Edit as text')
+    await switchTo('json')
     await write('{\n  "name": "Home",\n  "cards": [],\n}')
-    expect(text(dialog())).toMatch(/Not JSON.*Line 4/)
+    expect(text(dialog())).toMatch(/Not JSON.*Line 4, column \d+/)
     expect(primary('Save').disabled).toBe(true)
     expect(api.saveDashboardDefinition).not.toHaveBeenCalled()
   })
 
   it('names each problem the server finds with its card, and keeps the page', async () => {
     await open([HOME])
-    await pick('Home: page actions', 'Edit JSON')
+    await pick('Home: page actions', 'Edit as text')
     api.saveDashboardDefinition.mockRejectedValue(
       new ApiError(
         new Response(null, { status: 422 }),
@@ -297,7 +322,7 @@ describe('Edit JSON', () => {
 
   it('does not overwrite a page changed since it was read, and reloads it', async () => {
     await open([HOME])
-    await pick('Home: page actions', 'Edit JSON')
+    await pick('Home: page actions', 'Edit as text')
     api.saveDashboardDefinition.mockRejectedValue(
       new ApiError(
         new Response(null, { status: 409 }),
@@ -323,7 +348,7 @@ describe('Edit JSON', () => {
     api.dashboardDefinition.mockResolvedValue(now)
     button('Reload', dialog() ?? document).click()
     await flushPromises()
-    expect(JSON.parse(await shown())).toEqual(now)
+    expect(await shownData()).toEqual(now)
     expect(text(dialog())).not.toContain('The page changed')
     expect(primary('Save').disabled).toBe(false)
   })
@@ -331,7 +356,7 @@ describe('Edit JSON', () => {
   it('saves nothing, and imports nothing, until it has read the page', async () => {
     await open([HOME])
     api.dashboardDefinition.mockRejectedValueOnce(new Error('offline'))
-    await pick('Home: page actions', 'Edit JSON')
+    await pick('Home: page actions', 'Edit as text')
     expect(text(dialog())).toContain('offline')
     await write(JSON.stringify(DEFINITION))
     expect(primary('Save').disabled).toBe(true)
@@ -342,7 +367,7 @@ describe('Edit JSON', () => {
 
     button('Reload', dialog() ?? document).click()
     await flushPromises()
-    expect(JSON.parse(await shown())).toEqual(DEFINITION)
+    expect(await shownData()).toEqual(DEFINITION)
     expect(primary('Save').disabled).toBe(false)
   })
 
@@ -351,7 +376,7 @@ describe('Edit JSON', () => {
     let answer!: (body: unknown) => void
     api.saveDashboardLayout.mockImplementation(() => new Promise((yes) => (answer = yes)))
     await pick('More for Places', 'Hide')
-    await pick('Home: page actions', 'Edit JSON')
+    await pick('Home: page actions', 'Edit as text')
     // Read now, it could still show Places.
     expect(api.dashboardDefinition).not.toHaveBeenCalled()
     answer(cardsBody(HOME_CARDS))
@@ -362,20 +387,28 @@ describe('Edit JSON', () => {
 })
 
 describe('Export and Import', () => {
-  it('exports the open page as <name>.dashboard.json', async () => {
+  it('exports the open page as <name>.dashboard.yaml, or as JSON', async () => {
     await open([HOME])
     await pick('Home: page actions', 'Export')
     expect(runtime.downloadBlob).toHaveBeenCalledTimes(1)
     const [blob, name] = runtime.downloadBlob.mock.calls[0] as [Blob, string]
-    expect(name).toBe('Home.dashboard.json')
-    expect(JSON.parse(await blob.text())).toEqual(DEFINITION)
+    expect(name).toBe('Home.dashboard.yaml')
+    expect(blob.type).toBe('application/yaml')
+    const yaml = await blob.text()
+    expect(yaml).toMatch(/^name: Home\ncards:\n {2}- kind: query\n/)
+    expect(parseData(yaml, 'yaml')).toEqual({ value: DEFINITION })
+
+    await pick('Home: page actions', 'Export as JSON')
+    const [json, jsonName] = runtime.downloadBlob.mock.calls[1] as [Blob, string]
+    expect(jsonName).toBe('Home.dashboard.json')
+    expect(JSON.parse(await json.text())).toEqual(DEFINITION)
   })
 
   it('imports a page as a new one, shared or just for me, and opens it', async () => {
     await open([HOME])
     const made = page('lab', 'Lab', 'shared')
     api.importDashboard.mockResolvedValue(made)
-    await pick('Add page', 'Import from JSON…')
+    await pick('Add page', 'Import YAML or JSON…')
     const definition = { ...DEFINITION, name: 'Lab' }
     await write(JSON.stringify(definition))
     primary('Import').click()
@@ -391,12 +424,12 @@ describe('Export and Import', () => {
     await open([page('home', 'Home', 'shared', false)], 'viewer')
     const actions = await items('Home: page actions')
     expect(actions).toContain('Export')
-    expect(actions).not.toContain('Edit JSON')
+    expect(actions).not.toContain('Edit as text')
     expect(actions).not.toContain('Rename')
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
     api.importDashboard.mockResolvedValue(page('mine', 'Lab', 'personal'))
-    await pick('Add page', 'Import from JSON…')
+    await pick('Add page', 'Import YAML or JSON…')
     expect(dialog()?.querySelector('[aria-label="New page"]')).toBeNull()
     await write(JSON.stringify(DEFINITION))
     primary('Import').click()
@@ -405,7 +438,7 @@ describe('Export and Import', () => {
   })
 })
 
-describe('All pages as JSON', () => {
+describe('All pages as text', () => {
   const GARAGE = page('garage', 'Garage', 'shared')
   const MINE = page('mine', 'Mine', 'personal')
   const TOOLS = { ...(DEFINITION.cards[1] as object), title: 'Tools', query: 'list:"Tools"' }
@@ -426,16 +459,16 @@ describe('All pages as JSON', () => {
     [...document.querySelectorAll<HTMLElement>('dialog.ik-confirm[open]')].at(-1) ?? null
   const editing = () =>
     [...document.querySelectorAll('dialog[open]')].some((one) =>
-      text(one).includes('Edit all pages as JSON'),
+      text(one).includes('Edit all pages as text'),
     )
 
-  it('shows every page in one JSON and saves names, order, cards and a new page at once', async () => {
+  it('shows every page in one YAML and saves names, order, cards and a new page at once', async () => {
     await open([HOME, GARAGE, MINE])
     api.dashboardsDefinition.mockResolvedValue(ALL)
-    await pick('Home: page actions', 'Edit all pages as JSON')
+    await pick('Home: page actions', 'Edit all pages as text')
     expect(api.dashboardsDefinition).toHaveBeenCalledWith(true)
-    expect(text(dialog())).toContain('Edit all pages as JSON')
-    expect(JSON.parse(await shown())).toEqual(ALL)
+    expect(text(dialog())).toContain('Edit all pages as text')
+    expect(await shownData()).toEqual(ALL)
 
     const edited = {
       pages: [
@@ -466,7 +499,7 @@ describe('All pages as JSON', () => {
   it('asks before deleting the pages left out, naming each; Cancel saves nothing', async () => {
     await open([HOME, GARAGE, MINE])
     api.dashboardsDefinition.mockResolvedValue(ALL)
-    await pick('Home: page actions', 'Edit all pages as JSON')
+    await pick('Home: page actions', 'Edit all pages as text')
     const kept = { pages: [ALL.pages[0]] }
     await write(JSON.stringify(kept))
     primary('Save').click()
@@ -492,7 +525,7 @@ describe('All pages as JSON', () => {
   it('asks about one page left out in the singular', async () => {
     await open([HOME, GARAGE, MINE])
     api.dashboardsDefinition.mockResolvedValue(ALL)
-    await pick('Home: page actions', 'Edit all pages as JSON')
+    await pick('Home: page actions', 'Edit all pages as text')
     await write(JSON.stringify({ pages: [ALL.pages[0], ALL.pages[2]] }))
     primary('Save').click()
     await flushPromises()
@@ -506,7 +539,7 @@ describe('All pages as JSON', () => {
   it('names each problem with its page and card, and keeps the pages', async () => {
     await open([HOME, GARAGE, MINE])
     api.dashboardsDefinition.mockResolvedValue(ALL)
-    await pick('Home: page actions', 'Edit all pages as JSON')
+    await pick('Home: page actions', 'Edit all pages as text')
     api.saveDashboardsDefinition.mockRejectedValue(
       new ApiError(new Response(null, { status: 422 }), 'Unprocessable', {
         detail: [
@@ -537,7 +570,7 @@ describe('All pages as JSON', () => {
   it('refuses to overwrite pages changed meanwhile and reads them again on Reload', async () => {
     await open([HOME, GARAGE])
     api.dashboardsDefinition.mockResolvedValue(ALL)
-    await pick('Home: page actions', 'Edit all pages as JSON')
+    await pick('Home: page actions', 'Edit all pages as text')
     api.saveDashboardsDefinition.mockRejectedValue(
       new ApiError(new Response(null, { status: 409 }), 'Conflict', {}),
     )
@@ -550,7 +583,7 @@ describe('All pages as JSON', () => {
     api.dashboardsDefinition.mockResolvedValue(now)
     button('Reload', dialog() ?? document).click()
     await flushPromises()
-    expect(JSON.parse(await shown())).toEqual(now)
+    expect(await shownData()).toEqual(now)
     expect(primary('Save').disabled).toBe(false)
   })
 
@@ -565,43 +598,47 @@ describe('All pages as JSON', () => {
     async (_, refusal) => {
       await open([HOME, GARAGE])
       api.dashboardsDefinition.mockResolvedValue(ALL)
-      await pick('Home: page actions', 'Edit all pages as JSON')
+      await pick('Home: page actions', 'Edit all pages as text')
       api.saveDashboardsDefinition.mockRejectedValue(refusal)
       await write(JSON.stringify(ALL))
       primary('Save').click()
       await flushPromises()
       expect(text(dialog())).toContain(
-        'These pages are too large to save in one go: edit a page at a time, with Edit JSON on its page',
+        'These pages are too large to save in one go: edit a page at a time, with Edit as text on its page',
       )
       expect(tabs()).toEqual(['Home', 'Garage'])
     },
   )
 
-  it('lays pasted JSON out with Format', async () => {
+  it('lays pasted JSON out with Format, switched to JSON', async () => {
     await open([HOME])
     api.dashboardsDefinition.mockResolvedValue(ALL)
-    await pick('Home: page actions', 'Edit all pages as JSON')
+    await pick('Home: page actions', 'Edit all pages as text')
+    await switchTo('json')
     await write(JSON.stringify(ALL))
     button('Format', dialog() ?? document).click()
     await flushPromises()
     expect(await shown()).toBe(`${JSON.stringify(ALL, null, 2)}\n`)
   })
 
-  it('exports every page without ids as <workspace>.dashboard.json', async () => {
+  it('exports every page without ids as <workspace>.dashboard.yaml, or as JSON', async () => {
     await open([HOME, GARAGE, MINE])
     api.dashboardsDefinition.mockResolvedValue(ALL)
     await pick('Home: page actions', 'Export all pages')
     expect(api.dashboardsDefinition).toHaveBeenCalledWith()
     const [blob, name] = runtime.downloadBlob.mock.calls[0] as [Blob, string]
-    expect(name).toBe('Home.dashboard.json')
-    expect(JSON.parse(await blob.text())).toEqual({
-      pages: ALL.pages.map(({ id: _id, ...rest }) => rest),
-    })
+    expect(name).toBe('Home.dashboard.yaml')
+    const pages = { pages: ALL.pages.map(({ id: _id, ...rest }) => rest) }
+    expect(parseData(await blob.text(), 'yaml')).toEqual({ value: pages })
+    await pick('Home: page actions', 'Export all pages as JSON')
+    const [json, jsonName] = runtime.downloadBlob.mock.calls[1] as [Blob, string]
+    expect(jsonName).toBe('Home.dashboard.json')
+    expect(JSON.parse(await json.text())).toEqual(pages)
   })
 
   it('imports a file of all pages as new pages, as in the file or all just for me', async () => {
     await open([HOME])
-    await pick('Add page', 'Import from JSON…')
+    await pick('Add page', 'Import YAML or JSON…')
     const file = { pages: ALL.pages.map(({ id: _id, ...rest }) => rest) }
     await write(JSON.stringify(file))
     expect(dialog()?.querySelector('[aria-label="New pages"]')).not.toBeNull()
@@ -648,7 +685,7 @@ describe('All pages as JSON', () => {
     await open([HOME, GARAGE])
     const read = { pages: ALL.pages.slice(0, 2) }
     api.dashboardsDefinition.mockResolvedValue(read)
-    await pick('Home: page actions', 'Edit all pages as JSON')
+    await pick('Home: page actions', 'Edit all pages as text')
     await write(JSON.stringify(EXPORTED))
     primary('Save').click()
     await flushPromises()
@@ -673,7 +710,7 @@ describe('All pages as JSON', () => {
     await open([HOME])
     const read = { pages: [ALL.pages[0]] }
     api.dashboardsDefinition.mockResolvedValue(read)
-    await pick('Home: page actions', 'Edit all pages as JSON')
+    await pick('Home: page actions', 'Edit all pages as text')
     await write(JSON.stringify(EXPORTED))
     primary('Save').click()
     await flushPromises()
@@ -700,7 +737,7 @@ describe('All pages as JSON', () => {
       pages: [ALL.pages[0], ALL.pages[1], { ...ALL.pages[1], id: 'garage2', name: 'garage' }],
     }
     api.dashboardsDefinition.mockResolvedValue(twins)
-    await pick('Home: page actions', 'Edit all pages as JSON')
+    await pick('Home: page actions', 'Edit all pages as text')
     api.saveDashboardsDefinition.mockRejectedValue(
       new ApiError(new Response(null, { status: 422 }), 'Unprocessable', {
         detail: [
@@ -730,7 +767,7 @@ describe('All pages as JSON', () => {
 
   it('imports a file replacing the pages of the same name, after saying which', async () => {
     await open([HOME, GARAGE])
-    await pick('Add page', 'Import from JSON…')
+    await pick('Add page', 'Import YAML or JSON…')
     await write(JSON.stringify(EXPORTED))
     await choose('Pages of the same name', 'replace')
     api.dashboardsDefinition.mockResolvedValue({ pages: ALL.pages })
@@ -756,7 +793,7 @@ describe('All pages as JSON', () => {
 
   it('replaces one’s own pages of the names when a file comes in all just for me', async () => {
     await open([HOME, MINE])
-    await pick('Add page', 'Import from JSON…')
+    await pick('Add page', 'Import YAML or JSON…')
     const file = { pages: [{ name: 'Mine', scope: 'shared', cards: [] }] }
     await write(JSON.stringify(file))
     await choose('Pages of the same name', 'replace')
@@ -770,7 +807,7 @@ describe('All pages as JSON', () => {
 
   it('imports one page’s file over the page of its name, in the scope picked', async () => {
     await open([HOME, MINE])
-    await pick('Add page', 'Import from JSON…')
+    await pick('Add page', 'Import YAML or JSON…')
     await write(JSON.stringify({ name: 'mine', cards: [] }))
     await choose('Pages of the same name', 'replace')
     await choose('New page', 'personal')
@@ -810,7 +847,7 @@ describe('All pages as JSON', () => {
   it('names a "version" left in an older export as an unknown field at its line', async () => {
     await open([HOME])
     api.dashboardsDefinition.mockResolvedValue({ pages: [ALL.pages[0]] })
-    await pick('Home: page actions', 'Edit all pages as JSON')
+    await pick('Home: page actions', 'Edit all pages as text')
     api.saveDashboardsDefinition.mockRejectedValue(unknown('version'))
     // Misaka's export as it was: "version" on its second line.
     const older = `{\n  "version": 2,\n${JSON.stringify(EXPORTED, null, 2).slice(2)}`
@@ -825,7 +862,7 @@ describe('All pages as JSON', () => {
   it('names an unknown field inside a card with its line, page and card', async () => {
     await open([HOME])
     api.dashboardsDefinition.mockResolvedValue({ pages: [ALL.pages[0]] })
-    await pick('Home: page actions', 'Edit all pages as JSON')
+    await pick('Home: page actions', 'Edit all pages as text')
     const edited = {
       pages: [{ ...ALL.pages[0], cards: [{ ...ALL.pages[0].cards[0], colour: 'red' }] }],
     }
@@ -842,7 +879,7 @@ describe('All pages as JSON', () => {
 
   it('finds a page file’s unknown field at its line when it replaces by name', async () => {
     await open([HOME])
-    await pick('Add page', 'Import from JSON…')
+    await pick('Add page', 'Import YAML or JSON…')
     await write('{\n  "name": "Home",\n  "version": 2,\n  "cards": []\n}')
     await choose('Pages of the same name', 'replace')
     api.dashboardsDefinition.mockResolvedValue({ pages: ALL.pages })
@@ -862,7 +899,7 @@ describe('All pages as JSON', () => {
 
   it('finds an unknown field in a page file’s card at its line when it replaces by name', async () => {
     await open([HOME])
-    await pick('Add page', 'Import from JSON…')
+    await pick('Add page', 'Import YAML or JSON…')
     const written = JSON.stringify(
       { name: 'Home', cards: [{ ...ALL.pages[0].cards[0], colour: 'red' }] },
       null,
@@ -886,7 +923,7 @@ describe('All pages as JSON', () => {
   it('reads an exported file without "version", and writes none', async () => {
     expect(EXPORTED).not.toHaveProperty('version')
     await open([HOME])
-    await pick('Add page', 'Import from JSON…')
+    await pick('Add page', 'Import YAML or JSON…')
     await write(JSON.stringify(EXPORTED))
     api.importDashboards.mockResolvedValue(listed([HOME, page('h2', 'Home', 'shared')]))
     primary('Import').click()
@@ -902,23 +939,25 @@ describe('All pages as JSON', () => {
   it('lets a viewer edit only their own pages', async () => {
     await open([page('home', 'Home', 'shared', false), MINE], 'viewer')
     const actions = await items('Home: page actions')
-    const changes = ['Rename', 'Edit JSON', 'Delete page']
+    const changes = ['Rename', 'Edit as text', 'Delete page']
     expect(actions.filter((one) => changes.includes(one))).toEqual([])
     expect(actions).toEqual(
-      expect.arrayContaining(['Export', 'Edit all pages as JSON', 'Export all pages']),
+      expect.arrayContaining(['Export', 'Edit all pages as text', 'Export all pages']),
     )
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
     api.dashboardsDefinition.mockResolvedValue({ pages: [ALL.pages[2]] })
-    await pick('Home: page actions', 'Edit all pages as JSON')
+    await pick('Home: page actions', 'Edit all pages as text')
     expect(api.dashboardsDefinition).toHaveBeenCalledWith(true)
     expect(text(dialog())).toContain('shared pages are read-only for viewers')
-    expect(JSON.parse(await shown()).pages.map((one: { id: string }) => one.id)).toEqual(['mine'])
+    expect(((await shownData()) as { pages: { id: string }[] }).pages.map((one) => one.id)).toEqual(
+      ['mine'],
+    )
   })
 
   it('lets a viewer import all pages only as their own', async () => {
     await open([page('home', 'Home', 'shared', false), MINE], 'viewer')
-    await pick('Add page', 'Import from JSON…')
+    await pick('Add page', 'Import YAML or JSON…')
     await write(JSON.stringify({ pages: [{ name: 'Lab', scope: 'shared', cards: [] }] }))
     expect(dialog()?.querySelector('[aria-label="New pages"]')).toBeNull()
     api.importDashboards.mockResolvedValue(
@@ -929,5 +968,149 @@ describe('All pages as JSON', () => {
     expect(api.importDashboards).toHaveBeenCalledWith(
       expect.objectContaining({ scope: 'personal' }),
     )
+  })
+})
+
+describe('As YAML, JSON a switch away', () => {
+  const unknownKey = (...loc: (string | number)[]) =>
+    new ApiError(new Response(null, { status: 422 }), 'Unprocessable', {
+      detail: [
+        {
+          type: 'extra_forbidden',
+          loc: ['body', 'definition', ...loc],
+          msg: 'Extra inputs are not permitted',
+        },
+      ],
+    })
+  const problemsShown = () =>
+    [...(dialog()?.querySelectorAll('[aria-label="Problems"] li') ?? [])].map(text)
+  const switchDisabled = () =>
+    dialog()?.querySelector('[aria-label="Text format"]')?.getAttribute('aria-disabled') === 'true'
+  // A page whose words YAML 1.1 (or a YAML core reader) would take for
+  // something else: they are text, and stay text.
+  const WORDS = {
+    name: 'no',
+    cards: [{ ...DEFINITION.cards[0], title: '1.10', query: 'on' }, DEFINITION.cards[1]],
+  }
+
+  it('round-trips the page YAML → JSON → YAML unchanged, and saves the same page', async () => {
+    await open([HOME])
+    api.dashboardDefinition.mockResolvedValue(WORDS)
+    await pick('Home: page actions', 'Edit as text')
+    const yaml = await shown()
+    expect(yaml).toMatch(/^name: 'no'\ncards:\n/)
+    expect(yaml).toContain("title: '1.10'")
+    expect(text(dialog())).toContain('Comments (#) are not kept')
+
+    await switchTo('json')
+    expect(JSON.parse(await shown())).toEqual(WORDS)
+    expect(text(dialog())).not.toContain('Comments (#) are not kept')
+    await switchTo('yaml')
+    expect(await shown()).toBe(yaml)
+
+    api.saveDashboardDefinition.mockResolvedValue({ dashboard: HOME, cards: [], can_edit: true })
+    primary('Save').click()
+    await flushPromises()
+    expect(api.saveDashboardDefinition).toHaveBeenCalledWith('home', readOf(WORDS), WORDS)
+  })
+
+  it('reads JSON pasted where YAML is edited, as JSON reads it', async () => {
+    await open([HOME])
+    await pick('Home: page actions', 'Edit as text')
+    const edited = {
+      ...DEFINITION,
+      name: 'Overview',
+      cards: [{ ...DEFINITION.cards[1], top_n: 1.5 }],
+    }
+    await write(JSON.stringify(edited, null, '\t'))
+    expect(text(dialog())).not.toContain('Not YAML')
+    api.saveDashboardDefinition.mockResolvedValue({ dashboard: HOME, cards: [], can_edit: true })
+    primary('Save').click()
+    await flushPromises()
+    expect(api.saveDashboardDefinition).toHaveBeenCalledWith('home', readOf(DEFINITION), edited)
+  })
+
+  it('keeps no, on and 1.10 typed unquoted as text', async () => {
+    await open([HOME])
+    await pick('Home: page actions', 'Edit as text')
+    await write(
+      [
+        'name: no',
+        'cards:',
+        '  - kind: query',
+        '    query: on',
+        '    aggregate: count',
+        '    top_n: 8',
+        '    title: 1.10',
+        '    hidden: false',
+        '',
+      ].join('\n'),
+    )
+    api.saveDashboardDefinition.mockResolvedValue({ dashboard: HOME, cards: [], can_edit: true })
+    primary('Save').click()
+    await flushPromises()
+    expect(api.saveDashboardDefinition).toHaveBeenCalledWith('home', readOf(DEFINITION), {
+      name: 'no',
+      cards: [
+        { kind: 'query', query: 'on', aggregate: 'count', top_n: 8, title: '1.10', hidden: false },
+      ],
+    })
+  })
+
+  it('says the line and column where the YAML stops, sends nothing, and holds the switch', async () => {
+    await open([HOME])
+    await pick('Home: page actions', 'Edit as text')
+    await write('name: Home\ncards:\n  - kind: query\n   title: RAM\n')
+    expect(text(dialog())).toMatch(/Not YAML.*Line 4, column \d+: bad indentation/)
+    expect(primary('Save').disabled).toBe(true)
+    expect(switchDisabled()).toBe(true)
+    expect(dialog()?.querySelector('.cm-content[aria-label="Page as YAML"]')).not.toBeNull()
+    primary('Save').click()
+    await flushPromises()
+    expect(api.saveDashboardDefinition).not.toHaveBeenCalled()
+  })
+
+  it('names an unknown field at its line in YAML, with its card', async () => {
+    await open([HOME])
+    await pick('Home: page actions', 'Edit as text')
+    const yaml = (await shown()).replace(
+      '    title: Servers\n',
+      '    title: Servers\n    colour: red\n',
+    )
+    await write(yaml)
+    api.saveDashboardDefinition.mockRejectedValue(unknownKey('cards', 1, 'colour'))
+    primary('Save').click()
+    await flushPromises()
+    const line = yaml.split('\n').findIndex((one) => one.includes('colour: red')) + 1
+    expect(line).toBeGreaterThan(1)
+    expect(problemsShown()).toEqual([`Line ${line} · Card 2 “Servers”: Unknown field "colour"`])
+  })
+
+  it('imports a YAML file, comments and all, and an older JSON export as JSON', async () => {
+    await open([HOME])
+    api.importDashboard.mockResolvedValue(page('lab', 'Lab', 'shared'))
+    await pick('Add page', 'Import YAML or JSON…')
+    const input = dialog()?.querySelector<HTMLInputElement>('input[type="file"]')
+    if (!input) throw new Error('No file input')
+    expect(input.accept).toContain('.yaml')
+    expect(input.accept).toContain('.json')
+    const choose = async (name: string, body: string) => {
+      Object.defineProperty(input, 'files', { value: [new File([body], name)], configurable: true })
+      input.dispatchEvent(new Event('change'))
+      await vi.waitFor(async () => expect(await shown()).not.toBe(''))
+      await flushPromises()
+    }
+    const yaml = '# Lab, from the garage\nname: Lab\ncards: []\n'
+    await choose('Lab.dashboard.yaml', yaml)
+    expect(await shown()).toBe(yaml)
+    await choose('Lab.dashboard.json', JSON.stringify({ name: 'Lab', cards: [] }))
+    expect(await shown()).toBe('{\n  "name": "Lab",\n  "cards": []\n}\n')
+    expect(dialog()?.querySelector('.cm-content[aria-label="Page as JSON"]')).not.toBeNull()
+    primary('Import').click()
+    await flushPromises()
+    expect(api.importDashboard).toHaveBeenCalledWith({
+      scope: 'shared',
+      definition: { name: 'Lab', cards: [] },
+    })
   })
 })
