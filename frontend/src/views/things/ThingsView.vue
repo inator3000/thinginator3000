@@ -1227,13 +1227,14 @@ onMounted(() => {
                 <NumberInput
                   :model-value="priceEnd('from')"
                   :min="0"
+                  :max="priceEnd('to') ?? undefined"
                   placeholder="From"
                   aria-label="Price from"
                   @update:model-value="pickRange('price', 'from', $event)"
                 />
                 <NumberInput
                   :model-value="priceEnd('to')"
-                  :min="0"
+                  :min="priceEnd('from') ?? 0"
                   placeholder="To"
                   aria-label="Price to"
                   @update:model-value="pickRange('price', 'to', $event)"

@@ -415,10 +415,14 @@ both ways (a change of either shows in the other):
 A From/To shows a year or a month as its first and last day
 (`bought:2025` is 2025-01-01 to 2025-12-31), `>` and `<` as the day after
 or before, and several terms on its key together (`added>=… added<=…`).
-What two fields cannot say leaves them empty: a relative date
+A top-level term two fields cannot say leaves them empty: a relative date
 (`added>-7d`), an amount in one currency (`price>100eur`), `price>100`,
-`*`, a quoted value, a negated term or one in a group or an `OR`; a pick
-replaces the key's top-level terms with its one. `is:` is one key, so
+`*`, a quoted value, two terms for one end. A negated term, one in a group
+or an `OR`, and `!=` are not the panel's: they are not shown, and a pick
+keeps them (`bought>=2025-01-01 -bought:2025-06` shows From 2025-01-01; a
+To picked writes `bought:2025-01-01..… -bought:2025-06`). A pick replaces
+the key's top-level terms with its one. Each From bounds its To and the
+other way round (a Price From over its To comes back down to it). `is:` is one key, so
 Incomplete keeps what Places shows: over the default search it writes
 `is:incomplete -is:place`, and off again `is:any` where "With places" was
 picked. Reset takes these out too, and the Filters button counts each.

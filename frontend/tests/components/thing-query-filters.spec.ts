@@ -63,6 +63,16 @@ describe('a date range From/To', () => {
       expect(queryRange(q, 'bought'), q).toEqual({ from: '', to: '' })
   })
 
+  it('shows the panel’s own terms beside a negated, grouped or != one, which a pick keeps', () => {
+    for (const other of ['-bought:2025-06', '(bought<2025-06-01 OR gpu)', 'bought!=2025-03-01']) {
+      const q = `bought>=2025-01-01 ${other}`
+      expect(queryRange(q, 'bought'), q).toEqual({ from: '2025-01-01', to: '' })
+      expect(withQueryRange(q, 'bought', { from: '2025-01-01', to: '2025-12-31' })).toBe(
+        `bought:2025-01-01..2025-12-31 ${other}`,
+      )
+    }
+  })
+
   it('writes one term: a range, from or until, and none', () => {
     const q = 'class:server bought:2025 tag:lab'
     expect(withQueryRange(q, 'bought', { from: '2025-03-01', to: '2025-04-30' })).toBe(

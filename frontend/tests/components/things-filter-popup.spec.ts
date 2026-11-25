@@ -252,6 +252,25 @@ describe('the Filters panel and the query', () => {
     )
   })
 
+  it('bounds Price’s From and To by each other, as the dates are', async () => {
+    await openThings()
+    await typeInto('gpu price<=100')
+    await openPanel()
+    const from = control<HTMLInputElement>('Price from') as HTMLInputElement
+    from.value = '500'
+    from.dispatchEvent(new Event('input'))
+    from.dispatchEvent(new Event('blur'))
+    await flushPromises()
+    expect(field()?.value).toBe('gpu price:100')
+    await setNumber('Price from', '20')
+    const to = control<HTMLInputElement>('Price to') as HTMLInputElement
+    to.value = '5'
+    to.dispatchEvent(new Event('input'))
+    to.dispatchEvent(new Event('blur'))
+    await flushPromises()
+    expect(field()?.value).toBe('gpu price:20')
+  })
+
   it('Incomplete keeps the places out as the default search did, and Places keeps Incomplete', async () => {
     await openThings()
     await openPanel()
