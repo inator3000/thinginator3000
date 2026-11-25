@@ -41,7 +41,8 @@ async function load() {
     failed.value = true
     return
   }
-  // The device row talks to the kit's push routes, which exist only on a server that sends.
+  // The device row talks to the kit's push routes. The server mounts them always and reports
+  // `push_available` true; the guard stays only while the API still carries that flag.
   if (digest.value.push_available && !push.value)
     push.value = usePushNotifications({ api: transport, basePath: '/push' })
 }
