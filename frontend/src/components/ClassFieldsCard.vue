@@ -13,7 +13,7 @@ import {
 } from '@inator/ui-kit/v2'
 import { nextTick, ref, useId } from 'vue'
 import type { FieldType, ThingClass } from '../api/contracts'
-import { emptyField, type FieldDraft } from '../lib/classes'
+import { duplicateField, emptyField, type FieldDraft, type FieldMenuKey } from '../lib/classes'
 import ClassFieldRow from './ClassFieldRow.vue'
 
 type StoredField = ThingClass['fields'][number]
@@ -33,6 +33,10 @@ const props = withDefaults(
     tip?: string
     /** Read, not changed (a viewer): no handles, no menus, no "Add field". */
     readonly?: boolean
+    /** The class's name, as a duplicate names the field it follows ("Box → Height"). */
+    className?: string
+    /** Things carry the class: a new default may fill their empty fields. */
+    inUse?: boolean
   }>(),
   {
     title: 'Fields',
@@ -41,6 +45,8 @@ const props = withDefaults(
     acceptsOptions: () => [],
     tip: '',
     readonly: false,
+    className: '',
+    inUse: false,
   },
 )
 const fields = defineModel<FieldDraft[]>('fields', { required: true })
@@ -95,9 +101,22 @@ function onKey(event: KeyboardEvent, index: number) {
   void nextTick(() => handle.focus())
 }
 
-function onMenu(index: number, key: 'up' | 'down' | 'delete') {
+function onMenu(index: number, key: FieldMenuKey) {
   if (key === 'delete') fields.value.splice(index, 1)
+  else if (key === 'duplicate') duplicate(index)
   else reorder.move(index, key === 'up' ? index - 1 : index + 1)
+}
+
+// The copy lands right under its field, its name field focused to rename it.
+function duplicate(index: number) {
+  const source = fields.value[index]
+  if (!source) return
+  const names = fields.value.map((field) => field.name)
+  fields.value.splice(index + 1, 0, duplicateField(source, props.className, names))
+  void nextTick(() => {
+    const rows = list.value?.querySelectorAll<HTMLElement>('[data-field-row]')
+    rows?.[index + 1]?.querySelector<HTMLInputElement>('input')?.focus()
+  })
 }
 </script>
 
@@ -131,6 +150,8 @@ function onMenu(index: number, key: 'up' | 'down' | 'delete') {
         :usage="usageText(field)"
         :handle-hint="hintId"
         :readonly="readonly"
+        :stored-default="known(field)?.default ?? null"
+        :in-use="inUse"
         v-bind="reorder.item(index)"
         data-field-row
         @menu="(key) => onMenu(index, key)"

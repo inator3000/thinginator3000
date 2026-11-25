@@ -36,7 +36,25 @@ export type FieldDraft = {
   max: number | null
   /** The ids of the classes an item slot accepts, in order; none = any thing. */
   accepts: string[]
+  /** What a Thing gets in it when the class is applied ('' = nothing). */
+  default: string
+  /** Saved with a default: Things that have the class and leave it empty get it too. */
+  fillEmpty: boolean
+  /** The source the server copies each change of into this field, per Thing,
+   * until it is changed by hand there. */
+  follows: FieldSource | null
+  /** A duplicate not saved yet: the field whose values it starts with. */
+  copyFrom: FieldSource | null
+  /** Whether the save copies `copyFrom`'s values in (Duplicate's "Copy values"). */
+  copyValues: boolean
 }
+
+/** What a field's ⋮ does. */
+export type FieldMenuKey = 'up' | 'down' | 'duplicate' | 'delete'
+
+/** A field (or a built-in field, by `column`) another one follows; `name` as
+ * "Box → Height". */
+export type FieldSource = { field_id: string | null; column: string | null; name: string }
 
 export type ClassDraft = {
   name: string
@@ -61,6 +79,11 @@ export function emptyField(type: FieldType = 'text'): FieldDraft {
     min: 0,
     max: null,
     accepts: [],
+    default: '',
+    fillEmpty: false,
+    follows: null,
+    copyFrom: null,
+    copyValues: false,
   }
 }
 
@@ -76,7 +99,67 @@ export function fieldDrafts(fields: ThingClass['fields']): FieldDraft[] {
     min: field.min,
     max: field.max,
     accepts: field.accepts_classes.map((cls) => cls.id),
+    default: field.default ?? '',
+    fillEmpty: false,
+    follows: field.follows ?? null,
+    copyFrom: null,
+    copyValues: false,
   }))
+}
+
+/** "Height (copy)", or "Height (copy 2)" when that one is taken. */
+function copyName(name: string, taken: readonly string[]): string {
+  const names = new Set(taken.map((item) => item.trim().toLocaleLowerCase()))
+  const base = name.trim() || 'Field'
+  for (let count = 1; ; count += 1) {
+    const candidate = count === 1 ? `${base} (copy)` : `${base} (copy ${count})`
+    if (!names.has(candidate.toLocaleLowerCase())) return candidate
+  }
+}
+
+/** The editor's Duplicate field: the same settings under a new name. A saved
+ * value field's copy follows it (or what it follows: a follower follows no
+ * follower) and starts with its values; a slot, or a field not saved yet,
+ * is copied alone. */
+export function duplicateField(
+  field: FieldDraft,
+  className: string,
+  taken: readonly string[],
+): FieldDraft {
+  const source: FieldSource | null =
+    field.type === 'item' || !field.id
+      ? null
+      : {
+          field_id: field.id,
+          column: null,
+          name: `${className.trim() || 'This class'} → ${field.name.trim()}`,
+        }
+  return {
+    ...field,
+    key: nextKey(),
+    id: null,
+    name: copyName(field.name, taken),
+    accepts: [...field.accepts],
+    fillEmpty: false,
+    follows: source ? (field.follows ?? source) : null,
+    copyFrom: source,
+    copyValues: source !== null,
+  }
+}
+
+/** A value field's default, source and copy as the API takes them. */
+export function valueFieldPayload(field: FieldDraft) {
+  const fallback = field.default.trim()
+  return {
+    default: fallback || null,
+    ...(fallback && field.fillEmpty && field.id ? { fill_empty: true } : {}),
+    follows: field.follows
+      ? { field_id: field.follows.field_id, column: field.follows.column }
+      : null,
+    ...(!field.id && field.copyValues && field.copyFrom
+      ? { copy_values_from: { field_id: field.copyFrom.field_id, column: field.copyFrom.column } }
+      : {}),
+  }
 }
 
 export function draftFromClass(cls: ThingClass): ClassDraft {
@@ -98,6 +181,7 @@ function fieldPayload(field: FieldDraft): ClassFieldInput {
     ...base,
     required: field.required,
     unit: field.type === 'number' ? field.unit.trim() || null : null,
+    ...valueFieldPayload(field),
   }
 }
 

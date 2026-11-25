@@ -168,6 +168,9 @@ SLOT_MAX_BELOW_COUNT = "thing.slot_max_below_count"
 BUILTIN_FIELD_LOCKED = "class.builtin_field_locked"
 BUILTIN_FIELD_NAME_TAKEN = "class.builtin_field_name_taken"
 BUILTIN_ORDER_INVALID = "class.builtin_order_invalid"
+FIELD_DEFAULT_INVALID = "class.field_default_invalid"
+FIELD_SOURCE_INVALID = "class.field_source_invalid"
+DEFAULT_CLASS_NOT_FOUND = "settings.default_class_not_found"
 
 
 def class_not_found() -> NotFoundError:
@@ -264,6 +267,31 @@ def builtin_order_invalid(expected: list) -> InvalidInputError:
         BUILTIN_ORDER_INVALID,
         "The order must name each built-in field and each custom field once",
         params={"expected": ", ".join(str(entry) for entry in expected)},
+    )
+
+
+def field_default_invalid(field: str, reason: str) -> InvalidInputError:
+    return InvalidInputError(
+        FIELD_DEFAULT_INVALID,
+        "A field's default value must be a value the field takes",
+        params={"field": field, "reason": reason},
+    )
+
+
+def field_source_invalid(field: str, reason: str) -> InvalidInputError:
+    """A field that follows (or copies from) what it cannot: itself, a field
+    that follows another, a slot, a date, another type, nothing there."""
+
+    return InvalidInputError(
+        FIELD_SOURCE_INVALID,
+        "A field can follow a field or built-in field of its own type that follows nothing",
+        params={"field": field, "reason": reason},
+    )
+
+
+def default_class_not_found() -> InvalidInputError:
+    return InvalidInputError(
+        DEFAULT_CLASS_NOT_FOUND, "A default class must be a class of the workspace"
     )
 
 

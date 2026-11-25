@@ -702,6 +702,44 @@
         "additionalProperties": false,
         "description": "A custom field of a built-in class: ``ClassFieldIn`` without slots.",
         "properties": {
+          "copy_values_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FieldSourceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "default": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default"
+          },
+          "fill_empty": {
+            "default": false,
+            "title": "Fill Empty",
+            "type": "boolean"
+          },
+          "follows": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FieldSourceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "anyOf": [
               {
@@ -1941,6 +1979,44 @@
             "title": "Accepts Class Ids",
             "type": "array"
           },
+          "copy_values_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FieldSourceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "default": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default"
+          },
+          "fill_empty": {
+            "default": false,
+            "title": "Fill Empty",
+            "type": "boolean"
+          },
+          "follows": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FieldSourceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "anyOf": [
               {
@@ -2017,6 +2093,27 @@
             "title": "Accepts Classes",
             "type": "array"
           },
+          "default": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default"
+          },
+          "follows": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FieldSourceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -2077,6 +2174,8 @@
           "min",
           "max",
           "accepts_classes",
+          "default",
+          "follows",
           "values_count",
           "slotted_count"
         ],
@@ -3222,6 +3321,42 @@
         "title": "DashboardsPageDefinition",
         "type": "object"
       },
+      "DefaultClassesIn": {
+        "additionalProperties": false,
+        "properties": {
+          "class_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 32,
+            "title": "Class Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "class_ids"
+        ],
+        "title": "DefaultClassesIn",
+        "type": "object"
+      },
+      "DefaultClassesOut": {
+        "additionalProperties": false,
+        "properties": {
+          "default_classes": {
+            "items": {
+              "$ref": "#/components/schemas/ClassRefOut"
+            },
+            "title": "Default Classes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "default_classes"
+        ],
+        "title": "DefaultClassesOut",
+        "type": "object"
+      },
       "DefaultSearchIn": {
         "additionalProperties": false,
         "properties": {
@@ -3421,6 +3556,79 @@
           "channels"
         ],
         "title": "EventPreferenceOut",
+        "type": "object"
+      },
+      "FieldSourceIn": {
+        "additionalProperties": false,
+        "description": "What a field follows or copies its values from: another field of the\nworkspace (``field_id``) or a built-in column (``column``: ``price``,\n``manufacturer``…), one of the two.",
+        "properties": {
+          "column": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "field_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Id"
+          }
+        },
+        "title": "FieldSourceIn",
+        "type": "object"
+      },
+      "FieldSourceOut": {
+        "additionalProperties": false,
+        "description": "The source a field follows: a field (``field_id``) or a built-in column\n(``column``), and how the class editor names it (\"Purchase & warranty →\nPrice\").",
+        "properties": {
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "field_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field_id",
+          "column",
+          "name"
+        ],
+        "title": "FieldSourceOut",
         "type": "object"
       },
       "FieldType": {
@@ -11118,6 +11326,13 @@
             ],
             "title": "Created At"
           },
+          "default_classes": {
+            "items": {
+              "$ref": "#/components/schemas/ClassRefOut"
+            },
+            "title": "Default Classes",
+            "type": "array"
+          },
           "default_currency": {
             "title": "Default Currency",
             "type": "string"
@@ -11207,6 +11422,7 @@
           "warranty_soon_days",
           "warranty_ended_days",
           "default_search",
+          "default_classes",
           "created_at",
           "contents",
           "members",
@@ -11909,6 +12125,13 @@
       "WorkspaceSettingsOut": {
         "additionalProperties": false,
         "properties": {
+          "default_classes": {
+            "items": {
+              "$ref": "#/components/schemas/ClassRefOut"
+            },
+            "title": "Default Classes",
+            "type": "array"
+          },
           "default_currency": {
             "title": "Default Currency",
             "type": "string"
@@ -11930,7 +12153,8 @@
           "default_currency",
           "warranty_soon_days",
           "warranty_ended_days",
-          "default_search"
+          "default_search",
+          "default_classes"
         ],
         "title": "WorkspaceSettingsOut",
         "type": "object"
@@ -79437,6 +79661,371 @@
           }
         ],
         "summary": "Update Workspace",
+        "tags": [
+          "workspaces"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/default-classes": {
+      "put": {
+        "description": "Set the workspace's default classes for new things (its owners and\neditors): every new Thing that is not a place gets them, in this order,\nunless the request that makes it names its own ``class_ids``. Custom\nclasses of the workspace only (422 ``settings.default_class_not_found``);\n``[]`` for none. A class deleted leaves the list.",
+        "operationId": "set_default_classes_api_workspaces__workspace_id__default_classes_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefaultClassesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultClassesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The access token is missing, invalid or expired, or its session has ended"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "workspace.editor_required"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Application error: workspace.editor_required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "workspace.not_found"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Application error: workspace.not_found"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "request_body_timeout"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The request body was not received in time"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "request_body_too_large"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The request body is larger than 1048576 bytes"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "database_busy"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The database is busy; retry after the Retry-After delay",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Default Classes",
         "tags": [
           "workspaces"
         ]

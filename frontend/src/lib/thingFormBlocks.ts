@@ -27,7 +27,7 @@ export type FormClass = {
   fields: BlockField[]
   /** Its item fields: slots, filled on the Thing's page. */
   slots: string[]
-  /** The values it holds now; none for a class this form adds. */
+  /** The values it holds now; for a class this form adds, its fields' defaults. */
   stored: Record<string, string>
   /** Things in its slots, which leave them when it goes. */
   inSlots: number
@@ -65,7 +65,8 @@ export function formClasses(
               slots: found.fields
                 .filter((field) => field.type === 'item')
                 .map((field) => field.name),
-              stored: {},
+              // What the server writes as it applies the class: the defaults.
+              stored: classDefaults(found),
               inSlots: 0,
               applied: false,
             },
@@ -73,6 +74,15 @@ export function formClasses(
         : []
     })
   return [...carried, ...added]
+}
+
+/** The values a class's fields start with once it is applied: their defaults. */
+export function classDefaults(cls: Pick<ThingClass, 'fields'>): Record<string, string> {
+  return Object.fromEntries(
+    cls.fields
+      .filter((field) => field.type !== 'item' && field.default)
+      .map((field) => [field.id, field.default as string]),
+  )
 }
 
 /** How many of these fields hold a value. */

@@ -478,6 +478,8 @@ useDiscardGuard({
             v-model:fields="draft.fields"
             :errors="errors"
             :stored="original?.fields"
+            :class-name="original?.name ?? draft.name"
+            :in-use="!!original?.things_count"
             :accepts-options="acceptsOptions"
             :tip="SLOTS_TIP"
             :readonly="!canEdit"

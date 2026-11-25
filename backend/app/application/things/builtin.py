@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.application import builtin_fields, errors
 from app.application.builtin_fields import BuiltinField
 from app.application.classes import commands as class_commands
+from app.application.classes import follow
 from app.application.classes import queries as class_queries
 from app.application.classes import state as class_state
 from app.application.things import tree
@@ -186,6 +187,27 @@ def written_into(block: Block, written: dict) -> bool:
     return any(column in written for column in block.empty)
 
 
+async def fill_shown(db: AsyncSession, workspace_id: UUID, thing: Thing, blocks: list) -> list:
+    """The custom fields of each of ``blocks`` the Thing shows now start to
+    apply: their defaults and sources (``follow.fill_applied``); the history entry."""
+
+    rows = await class_state.builtin_rows(db, workspace_id)
+    fields = [
+        item
+        for block in blocks
+        if getattr(thing, block.flag) and (row := rows.get(block.key.value)) is not None
+        for item in row.fields
+    ]
+    filled = await follow.fill_applied(db, workspace_id, thing, fields)
+    if not filled:
+        return []
+    return [
+        event(
+            workspace_id, thing.id, "fields_changed", {"changes": filled, "reason": "builtin_added"}
+        )
+    ]
+
+
 async def add_block(
     thing_id: UUID,
     block_key: BuiltinBlock,
@@ -201,6 +223,8 @@ async def add_block(
         events = show_block(workspace_id, thing, BLOCKS[block_key])
         if events:
             db.add_all(events)
+            await db.flush()
+            db.add_all(await fill_shown(db, workspace_id, thing, [BLOCKS[block_key]]))
             thing.updated_at = utc_now()
             await db.flush()
         result = await reloaded_thing(db, workspace_id, thing.id)
@@ -369,6 +393,8 @@ async def update_builtin(
         await tree.lock_tree(db, workspace_id)
         row = (await class_state.builtin_rows(db, workspace_id)).get(block.key.value)
         class_commands.check_unchanged(row.updated_at if row else None, payload.updated_at)
+        specs = [spec.as_class_field() for spec in payload.fields]
+        await class_commands.check_sources(db, workspace_id, specs)
         row = await _own_row(db, workspace_id, block)
         await class_commands.replace_fields(
             db, workspace_id, row, [spec.as_class_field() for spec in payload.fields]

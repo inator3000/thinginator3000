@@ -17,6 +17,8 @@ export const useSettingsStore = defineStore('settings', () => {
   const warrantyEndedDays = ref(FALLBACK_WARRANTY_ENDED_DAYS)
   // What the Things page lays its search box over (Settings → General).
   const defaultSearch = ref(DEFAULT_SEARCH)
+  // The classes the Add form starts with picked (Settings → General).
+  const defaultClassIds = ref<string[]>([])
   const loadedFor = ref<string | null>(null)
   // The workspace the values above belong to, read or saved; null while
   // they are the fallbacks every workspace starts with.
@@ -39,6 +41,7 @@ export const useSettingsStore = defineStore('settings', () => {
       warrantySoonDays.value = WARRANTY_SOON_DAYS
       warrantyEndedDays.value = FALLBACK_WARRANTY_ENDED_DAYS
       defaultSearch.value = DEFAULT_SEARCH
+      defaultClassIds.value = []
     }
     valuesFor = key
   }
@@ -64,6 +67,7 @@ export const useSettingsStore = defineStore('settings', () => {
           warrantySoonDays.value = settings.warranty_soon_days
           warrantyEndedDays.value = settings.warranty_ended_days
           defaultSearch.value = settings.default_search
+          defaultClassIds.value = (settings.default_classes ?? []).map((cls) => cls.id)
           loadedFor.value = key
         })
         .catch(() => undefined)
@@ -124,8 +128,17 @@ export const useSettingsStore = defineStore('settings', () => {
     defaultSearchSaved.value += 1
   }
 
+  /** A workspace's default classes as Settings → General just saved them. */
+  function adoptDefaultClasses(workspaceId: string, classIds: string[]): void {
+    if (workspaceId !== workspaceKey()) return
+    holdFor(workspaceId)
+    defaultClassIds.value = [...classIds]
+  }
+
   return {
     defaultCurrency,
+    defaultClassIds,
+    adoptDefaultClasses,
     defaultSearch,
     defaultSearchSaved,
     warrantySoonDays,

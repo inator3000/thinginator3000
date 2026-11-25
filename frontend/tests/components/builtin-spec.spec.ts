@@ -179,7 +179,15 @@ describe('the built-in class editor', () => {
     // Built-in fields by column, custom ones by their index in `fields`.
     expect(body.order).toEqual(['manufacturer', 0, 'quantity', 'model', 'serial_number'])
     expect(body.fields).toEqual([
-      { id: 'f-firmware', name: 'Firmware', type: 'text', unit: null, required: false },
+      {
+        id: 'f-firmware',
+        name: 'Firmware',
+        type: 'text',
+        unit: null,
+        required: false,
+        default: null,
+        follows: null,
+      },
     ])
   })
 })

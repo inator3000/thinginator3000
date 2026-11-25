@@ -5,10 +5,17 @@ from __future__ import annotations
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
+from uuid import UUID
 
-from inator_backend_kit import StrictRequestModel, StrictResponseModel, bounded_string
+from inator_backend_kit import (
+    StrictRequestModel,
+    StrictResponseModel,
+    bounded_collection,
+    bounded_string,
+)
 from pydantic import BeforeValidator, Field
 
+from app.contracts.classes import ClassRefOut
 from app.contracts.query_text import QueryText
 from app.contracts.things import CurrencyCode
 
@@ -156,6 +163,10 @@ class WorkspaceDetailOut(StrictResponseModel):
     # a key replaces this one's (``key:any`` drops it). Until someone sets it,
     # ``status:owned -is:place``; '' searches everything.
     default_search: str
+    # Default classes for new things: every new Thing (not a place) gets them,
+    # in this order, unless the request that makes it names its classes (the
+    # Add form starts with them picked).
+    default_classes: list[ClassRefOut]
     created_at: datetime | None
     contents: WorkspaceContentsOut
     members: list[WorkspaceMemberOut]
@@ -185,7 +196,18 @@ class DefaultSearchOut(StrictResponseModel):
     default_search: str
 
 
+class DefaultClassesIn(StrictRequestModel):
+    # Custom classes of the workspace, in order; ``[]`` for none.
+    class_ids: Annotated[list[UUID], bounded_collection(max_length=32)]
+
+
+class DefaultClassesOut(StrictResponseModel):
+    default_classes: list[ClassRefOut]
+
+
 __all__ = [
+    "DefaultClassesIn",
+    "DefaultClassesOut",
     "DefaultSearchIn",
     "DefaultSearchOut",
     "WorkspaceContentsOut",

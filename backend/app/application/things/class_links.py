@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application import errors
-from app.application.classes import state
+from app.application.classes import follow, state
 from app.application.things import presenters, tree
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing, reloaded_thing
@@ -52,7 +52,9 @@ async def owned_class(db: AsyncSession, workspace_id: UUID, class_id: UUID) -> T
 
 
 async def link_class(db: AsyncSession, workspace_id: UUID, thing: Thing, cls: ThingClass) -> bool:
-    """Apply ``cls`` after the Thing's other classes; False if it already carries it."""
+    """Apply ``cls`` after the Thing's other classes, its fields filled with
+    their defaults and sources (``follow.fill_applied``); False if it already
+    carries it."""
 
     applied = (
         await db.execute(
@@ -71,6 +73,18 @@ async def link_class(db: AsyncSession, workspace_id: UUID, thing: Thing, cls: Th
     )
     db.add(event(workspace_id, thing.id, "class_applied", {"class": presenters.class_ref(cls)}))
     await db.flush()
+    # Its fields' defaults, and what its following fields' sources hold.
+    filled = await follow.fill_applied(db, workspace_id, thing, cls.fields)
+    if filled:
+        db.add(
+            event(
+                workspace_id,
+                thing.id,
+                "fields_changed",
+                {"changes": filled, "reason": "class_applied"},
+            )
+        )
+        await db.flush()
     return True
 
 

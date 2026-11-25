@@ -98,6 +98,7 @@ import type {
   WorkspaceOk,
   WorkspaceMember,
   WorkspacePatch,
+  DefaultClasses,
   DefaultSearch,
   WorkspaceRole,
   WorkspaceSettings,
@@ -675,6 +676,13 @@ export const api = {
     request<DefaultSearch>(path`/workspaces/${id}/default-search`, {
       method: 'PUT',
       json: { default_search: defaultSearch },
+      workspace: false,
+    }),
+  /** Its owners and editors; a class that is not one of the workspace's own is a 422. */
+  setDefaultClasses: (id: string, classIds: string[]) =>
+    request<DefaultClasses>(path`/workspaces/${id}/default-classes`, {
+      method: 'PUT',
+      json: { class_ids: classIds },
       workspace: false,
     }),
   /** `confirmName`: the workspace's name as the user typed it; the server compares. */

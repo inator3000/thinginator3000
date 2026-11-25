@@ -48,7 +48,29 @@ OptionalDescription = Annotated[
     Annotated[str, bounded_string(max_length=2000)] | None,
     BeforeValidator(_blank_to_none),
 ]
+# A default value, written as a value of the field is (``FieldValueIn``).
+OptionalDefault = Annotated[
+    Annotated[str, bounded_string(min_length=1, max_length=2000, strip_whitespace=True)] | None,
+    BeforeValidator(_blank_to_none),
+]
 SlotMin = Annotated[int, Field(ge=0, le=100)]
+
+
+class FieldSourceIn(StrictRequestModel):
+    """What a field follows or copies its values from: another field of the
+    workspace (``field_id``) or a built-in column (``column``: ``price``,
+    ``manufacturer``…), one of the two."""
+
+    field_id: UUID | None = None
+    column: Annotated[str, bounded_string(min_length=1, max_length=32)] | None = None
+
+    @model_validator(mode="after")
+    def _one_source(self) -> FieldSourceIn:
+        if (self.field_id is None) == (self.column is None):
+            raise ValueError("name either field_id or column")
+        return self
+
+
 SlotMax = Annotated[int, Field(ge=1, le=1000)]
 
 
@@ -73,12 +95,28 @@ class ClassFieldIn(StrictRequestModel):
     accepts_class_ids: Annotated[list[UUID], bounded_collection(max_length=32)] = Field(
         default_factory=list
     )
+    # ``text``, ``number`` and ``url``: the value a Thing gets when the class is
+    # applied to it (or a new Thing is made with it). Not written into Things
+    # that have the class already, unless ``fill_empty``: then each of them with
+    # the field empty gets it too, in its history.
+    default: OptionalDefault = None
+    fill_empty: bool = False
+    # ``text``, ``number`` and ``url``: the field follows this source. A change
+    # of the source on a Thing is written into the field there, in its history,
+    # until the field is changed by hand on that Thing. ``null``: it follows
+    # nothing (one that followed lives on its own from now on).
+    follows: FieldSourceIn | None = None
+    # A new field only (no ``id``): each Thing it applies to gets the value it
+    # has in this source now, in its history (Duplicate with "Copy values").
+    copy_values_from: FieldSourceIn | None = None
 
     @model_validator(mode="after")
     def _settings_fit_the_type(self) -> ClassFieldIn:
         if self.type is FieldType.ITEM:
             if self.unit is not None or self.required:
                 raise ValueError("an item field has min and max, not unit or required")
+            if self.default is not None or self.follows or self.copy_values_from:
+                raise ValueError("an item field has no default and follows nothing")
             if self.max is not None and self.max < self.min:
                 raise ValueError("max must not be below min")
             if len(set(self.accepts_class_ids)) != len(self.accepts_class_ids):
@@ -88,6 +126,8 @@ class ClassFieldIn(StrictRequestModel):
                 raise ValueError("only item fields have min, max and accepts_class_ids")
             if self.type is not FieldType.NUMBER and self.unit is not None:
                 raise ValueError("only number fields have a unit")
+        if self.copy_values_from is not None and self.id is not None:
+            raise ValueError("copy_values_from is for a new field only")
         return self
 
 
@@ -159,11 +199,17 @@ class BuiltinFieldIn(StrictRequestModel):
     type: BuiltinFieldType
     unit: OptionalUnit = None
     required: bool = False
+    default: OptionalDefault = None
+    fill_empty: bool = False
+    follows: FieldSourceIn | None = None
+    copy_values_from: FieldSourceIn | None = None
 
     @model_validator(mode="after")
     def _unit_of_numbers(self) -> BuiltinFieldIn:
         if self.type is not BuiltinFieldType.NUMBER and self.unit is not None:
             raise ValueError("only number fields have a unit")
+        if self.copy_values_from is not None and self.id is not None:
+            raise ValueError("copy_values_from is for a new field only")
         return self
 
     def as_class_field(self) -> ClassFieldIn:
@@ -173,6 +219,10 @@ class BuiltinFieldIn(StrictRequestModel):
             type=FieldType(self.type.value),
             unit=self.unit,
             required=self.required,
+            default=self.default,
+            fill_empty=self.fill_empty,
+            follows=self.follows,
+            copy_values_from=self.copy_values_from,
         )
 
 
@@ -214,6 +264,16 @@ class ClassRefOut(StrictResponseModel):
     name: str
 
 
+class FieldSourceOut(StrictResponseModel):
+    """The source a field follows: a field (``field_id``) or a built-in column
+    (``column``), and how the class editor names it ("Purchase & warranty →
+    Price")."""
+
+    field_id: UUID | None
+    column: str | None
+    name: str
+
+
 class ClassFieldOut(StrictResponseModel):
     id: UUID
     name: str
@@ -223,6 +283,10 @@ class ClassFieldOut(StrictResponseModel):
     min: int
     max: int | None
     accepts_classes: list[ClassRefOut]
+    # What a Thing gets in it when the class is applied (``null``: nothing).
+    default: str | None
+    # The source it follows (``null``: none).
+    follows: FieldSourceOut | None
     # What deleting the field (or changing its type) would touch: Things with
     # a value in it, and Things sitting in it as a slot.
     values_count: int

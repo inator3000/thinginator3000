@@ -252,6 +252,8 @@ useDiscardGuard({
             :errors="errors"
             :types="['text', 'number', 'url']"
             :stored="cls.custom_fields"
+            :class-name="cls.name"
+            :in-use="!!cls.things_count"
             :empty="`Fields of your own, beside the built-in ones: every thing that shows ${cls.name} gets them.`"
             :readonly="!canEdit"
           />

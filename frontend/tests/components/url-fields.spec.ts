@@ -130,9 +130,16 @@ describe('what a link field takes', () => {
           min: 0,
           max: null,
           accepts: null,
+          default: '',
+          fillEmpty: false,
+          follows: null,
+          copyFrom: null,
+          copyValues: false,
         },
       ],
     })
-    expect(payload.fields).toEqual([{ name: 'Manual', type: 'url', unit: null, required: false }])
+    expect(payload.fields).toEqual([
+      { name: 'Manual', type: 'url', unit: null, required: false, default: null, follows: null },
+    ])
   })
 })

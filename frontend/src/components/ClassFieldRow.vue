@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import {
   ActionMenu,
+  Button,
   ComboBox,
   Field,
   Icon,
@@ -11,7 +12,13 @@ import {
   ToggleField,
 } from '@inator/ui-kit/v2'
 import type { FieldType } from '../api/contracts'
-import { FIELD_TYPE_LABELS, type FieldDraft, orList, slotPreview } from '../lib/classes'
+import {
+  FIELD_TYPE_LABELS,
+  type FieldDraft,
+  type FieldMenuKey,
+  orList,
+  slotPreview,
+} from '../lib/classes'
 
 /** One field of a class (or of a built-in class) as its editor shows it. */
 const props = withDefaults(
@@ -30,6 +37,10 @@ const props = withDefaults(
     handleHint?: string
     /** Read, not changed (a viewer): no handle and no menu. */
     readonly?: boolean
+    /** The default as saved: a new one may be written into the Things left empty. */
+    storedDefault?: string | null
+    /** Things carry the class: a new default may fill their empty fields. */
+    inUse?: boolean
   }>(),
   {
     error: '',
@@ -39,11 +50,13 @@ const props = withDefaults(
     usage: '',
     handleHint: undefined,
     readonly: false,
+    storedDefault: null,
+    inUse: false,
   },
 )
 const field = defineModel<FieldDraft>('field', { required: true })
 const emit = defineEmits<{
-  menu: [key: 'up' | 'down' | 'delete']
+  menu: [key: FieldMenuKey]
   /** A key on the handle (↑ ↓ move the field); the kit's reorder hears its press. */
   handleKey: [event: KeyboardEvent]
 }>()
@@ -54,8 +67,21 @@ const typeOptions = computed(() =>
 const menu = computed(() => [
   { key: 'up', label: 'Move up', disabled: props.index === 0 },
   { key: 'down', label: 'Move down', disabled: props.index === props.count - 1 },
+  { key: 'duplicate', label: 'Duplicate field' },
   { key: 'delete', label: 'Delete field' },
 ])
+// A default new or changed on a saved field of a class in use: Save may write
+// it into the Things that leave the field empty, too.
+const canFill = computed(
+  () =>
+    props.inUse &&
+    !!field.value.id &&
+    !!field.value.default.trim() &&
+    field.value.default.trim() !== (props.storedDefault ?? ''),
+)
+const defaultPlaceholder = computed(
+  () => ({ number: '0', url: 'https://…', text: 'Empty' })[field.value.type as 'text'] ?? '',
+)
 const acceptsName = computed(
   () =>
     orList(
@@ -74,8 +100,13 @@ function setType(type: FieldType | null) {
     item.max = null
     item.accepts = []
   } else {
+    // A slot holds Things, not values: no default, no source.
     item.required = false
     item.unit = ''
+    item.default = ''
+    item.follows = null
+    item.copyFrom = null
+    item.copyValues = false
   }
 }
 </script>
@@ -115,7 +146,7 @@ function setType(type: FieldType | null) {
         <ActionMenu
           :options="menu"
           aria-label="Field actions"
-          @select="(key) => emit('menu', key as 'up' | 'down' | 'delete')"
+          @select="(key) => emit('menu', key as FieldMenuKey)"
         />
       </div>
     </div>
@@ -157,8 +188,17 @@ function setType(type: FieldType | null) {
       </Field>
     </div>
     <div v-else class="c-field__value">
-      <Field v-if="field.type === 'number'" label="Unit" optional>
+      <Field v-if="field.type === 'number'" label="Unit" optional class="c-field__unit">
         <TextInput v-model="field.unit" maxlength="16" placeholder="GB, Hz, W" aria-label="Unit" />
+      </Field>
+      <Field label="Default" optional class="c-field__default">
+        <TextInput
+          v-model="field.default"
+          maxlength="2000"
+          :inputmode="field.type === 'number' ? 'decimal' : undefined"
+          :placeholder="defaultPlaceholder"
+          :aria-label="`${field.name.trim() || `Field ${index + 1}`} default`"
+        />
       </Field>
       <ToggleField
         v-model="field.required"
@@ -167,6 +207,27 @@ function setType(type: FieldType | null) {
         class="c-field__required"
       />
     </div>
+    <ToggleField
+      v-if="field.type !== 'item' && canFill"
+      v-model="field.fillEmpty"
+      label="Fill empty things too"
+      description="Things of this class that leave it empty get the default, in their history"
+    />
+    <ToggleField
+      v-if="field.type !== 'item' && !field.id && field.copyFrom"
+      v-model="field.copyValues"
+      :label="`Copy values from ${field.copyFrom.name}`"
+      description="Each thing starts with the value it has there"
+    />
+    <p v-if="field.type !== 'item' && field.follows" class="c-field__follows">
+      <span>
+        Follows <span class="t-strong">{{ field.follows.name }}</span>: a change there is written
+        here on each thing, until this field is changed by hand on it.
+      </span>
+      <Button v-if="!readonly" size="small" variant="quiet" @click="field.follows = null"
+        >Stop following</Button
+      >
+    </p>
 
     <p class="c-field__preview">
       <span class="t-dim">A thing sees:</span>
@@ -176,7 +237,7 @@ function setType(type: FieldType | null) {
         {{
           field.type === 'item'
             ? `item · ${acceptsName} · ${slotPreview(field.min ?? 0, field.max)}`
-            : `${field.type}${field.unit.trim() && field.type === 'number' ? ` · ${field.unit.trim()}` : ''}${field.required ? ' · required' : ''}`
+            : `${field.type}${field.unit.trim() && field.type === 'number' ? ` · ${field.unit.trim()}` : ''}${field.required ? ' · required' : ''}${field.default.trim() ? ` · ${field.default.trim()} by default` : ''}`
         }}
       </span>
       <span v-if="usage" class="c-field__usage t-mono">{{ usage }}</span>
@@ -244,13 +305,28 @@ function setType(type: FieldType | null) {
   gap: 10px 12px;
 }
 .c-field__value {
-  display: grid;
-  grid-template-columns: 170px minmax(0, 1fr);
-  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
   gap: 10px 12px;
 }
-.c-field__value > :only-child {
-  grid-column: 1 / -1;
+.c-field__unit,
+.c-field__default {
+  flex: 0 1 170px;
+  min-width: 120px;
+}
+.c-field__required {
+  flex: 1 1 220px;
+}
+.c-field__follows {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
 }
 .c-field__preview {
   display: flex;
@@ -283,7 +359,13 @@ function setType(type: FieldType | null) {
     grid-column: 1 / -1;
   }
   .c-field__value {
-    grid-template-columns: minmax(0, 1fr);
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .c-field__unit,
+  .c-field__default,
+  .c-field__required {
+    flex: none;
   }
 }
 </style>

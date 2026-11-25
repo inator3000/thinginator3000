@@ -9,6 +9,7 @@ from inator_backend_kit.context import OperationContext
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.application.settings import workspace_defaults
 from app.contracts.settings import WorkspaceSettingsIn, WorkspaceSettingsOut
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import DEFAULT_SEARCH, Workspace
@@ -22,12 +23,14 @@ async def default_currency(db: AsyncSession, workspace_id: UUID) -> str:
     ).scalar_one()
 
 
-def _out(row: Workspace) -> WorkspaceSettingsOut:
+async def _out(db: AsyncSession, row: Workspace) -> WorkspaceSettingsOut:
+    classes = await workspace_defaults.default_classes(db, row.id)
     return WorkspaceSettingsOut(
         default_currency=row.default_currency,
         warranty_soon_days=row.warranty_soon_days,
         warranty_ended_days=row.warranty_ended_days,
         default_search=default_search(row),
+        default_classes=[{"id": cls.id, "name": cls.name} for cls in classes],
     )
 
 
@@ -38,10 +41,11 @@ def default_search(row: Workspace) -> str:
 
 
 async def get_settings(workspace: OperationContext, db: AsyncSession) -> WorkspaceSettingsOut:
-    return _out(
+    return await _out(
+        db,
         (
             await db.execute(select(Workspace).where(Workspace.id == workspace.workspace_id))
-        ).scalar_one()
+        ).scalar_one(),
     )
 
 
@@ -65,6 +69,6 @@ async def update_settings(
         if payload.warranty_ended_days is not None:
             row.warranty_ended_days = payload.warranty_ended_days
         await db.flush()
-        result = _out(row)
+        result = await _out(db, row)
         await uow.commit()
         return result

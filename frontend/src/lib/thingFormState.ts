@@ -17,6 +17,7 @@ import { createPayload, draftFrom, emptyDraft, patchPayload, type ThingDraft } f
 import {
   changedValues,
   classChanges,
+  classDefaults,
   classCleared as classClearedText,
   formClasses as formClassesOf,
   formErrors,
@@ -131,6 +132,29 @@ export function useThingFormState(
     formClassesOf(source.thing?.applied_classes ?? [], classIds.value, classes.value),
   )
   const kept = (block: FormClass) => classIds.value.includes(block.id)
+
+  /** Defaults into the fields still empty. A form nobody has changed yet
+   * stays unchanged: what arrives with it is not the user's edit. */
+  function fillDefaults(defaults: Record<string, string>) {
+    const entries = Object.entries(defaults).filter(([id]) => !fieldValues.value[id]?.trim())
+    if (!entries.length) return
+    const untouched = opened.value !== '' && !dirty.value
+    fieldValues.value = { ...fieldValues.value, ...Object.fromEntries(entries) }
+    if (untouched) opened.value = snapshot()
+  }
+  // A class the form adds starts with its fields' defaults, as Save applies it.
+  watch(
+    () =>
+      formClasses.value
+        .filter((block) => !block.applied)
+        .map((block) => block.id)
+        .join(),
+    (_now, before) => {
+      const was = new Set((before ?? '').split(','))
+      const fresh = formClasses.value.filter((block) => !block.applied && !was.has(block.id))
+      fillDefaults(Object.assign({}, ...fresh.map((block) => block.stored)))
+    },
+  )
   // The text and number fields the form shows: the built-in blocks' shown, the classes' kept.
   const shownFields = computed<BlockField[]>(() => [
     ...(['details', 'purchase'] as const)
@@ -192,6 +216,14 @@ export function useThingFormState(
           builtinOrder.value[cls.key] = cls.order
         }
         hiddenColumns.value = builtinHiddenColumns(builtins.items)
+        // A new Thing's built-in blocks start with their custom fields' defaults,
+        // as the server writes them for the blocks it shows.
+        const defaults = Object.assign(
+          {},
+          ...builtins.items.map((cls) => classDefaults({ fields: cls.custom_fields })),
+        ) as Record<string, string>
+        builtinStored.value = defaults
+        fillDefaults(defaults)
       }
     } catch {
       // The pickers stay empty; typing a tag still works.
@@ -229,6 +261,15 @@ export function useThingFormState(
       : emptyDraft(settings.defaultCurrency, source.initial)
     newPurchaseShown.value = purchaseShownOnCreate(draft.value)
     currencyPicked.value = false
+    void settings.load().then(() => {
+      // A new Thing starts with the workspace's default classes, unless it
+      // opened with classes of its own or as a place.
+      if (source.thing || source.initialClasses?.length || draft.value.is_place) return
+      if (classIds.value.length || !settings.defaultClassIds.length) return
+      const untouched = !dirty.value
+      classIds.value = [...settings.defaultClassIds]
+      if (untouched) opened.value = snapshot()
+    })
     void settings.load().then(() => {
       if (currencyPicked.value || (source.thing && source.thing.currency)) return
       if (!source.thing && source.initial.currency) return
@@ -282,7 +323,12 @@ export function useThingFormState(
       tags: [...kept.tags],
     }
     newPurchaseShown.value = purchaseShownOnCreate(draft.value)
-    fieldValues.value = openingValues(null)
+    fieldValues.value = {
+      ...openingValues(null),
+      // The classes and blocks kept start with their defaults again.
+      ...builtinStored.value,
+      ...Object.assign({}, ...formClasses.value.map((block) => block.stored)),
+    }
     photos.value = []
     photoProgress.value = ''
     documents.value = []
@@ -329,7 +375,8 @@ export function useThingFormState(
         saved = await api.createThing({
           ...withoutBlocks(createPayload(draft.value, parentId.value || null), removed.value),
           class_ids: classIds.value,
-          field_values: values.filter((value) => value.value !== null),
+          // A default emptied in the form is sent as null: the server would write it.
+          field_values: values,
         })
         await addFiles(saved, photos.value, 'photo', photoProgress)
         await addFiles(saved, documents.value, 'document', documentProgress)

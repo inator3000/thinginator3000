@@ -15,6 +15,8 @@ from app import config
 from app.application import errors
 from app.application.workspaces import commands
 from app.contracts.workspaces import (
+    DefaultClassesIn,
+    DefaultClassesOut,
     DefaultSearchIn,
     DefaultSearchOut,
     WorkspaceCreateIn,
@@ -128,6 +130,29 @@ async def set_default_search(
     '' searches everything."""
 
     return await commands.set_default_search(
+        db, user, workspace_id, payload, mutation_uow_factory(db)
+    )
+
+
+@router.put(
+    "/workspaces/{workspace_id}/default-classes",
+    response_model=DefaultClassesOut,
+    tags=["workspaces"],
+    responses=error_responses(NOT_FOUND, EDITOR, errors.DEFAULT_CLASS_NOT_FOUND),
+)
+async def set_default_classes(
+    workspace_id: UUID,
+    payload: DefaultClassesIn,
+    user: Any = Depends(get_jwt_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Set the workspace's default classes for new things (its owners and
+    editors): every new Thing that is not a place gets them, in this order,
+    unless the request that makes it names its own ``class_ids``. Custom
+    classes of the workspace only (422 ``settings.default_class_not_found``);
+    ``[]`` for none. A class deleted leaves the list."""
+
+    return await commands.set_default_classes(
         db, user, workspace_id, payload, mutation_uow_factory(db)
     )
 

@@ -452,6 +452,21 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   field names, the built-in classes' too (any case, accents ignored). The
   built-in classes are a folded group after the custom ones instead of a
   "Show built-in" switch; whether it is open is remembered.
+- **Values without typing them.** A text, number or link field of a class
+  (or a built-in class's own field) may have a default: a Thing gets it when
+  the class is applied (or the block shown), into the field only while it is
+  empty, and the add form shows it filled in; emptied there, it stays empty.
+  A new default may also fill the Things that have the class and leave the
+  field empty ("Fill empty things too"). Duplicate field (the field's ⋮)
+  puts a copy under it that follows it: a change of the source on a Thing is
+  written into the copy there, until the copy is changed by hand on that
+  Thing; "Copy values" starts it with each Thing's value. Through the API a
+  field may also follow a built-in field such as Price. Every value written this way is in the
+  Thing's history, saying why. A source removed leaves its followers on
+  their own, with their values.
+- **Default classes for new things** (Settings → General, owners and
+  editors): the add form starts with them picked, and a Thing made without
+  naming its classes gets them; a place gets none.
 - **Photos and documents.** Up to 20 photos per Thing, the first is its cover
   in lists, cards, places, pickers and the dashboard (a card, and a row's
   small square at its start, show it whole, never cropped, inside the same
@@ -912,7 +927,16 @@ token alone with its account (`username`), `via`, `token_name`,
   their index in `fields`, 422 `class.builtin_order_invalid` unless it names
   each once; left out, the order stays), its fields say their search
   `query_key` and `aliases`, and a Thing carries `builtin_order`
-  (migration `0039_builtin_field_order`).
+  (migration `0039_builtin_field_order`). A value field's `default` (422
+  `class.field_default_invalid` unless the field takes it; `fill_empty`
+  writes it into the Things left empty), `follows` (`{field_id}` or
+  `{column}`: of the field's type, following nothing itself, else 422
+  `class.field_source_invalid`) and, for a new field, `copy_values_from`;
+  `PUT /workspaces/{id}/default-classes` (`{class_ids}`, owners and
+  editors; 422 `settings.default_class_not_found`), read as
+  `default_classes` in `/settings` and the workspace, used by `POST
+  /things` when it names no `class_ids` (migration
+  `0040_field_defaults_follow`).
 - Files: `/things/{id}/photos` (order, cover, thumbnail, original) and
   `/things/{id}/documents`.
 - Maintenance: `GET`/`POST /things/{id}/maintenance` (planned first, then

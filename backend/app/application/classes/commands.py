@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application import errors
-from app.application.classes import queries
+from app.application.classes import follow, queries
 from app.application.thing_query.sections import reserved_section
 from app.application.things import class_links, presenters, slot_queries, slots, tree
 from app.application.things.history import event
@@ -111,6 +111,40 @@ def write_field(item: ClassField, spec: ClassFieldIn, position: int) -> None:
     item.min_count = spec.min
     item.max_count = spec.max
     item.set_accepts(spec.accepts_class_ids)
+    # Stored as the field stores a value: ``2.50`` is ``2.5``.
+    item.default_value = follow.parse(item, spec.default).text if spec.default is not None else None
+    item.follows_field_id = spec.follows.field_id if spec.follows else None
+    item.follows_column = spec.follows.column if spec.follows else None
+
+
+async def check_sources(db: AsyncSession, workspace_id: UUID, fields: list[ClassFieldIn]) -> None:
+    """What each field follows or copies from is a source it may take
+    (``follow.check_source``), and a field others follow follows nothing."""
+
+    for spec in fields:
+        for source in (spec.follows, spec.copy_values_from):
+            if source is not None:
+                await follow.check_source(
+                    db, workspace_id, spec.name, spec.type.value, spec.id, source
+                )
+        if spec.follows is not None and spec.id is not None:
+            followed = await db.get(ClassField, spec.id)
+            if followed is not None:
+                await follow.check_not_followed(db, workspace_id, followed)
+
+
+async def fill_fields(
+    db: AsyncSession, workspace_id: UUID, cls: ThingClass, written: list[tuple]
+) -> None:
+    """After a save: copy values into new fields that asked for them, and the
+    default into the empty ones that asked for it (``follow.fill_field``)."""
+
+    for item, spec in written:
+        fill_default = spec.fill_empty and item.default_value is not None
+        if spec.copy_values_from is not None or fill_default:
+            await follow.fill_field(
+                db, workspace_id, cls, item, spec.copy_values_from, fill_default
+            )
 
 
 async def _flush_name(db: AsyncSession) -> None:
@@ -152,6 +186,7 @@ async def create_class(
             # the field's foreign key with a 500 instead of a 404.
             await tree.lock_tree(db, workspace_id)
         await _accepted_classes_exist(db, workspace_id, payload.fields, None)
+        await check_sources(db, workspace_id, payload.fields)
         cls = ThingClass(
             workspace_id=workspace_id, name=payload.name, description=payload.description
         )
@@ -183,6 +218,7 @@ async def update_class(
         check_unchanged(cls.updated_at, payload.updated_at)
         await _name_free(db, workspace_id, payload.name, cls.id)
         await _accepted_classes_exist(db, workspace_id, payload.fields, cls.id)
+        await check_sources(db, workspace_id, payload.fields)
         await replace_fields(db, workspace_id, cls, payload.fields)
         cls.name = payload.name
         cls.description = payload.description
@@ -196,8 +232,10 @@ async def update_class(
 async def replace_fields(
     db: AsyncSession, workspace_id: UUID, cls: ThingClass, fields: list[ClassFieldIn]
 ) -> None:
-    """Make ``fields`` the class's fields, in order (see ``ClassFieldIn.id``).
-    The caller holds the tree lock: it counts the values and slots in use."""
+    """Make ``fields`` the class's fields, in order (see ``ClassFieldIn.id``),
+    then copy values and fill defaults where a field asks for it. The caller
+    holds the tree lock: it counts the values and slots in use, and checked
+    the fields' sources (``check_sources``)."""
 
     existing = {item.id: item for item in cls.fields}
     kept = {spec.id for spec in fields if spec.id is not None}
@@ -221,6 +259,7 @@ async def replace_fields(
     if removed:
         await _remove_fields(db, workspace_id, cls, removed)
 
+    written = []
     for position, spec in enumerate(fields):
         if spec.id is None:
             item = ClassField(workspace_id=workspace_id, class_id=cls.id, accepts=[])
@@ -235,6 +274,11 @@ async def replace_fields(
                     )
                 )
         write_field(item, spec, position)
+        written.append((item, spec))
+    await db.flush()
+    # The new fields join the class's list (a view, loaded before they were added).
+    await db.refresh(cls, ["fields"])
+    await fill_fields(db, workspace_id, cls, written)
 
 
 async def _remove_fields(

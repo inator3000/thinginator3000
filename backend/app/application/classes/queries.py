@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.application.classes import state
+from app.application.classes import follow, state
 from app.application.things import class_links, slot_queries
 from db.models import ThingClass, ThingClassLink
 
@@ -44,6 +44,24 @@ async def present(db: AsyncSession, workspace_id: UUID, classes: list[ThingClass
         await state.classes_by_id(db, workspace_id, [i for i in accepts_ids if i not in names])
     )
 
+    sources = {
+        field_id: await follow.source_name(db, workspace_id, field_id, None)
+        for field_id in {item.follows_field_id for cls in classes for item in cls.fields}
+        if field_id is not None
+    }
+
+    def follows_out(item) -> dict | None:
+        if item.follows_column is not None:
+            name = follow.source_name_of_column(item.follows_column)
+            return {"field_id": None, "column": item.follows_column, "name": name}
+        if item.follows_field_id is not None and sources.get(item.follows_field_id):
+            return {
+                "field_id": item.follows_field_id,
+                "column": None,
+                "name": sources[item.follows_field_id],
+            }
+        return None
+
     def field_out(item) -> dict:
         values_count, slotted_count = usage[item.id]
         accepts = [names[i] for i in item.accepts_class_ids if i in names]
@@ -56,6 +74,8 @@ async def present(db: AsyncSession, workspace_id: UUID, classes: list[ThingClass
             "min": item.min_count,
             "max": item.max_count,
             "accepts_classes": [{"id": cls.id, "name": cls.name} for cls in accepts],
+            "default": item.default_value,
+            "follows": follows_out(item),
             "values_count": values_count,
             "slotted_count": slotted_count,
         }

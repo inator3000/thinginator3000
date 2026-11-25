@@ -195,6 +195,16 @@ export function fieldEditLines(
 }
 
 /** Field edits as one row: the field's own line when it is one, else how many and which. */
+// A class field's values written by the server, not typed: a class applied
+// or a block shown (their defaults, what their fields follow), the class
+// editor's "Fill empty things too" and Duplicate's "Copy values".
+const FILLED_BECAUSE: Record<string, string> = {
+  class_applied: 'defaults of the class',
+  builtin_added: 'defaults of the block',
+  default: 'the field’s default',
+  copied: 'copied from the field it duplicates',
+}
+
 export function editView(lines: FieldLine[]): EventView {
   const [only] = lines
   if (lines.length === 1 && only) return { kind: only.kind, title: only.title, meta: only.meta }
@@ -361,8 +371,13 @@ function describeKnownEvent(
       }
     }
     case 'updated':
-    case 'fields_changed':
       return editView(fieldEditLines(event) ?? [])
+    case 'fields_changed': {
+      // Values the Thing got without typing: why, beside what changed.
+      const view = editView(fieldEditLines(event) ?? [])
+      const why = FILLED_BECAUSE[String(payload.reason ?? '')]
+      return why ? { ...view, meta: [view.meta, why].filter(Boolean).join(' · ') } : view
+    }
     case 'child_deleted':
       return {
         kind: 'removed',

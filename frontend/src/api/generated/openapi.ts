@@ -2876,6 +2876,30 @@ export interface paths {
         patch: operations["update_workspace_api_workspaces__workspace_id__patch"];
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/default-classes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Default Classes
+         * @description Set the workspace's default classes for new things (its owners and
+         *     editors): every new Thing that is not a place gets them, in this order,
+         *     unless the request that makes it names its own ``class_ids``. Custom
+         *     classes of the workspace only (422 ``settings.default_class_not_found``);
+         *     ``[]`` for none. A class deleted leaves the list.
+         */
+        put: operations["set_default_classes_api_workspaces__workspace_id__default_classes_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/default-search": {
         parameters: {
             query?: never;
@@ -3197,6 +3221,15 @@ export interface components {
          * @description A custom field of a built-in class: ``ClassFieldIn`` without slots.
          */
         BuiltinFieldIn: {
+            copy_values_from?: components["schemas"]["FieldSourceIn"] | null;
+            /** Default */
+            default?: string | null;
+            /**
+             * Fill Empty
+             * @default false
+             */
+            fill_empty?: boolean;
+            follows?: components["schemas"]["FieldSourceIn"] | null;
             /** Id */
             id?: string | null;
             /** Name */
@@ -3639,6 +3672,15 @@ export interface components {
         ClassFieldIn: {
             /** Accepts Class Ids */
             accepts_class_ids?: string[];
+            copy_values_from?: components["schemas"]["FieldSourceIn"] | null;
+            /** Default */
+            default?: string | null;
+            /**
+             * Fill Empty
+             * @default false
+             */
+            fill_empty?: boolean;
+            follows?: components["schemas"]["FieldSourceIn"] | null;
             /** Id */
             id?: string | null;
             /** Max */
@@ -3663,6 +3705,9 @@ export interface components {
         ClassFieldOut: {
             /** Accepts Classes */
             accepts_classes: components["schemas"]["ClassRefOut"][];
+            /** Default */
+            default: string | null;
+            follows: components["schemas"]["FieldSourceOut"] | null;
             /**
              * Id
              * Format: uuid
@@ -4103,6 +4148,16 @@ export interface components {
              */
             scope: "shared" | "personal";
         };
+        /** DefaultClassesIn */
+        DefaultClassesIn: {
+            /** Class Ids */
+            class_ids: string[];
+        };
+        /** DefaultClassesOut */
+        DefaultClassesOut: {
+            /** Default Classes */
+            default_classes: components["schemas"]["ClassRefOut"][];
+        };
         /** DefaultSearchIn */
         DefaultSearchIn: {
             /** Default Search */
@@ -4179,6 +4234,32 @@ export interface components {
             key: string;
             /** Label */
             label: string;
+        };
+        /**
+         * FieldSourceIn
+         * @description What a field follows or copies its values from: another field of the
+         *     workspace (``field_id``) or a built-in column (``column``: ``price``,
+         *     ``manufacturer``…), one of the two.
+         */
+        FieldSourceIn: {
+            /** Column */
+            column?: string | null;
+            /** Field Id */
+            field_id?: string | null;
+        };
+        /**
+         * FieldSourceOut
+         * @description The source a field follows: a field (``field_id``) or a built-in column
+         *     (``column``), and how the class editor names it ("Purchase & warranty →
+         *     Price").
+         */
+        FieldSourceOut: {
+            /** Column */
+            column: string | null;
+            /** Field Id */
+            field_id: string | null;
+            /** Name */
+            name: string;
         };
         /**
          * FieldType
@@ -6692,6 +6773,8 @@ export interface components {
             contents: components["schemas"]["WorkspaceContentsOut"];
             /** Created At */
             created_at: string | null;
+            /** Default Classes */
+            default_classes: components["schemas"]["ClassRefOut"][];
             /** Default Currency */
             default_currency: string;
             /** Default Search */
@@ -6936,6 +7019,8 @@ export interface components {
         };
         /** WorkspaceSettingsOut */
         WorkspaceSettingsOut: {
+            /** Default Classes */
+            default_classes: components["schemas"]["ClassRefOut"][];
             /** Default Currency */
             default_currency: string;
             /** Default Search */
@@ -30490,6 +30575,144 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "workspace.owner_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: workspace.not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace.not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body was not received in time */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body is larger than 1048576 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_too_large";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    set_default_classes_api_workspaces__workspace_id__default_classes_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefaultClassesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefaultClassesOut"];
+                };
+            };
+            /** @description The access token is missing, invalid or expired, or its session has ended */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Application error: workspace.editor_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace.editor_required";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

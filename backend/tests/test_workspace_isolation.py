@@ -442,8 +442,8 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
         "POST /api/things.csv": ids(ids="thing_id"),
         # The page opened last, by its id.
         "PUT /api/dashboards/last": ids(id="dashboard_id"),
-        # An item field accepts Things of these classes.
-        "POST /api/classes": ids(accepts_class_id="class_id"),
+        # An item field accepts Things of these classes; a text field follows a field.
+        "POST /api/classes": ids(accepts_class_id="class_id", field_id="text_field_id"),
         # A static list's reservations: B's list with B's visitor's, A's with A's.
         **{
             route: ids(list_id="static_list_id")
@@ -453,7 +453,9 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
                 "DELETE /api/lists/{list_id}/reservations/{reservation_id}",
             )
         },
-        "PUT /api/classes/{class_id}": ids(class_id="spare_class_id", accepts_class_id="class_id"),
+        "PUT /api/classes/{class_id}": ids(
+            class_id="spare_class_id", accepts_class_id="class_id", field_id="text_field_id"
+        ),
         "DELETE /api/classes/{class_id}": ids(class_id="spare_class_id"),
         # Starting A's pending import makes it run: the delete takes the one that ran.
         "DELETE /api/imports/{import_id}": ids(import_id="finished_import_id"),
@@ -479,7 +481,16 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
 def _class_body(name: str, ids: dict[str, str]) -> dict:
     return {
         "name": name,
-        "fields": [{"name": "Bay", "type": "item", "accepts_class_ids": [ids["accepts_class_id"]]}],
+        "fields": [
+            {"name": "Bay", "type": "item", "accepts_class_ids": [ids["accepts_class_id"]]},
+            # Following, or copying the values of, another workspace's field.
+            {
+                "name": "Copy",
+                "type": "text",
+                "follows": {"field_id": ids["field_id"]},
+                "copy_values_from": {"field_id": ids["field_id"]},
+            },
+        ],
     }
 
 
@@ -825,6 +836,9 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "PATCH /api/workspaces/{workspace_id}": {"name": "probe workspace"},
                     "PUT /api/workspaces/{workspace_id}/default-search": {
                         "default_search": "status:any"
+                    },
+                    "PUT /api/workspaces/{workspace_id}/default-classes": lambda ids: {
+                        "class_ids": [ids["class_id"]]
                     },
                     "DELETE /api/workspaces/{workspace_id}": {"confirm_name": "probe doomed"},
                     "PATCH /api/workspaces/{workspace_id}/members/{user_id}": {"role": "owner"},

@@ -8,6 +8,7 @@ from inator_backend_kit.file_storage import CommitCheck
 from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.application.classes import follow
 from app.application.classes import state as class_state
 from app.application.errors import (
     event_not_found,
@@ -18,6 +19,7 @@ from app.application.errors import (
     subtree_changed,
 )
 from app.application.files.cleanup import file_ids_of, remove_stored, remove_unless_committed
+from app.application.settings import workspace_defaults
 from app.application.settings.commands import default_currency
 from app.application.things import (
     asset_ids,
@@ -108,9 +110,12 @@ async def create_thing(
             slot = await slots.check_room(
                 db, workspace_id, payload.parent_id, payload.slot_field_id, None
             )
+        # Left out, a new Thing (not a place) gets the workspace's default classes.
+        class_ids = payload.class_ids
+        if "class_ids" not in payload.model_fields_set and not payload.is_place:
+            class_ids = await workspace_defaults.default_class_ids(db, workspace_id)
         classes = [
-            await class_links.owned_class(db, workspace_id, class_id)
-            for class_id in payload.class_ids
+            await class_links.owned_class(db, workspace_id, class_id) for class_id in class_ids
         ]
         if "asset_id" in payload.model_fields_set:
             asset_id = payload.asset_id
@@ -166,13 +171,17 @@ async def create_thing(
                     {"field": presenters.field_ref(*slot), "child": presenters.ref(thing)},
                 )
             )
+        # The custom fields of the blocks it shows, with their defaults and sources.
+        db.add_all(await builtin.fill_shown(db, workspace_id, thing, list(builtin.BLOCKS.values())))
         for cls in classes:
             await class_links.link_class(db, workspace_id, thing, cls)
         if payload.field_values:
             state_now = (await class_state.load(db, workspace_id, [thing.id]))[thing.id]
+            changed: list[UUID] = []
             changes = await write_values(
-                db, workspace_id, thing.id, state_now, payload.field_values
+                db, workspace_id, thing.id, state_now, payload.field_values, changed
             )
+            changes += await follow.propagate(db, workspace_id, thing, changed)
             if changes:
                 db.add(event(workspace_id, thing.id, "fields_changed", {"changes": changes}))
         await db.flush()
@@ -207,17 +216,14 @@ async def update_thing(
             else (remove_class_ids or [], add_class_ids or [])
         )
         field_values = patch.pop("field_values", None)
-        if (
-            patch.get("asset_id") is not None
-            or class_ids is not None
-            or field_values is not None
-            or status_inside
-        ):
+        if patch or shown or class_ids is not None or field_values is not None or status_inside:
             # Asset ids are handed out, and the classes' edits and deletes check
-            # the Things that carry them, under this lock; what is inside a
-            # Thing stays inside it while its status spreads.
+            # the Things that carry them (and the values following fields get
+            # from a changed column), under this lock; what is inside a Thing
+            # stays inside it while its status spreads.
             await tree.lock_tree(db, workspace_id)
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+        was_shown = {block.flag: getattr(thing, block.flag) for block in builtin.BLOCKS.values()}
         if patch.get("asset_id") is not None:
             await asset_ids.check_free(db, workspace_id, patch["asset_id"], thing.id)
         # A priced Thing always has a currency, whichever of the two the patch names.
@@ -298,25 +304,43 @@ async def update_thing(
             else:
                 blocks += await builtin.hide_block(db, workspace_id, thing, block)
         db.add_all(blocks)
+        # A block shown by this save: its custom fields' defaults and sources.
+        newly_shown = [
+            block
+            for block in builtin.BLOCKS.values()
+            if getattr(thing, block.flag) and not was_shown[block.flag]
+        ]
+        if newly_shown:
+            await db.flush()
+            filled = await builtin.fill_shown(db, workspace_id, thing, newly_shown)
+            db.add_all(filled)
+            blocks += filled
         classes_changed = False
         if class_ids is not None:
             classes_changed = await class_links.change_classes(db, workspace_id, thing, *class_ids)
+        value_changes: list[dict] = []
+        changed_fields: list[UUID] = []
         if field_values:
             classes_now = (await class_state.load(db, workspace_id, [thing.id]))[thing.id]
             value_changes = await write_values(
-                db, workspace_id, thing.id, classes_now, payload.field_values
+                db, workspace_id, thing.id, classes_now, payload.field_values, changed_fields
             )
-            if value_changes:
-                db.add(
-                    event(
-                        workspace_id,
-                        thing.id,
-                        "fields_changed",
-                        {"changes": value_changes},
-                        save_id,
-                    )
+        # What follows a column or a field this save changed, unless changed by hand.
+        followed = await follow.propagate(
+            db, workspace_id, thing, changed_fields, [column for column in changes]
+        )
+        value_changes += followed
+        if value_changes:
+            db.add(
+                event(
+                    workspace_id,
+                    thing.id,
+                    "fields_changed",
+                    {"changes": value_changes},
+                    save_id,
                 )
-                classes_changed = True
+            )
+            classes_changed = True
         if (
             changes
             or notes_changed

@@ -40,8 +40,11 @@ from app.application import errors, thing_query
 from app.application.classes import starter
 from app.application.files.cleanup import remove_stored
 from app.application.imports.preview import is_active
+from app.application.settings import workspace_defaults
 from app.application.settings.commands import default_search
 from app.contracts.workspaces import (
+    DefaultClassesIn,
+    DefaultClassesOut,
     DefaultSearchIn,
     DefaultSearchOut,
     WorkspaceContentsOut,
@@ -345,6 +348,10 @@ async def detail(db: AsyncSession, user: Any, workspace_id: UUID) -> WorkspaceDe
         warranty_soon_days=workspace.warranty_soon_days,
         warranty_ended_days=workspace.warranty_ended_days,
         default_search=default_search(workspace),
+        default_classes=[
+            {"id": cls.id, "name": cls.name}
+            for cls in await workspace_defaults.default_classes(db, workspace_id)
+        ],
         created_at=_aware(workspace.created_at),
         contents=await _contents(db, workspace_id),
         members=members,
@@ -427,6 +434,29 @@ async def set_default_search(
         await db.flush()
         await uow.commit()
         return DefaultSearchOut(default_search=text)
+
+
+async def set_default_classes(
+    db: AsyncSession,
+    user: Any,
+    workspace_id: UUID,
+    payload: DefaultClassesIn,
+    uow_factory: UnitOfWorkFactory,
+) -> DefaultClassesOut:
+    """Its owners and editors, who add its Things, set the classes every new
+    Thing (not a place) gets: custom classes of the workspace, in order
+    (422 ``settings.default_class_not_found`` for any other)."""
+
+    async with uow_factory() as uow:
+        found = await _membership(db, user, workspace_id, for_update=True)
+        if found.membership.role not in (OWNER, EDITOR):
+            raise errors.workspace_editor_required()
+        await workspace_defaults.set_default_classes(db, workspace_id, payload.class_ids)
+        classes = await workspace_defaults.default_classes(db, workspace_id)
+        await uow.commit()
+        return DefaultClassesOut(
+            default_classes=[{"id": cls.id, "name": cls.name} for cls in classes]
+        )
 
 
 async def delete_workspace(

@@ -51,7 +51,14 @@ describe('the class editor', () => {
       name: 'Server',
       description: null,
       fields: [
-        { name: 'Hostname', type: 'text', required: true, unit: null },
+        {
+          name: 'Hostname',
+          type: 'text',
+          required: true,
+          unit: null,
+          default: null,
+          follows: null,
+        },
         // A max below the minimum would be refused: it rises to the minimum.
         { name: 'RAM', type: 'item', min: 2, max: 2, accepts_class_ids: ['c-mem'] },
       ],

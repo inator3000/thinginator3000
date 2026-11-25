@@ -6,7 +6,7 @@ import type {
   Thing,
 } from '../api/contracts'
 import { blockFields, orderedBlock } from './builtinFields'
-import { type FieldDraft, fieldDrafts, fieldErrors } from './classes'
+import { type FieldDraft, fieldDrafts, fieldErrors, valueFieldPayload } from './classes'
 import type { ThingDraft } from './thingForm'
 
 /** The built-in classes: columns of every Thing, each shown on a Thing or not. */
@@ -157,6 +157,7 @@ export function builtinPayload(cls: BuiltinClass, draft: BuiltinDraft): BuiltinC
         type: field.type === 'item' ? 'text' : field.type,
         unit: field.type === 'number' ? field.unit.trim() || null : null,
         required: field.required,
+        ...valueFieldPayload(field),
       }),
     ),
     // Built-in fields by column, custom ones by their index in `fields`.

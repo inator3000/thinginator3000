@@ -530,6 +530,19 @@ class ClassField(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, Base):
     required: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     min_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     max_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # ``text``, ``number`` and ``url``: the value a Thing gets when the class is
+    # applied to it (or, on a built-in class's row, when it shows the block),
+    # stored as the field stores a value; never written into Things that have
+    # the class already unless the editor asks for it (``fill_empty``).
+    default_value: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The source this field follows (``app.application.classes.follow``): another
+    # field of the workspace, or a built-in column (``price``). A change of the
+    # source's value on a Thing is written into this field on that Thing, until
+    # this field is changed by hand there (``ThingFieldUnfollowed``).
+    follows_field_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("class_fields.id", ondelete="SET NULL"), nullable=True
+    )
+    follows_column: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     # ``item`` only: the classes the slot is meant for, in order (none = any thing).
     accepts: Mapped[list[ClassFieldAccept]] = relationship(
@@ -635,6 +648,49 @@ class ThingFieldValue(WorkspaceOwnedMixin, Base):
     field_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     text_value: Mapped[str | None] = mapped_column(Text, nullable=True)
     number_value: Mapped[Decimal | None] = mapped_column(Numeric(24, 6), nullable=True)
+
+
+class ThingFieldUnfollowed(WorkspaceOwnedMixin, Base):
+    """A Thing on which a following field was changed by hand: it lives on its
+    own there, whatever its source does next. Goes with the Thing and the field."""
+
+    __tablename__ = "thing_field_unfollowed"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["thing_id", "workspace_id"],
+            ["things.id", "things.workspace_id"],
+            name="fk_thing_field_unfollowed_thing_workspace",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["field_id", "workspace_id"],
+            ["class_fields.id", "class_fields.workspace_id"],
+            name="fk_thing_field_unfollowed_field_workspace",
+            ondelete="CASCADE",
+        ),
+        Index("ix_thing_field_unfollowed_workspace_field", "workspace_id", "field_id"),
+    )
+
+    thing_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    field_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+
+
+class WorkspaceDefaultClass(WorkspaceOwnedMixin, Base):
+    """A class every new Thing of the workspace gets (Settings → Default classes
+    for new things), in order; not a place. Goes with the class."""
+
+    __tablename__ = "workspace_default_classes"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["class_id", "workspace_id"],
+            ["thing_classes.id", "thing_classes.workspace_id"],
+            name="fk_workspace_default_classes_class_workspace",
+            ondelete="CASCADE",
+        ),
+    )
+
+    class_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer)
 
 
 class ThingSlotOverride(WorkspaceOwnedMixin, Base):

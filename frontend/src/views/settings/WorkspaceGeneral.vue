@@ -218,6 +218,55 @@ async function saveSearch() {
   }
 }
 
+// Default classes for new things: the Add form starts with them picked, and
+// a Thing made without naming its classes (the API, an import) gets them;
+// never a place. Its owners and editors pick them, among this workspace's
+// own classes; each pick saves.
+const classChoices = ref<{ value: string; label: string }[]>([])
+const savingClasses = ref(false)
+const defaultClassIds = computed(() => detail.value?.default_classes.map((cls) => cls.id) ?? [])
+const defaultClassNames = computed(
+  () => detail.value?.default_classes.map((cls) => cls.name).join(', ') || 'None',
+)
+async function loadClassChoices() {
+  try {
+    const found = await api.classes({ workspace: false, headers: { 'X-Workspace-ID': props.id } })
+    classChoices.value = found.items.map((cls) => ({ value: cls.id, label: cls.name }))
+  } catch {
+    classChoices.value = []
+  }
+}
+watch(
+  [canSearchEdit, () => props.id],
+  ([now]) => {
+    if (now) void loadClassChoices()
+  },
+  { immediate: true },
+)
+async function pickDefaultClasses(value: string | number | (string | number)[] | null) {
+  if (!detail.value || !canSearchEdit.value || savingClasses.value) return
+  const ids = Array.isArray(value) ? value.map(String) : []
+  if (ids.join() === defaultClassIds.value.join()) return
+  savingClasses.value = true
+  try {
+    const saved = await api.setDefaultClasses(props.id, ids)
+    detail.value = { ...detail.value, default_classes: saved.default_classes }
+    settings.adoptDefaultClasses(
+      props.id,
+      saved.default_classes.map((cls) => cls.id),
+    )
+    toast.success(
+      saved.default_classes.length
+        ? 'New things start with these classes'
+        : 'New things start without a class',
+    )
+  } catch (error) {
+    toast.error(requestFailureMessage(error, 'The default classes could not be saved'))
+  } finally {
+    savingClasses.value = false
+  }
+}
+
 const exporting = ref(false)
 // An import adds to the workspace in use, which is this one: what it brought shows in the count.
 const importing = ref(false)
@@ -430,6 +479,29 @@ function openDelete() {
             <code v-else class="t-workspace-value">{{
               detail.default_search || 'Everything'
             }}</code>
+          </SettingsRow>
+        </SettingsGroup>
+        <SettingsGroup title="New things">
+          <SettingsRow
+            label="Default classes"
+            :layout="wideLayout"
+            :description="
+              canSearchEdit
+                ? 'Add starts with them picked, their fields with their defaults; a place gets none.'
+                : 'Add starts with them picked. The workspace’s owners and editors change them.'
+            "
+          >
+            <ComboBox
+              v-if="canSearchEdit"
+              :model-value="defaultClassIds"
+              :options="classChoices"
+              multiple
+              placeholder="None"
+              :disabled="savingClasses"
+              aria-label="Default classes for new things"
+              @update:model-value="pickDefaultClasses"
+            />
+            <span v-else class="t-workspace-value">{{ defaultClassNames }}</span>
           </SettingsRow>
         </SettingsGroup>
         <SettingsGroup title="Contents">
