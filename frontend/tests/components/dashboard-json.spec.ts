@@ -1113,4 +1113,25 @@ describe('As YAML, JSON a switch away', () => {
       definition: { name: 'Lab', cards: [] },
     })
   })
+
+  it('opens a JSON file that does not read as JSON, its problem said as JSON’s', async () => {
+    await open([HOME])
+    await pick('Add page', 'Import YAML or JSON…')
+    const input = dialog()?.querySelector<HTMLInputElement>('input[type="file"]')
+    if (!input) throw new Error('No file input')
+    const choose = async (name: string, body: string) => {
+      Object.defineProperty(input, 'files', { value: [new File([body], name)], configurable: true })
+      input.dispatchEvent(new Event('change'))
+      await vi.waitFor(async () => expect(await shown()).toBe(body))
+      await flushPromises()
+    }
+    // By its name, and, named otherwise, by how it starts.
+    for (const name of ['Lab.dashboard.json', 'Lab.txt']) {
+      const broken = '{\n  "name": "Lab",\n  "cards": [}\n}\n'
+      await choose(name, broken)
+      expect(dialog()?.querySelector('.cm-content[aria-label="Page as JSON"]'), name).not.toBeNull()
+      await vi.waitFor(() => expect(text(dialog())).toMatch(/Not JSON.*Line 3, column \d+/))
+      expect(text(dialog())).not.toContain('Not YAML')
+    }
+  })
 })

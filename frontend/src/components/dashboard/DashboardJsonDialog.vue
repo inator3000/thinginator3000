@@ -376,11 +376,20 @@ async function readFile(event: Event) {
   if (!file || !codec.value) return
   // A JSON file (an older export) opens laid out as JSON; any other as it
   // is, as YAML (its comments shown, though not imported), a problem
-  // reading it said under it.
+  // reading it said under it. A file that does not read is JSON when it is
+  // named so, or when it is not YAML and starts as JSON does, so its
+  // problem is said as JSON's.
   const raw = await file.text()
   const json = codec.value.parseData(raw, 'json')
-  format.value = 'value' in json ? 'json' : 'yaml'
-  text.value = 'value' in json ? codec.value.stringifyData(json.value, 'json') : raw
+  if ('value' in json) {
+    format.value = 'json'
+    text.value = codec.value.stringifyData(json.value, 'json')
+  } else {
+    const named = /\.json$/i.test(file.name)
+    const yaml = !named && 'value' in codec.value.parseData(raw, 'yaml')
+    format.value = named || (!yaml && /^\s*[{[]/.test(raw)) ? 'json' : 'yaml'
+    text.value = raw
+  }
   problems.value = []
 }
 </script>
