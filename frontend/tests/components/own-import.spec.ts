@@ -74,10 +74,11 @@ describe('the Thinginator import', () => {
     expect(text()).toContain('History')
     expect(text()).toContain('2 new classes, 1 class is already here')
     expect(text()).toContain('Сервер has other fields than yours: it comes as Сервер (2)')
-    expect(text()).toContain('2 asset ids are already taken: those things get the next free')
+    // Taken asset ids are left out unless the owner says otherwise, as for Homebox.
+    expect(text()).toContain('Skip existing (by asset id)')
+    expect(text()).toContain('2 skipped · 2 new')
     // Homebox's questions do not apply: its prices name their currency.
     expect(text()).not.toContain('Prices are in')
-    expect(text()).not.toContain('Skip them')
     expect(text()).toContain('Put it in')
   })
 

@@ -186,21 +186,22 @@ describe('the Homebox import card', () => {
     expect(api.importStatus).toHaveBeenCalledTimes(1)
   })
 
-  it('sends the skip choice when the owner picks it', async () => {
+  it('sends the renumber choice when the owner unticks Skip existing', async () => {
     api.imports.mockResolvedValue({ items: [job()] })
     api.startImport.mockResolvedValue(job({ status: 'done', done: 7 }))
     wrapper = mount(ImportFlow, { attachTo: document.body })
     await flushPromises()
-    const skip = [...document.body.querySelectorAll('[role="radio"], button')].find(
-      (element) => element.textContent?.trim() === 'Skip them',
-    ) as HTMLElement
+    const skip = [...document.body.querySelectorAll('label')]
+      .find((element) => element.textContent?.includes('Skip existing (by asset id)'))
+      ?.querySelector('input') as HTMLInputElement
+    expect(skip.checked).toBe(true)
     skip.click()
     await flushPromises()
     button('Import').click()
     await flushPromises()
     expect(api.startImport).toHaveBeenCalledExactlyOnceWith(
       ID,
-      expect.objectContaining({ conflict_policy: 'skip' }),
+      expect.objectContaining({ conflict_policy: 'renumber' }),
     )
   })
 
