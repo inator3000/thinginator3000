@@ -323,6 +323,23 @@ describe('a static list', () => {
     expect(names()).toEqual(['Lens', 'Amp'])
   })
 
+  it('takes it out of the list it asked about, even when the page went on to another', async () => {
+    const GIFTS = { ...WISHLIST, id: 'l-gifts', name: 'Gifts' }
+    api.getList.mockImplementation(async (id: string) => (id === GIFTS.id ? GIFTS : WISHLIST))
+    api.removeListItem.mockResolvedValue({})
+    await open()
+    await pick('Tripod: list item actions', 'Remove from list')
+    await router.push('/lists/l-gifts')
+    await settle()
+    expect(api.getList).toHaveBeenLastCalledWith('l-gifts')
+    dialogButton('Take out')?.click()
+    await settle()
+    expect(api.removeListItem).toHaveBeenCalledTimes(1)
+    expect(api.removeListItem).toHaveBeenCalledWith('l-wish', ITEMS[2]!.thing.id)
+    // Gifts, shown now, still holds its own Tripod.
+    expect(names()).toEqual(['Lens', 'Amp', 'Tripod'])
+  })
+
   it('shows a table with a Note column, and the table it picks is kept as the list’s', async () => {
     api.getList.mockResolvedValue({ ...WISHLIST, view: 'table', columns: ['name', 'status'] })
     await open()

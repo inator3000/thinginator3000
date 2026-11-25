@@ -393,11 +393,13 @@ async function remove(item: ListItem) {
   const from = list.value
   if (!from) return
   if (!(await confirmAction(takeOutQuestion(item.thing.name, from.name)))) return
-  if (list.value?.id !== from.id) return
   try {
-    await api.removeListItem(list.value.id, item.thing.id)
-    items.value = items.value.filter((one) => one.thing.id !== item.thing.id)
-    list.value = { ...list.value, item_count: items.value.length }
+    // The list asked about, even if the page has gone on to another since.
+    await api.removeListItem(from.id, item.thing.id)
+    if (list.value?.id === from.id) {
+      items.value = items.value.filter((one) => one.thing.id !== item.thing.id)
+      list.value = { ...list.value, item_count: items.value.length }
+    }
     toast.success(`“${item.thing.name}” taken out of the list`)
   } catch (error) {
     toast.error(requestFailureMessage(error, 'It could not be taken out'))
