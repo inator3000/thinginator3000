@@ -741,7 +741,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
 - **API tokens** are created without the account's password (an account
   that signs in through OIDC has none); the new token's quick start is a
   request that works as shown, `curl -H "X-API-Token: …"
-  <origin>/api/tokens/whoami`.
+  <origin>/api/tokens/whoami`. A token's details say when it expires and
+  when it was last used as the date and time with the zone and how far it
+  is: "expires … (in 29 days)", "last used … (2 hours ago)"; an expired
+  one "expired … (10 days ago)" (UI kit 2.13.0).
 
 ### Running it yourself
 
