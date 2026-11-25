@@ -1,4 +1,5 @@
-// "Bought on" Today / Yesterday, on the local calendar; "Warranty until" +1y /
+// "Bought on" Today / Yesterday, on the calendar of the page's zone (the day
+// the date picker marks as today); "Warranty until" +1y /
 // +2y / +3y: calendar years from the day it was bought, or from today (and the
 // form says so) without one; none where the workspace leaves either out. The
 // chips are the kit's quick picks: a press fills the date, the chip holding
@@ -11,13 +12,25 @@ import { emptyDraft } from '../../src/lib/thingForm'
 import { boughtChoices, warrantyChoices } from '../../src/lib/warranty'
 
 describe('the purchase day choices', () => {
-  it('are today and yesterday on the local calendar, across a month and a year', () => {
-    // Late in the evening: the local day, not the UTC one.
-    expect(boughtChoices(new Date(2030, 5, 15, 23, 30))).toEqual([
-      { label: 'Today', value: '2030-06-15' },
-      { label: 'Yesterday', value: '2030-06-14' },
+  // 21:30 UTC on 15 June 2030: already the 16th in Tokyo, still the 15th in New York
+  // (and in Kyiv, where the tests run, the 16th: neither zone is the device's).
+  const evening = new Date(Date.UTC(2030, 5, 15, 21, 30))
+
+  it("are today and yesterday on the page's zone's calendar, not the UTC one", () => {
+    expect(boughtChoices(evening, 'Asia/Tokyo')).toEqual([
+      { label: 'Today', value: '2030-06-16' },
+      { label: 'Yesterday', value: '2030-06-15' },
     ])
-    expect(boughtChoices(new Date(2031, 0, 1, 0, 10)).map((choice) => choice.value)).toEqual([
+    expect(boughtChoices(evening, 'America/New_York').map((choice) => choice.value)).toEqual([
+      '2030-06-15',
+      '2030-06-14',
+    ])
+  })
+
+  it('cross a year', () => {
+    // 20:10 UTC on 31 December: New Year in Tokyo, still the 31st in Kyiv.
+    const newYear = new Date(Date.UTC(2030, 11, 31, 20, 10))
+    expect(boughtChoices(newYear, 'Asia/Tokyo').map((choice) => choice.value)).toEqual([
       '2031-01-01',
       '2030-12-31',
     ])
@@ -25,11 +38,11 @@ describe('the purchase day choices', () => {
 })
 
 describe('the warranty choices', () => {
-  // Late in the evening: the local day, not the UTC one.
-  const today = new Date(2030, 5, 15, 23, 30)
+  // 21:30 UTC on 15 June 2030: still the 15th in New York, the 16th in Kyiv.
+  const evening = new Date(Date.UTC(2030, 5, 15, 21, 30))
 
   it('go from the day it was bought', () => {
-    expect(warrantyChoices('2024-02-29', today)).toEqual({
+    expect(warrantyChoices('2024-02-29', evening, 'America/New_York')).toEqual({
       fromToday: false,
       choices: [
         { years: 1, label: '+1y', until: '2025-02-28' },
@@ -39,9 +52,9 @@ describe('the warranty choices', () => {
     })
   })
 
-  it('go from today, on the local calendar, without that day', () => {
+  it("go from today, on the page's zone's calendar, without that day", () => {
     for (const bought of [null, '', 'not a day']) {
-      const { fromToday, choices } = warrantyChoices(bought, today)
+      const { fromToday, choices } = warrantyChoices(bought, evening, 'America/New_York')
       expect(fromToday).toBe(true)
       expect(choices.map((choice) => choice.until)).toEqual([
         '2031-06-15',
