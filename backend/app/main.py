@@ -20,6 +20,7 @@ from inator_backend_kit.dependency_error_responses import (
 )
 from inator_backend_kit.http_errors import install_application_error_handler
 from inator_backend_kit.oidc import oidc_config_from_env
+from inator_backend_kit.preferences import preferences_me_extra
 
 from app import config
 from app.application.accounts.rules import account_row
@@ -49,6 +50,7 @@ from db.models import (
     OidcIdentity,
     User,
     UserAvatar,
+    UserPreferences,
 )
 from db.session import dispose_database, get_session
 
@@ -137,8 +139,11 @@ auth = create_auth_bundle(
     token_prefix="thing_",
     profile_fields=("avatar_url", "locale", "email"),
     after_register_fn=provision_personal_workspace,
-    # The workspaces, and the account's picture (``avatar``).
-    me_extra_fn=avatar_me_extra(UserAvatar, workspace_me_extra),
+    # The workspaces, the account's picture (``avatar``) and how it wants
+    # dates and times written (``preferences``).
+    me_extra_fn=preferences_me_extra(
+        UserPreferences, avatar_me_extra(UserAvatar, workspace_me_extra)
+    ),
     get_current_workspace=get_jwt_workspace,
     # Invites read THING-XXXX-XXXX-XXXX and are stored only hashed.
     invite_code_prefix="THING",

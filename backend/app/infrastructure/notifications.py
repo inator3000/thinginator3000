@@ -37,6 +37,7 @@ from db.models import (
     NotificationPreference,
     NotificationSettings,
     PushSubscription,
+    UserPreferences,
 )
 from db.session import get_session
 
@@ -58,7 +59,13 @@ def ntfy_sender() -> NtfySender:
 @lru_cache
 def installation() -> InstallationNotifications:
     return notifications_for_installation(
-        EVENTS, TABLES, get_session(), push=push(), ntfy=ntfy_sender()
+        EVENTS,
+        TABLES,
+        get_session(),
+        push=push(),
+        ntfy=ntfy_sender(),
+        # The dates a notice names, in each recipient's format and zone.
+        preferences_model=UserPreferences,
     )
 
 

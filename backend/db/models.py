@@ -26,6 +26,7 @@ from inator_backend_kit.notifications import (
     NotificationSettingsMixin,
 )
 from inator_backend_kit.oidc import UUIDv7OidcIdentityMixin
+from inator_backend_kit.preferences import UUIDv7UserPreferencesMixin
 from inator_backend_kit.push import UUIDv7PushSubscriptionMixin
 from sqlalchemy import (
     JSON,
@@ -86,6 +87,15 @@ class UserAvatar(UUIDv7UserAvatarMixin, Base):
     server re-encoded, one row per account, gone with it."""
 
     __tablename__ = "user_avatars"
+
+
+class UserPreferences(UUIDv7UserPreferencesMixin, Base):
+    """How the account wants dates and times written (backend-kit
+    ``preferences``): date format, clock, first day of the week and zone, the
+    same in every browser and in its notifications. One row per account, none
+    until its first change, gone with it."""
+
+    __tablename__ = "user_preferences"
 
 
 class BrowserSession(UUIDv7BrowserSessionMixin, Base):

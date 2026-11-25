@@ -229,10 +229,6 @@ def thing_link(thing_id: UUID, workspace_id: UUID) -> str:
     return f"/things/{thing_id}?{urlencode({'workspace': str(workspace_id)})}"
 
 
-def short_day(day: date) -> str:
-    return f"{day.day} {day:%b}"
-
-
 async def open_entries(db: AsyncSession, workspace_id: UUID, today: date) -> list[Any]:
     """Open entries of the workspace's owned Things from a week back to today."""
 
@@ -283,8 +279,12 @@ async def tell_workspace(
             db,
             user_id=user_id,
             event=MAINTENANCE_DUE if due else MAINTENANCE_OVERDUE,
-            title=f"{entry.title} · {entry.thing_name}",
-            body="Due today" if due else f"Overdue since {short_day(entry.scheduled_on)}",
+            # The names are data, not template (a brace in one is written as
+            # it is); the day is written in the account's date format.
+            title="{entry} · {thing}",
+            body="Due today" if due else "Overdue since {since:date}",
+            texts={"entry": entry.title, "thing": entry.thing_name},
+            dates={"since": entry.scheduled_on},
             url=thing_link(entry.thing_id, workspace_id),
             dedupe_key=f"{'due' if due else 'overdue'}:{entry.id}:{entry.scheduled_on}",
             tag=f"maintenance.entry:{entry.id}",
@@ -298,7 +298,8 @@ async def tell_workspace(
         db,
         user_id=user_id,
         event=MAINTENANCE_DIGEST,
-        title=f"Maintenance · {name}",
+        title="Maintenance · {workspace}",
+        texts={"workspace": name},
         body=body_text(overdue, due_today),
         url=link(workspace_id, overdue),
         dedupe_key=f"digest:{workspace_id}:{day}",

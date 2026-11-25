@@ -723,10 +723,17 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   where the avatar would be, under the Pending group's title (UI kit 2.14.0).
 - **Lists by keyboard.** Every list moves the same way: the arrows,
   Home/End, and one Tab stop per list (UI kit 2.10.0).
-- **Dates** are written one way, as 3 Feb 2026 with a 24-hour clock in
-  the device's time zone. Settings → Account has no date and time
-  preferences yet: the UI kit's group stays off until every date in the app
-  follows it.
+- **Date and time preferences.** Settings → Account → Preferences picks the
+  date format (Auto, `24 Oct 2026`, `24.10.2026`, `2026-10-24`), the clock
+  (Auto, 24h, 12h), the first day of the week (Auto, Mon, Sun, Sat; the date
+  pickers start there) and the time zone (Auto is the browser's). They are
+  the account's, kept on the server (`PATCH /api/auth/preferences`,
+  `preferences` on `/api/auth/me`, migration `0038_user_preferences`), so
+  every browser and the maintenance notices (inbox, push, ntfy) write dates
+  the same way: "Overdue since 14.11.2026". A choice made in a browser
+  before moves to the account on its next sign-in, once. Things' own dates
+  (added, bought, warranty, imports, History) follow them; Auto writes them
+  as the browser's language does, where they were always `3 Feb 2026`.
 - **Settings → Admin** (admins only): every account with when it joined and
   was last seen, drawn as Members (All / Admins / Disabled, a Role column,
   each account's picture; on a phone the role and "joined" under the name),

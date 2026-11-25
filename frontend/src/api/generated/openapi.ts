@@ -352,6 +352,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change Preferences */
+        patch: operations["change_preferences_api_auth_preferences_patch"];
+        trace?: never;
+    };
     "/api/auth/refresh": {
         parameters: {
             query?: never;
@@ -3146,6 +3163,7 @@ export interface components {
             is_admin: boolean;
             /** Locale */
             locale: string | null;
+            preferences: components["schemas"]["DateTimePreferencesOut"];
             /** Username */
             username: string;
             /** Workspaces */
@@ -4147,6 +4165,48 @@ export interface components {
              * @enum {string}
              */
             scope: "shared" | "personal";
+        };
+        /**
+         * DateTimePreferencesIn
+         * @description The fields to change; a field left out stays as it is.
+         */
+        DateTimePreferencesIn: {
+            /** Clock */
+            clock?: ("auto" | "24h" | "12h") | null;
+            /** Date Format */
+            date_format?: ("auto" | "named" | "dotted" | "iso") | null;
+            /** Detected Locale */
+            detected_locale?: string | null;
+            /** Detected Time Zone */
+            detected_time_zone?: string | null;
+            /** Time Zone */
+            time_zone?: string | null;
+            /** Week Start */
+            week_start?: ("auto" | "mon" | "sun" | "sat") | null;
+        };
+        /** DateTimePreferencesOut */
+        DateTimePreferencesOut: {
+            /**
+             * Clock
+             * @enum {string}
+             */
+            clock: "auto" | "24h" | "12h";
+            /**
+             * Date Format
+             * @enum {string}
+             */
+            date_format: "auto" | "named" | "dotted" | "iso";
+            /** Detected Locale */
+            detected_locale: string | null;
+            /** Detected Time Zone */
+            detected_time_zone: string | null;
+            /** Time Zone */
+            time_zone: string | null;
+            /**
+             * Week Start
+             * @enum {string}
+             */
+            week_start: "auto" | "mon" | "sun" | "sat";
         };
         /** DefaultClassesIn */
         DefaultClassesIn: {
@@ -6985,6 +7045,8 @@ export interface components {
         };
         /** WorkspaceOut */
         WorkspaceOut: {
+            /** Avatar */
+            avatar?: string | null;
             /**
              * Id
              * Format: uuid
@@ -8322,6 +8384,19 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests from this client; retry after the Retry-After delay */
+            429: {
+                headers: {
+                    /** @description Seconds until the next request can be accepted */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
             /** @description The database is busy; retry after the Retry-After delay */
             503: {
                 headers: {
@@ -9585,6 +9660,106 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "last_sign_in_method";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body is larger than 1048576 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_too_large";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    change_preferences_api_auth_preferences_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DateTimePreferencesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DateTimePreferencesOut"];
+                };
+            };
+            /** @description The access token is missing, invalid or expired, or its session has ended */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The request body was not received in time */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_timeout";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
