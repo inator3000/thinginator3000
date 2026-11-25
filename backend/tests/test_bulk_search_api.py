@@ -560,3 +560,127 @@ async def test_a_failure_after_the_first_write_leaves_nothing_changed(
     for lamp in lamps:
         assert (await alice.ok("GET", f"/api/things/{lamp['id']}"))["status"] == "owned"
         assert [kind for kind, _ in await _history(api_database, lamp["id"])] == ["created"]
+
+
+def _without_ids(value):
+    if isinstance(value, dict):
+        return {key: _without_ids(item) for key, item in value.items() if key != "id"}
+    if isinstance(value, list):
+        return [_without_ids(item) for item in value]
+    return value
+
+
+async def _written(api_database, things: dict[str, str], act) -> list[tuple]:
+    """The History rows ``act`` writes for ``things`` (name → id), ids left out."""
+
+    names = {UUID(thing_id): name for name, thing_id in things.items()}
+
+    async def rows():
+        async with api_database.session_factory() as db:
+            return list(
+                await db.execute(
+                    select(
+                        ThingEvent.id,
+                        ThingEvent.thing_id,
+                        ThingEvent.event_type,
+                        ThingEvent.payload,
+                    ).where(ThingEvent.thing_id.in_(names))
+                )
+            )
+
+    before = {row.id for row in await rows()}
+    await act()
+    return sorted(
+        (
+            (names[row.thing_id], row.event_type, repr(_without_ids(row.payload)))
+            for row in await rows()
+            if row.id not in before
+        ),
+    )
+
+
+async def _shape(alice) -> dict[str, str]:
+    """A room holding a server with a bay (a slot) the disk fills, a crate
+    holding nails, a shelf and a lamp; the disk, the crate and the lamp carry
+    a class already."""
+
+    rack = await alice.ok("POST", "/api/classes", {"name": "Rack"})
+    server_class = await alice.ok(
+        "POST", "/api/classes", {"name": "Server", "fields": [{"name": "Bay", "type": "item"}]}
+    )
+    await alice.ok("POST", "/api/classes", {"name": "Tool"})
+    room = await alice.thing("Room", is_place=True)
+    server = await alice.thing(
+        "Server", is_place=True, parent_id=room["id"], class_ids=[server_class["id"]]
+    )
+    disk = await alice.thing(
+        "Disk",
+        parent_id=server["id"],
+        slot_field_id=server_class["fields"][0]["id"],
+        class_ids=[rack["id"]],
+    )
+    crate = await alice.thing("Crate", is_place=True, parent_id=room["id"], class_ids=[rack["id"]])
+    nails = await alice.thing("Nails", parent_id=crate["id"])
+    shelf = await alice.thing("Shelf", is_place=True)
+    lamp = await alice.thing("Lamp", parent_id=room["id"], class_ids=[rack["id"]])
+    return {thing["name"]: thing["id"] for thing in (room, server, disk, crate, nails, shelf, lamp)}
+
+
+SINGLE_AND_BY_SEARCH = {
+    "move out of a slot elsewhere": ("Disk", "move", {"parent_id": "Shelf"}),
+    "move out of a slot, same parent": ("Disk", "move", {"parent_id": "Server"}),
+    "move to the top level": ("Lamp", "move", {"parent_id": None}),
+    "status": ("Lamp", "status", {"status": "gone"}),
+    "class": ("Lamp", "class", {"class_name": "Tool"}),
+    "delete a leaf": ("Lamp", "delete", {}),
+    "delete, what it held moves up": ("Crate", "delete", {"children": "move_to_parent"}),
+    "delete with all it holds": ("Crate", "delete", {"children": "delete_subtree"}),
+}
+
+
+@pytest.mark.parametrize("case", list(SINGLE_AND_BY_SEARCH))
+async def test_a_thing_changed_by_search_gets_the_history_the_single_route_writes(
+    api_database, case
+) -> None:
+    """The set-based change writes the single routes' History a second time:
+    the same Thing, changed alone and by search, records the same rows."""
+
+    name, action, args = SINGLE_AND_BY_SEARCH[case]
+    written = []
+    for by_search in (False, True):
+        alice = await member(api_database, f"same{int(by_search)}")
+        things = await _shape(alice)
+        thing_id = things[name]
+        listed = await alice.ok("GET", "/api/classes")
+        classes = {cls["name"]: cls["id"] for cls in listed.get("items", listed)}
+        if action == "move":
+            target = things.get(args["parent_id"])
+            single = ("POST", f"/api/things/{thing_id}/move", {"parent_id": target}, {})
+            extra = {"parent_id": target}
+        elif action == "status":
+            single = ("PATCH", f"/api/things/{thing_id}", {"status": args["status"]}, {})
+            extra = {"status": args["status"]}
+        elif action == "class":
+            class_id = classes[args["class_name"]]
+            single = ("POST", f"/api/things/{thing_id}/classes", {"class_id": class_id}, {})
+            extra = {"class_id": class_id}
+        else:
+            single = ("DELETE", f"/api/things/{thing_id}", None, dict(args))
+            extra = dict(args)
+        by_search_payload = {
+            "action": action,
+            "search": {"q": name.lower(), "is_place": action == "delete" and name == "Crate"},
+            "count": 1,
+            **extra,
+        }
+
+        async def act(alice=alice, single=single, payload=by_search_payload, by=by_search):
+            if by:
+                await alice.ok("POST", ROUTE, payload)
+            else:
+                method, path, body, query = single
+                await alice.ok(method, path, body, **query)
+
+        written.append(await _written(api_database, things, act))
+    assert written[0], "the single route wrote History"
+    assert written[1] == written[0]
