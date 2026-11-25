@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import {
   Button,
+  Checkbox,
   ComboBox,
   Field,
   FileDropzone,
@@ -10,7 +11,6 @@ import {
   MetricGrid,
   ModalFooter,
   Progress,
-  SegmentedPicker,
   usePolling,
 } from '@inator/ui-kit/v2'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
@@ -40,7 +40,17 @@ const SUGGESTED_TAGS = ['homebox']
 const job = ref<ThingImport | null>(null)
 const lastDone = ref<ThingImport | null>(null)
 const files = ref<File[]>([])
-const policy = ref<ConflictPolicy>('renumber')
+// A Thing whose asset id is taken here is left out unless the owner unticks
+// "Skip existing": then it comes in with the next free number. Ticked for
+// every new preview, so importing an export of what is here (a backup, a new
+// export of the same Homebox) makes no second copy of it.
+const policy = ref<ConflictPolicy>('skip')
+const skipExisting = computed({
+  get: () => policy.value === 'skip',
+  set: (skip: boolean) => {
+    policy.value = skip ? 'skip' : 'renumber'
+  },
+})
 const settings = useSettingsStore()
 // What the export's prices are in (Homebox records none) and the tags every
 // imported Thing gets; both go with the start.
@@ -75,11 +85,6 @@ const destinationOptions = computed(() => [
   { label: 'Top level', value: '' },
   ...placeChoices.value,
 ])
-
-const policyOptions: { label: string; value: ConflictPolicy }[] = [
-  { label: 'New numbers', value: 'renumber' },
-  { label: 'Skip them', value: 'skip' },
-]
 
 // While the worker has it: one request at a time, none in a hidden tab, and
 // none once the card is gone (the kit's poller).
@@ -116,9 +121,8 @@ async function load() {
     lastDone.value = items.find((item) => item.status === 'done') ?? null
     // A finished import from another visit is history, not the card's state.
     job.value = latest && latest.status !== 'done' ? latest : null
-    if (job.value?.status === 'ready' && job.value.preview.asset_id_conflicts) {
-      policy.value = job.value.conflict_policy
-    }
+    // One that stopped carries on as it ran; one not started yet is ticked, as a new one is.
+    policy.value = job.value?.status === 'failed' ? job.value.conflict_policy : 'skip'
   } catch (error) {
     if (isApiError(error) && error.status === 403) forbidden.value = true
     else failure.value = requestFailureMessage(error, 'Imports could not be loaded')
@@ -165,7 +169,7 @@ async function upload() {
       props.source === 'thinginator'
         ? await api.uploadThinginatorExport(file)
         : await api.uploadHomeboxExport(file)
-    policy.value = 'renumber'
+    policy.value = 'skip'
     resetChoices()
     showAllWarnings.value = false
     files.value = []
@@ -177,7 +181,9 @@ async function upload() {
 }
 
 async function start() {
-  if (!job.value) return
+  // A second press before the page redraws (a double click) sends nothing:
+  // the server would answer it with the same import anyway.
+  if (!job.value || starting.value) return
   starting.value = true
   failure.value = ''
   try {
@@ -260,10 +266,23 @@ const facts = computed(() => {
   ].filter((fact): fact is string => !!fact)
 })
 const policyHint = computed(() =>
-  policy.value === 'renumber'
-    ? 'Your things keep their numbers; the imported ones get the next free numbers.'
-    : 'Imported things with a taken number are left out; what they held goes to the place above.',
+  skipExisting.value
+    ? 'A thing whose asset id is already here is left out; what it holds goes to the place above.'
+    : 'Your things keep their numbers; the imported ones get the next free numbers.',
 )
+// What the start makes of the preview: skipped (an earlier import's, and
+// with the box ticked the taken asset ids) against new.
+const tally = computed(() => {
+  const shown = preview.value
+  if (!shown) return ''
+  const taken = shown.asset_id_conflicts
+  const total = shown.counts.places + shown.counts.things
+  if (skipExisting.value) return `${shown.already_imported + taken} skipped · ${total - taken} new`
+  const renumbered =
+    taken === 1 ? '1 of them with a new asset id' : `${taken} of them with new asset ids`
+  const skipped = shown.already_imported ? `${shown.already_imported} skipped · ` : ''
+  return `${skipped}${total} new, ${renumbered}`
+})
 const metrics = computed(() => {
   const counts = preview.value?.counts
   if (!counts) return []
@@ -354,23 +373,12 @@ const builtinChanges = computed(() =>
       <InlineNotice v-if="preview.already_imported" tone="info">
         {{ alreadyText }}
       </InlineNotice>
-      <p v-if="own && preview.asset_id_conflicts" class="t-import__note">
-        {{ plural(preview.asset_id_conflicts, 'asset id is', 'asset ids are') }}
-        already taken: those things get the next free numbers.
-      </p>
-      <Field
-        v-else-if="preview.asset_id_conflicts"
-        :label="`${plural(preview.asset_id_conflicts, 'asset id is', 'asset ids are')} already taken`"
-        group
-      >
-        <SegmentedPicker
-          v-model="policy"
-          :options="policyOptions"
-          fit="content"
-          aria-label="Taken asset ids"
-        />
-        <p class="t-import__note">{{ policyHint }}</p>
-      </Field>
+      <div v-if="preview.asset_id_conflicts" class="t-import__skip">
+        <Checkbox v-model="skipExisting" :description="policyHint"
+          >Skip existing (by asset id)</Checkbox
+        >
+        <p class="t-import__tally t-mono" aria-live="polite">{{ tally }}</p>
+      </div>
       <InlineNotice v-if="preview.warnings.length" tone="warning">
         <ul class="t-import__warnings">
           <li v-for="warning in preview.warnings" :key="warning.code">
@@ -541,6 +549,14 @@ const builtinChanges = computed(() =>
   flex-direction: column;
   gap: 14px;
   min-width: 0;
+}
+.t-import__skip {
+  display: grid;
+  gap: 6px;
+}
+.t-import__tally {
+  margin: 0;
+  font-size: 13px;
 }
 .t-import__note {
   margin: 0;

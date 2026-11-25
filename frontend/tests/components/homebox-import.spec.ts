@@ -145,13 +145,14 @@ describe('the Homebox import card', () => {
     expect(api.uploadHomeboxExport).toHaveBeenCalledExactlyOnceWith(file)
 
     const text = () => document.body.textContent ?? ''
-    expect(text()).toContain('3 asset ids are already taken')
+    expect(text()).toContain('Skip existing (by asset id)')
+    expect(text()).toMatch(/3 skipped · \d+ new/)
     expect(text()).toContain('Homebox type “test” is not carried over')
-    expect(text()).toContain('the imported ones get the next free numbers')
+    expect(text()).toContain('whose asset id is already here is left out')
     button('Import').click()
     await flushPromises()
     expect(api.startImport).toHaveBeenCalledExactlyOnceWith(ID, {
-      conflict_policy: 'renumber',
+      conflict_policy: 'skip',
       currency: 'UAH',
       tags: ['homebox'],
     })
@@ -239,7 +240,7 @@ describe('the Homebox import card', () => {
     button('Import').click()
     await flushPromises()
     expect(api.startImport).toHaveBeenCalledExactlyOnceWith(ID, {
-      conflict_policy: 'renumber',
+      conflict_policy: 'skip',
       currency: 'USD',
       tags: ['homebox', 'Garage'],
     })

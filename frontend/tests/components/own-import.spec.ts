@@ -92,7 +92,7 @@ describe('the Thinginator import', () => {
     await flushPromises()
 
     expect(api.startImport).toHaveBeenCalledExactlyOnceWith(ID, {
-      conflict_policy: 'renumber',
+      conflict_policy: 'skip',
       destination_id: null,
       tags: [],
     })
