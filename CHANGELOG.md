@@ -715,7 +715,14 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   Avery L7159; 4 × 10, Avery L7654). Scan (the Things page's header) reads
   codes with the camera: ours and Homebox labels' links open their Thing, a
   label number alone finds it, anything else is searched for; What's inside
-  shows a card with a box's name and contents over its code. The camera
+  shows a card with a box's name and contents over its code. The mode (Open,
+  What's inside, Scan several) is the page's first row and governs the camera
+  and the typed number alike. Scan several gathers the Things scanned, each
+  once, for the selection bar (Move, Status, Add to list, …); the selection
+  is kept on the server per account and workspace (`/api/scan-session`), so
+  it survives a reload and shows on the account's other devices, a phone's
+  scans appearing on an open computer within seconds. Clear, or an action on
+  it, ends it; one left alone for 24 hours is over. The camera
   needs HTTPS; the page says when it is refused or missing, and a number can
   be typed instead.
 - **Search everything with /.** `/` (outside a field) or Ctrl K / ⌘K opens
