@@ -518,6 +518,7 @@ function openDelete() {
         </SettingsGroup>
         <SettingsGroup title="New things">
           <SettingsRow
+            anchor="default-classes"
             label="Default classes"
             :layout="wideLayout"
             :description="

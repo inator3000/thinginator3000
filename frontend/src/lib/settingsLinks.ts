@@ -12,6 +12,7 @@ export const GENERAL_ANCHORS: readonly SettingsAnchor[] = [
     keywords: ['warranty', 'days'],
   },
   { key: 'default-search', label: 'Default search', keywords: ['things', 'query', 'filter'] },
+  { key: 'default-classes', label: 'Default classes', keywords: ['new things', 'classes'] },
   { key: 'contents', label: 'Contents', keywords: ['import', 'export'] },
   { key: 'delete-workspace', label: 'Delete workspace' },
 ]
