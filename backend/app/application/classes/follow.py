@@ -229,7 +229,8 @@ async def check_followers(
     outside the save as they are, less those it deletes; the save's own as it
     says), neither follows one itself (a chain) nor takes a type its followers
     outside the save do not have (they would get nothing, or another type).
-    Followers inside the save are matched to it by ``check_source``."""
+    Followers inside the save are matched to it, chains included, by
+    ``check_source``."""
 
     saved = {spec.id: spec for spec in fields if spec.id is not None}
     if not saved:
@@ -245,13 +246,8 @@ async def check_followers(
         )
     ).all():
         outside.setdefault(source_id, set()).add(field_type)
-    inside = {
-        spec.follows.field_id
-        for spec in fields
-        if spec.follows is not None and spec.follows.field_id is not None
-    }
     for field_id, spec in saved.items():
-        if field_id not in outside and field_id not in inside:
+        if field_id not in outside:
             continue
         if spec.follows is not None:
             raise errors.field_source_invalid(spec.name, "other fields follow it")
