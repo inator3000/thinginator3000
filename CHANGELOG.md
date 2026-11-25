@@ -767,6 +767,12 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   `GET /api/workspaces`, migration `0042_workspace_avatars`).
 - **Lists by keyboard.** Every list moves the same way: the arrows,
   Home/End, and one Tab stop per list (UI kit 2.10.0).
+- **Quiet buttons look like buttons.** A secondary action with a label
+  (Unlink and Remove in Settings → Account's sign-in methods, Cancel beside
+  a row's main action, a list's Clear and Done while selecting) has a thin
+  frame at rest instead of reading as bold text on the card. Under the
+  pointer it tints as before, in red for a destructive one, and keeps its
+  size; a row's ⋮ and other icon-only actions stay unframed (UI kit 2.17.0).
 - **Date and time preferences.** Settings → Account → Preferences picks the
   date format (Auto, `24 Oct 2026`, `24.10.2026`, `2026-10-24`), the clock
   (Auto, 24h, 12h), the first day of the week (Auto, Mon, Sun, Sat; the date
