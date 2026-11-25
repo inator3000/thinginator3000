@@ -7,29 +7,26 @@ action changes (``count``). Under the workspace's tree lock the search is
 found again, as the action is applied: another count than the page's (a
 Thing added, moved, deleted meanwhile) changes nothing and answers 409
 thing.bulk_count_changed with the count found now, for the page to ask
-again. Then each Thing goes through the single route's own command, as
-``POST /things:bulk`` takes it, but in one transaction: a Thing the command
-refuses (thing.move_cycle, thing.has_children, …) fails the whole action
-with that route's code and kind, its name before its message, and nothing
-is changed. Files of the Things deleted leave the disk once the transaction
-is committed, never before.
+again. Then the whole set changes in one transaction, a few statements
+whatever its size (``set_based``), so the tree lock is held well under a
+second for thousands of Things. The rules are the single routes': a Thing
+one of them refuses (thing.move_cycle, thing.has_children, …) fails the
+whole action with that route's code and kind, its name before its message,
+and nothing is changed. Files of the Things deleted leave the disk once the
+transaction is committed, never before.
 """
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
-from types import TracebackType
-from typing import Self
 from uuid import UUID
 
 from inator_backend_kit.context import OperationContext
-from inator_backend_kit.errors import ApplicationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
 from app.application.files.cleanup import remove_stored
-from app.application.things import class_links, commands, queries, tree
+from app.application.things import class_links, commands, queries, set_based, tree
 from app.contracts.bulk import (
     BULK_SEARCH_MAX,
     BulkSearchOut,
@@ -39,57 +36,10 @@ from app.contracts.bulk import (
     ThingSearchMoveIn,
     ThingSearchStatusIn,
 )
-from app.contracts.things import ChildrenPolicy, ThingMoveIn, ThingPatch
+from app.contracts.things import ChildrenPolicy
 from app.ports.files import FileStore
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import Thing
-
-
-class _Step:
-    """The unit of work a single route's command opens, inside the action's
-    transaction: its commit writes what the command did and leaves the
-    transaction open; a failure goes on up and the action's rolls it all back."""
-
-    def __init__(self, session: AsyncSession) -> None:
-        self._session = session
-
-    async def __aenter__(self) -> Self:
-        return self
-
-    async def __aexit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        return None
-
-    async def commit(self) -> None:
-        await self._session.flush()
-
-
-class _Steps:
-    def __init__(self, session: AsyncSession) -> None:
-        self._session = session
-
-    def __call__(self) -> _Step:
-        return _Step(self._session)
-
-
-class _RemovedAfterCommit:
-    """The file store, but a file a command removes is only noted: it leaves
-    the disk once the action is committed (a rolled back action keeps it)."""
-
-    def __init__(self, store: FileStore) -> None:
-        self._store = store
-        self.removed: list[UUID] = []
-
-    def remove(self, workspace_id: UUID, file_id: UUID) -> None:
-        del workspace_id
-        self.removed.append(file_id)
-
-    def __getattr__(self, name: str):
-        return getattr(self._store, name)
 
 
 async def _found(
@@ -141,18 +91,16 @@ async def run(
     store: FileStore,
 ) -> BulkSearchOut:
     workspace_id = workspace.workspace_id
-    steps = _Steps(db)
-    files = _RemovedAfterCommit(store)
-    done = unchanged = 0
 
     async with uow_factory() as uow:
         await tree.lock_tree(db, workspace_id)
         # What all of them get is the request's: a parent or a class the
         # workspace does not have fails it whole, before any Thing is tried.
+        parent = cls = None
         if isinstance(payload, ThingSearchMoveIn) and payload.parent_id is not None:
-            await commands.owned_parent(db, workspace_id, payload.parent_id)
+            parent = await commands.owned_parent(db, workspace_id, payload.parent_id)
         if isinstance(payload, ThingSearchClassIn):
-            await class_links.owned_class(db, workspace_id, payload.class_id)
+            cls = await class_links.owned_class(db, workspace_id, payload.class_id)
 
         found = await _found(payload, workspace_id, db)
         if len(found) > BULK_SEARCH_MAX:
@@ -166,88 +114,19 @@ async def run(
         ):
             await _refuse_left_out_inside(payload.exclude_ids, found, workspace_id, db)
 
-        one = _action(payload, workspace, db, steps, files)
-        for thing_id, name in found:
-            try:
-                applied = await one(thing_id)
-            except ApplicationError as error:
-                raise errors.bulk_failed(name, error) from None
-            if applied:
-                done += 1
-            else:
-                unchanged += 1
+        ids = [thing_id for thing_id, _name in found]
+        if isinstance(payload, ThingSearchMoveIn):
+            changed = await set_based.move(db, workspace, ids, parent)
+        elif isinstance(payload, ThingSearchStatusIn):
+            changed = await set_based.set_status(db, workspace, ids, payload.status.value)
+        elif isinstance(payload, ThingSearchClassIn):
+            changed = await set_based.apply_class(db, workspace, ids, cls)
+        else:
+            assert isinstance(payload, ThingSearchDeleteIn)
+            changed = await set_based.delete_things(db, workspace, ids, payload.children)
+        if isinstance(changed, set_based.Refused):
+            raise errors.bulk_failed(changed.name, changed.error)
         await uow.commit()
 
-    await remove_stored(store, workspace_id, files.removed)
-    return BulkSearchOut(count=len(found), done=done, unchanged=unchanged)
-
-
-def _action(
-    payload: ThingSearchBulkIn,
-    workspace: OperationContext,
-    db: AsyncSession,
-    steps: UnitOfWorkFactory,
-    files: FileStore,
-) -> Callable[[UUID], Awaitable[bool]]:
-    """What is done to one Thing: True when it changed, False when it needed nothing."""
-
-    if isinstance(payload, ThingSearchMoveIn):
-        move = ThingMoveIn(parent_id=payload.parent_id)
-
-        async def moved(thing_id: UUID) -> bool:
-            await commands.move_thing(
-                thing_id=thing_id,
-                payload=move,
-                workspace=workspace,
-                db=db,
-                uow_factory=steps,
-                store=files,
-            )
-            return True
-
-        return moved
-
-    if isinstance(payload, ThingSearchStatusIn):
-        patch = ThingPatch.model_validate({"status": payload.status})
-
-        async def set_status(thing_id: UUID) -> bool:
-            await commands.update_thing(
-                thing_id=thing_id, payload=patch, workspace=workspace, db=db, uow_factory=steps
-            )
-            return True
-
-        return set_status
-
-    if isinstance(payload, ThingSearchClassIn):
-
-        async def classed(thing_id: UUID) -> bool:
-            return await class_links.apply_class_once(
-                thing_id=thing_id,
-                class_id=payload.class_id,
-                workspace=workspace,
-                db=db,
-                uow_factory=steps,
-            )
-
-        return classed
-
-    assert isinstance(payload, ThingSearchDeleteIn)
-
-    async def deleted(thing_id: UUID) -> bool:
-        # A Thing inside another found before it, deleted with it
-        # (``delete_subtree``), is gone when its turn comes: done, as asked.
-        try:
-            await commands.delete_thing(
-                thing_id=thing_id,
-                children=payload.children,
-                workspace=workspace,
-                db=db,
-                uow_factory=steps,
-                store=files,
-            )
-        except ApplicationError as error:
-            if error.code != errors.THING_NOT_FOUND:
-                raise
-        return True
-
-    return deleted
+    await remove_stored(store, workspace_id, list(changed.removed_files))
+    return BulkSearchOut(count=len(found), done=changed.done, unchanged=changed.unchanged)

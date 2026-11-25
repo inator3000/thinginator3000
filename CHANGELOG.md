@@ -1011,7 +1011,12 @@ token alone with its account (`username`), `via`, `token_name`,
   before the message, files of the Things deleted leave the disk after the
   commit. A Thing left out inside one deleted with all it holds
   (`delete_subtree`) refuses it whole (409 `thing.bulk_left_out_inside`);
-  with `move_to_parent` it moves up and stays. At most 5000 (400
+  with `move_to_parent` it moves up and stays. A delete without `children`
+  is refused (409 `thing.has_children`) when a Thing found holds anything;
+  with `move_to_parent`, what a deleted Thing held moves up to its nearest
+  holder that stays. Each Thing changed gets the History entry the single
+  route writes. The set changes as one, a few statements whatever its size:
+  the tree lock is held under half a second at 5000. At most 5000 (400
   `thing.bulk_too_many`). Answers `{count, done, unchanged}`.
 - Classes and slots: `/classes`, `/classes/builtin`, `/things/{id}/classes`,
   `/things/{id}/fields`, `/things/{id}/slot`, `/things/{id}/slots/{field_id}`
