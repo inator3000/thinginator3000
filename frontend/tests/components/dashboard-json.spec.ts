@@ -1114,24 +1114,42 @@ describe('As YAML, JSON a switch away', () => {
     })
   })
 
-  it('opens a JSON file that does not read as JSON, its problem said as JSON’s', async () => {
+  it('opens a file that does not read as JSON when it is named so or starts so, a YAML flow file as YAML', async () => {
     await open([HOME])
     await pick('Add page', 'Import YAML or JSON…')
     const input = dialog()?.querySelector<HTMLInputElement>('input[type="file"]')
     if (!input) throw new Error('No file input')
-    const choose = async (name: string, body: string) => {
+    // The field by the label it should have, so nothing is read before the file has relabelled it.
+    const choose = async (name: string, body: string, as: 'JSON' | 'YAML') => {
       Object.defineProperty(input, 'files', { value: [new File([body], name)], configurable: true })
       input.dispatchEvent(new Event('change'))
-      await vi.waitFor(async () => expect(await shown()).toBe(body))
+      await vi.waitFor(async () =>
+        expect(codeText(await codeField(`Page as ${as}`, dialog() ?? document))).toBe(body),
+      )
       await flushPromises()
     }
-    // By its name, and, named otherwise, by how it starts.
-    for (const name of ['Lab.dashboard.json', 'Lab.txt']) {
-      const broken = '{\n  "name": "Lab",\n  "cards": [}\n}\n'
-      await choose(name, broken)
-      expect(dialog()?.querySelector('.cm-content[aria-label="Page as JSON"]'), name).not.toBeNull()
-      await vi.waitFor(() => expect(text(dialog())).toMatch(/Not JSON.*Line 3, column \d+/))
-      expect(text(dialog())).not.toContain('Not YAML')
-    }
+    const broken = '{\n  "name": "Lab",\n  "cards": [}\n}\n'
+    // Named .json, whatever it starts with.
+    await choose('Lab.dashboard.json', '"name": "Lab",\n"cards": []\n', 'JSON')
+    expect(text(dialog())).toMatch(/Not JSON/)
+    // Named otherwise, by how it starts.
+    await choose('Lab.txt', broken, 'JSON')
+    expect(text(dialog())).toMatch(/Not JSON.*Line 3, column \d+/)
+    expect(text(dialog())).not.toContain('Not YAML')
+    // The field is JSON, not YAML reading JSON: no YAML label, no note about comments.
+    expect(dialog()?.querySelector('.cm-content[aria-label="Page as YAML"]')).toBeNull()
+    expect(text(dialog())).not.toContain('Comments (#) are not kept')
+    // YAML's own flow style starts with { too, and reads as YAML.
+    await choose('Lab.dashboard.yaml', '{name: Lab, cards: []}\n', 'YAML')
+    expect(text(dialog())).not.toMatch(/Not (JSON|YAML)/)
+  })
+
+  it('titles a broken JSON paste in the YAML field as JSON’s problem', async () => {
+    await open([HOME])
+    await pick('Home: page actions', 'Edit as text')
+    await write('{\n  "name": "Home",\n  "cards": [}\n}\n')
+    expect(text(dialog())).toMatch(/Not JSON.*Line 3, column \d+/)
+    expect(text(dialog())).not.toContain('Not YAML')
+    expect(dialog()?.querySelector('.cm-content[aria-label="Page as YAML"]')).not.toBeNull()
   })
 })

@@ -110,6 +110,13 @@ const parsed = computed(() =>
   codec.value ? codec.value.parseData(text.value, format.value) : { problem: '' },
 )
 const syntax = computed(() => ('problem' in parsed.value ? parsed.value.problem : ''))
+// YAML hands text that starts as JSON does to JSON's reader: a problem
+// there is JSON's, and is titled so.
+const syntaxOf = computed(() => {
+  if (format.value !== 'yaml' || !syntax.value || !codec.value) return FORMAT_NAME[format.value]
+  const json = codec.value.parseData(text.value, 'json')
+  return 'problem' in json && json.problem === syntax.value ? 'JSON' : 'YAML'
+})
 // An import of a file of all pages: new pages each in the file's scope, or all one's own.
 const importsAll = computed(
   () => mode.value === 'import' && 'value' in parsed.value && isAllPages(parsed.value.value),
@@ -454,7 +461,7 @@ async function readFile(event: Event) {
         v-if="syntax"
         tone="error"
         role="alert"
-        :title="`Not ${FORMAT_NAME[format]}`"
+        :title="`Not ${syntaxOf}`"
         :message="syntax"
       />
       <InlineNotice
