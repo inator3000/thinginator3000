@@ -344,6 +344,28 @@ describe('the Thing page in view mode', () => {
     expect(light().textContent).toContain('Pick an existing thing')
   })
 
+  it('offers no class to add or take off in view mode; Add class is edit mode’s', async () => {
+    await open(
+      {
+        [LAMP]: thing({
+          classes: [{ id: lightClass.id, name: lightClass.name }],
+          applied_classes: [lightClass],
+        }),
+      },
+      LAMP,
+    )
+    const classControls = () =>
+      [...document.body.querySelectorAll<HTMLElement>('button, a, [role="menuitem"]')]
+        .filter(visible)
+        .map((node) => node.getAttribute('aria-label') || node.textContent?.trim() || '')
+        .filter((name) => /\b(add|hide|remove)\b.*\bclass\b/i.test(name))
+    expect(classControls()).toEqual([])
+    modeSwitch().click()
+    await flushPromises()
+    // Parts & slots' + and the ⋮'s row.
+    expect(new Set(classControls())).toEqual(new Set(['Add class']))
+  })
+
   it("says in a class block's header what required value is missing, never how many are recorded", async () => {
     const complete = { ...lightClass, fields: lightClass.fields.filter((field) => !field.missing) }
     for (const [applied, said] of [

@@ -1,9 +1,10 @@
 // History with a mouse: an entry's bin waits behind its time until the
-// pointer is over the row. Reached with the keyboard, the bin that holds
-// focus is the one shown, with the kit's focus ring; focus on an entry's
-// own toggle shows no bin (it would look focused), and a row the pointer
-// happens to rest on does not show a second bin beside the focused one.
-// Read off what Chromium paints: opacity and the outline.
+// pointer is over the row. Reached with the keyboard, the row keyboard focus
+// is in shows its bin: on the entry's own toggle the bin comes up as the next
+// stop, and on the bin itself it is ringed by the kit's focus ring. Tab goes
+// through a row (its toggle, then its bin) before the next row. A row the
+// pointer happens to rest on does not show a second bin beside the focused
+// one. Read off what Chromium paints: opacity and the outline.
 import '@inator/ui-kit/style/core.css'
 import '../../src/styles/tailwind.css'
 import { mount } from '@vue/test-utils'
@@ -60,8 +61,10 @@ it('shows the bin that keyboard focus lands on, ringed, and no other', async () 
   await userEvent.tab()
   expect(document.activeElement?.textContent).toContain('Edited 2 fields')
   await settle()
-  expect(shown(bin(0))).toBe(false)
-  expect(shown(time(0))).toBe(true)
+  // Focus in the row: its bin is in sight, the next stop after the toggle.
+  expect(shown(bin(0))).toBe(true)
+  expect(shown(time(0))).toBe(false)
+  expect([1, 2].map((row) => shown(bin(row)))).toEqual([false, false])
 
   await userEvent.tab()
   const focused = document.activeElement as HTMLElement
@@ -88,9 +91,24 @@ it('shows only the focused bin while the pointer rests on another row', async ()
   expect(shown(bin(2))).toBe(true)
 
   await userEvent.tab()
+  await settle()
+  // On the first row's toggle: that row's bin, not the hovered one's.
+  expect([0, 1, 2].map((row) => shown(bin(row)))).toEqual([true, false, false])
   await userEvent.tab()
   expect(bin(0).contains(document.activeElement)).toBe(true)
   await settle()
   expect([0, 1, 2].map((row) => shown(bin(row)))).toEqual([true, false, false])
   expect(shown(time(2))).toBe(true)
+})
+
+it('hides the bin again once focus leaves the row by mouse', async () => {
+  await mountTimeline()
+  await userEvent.tab()
+  await settle()
+  expect(shown(bin(0))).toBe(true)
+  // A click elsewhere: no keyboard focus in the row, no pointer over it.
+  ;(document.activeElement as HTMLElement).blur()
+  await settle()
+  expect(shown(bin(0))).toBe(false)
+  expect(shown(time(0))).toBe(true)
 })

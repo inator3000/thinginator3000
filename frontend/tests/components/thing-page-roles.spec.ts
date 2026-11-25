@@ -240,6 +240,17 @@ describe('a Thing in a slot', () => {
       .map((node) => node.textContent?.trim())
       .filter(Boolean)
 
+  /** The "not a …" chip as something to press: a button that is the chip itself. */
+  const offChip = () =>
+    [...document.body.querySelectorAll<HTMLButtonElement>('.t-head__chips button')].find((node) =>
+      node.textContent?.includes('not a '),
+    ) ?? null
+  /** Buttons among the chips other than the chip itself: none, the chip is the control. */
+  const extraFix = () =>
+    [...document.body.querySelectorAll('.t-head__chips button')].filter(
+      (node) => !node.textContent?.includes('not a '),
+    )
+
   it('says which slot among its chips', async () => {
     await open(slot([ssd], false))
     expect(chips()).toContain('Fills Disk of its Server')
@@ -251,7 +262,10 @@ describe('a Thing in a slot', () => {
       return structuredClone(shown)
     })
     await open(slot([ssd]))
-    await press(document.body.querySelector('button.t-head__fix'))
+    // The chip itself, its tooltip saying what a press does; no button beside it.
+    expect(extraFix()).toEqual([])
+    expect(offChip()?.title).toBe('Add SSD')
+    await press(offChip())
 
     expect(api.applyClass).toHaveBeenCalledWith(LAMP, 'c-ssd')
     expect(document.body.textContent).not.toContain('not a SSD')
@@ -264,7 +278,9 @@ describe('a Thing in a slot', () => {
       return structuredClone(shown)
     })
     await open(slot([ssd, hdd]))
-    await press(document.body.querySelector('button.t-head__fix'))
+    expect(extraFix()).toEqual([])
+    expect(offChip()?.title).toBe('Pick a class to add')
+    await press(offChip())
     expect(api.applyClass).not.toHaveBeenCalled()
     const dialog = document.body.querySelector('dialog[open]')
     expect(dialog?.textContent).toContain('SSD')
@@ -280,14 +296,15 @@ describe('a Thing in a slot', () => {
   it('says in plain words when the role refuses it', async () => {
     api.applyClass.mockRejectedValue(readOnly(403))
     await open(slot([ssd]))
-    await press(document.body.querySelector('button.t-head__fix'))
+    await press(offChip())
     expect(document.body.textContent).toContain('You can view this workspace but not edit it.')
   })
 
   it('shows a viewer the warning as a chip, nothing to press', async () => {
     asRole('viewer')
     await open(slot([ssd]))
-    expect(document.body.querySelector('button.t-head__fix')).toBeNull()
+    expect(offChip()).toBeNull()
+    expect(extraFix()).toEqual([])
     expect(document.body.textContent).toContain('not a SSD')
   })
 })

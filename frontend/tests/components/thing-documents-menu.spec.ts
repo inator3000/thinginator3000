@@ -1,6 +1,8 @@
 // A PDF's row opens the file in a tab of its own when the row is clicked; a
-// picture's or a text file's shows it in a dialog over the page, with
-// Download at hand. The ⋮ menu is a separate control: opening it, renaming
+// picture opens in the kit's image viewer (the photos' one), paging through
+// the document pictures, with Download there; a text file shows as its text
+// in a dialog, with Download at hand. A picture reaches the page only as an
+// allowlisted raster type: SVG is rasterized, never inlined. The ⋮ menu is a separate control: opening it, renaming
 // or deleting never downloads. Delete
 // asks once, in a dialog that names the file.
 import { ConfirmHost } from '@inator/ui-kit/v2'
@@ -91,6 +93,13 @@ async function choose(label: string) {
 }
 
 describe('a document row', () => {
+  it('has its ⋮ as a frameless button: quiet, at the row’s end (the kit’s button rule)', async () => {
+    await openDocuments()
+    const trigger = menuTrigger()
+    expect(trigger?.classList.contains('ik-button--quiet')).toBe(true)
+    expect(trigger?.classList.contains('ik-button--soft')).toBe(false)
+  })
+
   it('opens a PDF in a tab of its own when the row itself is clicked, downloading nothing', async () => {
     const tab = { location: { href: '' }, close: vi.fn() }
     const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
@@ -193,25 +202,74 @@ describe('a preview', () => {
       ?.querySelector('.ik-row__main')
   const dialog = () => document.body.querySelector('dialog[open]')
 
-  it('shows a picture in a dialog, with Download there', async () => {
+  // The kit's photo viewer, as the Thing's photos use it: a native <dialog>.
+  const viewer = () => document.body.querySelector<HTMLDialogElement>('dialog.ik-photo-viewer')
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 300))
+
+  it('opens a picture in the shared image viewer, paging through the pictures only', async () => {
     const receipt = doc(1, 'Receipt.jpg', 'image/jpeg')
-    api.documents.mockResolvedValue({ items: [receipt], limit: 50 })
-    api.fileBlob.mockResolvedValue(new Blob(['jpeg'], { type: 'image/jpeg' }))
+    const plate = doc(4, 'Plate.png', 'image/png')
+    api.documents.mockResolvedValue({ items: [receipt, manual, plate], limit: 50 })
+    // The server's blob as it came; the viewer's copy is labelled by the allowlist.
+    api.fileBlob.mockResolvedValue(new Blob(['jpeg']))
+    const made: Blob[] = []
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      made.push(blob as Blob)
+      return `blob:doc-${made.length}`
+    })
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue(undefined)
     const open = vi.spyOn(window, 'open')
     await openDocumentsNamed('Receipt.jpg')
     await press(row('Receipt.jpg'))
+    await settled()
 
     expect(open).not.toHaveBeenCalled()
+    expect(viewer()?.open).toBe(true)
+    expect(viewer()?.getAttribute('aria-label')).toBe('Pictures in Documents')
+    expect(viewer()?.textContent).toContain('Receipt.jpg')
+    // Two pictures: the PDF is not among them.
+    expect(viewer()?.textContent).toMatch(/1\s*\/\s*2/)
     expect(api.fileBlob).toHaveBeenCalledWith(receipt.download_url)
-    const image = dialog()?.querySelector('img')
-    expect(image?.getAttribute('src')).toMatch(/^blob:/)
-    expect(image?.getAttribute('alt')).toBe('Receipt.jpg')
+    // Labelled by the allowlist (the neighbour may be preloaded too).
+    expect(made.some((blob) => blob.type === 'image/jpeg')).toBe(true)
+    expect(made.every((blob) => ['image/jpeg', 'image/png'].includes(blob.type))).toBe(true)
+    const image = viewer()?.querySelector('img[src^="blob:"]')
+    expect(image).not.toBeNull()
+    // No old-style dialog with its own <img>.
+    expect(document.body.querySelector('.d-preview__image')).toBeNull()
+
     expect(runtime.downloadBlob).not.toHaveBeenCalled()
-    const download = [...(dialog()?.querySelectorAll('button') ?? [])].find(
-      (node) => node.textContent?.trim() === 'Download',
-    )
-    await press(download)
+    viewer()?.querySelector<HTMLButtonElement>('[aria-label="Download"]')?.click()
+    await flushPromises()
     expect(runtime.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'Receipt.jpg')
+  })
+
+  it('never hands the viewer an image type outside the allowlist', async () => {
+    const icon = doc(5, 'Logo.svg', 'image/svg+xml')
+    api.documents.mockResolvedValue({ items: [icon], limit: 50 })
+    api.fileBlob.mockResolvedValue(
+      new Blob(['<svg xmlns="http://www.w3.org/2000/svg"><script>parent.pwned=1</script></svg>'], {
+        type: 'image/svg+xml',
+      }),
+    )
+    const made: Blob[] = []
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      made.push(blob as Blob)
+      return `blob:doc-${made.length}`
+    })
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    await openDocumentsNamed('Logo.svg')
+    await press(row('Logo.svg'))
+    await settled()
+    // Whatever reached the page as a URL is not SVG: rasterized (in a browser)
+    // or refused (here, where there is no canvas); never inlined markup.
+    for (const node of document.body.querySelectorAll('img')) {
+      const index = Number(node.getAttribute('src')?.replace('blob:doc-', '')) - 1
+      expect(made[index]?.type).not.toBe('image/svg+xml')
+    }
+    expect(document.body.querySelector('svg script, iframe, object, embed')).toBeNull()
+    expect((window as unknown as { pwned?: number }).pwned).toBeUndefined()
   })
 
   it('shows a text file as its text', async () => {
@@ -222,12 +280,21 @@ describe('a preview', () => {
     expect(dialog()?.querySelector('pre')?.textContent).toBe('Torque: 25 Nm')
   })
 
-  it('says so in the dialog when the file cannot be read', async () => {
+  it('says so in the viewer when the picture cannot be read', async () => {
     api.documents.mockResolvedValue({ items: [doc(3, 'Photo.png', 'image/png')], limit: 50 })
     api.fileBlob.mockRejectedValue(new Error('offline'))
     await openDocumentsNamed('Photo.png')
     await press(row('Photo.png'))
+    await settled()
+    expect(viewer()?.textContent).toContain('The image could not be loaded.')
+    expect(viewer()?.querySelector('img[src^="blob:"]')).toBeNull()
+  })
+
+  it('says so in the dialog when a text file cannot be read', async () => {
+    api.documents.mockResolvedValue({ items: [doc(6, 'Notes.txt', 'text/plain')], limit: 50 })
+    api.fileBlob.mockRejectedValue(new Error('offline'))
+    await openDocumentsNamed('Notes.txt')
+    await press(row('Notes.txt'))
     expect(dialog()?.querySelector('.ik-notice--error')).not.toBeNull()
-    expect(dialog()?.querySelector('img')).toBeNull()
   })
 })

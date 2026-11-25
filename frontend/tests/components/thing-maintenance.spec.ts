@@ -412,6 +412,15 @@ const answer = (label: string) =>
 const titles = () =>
   [...document.body.querySelectorAll('.ik-row .t-strong')].map((el) => el.textContent)
 
+describe('an entry’s ⋮', () => {
+  it('is a frameless button: quiet, at the row’s end (the kit’s button rule)', async () => {
+    await openCard()
+    const trigger = document.body.querySelector('[aria-label="Descale actions"]')
+    expect(trigger?.classList.contains('ik-button--quiet')).toBe(true)
+    expect(trigger?.classList.contains('ik-button--soft')).toBe(false)
+  })
+})
+
 describe('deleting an entry', () => {
   it('asks once, naming the entry, and deletes it on Delete', async () => {
     await openCard()
