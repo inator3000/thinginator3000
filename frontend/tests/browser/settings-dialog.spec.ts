@@ -246,6 +246,10 @@ describe('Settings on a desktop', () => {
     await page.viewport(1280, 800)
     const now = Date.now()
     const DAY = 86_400_000
+    // 29 calendar days on, at the same wall-clock time in the browser's zone:
+    // the hint counts calendar days, and 29 × 24 h across a DST change can be 28.
+    const expires = new Date(now)
+    expires.setDate(expires.getDate() + 29)
     tokenList = [
       {
         id: '019f71aa-0000-7000-8000-0000000000t1',
@@ -254,7 +258,7 @@ describe('Settings on a desktop', () => {
         last4: 'a1b2',
         created: new Date(now - 30 * DAY).toISOString(),
         last_used: new Date(now - 2 * 3_600_000).toISOString(),
-        expires: new Date(now + 29 * DAY).toISOString(),
+        expires: expires.toISOString(),
         status: 'active',
         workspace_id: home.id,
       },
