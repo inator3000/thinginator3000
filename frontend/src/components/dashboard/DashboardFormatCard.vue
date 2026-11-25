@@ -25,7 +25,13 @@ import { formatMoney } from '../../lib/currency'
 import { defaultCardIcon } from '../../lib/cardIcon'
 import { type Format, thingsLink } from '../../lib/dashboard'
 import { dueChip } from '../../lib/maintenance'
-import { daysUntil, formatDate, WARRANTY_SOON_DAYS, warrantyState } from '../../lib/things'
+import {
+  addedText,
+  daysUntil,
+  formatDate,
+  WARRANTY_SOON_DAYS,
+  warrantyState,
+} from '../../lib/things'
 import MaintenanceModal from '../MaintenanceModal.vue'
 import ThingThumb from '../ThingThumb.vue'
 import ThingTile from '../ThingTile.vue'
@@ -70,9 +76,7 @@ function go(path: string) {
 
 // --- Recently added: an owned Thing's tile says the day it was added.
 function addedBadge(iso: string) {
-  const day = new Date(iso)
-  if (day.toDateString() === new Date().toDateString()) return 'Today'
-  return day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  return addedText(iso)
 }
 
 // --- Warranties ending: days left on the browser's calendar, as the Thing page counts them.

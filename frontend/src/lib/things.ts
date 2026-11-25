@@ -1,4 +1,13 @@
-import { parseLocalDate } from '@inator/ui-kit/v2'
+import {
+  addLocalDays,
+  calendarParts,
+  formatDate as kitFormatDate,
+  formatShortDay,
+  formatTime,
+  parseLocalDate,
+  preferredTimeZone,
+  todayKey,
+} from '@inator/ui-kit/v2'
 import type { PlaceNode, ThingRef, ThingStatus, ThingSummary } from '../api/contracts'
 import { formatMoney, lineTotal } from './currency'
 
@@ -31,12 +40,14 @@ function localDay(value: string): Date | null {
   return parseLocalDate(value.slice(0, 10))
 }
 
-/** `3 Feb 2026` for an ISO date or timestamp, read as a local calendar day. */
+/**
+ * An ISO date or timestamp in the account's date format (Settings → Account →
+ * Preferences: `3 Feb 2026`, `03.02.2026`, `2026-02-03` or the browser's own).
+ * A pure date is that day; a timestamp is the day of that moment on the
+ * account's zone's clock (the browser's unless it chose one).
+ */
 export function formatDate(value: string | null | undefined): string {
-  if (!value) return ''
-  const day = localDay(value)
-  if (!day) return value
-  return day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  return kitFormatDate(value, { empty: '' })
 }
 
 /** How long ago an ISO day or moment was, short: "today", "3d ago", "5mo ago", "2y ago";
@@ -174,15 +185,35 @@ export const DOCUMENT_KIND_LABELS: Record<string, string> = {
   other: 'Other',
 }
 
-/** `14:05` today, `Yesterday`, else the date. */
+/** The `yyyy-MM-dd` of a moment on the page's zone's clock (the account's zone, else the browser's). */
+export function zoneDayKey(at: Date): string {
+  const parts = calendarParts(at, preferredTimeZone())
+  return `${String(parts.year).padStart(4, '0')}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`
+}
+
+/**
+ * A Recently added tile's badge: `Today`, else the short day (`24 Oct`);
+ * today on the page's zone's clock, as `whenText` and the kit's headings count it.
+ */
+export function addedText(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso)
+  if (!Number.isNaN(at.getTime()) && zoneDayKey(at) === todayKey(now)) return 'Today'
+  return formatShortDay(iso)
+}
+
+/**
+ * `14:05` (or `2:05 PM`, as the account writes times) today, `Yesterday`,
+ * else the date; today and yesterday on the page's zone's clock (the
+ * account's zone, else the browser's), the day the kit's headings call Today.
+ */
 export function whenText(iso: string, now: Date = new Date()): string {
   const at = new Date(iso)
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-  if (at.getTime() >= startOfToday) {
-    return at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-  }
-  if (at.getTime() >= startOfToday - DAY_MS) return 'Yesterday'
-  return at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  if (Number.isNaN(at.getTime())) return formatDate(iso)
+  const day = zoneDayKey(at)
+  const today = todayKey(now)
+  if (day === today) return formatTime(at)
+  if (day === addLocalDays(today, -1)) return 'Yesterday'
+  return formatDate(iso)
 }
 
 /** What the Thing cost in all, as the totals count it: its price times its quantity. */
