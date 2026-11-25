@@ -1,7 +1,7 @@
 // Details and Purchase & warranty behave like classes: the Edit form removes
 // them (form-remove.spec), the Thing page's cards offer no removal of their
 // own, the Add class picker offers a hidden one back first, the Classes page
-// lists both behind "Show built-in", and the Thing form shows only the
+// lists both in a folded group after the custom ones, and the Thing form shows only the
 // sections the Thing shows (builtin-fields.spec: what a workspace changes in them).
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
@@ -57,6 +57,18 @@ const server = {
   created_at: '2026-10-19T10:00:00Z',
   updated_at: '2026-10-19T10:00:00Z',
 }
+const field = (name: string) => ({
+  id: name,
+  name,
+  type: 'text',
+  unit: null,
+  required: false,
+  min: 0,
+  max: null,
+  accepts_classes: [],
+  values_count: 0,
+  slotted_count: 0,
+})
 const builtins = [
   {
     key: 'details',
@@ -319,17 +331,34 @@ describe('the Classes page', () => {
 
   beforeEach(() => localStorage.clear())
 
-  it('counts the custom classes and keeps the built-in ones behind a switch', async () => {
+  const group = () =>
+    document.body.querySelector<HTMLElement>('button[aria-controls="c-builtin-rows"]')
+  const search = async (text: string) => {
+    const input = document.body.querySelector<HTMLInputElement>(
+      'input[aria-label="Search classes"]',
+    )
+    if (!input) throw new Error('no search')
+    input.value = text
+    input.dispatchEvent(new Event('input'))
+    await flushPromises()
+  }
+
+  it('lists the custom classes, the built-in ones folded into a group at the bottom', async () => {
     api.classes.mockResolvedValue({ items: [server, { ...server, id: 'c2', name: 'Phone' }] })
     api.builtinClasses.mockResolvedValue({ items: builtins })
     await open('/classes')
     expect(document.body.textContent).toContain('2 custom classes')
+    // No switch: a group that opens.
+    expect(document.body.querySelector('[role="switch"]')).toBeNull()
     expect(rows().some((row) => row.includes('Built-in'))).toBe(false)
+    expect(group()?.getAttribute('aria-expanded')).toBe('false')
+    expect(group()?.textContent).toContain('Built-in')
 
-    await press(document.body.querySelector('[role="switch"]'))
-    expect(rows().map((row) => row.includes('Built-in'))).toEqual([true, true, false, false])
+    await press(group())
+    expect(group()?.getAttribute('aria-expanded')).toBe('true')
+    expect(rows().map((row) => row.includes('Built-in'))).toEqual([false, false, true, true])
 
-    // The choice is remembered for the next visit.
+    // Open stays open on the next visit.
     wrapper?.unmount()
     wrapper = undefined
     await open('/classes')
@@ -338,17 +367,49 @@ describe('the Classes page', () => {
     expect(document.body.textContent).toContain('2 custom classes')
   })
 
-  it('lists the built-in classes first, marked', async () => {
+  it('lists the built-in classes last, marked', async () => {
     localStorage.setItem('thinginator.classes.builtin', 'shown')
     api.classes.mockResolvedValue({ items: [server] })
     api.builtinClasses.mockResolvedValue({ items: builtins })
     await open('/classes')
     const rows = [...document.body.querySelectorAll('.ik-row')].map((row) => row.textContent ?? '')
-    expect(rows.map((row) => row.includes('Built-in'))).toEqual([true, true, false])
-    expect(rows[0]).toContain('Details')
-    expect(rows[0]).toContain('12 things')
-    expect(rows[1]).toContain('Purchase & warranty')
-    expect(rows[2]).toContain('Server')
+    expect(rows.map((row) => row.includes('Built-in'))).toEqual([false, true, true])
+    expect(rows[0]).toContain('Server')
+    expect(rows[1]).toContain('Details')
+    expect(rows[1]).toContain('12 things')
+    expect(rows[2]).toContain('Purchase & warranty')
+  })
+
+  it('searches every class, built-in ones too, by name and field', async () => {
+    api.classes.mockResolvedValue({
+      items: [
+        { ...server, fields: [{ ...field('CPU'), id: 'f1' }] },
+        { ...server, id: 'c2', name: 'Phone' },
+      ],
+    })
+    api.builtinClasses.mockResolvedValue({ items: builtins })
+    await open('/classes')
+    await search('cpu')
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toContain('Server')
+
+    // A built-in field is found with the group folded: the match shows.
+    await search('BOUGHT')
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toContain('Purchase & warranty')
+
+    // Every word, any case and accent.
+    await search('phóne')
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toContain('Phone')
+
+    await search('nothing like it')
+    expect(rows()).toHaveLength(0)
+    expect(document.body.textContent).toContain('No class matches')
+
+    // Cleared, the group is folded again.
+    await search('')
+    expect(rows()).toHaveLength(2)
   })
 
   it("shows a built-in class's fields with nothing to rename or delete", async () => {
