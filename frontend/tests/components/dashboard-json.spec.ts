@@ -1142,6 +1142,12 @@ describe('As YAML, JSON a switch away', () => {
     // YAML's own flow style starts with { too, and reads as YAML.
     await choose('Lab.dashboard.yaml', '{name: Lab, cards: []}\n', 'YAML')
     expect(text(dialog())).not.toMatch(/Not (JSON|YAML)/)
+    // Named .yaml, a broken flow file is YAML's problem, where YAML stops.
+    await choose('Lab.dashboard.yaml', '{name: Lab, cards: [}\n', 'YAML')
+    expect(text(dialog())).toMatch(/Not YAML.*Line 1, column (?!2:)\d+/)
+    // Named otherwise and not starting as JSON, a broken file is YAML's.
+    await choose('Lab.txt', 'name: Lab\ncards:\n  - kind: query\n   title: RAM\n', 'YAML')
+    expect(text(dialog())).toMatch(/Not YAML.*Line 4, column \d+/)
   })
 
   it('titles a broken JSON paste in the YAML field as JSON’s problem', async () => {
