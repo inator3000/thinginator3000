@@ -410,3 +410,93 @@ async def test_owners_and_editors_set_the_default_classes_of_their_workspace(
     dave = await member(api_database, "dave")
     status, _body, _ = await dave.call("PUT", path, {"class_ids": []})
     assert status == 404
+
+
+async def test_sources_are_checked_against_the_class_as_it_is_saved(api_database) -> None:
+    """One save may delete a source, make a loop or a chain, or change a
+    followed field's type: each is refused, and nothing is stored."""
+
+    alice = await member(api_database, "alice")
+    box = await _box(alice)
+    height, colour = box["fields"][0], box["fields"][1]
+    path = f"/api/classes/{box['id']}"
+
+    async def refused(fields: list[dict], reason: str) -> None:
+        status, body, _ = await alice.edit_class(path, {"name": "Box", "fields": fields})
+        assert status == 422, body
+        assert body["detail"]["code"] == "class.field_source_invalid", body
+        assert body["detail"]["params"]["reason"].startswith(reason), body
+
+    source = {"field_id": height["id"], "column": None}
+    copy = {
+        "name": "Height (copy)",
+        "type": "number",
+        "follows": source,
+        "copy_values_from": source,
+    }
+    # Duplicated, then the original deleted before Save.
+    await refused([copy, *map(_spec, box["fields"][1:])], "no such field")
+    # Two fields that follow each other.
+    other = {"field_id": colour["id"], "column": None}
+    await refused(
+        [
+            _spec(height, type="text", unit=None, follows=other),
+            _spec(colour, follows={"field_id": height["id"], "column": None}),
+            *map(_spec, box["fields"][2:]),
+        ],
+        "a field that follows another",
+    )
+    # A chain: Height starts to follow Price while a new field follows Height.
+    await refused(
+        [
+            _spec(height, follows={"field_id": None, "column": "price"}),
+            *map(_spec, box["fields"][1:]),
+            {"name": "Height again", "type": "number", "follows": source},
+        ],
+        "a field that follows another",
+    )
+    unchanged = await alice.ok("GET", path)
+    assert [field["name"] for field in unchanged["fields"]] == [f["name"] for f in box["fields"]]
+    assert all(field["follows"] is None for field in unchanged["fields"])
+
+    # A field another class follows keeps its type.
+    await alice.ok(
+        "POST",
+        "/api/classes",
+        {"name": "Shelf", "fields": [{"name": "Depth", "type": "number", "follows": source}]},
+    )
+    await refused(
+        [_spec(height, type="text", unit=None), *map(_spec, box["fields"][1:])],
+        "other fields follow it",
+    )
+
+    # What one save makes of its own fields counts: a field that stops
+    # following may become a source in the same save, and a copy may start
+    # with the values of a field that follows another.
+    follower = await alice.edit_class_ok(
+        path,
+        {
+            "name": "Box",
+            "fields": [
+                *map(_spec, box["fields"]),
+                {"name": "Outside", "type": "number", "follows": source},
+            ],
+        },
+    )
+    outside = follower["fields"][-1]
+    saved = await alice.edit_class_ok(
+        path,
+        {
+            "name": "Box",
+            "fields": [
+                *map(_spec, follower["fields"]),
+                {
+                    "name": "Outside (copy)",
+                    "type": "number",
+                    "follows": source,
+                    "copy_values_from": {"field_id": outside["id"], "column": None},
+                },
+            ],
+        },
+    )
+    assert saved["fields"][-1]["follows"]["field_id"] == height["id"]
