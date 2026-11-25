@@ -1,7 +1,8 @@
 // Settings → Notifications: every event with a box per channel the server
 // delivers (the digest's Push box is the old digest switch), and the time and
 // zone of the day's maintenance notices, which save what is picked without
-// undoing a box ticked meanwhile. A server that sends no Web Push says so.
+// undoing a box ticked meanwhile. A server that sends no Web Push says so; one
+// that does lists the user's devices from its /push/devices route.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { ComboBox, Select } from '@inator/ui-kit/v2'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -22,9 +23,13 @@ import NotificationSettings from '../../src/views/settings/NotificationSettings.
 
 const OFF = { enabled: false, send_at: '09:00:00', time_zone: 'Europe/Kyiv', push_available: true }
 let wrapper: VueWrapper | null = null
+let devices: unknown[] = []
 
 beforeEach(() => {
-  transport.get.mockResolvedValue(prefs(false))
+  devices = []
+  transport.get.mockImplementation(async (path: string) =>
+    path === '/push/devices' ? devices : prefs(false),
+  )
   transport.put.mockImplementation(async () => prefs(true))
   api.maintenanceDigest.mockResolvedValue(OFF)
   api.saveMaintenanceDigest.mockImplementation(async (body) => ({ ...body, push_available: true }))
@@ -139,6 +144,32 @@ it('a server without Web Push says so and offers no Push box', async () => {
   expect(document.body.textContent).toContain('This server does not send notifications.')
   const labels = [...document.body.querySelectorAll('label')].map((el) => el.textContent?.trim())
   expect(labels).not.toContain('Push')
+  expect(transport.get).not.toHaveBeenCalledWith('/push/devices')
+})
+
+it('lists the devices the server sends to, by name', async () => {
+  devices = [
+    {
+      id: 'a1',
+      name: 'Chrome · Android',
+      created_at: '2026-11-20T08:00:00Z',
+      last_sent_at: '2026-11-24T08:00:00Z',
+      endpoint_sha256: 'f'.repeat(64),
+    },
+    {
+      id: 'b2',
+      name: 'Kitchen laptop',
+      created_at: '2026-11-21T08:00:00Z',
+      last_sent_at: null,
+      endpoint_sha256: 'e'.repeat(64),
+    },
+  ]
+  await open()
+  expect(transport.get).toHaveBeenCalledWith('/push/devices')
+  const text = document.body.textContent ?? ''
+  expect(text).toContain('Devices')
+  expect(text).toContain('Chrome · Android')
+  expect(text).toContain('Kitchen laptop')
 })
 
 it('lists the browser’s zones once each, and the stored one even if the browser lacks it', () => {

@@ -6,6 +6,7 @@ import {
   InlineNotice,
   Loading,
   NotificationPreferences,
+  PushDeviceList,
   PushNotificationsRow,
   Select,
   SettingsGroup,
@@ -44,7 +45,7 @@ async function load() {
   // The device row talks to the kit's push routes. The server mounts them always and reports
   // `push_available` true; the guard stays only while the API still carries that flag.
   if (digest.value.push_available && !push.value)
-    push.value = usePushNotifications({ api: transport, basePath: '/push' })
+    push.value = usePushNotifications({ api: transport, basePath: '/push', devices: true })
 }
 onMounted(load)
 
@@ -106,6 +107,7 @@ function pickZone(value: string | string[] | null) {
         description="This server does not send notifications."
       />
     </SettingsGroup>
+    <PushDeviceList v-if="push" :push="push" />
     <NotificationPreferences :api="transport" @saved="refreshDigest" />
     <SettingsGroup title="Maintenance">
       <SettingsRow
